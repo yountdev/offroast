@@ -2,16 +2,19 @@ import { z } from "astro/zod";
 import { isIsoDate } from "./dates";
 
 export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
+export const CAFFEINE_LEVELS = ["regular", "low_caf", "decaf"] as const;
 export const TAG_KINDS = ["processing", "varietal", "tasting_note"] as const;
 export const FAMILIES = ["red", "purple", "pink", "yellow", "orange", "green", "blue", "brown"] as const;
 export const OPTION_TABLES = ["roasters", "origins", "sources", "tags"] as const;
 
+export type CaffeineLevel = (typeof CAFFEINE_LEVELS)[number];
 export type TagKind = (typeof TAG_KINDS)[number];
 export type Family = (typeof FAMILIES)[number];
 export type OptionTable = (typeof OPTION_TABLES)[number];
 
 export const isoDate = z.string().refine(isIsoDate, "Use a YYYY-MM-DD date");
 export const bagState = z.enum(BAG_STATES);
+export const caffeineLevel = z.enum(CAFFEINE_LEVELS);
 export const settableState = z.enum(["sealed", "open", "empty"]);
 export const family = z.enum(FAMILIES);
 export const optionTable = z.enum(OPTION_TABLES);
@@ -26,6 +29,22 @@ const patchName = z
   .nullable()
   .optional()
   .transform((v) => (v === undefined ? undefined : v || null));
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || /^https?:\/\/.+/i.test(v), "Use an http:// or https:// URL");
+const patchUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .optional()
+  .transform((v) => (v === undefined ? undefined : v || null))
+  .refine((v) => v === undefined || v === null || /^https?:\/\/.+/i.test(v), "Use an http:// or https:// URL");
 const tagList = z
   .array(name)
   .max(200)
@@ -34,6 +53,10 @@ const tagList = z
 export const bagFields = z.object({
   name,
   state: settableState.default("sealed"),
+  caffeine: caffeineLevel.default("regular"),
+  decaf_method: optionalName,
+  low_caf_reason: optionalName,
+  product_url: optionalUrl,
   roaster: optionalName,
   origin: optionalName,
   source: optionalName,
@@ -50,6 +73,10 @@ export const bagUpdate = z.object({
   id,
   name: name.optional(),
   state: settableState.optional(),
+  caffeine: caffeineLevel.optional(),
+  decaf_method: patchName,
+  low_caf_reason: patchName,
+  product_url: patchUrl,
   roaster: patchName,
   origin: patchName,
   source: patchName,
@@ -62,7 +89,13 @@ export const bagUpdate = z.object({
 });
 
 export const bagFilters = z
-  .object({ state: bagState.optional(), roaster: id.optional(), tag: id.optional(), today: isoDate.optional() })
+  .object({
+    state: bagState.optional(),
+    caffeine: caffeineLevel.optional(),
+    roaster: id.optional(),
+    tag: id.optional(),
+    today: isoDate.optional(),
+  })
   .default({});
 
 export const freezeEdit = z.object({

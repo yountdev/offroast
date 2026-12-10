@@ -13,7 +13,7 @@
     e.preventDefault();
     error = "";
     if (!Number.isInteger(weekly) || weekly < 1) return void (error = "Weekly grams needs to be a whole number above 0.");
-    if (!Number.isInteger(threshold) || threshold < 0) return void (error = "The Other cutoff needs to be a whole number.");
+    if (!Number.isInteger(threshold) || threshold < 0) return void (error = "The roasters cutoff needs to be a whole number.");
     busy = true;
     const { error: err } = await actions.settings.update({ weekly_grams: weekly, other_threshold: threshold });
     busy = false;
@@ -29,9 +29,9 @@
     <small class="muted">Used for the weeks-of-coffee estimate in the header.</small>
   </label>
   <label class="stack">
-    <span>Other bar cutoff</span>
+    <span>Roasters chart cutoff</span>
     <input class="field max-w-40" type="number" min="0" step="1" inputmode="numeric" bind:value={threshold} />
-    <small class="muted">Roasters with this many bags or fewer share one Other bar on the Roasters chart.</small>
+    <small class="muted">Roasters with this many bags or fewer are tucked behind a dropdown on the Roasters chart. Set to 0 to show all.</small>
   </label>
   {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
   <button class="btn justify-self-start" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
