@@ -15,7 +15,9 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
 ---
 
 <App title="Settings">
-  <h1 class="mt-2 mb-6 text-[2rem]">Settings</h1>
+  <div class="page-head">
+    <h1 class="page-title">Settings</h1>
+  </div>
 
   <section class="mb-10 max-w-xl">
     <h2 class="mb-3 text-xl">Coffee</h2>

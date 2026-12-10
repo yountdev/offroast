@@ -54,18 +54,30 @@
   html,
   body {
     @apply min-h-full bg-bg font-body text-ink antialiased;
+    accent-color: var(--color-accent);
+    caret-color: var(--color-accent);
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+    color: var(--color-ink);
   }
   h1,
   h2,
   h3 {
     @apply font-bold text-ink;
+    text-wrap: balance;
   }
   a {
-    @apply text-accent underline;
+    @apply text-accent underline decoration-[1px] underline-offset-[0.18em] transition-colors duration-150 motion-reduce:transition-none;
+    @apply focus-visible:rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+  button,
+  summary {
+    @apply focus-visible:rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
 }
 
@@ -144,7 +156,7 @@
 
 @layer components {
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent bg-accent px-[1.1rem] font-ui font-semibold text-surface no-underline;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent bg-accent px-[1.1rem] font-ui font-semibold text-surface no-underline transition-colors duration-150 motion-reduce:transition-none;
     @apply hover:bg-[color-mix(in_srgb,var(--color-accent)_86%,var(--color-ink))] active:translate-y-px motion-reduce:active:translate-y-0;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
     @apply disabled:cursor-progress disabled:opacity-60;
@@ -159,8 +171,10 @@
     @apply min-h-[2.1rem] px-3 text-[0.88rem] pointer-coarse:min-h-11;
   }
   .field {
-    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink hover:border-muted;
+    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-muted/75 hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+    @apply disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted disabled:opacity-75;
+    @apply aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger;
   }
   .field-small {
     @apply min-h-[2.1rem] w-auto text-[0.88rem] pointer-coarse:min-h-11;
@@ -182,7 +196,7 @@
     @apply fixed inset-auto m-0 hidden min-w-40 rounded-md border border-line bg-surface p-1 font-ui text-ink shadow-float open:grid;
   }
   .bag-menu-item {
-    @apply flex min-h-11 w-full cursor-pointer items-center rounded px-3 text-left hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-none disabled:cursor-progress disabled:opacity-60;
+    @apply flex min-h-11 w-full cursor-pointer items-center rounded px-3 text-left transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-none disabled:cursor-progress disabled:opacity-60;
   }
   .chip {
     @apply inline-flex items-center gap-[0.3rem] rounded bg-tone-bg px-[0.5rem] py-[0.1rem] font-ui text-[0.82rem] leading-normal whitespace-nowrap text-tone-fg;
