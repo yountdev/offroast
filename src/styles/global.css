@@ -17,8 +17,8 @@
   --color-mark-frozen: #9b6fd6;
   --color-mark-empty: #8c8279;
 
-  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --font-ui: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --font-body: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;
 
   --breakpoint-wide: 64rem;
 
