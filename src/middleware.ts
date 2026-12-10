@@ -12,7 +12,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const { action } = getActionContext(context);
   const path = context.url.pathname.replace(/\/+$/, "") || "/";
-  const isPublic = action ? PUBLIC_ACTIONS.has(action.name) : PUBLIC_PAGES.has(path);
+  const actionName = action?.name.replace(/\/+$/, "");
+  const isPublic = actionName ? PUBLIC_ACTIONS.has(actionName) : PUBLIC_PAGES.has(path);
 
   if (!session && !isPublic) {
     if (action || path.startsWith("/api/") || path.startsWith("/_actions/")) {
