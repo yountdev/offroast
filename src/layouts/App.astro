@@ -15,19 +15,19 @@ const current = (href: string) => (on(href) ? "page" : undefined);
 
 const topLinks = [
   { href: "/", label: "Queue" },
-  { href: "/all", label: "All bags" },
   { href: "/board", label: "Board" },
+  { href: "/all", label: "History" },
   { href: "/roasters", label: "Roasters" },
-  { href: "/tags", label: "Tags" },
+  { href: "/stats", label: "Stats" },
 ];
 const tabs = [
   { href: "/", label: "Queue", icon: "on-hand" },
   { href: "/board", label: "Board", icon: "board" },
-  { href: "/all", label: "All bags", icon: "all" },
+  { href: "/all", label: "History", icon: "all" },
 ] as const;
 const moreLinks = [
   { href: "/roasters", label: "Roasters" },
-  { href: "/tags", label: "Tags" },
+  { href: "/stats", label: "Stats" },
   { href: "/settings", label: "Settings" },
 ];
 const moreOn = moreLinks.some((l) => on(l.href));

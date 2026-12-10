@@ -2,6 +2,7 @@
   import { actions } from "astro:actions";
   import { untrack } from "svelte";
   import type { Options } from "../lib/db/options";
+  import { FAMILY_LABEL } from "../lib/ui";
   import { FAMILIES, type Family } from "../shared/schemas";
 
   type Table = "roasters" | "origins" | "sources" | "tags";
@@ -100,7 +101,7 @@
   const setFamily = (row: Row, value: string) =>
     run(
       () => actions.options.update({ table: "tags", id: row.id, family: (value || null) as Family | null }),
-      `${row.name} is now ${value || "uncolored"}.`,
+      `${row.name} is now ${value ? FAMILY_LABEL[value as Family] : "unassigned"}.`,
     );
 
   const rowCls =
@@ -147,14 +148,14 @@
       <div class="flex flex-wrap gap-[0.35rem]">
         {#if current === "tasting_note"}
           <select
-            class="field field-small capitalize"
+            class="field field-small"
             aria-label={`Flavor family for ${row.name}`}
             value={row.family ?? ""}
             disabled={busy}
             onchange={(e) => setFamily(row, e.currentTarget.value)}
           >
             <option value="">No family</option>
-            {#each FAMILIES as f (f)}<option value={f}>{f}</option>{/each}
+            {#each FAMILIES as f (f)}<option value={f}>{FAMILY_LABEL[f]}</option>{/each}
           </select>
         {/if}
         <button class="btn btn-small btn-quiet" onclick={() => open(row, "rename")}>Rename</button>
