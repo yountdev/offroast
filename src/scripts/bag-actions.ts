@@ -86,7 +86,9 @@ document.addEventListener(
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
     const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
-    const below = r.bottom + 4 + height <= window.innerHeight - 8;
+    const bar = document.querySelector<HTMLElement>("[data-tabbar]");
+    const floor = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
+    const below = r.bottom + 4 + height <= floor - 8;
     menu.style.left = `${left}px`;
     menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
     menu.querySelector<HTMLButtonElement>("button")?.focus();
