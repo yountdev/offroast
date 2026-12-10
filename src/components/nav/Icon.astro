@@ -1,0 +1,19 @@
+---
+interface Props {
+  name: "on-hand" | "board" | "add" | "all" | "more" | "back";
+}
+
+const paths: Record<Props["name"], string[]> = {
+  "on-hand": ["M10 2v2", "M14 2v2", "M6 2v2", "M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"],
+  board: ["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M8 7v7", "M12 7v4", "M16 7v9"],
+  add: ["M5 12h14", "M12 5v14"],
+  all: ["M3 5h.01", "M3 12h.01", "M3 19h.01", "M8 5h13", "M8 12h13", "M8 19h13"],
+  more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
+  back: ["M15 18l-6-6 6-6"],
+};
+const { name } = Astro.props;
+---
+
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={name === "more" ? 3 : 1.8} stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+  {paths[name].map((d) => <path d={d} />)}
+</svg>

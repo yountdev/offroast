@@ -1,48 +1,151 @@
 ---
+import Icon from "../components/nav/Icon.astro";
 import StatsLine from "../components/StatsLine.astro";
 import Base from "./Base.astro";
 
 interface Props {
   title?: string;
+  back?: boolean;
 }
 
-const { title } = Astro.props;
+const { title, back = false } = Astro.props;
 const path = Astro.url.pathname.replace(/\/+$/, "") || "/";
-const links = [
+const on = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+const current = (href: string) => (on(href) ? "page" : undefined);
+
+const topLinks = [
   { href: "/", label: "On hand" },
   { href: "/all", label: "All bags" },
   { href: "/board", label: "Board" },
   { href: "/roasters", label: "Roasters" },
   { href: "/tags", label: "Tags" },
 ];
-const current = (href: string) => (href === "/" ? path === "/" : path.startsWith(href)) || undefined;
+const tabs = [
+  { href: "/", label: "On hand", icon: "on-hand" },
+  { href: "/board", label: "Board", icon: "board" },
+  { href: "/all", label: "All bags", icon: "all" },
+] as const;
+const moreLinks = [
+  { href: "/roasters", label: "Roasters" },
+  { href: "/tags", label: "Tags" },
+  { href: "/settings", label: "Settings" },
+];
+const moreOn = moreLinks.some((l) => on(l.href));
+const tab = "relative flex min-h-14 flex-col items-center justify-center gap-[0.15rem] px-1 text-[0.72rem] text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-ink";
+const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria-[current=page]:opacity-100";
 ---
 
 <Base title={title}>
-  <header class="mx-auto grid max-w-[76rem] gap-[0.6rem] px-5 pt-[1.1rem] pb-3">
-    <div class="flex items-center justify-between gap-4">
-      <a class="text-[1.4rem] font-bold text-ink no-underline" href="/">Coffee</a>
-      <div class="flex items-center gap-3">
-        <a class="flex min-h-11 items-center border-b-2 border-transparent px-1 font-ui text-muted no-underline hover:text-ink aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/settings" aria-current={current("/settings") && "page"}>Settings</a>
-        <a class="btn btn-small" href="/add" aria-current={current("/add") && "page"}>Add bag</a>
+  <header class="border-b border-line">
+    <div class="mx-auto flex max-w-[76rem] items-center gap-6 px-5 py-2 wide:py-0">
+      {
+        back ? (
+          <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline wide:hidden" href="/" data-back>
+            <Icon name="back" />
+            Back
+          </a>
+        ) : (
+          <a class="flex min-h-11 items-center text-[1.25rem] font-bold text-ink no-underline wide:hidden" href="/">
+            Coffee
+          </a>
+        )
+      }
+      <a class="hidden min-h-11 items-center text-[1.25rem] font-bold text-ink no-underline wide:flex" href="/">
+        Coffee
+      </a>
+      <nav aria-label="Main" class="hidden flex-1 items-stretch gap-1 self-stretch font-ui wide:flex">
+        {
+          topLinks.map((l) => (
+            <a
+              class="flex min-h-14 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+              href={l.href}
+              aria-current={current(l.href)}
+            >
+              {l.label}
+            </a>
+          ))
+        }
+      </nav>
+      <div class="ml-auto flex items-center gap-2">
+        <a
+          class="hidden min-h-11 items-center px-3 font-ui text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink wide:flex"
+          href="/settings"
+          aria-current={current("/settings")}
+        >
+          Settings
+        </a>
+        <a class="btn btn-small hidden wide:inline-flex" href="/add" aria-current={current("/add")}>
+          <Icon name="add" />
+          Add bag
+        </a>
       </div>
     </div>
-    <nav class="-mx-1 flex gap-1 overflow-x-auto font-ui [scrollbar-width:none]">
-      {
-        links.map((l) => (
-          <a
-            class="flex min-h-11 items-center border-b-2 border-transparent px-1 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-ink"
-            href={l.href}
-            aria-current={current(l.href) && "page"}
-          >
-            {l.label}
-          </a>
-        ))
-      }
-    </nav>
-    <StatsLine />
   </header>
-  <main class="mx-auto max-w-[76rem] px-5 pb-12">
+
+  <div class="mx-auto max-w-[76rem] px-5 pt-3">
+    <StatsLine />
+  </div>
+
+  <main class="mx-auto max-w-[76rem] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] wide:pb-12">
     <slot />
   </main>
+
+  <nav
+    aria-label="Main"
+    data-tabbar
+    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] font-ui backdrop-blur wide:hidden"
+  >
+    <div class="mx-auto grid max-w-[32rem] grid-cols-5">
+      {tabs.slice(0, 2).map((t) => (
+        <a class={`group ${tab}`} href={t.href} aria-current={current(t.href)}>
+          <span class={marker} />
+          <Icon name={t.icon} />
+          {t.label}
+        </a>
+      ))}
+      <a class={`group ${tab}`} href="/add" aria-current={current("/add")}>
+        <span class="grid size-10 place-items-center rounded-full bg-accent text-surface group-aria-[current=page]:outline-2 group-aria-[current=page]:outline-offset-2 group-aria-[current=page]:outline-accent">
+          <Icon name="add" />
+        </span>
+        <span class="sr-only">Add bag</span>
+      </a>
+      {tabs.slice(2).map((t) => (
+        <a class={`group ${tab}`} href={t.href} aria-current={current(t.href)}>
+          <span class={marker} />
+          <Icon name={t.icon} />
+          {t.label}
+        </a>
+      ))}
+      <button
+        type="button"
+        class={`group ${tab} cursor-pointer border-0 bg-transparent font-ui`}
+        popovertarget="more-menu"
+        aria-current={moreOn ? "page" : undefined}
+        data-more-button
+      >
+        <span class={marker} />
+        <Icon name="more" />
+        More
+      </button>
+    </div>
+  </nav>
+  <div id="more-menu" popover class="more-menu" data-more-menu>
+    {
+      moreLinks.map((l) => (
+        <a class="bag-menu-item text-ink no-underline aria-[current=page]:font-semibold" href={l.href} aria-current={current(l.href)}>
+          {l.label}
+        </a>
+      ))
+    }
+  </div>
 </Base>
+
+<script>
+  const back = document.querySelector<HTMLAnchorElement>("a[data-back]");
+  back?.addEventListener("click", (event) => {
+    if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+</script>
