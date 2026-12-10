@@ -17,6 +17,7 @@
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.11",
     "@astrojs/svelte": "^9.1.7",
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "astro": "^7.5.0",
