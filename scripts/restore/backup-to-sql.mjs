@@ -1,0 +1,35 @@
+// Turns a nightly backup (or an /api/export file) into SQL for an empty, migrated database.
+// Usage: node scripts/restore/backup-to-sql.mjs coffee-tracker-YYYY-MM-DD.json > restore.sql
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const TABLES = [
+  ["roasters", ["id", "name"]],
+  ["origins", ["id", "name"]],
+  ["sources", ["id", "name"]],
+  ["tags", ["id", "kind", "name", "family"]],
+  ["bags", ["id", "name", "state", "roaster_id", "origin_id", "source_id", "amount_g", "roast_date", "notion_page_id", "created_at", "updated_at"]],
+  ["bag_tags", ["bag_id", "tag_id"]],
+  ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before"]],
+];
+
+const literal = (v) => (v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
+
+export function backupToSql(file) {
+  if (file?.format !== "coffee-tracker" || file.version !== 1) throw new Error("Not a Coffee Tracker backup (format 1)");
+  const lines = [];
+  for (const [table, columns] of TABLES) {
+    for (const row of file[table]) {
+      lines.push(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => literal(row[c])).join(", ")});`);
+    }
+  }
+  for (const [key, value] of Object.entries(file.settings)) {
+    lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!process.argv[2]) throw new Error("Give the backup file's path");
+  process.stdout.write(backupToSql(JSON.parse(readFileSync(process.argv[2], "utf8"))));
+}
