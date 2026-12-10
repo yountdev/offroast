@@ -1,0 +1,2 @@
+ORIGIN=http://localhost:4321,http://localhost:8787
+RP_ID=localhost

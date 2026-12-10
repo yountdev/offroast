@@ -1,0 +1,57 @@
+---
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import { consumeLoginToken } from "../../lib/auth/email-link";
+import { createSession } from "../../lib/auth/sessions";
+
+let failed = false;
+let token = Astro.url.searchParams.get("t") ?? "";
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  token = String(form.get("t") ?? "");
+  if (token && (await consumeLoginToken(env.DB, token))) {
+    await createSession(env.DB, Astro.cookies, "email");
+    return Astro.redirect("/settings?from=email", 303);
+  }
+  failed = true;
+}
+---
+
+<Base title="Sign in">
+  <main class="center">
+    <div class="card">
+      {
+        failed || !token ? (
+          <>
+            <h1>Link expired</h1>
+            <p class="muted">This link was already used or is more than 15 minutes old.</p>
+            <a class="btn quiet" href="/login">Get a new link</a>
+          </>
+        ) : (
+          <form method="post">
+            <h1>Sign in to Coffee</h1>
+            <input type="hidden" name="t" value={token} />
+            <button class="btn" type="submit">Sign in</button>
+          </form>
+        )
+      }
+    </div>
+  </main>
+</Base>
+
+<style>
+  .center {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+  }
+  h1 {
+    margin: 0 0 1rem;
+    font-size: 1.6rem;
+  }
+  p {
+    margin: 0 0 1.25rem;
+  }
+</style>
