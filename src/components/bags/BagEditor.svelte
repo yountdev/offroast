@@ -18,6 +18,7 @@
   let draft = $state({ started_on: "", ended_on: "" });
   let confirmRemove = $state<number | null>(null);
   let confirmDelete = $state(false);
+  let imageChoices = $state<string[]>([]);
 
   const frozen = $derived(bag.state === "frozen");
   const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -48,6 +49,29 @@
     if (err) return err.message;
     location.reload();
     return null;
+  }
+
+  async function pickProductImage() {
+    busy = true;
+    error = "";
+    const res = await actions.bags.listImages({ id: bag.id });
+    if (res.error) {
+      busy = false;
+      error = res.error.message;
+      return;
+    }
+    if (res.data.urls.length === 1) {
+      const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl: res.data.urls[0] });
+      if (saved.error) {
+        busy = false;
+        error = saved.error.message;
+        return;
+      }
+      location.reload();
+      return;
+    }
+    imageChoices = res.data.urls;
+    busy = false;
   }
 
   async function uploadPhoto(event: Event) {
@@ -266,9 +290,9 @@
             type="button"
             class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-ink disabled:opacity-60"
             disabled={busy}
-            onclick={() => act(() => actions.bags.refreshImage({ id: bag.id }))}
+            onclick={pickProductImage}
           >
-            {bag.image_key ? "Refresh image" : "Fetch image"}
+            {bag.image_key ? "Change image" : "Pick image"}
           </button>
         {/if}
         <label class="cursor-pointer font-ui text-muted hover:text-ink">
@@ -290,6 +314,29 @@
         </button>
       </div>
     </div>
+
+    {#if imageChoices.length}
+      <div class="mb-5 rounded-md border border-line bg-sunken/50 p-3">
+        <div class="mb-2 flex items-center justify-between gap-2 font-ui text-[0.82rem] text-muted">
+          <span>Choose a photo from the product page</span>
+          <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-muted hover:text-ink" onclick={() => (imageChoices = [])}>
+            Dismiss
+          </button>
+        </div>
+        <div class="flex gap-2.5 overflow-x-auto pb-1">
+          {#each imageChoices as url (url)}
+            <button
+              type="button"
+              disabled={busy}
+              class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+              onclick={() => act(() => actions.bags.setImageFromUrl({ id: bag.id, imageUrl: url }))}
+            >
+              <img src={url} alt="" class="size-20 object-cover" loading="lazy" />
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
 
     <BagForm
       initial={bagValues(bag)}

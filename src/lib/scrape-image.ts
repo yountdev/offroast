@@ -38,38 +38,40 @@ function parseAttrs(tag: string): Record<string, string> {
   return out;
 }
 
-function firstJsonLdImage(node: unknown): string | null {
-  if (!node || typeof node !== "object") return null;
+function collectJsonLdImages(node: unknown, out: string[]) {
+  if (!node || typeof node !== "object") return;
   if (Array.isArray(node)) {
-    for (const item of node) {
-      const hit = firstJsonLdImage(item);
-      if (hit) return hit;
-    }
-    return null;
+    for (const item of node) collectJsonLdImages(item, out);
+    return;
   }
   const obj = node as Record<string, unknown>;
   const type = obj["@type"];
   const isProduct =
     type === "Product" || (Array.isArray(type) && type.some((t) => typeof t === "string" && t.toLowerCase() === "product"));
   if (isProduct && obj.image) {
-    const img = obj.image;
-    if (typeof img === "string") return img;
-    if (Array.isArray(img)) {
-      const first = img[0];
-      if (typeof first === "string") return first;
-      if (first && typeof first === "object" && typeof (first as { url?: unknown }).url === "string") {
-        return (first as { url: string }).url;
+    const imgs = Array.isArray(obj.image) ? obj.image : [obj.image];
+    for (const img of imgs) {
+      if (typeof img === "string") out.push(img);
+      else if (img && typeof img === "object" && typeof (img as { url?: unknown }).url === "string") {
+        out.push((img as { url: string }).url);
       }
     }
-    if (typeof img === "object" && typeof (img as { url?: unknown }).url === "string") {
-      return (img as { url: string }).url;
-    }
   }
-  if (obj["@graph"]) return firstJsonLdImage(obj["@graph"]);
-  return null;
+  if (obj["@graph"]) collectJsonLdImages(obj["@graph"], out);
 }
 
-export function extractImageUrl(html: string, baseUrl: string): string | null {
+const SKIP_IMG = /(?:logo|icon|favicon|sprite|badge|avatar|spinner|placeholder|payment|visa|mastercard|amex|paypal|shop-pay|\.svg(?:\?|$))/i;
+
+function normalizeKey(u: string): string {
+  try {
+    const parsed = new URL(u);
+    return `${parsed.origin}${parsed.pathname}`.toLowerCase();
+  } catch {
+    return u.toLowerCase();
+  }
+}
+
+export function extractImageUrls(html: string, baseUrl: string): string[] {
   const candidates: { priority: number; url: string }[] = [];
 
   for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
@@ -84,8 +86,9 @@ export function extractImageUrl(html: string, baseUrl: string): string | null {
 
   for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
-      const found = firstJsonLdImage(JSON.parse(match[1]));
-      if (found) candidates.push({ priority: 4, url: found });
+      const found: string[] = [];
+      collectJsonLdImages(JSON.parse(match[1]), found);
+      for (const u of found) candidates.push({ priority: 4, url: u });
     } catch {
       // ignore malformed JSON-LD
     }
@@ -98,16 +101,36 @@ export function extractImageUrl(html: string, baseUrl: string): string | null {
     }
   }
 
+  for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
+    const attrs = parseAttrs(match[0]);
+    const src = attrs.src ?? attrs["data-src"] ?? attrs["data-lazy-src"];
+    if (!src || src.startsWith("data:") || SKIP_IMG.test(src)) continue;
+    const w = Number(attrs.width);
+    if (Number.isFinite(w) && w > 0 && w < 180) continue;
+    candidates.push({ priority: 6, url: src });
+  }
+
   candidates.sort((a, b) => a.priority - b.priority);
+  const seen = new Set<string>();
+  const out: string[] = [];
   for (const c of candidates) {
     try {
       const resolved = new URL(c.url, baseUrl).href;
-      if (isSafePublicUrl(resolved)) return resolved;
+      if (!isSafePublicUrl(resolved)) continue;
+      const key = normalizeKey(resolved);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(resolved);
+      if (out.length >= 12) break;
     } catch {
       continue;
     }
   }
-  return null;
+  return out;
+}
+
+export function extractImageUrl(html: string, baseUrl: string): string | null {
+  return extractImageUrls(html, baseUrl)[0] ?? null;
 }
 
 async function shortHash(bytes: ArrayBuffer): Promise<string> {
@@ -154,37 +177,57 @@ export async function storeBagImageBytes(
   return { ok: true, key };
 }
 
-async function tryShopifyJsonImage(pageUrl: URL): Promise<string | null> {
-  if (!/\/products\/[^/]+$/i.test(pageUrl.pathname)) return null;
+async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
+  if (!/\/products\/[^/]+$/i.test(pageUrl.pathname)) return [];
   try {
     const res = await fetchWithTimeout(`${pageUrl.origin}${pageUrl.pathname}.json`, {
       "User-Agent": USER_AGENT,
       Accept: "application/json",
     });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = (await res.json()) as { product?: { image?: { src?: string }; images?: { src?: string }[] } };
-    const src = data.product?.image?.src ?? data.product?.images?.[0]?.src;
-    if (!src) return null;
-    const resolved = new URL(src, pageUrl.href).href;
-    return isSafePublicUrl(resolved) ? resolved : null;
+    const srcs = [data.product?.image?.src, ...(data.product?.images?.map((i) => i.src) ?? [])].filter(
+      (s): s is string => Boolean(s),
+    );
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const src of srcs) {
+      try {
+        const resolved = new URL(src, pageUrl.href).href;
+        if (!isSafePublicUrl(resolved)) continue;
+        const key = normalizeKey(resolved);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(resolved);
+      } catch {
+        continue;
+      }
+    }
+    return out;
   } catch {
-    return null;
+    return [];
   }
 }
 
-export async function scrapeAndStoreBagImage(
-  bucket: R2Bucket,
-  db: D1Database,
-  bagId: number,
+export async function listProductImageUrls(
   productUrl: string,
-  oldKey?: string | null,
-): Promise<ScrapeResult> {
+): Promise<{ ok: true; urls: string[] } | { ok: false; reason: string }> {
   const pageUrl = isSafePublicUrl(productUrl);
   if (!pageUrl) return { ok: false, reason: "Invalid or private URL." };
 
-  let imageUrl: string | null = null;
-  let lastError = "No product image found on that page.";
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  const add = (list: string[]) => {
+    for (const u of list) {
+      const k = normalizeKey(u);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      urls.push(u);
+      if (urls.length >= 12) break;
+    }
+  };
 
+  let lastError = "No product images found on that page.";
   try {
     const pageRes = await fetchWithTimeout(pageUrl.href, {
       "User-Agent": USER_AGENT,
@@ -192,12 +235,10 @@ export async function scrapeAndStoreBagImage(
       "Accept-Language": "en-US,en;q=0.9",
     });
     const pageType = (pageRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (pageRes.ok && EXT_BY_TYPE[pageType]) {
-      return storeBagImageBytes(bucket, db, bagId, await pageRes.arrayBuffer(), pageType, oldKey);
-    }
+    if (pageRes.ok && EXT_BY_TYPE[pageType]) return { ok: true, urls: [pageUrl.href] };
     if (pageRes.ok) {
       const html = await pageRes.text();
-      imageUrl = extractImageUrl(html, pageRes.url || pageUrl.href);
+      add(extractImageUrls(html, pageRes.url || pageUrl.href));
     } else {
       lastError = `Product page returned HTTP ${pageRes.status}.`;
     }
@@ -205,11 +246,20 @@ export async function scrapeAndStoreBagImage(
     lastError = `Couldn't fetch page (${err instanceof Error ? err.message : "network error"}).`;
   }
 
-  if (!imageUrl) {
-    imageUrl = await tryShopifyJsonImage(pageUrl);
+  if (urls.length < 2) {
+    add(await tryShopifyJsonImages(pageUrl));
   }
-  if (!imageUrl) return { ok: false, reason: lastError };
+  return urls.length ? { ok: true, urls } : { ok: false, reason: lastError };
+}
 
+export async function storeBagImageFromUrl(
+  bucket: R2Bucket,
+  db: D1Database,
+  bagId: number,
+  imageUrl: string,
+  oldKey?: string | null,
+): Promise<ScrapeResult> {
+  if (!isSafePublicUrl(imageUrl)) return { ok: false, reason: "Invalid or private image URL." };
   let imgRes: Response;
   try {
     imgRes = await fetchWithTimeout(imageUrl, {
@@ -220,8 +270,19 @@ export async function scrapeAndStoreBagImage(
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
   if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
-
   return storeBagImageBytes(bucket, db, bagId, await imgRes.arrayBuffer(), imgRes.headers.get("content-type") ?? "", oldKey);
+}
+
+export async function scrapeAndStoreBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  bagId: number,
+  productUrl: string,
+  oldKey?: string | null,
+): Promise<ScrapeResult> {
+  const found = await listProductImageUrls(productUrl);
+  if (!found.ok) return found;
+  return storeBagImageFromUrl(bucket, db, bagId, found.urls[0], oldKey);
 }
 
 export async function removeBagImage(bucket: R2Bucket, db: D1Database, bagId: number, oldKey?: string | null) {
