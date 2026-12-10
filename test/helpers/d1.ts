@@ -1,0 +1,27 @@
+import { readdir, readFile } from "node:fs/promises";
+import { getPlatformProxy } from "wrangler";
+
+const DATA_TABLES = ["bag_tags", "freezes", "bags", "tags", "roasters", "origins", "sources"];
+
+export async function localD1() {
+  const proxy = await getPlatformProxy<Env>({ configPath: "wrangler.jsonc", persist: false, remoteBindings: false });
+  const db = proxy.env.DB;
+  for (const file of (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort()) {
+    const sql = await readFile(`migrations/${file}`, "utf8");
+    const statements = sql
+      .split(/;\s*(?:\n|$)/)
+      .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
+      .filter(Boolean);
+    await db.batch(statements.map((s) => db.prepare(s)));
+  }
+
+  return {
+    db,
+    reset: () =>
+      db.batch([
+        ...DATA_TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)),
+        db.prepare("UPDATE settings SET value = CASE key WHEN 'weekly_grams' THEN '200' ELSE '2' END"),
+      ]),
+    dispose: proxy.dispose,
+  };
+}

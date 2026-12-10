@@ -1,0 +1,325 @@
+import { restDays, type BagState } from "../../shared/rest";
+import type { BagCreate, BagFilters, BagUpdate, Family, TagKind } from "../../shared/schemas";
+import { badRequest, conflict, notFound } from "./errors";
+
+export interface Named {
+  id: number;
+  name: string;
+}
+
+export interface TagRef extends Named {
+  family: Family | null;
+}
+
+export interface Freeze {
+  id: number;
+  started_on: string;
+  ended_on: string | null;
+  state_before: "sealed" | "open";
+}
+
+export interface Bag {
+  id: number;
+  name: string;
+  state: BagState;
+  roaster: Named | null;
+  origin: Named | null;
+  source: Named | null;
+  amount_g: number;
+  roast_date: string | null;
+  processing: TagRef[];
+  varietals: TagRef[];
+  tasting_notes: TagRef[];
+  freezes: Freeze[];
+  days_frozen: number;
+  days_rested: number | null;
+  notion_page_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface BagRow {
+  id: number;
+  name: string;
+  state: BagState;
+  amount_g: number;
+  roast_date: string | null;
+  notion_page_id: string | null;
+  created_at: string;
+  updated_at: string;
+  roaster_id: number | null;
+  roaster_name: string | null;
+  origin_id: number | null;
+  origin_name: string | null;
+  source_id: number | null;
+  source_name: string | null;
+}
+
+interface TagRow extends TagRef {
+  bag_id: number;
+  kind: TagKind;
+}
+
+interface FreezeRow extends Freeze {
+  bag_id: number;
+}
+
+const TAG_FIELDS = { processing: "processing", varietal: "varietals", tasting_note: "tasting_notes" } as const;
+const LOOKUPS = { roaster: "roasters", origin: "origins", source: "sources" } as const;
+type LookupField = keyof typeof LOOKUPS;
+
+interface Where {
+  sql: string;
+  params: unknown[];
+}
+
+function bagWhere(filters: Omit<BagFilters, "today"> & { id?: number }): Where {
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (filters.id !== undefined) {
+    clauses.push("b.id = ?");
+    params.push(filters.id);
+  }
+  if (filters.state) {
+    clauses.push("b.state = ?");
+    params.push(filters.state);
+  }
+  if (filters.roaster !== undefined) {
+    clauses.push("b.roaster_id = ?");
+    params.push(filters.roaster);
+  }
+  if (filters.tag !== undefined) {
+    clauses.push("EXISTS (SELECT 1 FROM bag_tags x WHERE x.bag_id = b.id AND x.tag_id = ?)");
+    params.push(filters.tag);
+  }
+  return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
+}
+
+const named = (id: number | null, name: string | null): Named | null =>
+  id === null || name === null ? null : { id, name };
+
+async function queryBags(db: D1Database, where: Where, today: string): Promise<Bag[]> {
+  const ids = `SELECT b.id FROM bags b ${where.sql}`;
+  const [bagRows, tagRows, freezeRows] = await db.batch([
+    db
+      .prepare(
+        `SELECT b.id, b.name, b.state, b.amount_g, b.roast_date, b.notion_page_id, b.created_at, b.updated_at,
+                b.roaster_id, r.name AS roaster_name, b.origin_id, o.name AS origin_name, b.source_id, s.name AS source_name
+           FROM bags b
+           LEFT JOIN roasters r ON r.id = b.roaster_id
+           LEFT JOIN origins o ON o.id = b.origin_id
+           LEFT JOIN sources s ON s.id = b.source_id
+           ${where.sql}`,
+      )
+      .bind(...where.params),
+    db
+      .prepare(
+        `SELECT bt.bag_id, t.id, t.kind, t.name, t.family
+           FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
+          WHERE bt.bag_id IN (${ids})
+          ORDER BY t.name COLLATE NOCASE`,
+      )
+      .bind(...where.params),
+    db
+      .prepare(
+        `SELECT id, bag_id, started_on, ended_on, state_before FROM freezes
+          WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
+      )
+      .bind(...where.params),
+  ]);
+
+  const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
+  const freezesByBag = Map.groupBy(freezeRows.results as unknown as FreezeRow[], (f) => f.bag_id);
+
+  const bags = (bagRows.results as unknown as BagRow[]).map((row): Bag => {
+    const tags = tagsByBag.get(row.id) ?? [];
+    const freezes = (freezesByBag.get(row.id) ?? []).map(({ id, started_on, ended_on, state_before }) => ({
+      id,
+      started_on,
+      ended_on,
+      state_before,
+    }));
+    const byKind = (kind: TagKind) =>
+      tags.filter((t) => t.kind === kind).map(({ id, name, family }) => ({ id, name, family }));
+    return {
+      id: row.id,
+      name: row.name,
+      state: row.state,
+      roaster: named(row.roaster_id, row.roaster_name),
+      origin: named(row.origin_id, row.origin_name),
+      source: named(row.source_id, row.source_name),
+      amount_g: row.amount_g,
+      roast_date: row.roast_date,
+      processing: byKind("processing"),
+      varietals: byKind("varietal"),
+      tasting_notes: byKind("tasting_note"),
+      freezes,
+      ...restDays({ state: row.state, roast_date: row.roast_date, freezes }, today),
+      notion_page_id: row.notion_page_id,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    };
+  });
+
+  return bags.sort(
+    (a, b) =>
+      (b.days_rested ?? -Infinity) - (a.days_rested ?? -Infinity) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+      a.id - b.id,
+  );
+}
+
+export function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
+  return queryBags(db, bagWhere(filters), today);
+}
+
+export async function getBag(db: D1Database, id: number, today: string): Promise<Bag> {
+  const [bag] = await queryBags(db, bagWhere({ id }), today);
+  if (!bag) throw notFound("Bag");
+  return bag;
+}
+
+const lookupId = (field: LookupField) => `(SELECT id FROM ${LOOKUPS[field]} WHERE name = ?)`;
+
+function upsertLookups(db: D1Database, values: Partial<Record<LookupField, string | null | undefined>>): D1PreparedStatement[] {
+  return (Object.keys(LOOKUPS) as LookupField[])
+    .filter((field) => values[field])
+    .map((field) =>
+      db.prepare(`INSERT INTO ${LOOKUPS[field]} (name) VALUES (?) ON CONFLICT (name) DO NOTHING`).bind(values[field]),
+    );
+}
+
+function linkTags(db: D1Database, bagIdSql: string, bagIdParams: unknown[], kind: TagKind, names: string[]) {
+  return names.flatMap((name) => [
+    db.prepare("INSERT INTO tags (kind, name) VALUES (?, ?) ON CONFLICT (kind, name) DO NOTHING").bind(kind, name),
+    db
+      .prepare(`INSERT OR IGNORE INTO bag_tags (bag_id, tag_id) SELECT ${bagIdSql}, id FROM tags WHERE kind = ? AND name = ?`)
+      .bind(...bagIdParams, kind, name),
+  ]);
+}
+
+export async function createBag(db: D1Database, input: Omit<BagCreate, "today">, today: string): Promise<Bag> {
+  const newestBag = "(SELECT max(id) FROM bags)";
+  const lookups = upsertLookups(db, input);
+  const statements = [
+    ...lookups,
+    db
+      .prepare(
+        `INSERT INTO bags (name, state, roaster_id, origin_id, source_id, amount_g, roast_date)
+         VALUES (?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ${lookupId("source")}, ?, ?)`,
+      )
+      .bind(input.name, input.state, input.roaster, input.origin, input.source, input.amount_g, input.roast_date),
+    ...(Object.keys(TAG_FIELDS) as TagKind[]).flatMap((kind) =>
+      linkTags(db, newestBag, [], kind, input[TAG_FIELDS[kind]]),
+    ),
+  ];
+  const results = await db.batch(statements);
+  const id = results[lookups.length].meta.last_row_id;
+  return getBag(db, id, today);
+}
+
+async function currentState(db: D1Database, id: number): Promise<BagState> {
+  const row = await db.prepare("SELECT state FROM bags WHERE id = ?").bind(id).first<{ state: BagState }>();
+  if (!row) throw notFound("Bag");
+  return row.state;
+}
+
+export type BagPatch = Partial<Omit<BagUpdate, "id" | "today">> & { id: number };
+
+export async function updateBag(db: D1Database, input: BagPatch, today: string): Promise<Bag> {
+  const state = await currentState(db, input.id);
+  if (input.state && input.state !== state && state === "frozen") {
+    throw conflict("Thaw this bag before changing its state.");
+  }
+
+  const sets: string[] = ["updated_at = datetime('now')"];
+  const params: unknown[] = [];
+  const set = (column: string, value: unknown, sql = "?") => {
+    sets.push(`${column} = ${sql}`);
+    params.push(value);
+  };
+  if (input.name !== undefined) set("name", input.name);
+  if (input.state !== undefined) set("state", input.state);
+  if (input.amount_g !== undefined) set("amount_g", input.amount_g);
+  if (input.roast_date !== undefined) set("roast_date", input.roast_date);
+  for (const field of Object.keys(LOOKUPS) as LookupField[]) {
+    if (input[field] !== undefined) set(`${field}_id`, input[field], lookupId(field));
+  }
+
+  const statements = [
+    ...upsertLookups(db, input),
+    db.prepare(`UPDATE bags SET ${sets.join(", ")} WHERE id = ?`).bind(...params, input.id),
+  ];
+  for (const kind of Object.keys(TAG_FIELDS) as TagKind[]) {
+    const names = input[TAG_FIELDS[kind]];
+    if (names === undefined) continue;
+    statements.push(
+      db
+        .prepare("DELETE FROM bag_tags WHERE bag_id = ? AND tag_id IN (SELECT id FROM tags WHERE kind = ?)")
+        .bind(input.id, kind),
+      ...linkTags(db, "?", [input.id], kind, names),
+    );
+  }
+  await db.batch(statements);
+  return getBag(db, input.id, today);
+}
+
+export async function deleteBag(db: D1Database, id: number): Promise<void> {
+  const [, , deleted] = await db.batch([
+    db.prepare("DELETE FROM bag_tags WHERE bag_id = ?").bind(id),
+    db.prepare("DELETE FROM freezes WHERE bag_id = ?").bind(id),
+    db.prepare("DELETE FROM bags WHERE id = ?").bind(id),
+  ]);
+  if (deleted.meta.changes === 0) throw notFound("Bag");
+}
+
+export async function freezeBag(db: D1Database, id: number, today: string): Promise<Bag> {
+  const state = await currentState(db, id);
+  if (state === "frozen") throw conflict("This bag is already frozen.");
+  if (state === "empty") throw conflict("Empty bags can't be frozen.");
+
+  const last = await db
+    .prepare("SELECT max(ended_on) AS ended_on FROM freezes WHERE bag_id = ?")
+    .bind(id)
+    .first<{ ended_on: string | null }>();
+  if (last?.ended_on && today < last.ended_on) throw badRequest("That date is before the last thaw.");
+
+  const [, updated] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO freezes (bag_id, started_on, state_before)
+         SELECT id, ?, state FROM bags WHERE id = ? AND state IN ('sealed', 'open')`,
+      )
+      .bind(today, id),
+    db
+      .prepare("UPDATE bags SET state = 'frozen', updated_at = datetime('now') WHERE id = ? AND state IN ('sealed', 'open')")
+      .bind(id),
+  ]);
+  if (updated.meta.changes !== 1) throw conflict("This bag changed while freezing. Reload and try again.");
+  return getBag(db, id, today);
+}
+
+export async function thawBag(db: D1Database, id: number, today: string): Promise<Bag> {
+  const state = await currentState(db, id);
+  if (state !== "frozen") throw conflict("This bag isn't frozen.");
+
+  const open = await db
+    .prepare("SELECT started_on FROM freezes WHERE bag_id = ? AND ended_on IS NULL")
+    .bind(id)
+    .first<{ started_on: string }>();
+  if (!open) throw conflict("This bag has no open freeze to end.");
+  if (today < open.started_on) throw badRequest("That date is before the freeze started.");
+
+  const [updated] = await db.batch([
+    db
+      .prepare(
+        `UPDATE bags SET state = (SELECT state_before FROM freezes WHERE bag_id = ?1 AND ended_on IS NULL),
+                         updated_at = datetime('now')
+          WHERE id = ?1 AND state = 'frozen'`,
+      )
+      .bind(id),
+    db.prepare("UPDATE freezes SET ended_on = ? WHERE bag_id = ? AND ended_on IS NULL").bind(today, id),
+  ]);
+  if (updated.meta.changes !== 1) throw conflict("This bag changed while thawing. Reload and try again.");
+  return getBag(db, id, today);
+}
