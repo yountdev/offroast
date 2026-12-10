@@ -1,6 +1,7 @@
 ---
 import type { Bag } from "../../lib/db/bags";
 import { formatDate, formatGrams } from "../../lib/ui";
+import BagMenu from "./BagMenu.astro";
 import FreezeButton from "./FreezeButton.astro";
 import RestDays from "./RestDays.astro";
 import StateChip from "./StateChip.astro";
@@ -9,10 +10,11 @@ import TagChips from "./TagChips.astro";
 interface Props {
   bags: Bag[];
   freezeButtons?: boolean;
+  menu?: boolean;
   showAmount?: boolean;
 }
 
-const { bags, freezeButtons = false, showAmount = false } = Astro.props;
+const { bags, freezeButtons = false, menu = false, showAmount = false } = Astro.props;
 const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ");
 const th = "sticky top-0 border-b border-line bg-surface px-3 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted";
 const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b-0";
@@ -40,6 +42,7 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
             {showAmount && ` · ${formatGrams(bag.amount_g)}`}
           </span>
           {freezeButtons && <FreezeButton bag={bag} />}
+          {menu && <BagMenu bag={bag} place="card" />}
         </div>
       </li>
     ))
@@ -64,6 +67,13 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
           freezeButtons && (
             <th class={th}>
               <span class="sr-only">Freeze or thaw</span>
+            </th>
+          )
+        }
+        {
+          menu && (
+            <th class={th}>
+              <span class="sr-only">Actions</span>
             </th>
           )
         }
@@ -101,6 +111,13 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
               freezeButtons && (
                 <td class={td}>
                   <FreezeButton bag={bag} />
+                </td>
+              )
+            }
+            {
+              menu && (
+                <td class={`${td} py-1 text-right`}>
+                  <BagMenu bag={bag} place="row" />
                 </td>
               )
             }
