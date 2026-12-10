@@ -54,10 +54,23 @@
 
 <div class="card">
   <div class="mb-5 flex items-center gap-2">
-    <svg class="size-5 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M6.5 3H14l5 5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4.5A1.5 1.5 0 0 1 6.5 3Z" />
-      <path d="M14 3v4.2a.8.8 0 0 0 .8.8H19" />
-      <circle cx="12" cy="14" r="1.75" fill="currentColor" stroke="none" />
+    <svg class="size-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <clipPath id="login-bean-l">
+          <path d="M2 2 H12 C9.2 8.2 14.8 15.8 12 22 H2 Z" />
+        </clipPath>
+        <clipPath id="login-bean-r">
+          <path d="M12 2 H22 V22 H12 C14.8 15.8 9.2 8.2 12 2 Z" />
+        </clipPath>
+        <mask id="login-bean-m">
+          <rect width="24" height="24" fill="#ffffff" />
+          <path d="M12 3.2 C9.2 8.2 14.8 15.8 12 20.8" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" />
+        </mask>
+      </defs>
+      <g transform="rotate(-22 12 12)" mask="url(#login-bean-m)">
+        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="var(--color-ink)" clip-path="url(#login-bean-l)" />
+        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="var(--color-accent)" clip-path="url(#login-bean-r)" />
+      </g>
     </svg>
     <h1 class="m-0 text-[1.5rem] tracking-[-0.02em]">Parchment</h1>
   </div>

@@ -1,5 +1,6 @@
 ---
 import { env } from "cloudflare:workers";
+import BrandMark from "../../components/BrandMark.astro";
 import Base from "../../layouts/Base.astro";
 import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, issueLoginCode } from "../../lib/auth/email-link";
 import { createSession } from "../../lib/auth/sessions";
@@ -32,6 +33,10 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
 <Base title="Sign in">
   <main class="grid min-h-dvh place-items-center p-6">
     <div class="card">
+      <div class="mb-4 flex items-center gap-2">
+        <BrandMark variant="split" class="size-5 shrink-0" />
+        <span class="font-ui text-[1.1rem] font-bold tracking-[-0.02em] text-ink">Parchment</span>
+      </div>
       {
         view === "sign-in" ? (
           <form method="post">
