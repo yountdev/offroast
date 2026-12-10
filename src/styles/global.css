@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f1ea;
+  --surface: #fffaf3;
+  --ink: #2b1d14;
+  --muted: #6e5a4a;
+  --line: #e2d5c5;
+  --accent: #9a4a1f;
+  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-ui: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a130e;
+    --surface: #231a13;
+    --ink: #f1e6d8;
+    --muted: #b49d88;
+    --line: #3a2c21;
+    --accent: #e08a55;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}

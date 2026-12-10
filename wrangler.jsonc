@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "coffee-tracker",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "coffee.example.com", "custom_domain": true }],
+  "assets": { "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "coffee-tracker",
+      "database_id": "2f38b156-a9f5-4a26-8ef8-ad222d9f9c10",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "coffee-tracker-backups" }],
+  "triggers": { "crons": ["0 8 * * *"] },
+  "vars": {
+    "ORIGIN": "https://coffee.example.com",
+    "RP_ID": "coffee.example.com",
+    "OWNER_EMAIL": "owner@example.com",
+    "MAIL_FROM": "coffee@example.com"
+  },
+  "observability": { "enabled": true }
+}
