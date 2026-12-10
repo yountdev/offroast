@@ -31,35 +31,6 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  screenshots:
-    needs: check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - name: Seed a local database with made-up bags
-        run: |
-          cp .dev.vars.example .dev.vars
-          npx wrangler d1 migrations apply DB --local
-          npx wrangler d1 execute DB --local --file scripts/screenshots/seed.sql
-      - name: Take screenshots
-        run: |
-          npx wrangler dev --port 8787 --var OWNER_EMAIL:owner@example.com > wrangler.log 2>&1 &
-          for i in $(seq 60); do curl -sf -o /dev/null http://localhost:8787/login && break; sleep 1; done
-          node scripts/screenshots/shoot.mjs
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: screenshots
-          path: screenshots/
-          retention-days: 30
-
   deploy:
     needs: check
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
