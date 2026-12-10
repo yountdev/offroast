@@ -1,4 +1,4 @@
-import { daysBetween } from "./dates";
+import { daysBetween } from "./dates.ts";
 
 export type BagState = "sealed" | "frozen" | "open" | "empty";
 
