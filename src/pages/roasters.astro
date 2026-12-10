@@ -1,0 +1,95 @@
+---
+import RestDays from "../components/bags/RestDays.astro";
+import StateChip from "../components/bags/StateChip.astro";
+import RoasterChart from "../components/RoasterChart.astro";
+import App from "../layouts/App.astro";
+import { listBags, type Bag } from "../lib/db/bags";
+import { getStats } from "../lib/db/stats";
+import { plural } from "../lib/ui";
+import { todayIn } from "../shared/dates";
+import { env } from "cloudflare:workers";
+
+const [bags, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
+const groups = [
+  ...Map.groupBy(
+    bags.filter((b) => b.state !== "empty"),
+    (b: Bag) => b.roaster?.name ?? "No roaster",
+  ),
+].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b));
+---
+
+<App title="Roasters">
+  <div class="page-head">
+    <h1>Roasters</h1>
+  </div>
+
+  <RoasterChart bars={stats.roasters} />
+
+  <h2>On hand by roaster</h2>
+  <div class="groups">
+    {
+      groups.map(([name, list]) => (
+        <section class="group">
+          <h3>
+            {name} <span class="muted">{plural(list.length, "bag")}</span>
+          </h3>
+          <ul>
+            {list.map((bag) => (
+              <li>
+                <StateChip state={bag.state} />
+                <a href={`/bags/${bag.id}`}>{bag.name}</a>
+                <RestDays bag={bag} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </div>
+</App>
+
+<style>
+  h2 {
+    margin: 2rem 0 1rem;
+    font-size: 1.3rem;
+  }
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  .group {
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+  }
+  h3 {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 0.6rem;
+    font-size: 1.05rem;
+  }
+  h3 .muted {
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+  ul {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  li a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+</style>

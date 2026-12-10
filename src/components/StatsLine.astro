@@ -1,0 +1,25 @@
+---
+import { getStats } from "../lib/db/stats";
+import { formatGrams } from "../lib/ui";
+import { env } from "cloudflare:workers";
+
+const stats = await getStats(env.DB);
+const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const runway = `${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
+---
+
+<p class="stats">
+  <strong>{formatGrams(stats.grams_on_hand)}</strong>{` on hand · ${runway}`}
+</p>
+
+<style>
+  .stats {
+    margin: 0;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 0.9rem;
+  }
+  strong {
+    color: var(--ink);
+  }
+</style>
