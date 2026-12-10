@@ -57,7 +57,7 @@
       <div class="flex gap-[0.4rem]">
         {#each states as s (s.value)}
           <label
-            class={`tone-${s.tone} grid min-h-[2.6rem] flex-1 cursor-pointer place-items-center rounded-xl border font-ui focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line bg-surface text-muted"}`}
+            class={`tone-${s.tone} grid min-h-[2.6rem] flex-1 cursor-pointer place-items-center rounded-md border font-ui focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
           >
             <input type="radio" name="state" value={s.value} bind:group={values.state} class="sr-only" />
             {s.label}

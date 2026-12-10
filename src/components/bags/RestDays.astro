@@ -10,7 +10,7 @@ const { bag } = Astro.props;
 
 {
   bag.days_rested === null ? (
-    <span class="font-ui text-[0.85rem] whitespace-nowrap text-muted">—</span>
+    <span class="font-ui text-[0.85rem] whitespace-nowrap text-muted">Unknown</span>
   ) : (
     <span class="font-ui whitespace-nowrap">
       <strong class="text-[1.15rem] tabular-nums">{bag.days_rested}</strong> <span class="text-[0.85rem] text-muted">{bag.days_rested === 1 ? "day" : "days"}</span>

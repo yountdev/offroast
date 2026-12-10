@@ -3,11 +3,12 @@
 @source inline("tone-{blue,purple,green,gray,red,pink,yellow,orange,brown}");
 
 @theme static {
-  --color-bg: #f6f1ea;
-  --color-surface: #fffaf3;
-  --color-ink: #2b1d14;
-  --color-muted: #6e5a4a;
-  --color-line: #e2d5c5;
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-sunken: #f2f1ee;
+  --color-ink: #14120f;
+  --color-muted: #56514a;
+  --color-line: #dedcd7;
   --color-accent: #9a4a1f;
   --color-danger: #b3261e;
 
@@ -20,6 +21,8 @@
   --font-ui: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
 
   --breakpoint-wide: 64rem;
+
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.14);
 }
 
 @theme inline {
@@ -29,11 +32,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #1a130e;
-    --color-surface: #231a13;
-    --color-ink: #f1e6d8;
-    --color-muted: #b49d88;
-    --color-line: #3a2c21;
+    --color-bg: #121110;
+    --color-surface: #181715;
+    --color-sunken: #23211e;
+    --color-ink: #f1eee9;
+    --color-muted: #b6b0a6;
+    --color-line: #34312c;
     --color-accent: #e08a55;
 
     --color-mark-sealed: #5f9ce2;
@@ -54,7 +58,7 @@
   h1,
   h2,
   h3 {
-    @apply font-bold;
+    @apply font-bold text-ink;
   }
   a {
     @apply text-accent underline;
@@ -140,25 +144,26 @@
 
 @layer components {
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-transparent bg-accent px-[1.1rem] font-ui font-semibold text-surface no-underline;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent bg-accent px-[1.1rem] font-ui font-semibold text-surface no-underline;
+    @apply hover:bg-[color-mix(in_srgb,var(--color-accent)_86%,var(--color-ink))] active:translate-y-px motion-reduce:active:translate-y-0;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
     @apply disabled:cursor-progress disabled:opacity-60;
   }
   .btn-quiet {
-    @apply border-line bg-transparent text-ink;
+    @apply border-line bg-transparent text-ink hover:bg-sunken;
   }
   .btn-danger {
-    @apply border-line bg-transparent text-danger;
+    @apply border-line bg-transparent text-danger hover:bg-sunken;
   }
   .btn-small {
-    @apply min-h-[2.1rem] rounded-[0.6rem] px-3 text-[0.88rem];
+    @apply min-h-[2.1rem] px-3 text-[0.88rem];
   }
   .field {
-    @apply min-h-11 w-full rounded-xl border border-line bg-surface px-[0.85rem] font-ui text-ink;
+    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
   .field-small {
-    @apply min-h-[2.1rem] w-auto rounded-[0.6rem] text-[0.88rem];
+    @apply min-h-[2.1rem] w-auto text-[0.88rem];
   }
   select.field {
     @apply appearance-none bg-no-repeat pr-8;
@@ -171,10 +176,10 @@
     background-size: 0.3rem 0.3rem;
   }
   .card {
-    @apply w-full max-w-[26rem] rounded-[1.25rem] border border-line bg-surface p-7;
+    @apply w-full max-w-[26rem] rounded-md border border-line bg-surface p-7;
   }
   .chip {
-    @apply inline-flex items-center gap-[0.3rem] rounded-full bg-tone-bg px-[0.55rem] py-[0.1rem] font-ui text-[0.82rem] leading-normal whitespace-nowrap text-tone-fg;
+    @apply inline-flex items-center gap-[0.3rem] rounded bg-tone-bg px-[0.5rem] py-[0.1rem] font-ui text-[0.82rem] leading-normal whitespace-nowrap text-tone-fg;
   }
   .chip-plain {
     @apply border border-line;
@@ -201,6 +206,6 @@
     @apply m-0 text-[clamp(1.7rem,5vw,2.3rem)];
   }
   .toast {
-    @apply fixed inset-x-4 bottom-4 mx-auto max-w-[30rem] rounded-[0.8rem] border border-line bg-surface px-4 py-[0.8rem] shadow-[0_8px_24px_rgb(0_0_0/0.15)];
+    @apply fixed inset-x-4 bottom-4 mx-auto max-w-[30rem] rounded-md border border-line bg-surface px-4 py-[0.8rem] shadow-float;
   }
 }

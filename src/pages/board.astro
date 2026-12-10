@@ -23,7 +23,7 @@ const columns = BAG_STATES.map((state) => {
     {
       columns.map((col) => (
         <section
-          class={`rounded-2xl border border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] p-[0.9rem] tone-${STATE_TONE[col.state]}`} aria-labelledby={`col-${col.state}`}>
+          class={`rounded-md border border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] p-[0.9rem] tone-${STATE_TONE[col.state]}`} aria-labelledby={`col-${col.state}`}>
           <h2 id={`col-${col.state}`} class="mb-[0.6rem] flex items-center justify-between text-base">
             <span class="chip text-[0.95rem] font-semibold">{STATE_LABEL[col.state]}</span>
             <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
