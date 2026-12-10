@@ -1,0 +1,44 @@
+---
+import type { Bag } from "../../lib/db/bags";
+
+interface Props {
+  bag: Bag;
+  place: string;
+}
+
+const { bag, place } = Astro.props;
+const items =
+  bag.state === "frozen"
+    ? [["thaw", "Thaw"]]
+    : bag.state === "sealed"
+      ? [["open", "Open"], ["freeze", "Freeze"], ["empty", "Mark empty"]]
+      : bag.state === "open"
+        ? [["freeze", "Freeze"], ["empty", "Mark empty"]]
+        : [];
+const menuId = `bag-menu-${place}-${bag.id}`;
+---
+
+{
+  items.length > 0 && (
+    <>
+      <button type="button" class="btn btn-small btn-quiet px-2" popovertarget={menuId} aria-label={`Actions for ${bag.name}`} data-bag-menu-button>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <circle cx="4" cy="10" r="1.7" />
+          <circle cx="10" cy="10" r="1.7" />
+          <circle cx="16" cy="10" r="1.7" />
+        </svg>
+      </button>
+      <div id={menuId} popover class="bag-menu" data-bag-menu>
+        {items.map(([action, label]) => (
+          <button type="button" class="bag-menu-item" data-bag-action={action} data-id={bag.id}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+<script>
+  import "../../scripts/bag-actions";
+</script>
