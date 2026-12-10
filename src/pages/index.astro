@@ -1,42 +1,27 @@
 ---
+import BagList from "../components/bags/BagList.astro";
 import App from "../layouts/App.astro";
+import { listBags } from "../lib/db/bags";
+import { formatGrams, plural } from "../lib/ui";
+import { todayIn } from "../shared/dates";
+import { env } from "cloudflare:workers";
+
+const bags = (await listBags(env.DB, {}, todayIn())).filter((b) => b.state !== "empty");
+const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 ---
 
-<App>
-  <section>
-    <svg viewBox="0 0 64 64" aria-hidden="true" class="mark">
-      <path d="M14 26h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z" />
-      <path d="M44 30h4a6 6 0 0 1 0 12h-4" />
-      <path d="M24 12c-2 3 2 5 0 8M32 12c-2 3 2 5 0 8" />
-    </svg>
-    <h1>You're in.</h1>
-    <p class="muted">Bags, the board and stats come next.</p>
-  </section>
+<App title="On hand">
+  <div class="page-head">
+    <h1>On hand</h1>
+    <span class="muted">{plural(bags.length, "bag")} · {formatGrams(grams)}</span>
+  </div>
+  {
+    bags.length ? (
+      <BagList bags={bags} />
+    ) : (
+      <p class="muted">
+        Nothing on hand. <a href="/add">Add a bag</a>.
+      </p>
+    )
+  }
 </App>
-
-<style>
-  section {
-    min-height: 60dvh;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 0.5rem;
-    text-align: center;
-  }
-  .mark {
-    width: 3.5rem;
-    height: 3.5rem;
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  h1 {
-    margin: 0.5rem 0 0;
-    font-size: clamp(2rem, 6vw, 3rem);
-  }
-  p {
-    margin: 0;
-  }
-</style>

@@ -1,0 +1,49 @@
+---
+import type { Bag } from "../../lib/db/bags";
+
+interface Props {
+  bag: Bag;
+}
+
+const { bag } = Astro.props;
+const action = bag.state === "frozen" ? "thaw" : bag.state === "empty" ? null : "freeze";
+---
+
+{
+  action && (
+    <button type="button" class="btn small quiet" data-bag-action={action} data-id={bag.id}>
+      {action === "thaw" ? "Thaw" : "Freeze"}
+    </button>
+  )
+}
+
+<script>
+  import { actions } from "astro:actions";
+
+  const toast = () => {
+    let el = document.getElementById("toast");
+    if (!el) {
+      el = document.createElement("p");
+      el.id = "toast";
+      el.setAttribute("role", "alert");
+      el.className = "note error toast";
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+
+  document.addEventListener("click", async (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button[data-bag-action]");
+    if (!button || button.disabled) return;
+    const id = Number(button.dataset.id);
+    const run = button.dataset.bagAction === "thaw" ? actions.bags.thaw : actions.bags.freeze;
+    button.disabled = true;
+    const { error } = await run({ id });
+    if (error) {
+      button.disabled = false;
+      toast().textContent = error.message;
+      return;
+    }
+    location.reload();
+  });
+</script>

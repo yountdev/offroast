@@ -1,12 +1,32 @@
 import { ActionError, defineAction } from "astro:actions";
 import { z } from "astro/zod";
 import { env } from "cloudflare:workers";
-import { createBag, deleteBag, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import {
+  createBag,
+  deleteBag,
+  deleteFreeze,
+  editFreeze,
+  freezeBag,
+  getBag,
+  listBags,
+  thawBag,
+  updateBag,
+} from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../lib/db/options";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import { todayIn } from "../shared/dates";
-import { bagCreate, bagFilters, bagUpdate, family, id, isoDate, optionTable, settingsUpdate } from "../shared/schemas";
+import {
+  bagCreate,
+  bagFilters,
+  bagUpdate,
+  family,
+  freezeEdit,
+  id,
+  isoDate,
+  optionTable,
+  settingsUpdate,
+} from "../shared/schemas";
 
 async function run<T>(work: () => Promise<T>): Promise<T> {
   try {
@@ -52,6 +72,14 @@ export const bags = {
   thaw: defineAction({
     input: byIdOnDay,
     handler: ({ id, today }) => run(() => thawBag(env.DB, id, day(today))),
+  }),
+  editFreeze: defineAction({
+    input: freezeEdit,
+    handler: ({ today, ...freeze }) => run(() => editFreeze(env.DB, freeze, day(today))),
+  }),
+  deleteFreeze: defineAction({
+    input: byIdOnDay,
+    handler: ({ id, today }) => run(() => deleteFreeze(env.DB, id, day(today))),
   }),
 };
 

@@ -1,0 +1,17 @@
+---
+import AddBag from "../components/bags/AddBag.svelte";
+import { pickerLists } from "../components/bags/types";
+import App from "../layouts/App.astro";
+import { listOptions } from "../lib/db/options";
+import { todayIn } from "../shared/dates";
+import { env } from "cloudflare:workers";
+
+const lists = pickerLists(await listOptions(env.DB));
+---
+
+<App title="Add bag">
+  <div class="page-head">
+    <h1>Add a bag</h1>
+  </div>
+  <AddBag client:load {lists} today={todayIn()} />
+</App>
