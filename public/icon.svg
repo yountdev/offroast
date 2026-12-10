@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#9a4a1f"/><g transform="translate(100 97) scale(13)" fill="none" stroke="#ffffff" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3H14l5 5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4.5A1.5 1.5 0 0 1 6.5 3Z"/><path d="M14 3v4.2a.8.8 0 0 0 .8.8H19"/><circle cx="12" cy="14" r="1.75" fill="#ffffff" stroke="none"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="inkBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#221e1a"/>
+      <stop offset="100%" stop-color="#14120f"/>
+    </linearGradient>
+    <clipPath id="leftHalf">
+      <path d="M100 90 H256 C206 188 306 324 256 422 H100 Z"/>
+    </clipPath>
+    <clipPath id="rightHalf">
+      <path d="M256 90 H412 V422 H256 C306 324 206 188 256 90 Z"/>
+    </clipPath>
+    <mask id="cleftCut">
+      <rect width="512" height="512" fill="#ffffff"/>
+      <path d="M256 104 C206 188 306 324 256 408" fill="none" stroke="#000000" stroke-width="24" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" fill="url(#inkBg)"/>
+  <g transform="rotate(-22 256 256)" mask="url(#cleftCut)">
+    <ellipse cx="256" cy="256" rx="116" ry="148" fill="#f5efe4" clip-path="url(#leftHalf)"/>
+    <ellipse cx="256" cy="256" rx="116" ry="148" fill="#c96b38" clip-path="url(#rightHalf)"/>
+  </g>
+</svg>

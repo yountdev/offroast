@@ -1,0 +1,44 @@
+---
+interface Props {
+  variant?: "mono" | "split";
+  class?: string;
+}
+
+const { variant = "mono", class: className = "size-[1.15rem] shrink-0" } = Astro.props;
+const uid = `pm-${variant}-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+{
+  variant === "split" ? (
+    <svg class={className} viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <clipPath id={`${uid}-l`}>
+          <path d="M2 2 H12 C9.2 8.2 14.8 15.8 12 22 H2 Z" />
+        </clipPath>
+        <clipPath id={`${uid}-r`}>
+          <path d="M12 2 H22 V22 H12 C14.8 15.8 9.2 8.2 12 2 Z" />
+        </clipPath>
+        <mask id={`${uid}-m`}>
+          <rect width="24" height="24" fill="#ffffff" />
+          <path d="M12 3.2 C9.2 8.2 14.8 15.8 12 20.8" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" />
+        </mask>
+      </defs>
+      <g transform="rotate(-22 12 12)" mask={`url(#${uid}-m)`}>
+        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="var(--color-ink)" clip-path={`url(#${uid}-l)`} />
+        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="var(--color-accent)" clip-path={`url(#${uid}-r)`} />
+      </g>
+    </svg>
+  ) : (
+    <svg class={`${className} text-accent`} viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <mask id={`${uid}-m`}>
+          <rect width="24" height="24" fill="#ffffff" />
+          <path d="M12 3.2 C9.2 8.2 14.8 15.8 12 20.8" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" />
+        </mask>
+      </defs>
+      <g transform="rotate(-22 12 12)" mask={`url(#${uid}-m)`}>
+        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="currentColor" />
+      </g>
+    </svg>
+  )
+}
