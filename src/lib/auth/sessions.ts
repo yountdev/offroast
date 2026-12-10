@@ -41,7 +41,7 @@ export async function readSession(db: D1Database, cookies: AstroCookies, now = D
     .bind(idHash, iso(now))
     .first<SessionRow>();
   if (!row) {
-    cookies.delete(SESSION_COOKIE, { path: "/" });
+    cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
     return null;
   }
   let expiresAt = row.expires_at;
@@ -55,12 +55,12 @@ export async function readSession(db: D1Database, cookies: AstroCookies, now = D
 
 export async function endSession(db: D1Database, cookies: AstroCookies, session: Session | null) {
   if (session) await db.prepare("DELETE FROM sessions WHERE id_hash = ?").bind(session.idHash).run();
-  cookies.delete(SESSION_COOKIE, { path: "/" });
+  cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
 }
 
 export async function endAllSessions(db: D1Database, cookies: AstroCookies) {
   await db.prepare("DELETE FROM sessions").run();
-  cookies.delete(SESSION_COOKIE, { path: "/" });
+  cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
 }
 
 function setCookie(cookies: AstroCookies, id: string, expiresAt: number) {

@@ -1,39 +1,59 @@
 ---
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
-import { consumeLoginToken } from "../../lib/auth/email-link";
+import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, issueLoginCode } from "../../lib/auth/email-link";
 import { createSession } from "../../lib/auth/sessions";
 
-let failed = false;
 let token = Astro.url.searchParams.get("t") ?? "";
+const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
+let view: "sign-in" | "code" | "expired" = "expired";
+let code = "";
 
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   token = String(form.get("t") ?? "");
-  if (token && (await consumeLoginToken(env.DB, token))) {
+  if (token && (await consumeLoginToken(env.DB, token, browser))) {
+    clearLoginBrowser(Astro.cookies);
     await createSession(env.DB, Astro.cookies, "email");
     return Astro.redirect("/settings?from=email", 303);
   }
-  failed = true;
+} else if (token) {
+  const check = await checkLoginToken(env.DB, token, browser);
+  if (check === "same-browser") view = "sign-in";
+  else if (check === "other-browser") {
+    code = (await issueLoginCode(env.DB, token)) ?? "";
+    if (code) view = "code";
+  }
 }
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
 
 <Base title="Sign in">
   <main class="grid min-h-dvh place-items-center p-6">
     <div class="card">
       {
-        failed || !token ? (
-          <>
-            <h1 class="mb-4 text-[1.6rem]">Link expired</h1>
-            <p class="muted mb-5">This link was already used or is more than 15 minutes old.</p>
-            <a class="btn btn-quiet" href="/login">Get a new link</a>
-          </>
-        ) : (
+        view === "sign-in" ? (
           <form method="post">
             <h1 class="mb-4 text-[1.6rem]">Sign in to Coffee</h1>
             <input type="hidden" name="t" value={token} />
             <button class="btn" type="submit">Sign in</button>
           </form>
+        ) : view === "code" ? (
+          <>
+            <h1 class="mb-3 text-[1.6rem]">Your sign-in code</h1>
+            <p class="muted mb-4">This link opened in a different browser from the one that asked for it. Type this code there to sign in.</p>
+            <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-[2rem] font-semibold tracking-[0.18em] tabular-nums select-all">
+              {code.slice(0, 4)} {code.slice(4)}
+            </p>
+            <p class="muted text-[0.9rem]">It works once and expires in 10 minutes. Never give it to anyone else.</p>
+          </>
+        ) : (
+          <>
+            <h1 class="mb-4 text-[1.6rem]">Link expired</h1>
+            <p class="muted mb-5">This link was already used, had too many wrong codes, or is more than 15 minutes old.</p>
+            <a class="btn btn-quiet" href="/login">Get a new link</a>
+          </>
         )
       }
     </div>
