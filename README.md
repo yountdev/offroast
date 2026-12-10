@@ -4,6 +4,8 @@ A private tracker for coffee bags: roaster, origin, roast and rest dates, freeze
 
 ## Develop
 
+Use Node 26 (see `.nvmrc`).
+
 ```sh
 npm install
 cp .dev.vars.example .dev.vars
