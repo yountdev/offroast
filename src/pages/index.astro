@@ -2,18 +2,17 @@
 import BagList from "../components/bags/BagList.astro";
 import App from "../layouts/App.astro";
 import { listBags } from "../lib/db/bags";
-import { formatGrams, plural } from "../lib/ui";
+import { plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
 const bags = (await listBags(env.DB, {}, todayIn())).filter((b) => b.state !== "empty");
-const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 ---
 
 <App title="On hand">
   <div class="page-head">
     <h1 class="page-title">On hand</h1>
-    <span class="muted">{plural(bags.length, "bag")} · {formatGrams(grams)}</span>
+    <span class="muted">{plural(bags.length, "bag")}</span>
   </div>
   {
     bags.length ? (
