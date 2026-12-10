@@ -21,3 +21,7 @@ Pushes to `main` deploy through GitHub Actions. The `production` environment nee
 
 - `CLOUDFLARE_API_TOKEN`: made from the "Edit Cloudflare Workers" template, with D1 Edit added
 - `CLOUDFLARE_ACCOUNT_ID`
+
+## Backups
+
+The Worker saves a JSON backup to R2 every night. [docs/restore.md](docs/restore.md) has the restore steps.
