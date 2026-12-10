@@ -15,7 +15,7 @@ import {
 import { DbError } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../lib/db/options";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
-import { removeBagImage, scrapeAndStoreBagImage } from "../lib/scrape-image";
+import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "../lib/scrape-image";
 import { todayIn } from "../shared/dates";
 import {
   bagCreate,
@@ -80,6 +80,33 @@ export const bags = {
         if (res?.ok) return { ...updated, image_key: res.key };
       }
       return updated;
+    },
+  }),
+  listImages: defineAction({
+    input: byId,
+    handler: async ({ id }) => {
+      const row = await env.DB
+        .prepare("SELECT product_url FROM bags WHERE id = ?")
+        .bind(id)
+        .first<{ product_url: string | null }>();
+      if (!row) throw new ActionError({ code: "NOT_FOUND", message: "Bag not found." });
+      if (!row.product_url) throw new ActionError({ code: "BAD_REQUEST", message: "Add a product URL first." });
+      const res = await listProductImageUrls(row.product_url);
+      if (!res.ok) throw new ActionError({ code: "BAD_REQUEST", message: res.reason });
+      return { urls: res.urls };
+    },
+  }),
+  setImageFromUrl: defineAction({
+    input: z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }),
+    handler: async ({ id, imageUrl }) => {
+      const row = await env.DB
+        .prepare("SELECT image_key FROM bags WHERE id = ?")
+        .bind(id)
+        .first<{ image_key: string | null }>();
+      if (!row) throw new ActionError({ code: "NOT_FOUND", message: "Bag not found." });
+      const res = await storeBagImageFromUrl(env.BACKUPS, env.DB, id, imageUrl, row.image_key);
+      if (!res.ok) throw new ActionError({ code: "BAD_REQUEST", message: res.reason });
+      return { image_key: res.key };
     },
   }),
   refreshImage: defineAction({

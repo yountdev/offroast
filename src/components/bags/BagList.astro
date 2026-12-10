@@ -1,6 +1,6 @@
 ---
 import type { Bag } from "../../lib/db/bags";
-import { bagImageSrc, formatDate, formatGrams } from "../../lib/ui";
+import { formatDate, formatGrams } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
 import FreezeButton from "./FreezeButton.astro";
@@ -32,24 +32,10 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
           </div>
           <RestDays bag={bag} />
         </div>
-        <div class="flex items-start gap-3">
-          {bagImageSrc(bag) && (
-            <img
-              src={bagImageSrc(bag)!}
-              alt=""
-              width="48"
-              height="48"
-              loading="lazy"
-              class="size-12 shrink-0 rounded-md border border-line bg-sunken object-cover"
-            />
-          )}
-          <div class="grid min-w-0 gap-0.5">
-            <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
-              {bag.name}
-            </a>
-            {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
-          </div>
-        </div>
+        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+          {bag.name}
+        </a>
+        {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
         <div class="grid gap-[0.3rem]">
           <TagChips tags={[...bag.processing, ...bag.varietals]} />
           <TagChips tags={bag.tasting_notes} colored />
@@ -105,21 +91,9 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
               <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
             </td>
             <td class={td}>
-              <div class="flex items-center gap-2.5">
-                {bagImageSrc(bag) && (
-                  <img
-                    src={bagImageSrc(bag)!}
-                    alt=""
-                    width="32"
-                    height="32"
-                    loading="lazy"
-                    class="size-8 shrink-0 rounded border border-line bg-sunken object-cover"
-                  />
-                )}
-                <a class="font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
-                  {bag.name}
-                </a>
-              </div>
+              <a class="font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+                {bag.name}
+              </a>
             </td>
             <td class={td}>
               <RestDays bag={bag} />
