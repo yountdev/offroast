@@ -53,7 +53,14 @@
 </script>
 
 <div class="card">
-  <h1 class="mb-5 text-[1.75rem]">Sign in</h1>
+  <div class="mb-5 flex items-center gap-2">
+    <svg class="size-5 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6.5 3H14l5 5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4.5A1.5 1.5 0 0 1 6.5 3Z" />
+      <path d="M14 3v4.2a.8.8 0 0 0 .8.8H19" />
+      <circle cx="12" cy="14" r="1.75" fill="currentColor" stroke="none" />
+    </svg>
+    <h1 class="m-0 text-[1.5rem] tracking-[-0.02em]">Parchment</h1>
+  </div>
 
   {#if supported}
     <button class="btn w-full" onclick={signInWithPasskey} disabled={busy !== null}>
