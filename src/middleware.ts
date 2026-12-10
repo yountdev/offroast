@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 
 const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
-const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink"]);
+const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const session = await readSession(env.DB, context.cookies);
