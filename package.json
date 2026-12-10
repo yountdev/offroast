@@ -9,11 +9,13 @@
     "check": "astro check && tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "deploy": "astro build && wrangler deploy",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types --strict-vars=false"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.11",
     "@astrojs/svelte": "^9.1.7",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
     "astro": "^7.5.0",
     "svelte": "^5.60.2"
   },

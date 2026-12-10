@@ -1,32 +1,31 @@
 ---
-import Base from "../layouts/Base.astro";
+import App from "../layouts/App.astro";
 ---
 
-<Base>
-  <main>
+<App>
+  <section>
     <svg viewBox="0 0 64 64" aria-hidden="true" class="mark">
       <path d="M14 26h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z" />
       <path d="M44 30h4a6 6 0 0 1 0 12h-4" />
       <path d="M24 12c-2 3 2 5 0 8M32 12c-2 3 2 5 0 8" />
     </svg>
-    <h1>Coffee</h1>
-    <p>The bag tracker is being set up.</p>
-  </main>
-</Base>
+    <h1>You're in.</h1>
+    <p class="muted">Bags, the board and stats come next.</p>
+  </section>
+</App>
 
 <style>
-  main {
-    min-height: 100dvh;
+  section {
+    min-height: 60dvh;
     display: grid;
     place-content: center;
     justify-items: center;
     gap: 0.5rem;
-    padding: 2rem;
     text-align: center;
   }
   .mark {
-    width: 4rem;
-    height: 4rem;
+    width: 3.5rem;
+    height: 3.5rem;
     fill: none;
     stroke: var(--accent);
     stroke-width: 3;
@@ -35,13 +34,9 @@ import Base from "../layouts/Base.astro";
   }
   h1 {
     margin: 0.5rem 0 0;
-    font-size: clamp(2.5rem, 8vw, 4rem);
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    font-size: clamp(2rem, 6vw, 3rem);
   }
   p {
     margin: 0;
-    color: var(--muted);
-    font-family: var(--font-ui);
   }
 </style>
