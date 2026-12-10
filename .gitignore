@@ -6,3 +6,5 @@ dist/
 !.dev.vars.example
 .env*
 .DS_Store
+
+scripts/data/
