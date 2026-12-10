@@ -94,8 +94,8 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
             <td class={`${td} text-right`}>
               <RestDays bag={bag} />
             </td>
-            <td class={td}>{bag.roaster?.name ?? ""}</td>
-            <td class={td}>{bag.origin?.name ?? ""}</td>
+            <td class={`${td} whitespace-nowrap`}>{bag.roaster?.name ?? ""}</td>
+            <td class={`${td} whitespace-nowrap`}>{bag.origin?.name ?? ""}</td>
             <td class={td}>
               <TagChips tags={bag.processing} />
             </td>
