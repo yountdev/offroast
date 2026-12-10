@@ -50,14 +50,23 @@ const problems = [];
 async function shootMenu(page, label) {
   const button = page.locator("[data-bag-menu-button]:visible").last();
   if (!(await button.count())) return problems.push(`${label}: no bag menu button`);
-  await button.scrollIntoViewIfNeeded();
+  await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await button.click();
   const menu = page.locator("[data-bag-menu]:popover-open");
   const box = await menu.boundingBox();
   const view = page.viewportSize();
   if (!box) return problems.push(`${label}: bag menu didn't open`);
-  if (box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > view.height) problems.push(`${label}: bag menu is off screen`);
+  const bar = await page.locator("[data-tabbar]:visible").boundingBox();
+  const floor = bar ? bar.y : view.height;
+  if (box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > floor) problems.push(`${label}: bag menu is off screen or under the tab bar`);
   await page.screenshot({ path: `${OUT}/${label}-menu.png` });
+  await page.keyboard.press("Escape");
+  const more = page.locator("[data-more-button]:visible");
+  if (!(await more.count())) return;
+  await more.click();
+  const sheet = await page.locator("[data-more-menu]:popover-open").boundingBox();
+  if (!sheet || sheet.y < 0 || sheet.x < 0 || sheet.x + sheet.width > view.width || sheet.y + sheet.height > floor) problems.push(`${label}: More menu is off screen or under the tab bar`);
+  await page.screenshot({ path: `${OUT}/${label}-more.png` });
   await page.keyboard.press("Escape");
 }
 
