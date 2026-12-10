@@ -1,6 +1,6 @@
 {
-  "name": "Coffee Tracker",
-  "short_name": "Coffee",
+  "name": "Parchment",
+  "short_name": "Parchment",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

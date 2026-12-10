@@ -28,7 +28,7 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
           <StateChip state={bag.state} />
           <RestDays bag={bag} />
         </div>
-        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline" href={`/bags/${bag.id}`}>
+        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
           {bag.name}
         </a>
         {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
@@ -106,7 +106,7 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
               <TagChips tags={bag.tasting_notes} colored />
             </td>
             <td class={`${td} whitespace-nowrap text-muted`}>{formatDate(bag.roast_date)}</td>
-            {showAmount && <td class={`${td} text-right`}>{formatGrams(bag.amount_g)}</td>}
+            {showAmount && <td class={`${td} text-right tabular-nums`}>{formatGrams(bag.amount_g)}</td>}
             {
               freezeButtons && (
                 <td class={td}>
