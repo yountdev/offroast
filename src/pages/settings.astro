@@ -2,18 +2,31 @@
 import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
 import Passkeys from "../components/Passkeys.svelte";
+import SettingsForm from "../components/SettingsForm.svelte";
 import App from "../layouts/App.astro";
 import { listPasskeys } from "../lib/auth/passkeys";
+import { getSettings } from "../lib/db/stats";
 
 const signedOut = Astro.getActionResult(actions.auth.signOut) ?? Astro.getActionResult(actions.auth.signOutEverywhere);
 if (signedOut?.data) return Astro.redirect("/login", 303);
 
-const passkeys = await listPasskeys(env.DB);
+const [passkeys, settings] = await Promise.all([listPasskeys(env.DB), getSettings(env.DB)]);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 ---
 
 <App title="Settings">
   <h1>Settings</h1>
+
+  <section>
+    <h2>Coffee</h2>
+    <SettingsForm client:load initial={settings} />
+  </section>
+
+  <section>
+    <h2>Export</h2>
+    <p class="muted">Every bag, freeze, tag and setting as one JSON file. A copy is also saved each night.</p>
+    <a class="btn quiet" href="/api/export" download>Export JSON</a>
+  </section>
 
   <section>
     <h2>Passkeys</h2>
