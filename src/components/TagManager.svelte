@@ -26,9 +26,9 @@
     return [
       { key: "roasters", label: "Roasters", table: "roasters", filter: "roaster", rows: o.roasters },
       { key: "origins", label: "Origins", table: "origins", filter: "origin", rows: o.origins },
-      { key: "sources", label: "Sources", table: "sources", filter: null, rows: o.sources },
-      { key: "processing", label: "Processing", table: "tags", filter: "processing", rows: tags("processing") },
-      { key: "varietal", label: "Varietals", table: "tags", filter: "varietal", rows: tags("varietal") },
+      { key: "sources", label: "Sources", table: "sources", filter: "source", rows: o.sources },
+      { key: "processing", label: "Processes", table: "tags", filter: "processing", rows: tags("processing") },
+      { key: "varietal", label: "Varieties", table: "tags", filter: "varietal", rows: tags("varietal") },
       { key: "tasting_note", label: "Tasting notes", table: "tags", filter: "note", rows: tags("tasting_note") },
     ];
   };

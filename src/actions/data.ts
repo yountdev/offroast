@@ -15,6 +15,7 @@ import {
 import { DbError } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../lib/db/options";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
+import { removeBagImage, scrapeAndStoreBagImage } from "../lib/scrape-image";
 import { todayIn } from "../shared/dates";
 import {
   bagCreate,
@@ -52,16 +53,70 @@ export const bags = {
   }),
   create: defineAction({
     input: bagCreate,
-    handler: ({ today, ...bag }) => run(() => createBag(env.DB, bag, day(today))),
+    handler: async ({ today, ...bag }) => {
+      const created = await run(() => createBag(env.DB, bag, day(today)));
+      if (created.product_url) {
+        const res = await scrapeAndStoreBagImage(env.BACKUPS, env.DB, created.id, created.product_url).catch(() => null);
+        if (res?.ok) return { ...created, image_key: res.key };
+      }
+      return created;
+    },
   }),
   update: defineAction({
     input: bagUpdate,
-    handler: ({ today, ...patch }) => run(() => updateBag(env.DB, patch, day(today))),
+    handler: async ({ today, ...patch }) => {
+      const before =
+        patch.product_url !== undefined
+          ? await env.DB
+              .prepare("SELECT product_url, image_key FROM bags WHERE id = ?")
+              .bind(patch.id)
+              .first<{ product_url: string | null; image_key: string | null }>()
+          : null;
+      const updated = await run(() => updateBag(env.DB, patch, day(today)));
+      if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
+        const res = await scrapeAndStoreBagImage(env.BACKUPS, env.DB, updated.id, patch.product_url, before?.image_key).catch(
+          () => null,
+        );
+        if (res?.ok) return { ...updated, image_key: res.key };
+      }
+      return updated;
+    },
+  }),
+  refreshImage: defineAction({
+    input: byId,
+    handler: async ({ id }) => {
+      const row = await env.DB
+        .prepare("SELECT product_url, image_key FROM bags WHERE id = ?")
+        .bind(id)
+        .first<{ product_url: string | null; image_key: string | null }>();
+      if (!row) throw new ActionError({ code: "NOT_FOUND", message: "Bag not found." });
+      if (!row.product_url) throw new ActionError({ code: "BAD_REQUEST", message: "Add a product URL first." });
+      const res = await scrapeAndStoreBagImage(env.BACKUPS, env.DB, id, row.product_url, row.image_key);
+      if (!res.ok) throw new ActionError({ code: "BAD_REQUEST", message: res.reason });
+      return { image_key: res.key };
+    },
+  }),
+  removeImage: defineAction({
+    input: byId,
+    handler: async ({ id }) => {
+      const row = await env.DB
+        .prepare("SELECT image_key FROM bags WHERE id = ?")
+        .bind(id)
+        .first<{ image_key: string | null }>();
+      if (!row) throw new ActionError({ code: "NOT_FOUND", message: "Bag not found." });
+      await removeBagImage(env.BACKUPS, env.DB, id, row.image_key);
+      return { ok: true };
+    },
   }),
   delete: defineAction({
     input: byId,
     handler: async ({ id }) => {
+      const row = await env.DB
+        .prepare("SELECT image_key FROM bags WHERE id = ?")
+        .bind(id)
+        .first<{ image_key: string | null }>();
       await run(() => deleteBag(env.DB, id));
+      if (row?.image_key) await env.BACKUPS.delete(row.image_key).catch(() => {});
       return { ok: true };
     },
   }),

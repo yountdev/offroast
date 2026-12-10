@@ -1,7 +1,6 @@
 ---
 import BrandMark from "../components/BrandMark.astro";
 import Icon from "../components/nav/Icon.astro";
-import StatsLine from "../components/StatsLine.astro";
 import Base from "./Base.astro";
 
 interface Props {
@@ -15,14 +14,14 @@ const on = (href: string) => (href === "/" ? path === "/" : path === href || pat
 const current = (href: string) => (on(href) ? "page" : undefined);
 
 const topLinks = [
-  { href: "/", label: "On hand" },
+  { href: "/", label: "Queue" },
   { href: "/all", label: "All bags" },
   { href: "/board", label: "Board" },
   { href: "/roasters", label: "Roasters" },
   { href: "/tags", label: "Tags" },
 ];
 const tabs = [
-  { href: "/", label: "On hand", icon: "on-hand" },
+  { href: "/", label: "Queue", icon: "on-hand" },
   { href: "/board", label: "Board", icon: "board" },
   { href: "/all", label: "All bags", icon: "all" },
 ] as const;
@@ -85,11 +84,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     </div>
   </header>
 
-  <div class="mx-auto max-w-[76rem] px-5 pt-3">
-    <StatsLine />
-  </div>
-
-  <main class="mx-auto max-w-[76rem] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] wide:pb-12">
+  <main class="mx-auto max-w-[76rem] px-5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] wide:pb-12">
     <slot />
   </main>
 

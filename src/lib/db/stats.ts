@@ -38,7 +38,6 @@ export interface RoasterBar {
   name: string;
   counts: StateCounts;
   total: number;
-  roasters?: string[];
 }
 
 export interface Stats {
@@ -79,22 +78,7 @@ export async function getStats(db: D1Database): Promise<Stats> {
     byRoaster.set(row.id, bar);
   }
 
-  const bars: RoasterBar[] = [];
-  const other: RoasterBar = { id: null, name: "Other", counts: emptyCounts(), total: 0, roasters: [] };
-  for (const bar of byRoaster.values()) {
-    if (bar.total > settings.other_threshold) {
-      bars.push(bar);
-      continue;
-    }
-    for (const state of Object.keys(other.counts) as BagState[]) other.counts[state] += bar.counts[state];
-    other.total += bar.total;
-    other.roasters!.push(bar.name);
-  }
-  bars.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-  if (other.total) {
-    other.roasters!.sort((a, b) => a.localeCompare(b));
-    bars.push(other);
-  }
+  const bars = [...byRoaster.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   return {
     grams_on_hand: grams,

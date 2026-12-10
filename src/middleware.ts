@@ -7,7 +7,22 @@ const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  const session = await readSession(env.DB, context.cookies);
+  const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
+  const devBypass =
+    isLocalHost &&
+    env.RP_ID === "localhost" &&
+    (env as unknown as Record<string, unknown>).DEV_BYPASS_AUTH === "1";
+
+  const session =
+    (await readSession(env.DB, context.cookies)) ??
+    (devBypass
+      ? {
+          idHash: "dev",
+          method: "passkey" as const,
+          createdAt: new Date(0).toISOString(),
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        }
+      : null);
   context.locals.session = session;
 
   const { action } = getActionContext(context);

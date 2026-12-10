@@ -4,9 +4,10 @@ import type { Bag } from "../../lib/db/bags";
 interface Props {
   bag: Bag;
   place: string;
+  compact?: boolean;
 }
 
-const { bag, place } = Astro.props;
+const { bag, place, compact = false } = Astro.props;
 const items =
   bag.state === "frozen"
     ? [["thaw", "Thaw"]]
@@ -21,7 +22,17 @@ const menuId = `bag-menu-${place}-${bag.id}`;
 {
   items.length > 0 && (
     <>
-      <button type="button" class="btn btn-small btn-quiet px-2" popovertarget={menuId} aria-label={`Actions for ${bag.name}`} data-bag-menu-button>
+      <button
+        type="button"
+        class={
+          compact
+            ? "inline-flex size-7 items-center justify-center rounded border border-transparent bg-surface text-muted transition-colors duration-150 hover:border-line hover:bg-sunken hover:text-ink pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            : "btn btn-small btn-quiet px-2 pointer-coarse:min-w-11"
+        }
+        popovertarget={menuId}
+        aria-label={`Actions for ${bag.name}`}
+        data-bag-menu-button
+      >
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
           <circle cx="4" cy="10" r="1.7" />
           <circle cx="10" cy="10" r="1.7" />

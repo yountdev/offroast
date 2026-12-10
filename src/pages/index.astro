@@ -2,24 +2,30 @@
 import BagList from "../components/bags/BagList.astro";
 import App from "../layouts/App.astro";
 import { listBags } from "../lib/db/bags";
-import { plural } from "../lib/ui";
+import { getStats } from "../lib/db/stats";
+import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const bags = (await listBags(env.DB, {}, todayIn())).filter((b) => b.state !== "empty");
+const [all, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
+const bags = all.filter((b) => b.state !== "empty");
+const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
 ---
 
-<App title="On hand">
+<App title="Queue">
   <div class="page-head">
-    <h1 class="page-title">On hand</h1>
-    <span class="muted">{plural(bags.length, "bag")}</span>
+    <h1 class="page-title">Queue</h1>
+    <span class="muted text-[0.9rem]" title={tooltip}>
+      {`${plural(bags.length, "bag")} / ${formatWeight(stats.grams_on_hand)} / ${formatRunway(stats.runway_weeks)}`}
+    </span>
   </div>
   {
     bags.length ? (
       <BagList bags={bags} menu />
     ) : (
       <p class="muted my-4">
-        Nothing on hand. <a href="/add">Add a bag</a>.
+        Nothing in the queue. <a href="/add">Add a bag</a>.
       </p>
     )
   }

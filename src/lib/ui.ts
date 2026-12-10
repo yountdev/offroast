@@ -1,4 +1,17 @@
 import type { BagState } from "../shared/rest";
+import type { CaffeineLevel } from "../shared/schemas";
+
+export const CAFFEINE_LABEL: Record<CaffeineLevel, string> = {
+  regular: "Regular",
+  low_caf: "Low-caf",
+  decaf: "Decaf",
+};
+
+export function caffeineSummary(bag: { caffeine: CaffeineLevel; decaf_method: string | null; low_caf_reason: string | null }): string | null {
+  if (bag.caffeine === "regular") return null;
+  const details = [bag.caffeine === "low_caf" ? bag.low_caf_reason : null, bag.decaf_method].filter(Boolean);
+  return details.length ? `${CAFFEINE_LABEL[bag.caffeine]} / ${details.join(", ")}` : CAFFEINE_LABEL[bag.caffeine];
+}
 
 export const STATE_LABEL: Record<BagState, string> = {
   sealed: "Sealed",
@@ -21,5 +34,23 @@ export function formatDate(iso: string | null): string {
 }
 
 export const formatGrams = (g: number) => `${g.toLocaleString("en-US")} g`;
+
+export function formatWeight(g: number): string {
+  if (g >= 1000) {
+    const kg = (g / 1000).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    return `${kg} kg`;
+  }
+  return formatGrams(g);
+}
+
+export function formatRunway(weeks: number): string {
+  if (weeks >= 52) return `${(weeks / 52).toLocaleString("en-US", { maximumFractionDigits: 1 })} yr`;
+  if (weeks >= 8) return `${(weeks / 4.345).toLocaleString("en-US", { maximumFractionDigits: 1 })} mo`;
+  return `${weeks.toLocaleString("en-US", { maximumFractionDigits: 1 })} wk`;
+}
+
+export function bagImageSrc(bag: { id: number; image_key: string | null }): string | null {
+  return bag.image_key ? `/api/bags/${bag.id}/image?v=${encodeURIComponent(bag.image_key)}` : null;
+}
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
