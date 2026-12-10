@@ -3,7 +3,7 @@ import { ActionError, defineAction } from "astro:actions";
 import { z } from "astro/zod";
 import { env } from "cloudflare:workers";
 import { relyingParty } from "../lib/auth/config";
-import { issueLoginToken, sendLoginEmail } from "../lib/auth/email-link";
+import { LOGIN_COOKIE, clearLoginBrowser, issueLoginToken, redeemLoginCode, sendLoginEmail, setLoginBrowser } from "../lib/auth/email-link";
 import {
   authenticationOptions,
   deletePasskey,
@@ -39,8 +39,9 @@ export const server = {
       accept: "form",
       input: z.object({ email: z.string().trim() }),
       handler: async ({ email }, ctx) => {
+        const browser = setLoginBrowser(ctx.cookies);
         if (email.toLowerCase() !== env.OWNER_EMAIL.toLowerCase()) return { sent: true };
-        const token = await issueLoginToken(env.DB);
+        const token = await issueLoginToken(env.DB, browser);
         if (!token) return { sent: true };
         const rp = relyingParty(env, ctx.request);
         const link = `${rp.origin}/login/email?t=${encodeURIComponent(token)}`;
@@ -56,6 +57,20 @@ export const server = {
           }
         }
         return { sent: true };
+      },
+    }),
+
+    redeemEmailCode: defineAction({
+      input: z.object({ code: z.string().trim().max(20) }),
+      handler: async ({ code }, ctx) => {
+        const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
+        if (result === "wrong") throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't match. Check it and try again." });
+        if (result === "expired") {
+          throw new ActionError({ code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new link." });
+        }
+        clearLoginBrowser(ctx.cookies);
+        await createSession(env.DB, ctx.cookies, "email");
+        return { ok: true };
       },
     }),
 

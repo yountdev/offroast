@@ -4,7 +4,7 @@
   import { onMount } from "svelte";
 
   let supported = $state(true);
-  let busy = $state<"passkey" | "email" | null>(null);
+  let busy = $state<"passkey" | "email" | "code" | null>(null);
   let error = $state("");
   let sent = $state(false);
 
@@ -39,6 +39,17 @@
     if (result.error) error = result.error.message;
     else sent = true;
   }
+
+  async function useCode(event: SubmitEvent) {
+    event.preventDefault();
+    busy = "code";
+    error = "";
+    const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
+    const result = await actions.auth.redeemEmailCode({ code });
+    busy = null;
+    if (result.error) error = result.error.message;
+    else window.location.assign("/");
+  }
 </script>
 
 <div class="card">
@@ -55,6 +66,23 @@
 
   {#if sent}
     <p class="note mt-4">If that's the owner's address, a sign-in link is on its way. It works once, for 15 minutes.</p>
+    <form class="mt-5 grid gap-[0.6rem]" onsubmit={useCode}>
+      <label class="muted text-[0.9rem]" for="code">Opened the link in another browser? Type the code it shows.</label>
+      <input
+        class="field font-ui text-[1.2rem] tracking-[0.15em] uppercase"
+        id="code"
+        name="code"
+        autocomplete="one-time-code"
+        autocapitalize="characters"
+        autocorrect="off"
+        spellcheck="false"
+        maxlength="12"
+        required
+      />
+      <button class="btn w-full" type="submit" disabled={busy !== null}>
+        {busy === "code" ? "Checking…" : "Sign in with code"}
+      </button>
+    </form>
   {:else}
     <form class="grid gap-[0.6rem]" onsubmit={sendLink}>
       <label class="muted text-[0.9rem]" for="email">Email</label>
