@@ -6,8 +6,12 @@ A private tracker for coffee bags: roaster, origin, roast and rest dates, freeze
 
 ```sh
 npm install
+cp .dev.vars.example .dev.vars
+npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
+
+With `RP_ID=localhost`, sign-in links are printed to the console instead of emailed.
 
 `npm run preview` builds and runs the Worker locally with Wrangler.
 

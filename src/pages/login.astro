@@ -1,0 +1,19 @@
+---
+import Login from "../components/Login.svelte";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Sign in">
+  <main class="center">
+    <Login client:load />
+  </main>
+</Base>
+
+<style>
+  .center {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+  }
+</style>
