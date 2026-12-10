@@ -49,7 +49,8 @@ export const server = {
           try {
             await sendLoginEmail(env, link);
           } catch (err) {
-            console.error("Sign-in email failed", err);
+            const { code, message } = (err ?? {}) as { code?: string; message?: string };
+            console.error("Sign-in email failed", code, message);
             throw new ActionError({ code: "INTERNAL_SERVER_ERROR", message: "The email couldn't be sent. Try again in a minute." });
           }
         }
