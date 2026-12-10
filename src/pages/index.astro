@@ -1,0 +1,47 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base>
+  <main>
+    <svg viewBox="0 0 64 64" aria-hidden="true" class="mark">
+      <path d="M14 26h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z" />
+      <path d="M44 30h4a6 6 0 0 1 0 12h-4" />
+      <path d="M24 12c-2 3 2 5 0 8M32 12c-2 3 2 5 0 8" />
+    </svg>
+    <h1>Coffee</h1>
+    <p>The bag tracker is being set up.</p>
+  </main>
+</Base>
+
+<style>
+  main {
+    min-height: 100dvh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 2rem;
+    text-align: center;
+  }
+  .mark {
+    width: 4rem;
+    height: 4rem;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  h1 {
+    margin: 0.5rem 0 0;
+    font-size: clamp(2.5rem, 8vw, 4rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-family: var(--font-ui);
+  }
+</style>
