@@ -47,6 +47,20 @@ const storageState = await login.storageState();
 await login.close();
 const problems = [];
 
+async function shootMenu(page, label) {
+  const button = page.locator("[data-bag-menu-button]:visible").last();
+  if (!(await button.count())) return problems.push(`${label}: no bag menu button`);
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  const menu = page.locator("[data-bag-menu]:popover-open");
+  const box = await menu.boundingBox();
+  const view = page.viewportSize();
+  if (!box) return problems.push(`${label}: bag menu didn't open`);
+  if (box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > view.height) problems.push(`${label}: bag menu is off screen`);
+  await page.screenshot({ path: `${OUT}/${label}-menu.png` });
+  await page.keyboard.press("Escape");
+}
+
 for (const scheme of ["light", "dark"]) {
   for (const [size, options] of Object.entries(sizes)) {
     const signedOut = await browser.newContext({ ...options, colorScheme: scheme });
@@ -60,6 +74,7 @@ for (const scheme of ["light", "dark"]) {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 0) problems.push(`${label}: page is ${overflow}px wider than the screen`);
       await page.screenshot({ path: `${OUT}/${label}.png`, fullPage: true });
+      if (name === "on-hand") await shootMenu(page, label);
       await page.close();
     }
     await signedOut.close();

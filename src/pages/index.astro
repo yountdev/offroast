@@ -16,7 +16,7 @@ const bags = (await listBags(env.DB, {}, todayIn())).filter((b) => b.state !== "
   </div>
   {
     bags.length ? (
-      <BagList bags={bags} />
+      <BagList bags={bags} menu />
     ) : (
       <p class="muted my-4">
         Nothing on hand. <a href="/add">Add a bag</a>.
