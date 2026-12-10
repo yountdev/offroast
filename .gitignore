@@ -10,5 +10,4 @@ dist/
 scripts/data/
 
 .claude/settings.local.json
-/screenshots/
 /wrangler.log
