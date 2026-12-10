@@ -47,7 +47,7 @@ const dd = "mt-[0.2rem] mb-0 font-ui font-semibold tabular-nums";
         <dl class="mt-0 mb-4 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3">
           <div class={box}>
             <dt class={dt}>Days rested</dt>
-            <dd class={`${dd} text-[1.8rem]`}>{bag.days_rested ?? "Unknown"}</dd>
+            {bag.days_rested === null ? <dd class={`${dd} pt-[0.45rem] text-[1.1rem] text-muted`}>No roast date</dd> : <dd class={`${dd} text-[1.8rem]`}>{bag.days_rested}</dd>}
           </div>
           <div class={box}>
             <dt class={dt}>Days frozen</dt>
