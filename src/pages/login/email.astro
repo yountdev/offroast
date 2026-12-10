@@ -19,18 +19,18 @@ if (Astro.request.method === "POST") {
 ---
 
 <Base title="Sign in">
-  <main class="center">
+  <main class="grid min-h-dvh place-items-center p-6">
     <div class="card">
       {
         failed || !token ? (
           <>
-            <h1>Link expired</h1>
-            <p class="muted">This link was already used or is more than 15 minutes old.</p>
-            <a class="btn quiet" href="/login">Get a new link</a>
+            <h1 class="mb-4 text-[1.6rem]">Link expired</h1>
+            <p class="muted mb-5">This link was already used or is more than 15 minutes old.</p>
+            <a class="btn btn-quiet" href="/login">Get a new link</a>
           </>
         ) : (
           <form method="post">
-            <h1>Sign in to Coffee</h1>
+            <h1 class="mb-4 text-[1.6rem]">Sign in to Coffee</h1>
             <input type="hidden" name="t" value={token} />
             <button class="btn" type="submit">Sign in</button>
           </form>
@@ -39,19 +39,3 @@ if (Astro.request.method === "POST") {
     </div>
   </main>
 </Base>
-
-<style>
-  .center {
-    min-height: 100dvh;
-    display: grid;
-    place-items: center;
-    padding: 1.5rem;
-  }
-  h1 {
-    margin: 0 0 1rem;
-    font-size: 1.6rem;
-  }
-  p {
-    margin: 0 0 1.25rem;
-  }
-</style>

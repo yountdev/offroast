@@ -13,7 +13,7 @@ const { tags, colored = false } = Astro.props;
   tags.length > 0 && (
     <span class="chips">
       {tags.map((t) => (
-        <span class={colored ? `chip tone-${t.family ?? "gray"}` : "chip plain"}>{t.name}</span>
+        <span class={colored ? `chip tone-${t.family ?? "gray"}` : "chip chip-plain"}>{t.name}</span>
       ))}
     </span>
   )

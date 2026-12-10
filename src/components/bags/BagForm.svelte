@@ -43,20 +43,22 @@
   }
 </script>
 
-<form class="bag-form" {onsubmit} novalidate>
-  <label class="stack wide">
+<form class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-4" {onsubmit} novalidate>
+  <label class="stack col-span-full">
     Name
     <input class="field" bind:value={values.name} required autocapitalize="words" placeholder="Kamwangi AA" />
   </label>
 
-  <fieldset class="wide">
-    <legend class="stack">State</legend>
+  <fieldset class="col-span-full m-0 border-0 p-0">
+    <legend class="stack mb-[0.35rem] p-0">State</legend>
     {#if frozen}
-      <p class="muted frozen">Frozen. Thaw it to change the state.</p>
+      <p class="muted m-0">Frozen. Thaw it to change the state.</p>
     {:else}
-      <div class="segments">
+      <div class="flex gap-[0.4rem]">
         {#each states as s (s.value)}
-          <label class={`segment tone-${s.tone}`} class:on={values.state === s.value}>
+          <label
+            class={`tone-${s.tone} grid min-h-[2.6rem] flex-1 cursor-pointer place-items-center rounded-xl border font-ui focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line bg-surface text-muted"}`}
+          >
             <input type="radio" name="state" value={s.value} bind:group={values.state} class="sr-only" />
             {s.label}
           </label>
@@ -69,91 +71,29 @@
   <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
   <Picker label="Source" options={lists.sources} bind:value={values.source} />
 
-  <div class="pair">
+  <div class="grid grid-cols-2 gap-3">
     <label class="stack">
       Amount (g)
       <input class="field" inputmode="numeric" pattern="[0-9]*" bind:value={amount} />
     </label>
     <label class="stack">
       Roast date
-      <input class="field" type="date" max={today} bind:value={values.roast_date} />
+      <input class="field pr-2" type="date" max={today} bind:value={values.roast_date} />
     </label>
   </div>
 
-  <div class="wide">
+  <div class="col-span-full">
     <Picker label="Processing" options={lists.processing} multiple bind:value={values.processing} />
   </div>
-  <div class="wide">
+  <div class="col-span-full">
     <Picker label="Varietal" options={lists.varietals} multiple bind:value={values.varietals} />
   </div>
-  <div class="wide">
+  <div class="col-span-full">
     <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored bind:value={values.tasting_notes} />
   </div>
 
-  <div class="wide actions">
-    {#if error}<p class="note error" role="alert">{error}</p>{/if}
+  <div class="col-span-full grid justify-items-start gap-[0.6rem]">
+    {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
     <button class="btn" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>
   </div>
 </form>
-
-<style>
-  .bag-form {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 1rem;
-  }
-  .wide {
-    grid-column: 1 / -1;
-  }
-  .pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
-  }
-  fieldset {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  legend {
-    margin-bottom: 0.35rem;
-    padding: 0;
-  }
-  .segments {
-    display: flex;
-    gap: 0.4rem;
-  }
-  .segment {
-    flex: 1;
-    display: grid;
-    place-items: center;
-    min-height: 2.6rem;
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    background: var(--surface);
-    color: var(--muted);
-    font-family: var(--font-ui);
-    cursor: pointer;
-  }
-  .segment.on {
-    border-color: var(--tone-fg);
-    background: var(--tone-bg);
-    color: var(--tone-fg);
-    font-weight: 600;
-  }
-  .segment:focus-within {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .frozen {
-    margin: 0;
-  }
-  input[type="date"].field {
-    padding-right: 0.5rem;
-  }
-  .actions {
-    display: grid;
-    gap: 0.6rem;
-    justify-items: start;
-  }
-</style>

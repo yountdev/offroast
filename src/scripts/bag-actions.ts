@@ -7,7 +7,7 @@ function toast(message: string) {
     el = document.createElement("p");
     el.id = "toast";
     el.setAttribute("role", "alert");
-    el.className = "note error toast";
+    el.className = "note note-error toast";
     document.body.appendChild(el);
   }
   el.textContent = message;

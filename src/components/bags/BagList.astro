@@ -14,23 +14,27 @@ interface Props {
 
 const { bags, freezeButtons = false, showAmount = false } = Astro.props;
 const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ");
+const th = "sticky top-0 border-b border-line bg-surface px-3 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted";
+const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b-0";
 ---
 
-<ul class="cards">
+<ul class="m-0 grid list-none gap-3 p-0 wide:hidden">
   {
     bags.map((bag) => (
-      <li class="bag">
-        <div class="top">
+      <li data-bag-card class="grid gap-[0.4rem] rounded-2xl border border-line bg-surface px-[1.1rem] py-4">
+        <div class="flex items-center justify-between gap-3">
           <StateChip state={bag.state} />
           <RestDays bag={bag} />
         </div>
-        <a class="name" href={`/bags/${bag.id}`}>{bag.name}</a>
-        {place(bag) && <p class="place muted">{place(bag)}</p>}
-        <div class="tags">
+        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline" href={`/bags/${bag.id}`}>
+          {bag.name}
+        </a>
+        {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
+        <div class="grid gap-[0.3rem]">
           <TagChips tags={[...bag.processing, ...bag.varietals]} />
           <TagChips tags={bag.tasting_notes} colored />
         </div>
-        <div class="foot">
+        <div class="flex items-center justify-between gap-3 text-[0.88rem]">
           <span class="muted">
             {bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}
             {showAmount && ` · ${formatGrams(bag.amount_g)}`}
@@ -42,141 +46,67 @@ const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean
   }
 </ul>
 
-<div class="table-wrap">
-  <table>
+<div class="hidden overflow-x-auto rounded-2xl border border-line bg-surface wide:block">
+  <table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>
-        <th>State</th>
-        <th>Name</th>
-        <th class="num">Rested</th>
-        <th>Roaster</th>
-        <th>Origin</th>
-        <th>Processing</th>
-        <th>Varietal</th>
-        <th>Tasting notes</th>
-        <th>Roasted</th>
-        {showAmount && <th class="num">Amount</th>}
-        {freezeButtons && <th><span class="sr-only">Freeze or thaw</span></th>}
+        <th class={th}>State</th>
+        <th class={th}>Name</th>
+        <th class={`${th} text-right`}>Rested</th>
+        <th class={th}>Roaster</th>
+        <th class={th}>Origin</th>
+        <th class={th}>Processing</th>
+        <th class={th}>Varietal</th>
+        <th class={th}>Tasting notes</th>
+        <th class={th}>Roasted</th>
+        {showAmount && <th class={`${th} text-right`}>Amount</th>}
+        {
+          freezeButtons && (
+            <th class={th}>
+              <span class="sr-only">Freeze or thaw</span>
+            </th>
+          )
+        }
       </tr>
     </thead>
     <tbody>
       {
         bags.map((bag) => (
-          <tr>
-            <td><StateChip state={bag.state} /></td>
-            <td><a href={`/bags/${bag.id}`}>{bag.name}</a></td>
-            <td class="num"><RestDays bag={bag} /></td>
-            <td>{bag.roaster?.name ?? ""}</td>
-            <td>{bag.origin?.name ?? ""}</td>
-            <td><TagChips tags={bag.processing} /></td>
-            <td><TagChips tags={bag.varietals} /></td>
-            <td><TagChips tags={bag.tasting_notes} colored /></td>
-            <td class="date">{formatDate(bag.roast_date)}</td>
-            {showAmount && <td class="num">{formatGrams(bag.amount_g)}</td>}
-            {freezeButtons && <td><FreezeButton bag={bag} /></td>}
+          <tr class="group">
+            <td class={td}>
+              <StateChip state={bag.state} />
+            </td>
+            <td class={td}>
+              <a class="font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+                {bag.name}
+              </a>
+            </td>
+            <td class={`${td} text-right`}>
+              <RestDays bag={bag} />
+            </td>
+            <td class={td}>{bag.roaster?.name ?? ""}</td>
+            <td class={td}>{bag.origin?.name ?? ""}</td>
+            <td class={td}>
+              <TagChips tags={bag.processing} />
+            </td>
+            <td class={td}>
+              <TagChips tags={bag.varietals} />
+            </td>
+            <td class={td}>
+              <TagChips tags={bag.tasting_notes} colored />
+            </td>
+            <td class={`${td} whitespace-nowrap text-muted`}>{formatDate(bag.roast_date)}</td>
+            {showAmount && <td class={`${td} text-right`}>{formatGrams(bag.amount_g)}</td>}
+            {
+              freezeButtons && (
+                <td class={td}>
+                  <FreezeButton bag={bag} />
+                </td>
+              )
+            }
           </tr>
         ))
       }
     </tbody>
   </table>
 </div>
-
-<style>
-  .cards {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .bag {
-    display: grid;
-    gap: 0.4rem;
-    padding: 1rem 1.1rem;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: var(--surface);
-  }
-  .top,
-  .foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-  .name {
-    color: var(--ink);
-    font-size: 1.15rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .place {
-    margin: 0;
-    font-size: 0.92rem;
-  }
-  .tags {
-    display: grid;
-    gap: 0.3rem;
-  }
-  .foot {
-    font-size: 0.88rem;
-  }
-  .table-wrap {
-    display: none;
-  }
-
-  @media (min-width: 64rem) {
-    .cards {
-      display: none;
-    }
-    .table-wrap {
-      display: block;
-      overflow-x: auto;
-      border: 1px solid var(--line);
-      border-radius: 1rem;
-      background: var(--surface);
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-family: var(--font-ui);
-      font-size: 0.9rem;
-    }
-    th {
-      position: sticky;
-      top: 0;
-      padding: 0.7rem 0.75rem;
-      background: var(--surface);
-      color: var(--muted);
-      font-weight: 500;
-      text-align: left;
-      white-space: nowrap;
-      border-bottom: 1px solid var(--line);
-    }
-    td {
-      padding: 0.65rem 0.75rem;
-      vertical-align: top;
-      border-bottom: 1px solid var(--line);
-    }
-    tbody tr:last-child td {
-      border-bottom: 0;
-    }
-    td a {
-      color: var(--ink);
-      font-family: var(--font-body);
-      font-size: 1rem;
-      font-weight: 600;
-      text-decoration: none;
-    }
-    td a:hover {
-      text-decoration: underline;
-    }
-    .num {
-      text-align: right;
-    }
-    .date {
-      white-space: nowrap;
-      color: var(--muted);
-    }
-  }
-</style>

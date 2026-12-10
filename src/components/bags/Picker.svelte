@@ -94,14 +94,14 @@
   }
 </script>
 
-<div class="picker" class:multiple>
+<div class="relative grid gap-[0.35rem]">
   <label class="stack" for={`${uid}-input`}>{label}</label>
-  <div class="box field">
+  <div class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2" : "pl-[0.85rem]"} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
     {#if multiple}
       {#each chosen as name (name)}
-        <span class={colored ? `chip tone-${toneOf(name)}` : "chip plain"}>
+        <span class={colored ? `chip tone-${toneOf(name)}` : "chip chip-plain"}>
           {name}
-          <button type="button" class="x" aria-label={`Remove ${name}`} onclick={() => remove(name)}>×</button>
+          <button type="button" class="cursor-pointer border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit" aria-label={`Remove ${name}`} onclick={() => remove(name)}>×</button>
         </span>
       {/each}
     {/if}
@@ -114,6 +114,7 @@
       aria-activedescendant={open && items[active] ? `${uid}-opt-${active}` : undefined}
       aria-autocomplete="list"
       autocomplete="off"
+      class="min-h-8 min-w-24 flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0"
       autocapitalize="words"
       {placeholder}
       bind:value={query}
@@ -134,7 +135,7 @@
     {#if !multiple && query}
       <button
         type="button"
-        class="x clear"
+        class="cursor-pointer border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-[1.2rem] text-muted"
         aria-label={`Clear ${label}`}
         onmousedown={(e) => e.preventDefault()}
         onclick={() => {
@@ -146,20 +147,20 @@
     {/if}
   </div>
   {#if open && items.length}
-    <ul class="list" id={`${uid}-list`} role="listbox" aria-label={label}>
+    <ul class="absolute top-full right-0 left-0 z-10 mt-1 mb-0 max-h-64 list-none overflow-y-auto rounded-xl border border-line bg-surface p-[0.3rem] font-ui shadow-[0_10px_30px_rgb(0_0_0/0.15)]" id={`${uid}-list`} role="listbox" aria-label={label}>
       {#each items as item, i (item.name + item.isNew)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li
           id={`${uid}-opt-${i}`}
           role="option"
           aria-selected={i === active}
-          class:active={i === active}
+          class="cursor-pointer rounded-lg px-[0.6rem] py-[0.45rem] aria-selected:bg-bg"
           onmousedown={(e) => e.preventDefault()}
           onclick={() => choose(item.name)}
           onmouseenter={() => (active = i)}
         >
           {#if item.isNew}
-            <span class="new">Add “{item.name}”</span>
+            <span class="font-semibold text-accent">Add “{item.name}”</span>
           {:else if colored}
             <span class={`chip tone-${item.tone ?? "gray"}`}>{item.name}</span>
           {:else}
@@ -170,80 +171,3 @@
     </ul>
   {/if}
 </div>
-
-<style>
-  .picker {
-    position: relative;
-    display: grid;
-    gap: 0.35rem;
-  }
-  .box {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem;
-    height: auto;
-    padding: 0.35rem 0.5rem 0.35rem 0.85rem;
-    cursor: text;
-  }
-  .multiple .box {
-    padding-left: 0.5rem;
-  }
-  input {
-    flex: 1 1 6rem;
-    min-width: 6rem;
-    min-height: 2rem;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--ink);
-    font-family: var(--font-ui);
-  }
-  .box:focus-within {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .x {
-    padding: 0 0.1rem;
-    border: 0;
-    background: none;
-    color: inherit;
-    font-size: 1rem;
-    line-height: 1;
-    cursor: pointer;
-    opacity: 0.7;
-  }
-  .clear {
-    color: var(--muted);
-    font-size: 1.2rem;
-  }
-  .list {
-    position: absolute;
-    z-index: 10;
-    top: 100%;
-    left: 0;
-    right: 0;
-    max-height: 16rem;
-    overflow-y: auto;
-    margin: 0.25rem 0 0;
-    padding: 0.3rem;
-    list-style: none;
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    background: var(--surface);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.15);
-    font-family: var(--font-ui);
-  }
-  li {
-    padding: 0.45rem 0.6rem;
-    border-radius: 0.5rem;
-    cursor: pointer;
-  }
-  li.active {
-    background: var(--bg);
-  }
-  .new {
-    color: var(--accent);
-    font-weight: 600;
-  }
-</style>

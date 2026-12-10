@@ -73,92 +73,44 @@
 </script>
 
 {#if prompt && supported && passkeys.length === 0}
-  <div class="callout">
-    <p>You signed in with an email link. Add a passkey so next time is one tap.</p>
+  <div class="mb-4 rounded-xl bg-accent/12 px-4 py-[0.85rem] font-ui">
+    <p class="m-0">You signed in with an email link. Add a passkey so next time is one tap.</p>
   </div>
 {/if}
 
-<ul>
+<ul class="m-0 mb-4 grid list-none gap-2 p-0">
   {#each passkeys as passkey (passkey.id)}
-    <li>
+    <li class="flex flex-wrap items-center justify-between gap-3 border-b border-line py-[0.85rem]">
       {#if editing === passkey.id}
-        <form onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
-          <input class="field" bind:value={draft} maxlength="60" aria-label="Passkey name" />
+        <form class="flex flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
+          <input class="field flex-[1_1_10rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
           <button class="btn" type="submit">Save</button>
-          <button class="btn quiet" type="button" onclick={() => (editing = null)}>Cancel</button>
+          <button class="btn btn-quiet" type="button" onclick={() => (editing = null)}>Cancel</button>
         </form>
       {:else}
-        <div>
+        <div class="grid gap-[0.15rem]">
           <strong>{passkey.name}</strong>
-          <span class="muted">
+          <span class="muted text-[0.9rem]">
             Added {date(passkey.createdAt)}{passkey.lastUsedAt ? ` · last used ${date(passkey.lastUsedAt)}` : ""}
           </span>
         </div>
-        <div class="row">
-          <button class="btn quiet" onclick={() => { editing = passkey.id; draft = passkey.name; }}>Rename</button>
-          <button class="btn danger" onclick={() => remove(passkey)}>Remove</button>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-quiet" onclick={() => { editing = passkey.id; draft = passkey.name; }}>Rename</button>
+          <button class="btn btn-danger" onclick={() => remove(passkey)}>Remove</button>
         </div>
       {/if}
     </li>
   {:else}
-    <li class="muted">No passkeys yet.</li>
+    <li class="muted flex flex-wrap items-center justify-between gap-3 border-b border-line py-[0.85rem] text-[0.9rem]">No passkeys yet.</li>
   {/each}
 </ul>
 
 {#if supported}
   <button class="btn" onclick={add} disabled={busy}>{busy ? "Waiting for your device…" : "Add a passkey on this device"}</button>
 {:else}
-  <p class="muted">This browser can't create passkeys. Use the email link to sign in here.</p>
+  <p class="muted my-4 text-[0.9rem]">This browser can't create passkeys. Use the email link to sign in here.</p>
 {/if}
 
 {#if error}
-  <p class="note error" role="alert">{error}</p>
+  <p class="note note-error mt-3" role="alert">{error}</p>
 {/if}
-
-<style>
-  ul {
-    list-style: none;
-    margin: 0 0 1rem;
-    padding: 0;
-    display: grid;
-    gap: 0.5rem;
-  }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.85rem 0;
-    border-bottom: 1px solid var(--line);
-  }
-  li div:first-child {
-    display: grid;
-    gap: 0.15rem;
-  }
-  .muted {
-    font-size: 0.9rem;
-  }
-  .row,
-  form {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-  form .field {
-    flex: 1 1 10rem;
-  }
-  .callout {
-    margin-bottom: 1rem;
-    padding: 0.85rem 1rem;
-    border-radius: 0.75rem;
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    font-family: var(--font-ui);
-  }
-  .callout p {
-    margin: 0;
-  }
-  .note {
-    margin-top: 0.75rem;
-  }
-</style>

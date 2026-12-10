@@ -4,16 +4,7 @@ import Base from "../layouts/Base.astro";
 ---
 
 <Base title="Sign in">
-  <main class="center">
+  <main class="grid min-h-dvh place-items-center p-6">
     <Login client:load />
   </main>
 </Base>
-
-<style>
-  .center {
-    min-height: 100dvh;
-    display: grid;
-    place-items: center;
-    padding: 1.5rem;
-  }
-</style>
