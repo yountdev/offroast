@@ -1,0 +1,76 @@
+import { z } from "astro/zod";
+import { isIsoDate } from "./dates";
+
+export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
+export const TAG_KINDS = ["processing", "varietal", "tasting_note"] as const;
+export const FAMILIES = ["red", "purple", "pink", "yellow", "orange", "green", "blue", "brown"] as const;
+export const OPTION_TABLES = ["roasters", "origins", "sources", "tags"] as const;
+
+export type TagKind = (typeof TAG_KINDS)[number];
+export type Family = (typeof FAMILIES)[number];
+export type OptionTable = (typeof OPTION_TABLES)[number];
+
+export const isoDate = z.string().refine(isIsoDate, "Use a YYYY-MM-DD date");
+export const bagState = z.enum(BAG_STATES);
+export const settableState = z.enum(["sealed", "open", "empty"]);
+export const family = z.enum(FAMILIES);
+export const optionTable = z.enum(OPTION_TABLES);
+export const id = z.number().int().positive();
+
+const name = z.string().trim().min(1).max(120);
+const optionalName = z.string().trim().max(120).nullable().optional().transform((v) => (v ? v : null));
+const patchName = z
+  .string()
+  .trim()
+  .max(120)
+  .nullable()
+  .optional()
+  .transform((v) => (v === undefined ? undefined : v || null));
+const tagList = z
+  .array(name)
+  .max(200)
+  .transform((names) => names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i));
+
+export const bagFields = z.object({
+  name,
+  state: settableState.default("sealed"),
+  roaster: optionalName,
+  origin: optionalName,
+  source: optionalName,
+  amount_g: z.number().int().positive().max(100_000).default(100),
+  roast_date: isoDate.nullable().default(null),
+  processing: tagList.default([]),
+  varietals: tagList.default([]),
+  tasting_notes: tagList.default([]),
+});
+
+export const bagCreate = bagFields.extend({ today: isoDate.optional() });
+
+export const bagUpdate = z.object({
+  id,
+  name: name.optional(),
+  state: settableState.optional(),
+  roaster: patchName,
+  origin: patchName,
+  source: patchName,
+  amount_g: z.number().int().positive().max(100_000).optional(),
+  roast_date: isoDate.nullable().optional(),
+  processing: tagList.optional(),
+  varietals: tagList.optional(),
+  tasting_notes: tagList.optional(),
+  today: isoDate.optional(),
+});
+
+export const bagFilters = z
+  .object({ state: bagState.optional(), roaster: id.optional(), tag: id.optional(), today: isoDate.optional() })
+  .default({});
+
+export type BagCreate = z.output<typeof bagCreate>;
+export type BagUpdate = z.output<typeof bagUpdate>;
+export type BagFilters = z.output<typeof bagFilters>;
+
+export const settingsUpdate = z.object({
+  weekly_grams: z.number().int().min(1).max(10_000).optional(),
+  other_threshold: z.number().int().min(0).max(100).optional(),
+});
+export type SettingsUpdate = z.output<typeof settingsUpdate>;
