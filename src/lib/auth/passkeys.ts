@@ -11,7 +11,7 @@ import { randomToken } from "./crypto";
 import { MINUTE, iso } from "./time";
 
 const CHALLENGE_TTL = 5 * MINUTE;
-const RP_NAME = "Coffee";
+const RP_NAME = "Parchment";
 const USER_ID = new TextEncoder().encode("owner");
 
 type ChallengeKind = "register" | "authenticate";
@@ -63,7 +63,7 @@ export async function registrationOptions(db: D1Database, rp: RelyingParty, now 
     rpName: RP_NAME,
     rpID: rp.rpID,
     userName: "owner",
-    userDisplayName: "Coffee",
+    userDisplayName: "Parchment",
     userID: USER_ID,
     attestationType: "none",
     excludeCredentials: results.map((r) => ({ id: r.id, transports: parseTransports(r.transports) })),

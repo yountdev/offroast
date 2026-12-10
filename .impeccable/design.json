@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T12:59:15-05:00",
+  "title": "Design System: Parchment",
+  "extensions": {
+    "colorMeta": {
+      "roasted-terracotta": {
+        "role": "primary",
+        "displayName": "Roasted Terracotta",
+        "canonical": "#9a4a1f",
+        "tonalRamp": [
+          "oklch(22% 0.06 42)",
+          "oklch(32% 0.09 42)",
+          "oklch(42% 0.11 42)",
+          "oklch(50% 0.12 42)",
+          "oklch(62% 0.11 42)",
+          "oklch(74% 0.09 42)",
+          "oklch(86% 0.05 42)",
+          "oklch(95% 0.02 42)"
+        ]
+      },
+      "roasted-terracotta-dark": {
+        "role": "primary",
+        "displayName": "Roasted Terracotta (Dark)",
+        "canonical": "#e08a55",
+        "tonalRamp": [
+          "oklch(24% 0.05 48)",
+          "oklch(36% 0.08 48)",
+          "oklch(48% 0.10 48)",
+          "oklch(60% 0.11 48)",
+          "oklch(71% 0.11 48)",
+          "oklch(80% 0.08 48)",
+          "oklch(89% 0.04 48)",
+          "oklch(96% 0.015 48)"
+        ]
+      },
+      "danger-crimson": {
+        "role": "semantic",
+        "displayName": "Danger Crimson",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "oklch(22% 0.07 26)",
+          "oklch(33% 0.11 26)",
+          "oklch(45% 0.15 26)",
+          "oklch(54% 0.17 26)",
+          "oklch(65% 0.14 26)",
+          "oklch(76% 0.10 26)",
+          "oklch(87% 0.05 26)",
+          "oklch(95% 0.02 26)"
+        ]
+      },
+      "paper-white": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(18% 0.004 75)",
+          "oklch(30% 0.005 75)",
+          "oklch(44% 0.006 75)",
+          "oklch(58% 0.006 75)",
+          "oklch(72% 0.006 75)",
+          "oklch(84% 0.005 75)",
+          "oklch(94% 0.004 75)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "warm-parchment-stone": {
+        "role": "neutral",
+        "displayName": "Warm Parchment Stone",
+        "canonical": "#f2f1ee",
+        "tonalRamp": [
+          "oklch(18% 0.006 80)",
+          "oklch(30% 0.007 80)",
+          "oklch(44% 0.008 80)",
+          "oklch(58% 0.008 80)",
+          "oklch(72% 0.008 80)",
+          "oklch(84% 0.007 80)",
+          "oklch(95% 0.005 80)",
+          "oklch(98% 0.003 80)"
+        ]
+      },
+      "espresso-ink": {
+        "role": "neutral",
+        "displayName": "Espresso Ink",
+        "canonical": "#14120f",
+        "tonalRamp": [
+          "oklch(17% 0.006 70)",
+          "oklch(28% 0.007 70)",
+          "oklch(40% 0.008 70)",
+          "oklch(52% 0.008 70)",
+          "oklch(65% 0.007 70)",
+          "oklch(78% 0.006 70)",
+          "oklch(89% 0.005 70)",
+          "oklch(96% 0.003 70)"
+        ]
+      },
+      "muted-roast": {
+        "role": "neutral",
+        "displayName": "Muted Roast",
+        "canonical": "#56514a",
+        "tonalRamp": [
+          "oklch(18% 0.008 72)",
+          "oklch(30% 0.010 72)",
+          "oklch(44% 0.011 72)",
+          "oklch(56% 0.011 72)",
+          "oklch(68% 0.010 72)",
+          "oklch(79% 0.008 72)",
+          "oklch(89% 0.006 72)",
+          "oklch(96% 0.003 72)"
+        ]
+      },
+      "hairline-stone": {
+        "role": "neutral",
+        "displayName": "Hairline Stone",
+        "canonical": "#dedcd7",
+        "tonalRamp": [
+          "oklch(19% 0.006 78)",
+          "oklch(32% 0.007 78)",
+          "oklch(46% 0.008 78)",
+          "oklch(60% 0.008 78)",
+          "oklch(74% 0.008 78)",
+          "oklch(89% 0.006 78)",
+          "oklch(94% 0.004 78)",
+          "oklch(98% 0.002 78)"
+        ]
+      },
+      "mark-sealed": {
+        "role": "semantic",
+        "displayName": "Sealed Blue",
+        "canonical": "#2f6db5",
+        "tonalRamp": [
+          "oklch(22% 0.06 252)",
+          "oklch(34% 0.09 252)",
+          "oklch(46% 0.11 252)",
+          "oklch(54% 0.12 252)",
+          "oklch(66% 0.10 252)",
+          "oklch(78% 0.07 252)",
+          "oklch(88% 0.04 252)",
+          "oklch(95% 0.015 252)"
+        ]
+      },
+      "mark-open": {
+        "role": "semantic",
+        "displayName": "Open Green",
+        "canonical": "#47a36b",
+        "tonalRamp": [
+          "oklch(22% 0.05 152)",
+          "oklch(34% 0.08 152)",
+          "oklch(48% 0.10 152)",
+          "oklch(64% 0.11 152)",
+          "oklch(74% 0.09 152)",
+          "oklch(83% 0.06 152)",
+          "oklch(91% 0.03 152)",
+          "oklch(96% 0.015 152)"
+        ]
+      },
+      "mark-frozen": {
+        "role": "semantic",
+        "displayName": "Frozen Purple",
+        "canonical": "#9b6fd6",
+        "tonalRamp": [
+          "oklch(22% 0.06 296)",
+          "oklch(34% 0.10 296)",
+          "oklch(48% 0.12 296)",
+          "oklch(60% 0.13 296)",
+          "oklch(71% 0.11 296)",
+          "oklch(81% 0.08 296)",
+          "oklch(90% 0.04 296)",
+          "oklch(96% 0.015 296)"
+        ]
+      },
+      "mark-empty": {
+        "role": "semantic",
+        "displayName": "Empty Warm Gray",
+        "canonical": "#8c8279",
+        "tonalRamp": [
+          "oklch(20% 0.008 65)",
+          "oklch(32% 0.010 65)",
+          "oklch(45% 0.012 65)",
+          "oklch(61% 0.014 65)",
+          "oklch(72% 0.012 65)",
+          "oklch(82% 0.009 65)",
+          "oklch(90% 0.006 65)",
+          "oklch(96% 0.003 65)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page Title", "purpose": "Primary screen heading inside .page-head." },
+      "section-heading": { "displayName": "Section Heading", "purpose": "Header brand wordmark and major subheadings." },
+      "card-title": { "displayName": "Card Title", "purpose": "Bag names on mobile cards and rest-day numerals." },
+      "body": { "displayName": "Body", "purpose": "Default reading text, form inputs, and desktop table names." },
+      "ui": { "displayName": "UI / Table", "purpose": "Stats strip, table cells, secondary metadata, and form labels." },
+      "label": { "displayName": "Label / Chip", "purpose": "State chips, plain tags, and colored tasting-note chips." },
+      "tab-label": { "displayName": "Tab Label", "purpose": "Mobile bottom tab bar labels." }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 8px 24px rgb(0 0 0 / 0.14)",
+        "purpose": "Floating popovers (.bag-menu, .more-menu) and toast notifications (.toast) only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-shift",
+        "value": "translateY(1px)",
+        "purpose": "Subtle tactile press feedback on active buttons; disabled under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "wide", "value": "64rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action button using roasted terracotta fill and 44px touch height.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Add bag</button>",
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid transparent; background: var(--color-accent, #9a4a1f); padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-surface, #ffffff); cursor: pointer; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--color-accent, #9a4a1f) 86%, var(--color-ink, #14120f)); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary outline button for neutral actions like Freeze, Thaw, or Cancel.",
+      "html": "<button type=\"button\" class=\"ds-btn-quiet\">Freeze</button>",
+      "css": ".ds-btn-quiet { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: transparent; padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-ink, #14120f); cursor: pointer; } .ds-btn-quiet:hover { background: var(--color-sunken, #f2f1ee); } .ds-btn-quiet:active { transform: translateY(1px); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Restrained destructive action button with crimson label on hairline outline.",
+      "html": "<button type=\"button\" class=\"ds-btn-danger\">Delete bag</button>",
+      "css": ".ds-btn-danger { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: transparent; padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-danger, #b3261e); cursor: pointer; } .ds-btn-danger:hover { background: var(--color-sunken, #f2f1ee); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field-input",
+      "description": "Full-width 44px form input with warm hairline border and terracotta focus ring.",
+      "html": "<label class=\"ds-field-stack\"><span>Bag name</span><input class=\"ds-field\" type=\"text\" value=\"Worka Sakaro\" /></label>",
+      "css": ".ds-field-stack { display: grid; gap: 0.35rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.9rem; color: var(--color-muted, #56514a); } .ds-field { min-height: 2.75rem; width: 100%; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: var(--color-surface, #ffffff); padding: 0 0.85rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; color: var(--color-ink, #14120f); } .ds-field:hover { border-color: var(--color-muted, #56514a); } .ds-field:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+    },
+    {
+      "name": "State & Tasting Chips",
+      "kind": "chip",
+      "refersTo": "chip-plain",
+      "description": "Color-coded chips for bag state and tasting notes alongside plain bordered tags for processing and varietals.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip ds-chip-open\">Open</span><span class=\"ds-chip ds-chip-plain\">Washed</span><span class=\"ds-chip ds-chip-orange\">Bergamot</span><span class=\"ds-chip ds-chip-pink\">Jasmine</span></div>",
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; } .ds-chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 0.1rem 0.5rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.82rem; line-height: 1.5; white-space: nowrap; } .ds-chip-plain { border: 1px solid var(--color-line, #dedcd7); color: var(--color-muted, #56514a); background: transparent; } .ds-chip-open { background: #dcefe3; color: #2c7449; } .ds-chip-orange { background: #f9e5d2; color: #9a4a0c; } .ds-chip-pink { background: #f8e1ee; color: #b03a78; }"
+    },
+    {
+      "name": "Bag Card",
+      "kind": "card",
+      "refersTo": "bag-card",
+      "description": "Signature mobile bag card pairing state badge, tabular rest-day counter, provenance, and tasting chips.",
+      "html": "<article class=\"ds-bag-card\"><div class=\"ds-bag-row\"><span class=\"ds-chip ds-chip-open\">Open</span><span class=\"ds-rest\"><strong>18</strong> <span>days</span></span></div><a class=\"ds-bag-title\" href=\"#\">Worka Sakaro</a><p class=\"ds-bag-meta\">SEY · Ethiopia</p><div class=\"ds-chips\"><span class=\"ds-chip ds-chip-plain\">Washed</span><span class=\"ds-chip ds-chip-orange\">White peach</span></div></article>",
+      "css": ".ds-bag-card { display: grid; gap: 0.4rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: var(--color-surface, #ffffff); padding: 1rem 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-bag-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; } .ds-bag-title { font-size: 1.15rem; font-weight: 600; color: var(--color-ink, #14120f); text-decoration: none; } .ds-bag-title:hover { text-decoration: underline; } .ds-bag-meta { margin: 0; font-size: 0.92rem; color: var(--color-muted, #56514a); } .ds-rest { white-space: nowrap; } .ds-rest strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--color-ink, #14120f); } .ds-rest span { font-size: 0.85rem; color: var(--color-muted, #56514a); }"
+    },
+    {
+      "name": "Top Navigation Bar",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "Desktop header with bold wordmark, hairline bottom divider, and 2px espresso-ink active underline.",
+      "html": "<header class=\"ds-nav\"><a class=\"ds-nav-brand\" href=\"#\">Parchment</a><nav class=\"ds-nav-links\"><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">On hand</a><a class=\"ds-nav-link\" href=\"#\">All bags</a><a class=\"ds-nav-link\" href=\"#\">Board</a><a class=\"ds-nav-link\" href=\"#\">Roasters</a></nav></header>",
+      "css": ".ds-nav { display: flex; align-items: stretch; gap: 1.5rem; border-bottom: 1px solid var(--color-line, #dedcd7); background: var(--color-bg, #ffffff); padding: 0 1.25rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-nav-brand { display: flex; min-height: 3.5rem; align-items: center; font-size: 1.25rem; font-weight: 700; color: var(--color-ink, #14120f); text-decoration: none; } .ds-nav-links { display: flex; gap: 0.25rem; } .ds-nav-link { display: flex; min-height: 3.5rem; align-items: center; border-bottom: 2px solid transparent; padding: 0 0.75rem; color: var(--color-muted, #56514a); text-decoration: none; } .ds-nav-link:hover { color: var(--color-ink, #14120f); } .ds-nav-link[aria-current=\"page\"] { border-bottom-color: var(--color-ink, #14120f); font-weight: 600; color: var(--color-ink, #14120f); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Roaster's Index Card",
+    "overview": "Parchment is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.\n\nThe visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where color only appears when it carries meaning.",
+    "keyCharacteristics": [
+      "Tactile and restrained controls with generous 44px touch targets on coarse pointers.",
+      "Flat-by-default surfaces separated by warm 1px hairline borders rather than drop shadows.",
+      "Color strictly reserved for bag state, tasting-note flavor families, primary actions, and destructive warnings.",
+      "Seamless light and dark appearance that follows the device's system preference."
+    ],
+    "rules": [
+      {
+        "name": "The Signal-Only Color Rule",
+        "body": "Bag state and tasting notes are the only colored parts of the content interface; chrome, metadata, processing, and varietal tags stay neutral ink and stone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm Neutral Rule",
+        "body": "Never use cool blue-gray or pure #000000 neutrals; every gray, border, and dark-mode surface carries warm stone or roasted-charcoal undertones.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rest Rule",
+        "body": "Numeric counts that compare across rows or columns—rest days and board column counts—always set font-variant-numeric: tabular-nums so digits align cleanly.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Resting surfaces never cast shadows; --shadow-float appears only on floating overlays that sit above the page flow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep min-height: 2.75rem (44px) on all interactive controls on coarse touch pointers, including compact .btn-small and .field-small variants.",
+      "Do reserve color strictly for bag state indicators, tasting-note flavor chips, primary actions, links, focus outlines, and destructive errors.",
+      "Do use tabular-nums for rest-day counts, bag totals, and numeric table columns.",
+      "Do preserve full light and dark parity via system prefers-color-scheme tokens whenever adding a new surface or tone."
+    ],
+    "donts": [
+      "Don't add drop shadows to cards, tables, or resting buttons; --shadow-float is only for popovers, menus, and toasts.",
+      "Don't introduce café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.",
+      "Don't colorize processing, varietal, roaster, or origin tags—those stay neutral plain chips or muted text.",
+      "Don't add a second display font or arbitrary cool-gray hex values outside the warm stone/charcoal token scale."
+    ]
+  }
+}
