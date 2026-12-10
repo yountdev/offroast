@@ -1,16 +1,3 @@
 ---
-import { env } from "cloudflare:workers";
-import TagManager from "../components/TagManager.svelte";
-import App from "../layouts/App.astro";
-import { listOptions } from "../lib/db/options";
-
-const options = await listOptions(env.DB);
+return Astro.redirect("/settings#tags", 302);
 ---
-
-<App title="Tags">
-  <div class="page-head">
-    <h1 class="page-title">Tags</h1>
-  </div>
-  <p class="muted -mt-2 mb-5">Rename, merge or remove roasters, origins, sources and tags. Only unused ones can be deleted.</p>
-  <TagManager client:load options={options} />
-</App>

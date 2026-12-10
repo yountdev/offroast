@@ -1,0 +1,64 @@
+---
+import type { NamedCount } from "../lib/db/stats";
+
+interface Props {
+  title: string;
+  items: NamedCount[];
+  filterKey: "origin" | "processing" | "varietal";
+  limit?: number;
+}
+
+const { title, items, filterKey, limit = 8 } = Astro.props;
+const max = Math.max(1, ...items.map((i) => i.bags));
+const shown = items.slice(0, limit);
+const hidden = items.slice(limit);
+---
+
+<section class="rounded-md border border-line bg-surface px-5 py-4 font-ui">
+  <div class="mb-3 flex items-baseline justify-between gap-2">
+    <h2 class="m-0 text-[1.05rem] font-semibold">{title}</h2>
+    <span class="muted text-[0.82rem] tabular-nums">{items.length}</span>
+  </div>
+  {
+    items.length === 0 ? (
+      <p class="muted m-0 text-[0.9rem]">No data yet.</p>
+    ) : (
+      <div class="grid gap-[0.15rem]">
+        {shown.map((item) => (
+          <a
+            href={`/all?${filterKey}=${item.id}`}
+            class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 hover:bg-sunken"
+          >
+            <span class="truncate">{item.name}</span>
+            <span class="flex items-center gap-2">
+              <span class="h-[0.7rem] min-w-[4px] rounded-r-[3px]" style={`width: ${(item.bags / max) * 100}%; background: var(--color-accent)`} />
+              <span class="text-[0.82rem] tabular-nums text-muted">{item.bags}</span>
+            </span>
+          </a>
+        ))}
+        {hidden.length > 0 && (
+          <details class="group mt-1.5">
+            <summary class="muted cursor-pointer px-1.5 py-1 text-[0.83rem] tabular-nums hover:text-ink">
+              <span class="group-open:hidden">{`Show ${hidden.length} more`}</span>
+              <span class="hidden group-open:inline">{`Hide ${hidden.length} more`}</span>
+            </summary>
+            <div class="mt-1 grid gap-[0.15rem]">
+              {hidden.map((item) => (
+                <a
+                  href={`/all?${filterKey}=${item.id}`}
+                  class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 hover:bg-sunken"
+                >
+                  <span class="truncate">{item.name}</span>
+                  <span class="flex items-center gap-2">
+                    <span class="h-[0.7rem] min-w-[4px] rounded-r-[3px]" style={`width: ${(item.bags / max) * 100}%; background: var(--color-accent)`} />
+                    <span class="text-[0.82rem] tabular-nums text-muted">{item.bags}</span>
+                  </span>
+                </a>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    )
+  }
+</section>
