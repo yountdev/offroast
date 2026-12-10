@@ -14,6 +14,8 @@ import { DbError } from "../src/lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../src/lib/db/options";
 import { getStats, updateSettings } from "../src/lib/db/stats";
 import { bagCreate } from "../src/shared/schemas";
+import { writeBackup } from "../src/lib/backup";
+import { buildExport } from "../src/lib/db/export";
 import { localD1 } from "./helpers/d1";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -263,5 +265,24 @@ describe("stats", () => {
     const after = await getStats(db());
     expect(after.runway_weeks).toBe(4.2);
     expect(after.roasters.map((r) => r.name)).toEqual(["Onyx", "No roaster", "Prodigal", "Sey"]);
+  });
+});
+
+describe("export", () => {
+  it("dumps every table and writes the nightly backup to R2", async () => {
+    const bag = await add({ roaster: "Onyx", tasting_notes: ["Cherry"], amount_g: 250 });
+    await freezeBag(db(), bag.id, "2026-12-01");
+    const file = await buildExport(db(), new Date("2026-12-10T08:00:00Z"));
+    expect(file.format).toBe("coffee-tracker");
+    expect(file.bags).toHaveLength(1);
+    expect(file.roasters.map((r) => r.name)).toEqual(["Onyx"]);
+    expect(file.tags.map((t) => t.name)).toEqual(["Cherry"]);
+    expect(file.bag_tags).toHaveLength(1);
+    expect(file.freezes[0]).toMatchObject({ started_on: "2026-12-01", ended_on: null, state_before: "sealed" });
+
+    const key = await writeBackup(db(), d1.bucket, new Date("2026-12-10T08:00:00Z"));
+    expect(key).toBe("nightly/coffee-tracker-2026-12-10.json");
+    const stored = await d1.bucket.get(key);
+    expect(JSON.parse(await stored!.text()).bags).toHaveLength(1);
   });
 });

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { actions } from "astro:actions";
+  import { localToday } from "../../shared/dates";
   import BagForm from "./BagForm.svelte";
   import { NEW_BAG, type PickerLists } from "./types";
 
   let { lists, today }: { lists: PickerLists; today: string } = $props();
 
   async function submit(values: typeof NEW_BAG) {
-    const { data, error } = await actions.bags.create(values);
+    const { data, error } = await actions.bags.create({ ...values, today: localToday() });
     if (error) return error.message;
     location.assign(`/bags/${data.id}?added=1`);
     return null;
