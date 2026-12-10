@@ -14,6 +14,7 @@ import {
   verifyPasskey,
 } from "../lib/auth/passkeys";
 import { createSession, endAllSessions, endSession } from "../lib/auth/sessions";
+import { bags, options, settings, stats } from "./data";
 
 const webauthnResponse = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v);
 const passkeyName = z.string().trim().min(1).max(60);
@@ -107,4 +108,8 @@ export const server = {
       },
     }),
   },
+  bags,
+  options,
+  stats,
+  settings,
 };
