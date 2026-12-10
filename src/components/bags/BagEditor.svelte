@@ -86,7 +86,7 @@
 {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
 
 {#if bag.freezes.length}
-  <section class="mt-6 rounded-2xl border border-line bg-surface p-5">
+  <section class="mt-6 rounded-md border border-line bg-surface p-5">
     <h2 class="mt-0 mb-4 text-[1.2rem]">Freezes</h2>
     <ul class="m-0 grid list-none gap-[0.6rem] p-0 font-ui">
       {#each bag.freezes as f (f.id)}
@@ -134,7 +134,7 @@
   </section>
 {/if}
 
-<section class="mt-6 rounded-2xl border border-line bg-surface p-5">
+<section class="mt-6 rounded-md border border-line bg-surface p-5">
   <h2 class="mt-0 mb-4 text-[1.2rem]">Details</h2>
   <BagForm initial={bagValues(bag)} {lists} {today} {frozen} submitLabel="Save changes" submit={save} />
 </section>

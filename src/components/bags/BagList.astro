@@ -21,7 +21,7 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
 <ul class="m-0 grid list-none gap-3 p-0 wide:hidden">
   {
     bags.map((bag) => (
-      <li data-bag-card class="grid gap-[0.4rem] rounded-2xl border border-line bg-surface px-[1.1rem] py-4">
+      <li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4">
         <div class="flex items-center justify-between gap-3">
           <StateChip state={bag.state} />
           <RestDays bag={bag} />
@@ -46,7 +46,7 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
   }
 </ul>
 
-<div class="hidden overflow-x-auto rounded-2xl border border-line bg-surface wide:block">
+<div class="hidden overflow-x-auto rounded-md border border-line bg-surface wide:block">
   <table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>

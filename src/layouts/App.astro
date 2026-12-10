@@ -14,7 +14,6 @@ const links = [
   { href: "/board", label: "Board" },
   { href: "/roasters", label: "Roasters" },
   { href: "/tags", label: "Tags" },
-  { href: "/settings", label: "Settings" },
 ];
 const current = (href: string) => (href === "/" ? path === "/" : path.startsWith(href)) || undefined;
 ---
@@ -22,14 +21,17 @@ const current = (href: string) => (href === "/" ? path === "/" : path.startsWith
 <Base title={title}>
   <header class="mx-auto grid max-w-[76rem] gap-[0.6rem] px-5 pt-[1.1rem] pb-3">
     <div class="flex items-center justify-between gap-4">
-      <a class="text-[1.4rem] font-semibold text-ink no-underline" href="/">Coffee</a>
-      <a class="btn btn-small" href="/add" aria-current={current("/add") && "page"}>Add bag</a>
+      <a class="text-[1.4rem] font-bold text-ink no-underline" href="/">Coffee</a>
+      <div class="flex items-center gap-2">
+        <a class="btn btn-small btn-quiet" href="/settings" aria-current={current("/settings") && "page"}>Settings</a>
+        <a class="btn btn-small" href="/add" aria-current={current("/add") && "page"}>Add bag</a>
+      </div>
     </div>
-    <nav class="flex gap-[1.1rem] overflow-x-auto font-ui [scrollbar-width:none]">
+    <nav class="-mx-1 flex gap-1 overflow-x-auto font-ui [scrollbar-width:none]">
       {
         links.map((l) => (
           <a
-            class="border-b-2 border-transparent py-[0.2rem] whitespace-nowrap text-muted no-underline aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+            class="flex min-h-11 items-center border-b-2 border-transparent px-1 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-ink"
             href={l.href}
             aria-current={current(l.href) && "page"}
           >

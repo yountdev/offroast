@@ -24,7 +24,7 @@ if (Number.isInteger(id) && id > 0) {
 if (!bag) Astro.response.status = 404;
 const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
 const added = Astro.url.searchParams.has("added");
-const box = "rounded-2xl border border-line bg-surface px-4 py-[0.9rem]";
+const box = "rounded-md border border-line bg-surface px-4 py-[0.9rem]";
 const dt = "font-ui text-[0.85rem] text-muted";
 const dd = "mt-[0.2rem] mb-0 font-ui font-semibold tabular-nums";
 ---
@@ -34,7 +34,7 @@ const dd = "mt-[0.2rem] mb-0 font-ui font-semibold tabular-nums";
     bag && lists ? (
       <>
         {added && (
-          <p class="note rounded-[0.8rem] border border-line bg-surface px-4 py-[0.7rem]">
+          <p class="note rounded-md border border-line bg-surface px-4 py-[0.7rem]">
             Added. <a href="/add">Add another</a>
           </p>
         )}
@@ -47,7 +47,7 @@ const dd = "mt-[0.2rem] mb-0 font-ui font-semibold tabular-nums";
         <dl class="mt-0 mb-4 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3">
           <div class={box}>
             <dt class={dt}>Days rested</dt>
-            <dd class={`${dd} text-[1.8rem]`}>{bag.days_rested ?? "—"}</dd>
+            <dd class={`${dd} text-[1.8rem]`}>{bag.days_rested ?? "Unknown"}</dd>
           </div>
           <div class={box}>
             <dt class={dt}>Days frozen</dt>

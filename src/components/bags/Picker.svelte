@@ -147,14 +147,14 @@
     {/if}
   </div>
   {#if open && items.length}
-    <ul class="absolute top-full right-0 left-0 z-10 mt-1 mb-0 max-h-64 list-none overflow-y-auto rounded-xl border border-line bg-surface p-[0.3rem] font-ui shadow-[0_10px_30px_rgb(0_0_0/0.15)]" id={`${uid}-list`} role="listbox" aria-label={label}>
+    <ul class="absolute top-full right-0 left-0 z-10 mt-1 mb-0 max-h-64 list-none overflow-y-auto rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float" id={`${uid}-list`} role="listbox" aria-label={label}>
       {#each items as item, i (item.name + item.isNew)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li
           id={`${uid}-opt-${i}`}
           role="option"
           aria-selected={i === active}
-          class="cursor-pointer rounded-lg px-[0.6rem] py-[0.45rem] aria-selected:bg-bg"
+          class="cursor-pointer rounded-md px-[0.6rem] py-[0.45rem] aria-selected:bg-sunken"
           onmousedown={(e) => e.preventDefault()}
           onclick={() => choose(item.name)}
           onmouseenter={() => (active = i)}

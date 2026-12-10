@@ -17,7 +17,7 @@ export const STATE_TONE: Record<BagState, string> = {
 const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function formatDate(iso: string | null): string {
-  return iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "—";
+  return iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "Unknown";
 }
 
 export const formatGrams = (g: number) => `${g.toLocaleString("en-US")} g`;

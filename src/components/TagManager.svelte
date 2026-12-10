@@ -112,7 +112,7 @@
     <button
       role="tab"
       aria-selected={g.key === current}
-      class="flex-none cursor-pointer rounded-full border border-line bg-surface px-[0.8rem] py-[0.45rem] font-ui text-muted aria-selected:border-accent aria-selected:font-semibold aria-selected:text-ink"
+      class="flex-none cursor-pointer rounded-md border border-line bg-surface hover:text-ink px-[0.8rem] py-[0.45rem] font-ui text-muted aria-selected:border-accent aria-selected:font-semibold aria-selected:text-ink"
       onclick={() => {
         current = g.key;
         editing = null;
@@ -129,7 +129,7 @@
 {#if error}<p class="note note-error mb-3" role="alert">{error}</p>{/if}
 {#if notice}<p class="note mb-3" role="status">{notice}</p>{/if}
 
-<ul class="m-0 grid list-none rounded-2xl border border-line bg-surface p-0 font-ui">
+<ul class="m-0 grid list-none rounded-md border border-line bg-surface p-0 font-ui">
   {#each rows as row (row.id)}
     <li class={rowCls}>
       <div class="flex items-baseline gap-3">

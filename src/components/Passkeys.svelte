@@ -73,7 +73,7 @@
 </script>
 
 {#if prompt && supported && passkeys.length === 0}
-  <div class="mb-4 rounded-xl bg-accent/12 px-4 py-[0.85rem] font-ui">
+  <div class="mb-4 rounded-md bg-accent/12 px-4 py-[0.85rem] font-ui">
     <p class="m-0">You signed in with an email link. Add a passkey so next time is one tap.</p>
   </div>
 {/if}
