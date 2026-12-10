@@ -323,3 +323,52 @@ export async function thawBag(db: D1Database, id: number, today: string): Promis
   if (updated.meta.changes !== 1) throw conflict("This bag changed while thawing. Reload and try again.");
   return getBag(db, id, today);
 }
+
+interface FreezeRecord extends Freeze {
+  bag_id: number;
+}
+
+async function findFreeze(db: D1Database, id: number): Promise<FreezeRecord> {
+  const row = await db
+    .prepare("SELECT id, bag_id, started_on, ended_on, state_before FROM freezes WHERE id = ?")
+    .bind(id)
+    .first<FreezeRecord>();
+  if (!row) throw notFound("Freeze");
+  return row;
+}
+
+export async function editFreeze(
+  db: D1Database,
+  input: { id: number; started_on: string; ended_on?: string | null },
+  today: string,
+): Promise<Bag> {
+  const freeze = await findFreeze(db, input.id);
+  const open = freeze.ended_on === null;
+  const ended = input.ended_on ?? null;
+  if (open && ended !== null) throw badRequest("Use Thaw to end the current freeze.");
+  if (!open && ended === null) throw badRequest("A past freeze needs an end date.");
+  if (input.started_on > today || (ended !== null && ended > today)) throw badRequest("Dates can't be in the future.");
+  if (ended !== null && ended < input.started_on) throw badRequest("The end date is before the start date.");
+
+  const { results: others } = await db
+    .prepare("SELECT started_on, ended_on FROM freezes WHERE bag_id = ? AND id != ?")
+    .bind(freeze.bag_id, freeze.id)
+    .all<{ started_on: string; ended_on: string | null }>();
+  const end = ended ?? "9999-12-31";
+  if (others.some((o) => input.started_on < (o.ended_on ?? "9999-12-31") && o.started_on < end)) {
+    throw conflict("Those dates overlap another freeze.");
+  }
+
+  await db
+    .prepare("UPDATE freezes SET started_on = ?, ended_on = ? WHERE id = ?")
+    .bind(input.started_on, ended, freeze.id)
+    .run();
+  return getBag(db, freeze.bag_id, today);
+}
+
+export async function deleteFreeze(db: D1Database, id: number, today: string): Promise<Bag> {
+  const freeze = await findFreeze(db, id);
+  if (freeze.ended_on === null) throw conflict("Thaw this bag before removing its current freeze.");
+  await db.prepare("DELETE FROM freezes WHERE id = ?").bind(id).run();
+  return getBag(db, freeze.bag_id, today);
+}

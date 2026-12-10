@@ -1,0 +1,133 @@
+---
+import BagEditor from "../../components/bags/BagEditor.svelte";
+import StateChip from "../../components/bags/StateChip.astro";
+import TagChips from "../../components/bags/TagChips.astro";
+import { pickerLists } from "../../components/bags/types";
+import App from "../../layouts/App.astro";
+import { getBag, type Bag } from "../../lib/db/bags";
+import { DbError } from "../../lib/db/errors";
+import { listOptions } from "../../lib/db/options";
+import { formatDate, formatGrams } from "../../lib/ui";
+import { todayIn } from "../../shared/dates";
+import { env } from "cloudflare:workers";
+
+const today = todayIn();
+const id = Number(Astro.params.id);
+let bag: Bag | null = null;
+if (Number.isInteger(id) && id > 0) {
+  try {
+    bag = await getBag(env.DB, id, today);
+  } catch (err) {
+    if (!(err instanceof DbError && err.code === "NOT_FOUND")) throw err;
+  }
+}
+if (!bag) Astro.response.status = 404;
+const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
+const added = Astro.url.searchParams.has("added");
+---
+
+<App title={bag?.name ?? "Not found"}>
+  {
+    bag && lists ? (
+      <>
+        {added && (
+          <p class="added note">
+            Added. <a href="/add">Add another</a>
+          </p>
+        )}
+        <div class="head">
+          <StateChip state={bag.state} />
+          <h1>{bag.name}</h1>
+          <p class="muted sub">{[bag.roaster?.name, bag.origin?.name, bag.source?.name].filter(Boolean).join(" · ")}</p>
+        </div>
+
+        <dl class="facts">
+          <div>
+            <dt>Days rested</dt>
+            <dd>{bag.days_rested ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>Days frozen</dt>
+            <dd>{bag.days_frozen}</dd>
+          </div>
+          <div>
+            <dt>Roasted</dt>
+            <dd class="small">{formatDate(bag.roast_date)}</dd>
+          </div>
+          <div>
+            <dt>Amount</dt>
+            <dd class="small">{formatGrams(bag.amount_g)}</dd>
+          </div>
+        </dl>
+
+        <div class="tags">
+          <TagChips tags={[...bag.processing, ...bag.varietals]} />
+          <TagChips tags={bag.tasting_notes} colored />
+        </div>
+
+        <BagEditor client:load bag={bag} lists={lists} today={today} />
+      </>
+    ) : (
+      <div class="page-head">
+        <h1>Bag not found</h1>
+        <a href="/all">All bags</a>
+      </div>
+    )
+  }
+</App>
+
+<style>
+  .added {
+    padding: 0.7rem 1rem;
+    border-radius: 0.8rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .head {
+    display: grid;
+    justify-items: start;
+    gap: 0.4rem;
+    margin: 0.5rem 0 1.25rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(1.8rem, 6vw, 2.6rem);
+    line-height: 1.1;
+  }
+  .sub {
+    margin: 0;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: 0.75rem;
+    margin: 0 0 1rem;
+  }
+  .facts div {
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+  }
+  dt {
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 0.85rem;
+  }
+  dd {
+    margin: 0.2rem 0 0;
+    font-family: var(--font-ui);
+    font-size: 1.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  dd.small {
+    font-size: 1.1rem;
+    padding-top: 0.45rem;
+  }
+  .tags {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 1.5rem;
+  }
+</style>

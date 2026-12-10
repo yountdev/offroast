@@ -1,0 +1,35 @@
+---
+import type { Bag } from "../../lib/db/bags";
+
+interface Props {
+  bag: Bag;
+}
+
+const { bag } = Astro.props;
+---
+
+{
+  bag.days_rested === null ? (
+    <span class="rest none">—</span>
+  ) : (
+    <span class="rest">
+      <strong>{bag.days_rested}</strong> <span class="unit">{bag.days_rested === 1 ? "day" : "days"}</span>
+    </span>
+  )
+}
+
+<style>
+  .rest {
+    font-family: var(--font-ui);
+    white-space: nowrap;
+  }
+  .rest strong {
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .unit,
+  .none {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+</style>

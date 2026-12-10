@@ -1,0 +1,182 @@
+---
+import type { Bag } from "../../lib/db/bags";
+import { formatDate, formatGrams } from "../../lib/ui";
+import FreezeButton from "./FreezeButton.astro";
+import RestDays from "./RestDays.astro";
+import StateChip from "./StateChip.astro";
+import TagChips from "./TagChips.astro";
+
+interface Props {
+  bags: Bag[];
+  freezeButtons?: boolean;
+  showAmount?: boolean;
+}
+
+const { bags, freezeButtons = false, showAmount = false } = Astro.props;
+const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ");
+---
+
+<ul class="cards">
+  {
+    bags.map((bag) => (
+      <li class="bag">
+        <div class="top">
+          <StateChip state={bag.state} />
+          <RestDays bag={bag} />
+        </div>
+        <a class="name" href={`/bags/${bag.id}`}>{bag.name}</a>
+        {place(bag) && <p class="place muted">{place(bag)}</p>}
+        <div class="tags">
+          <TagChips tags={[...bag.processing, ...bag.varietals]} />
+          <TagChips tags={bag.tasting_notes} colored />
+        </div>
+        <div class="foot">
+          <span class="muted">
+            {bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}
+            {showAmount && ` · ${formatGrams(bag.amount_g)}`}
+          </span>
+          {freezeButtons && <FreezeButton bag={bag} />}
+        </div>
+      </li>
+    ))
+  }
+</ul>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>State</th>
+        <th>Name</th>
+        <th class="num">Rested</th>
+        <th>Roaster</th>
+        <th>Origin</th>
+        <th>Processing</th>
+        <th>Varietal</th>
+        <th>Tasting notes</th>
+        <th>Roasted</th>
+        {showAmount && <th class="num">Amount</th>}
+        {freezeButtons && <th><span class="sr-only">Freeze or thaw</span></th>}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        bags.map((bag) => (
+          <tr>
+            <td><StateChip state={bag.state} /></td>
+            <td><a href={`/bags/${bag.id}`}>{bag.name}</a></td>
+            <td class="num"><RestDays bag={bag} /></td>
+            <td>{bag.roaster?.name ?? ""}</td>
+            <td>{bag.origin?.name ?? ""}</td>
+            <td><TagChips tags={bag.processing} /></td>
+            <td><TagChips tags={bag.varietals} /></td>
+            <td><TagChips tags={bag.tasting_notes} colored /></td>
+            <td class="date">{formatDate(bag.roast_date)}</td>
+            {showAmount && <td class="num">{formatGrams(bag.amount_g)}</td>}
+            {freezeButtons && <td><FreezeButton bag={bag} /></td>}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .cards {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .bag {
+    display: grid;
+    gap: 0.4rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+  }
+  .top,
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .name {
+    color: var(--ink);
+    font-size: 1.15rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .place {
+    margin: 0;
+    font-size: 0.92rem;
+  }
+  .tags {
+    display: grid;
+    gap: 0.3rem;
+  }
+  .foot {
+    font-size: 0.88rem;
+  }
+  .table-wrap {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .cards {
+      display: none;
+    }
+    .table-wrap {
+      display: block;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--surface);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-ui);
+      font-size: 0.9rem;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      padding: 0.7rem 0.75rem;
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--line);
+    }
+    td {
+      padding: 0.65rem 0.75rem;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+    }
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    td a {
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    td a:hover {
+      text-decoration: underline;
+    }
+    .num {
+      text-align: right;
+    }
+    .date {
+      white-space: nowrap;
+      color: var(--muted);
+    }
+  }
+</style>
