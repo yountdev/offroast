@@ -56,7 +56,8 @@ async function shootMenu(page, label) {
   const box = await menu.boundingBox();
   const view = page.viewportSize();
   if (!box) return problems.push(`${label}: bag menu didn't open`);
-  const bar = await page.locator("[data-tabbar]:visible").boundingBox();
+  const tabbar = page.locator("[data-tabbar]:visible");
+  const bar = (await tabbar.count()) ? await tabbar.boundingBox() : null;
   const floor = bar ? bar.y : view.height;
   if (box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > floor) problems.push(`${label}: bag menu is off screen or under the tab bar`);
   await page.screenshot({ path: `${OUT}/${label}-menu.png` });
