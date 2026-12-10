@@ -25,6 +25,7 @@
     "@testing-library/svelte": "^5.4.2",
     "@testing-library/user-event": "^14.6.15",
     "happy-dom": "^21.0.4",
+    "playwright": "^1.63.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
