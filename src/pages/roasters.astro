@@ -29,7 +29,7 @@ const groups = [
   <div class="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] items-start gap-4">
     {
       groups.map(([name, list]) => (
-        <section data-group class="rounded-2xl border border-line bg-surface px-[1.1rem] py-4">
+        <section data-group class="rounded-md border border-line bg-surface px-[1.1rem] py-4">
           <h3 class="mb-[0.6rem] flex justify-between text-[1.05rem]">
             {name} <span class="muted text-[0.85rem] font-normal">{plural(list.length, "bag")}</span>
           </h3>
