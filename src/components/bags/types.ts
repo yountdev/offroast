@@ -1,5 +1,6 @@
 import type { Bag } from "../../lib/db/bags";
 import type { Options } from "../../lib/db/options";
+import type { CaffeineLevel } from "../../shared/schemas";
 
 export interface PickerOption {
   name: string;
@@ -18,6 +19,10 @@ export interface PickerLists {
 export interface BagValues {
   name: string;
   state: "sealed" | "open" | "empty";
+  caffeine: CaffeineLevel;
+  decaf_method: string | null;
+  low_caf_reason: string | null;
+  product_url: string | null;
   roaster: string | null;
   origin: string | null;
   source: string | null;
@@ -45,6 +50,10 @@ export function pickerLists(options: Options): PickerLists {
 export const NEW_BAG: BagValues = {
   name: "",
   state: "sealed",
+  caffeine: "regular",
+  decaf_method: null,
+  low_caf_reason: null,
+  product_url: null,
   roaster: null,
   origin: null,
   source: null,
@@ -60,6 +69,10 @@ export function bagValues(bag: Bag): BagValues {
   return {
     name: bag.name,
     state: bag.state === "frozen" ? "sealed" : bag.state,
+    caffeine: bag.caffeine,
+    decaf_method: bag.decaf_method,
+    low_caf_reason: bag.low_caf_reason,
+    product_url: bag.product_url,
     roaster: bag.roaster?.name ?? null,
     origin: bag.origin?.name ?? null,
     source: bag.source?.name ?? null,

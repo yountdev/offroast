@@ -43,11 +43,11 @@ it("asks for a name and a whole number of grams", async () => {
   await user.click(screen.getByRole("button", { name: "Add bag" }));
   expect(screen.getByRole("alert").textContent).toBe("Give the bag a name.");
   await user.type(screen.getByLabelText("Name"), "X");
-  const amount = screen.getByLabelText("Amount (g)");
+  const amount = screen.getByLabelText("Weight (g)");
   await user.clear(amount);
   await user.type(amount, "12.5");
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toBe("Amount needs to be a whole number of grams.");
+  expect(screen.getByRole("alert").textContent).toBe("Weight needs to be a whole number of grams.");
   expect(submit).not.toHaveBeenCalled();
 });
 

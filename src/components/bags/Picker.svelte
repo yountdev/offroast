@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { suggestTagCasing, type TagCasing } from "../../shared/casing";
   import type { PickerOption } from "./types";
 
   interface Props {
@@ -7,11 +8,12 @@
     options: PickerOption[];
     multiple?: boolean;
     colored?: boolean;
+    casing?: TagCasing;
     value: string | null | string[];
     placeholder?: string;
   }
 
-  let { label, options, multiple = false, colored = false, value = $bindable(), placeholder = "" }: Props = $props();
+  let { label, options, multiple = false, colored = false, casing, value = $bindable(), placeholder = "" }: Props = $props();
 
   const uid = $props.id();
   const lc = (s: string) => s.toLocaleLowerCase();
@@ -23,6 +25,34 @@
 
   const chosen = $derived(multiple ? (value as string[]) : []);
   const toneOf = (name: string) => options.find((o) => lc(o.name) === lc(name))?.tone ?? "gray";
+  const isKnown = (name: string) => options.some((o) => lc(o.name) === lc(name));
+
+  const casingHints = $derived.by(() => {
+    if (!casing) return [];
+    const current = multiple ? chosen : value ? [value as string] : [];
+    const typed = query.trim();
+    const candidates = typed && !current.some((c) => lc(c) === lc(typed)) ? [...current, typed] : current;
+    return candidates
+      .filter((name) => !isKnown(name))
+      .map((name) => {
+        const suggested = suggestTagCasing(name, casing);
+        return suggested ? { name, suggested, committed: current.includes(name) } : null;
+      })
+      .filter((h): h is { name: string; suggested: string; committed: boolean } => Boolean(h));
+  });
+
+  function applySuggestion(name: string, suggested: string, committed: boolean) {
+    if (committed) {
+      if (multiple) value = chosen.map((c) => (c === name ? suggested : c));
+      else {
+        value = suggested;
+        query = suggested;
+      }
+    } else {
+      query = suggested;
+    }
+    input.focus();
+  }
 
   const items = $derived.by(() => {
     const q = lc(query.trim());
@@ -115,7 +145,7 @@
       aria-autocomplete="list"
       autocomplete="off"
       class="min-h-8 min-w-24 flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0"
-      autocapitalize="words"
+      autocapitalize={casing === "sentence" ? "sentences" : "words"}
       {placeholder}
       bind:value={query}
       oninput={() => {
@@ -169,5 +199,24 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  {#if casingHints.length}
+    <div class="grid gap-1 font-ui text-[0.82rem] text-muted" role="status">
+      {#each casingHints as hint (hint.name)}
+        <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>
+            Usually {casing === "title" ? "Title Case" : "Sentence case"}: <strong class="font-medium text-ink">{hint.suggested}</strong>
+          </span>
+          <button
+            type="button"
+            class="cursor-pointer border-0 bg-transparent p-0 font-ui text-[0.82rem] font-semibold text-accent underline underline-offset-2"
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => applySuggestion(hint.name, hint.suggested, hint.committed)}
+          >
+            Use “{hint.suggested}”
+          </button>
+        </p>
+      {/each}
+    </div>
   {/if}
 </div>

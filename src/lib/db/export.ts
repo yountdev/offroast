@@ -23,7 +23,7 @@ export async function buildExport(db: D1Database, now = new Date()): Promise<Exp
       db.prepare("SELECT id, name FROM sources ORDER BY id"),
       db.prepare("SELECT id, kind, name, family FROM tags ORDER BY id"),
       db.prepare(
-        `SELECT id, name, state, roaster_id, origin_id, source_id, amount_g, roast_date, notion_page_id, created_at, updated_at
+        `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, source_id, amount_g, roast_date, notion_page_id, created_at, updated_at
            FROM bags ORDER BY id`,
       ),
       db.prepare("SELECT bag_id, tag_id FROM bag_tags ORDER BY bag_id, tag_id"),
