@@ -16,7 +16,7 @@ const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ")
 <li class="grid gap-[0.35rem] rounded-md border border-line bg-surface px-[0.85rem] py-3">
   <div class="flex items-baseline justify-between gap-2">
     <a class="font-semibold text-ink no-underline" href={`/bags/${bag.id}`}>{bag.name}</a>
-    {bag.state === "empty" ? <span class="muted m-0 text-[0.85rem]">{formatDate(bag.roast_date)}</span> : <RestDays bag={bag} />}
+    {bag.state === "empty" ? <span class="muted m-0 text-[0.85rem]">{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span> : <RestDays bag={bag} />}
   </div>
   {place && <p class="muted m-0 text-[0.85rem]">{place}</p>}
   <div class="flex flex-wrap gap-[0.4rem]">

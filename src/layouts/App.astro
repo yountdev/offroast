@@ -22,8 +22,8 @@ const current = (href: string) => (href === "/" ? path === "/" : path.startsWith
   <header class="mx-auto grid max-w-[76rem] gap-[0.6rem] px-5 pt-[1.1rem] pb-3">
     <div class="flex items-center justify-between gap-4">
       <a class="text-[1.4rem] font-bold text-ink no-underline" href="/">Coffee</a>
-      <div class="flex items-center gap-2">
-        <a class="btn btn-small btn-quiet" href="/settings" aria-current={current("/settings") && "page"}>Settings</a>
+      <div class="flex items-center gap-3">
+        <a class="flex min-h-11 items-center border-b-2 border-transparent px-1 font-ui text-muted no-underline hover:text-ink aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/settings" aria-current={current("/settings") && "page"}>Settings</a>
         <a class="btn btn-small" href="/add" aria-current={current("/add") && "page"}>Add bag</a>
       </div>
     </div>

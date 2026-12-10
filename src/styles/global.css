@@ -118,7 +118,7 @@
   }
 }
 @utility tone-yellow {
-  --tone-fg: #8a6a07;
+  --tone-fg: #765a06;
   --tone-bg: #f6edc8;
   @media (prefers-color-scheme: dark) {
     --tone-fg: #e9cf7a;
@@ -126,7 +126,7 @@
   }
 }
 @utility tone-orange {
-  --tone-fg: #b25a12;
+  --tone-fg: #9a4a0c;
   --tone-bg: #f9e5d2;
   @media (prefers-color-scheme: dark) {
     --tone-fg: #f2b382;
@@ -156,14 +156,14 @@
     @apply border-line bg-transparent text-danger hover:bg-sunken;
   }
   .btn-small {
-    @apply min-h-[2.1rem] px-3 text-[0.88rem];
+    @apply min-h-[2.1rem] px-3 text-[0.88rem] pointer-coarse:min-h-11;
   }
   .field {
     @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
   .field-small {
-    @apply min-h-[2.1rem] w-auto text-[0.88rem];
+    @apply min-h-[2.1rem] w-auto text-[0.88rem] pointer-coarse:min-h-11;
   }
   select.field {
     @apply appearance-none bg-no-repeat pr-8;
@@ -206,6 +206,6 @@
     @apply m-0 text-[clamp(1.7rem,5vw,2.3rem)];
   }
   .toast {
-    @apply fixed inset-x-4 bottom-4 mx-auto max-w-[30rem] rounded-md border border-line bg-surface px-4 py-[0.8rem] shadow-float;
+    @apply fixed inset-x-4 bottom-4 mx-auto flex max-w-[30rem] items-start justify-between gap-3 rounded-md border border-line bg-surface py-[0.8rem] pr-2 pl-4 shadow-float;
   }
 }
