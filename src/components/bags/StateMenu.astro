@@ -12,7 +12,7 @@ const states = ["sealed", "open", "empty"] as const;
 
 {
   bag.state !== "frozen" && (
-    <select class="field state-menu" data-bag-state={bag.state} data-id={bag.id} aria-label={`State of ${bag.name}`}>
+    <select class="field field-small" data-bag-state={bag.state} data-id={bag.id} aria-label={`State of ${bag.name}`}>
       {states.map((s) => (
         <option value={s} selected={s === bag.state}>
           {STATE_LABEL[s]}
@@ -25,12 +25,3 @@ const states = ["sealed", "open", "empty"] as const;
 <script>
   import "../../scripts/bag-actions";
 </script>
-
-<style>
-  .state-menu {
-    width: auto;
-    min-height: 2.1rem;
-    border-radius: 0.6rem;
-    font-size: 0.88rem;
-  }
-</style>

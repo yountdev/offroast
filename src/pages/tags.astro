@@ -9,14 +9,8 @@ const options = await listOptions(env.DB);
 
 <App title="Tags">
   <div class="page-head">
-    <h1>Tags</h1>
+    <h1 class="page-title">Tags</h1>
   </div>
-  <p class="muted lede">Rename, merge or remove roasters, origins, sources and tags. Only unused ones can be deleted.</p>
+  <p class="muted -mt-2 mb-5">Rename, merge or remove roasters, origins, sources and tags. Only unused ones can be deleted.</p>
   <TagManager client:load options={options} />
 </App>
-
-<style>
-  .lede {
-    margin: -0.5rem 0 1.25rem;
-  }
-</style>

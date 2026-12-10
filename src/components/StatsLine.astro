@@ -8,18 +8,6 @@ const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits
 const runway = `${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
 ---
 
-<p class="stats">
-  <strong>{formatGrams(stats.grams_on_hand)}</strong>{` on hand · ${runway}`}
+<p class="m-0 font-ui text-[0.9rem] text-muted">
+  <strong class="text-ink">{formatGrams(stats.grams_on_hand)}</strong>{` on hand · ${runway}`}
 </p>
-
-<style>
-  .stats {
-    margin: 0;
-    color: var(--muted);
-    font-family: var(--font-ui);
-    font-size: 0.9rem;
-  }
-  strong {
-    color: var(--ink);
-  }
-</style>

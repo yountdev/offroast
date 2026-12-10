@@ -15,54 +15,34 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
 ---
 
 <App title="Settings">
-  <h1>Settings</h1>
+  <h1 class="mt-2 mb-6 text-[2rem]">Settings</h1>
 
-  <section>
-    <h2>Coffee</h2>
+  <section class="mb-10 max-w-xl">
+    <h2 class="mb-3 text-xl">Coffee</h2>
     <SettingsForm client:load initial={settings} />
   </section>
 
-  <section>
-    <h2>Export</h2>
-    <p class="muted">Every bag, freeze, tag and setting as one JSON file. A copy is also saved each night.</p>
-    <a class="btn quiet" href="/api/export" download>Export JSON</a>
+  <section class="mb-10 max-w-xl">
+    <h2 class="mb-3 text-xl">Export</h2>
+    <p class="muted my-4">Every bag, freeze, tag and setting as one JSON file. A copy is also saved each night.</p>
+    <a class="btn btn-quiet" href="/api/export" download>Export JSON</a>
   </section>
 
-  <section>
-    <h2>Passkeys</h2>
+  <section class="mb-10 max-w-xl">
+    <h2 class="mb-3 text-xl">Passkeys</h2>
     <Passkeys client:load initial={passkeys} prompt={fromEmail} />
   </section>
 
-  <section>
-    <h2>Sign out</h2>
-    <p class="muted">Backup sign-in links go to the owner's email.</p>
-    <div class="row">
+  <section class="mb-10 max-w-xl">
+    <h2 class="mb-3 text-xl">Sign out</h2>
+    <p class="muted my-4">Backup sign-in links go to the owner's email.</p>
+    <div class="flex flex-wrap gap-2">
       <form method="post" action={actions.auth.signOut}>
-        <button class="btn quiet" type="submit">Sign out</button>
+        <button class="btn btn-quiet" type="submit">Sign out</button>
       </form>
       <form method="post" action={actions.auth.signOutEverywhere}>
-        <button class="btn danger" type="submit">Sign out everywhere</button>
+        <button class="btn btn-danger" type="submit">Sign out everywhere</button>
       </form>
     </div>
   </section>
 </App>
-
-<style>
-  h1 {
-    margin: 0.5rem 0 1.5rem;
-    font-size: 2rem;
-  }
-  section {
-    max-width: 36rem;
-    margin-bottom: 2.5rem;
-  }
-  h2 {
-    margin: 0 0 0.75rem;
-    font-size: 1.25rem;
-  }
-  .row {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-</style>

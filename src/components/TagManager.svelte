@@ -102,49 +102,52 @@
       () => actions.options.update({ table: "tags", id: row.id, family: (value || null) as Family | null }),
       `${row.name} is now ${value || "uncolored"}.`,
     );
+
+  const rowCls =
+    "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-[0.9rem] py-[0.7rem] last:border-b-0";
 </script>
 
-<div class="tabs" role="tablist" aria-label="Option lists">
+<div class="mb-[0.9rem] flex gap-[0.4rem] overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Option lists">
   {#each groups as g (g.key)}
     <button
       role="tab"
       aria-selected={g.key === current}
-      class:on={g.key === current}
+      class="flex-none cursor-pointer rounded-full border border-line bg-surface px-[0.8rem] py-[0.45rem] font-ui text-muted aria-selected:border-accent aria-selected:font-semibold aria-selected:text-ink"
       onclick={() => {
         current = g.key;
         editing = null;
         query = "";
       }}
     >
-      {g.label} <span class="n">{g.rows.length}</span>
+      {g.label} <span class="font-normal text-muted">{g.rows.length}</span>
     </button>
   {/each}
 </div>
 
-<input class="field search" type="search" placeholder={`Search ${group.label.toLowerCase()}`} bind:value={query} />
+<input class="field mb-[0.9rem] max-w-96" type="search" placeholder={`Search ${group.label.toLowerCase()}`} bind:value={query} />
 
-{#if error}<p class="note error" role="alert">{error}</p>{/if}
-{#if notice}<p class="note" role="status">{notice}</p>{/if}
+{#if error}<p class="note note-error mb-3" role="alert">{error}</p>{/if}
+{#if notice}<p class="note mb-3" role="status">{notice}</p>{/if}
 
-<ul class="rows">
+<ul class="m-0 grid list-none rounded-2xl border border-line bg-surface p-0 font-ui">
   {#each rows as row (row.id)}
-    <li>
-      <div class="main">
+    <li class={rowCls}>
+      <div class="flex items-baseline gap-3">
         {#if current === "tasting_note"}
           <span class={`chip tone-${row.family ?? "gray"}`}>{row.name}</span>
         {:else}
-          <span class="name">{row.name}</span>
+          <span class="font-semibold">{row.name}</span>
         {/if}
         {#if group.filter && row.bags}
-          <a class="count" href={`/all?${group.filter}=${row.id}`}>{row.bags} {row.bags === 1 ? "bag" : "bags"}</a>
+          <a class="text-[0.85rem]" href={`/all?${group.filter}=${row.id}`}>{row.bags} {row.bags === 1 ? "bag" : "bags"}</a>
         {:else}
-          <span class="count muted">{row.bags ? `${row.bags} bags` : "unused"}</span>
+          <span class="muted text-[0.85rem]">{row.bags ? `${row.bags} bags` : "unused"}</span>
         {/if}
       </div>
-      <div class="tools">
+      <div class="flex flex-wrap gap-[0.35rem]">
         {#if current === "tasting_note"}
           <select
-            class="field small"
+            class="field field-small capitalize"
             aria-label={`Flavor family for ${row.name}`}
             value={row.family ?? ""}
             disabled={busy}
@@ -154,142 +157,47 @@
             {#each FAMILIES as f (f)}<option value={f}>{f}</option>{/each}
           </select>
         {/if}
-        <button class="btn small quiet" onclick={() => open(row, "rename")}>Rename</button>
-        <button class="btn small quiet" onclick={() => open(row, "merge")}>Merge</button>
+        <button class="btn btn-small btn-quiet" onclick={() => open(row, "rename")}>Rename</button>
+        <button class="btn btn-small btn-quiet" onclick={() => open(row, "merge")}>Merge</button>
         {#if row.bags === 0}
-          <button class="btn small danger" disabled={busy} onclick={() => remove(row)}>Delete</button>
+          <button class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Delete</button>
         {/if}
       </div>
       {#if editing === row.id && mode === "rename"}
         <form
-          class="edit"
+          class="flex w-full flex-wrap gap-[0.4rem]"
           onsubmit={(e) => {
             e.preventDefault();
             rename(row);
           }}
         >
-          <input class="field" bind:value={draft} aria-label={`New name for ${row.name}`} />
-          <button class="btn small" disabled={busy || !draft.trim()}>Save</button>
-          <button type="button" class="btn small quiet" onclick={() => (editing = null)}>Cancel</button>
+          <input class="field flex-[1_1_12rem]" bind:value={draft} aria-label={`New name for ${row.name}`} />
+          <button class="btn btn-small" disabled={busy || !draft.trim()}>Save</button>
+          <button type="button" class="btn btn-small btn-quiet" onclick={() => (editing = null)}>Cancel</button>
         </form>
       {:else if editing === row.id && mode === "merge"}
         <form
-          class="edit"
+          class="flex w-full flex-wrap gap-[0.4rem]"
           onsubmit={(e) => {
             e.preventDefault();
             merge(row);
           }}
         >
-          <select class="field" bind:value={mergeInto} aria-label={`Merge ${row.name} into`}>
+          <select class="field flex-[1_1_12rem]" bind:value={mergeInto} aria-label={`Merge ${row.name} into`}>
             <option value={null}>Merge into…</option>
             {#each group.rows.filter((r) => r.id !== row.id) as r (r.id)}
               <option value={r.id}>{r.name}</option>
             {/each}
           </select>
-          <button class="btn small" disabled={busy || mergeInto === null}>Merge</button>
-          <button type="button" class="btn small quiet" onclick={() => (editing = null)}>Cancel</button>
-          <p class="muted hint">
+          <button class="btn btn-small" disabled={busy || mergeInto === null}>Merge</button>
+          <button type="button" class="btn btn-small btn-quiet" onclick={() => (editing = null)}>Cancel</button>
+          <p class="muted m-0 w-full text-[0.85rem]">
             Bags tagged {row.name} move to the one you pick, and {row.name} is removed.
           </p>
         </form>
       {/if}
     </li>
   {:else}
-    <li class="muted">Nothing matches.</li>
+    <li class={`${rowCls} muted`}>Nothing matches.</li>
   {/each}
 </ul>
-
-<style>
-  .tabs {
-    display: flex;
-    gap: 0.4rem;
-    overflow-x: auto;
-    margin-bottom: 0.9rem;
-    scrollbar-width: none;
-  }
-  .tabs button {
-    flex: none;
-    padding: 0.45rem 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--surface);
-    color: var(--muted);
-    font-family: var(--font-ui);
-    cursor: pointer;
-  }
-  .tabs button.on {
-    border-color: var(--accent);
-    color: var(--ink);
-    font-weight: 600;
-  }
-  .n {
-    color: var(--muted);
-    font-weight: 400;
-  }
-  .search {
-    max-width: 24rem;
-    margin-bottom: 0.9rem;
-  }
-  .note {
-    margin-bottom: 0.75rem;
-  }
-  .rows {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: var(--surface);
-    font-family: var(--font-ui);
-  }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    padding: 0.7rem 0.9rem;
-    border-bottom: 1px solid var(--line);
-  }
-  li:last-child {
-    border-bottom: 0;
-  }
-  .main {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-  }
-  .name {
-    font-weight: 600;
-  }
-  .count {
-    font-size: 0.85rem;
-  }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-  .field.small {
-    width: auto;
-    min-height: 2.1rem;
-    border-radius: 0.6rem;
-    font-size: 0.88rem;
-    text-transform: capitalize;
-  }
-  .edit {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    width: 100%;
-  }
-  .edit .field {
-    flex: 1 1 12rem;
-  }
-  .hint {
-    width: 100%;
-    margin: 0;
-    font-size: 0.85rem;
-  }
-</style>

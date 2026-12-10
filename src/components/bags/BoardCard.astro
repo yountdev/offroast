@@ -13,45 +13,14 @@ const { bag } = Astro.props;
 const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ");
 ---
 
-<li class="card">
-  <div class="top">
-    <a href={`/bags/${bag.id}`}>{bag.name}</a>
-    {bag.state === "empty" ? <span class="muted small">{formatDate(bag.roast_date)}</span> : <RestDays bag={bag} />}
+<li class="grid gap-[0.35rem] rounded-[0.8rem] border border-line bg-surface px-[0.85rem] py-3">
+  <div class="flex items-baseline justify-between gap-2">
+    <a class="font-semibold text-ink no-underline" href={`/bags/${bag.id}`}>{bag.name}</a>
+    {bag.state === "empty" ? <span class="muted m-0 text-[0.85rem]">{formatDate(bag.roast_date)}</span> : <RestDays bag={bag} />}
   </div>
-  {place && <p class="muted small">{place}</p>}
-  <div class="moves">
+  {place && <p class="muted m-0 text-[0.85rem]">{place}</p>}
+  <div class="flex flex-wrap gap-[0.4rem]">
     <StateMenu bag={bag} />
     <FreezeButton bag={bag} />
   </div>
 </li>
-
-<style>
-  .card {
-    display: grid;
-    gap: 0.35rem;
-    padding: 0.75rem 0.85rem;
-    border: 1px solid var(--line);
-    border-radius: 0.8rem;
-    background: var(--surface);
-  }
-  .top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .top a {
-    color: var(--ink);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .small {
-    margin: 0;
-    font-size: 0.85rem;
-  }
-  .moves {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-</style>

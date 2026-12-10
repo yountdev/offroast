@@ -24,6 +24,9 @@ if (Number.isInteger(id) && id > 0) {
 if (!bag) Astro.response.status = 404;
 const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
 const added = Astro.url.searchParams.has("added");
+const box = "rounded-2xl border border-line bg-surface px-4 py-[0.9rem]";
+const dt = "font-ui text-[0.85rem] text-muted";
+const dd = "mt-[0.2rem] mb-0 font-ui font-semibold tabular-nums";
 ---
 
 <App title={bag?.name ?? "Not found"}>
@@ -31,36 +34,36 @@ const added = Astro.url.searchParams.has("added");
     bag && lists ? (
       <>
         {added && (
-          <p class="added note">
+          <p class="note rounded-[0.8rem] border border-line bg-surface px-4 py-[0.7rem]">
             Added. <a href="/add">Add another</a>
           </p>
         )}
-        <div class="head">
+        <div class="mt-2 mb-5 grid justify-items-start gap-[0.4rem]">
           <StateChip state={bag.state} />
-          <h1>{bag.name}</h1>
-          <p class="muted sub">{[bag.roaster?.name, bag.origin?.name, bag.source?.name].filter(Boolean).join(" · ")}</p>
+          <h1 class="m-0 text-[clamp(1.8rem,6vw,2.6rem)] leading-[1.1]">{bag.name}</h1>
+          <p class="muted m-0">{[bag.roaster?.name, bag.origin?.name, bag.source?.name].filter(Boolean).join(" · ")}</p>
         </div>
 
-        <dl class="facts">
-          <div>
-            <dt>Days rested</dt>
-            <dd>{bag.days_rested ?? "—"}</dd>
+        <dl class="mt-0 mb-4 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3">
+          <div class={box}>
+            <dt class={dt}>Days rested</dt>
+            <dd class={`${dd} text-[1.8rem]`}>{bag.days_rested ?? "—"}</dd>
           </div>
-          <div>
-            <dt>Days frozen</dt>
-            <dd>{bag.days_frozen}</dd>
+          <div class={box}>
+            <dt class={dt}>Days frozen</dt>
+            <dd class={`${dd} text-[1.8rem]`}>{bag.days_frozen}</dd>
           </div>
-          <div>
-            <dt>Roasted</dt>
-            <dd class="small">{formatDate(bag.roast_date)}</dd>
+          <div class={box}>
+            <dt class={dt}>Roasted</dt>
+            <dd class={`${dd} pt-[0.45rem] text-[1.1rem]`}>{formatDate(bag.roast_date)}</dd>
           </div>
-          <div>
-            <dt>Amount</dt>
-            <dd class="small">{formatGrams(bag.amount_g)}</dd>
+          <div class={box}>
+            <dt class={dt}>Amount</dt>
+            <dd class={`${dd} pt-[0.45rem] text-[1.1rem]`}>{formatGrams(bag.amount_g)}</dd>
           </div>
         </dl>
 
-        <div class="tags">
+        <div class="mb-6 grid gap-[0.35rem]">
           <TagChips tags={[...bag.processing, ...bag.varietals]} />
           <TagChips tags={bag.tasting_notes} colored />
         </div>
@@ -69,65 +72,9 @@ const added = Astro.url.searchParams.has("added");
       </>
     ) : (
       <div class="page-head">
-        <h1>Bag not found</h1>
+        <h1 class="page-title">Bag not found</h1>
         <a href="/all">All bags</a>
       </div>
     )
   }
 </App>
-
-<style>
-  .added {
-    padding: 0.7rem 1rem;
-    border-radius: 0.8rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-  }
-  .head {
-    display: grid;
-    justify-items: start;
-    gap: 0.4rem;
-    margin: 0.5rem 0 1.25rem;
-  }
-  h1 {
-    margin: 0;
-    font-size: clamp(1.8rem, 6vw, 2.6rem);
-    line-height: 1.1;
-  }
-  .sub {
-    margin: 0;
-  }
-  .facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-    gap: 0.75rem;
-    margin: 0 0 1rem;
-  }
-  .facts div {
-    padding: 0.9rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: var(--surface);
-  }
-  dt {
-    color: var(--muted);
-    font-family: var(--font-ui);
-    font-size: 0.85rem;
-  }
-  dd {
-    margin: 0.2rem 0 0;
-    font-family: var(--font-ui);
-    font-size: 1.8rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  dd.small {
-    font-size: 1.1rem;
-    padding-top: 0.45rem;
-  }
-  .tags {
-    display: grid;
-    gap: 0.35rem;
-    margin-bottom: 1.5rem;
-  }
-</style>
