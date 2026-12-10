@@ -63,10 +63,42 @@ document.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-bag-action]");
   if (!button || button.disabled) return;
   const id = Number(button.dataset.id);
-  void run(button, button.dataset.bagAction === "thaw"
-      ? actions.bags.thaw({ id, today: localToday() })
-      : actions.bags.freeze({ id, today: localToday() }));
+  const today = localToday();
+  const action = button.dataset.bagAction;
+  void run(
+    button,
+    action === "thaw"
+      ? actions.bags.thaw({ id, today })
+      : action === "freeze"
+        ? actions.bags.freeze({ id, today })
+        : actions.bags.update({ id, state: action === "open" ? "open" : "empty", today }),
+  );
 });
+
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const menu = event.target as HTMLElement;
+    if (!menu.matches?.("[data-bag-menu]") || (event as ToggleEvent).newState !== "open") return;
+    const button = document.querySelector<HTMLElement>(`[popovertarget="${CSS.escape(menu.id)}"]`);
+    if (!button) return;
+    const r = button.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    const below = r.bottom + 4 + height <= window.innerHeight - 8;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
+    menu.querySelector<HTMLButtonElement>("button")?.focus();
+  },
+  true,
+);
+
+window.addEventListener("scroll", () => {
+  for (const menu of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
+    if (!menu.querySelector("button:disabled")) menu.hidePopover();
+  }
+}, { passive: true });
 
 document.addEventListener("change", async (event) => {
   const select = event.target as HTMLSelectElement;
