@@ -22,7 +22,7 @@ const sizes = {
   desktop: { viewport: { width: 1280, height: 800 } },
 };
 
-async function signIn() {
+async function signInLink() {
   const form = new FormData();
   form.set("email", EMAIL);
   const res = await fetch(`${BASE}/_actions/auth.requestEmailLink/`, { method: "POST", body: form, headers: { origin: BASE, accept: "application/json" } });
@@ -30,32 +30,23 @@ async function signIn() {
   await new Promise((r) => setTimeout(r, 500));
   const link = [...(await readFile(LOG, "utf8")).matchAll(/Sign-in link: (\S+)/g)].at(-1)?.[1];
   if (!link) throw new Error("No sign-in link in the Wrangler log");
-  const t = new URL(link).searchParams.get("t");
-  const login = await fetch(`${BASE}/login/email`, {
-    method: "POST",
-    redirect: "manual",
-    headers: { origin: BASE, "content-type": "application/x-www-form-urlencoded" },
-    body: `t=${encodeURIComponent(t)}`,
-  });
-  const cookies = login.headers.getSetCookie().map((c) => {
-    const [pair] = c.split(";");
-    const i = pair.indexOf("=");
-    return { name: pair.slice(0, i).trim(), value: pair.slice(i + 1), url: BASE };
-  });
-  if (!cookies.length) throw new Error(`Sign-in failed: ${login.status}`);
-  return cookies;
+  return `${BASE}/login/email${new URL(link).search}`;
 }
 
 await mkdir(OUT, { recursive: true });
-const cookies = await signIn();
 const browser = await chromium.launch();
+const login = await browser.newContext();
+const loginPage = await login.newPage();
+await loginPage.goto(await signInLink());
+await Promise.all([loginPage.waitForURL((url) => !url.pathname.startsWith("/login")), loginPage.locator("form button[type=submit]").first().click()]);
+const storageState = await login.storageState();
+await login.close();
 const problems = [];
 
 for (const scheme of ["light", "dark"]) {
   for (const [size, options] of Object.entries(sizes)) {
     const signedOut = await browser.newContext({ ...options, colorScheme: scheme });
-    const context = await browser.newContext({ ...options, colorScheme: scheme });
-    await context.addCookies(cookies);
+    const context = await browser.newContext({ ...options, colorScheme: scheme, storageState });
     for (const [name, path] of [["sign-in", "/login"], ...pages]) {
       const page = await (name === "sign-in" ? signedOut : context).newPage();
       const label = `${scheme}-${size}-${name}`;
