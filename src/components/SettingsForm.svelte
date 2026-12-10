@@ -22,30 +22,17 @@
   }
 </script>
 
-<form onsubmit={save}>
+<form class="grid gap-4" onsubmit={save}>
   <label class="stack">
     <span>Grams per week</span>
-    <input class="field" type="number" min="1" step="1" inputmode="numeric" bind:value={weekly} />
+    <input class="field max-w-40" type="number" min="1" step="1" inputmode="numeric" bind:value={weekly} />
     <small class="muted">Used for the weeks-of-coffee estimate in the header.</small>
   </label>
   <label class="stack">
     <span>Other bar cutoff</span>
-    <input class="field" type="number" min="0" step="1" inputmode="numeric" bind:value={threshold} />
+    <input class="field max-w-40" type="number" min="0" step="1" inputmode="numeric" bind:value={threshold} />
     <small class="muted">Roasters with this many bags or fewer share one Other bar on the Roasters chart.</small>
   </label>
-  {#if error}<p class="note error" role="alert">{error}</p>{/if}
-  <button class="btn" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+  {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
+  <button class="btn justify-self-start" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
 </form>
-
-<style>
-  form {
-    display: grid;
-    gap: 1rem;
-  }
-  .field {
-    max-width: 10rem;
-  }
-  button {
-    justify-self: start;
-  }
-</style>

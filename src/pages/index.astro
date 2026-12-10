@@ -12,14 +12,14 @@ const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 
 <App title="On hand">
   <div class="page-head">
-    <h1>On hand</h1>
+    <h1 class="page-title">On hand</h1>
     <span class="muted">{plural(bags.length, "bag")} · {formatGrams(grams)}</span>
   </div>
   {
     bags.length ? (
       <BagList bags={bags} />
     ) : (
-      <p class="muted">
+      <p class="muted my-4">
         Nothing on hand. <a href="/add">Add a bag</a>.
       </p>
     )

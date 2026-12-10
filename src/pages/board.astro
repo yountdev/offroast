@@ -17,25 +17,26 @@ const columns = BAG_STATES.map((state) => {
 
 <App title="Board">
   <div class="page-head">
-    <h1>Board</h1>
+    <h1 class="page-title">Board</h1>
   </div>
-  <div class="board">
+  <div class="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] items-start gap-4">
     {
       columns.map((col) => (
-        <section class={`col tone-${STATE_TONE[col.state]}`} aria-labelledby={`col-${col.state}`}>
-          <h2 id={`col-${col.state}`}>
-            <span class="chip">{STATE_LABEL[col.state]}</span>
-            <span class="count">{col.bags.length}</span>
+        <section
+          class={`rounded-2xl border border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] p-[0.9rem] tone-${STATE_TONE[col.state]}`} aria-labelledby={`col-${col.state}`}>
+          <h2 id={`col-${col.state}`} class="mb-[0.6rem] flex items-center justify-between text-base">
+            <span class="chip text-[0.95rem] font-semibold">{STATE_LABEL[col.state]}</span>
+            <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
           </h2>
           {col.state === "empty" ? (
-            <details>
-              <summary class="muted">{`Show ${col.bags.length} empty bags`}</summary>
-              <ul>
+            <details class="group">
+              <summary class="muted cursor-pointer text-[0.9rem] group-open:mb-[0.6rem]">{`Show ${col.bags.length} empty bags`}</summary>
+              <ul class="m-0 grid list-none gap-[0.6rem] p-0">
                 {col.bags.map((bag) => <BoardCard bag={bag} />)}
               </ul>
             </details>
           ) : (
-            <ul>
+            <ul class="m-0 grid list-none gap-[0.6rem] p-0">
               {col.bags.map((bag) => <BoardCard bag={bag} />)}
             </ul>
           )}
@@ -44,48 +45,3 @@ const columns = BAG_STATES.map((state) => {
     }
   </div>
 </App>
-
-<style>
-  .board {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-    gap: 1rem;
-    align-items: start;
-  }
-  .col {
-    padding: 0.9rem;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: color-mix(in srgb, var(--tone-bg) 35%, var(--bg));
-  }
-  h2 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 0 0 0.6rem;
-    font-size: 1rem;
-  }
-  h2 .chip {
-    font-size: 0.95rem;
-    font-weight: 600;
-  }
-  .count {
-    color: var(--muted);
-    font-family: var(--font-ui);
-    font-variant-numeric: tabular-nums;
-  }
-  summary {
-    cursor: pointer;
-    font-size: 0.9rem;
-  }
-  details[open] > summary {
-    margin-bottom: 0.6rem;
-  }
-  ul {
-    display: grid;
-    gap: 0.6rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-</style>

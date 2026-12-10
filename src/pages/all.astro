@@ -40,11 +40,11 @@ const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bag
 
 <App title="All bags">
   <div class="page-head">
-    <h1>All bags</h1>
+    <h1 class="page-title">All bags</h1>
     <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
   </div>
 
-  <form class="filters" method="get" data-autosubmit>
+  <form class="mb-5 grid grid-cols-[repeat(auto-fill,minmax(min(10.5rem,100%),1fr))] gap-3" method="get" data-autosubmit>
     <label class="stack">
       State
       <select class="field" name="state">
@@ -81,36 +81,18 @@ const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bag
         </label>
       ))
     }
-    <div class="filter-actions">
-      <noscript><button class="btn small" type="submit">Filter</button></noscript>
-      {filtered && <a class="btn small quiet" href="/all">Clear</a>}
+    <div class="flex items-end gap-2">
+      <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
+      {filtered && <a class="btn btn-small btn-quiet" href="/all">Clear</a>}
     </div>
   </form>
 
-  {bags.length ? <BagList bags={bags} freezeButtons showAmount /> : <p class="muted">No bags match these filters.</p>}
+  {bags.length ? <BagList bags={bags} freezeButtons showAmount /> : <p class="muted my-4">No bags match these filters.</p>}
 
-  <footer class="totals muted">
+  <footer class="muted mt-4 text-right">
     {plural(bags.length, "bag")} · {formatGrams(grams)} in all · {formatGrams(gramsOnHand)} not empty
   </footer>
 </App>
-
-<style>
-  .filters {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 100%), 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
-  }
-  .filter-actions {
-    display: flex;
-    align-items: end;
-    gap: 0.5rem;
-  }
-  .totals {
-    margin-top: 1rem;
-    text-align: right;
-  }
-</style>
 
 <script>
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
