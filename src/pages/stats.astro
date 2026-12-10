@@ -1,0 +1,123 @@
+---
+import { env } from "cloudflare:workers";
+import StatBarCard from "../components/StatBarCard.astro";
+import App from "../layouts/App.astro";
+import { getTagStats } from "../lib/db/stats";
+import { FAMILY_LABEL, plural } from "../lib/ui";
+
+const stats = await getTagStats(env.DB);
+const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
+---
+
+<App title="Stats">
+  <div class="page-head">
+    <h1 class="page-title">Stats</h1>
+  </div>
+
+  <div class="mb-8 grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-4">
+    <StatBarCard title="Origins" items={stats.origins} filterKey="origin" />
+    <StatBarCard title="Processes" items={stats.processes} filterKey="processing" />
+    <StatBarCard title="Varieties" items={stats.varieties} filterKey="varietal" />
+  </div>
+
+  {
+    stats.families.length > 0 && (
+      <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="m-0 text-[1.05rem] font-semibold">Flavor families</h2>
+          <span class="muted text-[0.82rem]">Bags with at least one note in each family</span>
+        </div>
+        <div class="grid gap-[0.2rem]">
+          {stats.families.map((f) => (
+            <a
+              href={`/all?family=${f.family}`}
+              class={`tone-${f.family} grid grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 hover:bg-sunken`}
+            >
+              <span class="justify-self-start chip font-medium">{FAMILY_LABEL[f.family]}</span>
+              <span class="flex items-center gap-2.5">
+                <span
+                  class="h-[0.8rem] min-w-[4px] rounded-r-[4px]"
+                  style={`width: ${(f.bags / maxFamily) * 100}%; background: var(--tone-fg)`}
+                />
+                <span class="text-[0.82rem] tabular-nums text-muted">{f.bags}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  {
+    stats.families.length > 0 && (
+      <>
+        <h2 class="mt-2 mb-4 text-[1.25rem]">Tasting notes by family</h2>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] items-start gap-4">
+          {stats.families.map((f) => {
+            const top = f.notes.slice(0, 12);
+            const rest = f.notes.slice(12);
+            return (
+              <section class={`tone-${f.family} rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
+                <div class="mb-2.5 flex items-baseline justify-between gap-2">
+                  <a
+                    href={`/all?family=${f.family}`}
+                    class="text-[1rem] font-semibold text-ink no-underline hover:underline"
+                  >
+                    {FAMILY_LABEL[f.family]}
+                  </a>
+                  <span class="muted text-[0.82rem] tabular-nums">{plural(f.notes.length, "note")}</span>
+                </div>
+                <div class="chips">
+                  {top.map((n) => (
+                    <a
+                      href={`/all?note=${n.id}`}
+                      class="chip no-underline hover:underline"
+                    >
+                      {n.name}
+                      <span class="opacity-65 tabular-nums">{n.bags}</span>
+                    </a>
+                  ))}
+                </div>
+                {rest.length > 0 && (
+                  <details class="group mt-2.5">
+                    <summary class="muted cursor-pointer text-[0.82rem] hover:text-ink">
+                      <span class="group-open:hidden">{`Show ${rest.length} more`}</span>
+                      <span class="hidden group-open:inline">{`Hide ${rest.length} more`}</span>
+                    </summary>
+                    <div class="chips mt-2">
+                      {rest.map((n) => (
+                        <a
+                          href={`/all?note=${n.id}`}
+                          class="chip no-underline hover:underline"
+                        >
+                          {n.name}
+                          <span class="opacity-65 tabular-nums">{n.bags}</span>
+                        </a>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </section>
+            );
+          })}
+          {stats.unclassifiedNotes.length > 0 && (
+            <section class="rounded-md border border-line bg-surface px-4 py-3.5 font-ui">
+              <div class="mb-2.5 flex items-baseline justify-between gap-2">
+                <h3 class="m-0 text-[1rem] font-semibold">Unassigned</h3>
+                <span class="muted text-[0.82rem] tabular-nums">{plural(stats.unclassifiedNotes.length, "note")}</span>
+              </div>
+              <div class="chips">
+                {stats.unclassifiedNotes.map((n) => (
+                  <a href={`/all?note=${n.id}`} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
+                    {n.name}
+                    <span class="opacity-65 tabular-nums">{n.bags}</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </>
+    )
+  }
+</App>

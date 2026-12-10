@@ -1,5 +1,16 @@
 import type { BagState } from "../shared/rest";
-import type { CaffeineLevel } from "../shared/schemas";
+import type { CaffeineLevel, Family } from "../shared/schemas";
+
+export const FAMILY_LABEL: Record<Family, string> = {
+  pink: "Floral",
+  yellow: "Citrus",
+  orange: "Stone fruit",
+  red: "Red fruit",
+  purple: "Dark berry",
+  green: "Green & herbal",
+  blue: "Tea",
+  brown: "Sweet & spice",
+};
 
 export const CAFFEINE_LABEL: Record<CaffeineLevel, string> = {
   regular: "Regular",

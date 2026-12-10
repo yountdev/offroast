@@ -1,5 +1,5 @@
 import type { BagState } from "../../shared/rest";
-import type { SettingsUpdate } from "../../shared/schemas";
+import type { Family, SettingsUpdate } from "../../shared/schemas";
 
 export interface Settings {
   weekly_grams: number;
@@ -50,6 +50,80 @@ export interface Stats {
 }
 
 const emptyCounts = (): StateCounts => ({ sealed: 0, frozen: 0, open: 0, empty: 0 });
+
+export interface NamedCount {
+  id: number;
+  name: string;
+  bags: number;
+}
+
+export interface TastingNoteCount extends NamedCount {
+  family: Family | null;
+}
+
+export interface FamilyStat {
+  family: Family;
+  bags: number;
+  notes: TastingNoteCount[];
+}
+
+export interface TagStats {
+  origins: NamedCount[];
+  processes: NamedCount[];
+  varieties: NamedCount[];
+  families: FamilyStat[];
+  unclassifiedNotes: TastingNoteCount[];
+}
+
+export async function getTagStats(db: D1Database): Promise<TagStats> {
+  const [originsRes, procRes, varRes, notesRes, famBagsRes] = await db.batch([
+    db.prepare(
+      `SELECT o.id, o.name, count(b.id) AS bags
+         FROM origins o JOIN bags b ON b.origin_id = o.id
+        GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
+    ),
+    db.prepare(
+      `SELECT t.id, t.name, count(bt.bag_id) AS bags
+         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.kind = 'processing'
+        GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
+    ),
+    db.prepare(
+      `SELECT t.id, t.name, count(bt.bag_id) AS bags
+         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.kind = 'varietal'
+        GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
+    ),
+    db.prepare(
+      `SELECT t.id, t.name, t.family, count(bt.bag_id) AS bags
+         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.kind = 'tasting_note'
+        GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
+    ),
+    db.prepare(
+      `SELECT t.family, count(DISTINCT bt.bag_id) AS bags
+         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.kind = 'tasting_note' AND t.family IS NOT NULL
+        GROUP BY t.family ORDER BY bags DESC, t.family`,
+    ),
+  ]);
+
+  const notes = notesRes.results as unknown as TastingNoteCount[];
+  const byFamily = Map.groupBy(notes.filter((n) => n.family !== null), (n) => n.family as Family);
+  const families: FamilyStat[] = (famBagsRes.results as unknown as { family: Family; bags: number }[]).map((row) => ({
+    family: row.family,
+    bags: row.bags,
+    notes: byFamily.get(row.family) ?? [],
+  }));
+
+  return {
+    origins: originsRes.results as unknown as NamedCount[],
+    processes: procRes.results as unknown as NamedCount[],
+    varieties: varRes.results as unknown as NamedCount[],
+    families,
+    unclassifiedNotes: notes.filter((n) => n.family === null),
+  };
+}
 
 export async function getStats(db: D1Database): Promise<Stats> {
   const [settings, [onHand, perRoaster]] = await Promise.all([

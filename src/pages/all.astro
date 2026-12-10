@@ -3,9 +3,9 @@ import BagList from "../components/bags/BagList.astro";
 import App from "../layouts/App.astro";
 import { listBags, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
-import { CAFFEINE_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
+import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
 import { todayIn } from "../shared/dates";
-import { BAG_STATES, CAFFEINE_LEVELS } from "../shared/schemas";
+import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/schemas";
 import { env } from "cloudflare:workers";
 
 const [all, options] = await Promise.all([listBags(env.DB, {}, todayIn()), listOptions(env.DB)]);
@@ -17,6 +17,7 @@ const num = (key: string) => {
 };
 const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
 const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
+const family = FAMILIES.find((f) => f === params.get("family")) ?? null;
 const roaster = num("roaster");
 const origin = num("origin");
 const source = num("source");
@@ -31,12 +32,13 @@ const bags = all.filter(
   (b) =>
     (!state || b.state === state) &&
     (!caffeine || b.caffeine === caffeine) &&
+    (!family || b.tasting_notes.some((t) => t.family === family)) &&
     (!roaster || b.roaster?.id === roaster) &&
     (!origin || b.origin?.id === origin) &&
     (!source || b.source?.id === source) &&
     tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
 );
-const filtered = Boolean(state || caffeine || roaster || origin || source || Object.values(tagIds).some(Boolean));
+const filtered = Boolean(state || caffeine || family || roaster || origin || source || Object.values(tagIds).some(Boolean));
 const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
 const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
@@ -44,9 +46,9 @@ const sel = (on: boolean) =>
   `field field-small max-w-[11.5rem] ${on ? "border-ink bg-sunken font-medium text-ink" : "text-muted"}`;
 ---
 
-<App title="All bags">
+<App title="History">
   <div class="page-head">
-    <h1 class="page-title">All bags</h1>
+    <h1 class="page-title">History</h1>
     <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
   </div>
 
@@ -70,6 +72,10 @@ const sel = (on: boolean) =>
     <select class={sel(Boolean(source))} name="source" aria-label="Source">
       <option value="">Source</option>
       {used(options.sources).map((o) => <option value={o.id} selected={o.id === source}>{o.name}</option>)}
+    </select>
+    <select class={sel(Boolean(family))} name="family" aria-label="Flavor family">
+      <option value="">Flavor family</option>
+      {FAMILIES.map((f) => <option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>)}
     </select>
     {
       tagFilters.map((f) => (

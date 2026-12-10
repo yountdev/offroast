@@ -3,14 +3,20 @@ import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
 import Passkeys from "../components/Passkeys.svelte";
 import SettingsForm from "../components/SettingsForm.svelte";
+import TagManager from "../components/TagManager.svelte";
 import App from "../layouts/App.astro";
 import { listPasskeys } from "../lib/auth/passkeys";
+import { listOptions } from "../lib/db/options";
 import { getSettings } from "../lib/db/stats";
 
 const signedOut = Astro.getActionResult(actions.auth.signOut) ?? Astro.getActionResult(actions.auth.signOutEverywhere);
 if (signedOut?.data) return Astro.redirect("/login", 303);
 
-const [passkeys, settings] = await Promise.all([listPasskeys(env.DB), getSettings(env.DB)]);
+const [passkeys, settings, options] = await Promise.all([
+  listPasskeys(env.DB),
+  getSettings(env.DB),
+  listOptions(env.DB),
+]);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 ---
 
@@ -22,6 +28,12 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
   <section class="mb-10 max-w-xl">
     <h2 class="mb-3 text-xl">Tracking</h2>
     <SettingsForm client:load initial={settings} />
+  </section>
+
+  <section id="tags" class="mb-10 max-w-4xl scroll-mt-6">
+    <h2 class="mb-2 text-xl">Tags</h2>
+    <p class="muted mt-0 mb-4">Rename, merge, assign flavor families, or remove unused roasters, origins, sources, and tags.</p>
+    <TagManager client:load options={options} />
   </section>
 
   <section class="mb-10 max-w-xl">
