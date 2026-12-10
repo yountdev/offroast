@@ -17,6 +17,7 @@ export async function localD1() {
 
   return {
     db,
+    bucket: proxy.env.BACKUPS,
     reset: () =>
       db.batch([
         ...DATA_TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)),
