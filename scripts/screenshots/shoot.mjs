@@ -22,11 +22,15 @@ const sizes = {
   desktop: { viewport: { width: 1280, height: 800 } },
 };
 
-async function signInLink() {
-  const form = new FormData();
-  form.set("email", EMAIL);
-  const res = await fetch(`${BASE}/_actions/auth.requestEmailLink/`, { method: "POST", body: form, headers: { origin: BASE, accept: "application/json" } });
-  if (!res.ok) throw new Error(`Sign-in link request failed: ${res.status}`);
+async function signInLink(page) {
+  await page.goto(`${BASE}/login`);
+  const status = await page.evaluate(async (email) => {
+    const form = new FormData();
+    form.set("email", email);
+    const res = await fetch("/_actions/auth.requestEmailLink/", { method: "POST", body: form, headers: { accept: "application/json" } });
+    return res.status;
+  }, EMAIL);
+  if (status !== 200) throw new Error(`Sign-in link request failed: ${status}`);
   await new Promise((r) => setTimeout(r, 500));
   const link = [...(await readFile(LOG, "utf8")).matchAll(/Sign-in link: (\S+)/g)].at(-1)?.[1];
   if (!link) throw new Error("No sign-in link in the Wrangler log");
@@ -37,7 +41,7 @@ await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const login = await browser.newContext();
 const loginPage = await login.newPage();
-await loginPage.goto(await signInLink());
+await loginPage.goto(await signInLink(loginPage));
 await Promise.all([loginPage.waitForURL((url) => !url.pathname.startsWith("/login")), loginPage.locator("form button[type=submit]").first().click()]);
 const storageState = await login.storageState();
 await login.close();
