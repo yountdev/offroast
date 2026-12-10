@@ -1,0 +1,123 @@
+---
+import BagList from "../components/bags/BagList.astro";
+import App from "../layouts/App.astro";
+import { listBags, type Bag } from "../lib/db/bags";
+import { listOptions } from "../lib/db/options";
+import { formatGrams, plural, STATE_LABEL } from "../lib/ui";
+import { todayIn } from "../shared/dates";
+import { BAG_STATES } from "../shared/schemas";
+import { env } from "cloudflare:workers";
+
+const [all, options] = await Promise.all([listBags(env.DB, {}, todayIn()), listOptions(env.DB)]);
+
+const params = Astro.url.searchParams;
+const num = (key: string) => {
+  const n = Number(params.get(key));
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
+const roaster = num("roaster");
+const origin = num("origin");
+const tagFilters = [
+  { key: "processing", label: "Processing", kind: "processing", pick: (b: Bag) => b.processing },
+  { key: "varietal", label: "Varietal", kind: "varietal", pick: (b: Bag) => b.varietals },
+  { key: "note", label: "Tasting note", kind: "tasting_note", pick: (b: Bag) => b.tasting_notes },
+] as const;
+const tagIds = Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)]));
+
+const bags = all.filter(
+  (b) =>
+    (!state || b.state === state) &&
+    (!roaster || b.roaster?.id === roaster) &&
+    (!origin || b.origin?.id === origin) &&
+    tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
+);
+const filtered = bags.length !== all.length;
+const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
+const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
+const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
+---
+
+<App title="All bags">
+  <div class="page-head">
+    <h1>All bags</h1>
+    <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
+  </div>
+
+  <form class="filters" method="get" data-autosubmit>
+    <label class="stack">
+      State
+      <select class="field" name="state">
+        <option value="">Any</option>
+        {BAG_STATES.map((s) => <option value={s} selected={s === state}>{STATE_LABEL[s]}</option>)}
+      </select>
+    </label>
+    <label class="stack">
+      Roaster
+      <select class="field" name="roaster">
+        <option value="">Any</option>
+        {used(options.roasters).map((o) => <option value={o.id} selected={o.id === roaster}>{o.name}</option>)}
+      </select>
+    </label>
+    <label class="stack">
+      Origin
+      <select class="field" name="origin">
+        <option value="">Any</option>
+        {used(options.origins).map((o) => <option value={o.id} selected={o.id === origin}>{o.name}</option>)}
+      </select>
+    </label>
+    {
+      tagFilters.map((f) => (
+        <label class="stack">
+          {f.label}
+          <select class="field" name={f.key}>
+            <option value="">Any</option>
+            {used(options.tags.filter((t) => t.kind === f.kind)).map((t) => (
+              <option value={t.id} selected={t.id === tagIds[f.key]}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))
+    }
+    <div class="filter-actions">
+      <noscript><button class="btn small" type="submit">Filter</button></noscript>
+      {filtered && <a class="btn small quiet" href="/all">Clear</a>}
+    </div>
+  </form>
+
+  {bags.length ? <BagList bags={bags} freezeButtons showAmount /> : <p class="muted">No bags match these filters.</p>}
+
+  <footer class="totals muted">
+    {plural(bags.length, "bag")} · {formatGrams(grams)} in all · {formatGrams(gramsOnHand)} not empty
+  </footer>
+</App>
+
+<style>
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+  .filter-actions {
+    display: flex;
+    align-items: end;
+    gap: 0.5rem;
+  }
+  .totals {
+    margin-top: 1rem;
+    text-align: right;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
+    form.addEventListener("change", () => {
+      const params = new URLSearchParams();
+      for (const [key, value] of new FormData(form)) if (value) params.set(key, String(value));
+      location.search = params.toString();
+    });
+  });
+</script>

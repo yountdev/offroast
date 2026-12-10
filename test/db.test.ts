@@ -1,5 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createBag, deleteBag, freezeBag, getBag, listBags, thawBag, updateBag } from "../src/lib/db/bags";
+import {
+  createBag,
+  deleteBag,
+  deleteFreeze,
+  editFreeze,
+  freezeBag,
+  getBag,
+  listBags,
+  thawBag,
+  updateBag,
+} from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../src/lib/db/options";
 import { getStats, updateSettings } from "../src/lib/db/stats";
@@ -142,6 +152,41 @@ describe("freeze and thaw", () => {
     await freezeBag(db(), bag.id, TODAY);
     await thawBag(db(), bag.id, TODAY);
     expect((await freezeBag(db(), bag.id, TODAY)).state).toBe("frozen");
+  });
+
+  it("edits past freeze dates and refuses overlaps or future dates", async () => {
+    const bag = await add({ state: "open", roast_date: "2026-08-14" });
+    await freezeBag(db(), bag.id, "2026-10-25");
+    await thawBag(db(), bag.id, TODAY);
+    await freezeBag(db(), bag.id, TODAY);
+    const [first, current] = (await getBag(db(), bag.id, TODAY)).freezes;
+
+    const fixed = await editFreeze(db(), { id: first.id, started_on: "2026-10-25", ended_on: "2026-11-20" }, TODAY);
+    expect(fixed.freezes[0]).toMatchObject({ started_on: "2026-10-25", ended_on: "2026-11-20" });
+    expect(fixed.days_frozen).toBe(26);
+
+    await rejects(editFreeze(db(), { id: first.id, started_on: "2026-10-25", ended_on: "2026-12-11" }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), { id: first.id, started_on: "2026-11-21", ended_on: "2026-11-20" }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), { id: first.id, started_on: "2026-10-25", ended_on: null }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), { id: current.id, started_on: "2026-12-01", ended_on: TODAY }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), { id: current.id, started_on: "2026-11-15" }, TODAY), "CONFLICT");
+
+    const moved = await editFreeze(db(), { id: current.id, started_on: "2026-12-01" }, TODAY);
+    expect(moved.freezes[1]).toMatchObject({ started_on: "2026-12-01", ended_on: null });
+    await rejects(editFreeze(db(), { id: 9999, started_on: TODAY }, TODAY), "NOT_FOUND");
+  });
+
+  it("removes past freezes but not the current one", async () => {
+    const bag = await add({});
+    await freezeBag(db(), bag.id, "2026-11-01");
+    await thawBag(db(), bag.id, "2026-11-10");
+    await freezeBag(db(), bag.id, "2026-12-01");
+    const [past, current] = (await getBag(db(), bag.id, TODAY)).freezes;
+
+    await rejects(deleteFreeze(db(), current.id, TODAY), "CONFLICT");
+    const after = await deleteFreeze(db(), past.id, TODAY);
+    expect(after.freezes).toHaveLength(1);
+    expect(after.days_frozen).toBe(9);
   });
 });
 

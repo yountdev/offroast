@@ -65,6 +65,13 @@ export const bagFilters = z
   .object({ state: bagState.optional(), roaster: id.optional(), tag: id.optional(), today: isoDate.optional() })
   .default({});
 
+export const freezeEdit = z.object({
+  id,
+  started_on: isoDate,
+  ended_on: isoDate.nullable().optional(),
+  today: isoDate.optional(),
+});
+
 export type BagCreate = z.output<typeof bagCreate>;
 export type BagUpdate = z.output<typeof bagUpdate>;
 export type BagFilters = z.output<typeof bagFilters>;
