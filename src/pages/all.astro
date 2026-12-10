@@ -3,9 +3,9 @@ import BagList from "../components/bags/BagList.astro";
 import App from "../layouts/App.astro";
 import { listBags, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
-import { formatGrams, plural, STATE_LABEL } from "../lib/ui";
+import { CAFFEINE_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
 import { todayIn } from "../shared/dates";
-import { BAG_STATES } from "../shared/schemas";
+import { BAG_STATES, CAFFEINE_LEVELS } from "../shared/schemas";
 import { env } from "cloudflare:workers";
 
 const [all, options] = await Promise.all([listBags(env.DB, {}, todayIn()), listOptions(env.DB)]);
@@ -16,11 +16,13 @@ const num = (key: string) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
+const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
 const roaster = num("roaster");
 const origin = num("origin");
+const source = num("source");
 const tagFilters = [
-  { key: "processing", label: "Processing", kind: "processing", pick: (b: Bag) => b.processing },
-  { key: "varietal", label: "Varietal", kind: "varietal", pick: (b: Bag) => b.varietals },
+  { key: "processing", label: "Process", kind: "processing", pick: (b: Bag) => b.processing },
+  { key: "varietal", label: "Variety", kind: "varietal", pick: (b: Bag) => b.varietals },
   { key: "note", label: "Tasting note", kind: "tasting_note", pick: (b: Bag) => b.tasting_notes },
 ] as const;
 const tagIds = Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)]));
@@ -28,14 +30,18 @@ const tagIds = Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)]));
 const bags = all.filter(
   (b) =>
     (!state || b.state === state) &&
+    (!caffeine || b.caffeine === caffeine) &&
     (!roaster || b.roaster?.id === roaster) &&
     (!origin || b.origin?.id === origin) &&
+    (!source || b.source?.id === source) &&
     tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
 );
-const filtered = bags.length !== all.length;
+const filtered = Boolean(state || caffeine || roaster || origin || source || Object.values(tagIds).some(Boolean));
 const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
 const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
+const sel = (on: boolean) =>
+  `field field-small max-w-[11.5rem] ${on ? "border-ink bg-sunken font-medium text-ink" : "text-muted"}`;
 ---
 
 <App title="All bags">
@@ -44,53 +50,47 @@ const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bag
     <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
   </div>
 
-  <form class="mb-5 grid grid-cols-[repeat(auto-fill,minmax(min(10.5rem,100%),1fr))] gap-3" method="get" data-autosubmit>
-    <label class="stack">
-      State
-      <select class="field" name="state">
-        <option value="">Any</option>
-        {BAG_STATES.map((s) => <option value={s} selected={s === state}>{STATE_LABEL[s]}</option>)}
-      </select>
-    </label>
-    <label class="stack">
-      Roaster
-      <select class="field" name="roaster">
-        <option value="">Any</option>
-        {used(options.roasters).map((o) => <option value={o.id} selected={o.id === roaster}>{o.name}</option>)}
-      </select>
-    </label>
-    <label class="stack">
-      Origin
-      <select class="field" name="origin">
-        <option value="">Any</option>
-        {used(options.origins).map((o) => <option value={o.id} selected={o.id === origin}>{o.name}</option>)}
-      </select>
-    </label>
+  <form class="mb-4 flex flex-wrap items-center gap-2" method="get" data-autosubmit aria-label="Filter bags">
+    <select class={sel(Boolean(state))} name="state" aria-label="State">
+      <option value="">State</option>
+      {BAG_STATES.map((s) => <option value={s} selected={s === state}>{STATE_LABEL[s]}</option>)}
+    </select>
+    <select class={sel(Boolean(caffeine))} name="caffeine" aria-label="Caffeine">
+      <option value="">Caffeine</option>
+      {CAFFEINE_LEVELS.map((c) => <option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>)}
+    </select>
+    <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster">
+      <option value="">Roaster</option>
+      {used(options.roasters).map((o) => <option value={o.id} selected={o.id === roaster}>{o.name}</option>)}
+    </select>
+    <select class={sel(Boolean(origin))} name="origin" aria-label="Origin">
+      <option value="">Origin</option>
+      {used(options.origins).map((o) => <option value={o.id} selected={o.id === origin}>{o.name}</option>)}
+    </select>
+    <select class={sel(Boolean(source))} name="source" aria-label="Source">
+      <option value="">Source</option>
+      {used(options.sources).map((o) => <option value={o.id} selected={o.id === source}>{o.name}</option>)}
+    </select>
     {
       tagFilters.map((f) => (
-        <label class="stack">
-          {f.label}
-          <select class="field" name={f.key}>
-            <option value="">Any</option>
-            {used(options.tags.filter((t) => t.kind === f.kind)).map((t) => (
-              <option value={t.id} selected={t.id === tagIds[f.key]}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label}>
+          <option value="">{f.label}</option>
+          {used(options.tags.filter((t) => t.kind === f.kind)).map((t) => (
+            <option value={t.id} selected={t.id === tagIds[f.key]}>
+              {t.name}
+            </option>
+          ))}
+        </select>
       ))
     }
-    <div class="flex items-end gap-2">
-      <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
-      {filtered && <a class="btn btn-small btn-quiet" href="/all">Clear</a>}
-    </div>
+    <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
+    {filtered && <a class="btn btn-small btn-quiet" href="/all">Clear</a>}
   </form>
 
   {bags.length ? <BagList bags={bags} freezeButtons showAmount /> : <p class="muted my-4">No bags match these filters.</p>}
 
   <footer class="muted mt-4 text-right">
-    {plural(bags.length, "bag")} · {formatGrams(grams)} in all · {formatGrams(gramsOnHand)} not empty
+    {plural(bags.length, "bag")} / {formatWeight(grams)} total / {formatWeight(gramsOnHand)} on hand
   </footer>
 </App>
 

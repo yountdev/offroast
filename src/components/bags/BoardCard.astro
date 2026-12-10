@@ -1,26 +1,64 @@
 ---
 import type { Bag } from "../../lib/db/bags";
 import { formatDate } from "../../lib/ui";
-import FreezeButton from "./FreezeButton.astro";
-import RestDays from "./RestDays.astro";
-import StateMenu from "./StateMenu.astro";
+import BagMenu from "./BagMenu.astro";
+import CaffeineChip from "./CaffeineChip.astro";
+import TagChips from "./TagChips.astro";
 
 interface Props {
   bag: Bag;
 }
 
 const { bag } = Astro.props;
-const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ");
+const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
+const active = bag.state !== "empty";
+const notes = active ? bag.tasting_notes.slice(0, 3) : [];
+const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length) : 0;
 ---
 
-<li class="grid gap-[0.35rem] rounded-md border border-line bg-surface px-[0.85rem] py-3">
-  <div class="flex items-baseline justify-between gap-2">
-    <a class="font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>{bag.name}</a>
-    {bag.state === "empty" ? <span class="muted m-0 text-[0.85rem]">{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span> : <RestDays bag={bag} />}
+<li class="group/card relative grid gap-1 rounded-md border border-line bg-surface px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none hover:border-muted/60">
+  <div class="flex items-baseline justify-between gap-3">
+    <div class="flex min-w-0 flex-wrap items-center gap-[0.35rem]">
+      <a class="text-[0.95rem] leading-snug font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+        {bag.name}
+      </a>
+      <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
+    </div>
+    {
+      active ? (
+        bag.days_rested !== null && (
+          <span class="shrink-0 font-ui text-[0.82rem] whitespace-nowrap">
+            <strong class="text-[0.95rem] font-semibold tabular-nums text-ink">{bag.days_rested}</strong>{" "}
+            <span class="text-muted">d</span>
+          </span>
+        )
+      ) : (
+        <span class="muted m-0 shrink-0 text-[0.8rem] whitespace-nowrap">
+          {bag.roast_date ? formatDate(bag.roast_date) : "No roast date"}
+        </span>
+      )
+    }
   </div>
-  {place && <p class="muted m-0 text-[0.85rem]">{place}</p>}
-  <div class="flex flex-wrap gap-[0.4rem]">
-    <StateMenu bag={bag} />
-    <FreezeButton bag={bag} />
-  </div>
+
+  {
+    (place || active) && (
+      <div class="flex items-center justify-between gap-2">
+        <p class="muted m-0 truncate text-[0.82rem] leading-snug">{place}</p>
+        {active && (
+          <div class="shrink-0 wide:absolute wide:right-2 wide:bottom-2 wide:opacity-0 wide:transition-opacity wide:duration-150 wide:motion-reduce:transition-none wide:group-hover/card:opacity-100 wide:group-focus-within/card:opacity-100">
+            <BagMenu bag={bag} place="board" compact />
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  {
+    notes.length > 0 && (
+      <div class="mt-1 flex flex-wrap items-center gap-[0.3rem] wide:pr-7">
+        <TagChips tags={notes} colored />
+        {extraNotes > 0 && <span class="muted font-ui text-[0.75rem] tabular-nums">{`+${extraNotes}`}</span>}
+      </div>
+    )
+  }
 </li>

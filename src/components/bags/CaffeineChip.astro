@@ -1,0 +1,30 @@
+---
+import { CAFFEINE_LABEL, caffeineSummary } from "../../lib/ui";
+import type { CaffeineLevel } from "../../shared/schemas";
+
+interface Props {
+  caffeine: CaffeineLevel;
+  decafMethod?: string | null;
+  lowCafReason?: string | null;
+  compact?: boolean;
+  href?: string;
+}
+
+const { caffeine, decafMethod = null, lowCafReason = null, compact = false, href } = Astro.props;
+const summary = caffeineSummary({ caffeine, decaf_method: decafMethod, low_caf_reason: lowCafReason });
+const label = compact ? CAFFEINE_LABEL[caffeine] : summary;
+const cls = "chip tone-brown font-medium";
+---
+
+{
+  summary &&
+    (href ? (
+      <a class={`${cls} no-underline hover:underline`} href={href} title={compact ? summary : undefined}>
+        {label}
+      </a>
+    ) : (
+      <span class={cls} title={compact ? summary : undefined}>
+        {label}
+      </span>
+    ))
+}

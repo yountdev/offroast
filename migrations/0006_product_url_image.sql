@@ -1,0 +1,2 @@
+ALTER TABLE bags ADD COLUMN product_url TEXT;
+ALTER TABLE bags ADD COLUMN image_key TEXT;

@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { extractImageUrl, isSafePublicUrl } from "../src/lib/scrape-image";
+
+describe("scrape-image", () => {
+  it("extracts og:image, twitter:image, and JSON-LD product images in priority order", () => {
+    const html = `
+      <html><head>
+        <meta name="twitter:image" content="https://cdn.example.com/twitter.jpg" />
+        <meta content="/img/bag.webp?v=1&amp;w=800" property="og:image" />
+      </head></html>
+    `;
+    expect(extractImageUrl(html, "https://roaster.example.com/products/suke")).toBe(
+      "https://roaster.example.com/img/bag.webp?v=1&w=800",
+    );
+
+    const ldOnly = `
+      <script type="application/ld+json">{"@type":"Product","image":["https://cdn.example.com/prod.png"]}</script>
+    `;
+    expect(extractImageUrl(ldOnly, "https://roaster.example.com/p")).toBe("https://cdn.example.com/prod.png");
+  });
+
+  it("blocks local and private network URLs", () => {
+    expect(isSafePublicUrl("https://seycoffee.com/products/lot")).not.toBeNull();
+    expect(isSafePublicUrl("http://localhost:4321/a")).toBeNull();
+    expect(isSafePublicUrl("http://127.0.0.1/a")).toBeNull();
+    expect(isSafePublicUrl("http://192.168.1.5/a")).toBeNull();
+    expect(isSafePublicUrl("file:///etc/passwd")).toBeNull();
+  });
+});

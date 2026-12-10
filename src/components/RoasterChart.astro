@@ -1,23 +1,27 @@
 ---
 import type { RoasterBar } from "../lib/db/stats";
-import { STATE_LABEL } from "../lib/ui";
+import { STATE_LABEL, plural } from "../lib/ui";
 
 interface Props {
   bars: RoasterBar[];
+  threshold?: number;
 }
 
-const { bars } = Astro.props;
+const { bars, threshold = 0 } = Astro.props;
 const order = ["sealed", "open", "frozen", "empty"] as const;
 const max = Math.max(1, ...bars.map((b) => b.total));
+const shown = bars.filter((b) => b.total > threshold);
+const hidden = bars.filter((b) => b.total <= threshold);
+const hiddenBags = hidden.reduce((sum, b) => sum + b.total, 0);
 const tip = (bar: RoasterBar) =>
-  `${bar.name}: ${bar.total} ${bar.total === 1 ? "bag" : "bags"} (${order
+  `${bar.name}: ${plural(bar.total, "bag")} (${order
     .filter((s) => bar.counts[s])
     .map((s) => `${bar.counts[s]} ${STATE_LABEL[s].toLowerCase()}`)
-    .join(", ")})${bar.roasters?.length ? `. ${bar.roasters.join(", ")}` : ""}`;
+    .join(", ")})`;
 ---
 
 <figure data-chart class="m-0 rounded-md border border-line bg-surface px-[1.2rem] py-[1.1rem] font-ui">
-  <figcaption class="mb-[0.9rem] flex flex-wrap justify-between gap-x-4 gap-y-2">
+  <figcaption class="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-2">
     <span class="font-semibold">Bags per roaster, all time, by state</span>
     <span class="flex flex-wrap gap-x-[0.9rem] gap-y-[0.4rem] text-[0.85rem] text-muted">
       {
@@ -30,9 +34,11 @@ const tip = (bar: RoasterBar) =>
       }
     </span>
   </figcaption>
+  <p data-tip-out class="invisible mt-0 mb-2 min-h-[1.3rem] text-[0.85rem] text-muted" role="status" aria-live="polite">
+  </p>
   <div data-rows class="grid gap-[0.15rem]">
     {
-      bars.map((bar) => (
+      shown.map((bar) => (
         <button
           type="button"
           data-row
@@ -57,9 +63,43 @@ const tip = (bar: RoasterBar) =>
         </button>
       ))
     }
+    {
+      hidden.length > 0 && (
+        <details class="group mt-2">
+          <summary class="muted cursor-pointer px-[0.35rem] py-[0.3rem] text-[0.85rem] tabular-nums hover:text-ink">
+            <span class="group-open:hidden">{`Show ${plural(hidden.length, "more roaster")} (${plural(hiddenBags, "bag")})`}</span>
+            <span class="hidden group-open:inline">{`Hide ${plural(hidden.length, "more roaster")} (${plural(hiddenBags, "bag")})`}</span>
+          </summary>
+          <div class="mt-1 grid gap-[0.15rem]">
+            {hidden.map((bar) => (
+              <button
+                type="button"
+                data-row
+                class="grid cursor-default grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
+                data-tip={tip(bar)}
+                aria-label={tip(bar)}
+              >
+                <span class="truncate">{bar.name}</span>
+                <span class="flex items-center gap-[0.45rem]">
+                  <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
+                    {order
+                      .filter((s) => bar.counts[s])
+                      .map((s) => (
+                        <span
+                          class="min-w-[3px] last:rounded-r-[4px]"
+                          style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}
+                        />
+                      ))}
+                  </span>
+                  <span class="tabular-nums text-muted">{bar.total}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </details>
+      )
+    }
   </div>
-  <p data-tip-out class="invisible mt-[0.6rem] mb-0 min-h-[1.3rem] text-[0.88rem] text-ink" role="status" aria-live="polite">
-  </p>
   <details class="mt-3">
     <summary class="muted cursor-pointer text-[0.88rem]">Show as a table</summary>
     <table class="mt-[0.6rem] w-full border-collapse text-[0.85rem]">
@@ -74,10 +114,7 @@ const tip = (bar: RoasterBar) =>
         {
           bars.map((bar) => (
             <tr>
-              <td class="border-b border-line px-[0.4rem] py-[0.35rem] text-left">
-                {bar.name}
-                {bar.roasters?.length ? <span class="muted"> ({bar.roasters.join(", ")})</span> : null}
-              </td>
+              <td class="border-b border-line px-[0.4rem] py-[0.35rem] text-left">{bar.name}</td>
               {order.map((s) => <td class="border-b border-line px-[0.4rem] py-[0.35rem] text-right tabular-nums">{bar.counts[s]}</td>)}
               <td class="border-b border-line px-[0.4rem] py-[0.35rem] text-right tabular-nums">{bar.total}</td>
             </tr>

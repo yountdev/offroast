@@ -107,6 +107,18 @@ describe("bags", () => {
     expect((await listOptions(db())).origins.map((o) => o.name)).toEqual(["Kenya"]);
   });
 
+  it("stores caffeine level, decaf method, and low-caf reason", async () => {
+    const decaf = await add({ name: "EA Decaf", caffeine: "decaf", decaf_method: "Ethyl Acetate", low_caf_reason: "Blend" });
+    expect(decaf).toMatchObject({ caffeine: "decaf", decaf_method: "Ethyl Acetate", low_caf_reason: null });
+
+    const lowCaf = await add({ name: "Half Caf", caffeine: "low_caf", decaf_method: "Swiss Water", low_caf_reason: "Blend" });
+    expect(lowCaf).toMatchObject({ caffeine: "low_caf", decaf_method: "Swiss Water", low_caf_reason: "Blend" });
+    expect((await listBags(db(), { caffeine: "low_caf" }, TODAY)).map((b) => b.name)).toEqual(["Half Caf"]);
+
+    const backToReg = await updateBag(db(), { id: lowCaf.id, caffeine: "regular" }, TODAY);
+    expect(backToReg).toMatchObject({ caffeine: "regular", decaf_method: null, low_caf_reason: null });
+  });
+
   it("deletes a bag with its tags and freezes", async () => {
     const bag = await add({ tasting_notes: ["Plum"] });
     await freezeBag(db(), bag.id, TODAY);
@@ -241,7 +253,7 @@ describe("options", () => {
 });
 
 describe("stats", () => {
-  it("counts grams on hand, runway and the Other bar", async () => {
+  it("counts grams on hand, runway and per-roaster totals", async () => {
     for (let i = 0; i < 3; i++) await add({ roaster: "Onyx", amount_g: 250 });
     await add({ roaster: "Onyx", state: "empty" });
     await add({ roaster: "Sey" });
@@ -252,18 +264,15 @@ describe("stats", () => {
     expect(stats).toMatchObject({ grams_on_hand: 1050, bags_on_hand: 6, weekly_grams: 200, runway_weeks: 5.3 });
     expect(stats.roasters).toEqual([
       { id: expect.any(Number), name: "Onyx", counts: { sealed: 3, frozen: 0, open: 0, empty: 1 }, total: 4 },
-      {
-        id: null,
-        name: "Other",
-        counts: { sealed: 2, frozen: 0, open: 1, empty: 0 },
-        total: 3,
-        roasters: ["No roaster", "Prodigal", "Sey"],
-      },
+      { id: null, name: "No roaster", counts: { sealed: 1, frozen: 0, open: 0, empty: 0 }, total: 1 },
+      { id: expect.any(Number), name: "Prodigal", counts: { sealed: 0, frozen: 0, open: 1, empty: 0 }, total: 1 },
+      { id: expect.any(Number), name: "Sey", counts: { sealed: 1, frozen: 0, open: 0, empty: 0 }, total: 1 },
     ]);
 
     await updateSettings(db(), { weekly_grams: 250, other_threshold: 0 });
     const after = await getStats(db());
     expect(after.runway_weeks).toBe(4.2);
+    expect(after.settings.other_threshold).toBe(0);
     expect(after.roasters.map((r) => r.name)).toEqual(["Onyx", "No roaster", "Prodigal", "Sey"]);
   });
 });
