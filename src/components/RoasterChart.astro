@@ -1,0 +1,220 @@
+---
+import type { RoasterBar } from "../lib/db/stats";
+import { STATE_LABEL } from "../lib/ui";
+
+interface Props {
+  bars: RoasterBar[];
+}
+
+const { bars } = Astro.props;
+const order = ["sealed", "open", "frozen", "empty"] as const;
+const max = Math.max(1, ...bars.map((b) => b.total));
+const tip = (bar: RoasterBar) =>
+  `${bar.name}: ${bar.total} ${bar.total === 1 ? "bag" : "bags"} (${order
+    .filter((s) => bar.counts[s])
+    .map((s) => `${bar.counts[s]} ${STATE_LABEL[s].toLowerCase()}`)
+    .join(", ")})${bar.roasters?.length ? `. ${bar.roasters.join(", ")}` : ""}`;
+---
+
+<figure class="chart">
+  <figcaption>
+    <span class="title">Bags per roaster, all time, by state</span>
+    <span class="legend">
+      {
+        order.map((s) => (
+          <span>
+            <i style={`background: var(--mark-${s})`} />
+            {STATE_LABEL[s]}
+          </span>
+        ))
+      }
+    </span>
+  </figcaption>
+  <div class="rows">
+    {
+      bars.map((bar) => (
+        <button type="button" class="row" data-tip={tip(bar)} aria-label={tip(bar)}>
+          <span class="name">{bar.name}</span>
+          <span class="track">
+            <span class="bar" style={`width: ${(bar.total / max) * 100}%`}>
+              {order
+                .filter((s) => bar.counts[s])
+                .map((s) => (
+                  <span class="seg" style={`flex: ${bar.counts[s]}; background: var(--mark-${s})`} />
+                ))}
+            </span>
+            <span class="total">{bar.total}</span>
+          </span>
+        </button>
+      ))
+    }
+  </div>
+  <p class="tip" role="status" aria-live="polite" hidden></p>
+  <details>
+    <summary class="muted">Show as a table</summary>
+    <table>
+      <thead>
+        <tr>
+          <th>Roaster</th>
+          {order.map((s) => <th class="num">{STATE_LABEL[s]}</th>)}
+          <th class="num">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          bars.map((bar) => (
+            <tr>
+              <td>
+                {bar.name}
+                {bar.roasters?.length ? <span class="muted"> ({bar.roasters.join(", ")})</span> : null}
+              </td>
+              {order.map((s) => <td class="num">{bar.counts[s]}</td>)}
+              <td class="num">{bar.total}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </details>
+</figure>
+
+<script>
+  document.querySelectorAll<HTMLElement>(".chart").forEach((chart) => {
+    const tip = chart.querySelector<HTMLElement>(".tip")!;
+    const show = (row: HTMLElement | null) => {
+      chart.querySelectorAll(".row.on").forEach((r) => r.classList.remove("on"));
+      if (!row) return void (tip.hidden = true);
+      row.classList.add("on");
+      tip.textContent = row.dataset.tip ?? "";
+      tip.hidden = false;
+    };
+    chart.addEventListener("pointerover", (e) => show((e.target as Element).closest<HTMLElement>(".row")));
+    chart.addEventListener("focusin", (e) => show((e.target as Element).closest<HTMLElement>(".row")));
+    chart.querySelector(".rows")!.addEventListener("pointerleave", () => show(null));
+  });
+</script>
+
+<style>
+  .chart {
+    margin: 0;
+    padding: 1.1rem 1.2rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+    font-family: var(--font-ui);
+  }
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.9rem;
+  }
+  .title {
+    font-weight: 600;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.9rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .legend i {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 3px;
+  }
+  .rows {
+    display: grid;
+    gap: 0.15rem;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 9rem) 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.3rem 0.35rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.88rem;
+    text-align: left;
+    cursor: default;
+  }
+  .row.on {
+    background: var(--bg);
+  }
+  .row:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .track {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .bar {
+    display: flex;
+    gap: 2px;
+    height: 0.9rem;
+  }
+  .seg {
+    min-width: 3px;
+  }
+  .seg:last-child {
+    border-radius: 0 4px 4px 0;
+  }
+  .total {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .tip {
+    min-height: 1.3rem;
+    margin: 0.6rem 0 0;
+    color: var(--ink);
+    font-size: 0.88rem;
+  }
+  .tip[hidden] {
+    display: block;
+    visibility: hidden;
+  }
+  details {
+    margin-top: 0.75rem;
+  }
+  summary {
+    cursor: pointer;
+    font-size: 0.88rem;
+  }
+  table {
+    width: 100%;
+    margin-top: 0.6rem;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  th,
+  td {
+    padding: 0.35rem 0.4rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

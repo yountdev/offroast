@@ -1,4 +1,5 @@
 ---
+import StatsLine from "../components/StatsLine.astro";
 import Base from "./Base.astro";
 
 interface Props {
@@ -10,6 +11,8 @@ const path = Astro.url.pathname.replace(/\/+$/, "") || "/";
 const links = [
   { href: "/", label: "On hand" },
   { href: "/all", label: "All bags" },
+  { href: "/board", label: "Board" },
+  { href: "/roasters", label: "Roasters" },
   { href: "/settings", label: "Settings" },
 ];
 const current = (href: string) => (href === "/" ? path === "/" : path.startsWith(href)) || undefined;
@@ -17,11 +20,14 @@ const current = (href: string) => (href === "/" ? path === "/" : path.startsWith
 
 <Base title={title}>
   <header>
-    <a class="brand" href="/">Coffee</a>
+    <div class="row">
+      <a class="brand" href="/">Coffee</a>
+      <a class="btn small" href="/add" aria-current={current("/add") && "page"}>Add bag</a>
+    </div>
     <nav>
       {links.map((l) => <a href={l.href} aria-current={current(l.href) && "page"}>{l.label}</a>)}
-      <a class="btn small add" href="/add" aria-current={current("/add") && "page"}>Add bag</a>
     </nav>
+    <StatsLine />
   </header>
   <main>
     <slot />
@@ -30,14 +36,17 @@ const current = (href: string) => (href === "/" ? path === "/" : path.startsWith
 
 <style>
   header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1.25rem;
+    display: grid;
+    gap: 0.6rem;
     max-width: 76rem;
     margin: 0 auto;
-    padding: 1.1rem 1.25rem;
+    padding: 1.1rem 1.25rem 0.75rem;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
   }
   .brand {
     color: var(--ink);
@@ -47,17 +56,22 @@ const current = (href: string) => (href === "/" ? path === "/" : path.startsWith
   }
   nav {
     display: flex;
-    align-items: center;
     gap: 1.1rem;
+    overflow-x: auto;
     font-family: var(--font-ui);
+    scrollbar-width: none;
   }
-  nav a:not(.btn) {
+  nav a {
+    padding: 0.2rem 0;
     color: var(--muted);
     text-decoration: none;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
   }
-  nav a[aria-current="page"]:not(.btn) {
+  nav a[aria-current="page"] {
     color: var(--ink);
     font-weight: 600;
+    border-bottom-color: var(--accent);
   }
   main {
     max-width: 76rem;

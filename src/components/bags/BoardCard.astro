@@ -1,0 +1,57 @@
+---
+import type { Bag } from "../../lib/db/bags";
+import { formatDate } from "../../lib/ui";
+import FreezeButton from "./FreezeButton.astro";
+import RestDays from "./RestDays.astro";
+import StateMenu from "./StateMenu.astro";
+
+interface Props {
+  bag: Bag;
+}
+
+const { bag } = Astro.props;
+const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" · ");
+---
+
+<li class="card">
+  <div class="top">
+    <a href={`/bags/${bag.id}`}>{bag.name}</a>
+    {bag.state === "empty" ? <span class="muted small">{formatDate(bag.roast_date)}</span> : <RestDays bag={bag} />}
+  </div>
+  {place && <p class="muted small">{place}</p>}
+  <div class="moves">
+    <StateMenu bag={bag} />
+    <FreezeButton bag={bag} />
+  </div>
+</li>
+
+<style>
+  .card {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--line);
+    border-radius: 0.8rem;
+    background: var(--surface);
+  }
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .top a {
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .small {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+  .moves {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+</style>
