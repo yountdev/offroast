@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@source inline("tone-{blue,purple,green,gray,red,pink,yellow,orange,brown}");
+@source inline("tone-{blue,olive,purple,green,gray,red,pink,yellow,orange,brown}");
 
 @theme static {
   --color-bg: #ffffff;
@@ -28,6 +28,7 @@
 @theme inline {
   --color-tone-fg: var(--tone-fg, var(--color-muted));
   --color-tone-bg: var(--tone-bg, transparent);
+  --color-tone-bar: var(--tone-bar, var(--tone-fg, var(--color-muted)));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -83,75 +84,103 @@
 }
 
 @utility tone-blue {
-  --tone-fg: #1f5f9e;
-  --tone-bg: #dde9f6;
+  --tone-fg: #1b5a96;
+  --tone-bg: #ddebf7;
+  --tone-bar: #3880c4;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #9cc4ef;
-    --tone-bg: #1d3047;
+    --tone-fg: #99c6f2;
+    --tone-bg: #1b3048;
+    --tone-bar: #559ad9;
+  }
+}
+@utility tone-olive {
+  --tone-fg: #4b6114;
+  --tone-bg: #eaf0d1;
+  --tone-bar: #7ea12a;
+  @media (prefers-color-scheme: dark) {
+    --tone-fg: #bdd678;
+    --tone-bg: #2b3414;
+    --tone-bar: #98bc40;
   }
 }
 @utility tone-purple {
-  --tone-fg: #6a43a8;
-  --tone-bg: #ebe2f7;
+  --tone-fg: #643ba3;
+  --tone-bg: #ece3f8;
+  --tone-bar: #8b60cc;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #c8b2ef;
-    --tone-bg: #31244a;
+    --tone-fg: #cbb4f2;
+    --tone-bg: #302349;
+    --tone-bar: #9f78db;
   }
 }
 @utility tone-green {
-  --tone-fg: #2c7449;
-  --tone-bg: #dcefe3;
+  --tone-fg: #216b40;
+  --tone-bg: #dcf0e4;
+  --tone-bar: #3c9a62;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #9ad7b0;
-    --tone-bg: #1d3828;
+    --tone-fg: #92dbb0;
+    --tone-bg: #1a3827;
+    --tone-bar: #52b378;
   }
 }
 @utility tone-gray {
-  --tone-fg: #6b645d;
-  --tone-bg: #ebe6df;
+  --tone-fg: #57524c;
+  --tone-bg: #eae6e1;
+  --tone-bar: #857d75;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #bdb4aa;
-    --tone-bg: #332c26;
+    --tone-fg: #c2bab0;
+    --tone-bg: #2e2a26;
+    --tone-bar: #999087;
   }
 }
 @utility tone-red {
-  --tone-fg: #b2342a;
-  --tone-bg: #f8e0dc;
+  --tone-fg: #a82924;
+  --tone-bg: #fae1df;
+  --tone-bar: #d6453d;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #f2a69d;
-    --tone-bg: #47231e;
+    --tone-fg: #f6a59e;
+    --tone-bg: #48211d;
+    --tone-bar: #e46057;
   }
 }
 @utility tone-pink {
-  --tone-fg: #b03a78;
-  --tone-bg: #f8e1ee;
+  --tone-fg: #9d2b68;
+  --tone-bg: #f9e3ef;
+  --tone-bar: #d45a98;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #f0a8cf;
-    --tone-bg: #452339;
+    --tone-fg: #f4aed4;
+    --tone-bg: #442136;
+    --tone-bar: #e072ab;
   }
 }
 @utility tone-yellow {
-  --tone-fg: #765a06;
-  --tone-bg: #f6edc8;
+  --tone-fg: #6b5700;
+  --tone-bg: #f7f0cd;
+  --tone-bar: #d4a914;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #e9cf7a;
-    --tone-bg: #3d3216;
+    --tone-fg: #eed870;
+    --tone-bg: #3c3412;
+    --tone-bar: #e0ba34;
   }
 }
 @utility tone-orange {
-  --tone-fg: #9a4a0c;
-  --tone-bg: #f9e5d2;
+  --tone-fg: #994500;
+  --tone-bg: #fde7ce;
+  --tone-bar: #e67c22;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #f2b382;
-    --tone-bg: #452b17;
+    --tone-fg: #f9bc7c;
+    --tone-bg: #472c12;
+    --tone-bar: #ef903b;
   }
 }
 @utility tone-brown {
-  --tone-fg: #7d5232;
-  --tone-bg: #eee0d2;
+  --tone-fg: #633b24;
+  --tone-bg: #ead9cb;
+  --tone-bar: #8f5c3e;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #d9b394;
-    --tone-bg: #3d2b1e;
+    --tone-fg: #d4ad93;
+    --tone-bg: #36251b;
+    --tone-bar: #a97657;
   }
 }
 
