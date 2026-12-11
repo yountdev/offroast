@@ -50,13 +50,22 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
   <section class="mb-10 max-w-xl">
     <h2 class="mb-3 text-xl">Sign out</h2>
     <p class="muted my-4">Backup sign-in links go to the owner's email.</p>
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap items-start gap-2">
       <form method="post" action={actions.auth.signOut}>
         <button class="btn btn-quiet" type="submit">Sign out</button>
       </form>
-      <form method="post" action={actions.auth.signOutEverywhere}>
-        <button class="btn btn-danger" type="submit">Sign out everywhere</button>
-      </form>
+      <details class="group">
+        <summary class="btn btn-danger list-none [&::-webkit-details-marker]:hidden">
+          <span class="group-open:hidden">Sign out everywhere</span>
+          <span class="hidden group-open:inline">Cancel</span>
+        </summary>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <span class="font-ui text-[0.88rem] text-muted">Sign out all devices?</span>
+          <form method="post" action={actions.auth.signOutEverywhere} class="inline">
+            <button class="btn btn-small btn-danger" type="submit">Yes, sign out everywhere</button>
+          </form>
+        </div>
+      </details>
     </div>
   </section>
 </App>

@@ -39,6 +39,7 @@
     --color-muted: #b6b0a6;
     --color-line: #34312c;
     --color-accent: #e08a55;
+    --color-danger: #f08078;
 
     --color-mark-sealed: #5f9ce2;
     --color-mark-open: #4fb07a;
@@ -171,7 +172,7 @@
     @apply min-h-[2.1rem] px-3 text-[0.88rem] pointer-coarse:min-h-11;
   }
   .field {
-    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-muted/75 hover:border-muted;
+    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-muted hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
     @apply disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted disabled:opacity-75;
     @apply aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger;
@@ -181,13 +182,17 @@
   }
   select.field {
     @apply appearance-none bg-no-repeat pr-8;
-    background-image:
-      linear-gradient(45deg, transparent 50%, var(--color-muted) 50%),
-      linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
-    background-position:
-      calc(100% - 1rem) 55%,
-      calc(100% - 0.7rem) 55%;
-    background-size: 0.3rem 0.3rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%2356514a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-size: 0.95rem 0.95rem;
+  }
+  select.field::picker-icon {
+    display: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    select.field {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23b6b0a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
   }
   .card {
     @apply w-full max-w-[26rem] rounded-md border border-line bg-surface p-7;
@@ -196,7 +201,7 @@
     @apply fixed inset-auto m-0 hidden min-w-40 rounded-md border border-line bg-surface p-1 font-ui text-ink shadow-float open:grid;
   }
   .bag-menu-item {
-    @apply flex min-h-11 w-full cursor-pointer items-center rounded px-3 text-left transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-none disabled:cursor-progress disabled:opacity-60;
+    @apply flex min-h-11 w-full cursor-pointer items-center rounded px-3 text-left transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-progress disabled:opacity-60;
   }
   .chip {
     @apply inline-flex items-center gap-[0.3rem] rounded bg-tone-bg px-[0.5rem] py-[0.1rem] font-ui text-[0.82rem] leading-normal whitespace-nowrap text-tone-fg;

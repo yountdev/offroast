@@ -14,4 +14,4 @@
   }
 </script>
 
-<BagForm initial={NEW_BAG} {lists} {today} submitLabel="Add bag" {submit} />
+<BagForm initial={NEW_BAG} {lists} {today} submitLabel="Add bag" cancelHref="/" {submit} />

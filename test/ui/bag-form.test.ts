@@ -56,3 +56,65 @@ it("hides the state choice for a frozen bag", () => {
   expect(screen.getByText("Frozen. Thaw it to change the state.")).toBeTruthy();
   expect(screen.queryByText("Sealed")).toBeNull();
 });
+
+it("sets aria-invalid and focuses offending field on validation error, clearing on edit", async () => {
+  const { user } = setup();
+  const name = screen.getByLabelText("Name");
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(name);
+
+  await user.type(name, "A");
+  expect(name.getAttribute("aria-invalid")).toBeNull();
+});
+
+it("applies weight presets and Today roast-date shortcut", async () => {
+  const { user, submit } = setup();
+  await user.type(screen.getByLabelText("Name"), "El Paraiso");
+  await user.click(screen.getByRole("button", { name: "250g" }));
+  await user.click(screen.getByRole("button", { name: "Today" }));
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: "El Paraiso",
+      amount_g: 250,
+      roast_date: "2026-12-10",
+    }),
+  );
+});
+
+it("guards unsaved changes on Cancel and allows unload during successful submit", async () => {
+  const onCancel = vi.fn();
+  const unloadPreventedDuringSubmit: boolean[] = [];
+  const submit = vi.fn(async () => {
+    const ev = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(ev);
+    unloadPreventedDuringSubmit.push(ev.defaultPrevented);
+    return null;
+  });
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Add bag", submit, onCancel },
+  });
+  const user = userEvent.setup();
+
+  // Clean form cancels immediately
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+
+  // Dirty form blocks beforeunload and asks before discarding
+  await user.type(screen.getByLabelText("Name"), "Gesha");
+  const dirtyEvent = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(dirtyEvent);
+  expect(dirtyEvent.defaultPrevented).toBe(true);
+
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+  expect(onCancel).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByRole("button", { name: "Keep editing" }));
+  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+
+  // Successful submit does not trigger beforeunload
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(unloadPreventedDuringSubmit).toEqual([false]);
+});

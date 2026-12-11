@@ -1,6 +1,6 @@
 <script lang="ts">
   import { actions } from "astro:actions";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
   import { FAMILY_LABEL } from "../lib/ui";
   import { FAMILIES, type Family } from "../shared/schemas";
@@ -35,15 +35,27 @@
   };
 
   let groups = $state(untrack(() => build(options)));
-  let current = $state("tasting_note");
+  let current = $state("roasters");
   let query = $state("");
   let editing = $state<number | null>(null);
   let mode = $state<"rename" | "merge" | null>(null);
   let draft = $state("");
   let mergeInto = $state<number | null>(null);
+  let confirmMerge = $state(false);
+  let confirmDelete = $state<number | null>(null);
   let busy = $state(false);
   let error = $state("");
   let notice = $state("");
+  let tabButtons = $state<Record<string, HTMLButtonElement | undefined>>({});
+
+  onMount(async () => {
+    const requested = new URLSearchParams(location.search).get("tab");
+    if (requested && groups.some((g) => g.key === requested)) {
+      current = requested;
+      await tick();
+      tabButtons[requested]?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+  });
 
   const group = $derived(groups.find((g) => g.key === current)!);
   const rows = $derived.by(() => {
@@ -67,6 +79,8 @@
       await refresh();
       editing = null;
       mode = null;
+      confirmMerge = false;
+      confirmDelete = null;
       notice = done;
     } catch (err) {
       error = err instanceof Error ? err.message : "Something went wrong.";
@@ -80,7 +94,31 @@
     mode = next;
     draft = row.name;
     mergeInto = null;
+    confirmMerge = false;
+    confirmDelete = null;
     error = "";
+  }
+
+  function selectTab(key: string) {
+    current = key;
+    editing = null;
+    confirmMerge = false;
+    confirmDelete = null;
+    query = "";
+  }
+
+  function onTabKeydown(event: KeyboardEvent, index: number) {
+    let next = index;
+    if (event.key === "ArrowRight") next = (index + 1) % groups.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + groups.length) % groups.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = groups.length - 1;
+    else return;
+    event.preventDefault();
+    const target = groups[next];
+    if (!target) return;
+    selectTab(target.key);
+    tabButtons[target.key]?.focus();
   }
 
   const rename = (row: Row) =>
@@ -109,23 +147,32 @@
 </script>
 
 <div class="mb-[0.9rem] flex gap-[0.4rem] overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Option lists">
-  {#each groups as g (g.key)}
+  {#each groups as g, i (g.key)}
     <button
+      bind:this={tabButtons[g.key]}
+      type="button"
+      id={`tab-${g.key}`}
       role="tab"
       aria-selected={g.key === current}
-      class="flex-none cursor-pointer rounded-md border border-line bg-surface hover:text-ink px-[0.8rem] py-[0.45rem] font-ui text-muted aria-selected:border-accent aria-selected:font-semibold aria-selected:text-ink"
-      onclick={() => {
-        current = g.key;
-        editing = null;
-        query = "";
-      }}
+      aria-controls="tag-panel"
+      tabindex={g.key === current ? 0 : -1}
+      class="flex-none cursor-pointer rounded-md border border-line bg-surface hover:text-ink px-[0.8rem] py-[0.45rem] font-ui text-muted aria-selected:border-accent aria-selected:font-semibold aria-selected:text-ink pointer-coarse:min-h-11"
+      onclick={() => selectTab(g.key)}
+      onkeydown={(e) => onTabKeydown(e, i)}
     >
       {g.label} <span class="font-normal text-muted">{g.rows.length}</span>
     </button>
   {/each}
 </div>
 
-<input class="field mb-[0.9rem] max-w-96" type="search" placeholder={`Search ${group.label.toLowerCase()}`} bind:value={query} />
+<div id="tag-panel" role="tabpanel" aria-labelledby={`tab-${current}`}>
+<input
+  class="field mb-[0.9rem] max-w-96"
+  type="search"
+  aria-label={`Search ${group.label.toLowerCase()}`}
+  placeholder={`Search ${group.label.toLowerCase()}`}
+  bind:value={query}
+/>
 
 {#if error}<p class="note note-error mb-3" role="alert">{error}</p>{/if}
 {#if notice}<p class="note mb-3" role="status">{notice}</p>{/if}
@@ -140,15 +187,15 @@
           <span class="font-semibold">{row.name}</span>
         {/if}
         {#if group.filter && row.bags}
-          <a class="text-[0.85rem]" href={`/all?${group.filter}=${row.id}`}>{row.bags} {row.bags === 1 ? "bag" : "bags"}</a>
+          <a class="inline-flex items-center text-[0.85rem] pointer-coarse:min-h-11" href={`/all?${group.filter}=${row.id}`}>{row.bags} {row.bags === 1 ? "bag" : "bags"}</a>
         {:else}
           <span class="muted text-[0.85rem]">{row.bags ? `${row.bags} bags` : "unused"}</span>
         {/if}
       </div>
-      <div class="flex flex-wrap gap-[0.35rem]">
+      <div class="flex w-full flex-wrap items-center gap-[0.35rem] sm:w-auto">
         {#if current === "tasting_note"}
           <select
-            class="field field-small"
+            class="field field-small min-w-0 flex-1 sm:flex-none"
             aria-label={`Flavor family for ${row.name}`}
             value={row.family ?? ""}
             disabled={busy}
@@ -158,10 +205,27 @@
             {#each FAMILIES as f (f)}<option value={f}>{FAMILY_LABEL[f]}</option>{/each}
           </select>
         {/if}
-        <button class="btn btn-small btn-quiet" onclick={() => open(row, "rename")}>Rename</button>
-        <button class="btn btn-small btn-quiet" onclick={() => open(row, "merge")}>Merge</button>
+        <button type="button" class="btn btn-small btn-quiet" onclick={() => open(row, "rename")}>Rename</button>
+        <button type="button" class="btn btn-small btn-quiet" onclick={() => open(row, "merge")}>Merge</button>
         {#if row.bags === 0}
-          <button class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Delete</button>
+          {#if confirmDelete === row.id}
+            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
+            <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = null)}>Keep</button>
+          {:else}
+            <button
+              type="button"
+              class="btn btn-small btn-danger"
+              disabled={busy}
+              onclick={() => {
+                editing = null;
+                mode = null;
+                confirmMerge = false;
+                confirmDelete = row.id;
+              }}
+            >
+              Delete
+            </button>
+          {/if}
         {/if}
       </div>
       {#if editing === row.id && mode === "rename"}
@@ -177,23 +241,48 @@
           <button type="button" class="btn btn-small btn-quiet" onclick={() => (editing = null)}>Cancel</button>
         </form>
       {:else if editing === row.id && mode === "merge"}
+        {@const target = group.rows.find((r) => r.id === mergeInto)}
         <form
-          class="flex w-full flex-wrap gap-[0.4rem]"
+          class="flex w-full flex-wrap items-center gap-[0.4rem]"
           onsubmit={(e) => {
             e.preventDefault();
+            if (!confirmMerge) {
+              if (!target) return void (error = "Pick what to merge into.");
+              confirmMerge = true;
+              error = "";
+              return;
+            }
             merge(row);
           }}
         >
-          <select class="field flex-[1_1_12rem]" bind:value={mergeInto} aria-label={`Merge ${row.name} into`}>
+          <select
+            class="field flex-[1_1_12rem]"
+            bind:value={mergeInto}
+            aria-label={`Merge ${row.name} into`}
+            onchange={() => (confirmMerge = false)}
+          >
             <option value={null}>Merge into…</option>
             {#each group.rows.filter((r) => r.id !== row.id) as r (r.id)}
               <option value={r.id}>{r.name}</option>
             {/each}
           </select>
-          <button class="btn btn-small" disabled={busy || mergeInto === null}>Merge</button>
-          <button type="button" class="btn btn-small btn-quiet" onclick={() => (editing = null)}>Cancel</button>
+          {#if confirmMerge && target}
+            <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
+            <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmMerge = false)}>Back</button>
+          {:else}
+            <button type="submit" class="btn btn-small" disabled={busy || mergeInto === null}>Merge</button>
+            <button type="button" class="btn btn-small btn-quiet" onclick={() => (editing = null)}>Cancel</button>
+          {/if}
           <p class="muted m-0 w-full text-[0.85rem]">
-            Bags tagged {row.name} move to the one you pick, and {row.name} is removed.
+            {#if confirmMerge && target}
+              {#if row.bags === 0}
+                Confirm: merge unused {row.name} into {target.name} and delete {row.name}?
+              {:else}
+                Confirm: move {row.bags} {row.bags === 1 ? "bag" : "bags"} from {row.name} to {target.name} and delete {row.name}?
+              {/if}
+            {:else}
+              Bags tagged {row.name} move to the one you pick, and {row.name} is removed.
+            {/if}
           </p>
         </form>
       {/if}
@@ -202,3 +291,4 @@
     <li class={`${rowCls} muted`}>Nothing matches.</li>
   {/each}
 </ul>
+</div>

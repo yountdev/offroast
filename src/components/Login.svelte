@@ -1,7 +1,9 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
+
+  let { children }: { children?: Snippet } = $props();
 
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
@@ -54,24 +56,9 @@
 
 <div class="card">
   <div class="mb-5 flex items-center gap-2">
-    <svg class="size-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <defs>
-        <clipPath id="login-bean-l">
-          <path d="M2 2 H12 C9.2 8.2 14.8 15.8 12 22 H2 Z" />
-        </clipPath>
-        <clipPath id="login-bean-r">
-          <path d="M12 2 H22 V22 H12 C14.8 15.8 9.2 8.2 12 2 Z" />
-        </clipPath>
-        <mask id="login-bean-m">
-          <rect width="24" height="24" fill="#ffffff" />
-          <path d="M12 3.2 C9.2 8.2 14.8 15.8 12 20.8" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" />
-        </mask>
-      </defs>
-      <g transform="rotate(-22 12 12)" mask="url(#login-bean-m)">
-        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="var(--color-ink)" clip-path="url(#login-bean-l)" />
-        <ellipse cx="12" cy="12" rx="6.6" ry="8.6" fill="var(--color-accent)" clip-path="url(#login-bean-r)" />
-      </g>
-    </svg>
+    {#if children}
+      {@render children()}
+    {/if}
     <h1 class="m-0 text-[1.5rem] tracking-[-0.02em]">Parchment</h1>
   </div>
 

@@ -15,6 +15,8 @@ const num = (key: string) => {
   const n = Number(params.get(key));
   return Number.isInteger(n) && n > 0 ? n : null;
 };
+const q = (params.get("q") ?? "").trim();
+const qLower = q.toLocaleLowerCase();
 const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
 const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
 const family = FAMILIES.find((f) => f === params.get("family")) ?? null;
@@ -28,8 +30,19 @@ const tagFilters = [
 ] as const;
 const tagIds = Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)]));
 
+const matchesQuery = (b: Bag) =>
+  !qLower ||
+  b.name.toLocaleLowerCase().includes(qLower) ||
+  (b.roaster?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
+  (b.origin?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
+  (b.source?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
+  b.processing.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
+  b.varietals.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
+  b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower));
+
 const bags = all.filter(
   (b) =>
+    matchesQuery(b) &&
     (!state || b.state === state) &&
     (!caffeine || b.caffeine === caffeine) &&
     (!family || b.tasting_notes.some((t) => t.family === family)) &&
@@ -38,7 +51,8 @@ const bags = all.filter(
     (!source || b.source?.id === source) &&
     tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
 );
-const filtered = Boolean(state || caffeine || family || roaster || origin || source || Object.values(tagIds).some(Boolean));
+const secondaryCount = [caffeine, source, ...Object.values(tagIds)].filter(Boolean).length;
+const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
 const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
 const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
@@ -52,45 +66,64 @@ const sel = (on: boolean) =>
     <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
   </div>
 
-  <form class="mb-4 flex flex-wrap items-center gap-2" method="get" data-autosubmit aria-label="Filter bags">
-    <select class={sel(Boolean(state))} name="state" aria-label="State">
-      <option value="">State</option>
-      {BAG_STATES.map((s) => <option value={s} selected={s === state}>{STATE_LABEL[s]}</option>)}
-    </select>
-    <select class={sel(Boolean(caffeine))} name="caffeine" aria-label="Caffeine">
-      <option value="">Caffeine</option>
-      {CAFFEINE_LEVELS.map((c) => <option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>)}
-    </select>
-    <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster">
-      <option value="">Roaster</option>
-      {used(options.roasters).map((o) => <option value={o.id} selected={o.id === roaster}>{o.name}</option>)}
-    </select>
-    <select class={sel(Boolean(origin))} name="origin" aria-label="Origin">
-      <option value="">Origin</option>
-      {used(options.origins).map((o) => <option value={o.id} selected={o.id === origin}>{o.name}</option>)}
-    </select>
-    <select class={sel(Boolean(source))} name="source" aria-label="Source">
-      <option value="">Source</option>
-      {used(options.sources).map((o) => <option value={o.id} selected={o.id === source}>{o.name}</option>)}
-    </select>
-    <select class={sel(Boolean(family))} name="family" aria-label="Flavor family">
-      <option value="">Flavor family</option>
-      {FAMILIES.map((f) => <option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>)}
-    </select>
-    {
-      tagFilters.map((f) => (
-        <select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label}>
-          <option value="">{f.label}</option>
-          {used(options.tags.filter((t) => t.kind === f.kind)).map((t) => (
-            <option value={t.id} selected={t.id === tagIds[f.key]}>
-              {t.name}
-            </option>
-          ))}
+  <form class="mb-4 grid gap-2.5" method="get" data-autosubmit aria-label="Filter bags">
+    <div class="flex flex-wrap items-center gap-2">
+      <input
+        class="field field-small min-w-[12rem] flex-[1_1_14rem] max-w-sm"
+        type="search"
+        name="q"
+        value={q}
+        aria-label="Search bags"
+        placeholder="Search bags, roasters, notes…"
+        data-search-input
+      />
+      <select class={sel(Boolean(state))} name="state" aria-label="State">
+        <option value="">State</option>
+        {BAG_STATES.map((s) => <option value={s} selected={s === state}>{STATE_LABEL[s]}</option>)}
+      </select>
+      <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster">
+        <option value="">Roaster</option>
+        {used(options.roasters).map((o) => <option value={o.id} selected={o.id === roaster}>{o.name}</option>)}
+      </select>
+      <select class={sel(Boolean(origin))} name="origin" aria-label="Origin">
+        <option value="">Origin</option>
+        {used(options.origins).map((o) => <option value={o.id} selected={o.id === origin}>{o.name}</option>)}
+      </select>
+      <select class={sel(Boolean(family))} name="family" aria-label="Flavor family">
+        <option value="">Flavor family</option>
+        {FAMILIES.map((f) => <option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>)}
+      </select>
+      {filtered && <a class="btn btn-small btn-quiet" href="/all">Clear</a>}
+    </div>
+
+    <details class="group" open={secondaryCount > 0}>
+      <summary class="muted inline-flex cursor-pointer items-center gap-1 font-ui text-[0.85rem] hover:text-ink pointer-coarse:min-h-11">
+        <span>{secondaryCount > 0 ? `More filters (${secondaryCount})` : "More filters"}</span>
+      </summary>
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <select class={sel(Boolean(caffeine))} name="caffeine" aria-label="Caffeine">
+          <option value="">Caffeine</option>
+          {CAFFEINE_LEVELS.map((c) => <option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>)}
         </select>
-      ))
-    }
+        <select class={sel(Boolean(source))} name="source" aria-label="Source">
+          <option value="">Source</option>
+          {used(options.sources).map((o) => <option value={o.id} selected={o.id === source}>{o.name}</option>)}
+        </select>
+        {
+          tagFilters.map((f) => (
+            <select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label}>
+              <option value="">{f.label}</option>
+              {used(options.tags.filter((t) => t.kind === f.kind)).map((t) => (
+                <option value={t.id} selected={t.id === tagIds[f.key]}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          ))
+        }
+      </div>
+    </details>
     <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
-    {filtered && <a class="btn btn-small btn-quiet" href="/all">Clear</a>}
   </form>
 
   {bags.length ? <BagList bags={bags} freezeButtons showAmount /> : <p class="muted my-4">No bags match these filters.</p>}
@@ -102,10 +135,26 @@ const sel = (on: boolean) =>
 
 <script>
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
-    form.addEventListener("change", () => {
+    const submit = () => {
       const params = new URLSearchParams();
-      for (const [key, value] of new FormData(form)) if (value) params.set(key, String(value));
-      location.search = params.toString();
+      for (const [key, value] of new FormData(form)) {
+        const trimmed = String(value).trim();
+        if (trimmed) params.set(key, trimmed);
+      }
+      const next = params.toString();
+      if (next === location.search.slice(1)) return;
+      location.search = next;
+    };
+    form.addEventListener("change", (event) => {
+      if ((event.target as HTMLElement).tagName === "SELECT") submit();
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submit();
+    });
+    const search = form.querySelector<HTMLInputElement>("input[type='search']");
+    search?.addEventListener("search", () => {
+      if (!search.value.trim()) submit();
     });
   });
 </script>
