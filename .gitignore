@@ -9,5 +9,5 @@ dist/
 
 scripts/data/
 
-.claude/settings.local.json
+.claude/
 /wrangler.log
