@@ -25,7 +25,7 @@
   let input: HTMLInputElement;
 
   const chosen = $derived(multiple ? (value as string[]) : []);
-  const toneOf = (name: string) => options.find((o) => lc(o.name) === lc(name))?.tone ?? "gray";
+  const toneOf = (name: string) => options.find((o) => lc(o.name) === lc(name))?.tone ?? null;
   const isKnown = (name: string) => options.some((o) => lc(o.name) === lc(name));
 
   const casingHints = $derived.by(() => {
@@ -130,7 +130,8 @@
   <div class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2" : "pl-[0.85rem]"} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
     {#if multiple}
       {#each chosen as name (name)}
-        <span class={colored ? `chip tone-${toneOf(name)}` : "chip chip-plain"}>
+        {@const tone = colored ? toneOf(name) : null}
+        <span class={tone ? `chip tone-${tone}` : "chip chip-plain"}>
           {name}
           <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:min-h-9 pointer-coarse:min-w-8" aria-label={`Remove ${name}`} onclick={() => remove(name)}>×</button>
         </span>
@@ -193,7 +194,7 @@
           {#if item.isNew}
             <span class="font-semibold text-accent">Add “{item.name}”</span>
           {:else if colored}
-            <span class={`chip tone-${item.tone ?? "gray"}`}>{item.name}</span>
+            <span class={item.tone ? `chip tone-${item.tone}` : "chip chip-plain"}>{item.name}</span>
           {:else}
             {item.name}
           {/if}

@@ -4,7 +4,7 @@ import StatBarCard from "../components/StatBarCard.astro";
 import App from "../layouts/App.astro";
 import { getTagStats } from "../lib/db/stats";
 import { isRewindSeason, pastRewindYears, rewindYearFor } from "../lib/rewind";
-import { FAMILY_LABEL, plural } from "../lib/ui";
+import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 
 const today = todayIn();
@@ -17,7 +17,8 @@ const [stats, dateRows] = await Promise.all([
     : env.DB.prepare("SELECT roast_date, created_at FROM bags").all<{ roast_date: string | null; created_at: string }>(),
 ]);
 const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
-const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
+const families = [...stats.families].sort((a, b) => compareFamilies(a.family, b.family));
+const maxFamily = Math.max(1, ...families.map((f) => f.bags));
 ---
 
 <App title="Stats">
@@ -46,23 +47,23 @@ const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
   </div>
 
   {
-    stats.families.length > 0 && (
+    families.length > 0 && (
       <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
         <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 class="m-0 text-[1.05rem] font-semibold">Flavor families</h2>
           <span class="muted text-[0.82rem]">Bags with at least one note in each family</span>
         </div>
         <div class="grid gap-[0.2rem]">
-          {stats.families.map((f) => (
+          {families.map((f) => (
             <a
               href={`/all?family=${f.family}`}
-              class={`tone-${f.family} grid grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken`}
+              class={`tone-${FAMILY_TONE[f.family]} grid grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken`}
             >
               <span class="justify-self-start chip font-medium">{FAMILY_LABEL[f.family]}</span>
               <span class="flex items-center gap-2.5">
                 <span
                   class="h-[0.8rem] min-w-[4px] rounded-r-[4px]"
-                  style={`width: ${(f.bags / maxFamily) * 100}%; background: var(--tone-fg)`}
+                  style={`width: ${(f.bags / maxFamily) * 100}%; background: var(--tone-bar)`}
                 />
                 <span class="text-[0.82rem] tabular-nums text-muted">{f.bags}</span>
               </span>
@@ -74,15 +75,15 @@ const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
   }
 
   {
-    stats.families.length > 0 && (
+    families.length > 0 && (
       <>
         <h2 class="mt-2 mb-4 text-[1.25rem]">Tasting notes by family</h2>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] items-start gap-4">
-          {stats.families.map((f) => {
+          {families.map((f) => {
             const top = f.notes.slice(0, 12);
             const rest = f.notes.slice(12);
             return (
-              <section class={`tone-${f.family} rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
+              <section class={`tone-${FAMILY_TONE[f.family]} rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
                 <div class="mb-2.5 flex items-baseline justify-between gap-2">
                   <a
                     href={`/all?family=${f.family}`}

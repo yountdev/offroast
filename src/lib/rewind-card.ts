@@ -1,16 +1,16 @@
 import type { Family } from "../shared/schemas";
 import type { RewindReport } from "./rewind";
-import { formatWeight, plural } from "./ui";
+import { compareFamilies, formatWeight, plural } from "./ui";
 
-const FAMILY_HEX: Record<Family, { fg: string; bg: string }> = {
-  blue: { fg: "#1f5f9e", bg: "#dde9f6" },
-  purple: { fg: "#6a43a8", bg: "#ebe2f7" },
-  green: { fg: "#2c7449", bg: "#dcefe3" },
-  red: { fg: "#b2342a", bg: "#f8e0dc" },
-  pink: { fg: "#b03a78", bg: "#f8e1ee" },
-  yellow: { fg: "#765a06", bg: "#f6edc8" },
-  orange: { fg: "#9a4a0c", bg: "#f9e5d2" },
-  brown: { fg: "#7d5232", bg: "#eee0d2" },
+const FAMILY_HEX: Record<Family, { fg: string; bg: string; bar: string }> = {
+  pink: { fg: "#9d2b68", bg: "#f9e3ef", bar: "#d45a98" },
+  red: { fg: "#a82924", bg: "#fae1df", bar: "#d6453d" },
+  orange: { fg: "#994500", bg: "#fde7ce", bar: "#e67c22" },
+  yellow: { fg: "#6b5700", bg: "#f7f0cd", bar: "#d4a914" },
+  blue: { fg: "#4b6114", bg: "#eaf0d1", bar: "#7ea12a" },
+  green: { fg: "#216b40", bg: "#dcf0e4", bar: "#3c9a62" },
+  purple: { fg: "#643ba3", bg: "#ece3f8", bar: "#8b60cc" },
+  brown: { fg: "#633b24", bg: "#ead9cb", bar: "#8f5c3e" },
 };
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -44,7 +44,7 @@ export function canShareRewindCard(): boolean {
 
 interface LegendLayout {
   rows: number;
-  items: { label: string; color: string; x: number; row: number }[];
+  items: { label: string; share: string; fg: string; bg: string; bar: string; x: number; w: number; row: number }[];
 }
 
 function measureLegend(
@@ -54,21 +54,26 @@ function measureLegend(
   innerW: number,
   font: string,
 ): LegendLayout {
-  ctx.font = `400 20px ${font}`;
-  const dotR = 6;
-  const itemGap = 24;
+  const dotR = 5;
+  const padX = 12;
+  const itemGap = 10;
   let lx = innerX;
   let row = 0;
   const items: LegendLayout["items"] = [];
 
   for (const fam of families) {
+    const share = `${fam.share}%`;
+    ctx.font = `500 19px ${font}`;
     const labelW = ctx.measureText(fam.label).width;
-    const itemW = dotR * 2 + 10 + labelW;
+    ctx.font = `400 18px ${font}`;
+    const shareW = ctx.measureText(share).width;
+    const itemW = padX * 2 + dotR * 2 + 8 + labelW + 8 + shareW;
     if (lx > innerX && lx + itemW > innerX + innerW) {
       lx = innerX;
       row += 1;
     }
-    items.push({ label: fam.label, color: FAMILY_HEX[fam.family].fg, x: lx, row });
+    const hex = FAMILY_HEX[fam.family];
+    items.push({ label: fam.label, share, fg: hex.fg, bg: hex.bg, bar: hex.bar, x: lx, w: itemW, row });
     lx += itemW + itemGap;
   }
 
@@ -119,9 +124,10 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const lotHeadlineOffset = showRoasterLine ? 92 : 62;
   const lotH = fittingNotes.length > 0 ? lotHeadlineOffset + 82 : lotHeadlineOffset + 32;
 
-  const hasSpectrum = report.flavorFamilies.length > 0;
-  const legend = hasSpectrum ? measureLegend(mctx, report.flavorFamilies, innerX, innerW, font) : { rows: 0, items: [] };
-  const legendH = legend.rows > 0 ? 32 + (legend.rows - 1) * 32 + 12 : 0;
+  const orderedFamilies = [...report.flavorFamilies].sort((a, b) => compareFamilies(a.family, b.family));
+  const hasSpectrum = orderedFamilies.length > 0;
+  const legend = hasSpectrum ? measureLegend(mctx, orderedFamilies, innerX, innerW, font) : { rows: 0, items: [] };
+  const legendH = legend.rows > 0 ? 18 + legend.rows * 34 + (legend.rows - 1) * 10 + 8 : 0;
 
   // Exact vertical layout
   let contentH = 76 + 44 + 34; // header + persona + rule
@@ -300,30 +306,47 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
     ctx.textAlign = "left";
 
     y += 18;
-    const barH = 20;
-    const totalHits = Math.max(1, report.flavorFamilies.reduce((s, f) => s + f.bags, 0));
+    const barH = 22;
+    const segGap = 4;
+    const totalHits = Math.max(1, orderedFamilies.reduce((s, f) => s + f.bags, 0));
+    const usableW = Math.max(1, innerW - segGap * Math.max(0, orderedFamilies.length - 1));
     ctx.save();
     roundRectPath(ctx, innerX, y, innerW, barH, 6);
     ctx.clip();
     let bx = innerX;
-    for (const fam of report.flavorFamilies) {
-      const segW = (fam.bags / totalHits) * innerW;
-      ctx.fillStyle = FAMILY_HEX[fam.family].fg;
-      ctx.fillRect(bx, y, segW + 1, barH);
-      bx += segW;
+    for (let i = 0; i < orderedFamilies.length; i++) {
+      const fam = orderedFamilies[i];
+      const segW = i === orderedFamilies.length - 1 ? innerX + innerW - bx : (fam.bags / totalHits) * usableW;
+      ctx.fillStyle = FAMILY_HEX[fam.family].bar;
+      ctx.fillRect(bx, y, Math.max(1, segW), barH);
+      bx += segW + segGap;
     }
     ctx.restore();
 
-    ctx.font = `400 20px ${font}`;
-    const dotR = 6;
+    const dotR = 5;
+    const pillH = 34;
     for (const item of legend.items) {
-      const ly = y + barH + 32 + item.row * 32;
-      ctx.fillStyle = item.color;
-      ctx.beginPath();
-      ctx.arc(item.x + dotR, ly - 7, dotR, 0, Math.PI * 2);
+      const py = y + barH + 18 + item.row * (pillH + 10);
+      ctx.fillStyle = item.bg;
+      roundRectPath(ctx, item.x, py, item.w, pillH, 6);
       ctx.fill();
-      ctx.fillStyle = muted;
-      ctx.fillText(item.label, item.x + dotR * 2 + 10, ly);
+
+      ctx.fillStyle = item.bar;
+      ctx.beginPath();
+      ctx.arc(item.x + 12 + dotR, py + pillH / 2, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = item.fg;
+      ctx.font = `500 19px ${font}`;
+      const labelX = item.x + 12 + dotR * 2 + 8;
+      ctx.fillText(item.label, labelX, py + 23);
+      const labelW = ctx.measureText(item.label).width;
+
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      ctx.font = `400 18px ${font}`;
+      ctx.fillText(item.share, labelX + labelW + 8, py + 23);
+      ctx.restore();
     }
   }
 
