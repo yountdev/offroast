@@ -1,5 +1,6 @@
 ---
 import type { TagRef } from "../../lib/db/bags";
+import { FAMILY_TONE } from "../../lib/ui";
 
 interface Props {
   tags: TagRef[];
@@ -8,7 +9,8 @@ interface Props {
 }
 
 const { tags, colored = false, filterKey } = Astro.props;
-const chipClass = (t: TagRef) => (colored ? `chip tone-${t.family ?? "gray"}` : "chip chip-plain");
+const isToned = (t: TagRef) => colored && Boolean(t.family);
+const chipClass = (t: TagRef) => (colored && t.family ? `chip tone-${FAMILY_TONE[t.family]}` : "chip chip-plain");
 ---
 
 {
@@ -17,7 +19,7 @@ const chipClass = (t: TagRef) => (colored ? `chip tone-${t.family ?? "gray"}` : 
       {tags.map((t) =>
         filterKey ? (
           <a
-            class={`${chipClass(t)} no-underline ${colored ? "hover:underline" : "hover:border-muted hover:text-ink"}`}
+            class={`${chipClass(t)} no-underline ${isToned(t) ? "hover:underline" : "hover:border-muted hover:text-ink"}`}
             href={`/all?${filterKey}=${t.id}`}
           >
             {t.name}

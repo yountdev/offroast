@@ -153,7 +153,7 @@ The palette is built on warm, ink-and-stone neutrals with a single roasted terra
 
 ### Semantic State & Tasting Tones
 - **State Marks** (`mark-sealed`, `mark-open`, `mark-frozen`, `mark-empty`): Map directly to the four bag states—Sealed (blue), Open (green), Frozen (purple), Empty (warm gray)—and drive soft pastel/deep-tint chip fills and 35%-mixed board column backgrounds.
-- **Flavor Family Tones**: Nine paired foreground/background tone utilities (`blue`, `purple`, `green`, `gray`, `red`, `pink`, `yellow`, `orange`, `brown`) calibrated for legibility in both light and dark modes, used exclusively on tasting-note chips and state indicators.
+- **Flavor Family Tones**: Ten paired foreground/background/bar tone utilities (`blue`, `olive`, `purple`, `green`, `gray`, `red`, `pink`, `yellow`, `orange`, `brown`) calibrated for legibility (`≥ 5.4:1` light, `≥ 7.1:1` dark) in both light and dark modes, with `--tone-fg`/`--tone-bg` for chips and `--tone-bar` for chart bars and spectrum legends. Tea maps to `olive` so Sealed keeps `blue` exclusively.
 
 ### Named Rules
 **The Signal-Only Color Rule.** Bag state and tasting notes are the only colored parts of the content interface; chrome, metadata, processing, and varietal tags stay neutral ink and stone.
@@ -222,7 +222,7 @@ Components feel tactile and restrained: generous touch targets, crisp borders, m
 
 ### Chips
 - **Style:** Compact inline labels (`4px` radius, `0.1rem 0.5rem` padding, `0.82rem` text) arranged in wrapping clusters (`0.3rem` gap).
-- **Plain Variant:** Transparent background, 1px `hairline-stone` border, `muted-roast` text—used for processing methods and varietals.
+- **Plain Variant:** Transparent background, 1px `hairline-stone` border, `muted-roast` text—used for processing methods, varietals, and unassigned tasting notes.
 - **Toned Variant:** Borderless soft-tinted background (`--tone-bg`) with high-contrast matched text (`--tone-fg`)—used exclusively for bag states and tasting-note flavor families.
 
 ### Cards / Containers

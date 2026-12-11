@@ -4,7 +4,7 @@ import { isIsoDate } from "./dates";
 export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
 export const CAFFEINE_LEVELS = ["regular", "low_caf", "decaf"] as const;
 export const TAG_KINDS = ["processing", "varietal", "tasting_note"] as const;
-export const FAMILIES = ["red", "purple", "pink", "yellow", "orange", "green", "blue", "brown"] as const;
+export const FAMILIES = ["pink", "red", "orange", "yellow", "blue", "green", "purple", "brown"] as const;
 export const OPTION_TABLES = ["roasters", "origins", "sources", "tags"] as const;
 
 export type CaffeineLevel = (typeof CAFFEINE_LEVELS)[number];

@@ -1,16 +1,29 @@
 import type { BagState } from "../shared/rest";
-import type { CaffeineLevel, Family } from "../shared/schemas";
+import { FAMILIES, type CaffeineLevel, type Family } from "../shared/schemas";
 
 export const FAMILY_LABEL: Record<Family, string> = {
   pink: "Floral",
-  yellow: "Citrus",
-  orange: "Stone fruit",
   red: "Red fruit",
-  purple: "Dark berry",
-  green: "Green & herbal",
+  orange: "Stone fruit",
+  yellow: "Citrus",
   blue: "Tea",
+  green: "Green & herbal",
+  purple: "Dark berry",
   brown: "Sweet & spice",
 };
+
+export const FAMILY_TONE: Record<Family, string> = {
+  pink: "pink",
+  red: "red",
+  orange: "orange",
+  yellow: "yellow",
+  blue: "olive",
+  green: "green",
+  purple: "purple",
+  brown: "brown",
+};
+
+export const compareFamilies = (a: Family, b: Family): number => FAMILIES.indexOf(a) - FAMILIES.indexOf(b);
 
 export const CAFFEINE_LABEL: Record<CaffeineLevel, string> = {
   regular: "Regular",

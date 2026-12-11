@@ -2,7 +2,7 @@
   import { actions } from "astro:actions";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
-  import { FAMILY_LABEL } from "../lib/ui";
+  import { FAMILY_LABEL, FAMILY_TONE } from "../lib/ui";
   import { FAMILIES, type Family } from "../shared/schemas";
 
   type Table = "roasters" | "origins" | "sources" | "tags";
@@ -182,7 +182,7 @@
     <li class={rowCls}>
       <div class="flex items-baseline gap-3">
         {#if current === "tasting_note"}
-          <span class={`chip tone-${row.family ?? "gray"}`}>{row.name}</span>
+          <span class={row.family ? `chip tone-${FAMILY_TONE[row.family]}` : "chip chip-plain"}>{row.name}</span>
         {:else}
           <span class="font-semibold">{row.name}</span>
         {/if}

@@ -2,8 +2,9 @@
   import { onMount, tick, untrack } from "svelte";
   import { formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng } from "../lib/rewind-card";
-  import { formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
+  import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
+  import type { Family } from "../shared/schemas";
 
   type SlideId = "cover" | "rhythm" | "roasters" | "passport" | "flavors" | "vault" | "superlatives" | "keepsake";
 
@@ -52,6 +53,8 @@
   let direction = $state<1 | -1>(1);
   let viewAll = $state(false);
   let selectedMonth = $state<number | null>(null);
+  let hoveredFamily = $state<Family | null>(null);
+  let pinnedFamily = $state<Family | null>(null);
   let guessedRoasterId = $state<number | "skipped" | null>(null);
   let hydrated = $state(false);
 
@@ -131,14 +134,22 @@
   const maxMonthBags = $derived(Math.max(1, ...report.months.map((m) => m.bags)));
   const maxRoasterBags = $derived(Math.max(1, ...report.topRoasters.map((r) => r.bags)));
   const maxOriginBags = $derived(Math.max(1, ...report.topOrigins.map((o) => o.bags)));
-  const maxFamilyBags = $derived(Math.max(1, ...report.flavorFamilies.map((f) => f.bags)));
-  const totalFamilyHits = $derived(Math.max(1, report.flavorFamilies.reduce((s, f) => s + f.bags, 0)));
+  const orderedFlavorFamilies = $derived([...report.flavorFamilies].sort((a, b) => compareFamilies(a.family, b.family)));
+  const maxFamilyBags = $derived(Math.max(1, ...orderedFlavorFamilies.map((f) => f.bags)));
+  const totalFamilyHits = $derived(Math.max(1, orderedFlavorFamilies.reduce((s, f) => s + f.bags, 0)));
+  const activeFamily = $derived(hoveredFamily ?? pinnedFamily);
+  const activeFamilyEntry = $derived(
+    activeFamily ? (orderedFlavorFamilies.find((f) => f.family === activeFamily) ?? null) : null,
+  );
+  const togglePinnedFamily = (fam: Family) => {
+    pinnedFamily = pinnedFamily === fam ? null : fam;
+  };
   const activeSeasonsCount = $derived(report.seasons.filter((s) => s.bags > 0).length);
   const hasHouseLot = $derived(Boolean(report.topRoasters[0] || report.topOrigins[0]));
 
   const flavorSpectrumAria = $derived.by(() => {
-    if (!report.flavorFamilies.length) return "Flavor spectrum";
-    const summary = report.flavorFamilies
+    if (!orderedFlavorFamilies.length) return "Flavor spectrum";
+    const summary = orderedFlavorFamilies
       .map((f) => `${f.label} ${f.share}%`)
       .join(", ");
     return `Flavor spectrum: ${summary}`;
@@ -696,7 +707,7 @@
               <div
                 class={`mb-6 rounded-md px-5 py-4 ${
                   report.persona.dominantFamily
-                    ? `tone-${report.persona.dominantFamily} bg-tone-bg text-tone-fg`
+                    ? `tone-${FAMILY_TONE[report.persona.dominantFamily]} bg-tone-bg text-tone-fg`
                     : "bg-sunken text-ink"
                 }`}
               >
@@ -708,32 +719,62 @@
                 </p>
               </div>
 
-              {#if report.flavorFamilies.length > 0}
-                <div
-                  role="img"
-                  aria-label={flavorSpectrumAria}
-                  class="rewind-bar-x mb-5 flex h-3 w-full overflow-hidden rounded-[4px] bg-sunken"
-                >
-                  {#each report.flavorFamilies as fam (fam.family)}
+              {#if orderedFlavorFamilies.length > 0}
+                <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2 font-ui text-[0.8rem]">
+                  <span class="text-muted">Flavor spectrum</span>
+                  {#if activeFamilyEntry}
                     <span
-                      class={`tone-${fam.family} h-full`}
-                      style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-fg)`}
-                      title={`${fam.label}: ${plural(fam.bags, "bag")}`}
-                    ></span>
+                      class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex items-center gap-1.5 font-medium tabular-nums text-tone-fg`}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span class="inline-block size-2 rounded-full" style="background: var(--tone-bar)"></span>
+                      {activeFamilyEntry.label} · {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)
+                    </span>
+                  {:else}
+                    <span class="text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                  {/if}
+                </div>
+                <div
+                  role="group"
+                  aria-label={flavorSpectrumAria}
+                  class="rewind-bar-x mb-5 flex h-3.5 w-full gap-[2px] overflow-hidden rounded-[4px] bg-surface"
+                  onpointerleave={() => (hoveredFamily = null)}
+                >
+                  {#each orderedFlavorFamilies as fam (fam.family)}
+                    {@const dim = activeFamily !== null && activeFamily !== fam.family}
+                    <button
+                      type="button"
+                      class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
+                      style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
+                      aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
+                      aria-pressed={pinnedFamily === fam.family}
+                      onpointerenter={() => (hoveredFamily = fam.family)}
+                      onfocus={() => (hoveredFamily = fam.family)}
+                      onblur={() => (hoveredFamily = null)}
+                      onclick={() => togglePinnedFamily(fam.family)}
+                    ></button>
                   {/each}
                 </div>
 
                 <div class="grid gap-1.5 font-ui">
-                  {#each report.flavorFamilies as fam (fam.family)}
+                  {#each orderedFlavorFamilies as fam (fam.family)}
+                    {@const isActive = activeFamily === fam.family}
+                    {@const dim = activeFamily !== null && !isActive}
                     <a
                       href={`/all?family=${fam.family}`}
-                      class={`tone-${fam.family} grid min-h-9 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11`}
+                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-9 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-[0.88rem] text-ink no-underline transition-all duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
+                      style={`opacity: ${dim ? 0.48 : 1}`}
+                      onpointerenter={() => (hoveredFamily = fam.family)}
+                      onpointerleave={() => (hoveredFamily = null)}
+                      onfocus={() => (hoveredFamily = fam.family)}
+                      onblur={() => (hoveredFamily = null)}
                     >
                       <span class="chip justify-self-start font-medium">{fam.label}</span>
                       <span class="flex items-center gap-2.5">
                         <span
                           class="rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px]"
-                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-fg)`}
+                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar)`}
                         ></span>
                         <span class="text-[0.82rem] tabular-nums text-muted">{fam.bags}</span>
                       </span>
@@ -754,7 +795,7 @@
                         </dt>
                         <dd class="m-0 mt-1">
                           {#if s.dominantFamily && s.dominantLabel}
-                            <span class={`chip tone-${s.dominantFamily}`}>{s.dominantLabel}</span>
+                            <span class={`chip tone-${FAMILY_TONE[s.dominantFamily]}`}>{s.dominantLabel}</span>
                           {:else}
                             <span class="text-[0.82rem] text-muted">—</span>
                           {/if}
@@ -775,7 +816,7 @@
                     {#each report.topNotes as note (note.id)}
                       <a
                         href={`/all?note=${note.id}`}
-                        class={`chip no-underline hover:underline ${note.family ? `tone-${note.family}` : "chip-plain"}`}
+                        class={`chip no-underline hover:underline ${note.family ? `tone-${FAMILY_TONE[note.family]}` : "chip-plain"}`}
                       >
                         {note.name}
                         <span class="tabular-nums">{note.bags}</span>
@@ -918,7 +959,7 @@
                 <div class="mt-2">
                   <span
                     class={`chip font-medium ${
-                      report.persona.dominantFamily ? `tone-${report.persona.dominantFamily}` : "chip-plain"
+                      report.persona.dominantFamily ? `tone-${FAMILY_TONE[report.persona.dominantFamily]}` : "chip-plain"
                     }`}
                   >
                     {report.persona.title}
@@ -941,7 +982,7 @@
                     {#if report.topNotes.length > 0}
                       <div class="chips mt-3">
                         {#each report.topNotes.slice(0, 4) as note (note.id)}
-                          <span class={`chip ${note.family ? `tone-${note.family}` : "chip-plain"}`}>
+                          <span class={`chip ${note.family ? `tone-${FAMILY_TONE[note.family]}` : "chip-plain"}`}>
                             {note.name}
                           </span>
                         {/each}
@@ -995,36 +1036,65 @@
                 </dl>
               </div>
 
-              {#if report.flavorFamilies.length > 0}
+              {#if orderedFlavorFamilies.length > 0}
                 <div class="mt-6 border-t border-line pt-5 font-ui">
-                  <div class="mb-2 flex items-baseline justify-between gap-2 text-[0.8rem] text-muted">
-                    <span>Flavor spectrum</span>
-                    <span class="tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                  <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-[0.8rem]">
+                    <span class="text-muted">Flavor spectrum</span>
+                    {#if activeFamilyEntry}
+                      <span
+                        class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex items-center gap-1.5 font-medium tabular-nums text-tone-fg`}
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span class="inline-block size-2 rounded-full" style="background: var(--tone-bar)"></span>
+                        {activeFamilyEntry.label} · {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)
+                      </span>
+                    {:else}
+                      <span class="text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                    {/if}
                   </div>
                   <div
-                    role="img"
+                    role="group"
                     aria-label={flavorSpectrumAria}
-                    class="rewind-bar-x flex h-2.5 w-full overflow-hidden rounded-[4px] bg-sunken"
+                    class="rewind-bar-x flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px] bg-surface"
                   >
-                    {#each report.flavorFamilies as fam (fam.family)}
-                      <span
-                        class={`tone-${fam.family} h-full`}
-                        style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-fg)`}
-                        title={`${fam.label}: ${plural(fam.bags, "bag")}`}
-                      ></span>
+                    {#each orderedFlavorFamilies as fam (fam.family)}
+                      {@const dim = activeFamily !== null && activeFamily !== fam.family}
+                      <button
+                        type="button"
+                        class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
+                        style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
+                        aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
+                        aria-pressed={pinnedFamily === fam.family}
+                        onpointerenter={() => (hoveredFamily = fam.family)}
+                        onpointerleave={() => (hoveredFamily = null)}
+                        onfocus={() => (hoveredFamily = fam.family)}
+                        onblur={() => (hoveredFamily = null)}
+                        onclick={() => togglePinnedFamily(fam.family)}
+                      ></button>
                     {/each}
                   </div>
-                  <ul aria-hidden="true" class="m-0 mt-2.5 flex list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-[0.78rem] text-muted">
-                    {#each report.flavorFamilies as fam (fam.family)}
-                      <li class={`tone-${fam.family} inline-flex items-center gap-1.5`}>
-                        <span
-                          class="inline-block size-2 shrink-0 rounded-full"
-                          style="background: var(--tone-fg)"
-                        ></span>
-                        <span>{fam.label}</span>
-                      </li>
+                  <div class="mt-2.5 flex flex-wrap gap-1.5">
+                    {#each orderedFlavorFamilies as fam (fam.family)}
+                      {@const isActive = activeFamily === fam.family}
+                      {@const dim = activeFamily !== null && !isActive}
+                      <button
+                        type="button"
+                        class={`tone-${FAMILY_TONE[fam.family]} inline-flex items-center gap-1.5 rounded bg-tone-bg px-2 py-0.5 text-[0.78rem] text-tone-fg transition-all duration-150 motion-reduce:transition-none`}
+                        style={`opacity: ${dim ? 0.45 : 1}; outline: ${isActive ? "1.5px solid var(--tone-bar)" : "1px solid transparent"}`}
+                        aria-pressed={pinnedFamily === fam.family}
+                        onpointerenter={() => (hoveredFamily = fam.family)}
+                        onpointerleave={() => (hoveredFamily = null)}
+                        onfocus={() => (hoveredFamily = fam.family)}
+                        onblur={() => (hoveredFamily = null)}
+                        onclick={() => togglePinnedFamily(fam.family)}
+                      >
+                        <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
+                        <span class="font-medium">{fam.label}</span>
+                        <span class="tabular-nums opacity-75">{fam.share}%</span>
+                      </button>
                     {/each}
-                  </ul>
+                  </div>
                 </div>
               {/if}
 

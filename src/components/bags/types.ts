@@ -1,5 +1,6 @@
 import type { Bag } from "../../lib/db/bags";
 import type { Options } from "../../lib/db/options";
+import { FAMILY_TONE } from "../../lib/ui";
 import type { CaffeineLevel } from "../../shared/schemas";
 
 export interface PickerOption {
@@ -36,7 +37,7 @@ export interface BagValues {
 export function pickerLists(options: Options): PickerLists {
   const plain = (list: { name: string }[]) => list.map(({ name }) => ({ name }));
   const tags = (kind: string) =>
-    options.tags.filter((t) => t.kind === kind).map(({ name, family }) => ({ name, tone: family }));
+    options.tags.filter((t) => t.kind === kind).map(({ name, family }) => ({ name, tone: family ? FAMILY_TONE[family] : null }));
   return {
     roasters: plain(options.roasters),
     origins: plain(options.origins),
