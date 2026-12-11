@@ -14,9 +14,10 @@
 
   let passkeys = $state<Passkey[]>([...initial]);
   let supported = $state(true);
-  let busy = $state(false);
+  let busyAction = $state<"add" | "remove" | null>(null);
   let error = $state("");
   let editing = $state<string | null>(null);
+  let confirmRemove = $state<string | null>(null);
   let draft = $state("");
 
   onMount(() => {
@@ -34,7 +35,7 @@
   }
 
   async function add() {
-    busy = true;
+    busyAction = "add";
     error = "";
     try {
       const options = await actions.auth.registerOptions();
@@ -49,7 +50,7 @@
       if (name === "InvalidStateError") error = "This device already has a passkey here.";
       else if (name !== "NotAllowedError") error = err instanceof Error ? err.message : "Couldn't add the passkey.";
     } finally {
-      busy = false;
+      busyAction = null;
     }
   }
 
@@ -63,10 +64,13 @@
   }
 
   async function remove(passkey: Passkey) {
-    if (!confirm(`Remove "${passkey.name}"? You won't be able to sign in with it anymore.`)) return;
+    busyAction = "remove";
+    error = "";
     const result = await actions.auth.deletePasskey({ id: passkey.id });
+    busyAction = null;
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.filter((p) => p.id !== passkey.id);
+    confirmRemove = null;
   }
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -94,9 +98,17 @@
             Added {date(passkey.createdAt)}{passkey.lastUsedAt ? ` — last used ${date(passkey.lastUsedAt)}` : ""}
           </span>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button class="btn btn-quiet" onclick={() => { editing = passkey.id; draft = passkey.name; }}>Rename</button>
-          <button class="btn btn-danger" onclick={() => remove(passkey)}>Remove</button>
+        <div class="flex flex-wrap items-center gap-2">
+          {#if confirmRemove === passkey.id}
+            <span class="font-ui text-[0.88rem] text-muted">Remove passkey?</span>
+            <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)}>
+              {busyAction === "remove" ? "Removing…" : "Yes, remove"}
+            </button>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => (confirmRemove = null)}>Keep</button>
+          {:else}
+            <button type="button" class="btn btn-quiet" disabled={busyAction !== null} onclick={() => { editing = passkey.id; confirmRemove = null; draft = passkey.name; }}>Rename</button>
+            <button type="button" class="btn btn-danger" disabled={busyAction !== null} onclick={() => (confirmRemove = passkey.id)}>Remove</button>
+          {/if}
         </div>
       {/if}
     </li>
@@ -106,7 +118,7 @@
 </ul>
 
 {#if supported}
-  <button class="btn" onclick={add} disabled={busy}>{busy ? "Waiting for your device…" : "Add a passkey on this device"}</button>
+  <button type="button" class="btn" onclick={add} disabled={busyAction !== null}>{busyAction === "add" ? "Waiting for your device…" : "Add a passkey on this device"}</button>
 {:else}
   <p class="muted my-4 text-[0.9rem]">This browser can't create passkeys. Use the email link to sign in here.</p>
 {/if}

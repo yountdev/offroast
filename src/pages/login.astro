@@ -1,10 +1,13 @@
 ---
+import BrandMark from "../components/BrandMark.astro";
 import Login from "../components/Login.svelte";
 import Base from "../layouts/Base.astro";
 ---
 
 <Base title="Sign in">
   <main class="grid min-h-dvh place-items-center p-6">
-    <Login client:load />
+    <Login client:load>
+      <BrandMark variant="split" class="size-6 shrink-0" />
+    </Login>
   </main>
 </Base>

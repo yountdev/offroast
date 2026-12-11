@@ -36,6 +36,12 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
 ---
 
 <Base title={title}>
+  <a
+    href="#main-content"
+    class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
+  >
+    Skip to content
+  </a>
   <header class="border-b border-line">
     <div class="mx-auto flex max-w-[76rem] items-center gap-6 px-5 py-2 wide:py-0">
       {
@@ -76,7 +82,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
         >
           Settings
         </a>
-        <a class="btn btn-small hidden wide:inline-flex" href="/add" aria-current={current("/add")}>
+        <a class="btn btn-small hidden aria-[current=page]:outline-2 aria-[current=page]:outline-offset-2 aria-[current=page]:outline-accent wide:inline-flex" href="/add" aria-current={current("/add")}>
           <Icon name="add" />
           Add bag
         </a>
@@ -84,7 +90,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     </div>
   </header>
 
-  <main class="mx-auto max-w-[76rem] px-5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] wide:pb-12">
+  <main id="main-content" tabindex="-1" class="mx-auto max-w-[76rem] px-5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none wide:pb-12">
     <slot />
   </main>
 
@@ -118,6 +124,8 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
         type="button"
         class={`group ${tab} cursor-pointer border-0 bg-transparent font-ui`}
         popovertarget="more-menu"
+        aria-haspopup="menu"
+        aria-expanded="false"
         aria-current={moreOn ? "page" : undefined}
         data-more-button
       >
@@ -127,10 +135,10 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
       </button>
     </div>
   </nav>
-  <div id="more-menu" popover class="more-menu" data-more-menu>
+  <div id="more-menu" popover role="menu" class="more-menu" data-more-menu>
     {
       moreLinks.map((l) => (
-        <a class="bag-menu-item text-ink no-underline aria-[current=page]:font-semibold" href={l.href} aria-current={current(l.href)}>
+        <a role="menuitem" class="bag-menu-item text-ink no-underline aria-[current=page]:font-semibold" href={l.href} aria-current={current(l.href)}>
           {l.label}
         </a>
       ))
@@ -144,6 +152,55 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
       event.preventDefault();
       history.back();
+    }
+  });
+
+  const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-button]");
+  const moreMenu = document.querySelector<HTMLElement>("[data-more-menu]");
+  if (moreBtn && moreMenu) {
+    moreMenu.addEventListener("toggle", (event) => {
+      const open = (event as ToggleEvent).newState === "open";
+      moreBtn.setAttribute("aria-expanded", String(open));
+      if (open) moreMenu.querySelector<HTMLElement>("a, button")?.focus();
+    });
+    moreMenu.addEventListener("keydown", (event) => {
+      const items = [...moreMenu.querySelectorAll<HTMLElement>("a, button")];
+      const idx = items.indexOf(document.activeElement as HTMLElement);
+      if (!items.length) return;
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        items[(idx + 1) % items.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        items[(idx - 1 + items.length) % items.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        items[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+      }
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (document.querySelector(":popover-open")) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+    if (event.key === "n" && location.pathname !== "/add" && !document.querySelector("main form")) {
+      event.preventDefault();
+      location.assign("/add");
+    } else if (event.key === "/") {
+      const search = document.querySelector<HTMLInputElement>("[data-search-input], input[type='search']");
+      if (search) {
+        event.preventDefault();
+        search.focus();
+        search.select();
+      } else if (location.pathname !== "/all" && location.pathname !== "/add" && !document.querySelector("main form")) {
+        event.preventDefault();
+        location.assign("/all");
+      }
     }
   });
 </script>

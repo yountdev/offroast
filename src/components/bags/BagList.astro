@@ -17,8 +17,8 @@ interface Props {
 
 const { bags, freezeButtons = false, menu = false, showAmount = false } = Astro.props;
 const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
-const th = "sticky top-0 border-b border-line bg-surface px-3 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted";
-const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b-0";
+const th = "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
+const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border-b-0";
 ---
 
 <ul class="m-0 grid list-none gap-3 p-0 wide:hidden">
@@ -53,20 +53,18 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
   }
 </ul>
 
-<div class="hidden overflow-x-auto rounded-md border border-line bg-surface wide:block">
+<div class="hidden overflow-x-clip rounded-md border border-line bg-surface wide:block">
   <table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>
         <th class={th}>State</th>
         <th class={th}>Name</th>
         <th class={th}>Rested</th>
-        <th class={th}>Roaster</th>
-        <th class={th}>Origin</th>
+        <th class={th}>Roaster / Origin</th>
         <th class={th}>Process</th>
         <th class={th}>Variety</th>
         <th class={th}>Tasting notes</th>
-        <th class={th}>Roasted</th>
-        {showAmount && <th class={`${th} text-right`}>Weight</th>}
+        <th class={th}>{showAmount ? "Roasted / Wt" : "Roasted"}</th>
         {
           freezeButtons && (
             <th class={th}>
@@ -90,30 +88,11 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
             <td class={td}>
               <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
             </td>
-            <td class={td}>
-              <a class="font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
-                {bag.name}
-              </a>
-            </td>
-            <td class={td}>
-              <RestDays bag={bag} />
-            </td>
-            <td class={`${td} whitespace-nowrap`}>
-              {bag.roaster && (
-                <a class="text-ink no-underline hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
-                  {bag.roaster.name}
+            <td class={`${td} max-w-[16rem] break-words`}>
+              <div class="flex flex-wrap items-center gap-[0.35rem]">
+                <a class="font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+                  {bag.name}
                 </a>
-              )}
-            </td>
-            <td class={`${td} whitespace-nowrap`}>
-              {bag.origin && (
-                <a class="text-ink no-underline hover:underline" href={`/all?origin=${bag.origin.id}`}>
-                  {bag.origin.name}
-                </a>
-              )}
-            </td>
-            <td class={td}>
-              <div class="chips">
                 <CaffeineChip
                   caffeine={bag.caffeine}
                   decafMethod={bag.decaf_method}
@@ -121,8 +100,27 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
                   compact
                   href={`/all?caffeine=${bag.caffeine}`}
                 />
-                <TagChips tags={bag.processing} filterKey="processing" />
               </div>
+            </td>
+            <td class={td}>
+              <RestDays bag={bag} />
+            </td>
+            <td class={td}>
+              <div class="grid gap-0.5 leading-snug">
+                {bag.roaster && (
+                  <a class="text-ink no-underline hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
+                    {bag.roaster.name}
+                  </a>
+                )}
+                {bag.origin && (
+                  <a class="text-[0.84rem] text-muted no-underline hover:text-ink hover:underline" href={`/all?origin=${bag.origin.id}`}>
+                    {bag.origin.name}
+                  </a>
+                )}
+              </div>
+            </td>
+            <td class={td}>
+              <TagChips tags={bag.processing} filterKey="processing" />
             </td>
             <td class={td}>
               <TagChips tags={bag.varietals} filterKey="varietal" />
@@ -130,11 +128,15 @@ const td = "border-b border-line px-3 py-[0.65rem] align-top group-last:border-b
             <td class={td}>
               <TagChips tags={bag.tasting_notes} colored filterKey="note" />
             </td>
-            <td class={`${td} whitespace-nowrap text-muted`}>{formatDate(bag.roast_date)}</td>
-            {showAmount && <td class={`${td} text-right tabular-nums`}>{formatGrams(bag.amount_g)}</td>}
+            <td class={`${td} whitespace-nowrap text-muted`}>
+              <div class="grid gap-0.5 leading-snug">
+                <span>{formatDate(bag.roast_date)}</span>
+                {showAmount && <span class="text-[0.82rem] tabular-nums">{formatGrams(bag.amount_g)}</span>}
+              </div>
+            </td>
             {
               freezeButtons && (
-                <td class={td}>
+                <td class={`${td} whitespace-nowrap text-right`}>
                   <FreezeButton bag={bag} />
                 </td>
               )

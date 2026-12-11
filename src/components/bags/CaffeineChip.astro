@@ -13,7 +13,7 @@ interface Props {
 const { caffeine, decafMethod = null, lowCafReason = null, compact = false, href } = Astro.props;
 const summary = caffeineSummary({ caffeine, decaf_method: decafMethod, low_caf_reason: lowCafReason });
 const label = compact ? CAFFEINE_LABEL[caffeine] : summary;
-const cls = "chip tone-brown font-medium";
+const cls = "chip border border-line bg-sunken text-ink font-medium";
 ---
 
 {
