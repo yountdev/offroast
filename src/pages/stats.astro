@@ -3,15 +3,40 @@ import { env } from "cloudflare:workers";
 import StatBarCard from "../components/StatBarCard.astro";
 import App from "../layouts/App.astro";
 import { getTagStats } from "../lib/db/stats";
+import { isRewindSeason, pastRewindYears, rewindYearFor } from "../lib/rewind";
 import { FAMILY_LABEL, plural } from "../lib/ui";
+import { todayIn } from "../shared/dates";
 
-const stats = await getTagStats(env.DB);
+const today = todayIn();
+const showRewind = isRewindSeason(today);
+const rewindYear = rewindYearFor(today);
+const [stats, dateRows] = await Promise.all([
+  getTagStats(env.DB),
+  showRewind
+    ? Promise.resolve(null)
+    : env.DB.prepare("SELECT roast_date, created_at FROM bags").all<{ roast_date: string | null; created_at: string }>(),
+]);
+const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
 const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
 ---
 
 <App title="Stats">
   <div class="page-head">
     <h1 class="page-title">Stats</h1>
+    {
+      showRewind ? (
+        <a href="/rewind" class="btn btn-quiet btn-small">
+          {rewindYear} Rewind
+        </a>
+      ) : pastYears.length > 0 ? (
+        <a
+          href={`/rewind?year=${pastYears[0]}`}
+          class="font-ui text-[0.86rem] text-muted no-underline hover:text-ink hover:underline"
+        >
+          {pastYears.length === 1 ? `${pastYears[0]} Rewind` : "Past rewinds"}
+        </a>
+      ) : null
+    }
   </div>
 
   <div class="mb-8 grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-4">
