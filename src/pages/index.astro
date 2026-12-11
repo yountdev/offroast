@@ -10,26 +10,19 @@ import { env } from "cloudflare:workers";
 const [all, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
 const onHand = all.filter((b) => b.state !== "empty");
 const viewParam = Astro.url.searchParams.get("view");
-const views = ["all", "ready", "open", "sealed", "frozen"] as const;
+const views = ["all", "open", "sealed", "frozen"] as const;
 type QueueView = (typeof views)[number];
 const view: QueueView = views.find((v) => v === viewParam) ?? "all";
-const bags =
-  view === "all"
-    ? onHand
-    : view === "ready"
-      ? onHand.filter((b) => b.state !== "frozen")
-      : onHand.filter((b) => b.state === view);
+const bags = view === "all" ? onHand : onHand.filter((b) => b.state === view);
 
 const counts: Record<QueueView, number> = {
   all: onHand.length,
-  ready: onHand.filter((b) => b.state !== "frozen").length,
   open: onHand.filter((b) => b.state === "open").length,
   sealed: onHand.filter((b) => b.state === "sealed").length,
   frozen: onHand.filter((b) => b.state === "frozen").length,
 };
 const pills: { key: QueueView; label: string; href: string }[] = [
   { key: "all", label: "All", href: "/" },
-  { key: "ready", label: "Hide frozen", href: "/?view=ready" },
   { key: "open", label: "Open", href: "/?view=open" },
   { key: "sealed", label: "Sealed", href: "/?view=sealed" },
   { key: "frozen", label: "Frozen", href: "/?view=frozen" },
