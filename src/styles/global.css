@@ -160,7 +160,7 @@
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent bg-accent px-[1.1rem] font-ui font-semibold text-surface no-underline transition-colors duration-150 motion-reduce:transition-none;
     @apply hover:bg-[color-mix(in_srgb,var(--color-accent)_86%,var(--color-ink))] active:translate-y-px motion-reduce:active:translate-y-0;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
-    @apply disabled:cursor-progress disabled:opacity-60;
+    @apply disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-quiet {
     @apply border-line bg-transparent text-ink hover:bg-sunken;
