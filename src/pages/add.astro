@@ -10,8 +10,10 @@ const lists = pickerLists(await listOptions(env.DB));
 ---
 
 <App title="Add bag">
-  <div class="page-head">
-    <h1 class="page-title">Add a bag</h1>
+  <div class="max-w-3xl">
+    <div class="page-head">
+      <h1 class="page-title">Add a bag</h1>
+    </div>
+    <AddBag client:load {lists} today={todayIn()} />
   </div>
-  <AddBag client:load {lists} today={todayIn()} />
 </App>

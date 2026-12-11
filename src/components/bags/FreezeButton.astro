@@ -11,7 +11,14 @@ const action = bag.state === "frozen" ? "thaw" : bag.state === "empty" ? null : 
 
 {
   action && (
-    <button type="button" class="btn btn-small btn-quiet" data-bag-action={action} data-id={bag.id}>
+    <button
+      type="button"
+      class="btn btn-small btn-quiet"
+      data-bag-action={action}
+      data-id={bag.id}
+      data-prev-state={bag.state}
+      data-bag-name={bag.name}
+    >
       {action === "thaw" ? "Thaw" : "Freeze"}
     </button>
   )
