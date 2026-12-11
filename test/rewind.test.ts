@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import type { Bag } from "../src/lib/db/bags";
+import { availableRewindYears, buildRewind, formatRewindText, isRewindSeason, pastRewindYears, rewindYearFor } from "../src/lib/rewind";
+
+let nextId = 1;
+function makeBag(overrides: Partial<Bag> = {}): Bag {
+  const id = overrides.id ?? nextId++;
+  return {
+    id,
+    name: `Coffee ${id}`,
+    state: "empty",
+    caffeine: "regular",
+    decaf_method: null,
+    low_caf_reason: null,
+    product_url: null,
+    image_key: null,
+    roaster: { id: 1, name: "Sey" },
+    origin: { id: 1, name: "Ethiopia" },
+    source: { id: 1, name: "Direct" },
+    amount_g: 250,
+    roast_date: "2026-03-10",
+    processing: [{ id: 10, name: "Washed", family: null }],
+    varietals: [{ id: 20, name: "Heirloom", family: null }],
+    tasting_notes: [
+      { id: 30, name: "Jasmine", family: "pink" },
+      { id: 31, name: "Bergamot", family: "yellow" },
+    ],
+    freezes: [],
+    days_frozen: 0,
+    days_rested: null,
+    notion_page_id: null,
+    created_at: "2026-03-12 10:00:00",
+    updated_at: "2026-03-12 10:00:00",
+    ...overrides,
+  };
+}
+
+describe("Parchment Rewind", () => {
+  it("only enables Rewind season in December and early January, defaulting early January to the prior year", () => {
+    expect(isRewindSeason("2026-11-30")).toBe(false);
+    expect(isRewindSeason("2026-12-01")).toBe(true);
+    expect(isRewindSeason("2026-12-11")).toBe(true);
+    expect(isRewindSeason("2026-12-31")).toBe(true);
+    expect(isRewindSeason("2027-01-01")).toBe(true);
+    expect(isRewindSeason("2027-01-15")).toBe(true);
+    expect(isRewindSeason("2027-01-16")).toBe(false);
+    expect(isRewindSeason("2027-06-15")).toBe(false);
+
+    expect(rewindYearFor("2026-12-11")).toBe(2026);
+    expect(rewindYearFor("2027-01-05")).toBe(2026);
+
+    expect(
+      pastRewindYears(
+        [
+          { roast_date: "2026-06-01", created_at: "2026-06-02 00:00:00" },
+          { roast_date: "2025-08-10", created_at: "2025-08-11 00:00:00" },
+          { roast_date: "2024-11-01", created_at: "2024-11-02 00:00:00" },
+        ],
+        "2026-07-04",
+      ),
+    ).toEqual([2025, 2024]);
+  });
+
+  it("handles an empty year gracefully", () => {
+    const report = buildRewind([], 2026, 200, 2026);
+    expect(report.totalBags).toBe(0);
+    expect(report.totalGrams).toBe(0);
+    expect(report.estimatedCups).toBe(0);
+    expect(report.peakMonth).toBeNull();
+    expect(report.longestMonthStreak).toBe(0);
+    expect(report.availableYears).toEqual([2026]);
+    expect(report.persona.title).toBe("Fresh Ledger");
+    expect(report.highlights.firstBag).toBeNull();
+  });
+
+  it("filters by roast_date year with created_at fallback and lists available years", () => {
+    const bags = [
+      makeBag({ id: 1, roast_date: "2025-11-20", created_at: "2025-11-25 00:00:00" }),
+      makeBag({ id: 2, roast_date: "2026-01-15", created_at: "2026-01-20 00:00:00" }),
+      makeBag({ id: 3, roast_date: null, created_at: "2026-02-04 08:30:00" }),
+    ];
+
+    expect(availableRewindYears(bags, 2026)).toEqual([2026, 2025]);
+    const report = buildRewind(bags, 2026, 200, 2026);
+    expect(report.totalBags).toBe(2);
+    expect(report.months[0].bags).toBe(1);
+    expect(report.months[1].bags).toBe(1);
+    expect(report.longestMonthStreak).toBe(2);
+    expect(report.highlights.firstBag?.id).toBe(2);
+    expect(report.highlights.latestBag?.id).toBe(3);
+  });
+
+  it("aggregates roasters, origins, flavors, freezes, caffeine, and highlights", () => {
+    const bags = [
+      makeBag({
+        id: 10,
+        name: "Benti Nenka",
+        state: "empty",
+        amount_g: 250,
+        roast_date: "2026-01-10",
+        roaster: { id: 1, name: "Sey" },
+        origin: { id: 1, name: "Ethiopia" },
+        tasting_notes: [
+          { id: 30, name: "Jasmine", family: "pink" },
+          { id: 31, name: "Peach", family: "orange" },
+        ],
+      }),
+      makeBag({
+        id: 11,
+        name: "Finca La Pradera",
+        state: "open",
+        amount_g: 340,
+        roast_date: "2026-02-14",
+        days_rested: 28,
+        roaster: { id: 1, name: "Sey" },
+        origin: { id: 2, name: "Colombia" },
+        processing: [{ id: 11, name: "Natural", family: null }],
+        varietals: [{ id: 21, name: "Pink Bourbon", family: null }],
+        tasting_notes: [
+          { id: 30, name: "Jasmine", family: "pink" },
+          { id: 32, name: "Blood Orange", family: "yellow" },
+          { id: 33, name: "White Tea", family: "blue" },
+        ],
+      }),
+      makeBag({
+        id: 12,
+        name: "Nightcap Decaf",
+        state: "frozen",
+        caffeine: "decaf",
+        decaf_method: "EA Sugarcane",
+        amount_g: 100,
+        roast_date: "2026-02-22",
+        days_rested: 12,
+        days_frozen: 45,
+        freezes: [
+          { id: 1, started_on: "2026-03-01", ended_on: "2026-03-20", state_before: "sealed" },
+          { id: 2, started_on: "2026-04-01", ended_on: null, state_before: "open" },
+        ],
+        roaster: { id: 2, name: "April" },
+        origin: { id: 2, name: "Colombia" },
+        tasting_notes: [{ id: 34, name: "Caramel", family: "brown" }],
+      }),
+    ];
+
+    const report = buildRewind(bags, 2026, 200, 2026);
+    expect(report.totalBags).toBe(3);
+    expect(report.totalGrams).toBe(690);
+    expect(report.estimatedCups).toBe(46);
+    expect(report.weeksWorth).toBe(3.5);
+    expect(report.peakMonth?.label).toBe("Feb");
+    expect(report.peakMonth?.bags).toBe(2);
+    expect(report.avgBagsPerActiveMonth).toBe(1.5);
+    expect(report.oneOffRoasters).toBe(1);
+    expect(report.busiestRoastDay).toBeNull();
+    expect(report.peakMonth?.items.map((i) => i.name)).toEqual(["Finca La Pradera", "Nightcap Decaf"]);
+    expect(report.seasons.find((s) => s.season === "Winter")).toMatchObject({
+      bags: 3,
+      dominantFamily: "pink",
+      dominantLabel: "Floral",
+    });
+    expect(report.topRoasters[0]).toMatchObject({ name: "Sey", bags: 2, grams: 590, share: 67 });
+    expect(report.topOrigins[0]).toMatchObject({ name: "Colombia", bags: 2 });
+    expect(report.flavorFamilies[0]).toMatchObject({ family: "pink", label: "Floral", bags: 2 });
+    expect(report.persona.title).toBe("The Clarity Purist");
+    expect(report.caffeine).toEqual({ regular: 2, low_caf: 0, decaf: 1, topDecafMethod: "EA Sugarcane" });
+    expect(report.frozenBagsCount).toBe(1);
+    expect(report.totalFreezeCycles).toBe(2);
+    expect(report.totalDaysFrozen).toBe(45);
+    expect(report.avgDaysRested).toBe(20);
+    expect(report.highlights.heaviestBag?.id).toBe(11);
+    expect(report.highlights.smallestBag?.id).toBe(12);
+    expect(report.highlights.mostComplexBag?.id).toBe(11);
+    expect(report.highlights.longestRestedBag?.id).toBe(11);
+    expect(report.highlights.deepestFreezeBag?.id).toBe(12);
+
+    const text = formatRewindText(report);
+    expect(text).toContain("Parchment Rewind 2026 — The Clarity Purist");
+    expect(text).toContain("Top roaster: Sey (2 bags)");
+    expect(text).toContain("Top notes: Jasmine");
+  });
+});

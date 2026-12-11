@@ -1,0 +1,157 @@
+import { cleanup, render, screen } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import RewindDeck from "../../src/components/RewindDeck.svelte";
+import type { Bag } from "../../src/lib/db/bags";
+import { buildRewind } from "../../src/lib/rewind";
+
+afterEach(cleanup);
+
+function sampleBags(): Bag[] {
+  return [
+    {
+      id: 1,
+      name: "Benti Nenka",
+      state: "empty",
+      caffeine: "regular",
+      decaf_method: null,
+      low_caf_reason: null,
+      product_url: null,
+      image_key: null,
+      roaster: { id: 1, name: "Sey" },
+      origin: { id: 1, name: "Ethiopia" },
+      source: { id: 1, name: "Direct" },
+      amount_g: 250,
+      roast_date: "2026-01-12",
+      processing: [{ id: 10, name: "Washed", family: null }],
+      varietals: [{ id: 20, name: "Heirloom", family: null }],
+      tasting_notes: [
+        { id: 30, name: "Jasmine", family: "pink" },
+        { id: 31, name: "Peach", family: "orange" },
+      ],
+      freezes: [],
+      days_frozen: 0,
+      days_rested: null,
+      notion_page_id: null,
+      created_at: "2026-01-14 09:00:00",
+      updated_at: "2026-01-14 09:00:00",
+    },
+    {
+      id: 2,
+      name: "Worka Chelbessa",
+      state: "empty",
+      caffeine: "regular",
+      decaf_method: null,
+      low_caf_reason: null,
+      product_url: null,
+      image_key: null,
+      roaster: { id: 1, name: "Sey" },
+      origin: { id: 1, name: "Ethiopia" },
+      source: { id: 1, name: "Direct" },
+      amount_g: 250,
+      roast_date: "2026-01-24",
+      processing: [{ id: 10, name: "Washed", family: null }],
+      varietals: [{ id: 20, name: "Heirloom", family: null }],
+      tasting_notes: [{ id: 30, name: "Jasmine", family: "pink" }],
+      freezes: [],
+      days_frozen: 0,
+      days_rested: null,
+      notion_page_id: null,
+      created_at: "2026-01-25 09:00:00",
+      updated_at: "2026-01-25 09:00:00",
+    },
+    {
+      id: 3,
+      name: "La Pradera",
+      state: "open",
+      caffeine: "regular",
+      decaf_method: null,
+      low_caf_reason: null,
+      product_url: null,
+      image_key: null,
+      roaster: { id: 2, name: "April" },
+      origin: { id: 2, name: "Colombia" },
+      source: { id: 1, name: "Direct" },
+      amount_g: 300,
+      roast_date: "2026-04-02",
+      processing: [{ id: 11, name: "Natural", family: null }],
+      varietals: [{ id: 21, name: "Pink Bourbon", family: null }],
+      tasting_notes: [{ id: 32, name: "Blood Orange", family: "yellow" }],
+      freezes: [],
+      days_frozen: 0,
+      days_rested: 24,
+      notion_page_id: null,
+      created_at: "2026-04-04 09:00:00",
+      updated_at: "2026-04-04 09:00:00",
+    },
+    {
+      id: 4,
+      name: "El Paraiso",
+      state: "sealed",
+      caffeine: "regular",
+      decaf_method: null,
+      low_caf_reason: null,
+      product_url: null,
+      image_key: null,
+      roaster: { id: 3, name: "H&S" },
+      origin: { id: 2, name: "Colombia" },
+      source: { id: 1, name: "Direct" },
+      amount_g: 250,
+      roast_date: "2026-07-10",
+      processing: [{ id: 10, name: "Washed", family: null }],
+      varietals: [{ id: 21, name: "Pink Bourbon", family: null }],
+      tasting_notes: [{ id: 33, name: "Peach", family: "orange" }],
+      freezes: [],
+      days_frozen: 0,
+      days_rested: 14,
+      notion_page_id: null,
+      created_at: "2026-07-12 09:00:00",
+      updated_at: "2026-07-12 09:00:00",
+    },
+  ];
+}
+
+describe("RewindDeck", () => {
+  it("renders the empty state when the year has no bags", () => {
+    const report = buildRewind([], 2026, 200, 2026);
+    render(RewindDeck, { props: { report } });
+    expect(screen.getByText("No bags logged in 2026")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Add bag" })).toBeTruthy();
+  });
+
+  it("supports month drill-down, roaster trivia reveal, keyboard navigation, and View all cards", async () => {
+    const user = userEvent.setup();
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    render(RewindDeck, { props: { report } });
+
+    expect(screen.getByText("Your year on the counter")).toBeTruthy();
+    expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
+
+    // Chapter 2: Calendar + clickable month drill-down + Close button
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText(/2 \/ 8/)).toBeTruthy();
+    expect(screen.getByText(/January was your biggest month/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "January: 2 bags" }));
+    expect(screen.getByRole("link", { name: "Benti Nenka" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Worka Chelbessa" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("link", { name: "Benti Nenka" })).toBeNull();
+
+    // Chapter 3: Roaster trivia → pick winner → reveal ranking
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByText(/3 \/ 8/)).toBeTruthy();
+    expect(screen.getByText("Who showed up most in 2026?")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Sey/ }));
+    expect(screen.getByText(/Nailed it — Sey took the crown/)).toBeTruthy();
+    expect(screen.getByText(/Sey led your rotation/)).toBeTruthy();
+
+    // Toggle View all cards to verify Keepsake + House Lot + PNG button
+    await user.click(screen.getByRole("button", { name: "View all cards" }));
+    expect(screen.getByText("2026 Tasting Card")).toBeTruthy();
+    expect(screen.getByText("If 2026 were a single bag")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download PNG" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Story mode" })).toBeTruthy();
+  });
+});
