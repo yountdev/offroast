@@ -46,6 +46,27 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Configure production domain and email
+        env:
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            for (const k of ["APP_DOMAIN", "OWNER_EMAIL", "MAIL_FROM"]) {
+              if (!process.env[k]) throw new Error(`Missing secret: ${k}`);
+            }
+            let cfg = fs.readFileSync("wrangler.jsonc", "utf8");
+            cfg = cfg
+              .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
+              .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
+              .replaceAll("coffee@example.com", process.env.MAIL_FROM);
+            fs.writeFileSync("wrangler.jsonc", cfg);
+          '
+      - name: Build
+        env:
+          SITE_URL: https://${{ secrets.APP_DOMAIN }}
+        run: npm run build
       - run: npx wrangler d1 migrations apply DB --remote
       - run: npx wrangler deploy
