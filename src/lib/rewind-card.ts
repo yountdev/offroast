@@ -1,0 +1,373 @@
+import type { Family } from "../shared/schemas";
+import type { RewindReport } from "./rewind";
+import { formatWeight, plural } from "./ui";
+
+const FAMILY_HEX: Record<Family, { fg: string; bg: string }> = {
+  blue: { fg: "#1f5f9e", bg: "#dde9f6" },
+  purple: { fg: "#6a43a8", bg: "#ebe2f7" },
+  green: { fg: "#2c7449", bg: "#dcefe3" },
+  red: { fg: "#b2342a", bg: "#f8e0dc" },
+  pink: { fg: "#b03a78", bg: "#f8e1ee" },
+  yellow: { fg: "#765a06", bg: "#f6edc8" },
+  orange: { fg: "#9a4a0c", bg: "#f9e5d2" },
+  brown: { fg: "#7d5232", bg: "#eee0d2" },
+};
+
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let trimmed = text;
+  while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  return `${trimmed}…`;
+}
+
+export function canShareRewindCard(): boolean {
+  if (typeof navigator === "undefined" || typeof File === "undefined") return false;
+  try {
+    return Boolean(navigator.canShare?.({ files: [new File([], "rewind.png", { type: "image/png" })] }));
+  } catch {
+    return false;
+  }
+}
+
+interface LegendLayout {
+  rows: number;
+  items: { label: string; color: string; x: number; row: number }[];
+}
+
+function measureLegend(
+  ctx: CanvasRenderingContext2D,
+  families: RewindReport["flavorFamilies"],
+  innerX: number,
+  innerW: number,
+  font: string,
+): LegendLayout {
+  ctx.font = `400 20px ${font}`;
+  const dotR = 6;
+  const itemGap = 24;
+  let lx = innerX;
+  let row = 0;
+  const items: LegendLayout["items"] = [];
+
+  for (const fam of families) {
+    const labelW = ctx.measureText(fam.label).width;
+    const itemW = dotR * 2 + 10 + labelW;
+    if (lx > innerX && lx + itemW > innerX + innerW) {
+      lx = innerX;
+      row += 1;
+    }
+    items.push({ label: fam.label, color: FAMILY_HEX[fam.family].fg, x: lx, row });
+    lx += itemW + itemGap;
+  }
+
+  return { rows: items.length ? row + 1 : 0, items };
+}
+
+async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
+  if (typeof document === "undefined") throw new Error("PNG export is only available in the browser.");
+  if ("fonts" in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // fall through with system sans
+    }
+  }
+
+  const width = 1080;
+  const pad = 56;
+  const cardW = width - pad * 2;
+  const innerX = pad + 64;
+  const innerW = cardW - 128;
+  const font = '"Schibsted Grotesk Variable", system-ui, -apple-system, sans-serif';
+
+  // Offscreen measurement pass for exact dynamic legend height
+  const measureCanvas = document.createElement("canvas");
+  const mctx = measureCanvas.getContext("2d");
+  if (!mctx) throw new Error("Could not initialize canvas for PNG export.");
+
+  const hasHouseLot = Boolean(report.topRoasters[0] || report.topOrigins[0]);
+  const lotRoaster = report.topRoasters[0]?.name ?? "";
+  const lotOrigin = report.topOrigins[0]?.name ?? "";
+  const lotSub = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
+  const headline = [lotOrigin, lotSub].filter(Boolean).join(" — ") || lotRoaster;
+  const showRoasterLine = Boolean(lotRoaster && lotRoaster !== headline);
+
+  // Pre-measure tasting note chips that fit on one row
+  mctx.font = `500 22px ${font}`;
+  const fittingNotes: { name: string; family: Family | null; boxW: number }[] = [];
+  let chipMeasureX = 0;
+  for (const note of report.topNotes.slice(0, 4)) {
+    const label = fitText(mctx, note.name, innerW - 96);
+    const boxW = mctx.measureText(label).width + 28;
+    if (chipMeasureX > 0 && chipMeasureX + boxW > innerW - 64) break;
+    fittingNotes.push({ name: label, family: note.family, boxW });
+    chipMeasureX += boxW + 10;
+  }
+
+  const lotHeadlineOffset = showRoasterLine ? 92 : 62;
+  const lotH = fittingNotes.length > 0 ? lotHeadlineOffset + 82 : lotHeadlineOffset + 32;
+
+  const hasSpectrum = report.flavorFamilies.length > 0;
+  const legend = hasSpectrum ? measureLegend(mctx, report.flavorFamilies, innerX, innerW, font) : { rows: 0, items: [] };
+  const legendH = legend.rows > 0 ? 32 + (legend.rows - 1) * 32 + 12 : 0;
+
+  // Exact vertical layout
+  let contentH = 76 + 44 + 34; // header + persona + rule
+  if (hasHouseLot) contentH += 44 + 18 + lotH + 40; // section lead + gap + Hero House Lot + spacing
+  else contentH += 36;
+  contentH += 92 + 34 + 90 + 36; // 3-col top row + gap + 4-col second row + spacing
+  if (hasSpectrum) contentH += 34 + 22 + 22 + legendH + 36; // rule + label + bar + legend + spacing
+  contentH += 88; // footer band
+
+  const cardH = contentH;
+  const height = cardH + pad * 2;
+  const scale = 2;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not initialize canvas for PNG export.");
+  ctx.scale(scale, scale);
+
+  const paper = "#ffffff";
+  const sunken = "#f2f1ee";
+  const ink = "#14120f";
+  const muted = "#56514a";
+  const line = "#dedcd7";
+
+  // Warm stone mat + crisp paper card
+  ctx.fillStyle = sunken;
+  ctx.fillRect(0, 0, width, height);
+
+  const cardX = pad;
+  const cardY = pad;
+  ctx.fillStyle = paper;
+  roundRectPath(ctx, cardX, cardY, cardW, cardH, 16);
+  ctx.fill();
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  let y = cardY + 76;
+
+  // Header: Title + Persona pill
+  ctx.fillStyle = ink;
+  ctx.font = `700 46px ${font}`;
+  ctx.fillText(`${report.year} Tasting Card`, innerX, y);
+
+  y += 42;
+  const personaText = report.persona.title;
+  ctx.font = `600 22px ${font}`;
+  const personaW = ctx.measureText(personaText).width + 28;
+  const personaColors = report.persona.dominantFamily
+    ? FAMILY_HEX[report.persona.dominantFamily]
+    : { fg: ink, bg: sunken };
+  ctx.fillStyle = personaColors.bg;
+  roundRectPath(ctx, innerX, y - 26, Math.min(personaW, innerW), 38, 8);
+  ctx.fill();
+  ctx.fillStyle = personaColors.fg;
+  ctx.fillText(fitText(ctx, personaText, innerW - 28), innerX + 14, y);
+
+  // Rule
+  y += 36;
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(innerX, y);
+  ctx.lineTo(innerX + innerW, y);
+  ctx.stroke();
+
+  // Hero: "If YYYY were a single bag"
+  if (hasHouseLot) {
+    y += 44;
+    ctx.fillStyle = ink;
+    ctx.font = `600 24px ${font}`;
+    ctx.fillText(`If ${report.year} were a single bag`, innerX, y);
+
+    y += 18;
+    ctx.fillStyle = sunken;
+    roundRectPath(ctx, innerX, y, innerW, lotH, 12);
+    ctx.fill();
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (showRoasterLine) {
+      ctx.fillStyle = muted;
+      ctx.font = `500 22px ${font}`;
+      ctx.fillText(fitText(ctx, lotRoaster, innerW - 64), innerX + 32, y + 46);
+    }
+
+    ctx.fillStyle = ink;
+    ctx.font = `700 38px ${font}`;
+    ctx.fillText(fitText(ctx, headline, innerW - 64), innerX + 32, y + lotHeadlineOffset);
+
+    if (fittingNotes.length > 0) {
+      let chipX = innerX + 32;
+      const chipY = y + lotHeadlineOffset + 24;
+      ctx.font = `500 22px ${font}`;
+      for (const note of fittingNotes) {
+        const colors = note.family ? FAMILY_HEX[note.family] : { fg: muted, bg: paper };
+        ctx.fillStyle = colors.bg;
+        roundRectPath(ctx, chipX, chipY, note.boxW, 40, 8);
+        ctx.fill();
+        if (!note.family) {
+          ctx.strokeStyle = line;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        ctx.fillStyle = colors.fg;
+        ctx.fillText(note.name, chipX + 14, chipY + 28);
+        chipX += note.boxW + 10;
+      }
+    }
+
+    y += lotH + 40;
+  } else {
+    y += 36;
+  }
+
+  // Unified Ledger Block: Row 1 (3 headline metrics)
+  const cols = [
+    { label: "Bags logged", value: report.totalBags.toLocaleString("en-US") },
+    { label: "Total coffee", value: formatWeight(report.totalGrams) },
+    { label: "Est. cups (15 g)", value: `~${report.estimatedCups.toLocaleString("en-US")}` },
+  ];
+  const colW = innerW / 3;
+  cols.forEach((col, i) => {
+    const cx = innerX + i * colW;
+    ctx.fillStyle = muted;
+    ctx.font = `400 21px ${font}`;
+    ctx.fillText(col.label, cx, y + 22);
+    ctx.fillStyle = ink;
+    ctx.font = `700 44px ${font}`;
+    ctx.fillText(fitText(ctx, col.value, colW - 20), cx, y + 74);
+  });
+
+  y += 92 + 34;
+
+  // Row 2 (4 compact milestones)
+  const milestones = [
+    { label: "Roasters", value: report.uniqueRoasters.toLocaleString("en-US") },
+    { label: "Origins", value: report.uniqueOrigins.toLocaleString("en-US") },
+    {
+      label: "Peak month",
+      value: report.peakMonth ? `${report.peakMonth.label} (${report.peakMonth.bags})` : "—",
+    },
+    { label: "Finished", value: `${report.states.empty} / ${report.totalBags}` },
+  ];
+  const qW = innerW / 4;
+  milestones.forEach((m, i) => {
+    const mx = innerX + i * qW;
+    ctx.fillStyle = muted;
+    ctx.font = `400 20px ${font}`;
+    ctx.fillText(m.label, mx, y + 20);
+    ctx.fillStyle = ink;
+    ctx.font = `600 28px ${font}`;
+    ctx.fillText(fitText(ctx, m.value, qW - 18), mx, y + 58);
+  });
+
+  y += 90 + 36;
+
+  // Flavor spectrum + pre-measured legend
+  if (hasSpectrum) {
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(innerX, y);
+    ctx.lineTo(innerX + innerW, y);
+    ctx.stroke();
+
+    y += 36;
+    ctx.fillStyle = muted;
+    ctx.font = `500 20px ${font}`;
+    ctx.fillText("Flavor spectrum", innerX, y);
+    ctx.textAlign = "right";
+    ctx.fillText(plural(report.uniqueTastingNotes, "tasting note"), innerX + innerW, y);
+    ctx.textAlign = "left";
+
+    y += 18;
+    const barH = 20;
+    const totalHits = Math.max(1, report.flavorFamilies.reduce((s, f) => s + f.bags, 0));
+    ctx.save();
+    roundRectPath(ctx, innerX, y, innerW, barH, 6);
+    ctx.clip();
+    let bx = innerX;
+    for (const fam of report.flavorFamilies) {
+      const segW = (fam.bags / totalHits) * innerW;
+      ctx.fillStyle = FAMILY_HEX[fam.family].fg;
+      ctx.fillRect(bx, y, segW + 1, barH);
+      bx += segW;
+    }
+    ctx.restore();
+
+    ctx.font = `400 20px ${font}`;
+    const dotR = 6;
+    for (const item of legend.items) {
+      const ly = y + barH + 32 + item.row * 32;
+      ctx.fillStyle = item.color;
+      ctx.beginPath();
+      ctx.arc(item.x + dotR, ly - 7, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = muted;
+      ctx.fillText(item.label, item.x + dotR * 2 + 10, ly);
+    }
+  }
+
+  // Footer (single Parchment mark — no duplicate top-right logo)
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(innerX, cardY + cardH - 84);
+  ctx.lineTo(innerX + innerW, cardY + cardH - 84);
+  ctx.stroke();
+
+  ctx.fillStyle = muted;
+  ctx.font = `500 21px ${font}`;
+  ctx.fillText("Parchment — Coffee Bag Ledger", innerX, cardY + cardH - 36);
+  ctx.textAlign = "right";
+  ctx.fillText(String(report.year), innerX + innerW, cardY + cardH - 36);
+  ctx.textAlign = "left";
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode PNG image."))), "image/png");
+  });
+}
+
+export async function downloadRewindCardPng(report: RewindReport): Promise<void> {
+  const blob = await renderRewindCardBlob(report);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `parchment-rewind-${report.year}.png`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function shareRewindCardPng(report: RewindReport): Promise<boolean> {
+  const blob = await renderRewindCardBlob(report);
+  const file = new File([blob], `parchment-rewind-${report.year}.png`, { type: "image/png" });
+  if (typeof navigator === "undefined" || !navigator.canShare?.({ files: [file] })) {
+    throw new Error("Native sharing is not supported in this browser.");
+  }
+  try {
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return false;
+    throw err;
+  }
+}
