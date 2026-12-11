@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  compareByRoastDate,
   createBag,
   deleteBag,
   deleteFreeze,
@@ -88,6 +89,15 @@ describe("bags", () => {
     expect((await listBags(db(), { roaster: old.roaster!.id }, TODAY)).map((b) => b.name)).toEqual(["Old"]);
     expect((await listBags(db(), { tag: old.tasting_notes[0].id }, TODAY)).map((b) => b.name)).toEqual(["Old"]);
     expect(await listBags(db(), { state: "open" }, TODAY)).toEqual([]);
+  });
+
+  it("sorts by roast date, newest first, undated last, breaking ties by name and id", async () => {
+    await add({ name: "Old", roast_date: "2026-10-01", state: "empty" });
+    await add({ name: "Beta", roast_date: "2026-12-01", state: "sealed" });
+    await add({ name: "alpha", roast_date: "2026-12-01", state: "empty" });
+    await add({ name: "Undated", state: "open" });
+    const sorted = (await listBags(db(), {}, TODAY)).sort(compareByRoastDate);
+    expect(sorted.map((b) => b.name)).toEqual(["alpha", "Beta", "Old", "Undated"]);
   });
 
   it("updates only the fields given and replaces tag lists by kind", async () => {
