@@ -1,6 +1,6 @@
 # Parchment
 
-A private tracker for coffee bags: roaster, origin, roast and rest dates, freezes, and how fast the stash is going. It runs as one Cloudflare Worker at coffee.example.com, with Astro and Svelte for the pages, D1 for data and R2 for nightly backups.
+A private tracker for coffee bags: roaster, origin, roast and rest dates, freezes, and how fast the stash is going. It runs as one Cloudflare Worker, with Astro and Svelte for the pages, D1 for data and R2 for nightly backups.
 
 ## Develop
 
@@ -19,10 +19,13 @@ With `RP_ID=localhost`, sign-in links are printed to the console instead of emai
 
 ## Deploy
 
-Pushes to `main` deploy through GitHub Actions. The `production` environment needs two secrets:
+Pushes to `main` deploy through GitHub Actions. The `production` environment needs five secrets:
 
 - `CLOUDFLARE_API_TOKEN`: made from the "Edit Cloudflare Workers" template, with D1 Edit added
 - `CLOUDFLARE_ACCOUNT_ID`
+- `APP_DOMAIN`: custom domain for the Worker (e.g. `coffee.example.com`)
+- `OWNER_EMAIL`: email address allowed to receive backup sign-in links
+- `MAIL_FROM`: sender address for sign-in emails (e.g. `coffee@example.com`)
 
 ## Backups
 
