@@ -1,6 +1,8 @@
 ---
 import BrandMark from "../components/BrandMark.astro";
 import Icon from "../components/nav/Icon.astro";
+import { isRewindSeason, rewindYearFor } from "../lib/rewind";
+import { todayIn } from "../shared/dates";
 import Base from "./Base.astro";
 
 interface Props {
@@ -9,6 +11,9 @@ interface Props {
 }
 
 const { title, back = false } = Astro.props;
+const today = todayIn();
+const showRewind = isRewindSeason(today);
+const rewindYear = rewindYearFor(today);
 const path = Astro.url.pathname.replace(/\/+$/, "") || "/";
 const on = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 const current = (href: string) => (on(href) ? "page" : undefined);
@@ -73,8 +78,39 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
             </a>
           ))
         }
+        {
+          showRewind && (
+            <>
+              <span aria-hidden="true" class="mx-2 my-auto h-4 w-px bg-line" />
+              <a
+                href="/rewind"
+                aria-current={current("/rewind")}
+                class="flex min-h-14 items-center gap-1.5 border-b-2 border-transparent px-3 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent"
+              >
+                <span class="text-accent">
+                  <Icon name="gift" size={16} />
+                </span>
+                <span>{rewindYear} Rewind</span>
+              </a>
+            </>
+          )
+        }
       </nav>
       <div class="ml-auto flex items-center gap-2">
+        {
+          showRewind && (
+            <a
+              href="/rewind"
+              aria-current={current("/rewind")}
+              class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-[0.88rem] font-medium whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent wide:hidden"
+            >
+              <span class="text-accent">
+                <Icon name="gift" size={16} />
+              </span>
+              <span>{rewindYear} Rewind</span>
+            </a>
+          )
+        }
         <a
           class="hidden min-h-11 items-center px-3 font-ui text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink wide:flex"
           href="/settings"
@@ -188,7 +224,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     if (document.querySelector(":popover-open")) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
-    if (event.key === "n" && location.pathname !== "/add" && !document.querySelector("main form")) {
+    if (event.key === "n" && location.pathname !== "/add" && location.pathname !== "/rewind" && !document.querySelector("main form")) {
       event.preventDefault();
       location.assign("/add");
     } else if (event.key === "/") {
