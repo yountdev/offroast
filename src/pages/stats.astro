@@ -31,7 +31,7 @@ const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
           {stats.families.map((f) => (
             <a
               href={`/all?family=${f.family}`}
-              class={`tone-${f.family} grid grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 hover:bg-sunken`}
+              class={`tone-${f.family} grid grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken`}
             >
               <span class="justify-self-start chip font-medium">{FAMILY_LABEL[f.family]}</span>
               <span class="flex items-center gap-2.5">
@@ -74,13 +74,13 @@ const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
                       class="chip no-underline hover:underline"
                     >
                       {n.name}
-                      <span class="opacity-65 tabular-nums">{n.bags}</span>
+                      <span class="tabular-nums">{n.bags}</span>
                     </a>
                   ))}
                 </div>
                 {rest.length > 0 && (
                   <details class="group mt-2.5">
-                    <summary class="muted cursor-pointer text-[0.82rem] hover:text-ink">
+                    <summary class="muted inline-flex cursor-pointer items-center text-[0.82rem] hover:text-ink pointer-coarse:min-h-11">
                       <span class="group-open:hidden">{`Show ${rest.length} more`}</span>
                       <span class="hidden group-open:inline">{`Hide ${rest.length} more`}</span>
                     </summary>
@@ -91,7 +91,7 @@ const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
                           class="chip no-underline hover:underline"
                         >
                           {n.name}
-                          <span class="opacity-65 tabular-nums">{n.bags}</span>
+                          <span class="tabular-nums">{n.bags}</span>
                         </a>
                       ))}
                     </div>
@@ -102,15 +102,18 @@ const maxFamily = Math.max(1, ...stats.families.map((f) => f.bags));
           })}
           {stats.unclassifiedNotes.length > 0 && (
             <section class="rounded-md border border-line bg-surface px-4 py-3.5 font-ui">
-              <div class="mb-2.5 flex items-baseline justify-between gap-2">
+              <div class="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
                 <h3 class="m-0 text-[1rem] font-semibold">Unassigned</h3>
-                <span class="muted text-[0.82rem] tabular-nums">{plural(stats.unclassifiedNotes.length, "note")}</span>
+                <span class="flex items-baseline gap-2.5 text-[0.82rem]">
+                  <span class="muted tabular-nums">{plural(stats.unclassifiedNotes.length, "note")}</span>
+                  <a href="/settings?tab=tasting_note#tags" class="no-underline hover:underline">Assign in Settings</a>
+                </span>
               </div>
               <div class="chips">
                 {stats.unclassifiedNotes.map((n) => (
                   <a href={`/all?note=${n.id}`} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
                     {n.name}
-                    <span class="opacity-65 tabular-nums">{n.bags}</span>
+                    <span class="tabular-nums">{n.bags}</span>
                   </a>
                 ))}
               </div>

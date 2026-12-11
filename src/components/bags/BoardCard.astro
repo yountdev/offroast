@@ -45,7 +45,7 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
       <div class="flex items-center justify-between gap-2">
         <p class="muted m-0 truncate text-[0.82rem] leading-snug">{place}</p>
         {active && (
-          <div class="shrink-0 wide:absolute wide:right-2 wide:bottom-2 wide:opacity-0 wide:transition-opacity wide:duration-150 wide:motion-reduce:transition-none wide:group-hover/card:opacity-100 wide:group-focus-within/card:opacity-100">
+          <div class="shrink-0 wide:absolute wide:right-2 wide:bottom-2 wide:opacity-65 wide:transition-opacity wide:duration-150 wide:motion-reduce:transition-none wide:group-hover/card:opacity-100 wide:group-focus-within/card:opacity-100">
             <BagMenu bag={bag} place="board" compact />
           </div>
         )}

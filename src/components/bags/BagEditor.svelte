@@ -2,7 +2,7 @@
   import { actions } from "astro:actions";
   import { untrack, type Snippet } from "svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
-  import { STATE_LABEL, STATE_TONE } from "../../lib/ui";
+  import { plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import BagForm from "./BagForm.svelte";
   import { bagValues, type BagValues, type PickerLists } from "./types";
@@ -13,11 +13,16 @@
   let pickDate = $state(false);
   let moveDate = $state(untrack(() => today));
   let busy = $state(false);
+  let busyAction = $state<"pick" | "upload" | null>(null);
   let error = $state("");
   let editingFreeze = $state<number | null>(null);
   let draft = $state({ started_on: "", ended_on: "" });
   let confirmRemove = $state<number | null>(null);
   let confirmDelete = $state(false);
+  let confirmRemoveImage = $state(false);
+  let formDirty = $state(false);
+  let confirmDiscardTop = $state(false);
+  let suppressUnload = $state(false);
   let imageChoices = $state<string[]>([]);
 
   const frozen = $derived(bag.state === "frozen");
@@ -33,10 +38,12 @@
 
   async function act(work: () => Promise<{ error?: { message: string } }>, after = () => location.reload()) {
     busy = true;
+    suppressUnload = true;
     error = "";
     const result = await work();
     if (result.error) {
       busy = false;
+      suppressUnload = false;
       error = result.error.message;
       return;
     }
@@ -47,16 +54,18 @@
     const { state, ...rest } = values;
     const { error: err } = await actions.bags.update({ id: bag.id, ...rest, ...(frozen ? {} : { state }), today });
     if (err) return err.message;
-    location.reload();
+    location.assign(`/bags/${bag.id}?saved=1`);
     return null;
   }
 
   async function pickProductImage() {
     busy = true;
+    busyAction = "pick";
     error = "";
     const res = await actions.bags.listImages({ id: bag.id });
     if (res.error) {
       busy = false;
+      busyAction = null;
       error = res.error.message;
       return;
     }
@@ -64,14 +73,17 @@
       const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl: res.data.urls[0] });
       if (saved.error) {
         busy = false;
+        busyAction = null;
         error = saved.error.message;
         return;
       }
-      location.reload();
+      suppressUnload = true;
+      location.assign(`/bags/${bag.id}?saved=1`);
       return;
     }
     imageChoices = res.data.urls;
     busy = false;
+    busyAction = null;
   }
 
   async function uploadPhoto(event: Event) {
@@ -79,17 +91,34 @@
     const file = input.files?.[0];
     if (!file) return;
     busy = true;
+    busyAction = "upload";
     error = "";
     const form = new FormData();
     form.set("file", file);
     const res = await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
     if (!res.ok) {
       busy = false;
+      busyAction = null;
       error = (await res.text()) || "Upload failed.";
       input.value = "";
       return;
     }
-    location.reload();
+    suppressUnload = true;
+    location.assign(`/bags/${bag.id}?saved=1`);
+  }
+
+  function closeEditor() {
+    editingBag = false;
+    formDirty = false;
+    confirmDiscardTop = false;
+  }
+
+  function requestTopCancel() {
+    if (formDirty && !confirmDiscardTop) {
+      confirmDiscardTop = true;
+      return;
+    }
+    closeEditor();
   }
 
   function startEditFreeze(f: Freeze) {
@@ -109,7 +138,7 @@
     );
 </script>
 
-<header class="mb-5 grid gap-3">
+<div class="mb-5 grid gap-3">
   <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div class="grid min-w-0 gap-2">
       <h1 class="m-0 text-[clamp(1.75rem,5vw,2.35rem)] leading-[1.12]">{bag.name}</h1>
@@ -130,25 +159,25 @@
     {#if !editingBag}
       <div class="flex flex-wrap items-center gap-2 pt-0.5">
         {#if bag.state === "sealed"}
-          <button class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }))}>
+          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }))}>
             Open bag
           </button>
-          <button class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }))}>
             Freeze
           </button>
         {:else if bag.state === "open"}
-          <button class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }))}>
             Freeze
           </button>
-          <button class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }))}>
             Mark empty
           </button>
         {:else if bag.state === "frozen"}
-          <button class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today: moveDate }))}>
+          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today: moveDate }))}>
             Thaw
           </button>
         {:else}
-          <button class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }))}>
             Reopen
           </button>
         {/if}
@@ -177,7 +206,7 @@
         {#if moveDate !== today}
           <button
             type="button"
-            class="cursor-pointer border-0 bg-transparent px-1 font-ui text-[0.85rem] text-accent underline underline-offset-2"
+            class="inline-flex cursor-pointer items-center border-0 bg-transparent px-1 font-ui text-[0.85rem] text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-2"
             onclick={() => (moveDate = today)}
           >
             Reset to today
@@ -185,7 +214,7 @@
         {/if}
         <button
           type="button"
-          class="cursor-pointer border-0 bg-transparent px-1 font-ui text-[0.85rem] text-muted hover:text-ink"
+          class="inline-flex cursor-pointer items-center border-0 bg-transparent px-1 font-ui text-[0.85rem] text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
           onclick={() => (pickDate = false)}
         >
           Done
@@ -193,7 +222,7 @@
       {:else}
         <button
           type="button"
-          class="cursor-pointer border-0 bg-transparent p-0 font-ui text-[0.82rem] text-muted hover:text-ink"
+          class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-[0.82rem] text-muted hover:text-ink pointer-coarse:min-h-11"
           onclick={() => (pickDate = true)}
         >
           {moveDate === today ? (frozen ? "Thaw on another date…" : "Freeze on another date…") : `${frozen ? "Thaw" : "Freeze"} date: ${show(moveDate)}`}
@@ -203,7 +232,7 @@
   {/if}
 
   {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
-</header>
+</div>
 
 {#if !editingBag}
   {#if children}
@@ -229,19 +258,19 @@
                   </label>
                 {/if}
                 <div class="flex flex-wrap gap-[0.4rem]">
-                  <button class="btn btn-small" disabled={busy} onclick={() => saveFreeze(f)}>Save</button>
-                  <button class="btn btn-small btn-quiet" onclick={() => (editingFreeze = null)}>Cancel</button>
+                  <button type="button" class="btn btn-small" disabled={busy} onclick={() => saveFreeze(f)}>Save</button>
+                  <button type="button" class="btn btn-small btn-quiet" onclick={() => (editingFreeze = null)}>Cancel</button>
                 </div>
               </div>
             {:else}
               <span>
                 {show(f.started_on)} – {f.ended_on ? show(f.ended_on) : "now"}
-                <span class="muted tabular-nums"> ({daysBetween(f.started_on, f.ended_on ?? today)} days)</span>
+                <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
               </span>
               <span class="flex items-center gap-3 text-[0.85rem]">
                 <button
                   type="button"
-                  class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-ink"
+                  class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
                   onclick={() => startEditFreeze(f)}
                 >
                   Edit
@@ -250,7 +279,7 @@
                   {#if confirmRemove === f.id}
                     <button
                       type="button"
-                      class="cursor-pointer border-0 bg-transparent p-0 font-ui font-semibold text-danger"
+                      class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-danger pointer-coarse:min-h-11 pointer-coarse:px-2"
                       disabled={busy}
                       onclick={() => act(() => actions.bags.deleteFreeze({ id: f.id, today }))}
                     >
@@ -258,7 +287,7 @@
                     </button>
                     <button
                       type="button"
-                      class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-ink"
+                      class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
                       onclick={() => (confirmRemove = null)}
                     >
                       Cancel
@@ -266,7 +295,7 @@
                   {:else}
                     <button
                       type="button"
-                      class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-danger"
+                      class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-danger pointer-coarse:min-h-11 pointer-coarse:px-2"
                       onclick={() => (confirmRemove = f.id)}
                     >
                       Remove
@@ -282,53 +311,83 @@
   {/if}
 {:else}
   <section class="rounded-md border border-line bg-surface p-5">
-    <div class="mb-4 flex items-center justify-between gap-2">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h2 class="m-0 text-[1.15rem]">Edit bag</h2>
-      <div class="flex items-center gap-3 font-ui text-[0.85rem]">
-        {#if bag.product_url}
-          <button
-            type="button"
-            class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-ink disabled:opacity-60"
-            disabled={busy}
-            onclick={pickProductImage}
-          >
-            {bag.image_key ? "Change image" : "Pick image"}
+      <div class="flex flex-wrap items-center gap-2 font-ui text-[0.88rem]">
+        {#if confirmDiscardTop}
+          <span class="text-muted">Discard changes?</span>
+          <button type="button" class="btn btn-small btn-danger" onclick={closeEditor}>Discard</button>
+          <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDiscardTop = false)}>Keep</button>
+        {:else}
+          <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-[0.88rem] text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={requestTopCancel}>
+            Cancel
           </button>
         {/if}
-        <label class="cursor-pointer font-ui text-muted hover:text-ink">
-          Upload photo
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
-        </label>
-        {#if bag.image_key}
+      </div>
+    </div>
+
+    <div class="mb-5 flex flex-wrap items-center gap-2 border-b border-line pb-4 font-ui text-[0.85rem]">
+      <span class="mr-1 text-muted">Photo</span>
+      {#if bag.product_url}
+        <button
+          type="button"
+          class="btn btn-small btn-quiet"
+          disabled={busy}
+          onclick={pickProductImage}
+        >
+          {busyAction === "pick" ? "Fetching…" : bag.image_key ? "Change image" : "Pick image"}
+        </button>
+      {/if}
+      <label class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "opacity-60" : ""}`}>
+        {busyAction === "upload" ? "Uploading…" : "Upload photo"}
+        <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
+      </label>
+      {#if bag.image_key}
+        {#if confirmRemoveImage}
+          <span class="text-muted">Remove photo?</span>
           <button
             type="button"
-            class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-danger disabled:opacity-60"
+            class="btn btn-small btn-danger"
             disabled={busy}
             onclick={() => act(() => actions.bags.removeImage({ id: bag.id }))}
+          >
+            Yes, remove
+          </button>
+          <button
+            type="button"
+            class="btn btn-small btn-quiet"
+            onclick={() => (confirmRemoveImage = false)}
+          >
+            Keep
+          </button>
+        {:else}
+          <button
+            type="button"
+            class="btn btn-small btn-danger"
+            disabled={busy}
+            onclick={() => (confirmRemoveImage = true)}
           >
             Remove image
           </button>
         {/if}
-        <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-muted hover:text-ink" onclick={() => (editingBag = false)}>
-          Cancel
-        </button>
-      </div>
+      {/if}
     </div>
 
     {#if imageChoices.length}
       <div class="mb-5 rounded-md border border-line bg-sunken/50 p-3">
         <div class="mb-2 flex items-center justify-between gap-2 font-ui text-[0.82rem] text-muted">
           <span>Choose a photo from the product page</span>
-          <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-muted hover:text-ink" onclick={() => (imageChoices = [])}>
+          <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => (imageChoices = [])}>
             Dismiss
           </button>
         </div>
         <div class="flex gap-2.5 overflow-x-auto pb-1">
-          {#each imageChoices as url (url)}
+          {#each imageChoices as url, i (url)}
             <button
               type="button"
+              aria-label={`Use photo ${i + 1}`}
               disabled={busy}
-              class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+              class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
               onclick={() => act(() => actions.bags.setImageFromUrl({ id: bag.id, imageUrl: url }))}
             >
               <img src={url} alt="" class="size-20 object-cover" loading="lazy" />
@@ -343,9 +402,14 @@
       {lists}
       {today}
       {frozen}
+      {suppressUnload}
+      onDirtyChange={(d) => {
+        formDirty = d;
+        if (!d) confirmDiscardTop = false;
+      }}
       submitLabel="Save changes"
       submit={save}
-      onCancel={() => (editingBag = false)}
+      onCancel={closeEditor}
     >
       {#snippet footerRight()}
         {#if confirmDelete}

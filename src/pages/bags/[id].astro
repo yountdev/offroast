@@ -7,7 +7,7 @@ import App from "../../layouts/App.astro";
 import { getBag, type Bag } from "../../lib/db/bags";
 import { DbError } from "../../lib/db/errors";
 import { listOptions } from "../../lib/db/options";
-import { bagImageSrc, caffeineSummary, formatDate, formatGrams } from "../../lib/ui";
+import { bagImageSrc, caffeineSummary, formatDate, formatGrams, plural } from "../../lib/ui";
 import { todayIn } from "../../shared/dates";
 import { env } from "cloudflare:workers";
 
@@ -24,6 +24,7 @@ if (Number.isInteger(id) && id > 0) {
 if (!bag) Astro.response.status = 404;
 const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
 const added = Astro.url.searchParams.has("added");
+const saved = Astro.url.searchParams.has("saved");
 const cafInfo = bag ? caffeineSummary(bag) : null;
 const imgSrc = bag ? bagImageSrc(bag) : null;
 const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length || bag.tasting_notes.length || cafInfo || bag.product_url));
@@ -34,8 +35,13 @@ const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length
     bag && lists ? (
       <div class={imgSrc ? "max-w-4xl" : "max-w-3xl"}>
         {added && (
-          <p class="note mb-4 rounded-md border border-line bg-surface px-4 py-[0.7rem]">
+          <p class="note mb-4 rounded-md border border-line bg-surface px-4 py-[0.7rem]" role="status">
             Added. <a href="/add">Add another</a>
+          </p>
+        )}
+        {!added && saved && (
+          <p class="note mb-4 rounded-md border border-line bg-surface px-4 py-[0.7rem]" role="status">
+            Saved.
           </p>
         )}
 
@@ -61,13 +67,19 @@ const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length
 
             <section class="overflow-hidden rounded-md border border-line bg-surface">
               <div class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-4 px-5 py-4">
-                <div class="flex items-baseline gap-2 font-ui">
+                <div
+                  class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-ui"
+                  title={bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined}
+                >
                   {bag.days_rested === null ? (
                     <span class="text-[1.1rem] font-medium text-muted">No roast date</span>
                   ) : (
                     <>
                       <strong class="text-[2rem] leading-none font-bold tabular-nums text-ink">{bag.days_rested}</strong>
-                      <span class="text-[0.9rem] text-muted">{bag.days_rested === 1 ? "day rested" : "days rested"}</span>
+                      <span class="text-[0.9rem] text-muted">
+                        {bag.days_rested === 1 ? "day rested" : "days rested"}
+                        {bag.state === "frozen" ? " · paused while frozen" : ""}
+                      </span>
                     </>
                   )}
                 </div>

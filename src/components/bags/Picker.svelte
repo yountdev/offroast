@@ -13,7 +13,8 @@
     placeholder?: string;
   }
 
-  let { label, options, multiple = false, colored = false, casing, value = $bindable(), placeholder = "" }: Props = $props();
+  let { label, options, multiple = false, colored = false, casing, value = $bindable(), placeholder }: Props = $props();
+  const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
   const lc = (s: string) => s.toLocaleLowerCase();
@@ -131,7 +132,7 @@
       {#each chosen as name (name)}
         <span class={colored ? `chip tone-${toneOf(name)}` : "chip chip-plain"}>
           {name}
-          <button type="button" class="cursor-pointer border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit" aria-label={`Remove ${name}`} onclick={() => remove(name)}>×</button>
+          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:min-h-9 pointer-coarse:min-w-8" aria-label={`Remove ${name}`} onclick={() => remove(name)}>×</button>
         </span>
       {/each}
     {/if}
@@ -140,13 +141,13 @@
       id={`${uid}-input`}
       role="combobox"
       aria-expanded={open && items.length > 0}
-      aria-controls={`${uid}-list`}
+      aria-controls={open && items.length > 0 ? `${uid}-list` : undefined}
       aria-activedescendant={open && items[active] ? `${uid}-opt-${active}` : undefined}
       aria-autocomplete="list"
       autocomplete="off"
       class="min-h-8 min-w-24 flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0"
       autocapitalize={casing === "sentence" ? "sentences" : "words"}
-      {placeholder}
+      placeholder={effectivePlaceholder}
       bind:value={query}
       oninput={() => {
         open = true;
@@ -165,7 +166,7 @@
     {#if !multiple && query}
       <button
         type="button"
-        class="cursor-pointer border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-[1.2rem] text-muted"
+        class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-[1.2rem] text-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         aria-label={`Clear ${label}`}
         onmousedown={(e) => e.preventDefault()}
         onclick={() => {
@@ -209,7 +210,7 @@
           </span>
           <button
             type="button"
-            class="cursor-pointer border-0 bg-transparent p-0 font-ui text-[0.82rem] font-semibold text-accent underline underline-offset-2"
+            class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-[0.82rem] font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
             onmousedown={(e) => e.preventDefault()}
             onclick={() => applySuggestion(hint.name, hint.suggested, hint.committed)}
           >

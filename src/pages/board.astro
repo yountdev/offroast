@@ -2,7 +2,7 @@
 import BoardCard from "../components/bags/BoardCard.astro";
 import App from "../layouts/App.astro";
 import { listBags } from "../lib/db/bags";
-import { STATE_LABEL, STATE_TONE } from "../lib/ui";
+import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { BAG_STATES } from "../shared/schemas";
 import { env } from "cloudflare:workers";
@@ -19,7 +19,7 @@ const columns = BAG_STATES.map((state) => {
   <div class="page-head">
     <h1 class="page-title">Board</h1>
   </div>
-  <div class="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] items-start gap-4">
+  <div class="grid grid-cols-1 items-start gap-4 wide:grid-cols-3">
     {
       columns.map((col) => (
         <section
@@ -31,15 +31,21 @@ const columns = BAG_STATES.map((state) => {
             <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
           </h2>
           {col.state === "empty" ? (
-            <details class="group">
-              <summary class="muted cursor-pointer text-[0.9rem] hover:text-ink group-open:mb-[0.6rem]">
-                <span class="group-open:hidden">{`Show ${col.bags.length} empty bags`}</span>
-                <span class="hidden group-open:inline">{`Hide ${col.bags.length} empty bags`}</span>
-              </summary>
-              <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0">
-                {col.bags.map((bag) => <BoardCard bag={bag} />)}
-              </ul>
-            </details>
+            col.bags.length === 0 ? (
+              <p class="muted m-0 text-[0.88rem]">None</p>
+            ) : (
+              <details class="group">
+                <summary class="muted inline-flex cursor-pointer items-center text-[0.9rem] hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11">
+                  <span class="group-open:hidden">{`Show ${plural(col.bags.length, "empty bag")}`}</span>
+                  <span class="hidden group-open:inline">{`Hide ${plural(col.bags.length, "empty bag")}`}</span>
+                </summary>
+                <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0">
+                  {col.bags.map((bag) => <BoardCard bag={bag} />)}
+                </ul>
+              </details>
+            )
+          ) : col.bags.length === 0 ? (
+            <p class="muted m-0 text-[0.88rem]">None</p>
           ) : (
             <ul class="m-0 grid list-none gap-2 p-0">
               {col.bags.map((bag) => <BoardCard bag={bag} />)}

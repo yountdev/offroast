@@ -27,7 +27,7 @@ const hidden = items.slice(limit);
         {shown.map((item) => (
           <a
             href={`/all?${filterKey}=${item.id}`}
-            class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 hover:bg-sunken"
+            class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken"
           >
             <span class="truncate">{item.name}</span>
             <span class="flex items-center gap-2">
@@ -38,7 +38,7 @@ const hidden = items.slice(limit);
         ))}
         {hidden.length > 0 && (
           <details class="group mt-1.5">
-            <summary class="muted cursor-pointer px-1.5 py-1 text-[0.83rem] tabular-nums hover:text-ink">
+            <summary class="muted inline-flex cursor-pointer items-center px-1.5 py-1 text-[0.83rem] tabular-nums hover:text-ink pointer-coarse:min-h-11">
               <span class="group-open:hidden">{`Show ${hidden.length} more`}</span>
               <span class="hidden group-open:inline">{`Hide ${hidden.length} more`}</span>
             </summary>
@@ -46,7 +46,7 @@ const hidden = items.slice(limit);
               {hidden.map((item) => (
                 <a
                   href={`/all?${filterKey}=${item.id}`}
-                  class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 hover:bg-sunken"
+                  class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken"
                 >
                   <span class="truncate">{item.name}</span>
                   <span class="flex items-center gap-2">
