@@ -1,7 +1,7 @@
 ---
 import BagList from "../components/bags/BagList.astro";
 import App from "../layouts/App.astro";
-import { listBags, type Bag } from "../lib/db/bags";
+import { compareByRoastDate, listBags, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
 import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
 import { todayIn } from "../shared/dates";
@@ -40,17 +40,19 @@ const matchesQuery = (b: Bag) =>
   b.varietals.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
   b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower));
 
-const bags = all.filter(
-  (b) =>
-    matchesQuery(b) &&
-    (!state || b.state === state) &&
-    (!caffeine || b.caffeine === caffeine) &&
-    (!family || b.tasting_notes.some((t) => t.family === family)) &&
-    (!roaster || b.roaster?.id === roaster) &&
-    (!origin || b.origin?.id === origin) &&
-    (!source || b.source?.id === source) &&
-    tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
-);
+const bags = all
+  .filter(
+    (b) =>
+      matchesQuery(b) &&
+      (!state || b.state === state) &&
+      (!caffeine || b.caffeine === caffeine) &&
+      (!family || b.tasting_notes.some((t) => t.family === family)) &&
+      (!roaster || b.roaster?.id === roaster) &&
+      (!origin || b.origin?.id === origin) &&
+      (!source || b.source?.id === source) &&
+      tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
+  )
+  .sort(compareByRoastDate);
 const secondaryCount = [caffeine, source, ...Object.values(tagIds)].filter(Boolean).length;
 const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
 const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
