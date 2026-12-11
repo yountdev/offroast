@@ -188,6 +188,17 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   );
 }
 
+export function compareByRoastDate(
+  a: Pick<Bag, "roast_date" | "name" | "id">,
+  b: Pick<Bag, "roast_date" | "name" | "id">,
+): number {
+  return (
+    (b.roast_date ?? "").localeCompare(a.roast_date ?? "") ||
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+    a.id - b.id
+  );
+}
+
 export function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
   return queryBags(db, bagWhere(filters), today);
 }

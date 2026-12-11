@@ -1,7 +1,7 @@
 ---
 import BoardCard from "../components/bags/BoardCard.astro";
 import App from "../layouts/App.astro";
-import { listBags } from "../lib/db/bags";
+import { compareByRoastDate, listBags } from "../lib/db/bags";
 import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { BAG_STATES } from "../shared/schemas";
@@ -10,7 +10,7 @@ import { env } from "cloudflare:workers";
 const bags = await listBags(env.DB, {}, todayIn());
 const columns = BAG_STATES.map((state) => {
   const list = bags.filter((b) => b.state === state);
-  if (state === "empty") list.sort((a, b) => (b.roast_date ?? "").localeCompare(a.roast_date ?? ""));
+  if (state === "empty") list.sort(compareByRoastDate);
   return { state, bags: list };
 });
 ---
