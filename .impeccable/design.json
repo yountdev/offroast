@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-10T12:59:15-05:00",
-  "title": "Design System: Parchment",
+  "title": "Design System: Off Roast",
   "extensions": {
     "colorMeta": {
       "roasted-terracotta": {
@@ -266,13 +266,13 @@
       "kind": "nav",
       "refersTo": "nav-bar",
       "description": "Desktop header with bold wordmark, hairline bottom divider, and 2px espresso-ink active underline.",
-      "html": "<header class=\"ds-nav\"><a class=\"ds-nav-brand\" href=\"#\">Parchment</a><nav class=\"ds-nav-links\"><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">On hand</a><a class=\"ds-nav-link\" href=\"#\">All bags</a><a class=\"ds-nav-link\" href=\"#\">Board</a><a class=\"ds-nav-link\" href=\"#\">Roasters</a></nav></header>",
+      "html": "<header class=\"ds-nav\"><a class=\"ds-nav-brand\" href=\"#\">Off Roast</a><nav class=\"ds-nav-links\"><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">On hand</a><a class=\"ds-nav-link\" href=\"#\">All bags</a><a class=\"ds-nav-link\" href=\"#\">Board</a><a class=\"ds-nav-link\" href=\"#\">Roasters</a></nav></header>",
       "css": ".ds-nav { display: flex; align-items: stretch; gap: 1.5rem; border-bottom: 1px solid var(--color-line, #dedcd7); background: var(--color-bg, #ffffff); padding: 0 1.25rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-nav-brand { display: flex; min-height: 3.5rem; align-items: center; font-size: 1.25rem; font-weight: 700; color: var(--color-ink, #14120f); text-decoration: none; } .ds-nav-links { display: flex; gap: 0.25rem; } .ds-nav-link { display: flex; min-height: 3.5rem; align-items: center; border-bottom: 2px solid transparent; padding: 0 0.75rem; color: var(--color-muted, #56514a); text-decoration: none; } .ds-nav-link:hover { color: var(--color-ink, #14120f); } .ds-nav-link[aria-current=\"page\"] { border-bottom-color: var(--color-ink, #14120f); font-weight: 600; color: var(--color-ink, #14120f); }"
     }
   ],
   "narrative": {
     "northStar": "The Roaster's Index Card",
-    "overview": "Parchment is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.\n\nThe visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where color only appears when it carries meaning.",
+    "overview": "Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.\n\nThe visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where color only appears when it carries meaning.",
     "keyCharacteristics": [
       "Tactile and restrained controls with generous 44px touch targets on coarse pointers.",
       "Flat-by-default surfaces separated by warm 1px hairline borders rather than drop shadows.",
