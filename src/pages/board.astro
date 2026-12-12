@@ -4,11 +4,19 @@ import App from "../layouts/App.astro";
 import { compareByRoastDate, listBags } from "../lib/db/bags";
 import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
 import { todayIn } from "../shared/dates";
-import { BAG_STATES } from "../shared/schemas";
+import type { BagState } from "../shared/rest";
 import { env } from "cloudflare:workers";
 
+const BOARD_ORDER: BagState[] = ["open", "sealed", "frozen", "empty"];
+const EMPTY_COPY: Record<BagState, string> = {
+  sealed: "No sealed bags",
+  open: "No open bags — drag a bag here",
+  frozen: "No frozen bags",
+  empty: "No empty bags",
+};
+
 const bags = await listBags(env.DB, {}, todayIn());
-const columns = BAG_STATES.map((state) => {
+const columns = BOARD_ORDER.map((state) => {
   const list = bags.filter((b) => b.state === state);
   if (state === "empty") list.sort(compareByRoastDate);
   return { state, bags: list };
@@ -19,35 +27,42 @@ const columns = BAG_STATES.map((state) => {
   <div class="page-head">
     <h1 class="page-title">Board</h1>
   </div>
-  <div class="grid grid-cols-1 items-start gap-4 wide:grid-cols-3">
+  <div data-board-live role="status" aria-live="polite" class="sr-only"></div>
+  <div data-board class="grid grid-cols-1 items-start gap-4 wide:grid-cols-3">
     {
       columns.map((col) => (
         <section
-          class={`rounded-md border border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] p-[0.9rem] tone-${STATE_TONE[col.state]}${col.state === "empty" ? " col-span-full" : ""}`} aria-labelledby={`col-${col.state}`}>
-          <h2 id={`col-${col.state}`} class="mb-[0.6rem] flex items-center justify-between text-base">
-            <a class="chip text-[0.95rem] font-semibold no-underline hover:underline" href={`/all?state=${col.state}`}>
+          data-board-column={col.state}
+          class={`rounded-md border border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] p-[0.9rem] tone-${STATE_TONE[col.state]}${col.state === "empty" ? " col-span-full" : ""}`}
+          aria-labelledby={`col-${col.state}`}
+        >
+          <h2 id={`col-${col.state}`} class="mb-[0.6rem] flex items-center justify-between gap-2 text-base">
+            <a class="chip text-[0.95rem] font-semibold no-underline decoration-1 underline-offset-2 hover:underline" href={`/all?state=${col.state}`}>
               {STATE_LABEL[col.state]}
             </a>
-            <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
+            <span class="flex items-center gap-2">
+              <span data-drop-whisper class="board-drop-whisper" aria-hidden="true"></span>
+              <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
+            </span>
           </h2>
           {col.state === "empty" ? (
             col.bags.length === 0 ? (
-              <p class="muted m-0 text-[0.88rem]">None</p>
+              <p data-empty-placeholder class="muted m-0 text-[0.88rem]">{EMPTY_COPY[col.state]}</p>
             ) : (
-              <details class="group">
+              <details data-empty-details class="group">
                 <summary class="muted inline-flex cursor-pointer items-center text-[0.9rem] hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11">
-                  <span class="group-open:hidden">{`Show ${plural(col.bags.length, "empty bag")}`}</span>
-                  <span class="hidden group-open:inline">{`Hide ${plural(col.bags.length, "empty bag")}`}</span>
+                  <span data-empty-show class="group-open:hidden">{`Show ${plural(col.bags.length, "empty bag")}`}</span>
+                  <span data-empty-hide class="hidden group-open:inline">{`Hide ${plural(col.bags.length, "empty bag")}`}</span>
                 </summary>
-                <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0">
+                <ul data-column-list class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0">
                   {col.bags.map((bag) => <BoardCard bag={bag} />)}
                 </ul>
               </details>
             )
           ) : col.bags.length === 0 ? (
-            <p class="muted m-0 text-[0.88rem]">None</p>
+            <p data-empty-placeholder class="muted m-0 text-[0.88rem]">{EMPTY_COPY[col.state]}</p>
           ) : (
-            <ul class="m-0 grid list-none gap-2 p-0">
+            <ul data-column-list class="m-0 grid list-none gap-2 p-0">
               {col.bags.map((bag) => <BoardCard bag={bag} />)}
             </ul>
           )}
@@ -56,3 +71,22 @@ const columns = BAG_STATES.map((state) => {
     }
   </div>
 </App>
+
+<script>
+  import { actions } from "astro:actions";
+  import { reloadWithToast, showToast } from "../scripts/bag-actions";
+  import { initBoardDrag } from "../scripts/board-drag";
+  import { localToday } from "../shared/dates";
+
+  const board = document.querySelector<HTMLElement>("[data-board]");
+  if (board) {
+    initBoardDrag(board, {
+      freeze: (input) => actions.bags.freeze(input),
+      thaw: (input) => actions.bags.thaw(input),
+      update: (input) => actions.bags.update(input),
+      today: localToday,
+      showToast,
+      reloadWithToast,
+    });
+  }
+</script>
