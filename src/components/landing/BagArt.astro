@@ -1,0 +1,23 @@
+---
+interface Props {
+  coffee: "Nyeri" | "Guji" | "Huila";
+}
+const { coffee } = Astro.props;
+---
+
+<span class="bag-art" data-coffee={coffee} aria-hidden="true"></span>
+
+<style>
+  .bag-art {
+    display: block;
+    width: 100%;
+    aspect-ratio: 8 / 15;
+    background: url("/brand/coffee-bags.webp") left 55% / 300% auto no-repeat;
+  }
+  [data-coffee="Guji"] {
+    background-position-x: center;
+  }
+  [data-coffee="Huila"] {
+    background-position-x: right;
+  }
+</style>

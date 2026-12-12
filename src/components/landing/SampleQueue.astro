@@ -1,0 +1,213 @@
+---
+import StateChip from "../bags/StateChip.astro";
+import BagArt from "./BagArt.astro";
+import { coffees, daysRested } from "./sample";
+
+const total = coffees.reduce((sum, bag) => sum + bag.grams, 0);
+const weekly = 200;
+---
+
+<div class="sample">
+  <div>
+    <h2 id="queue-title">What’s on hand?</h2>
+    <p class="description">Track open, sealed, and frozen bags together. Estimate how long they’ll last based on how much you brew each week.</p>
+    <div class="estimate">
+      <div class="flex items-baseline justify-between gap-2">
+        <label for="weekly">Coffee per week</label>
+        <span id="amount">{weekly} g</span>
+      </div>
+      <input id="weekly" type="range" min="50" max="600" step="25" value={weekly} data-total={total} hidden />
+      <p class="result" aria-live="polite">
+        <span>{total} g on hand</span>
+        <strong id="weeks">About {total / weekly} weeks</strong>
+      </p>
+    </div>
+  </div>
+  <div>
+    <h3>Sample queue <span>{coffees.length} bags</span></h3>
+    <ul>
+      {coffees.map(bag => (
+        <li>
+          <div class="thumb"><BagArt coffee={bag.name} /></div>
+          <div class="details">
+            <strong>{bag.name}</strong>
+            <p>{bag.origin}, {bag.grams} g</p>
+          </div>
+          <StateChip state={bag.state} />
+          <p class="rested">
+            <strong data-queue-guji={bag.name === "Guji" ? "" : undefined}>{daysRested(bag)}</strong> days
+            <span class="sr-only">rested</span>
+          </p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</div>
+
+<script>
+  import { plural } from "../../lib/ui";
+  const weekly = document.querySelector<HTMLInputElement>("#weekly")!;
+  const amount = document.querySelector("#amount")!;
+  const weeks = document.querySelector("#weeks")!;
+  function updateEstimate() {
+    const grams = weekly.valueAsNumber;
+    const min = Number(weekly.min);
+    const max = Number(weekly.max);
+    const pct = ((grams - min) / (max - min)) * 100;
+    const duration = Math.round(Number(weekly.dataset.total) / grams * 10) / 10;
+    weekly.style.setProperty("--progress", `${pct}%`);
+    weekly.setAttribute("aria-valuetext", `${grams} grams`);
+    amount.textContent = grams + " g";
+    weeks.textContent = "About " + plural(duration, "week");
+  }
+  weekly.hidden = false;
+  weekly.addEventListener("input", updateEstimate);
+  updateEstimate();
+</script>
+
+<style>
+  .sample {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    column-gap: 7%;
+    align-items: center;
+  }
+  h2 {
+    font-size: clamp(2rem, 3.75vw, 3.25rem);
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+  .description {
+    margin-block: 1rem 2rem;
+    color: var(--color-muted);
+    font-size: 1.125rem;
+    line-height: 1.55;
+    max-width: 25rem;
+  }
+  .estimate { max-width: 24rem; }
+  label, #amount { font-weight: 500; }
+  #amount { font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    --progress: 27.27%;
+    appearance: none;
+    width: 100%;
+    height: 44px;
+    background: transparent;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(
+      to right,
+      var(--color-accent) 0%,
+      var(--color-accent) var(--progress),
+      var(--color-line) var(--progress),
+      var(--color-line) 100%
+    );
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    outline: 2px solid var(--color-surface);
+    transition: transform 160ms var(--ease);
+  }
+  input[type="range"]:active::-webkit-slider-thumb {
+    transform: scale(0.92);
+  }
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-line);
+  }
+  input[type="range"]::-moz-range-progress {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-accent);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--color-surface);
+    border-radius: 50%;
+    background: var(--color-accent);
+    transition: transform 160ms var(--ease);
+  }
+  input[type="range"]:active::-moz-range-thumb {
+    transform: scale(0.92);
+  }
+  input[type="range"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+  @media (prefers-reduced-motion: reduce) {
+    input[type="range"]::-webkit-slider-thumb,
+    input[type="range"]::-moz-range-thumb { transition: none; }
+  }
+  @media (forced-colors: active) {
+    input[type="range"] { appearance: auto; }
+  }
+  .result {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .result span { color: var(--color-muted); }
+  .result strong { color: var(--color-accent); font-weight: 500; }
+  h3, li {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    border-bottom: 1px solid var(--color-line);
+    padding-block: 1rem;
+  }
+  h3 {
+    justify-content: space-between;
+    font-size: 1.25rem;
+    font-weight: 500;
+    padding-top: 0;
+  }
+  h3 span, .details p {
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  h3 span {
+    font-variant-numeric: tabular-nums;
+  }
+  .details { flex: 1; }
+  .details strong { font-size: 1.0625rem; font-weight: 500; }
+  .thumb { width: 2.25rem; }
+  .rested {
+    min-width: 5.5rem;
+    text-align: right;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .rested strong { color: var(--color-ink); font-size: 1.125rem; font-weight: 600; }
+  @media (min-width: 56rem) and (max-width: 70rem) {
+    .sample { column-gap: 4.5%; }
+  }
+  @media (max-width: 55.999rem) {
+    .sample { grid-template-columns: 1fr; row-gap: 2.5rem; }
+    .estimate, .description { max-width: none; }
+    .description { margin-bottom: 1.5rem; }
+  }
+  @media (max-width: 30rem) {
+    .description { font-size: 1rem; }
+    li { gap: 0.5rem; }
+    .thumb { width: 1.75rem; }
+    .rested { min-width: 4rem; font-size: 0.8125rem; }
+    .rested strong { font-size: 1rem; }
+    .details p { font-size: 0.8125rem; }
+  }
+</style>

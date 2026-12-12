@@ -112,11 +112,11 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 
 export async function sendLoginEmail(env: Env, link: string) {
   await env.EMAIL.send({
-    from: { email: env.MAIL_FROM, name: "Parchment" },
+    from: { email: env.MAIL_FROM, name: "Off Roast" },
     to: env.OWNER_EMAIL,
-    subject: "Sign in to Parchment",
+    subject: "Sign in to Off Roast",
     text: [
-      "Open this link to sign in to Parchment. It works once and expires in 15 minutes.",
+      "Open this link to sign in to Off Roast. It works once and expires in 15 minutes.",
       "",
       link,
       "",
