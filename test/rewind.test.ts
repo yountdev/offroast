@@ -35,7 +35,7 @@ function makeBag(overrides: Partial<Bag> = {}): Bag {
   };
 }
 
-describe("Parchment Rewind", () => {
+describe("Off Roast Rewind", () => {
   it("only enables Rewind season in December and early January, defaulting early January to the prior year", () => {
     expect(isRewindSeason("2026-11-30")).toBe(false);
     expect(isRewindSeason("2026-12-01")).toBe(true);
@@ -174,7 +174,7 @@ describe("Parchment Rewind", () => {
     expect(report.highlights.deepestFreezeBag?.id).toBe(12);
 
     const text = formatRewindText(report);
-    expect(text).toContain("Parchment Rewind 2026 — The Clarity Purist");
+    expect(text).toContain("Off Roast Rewind 2026 — The Clarity Purist");
     expect(text).toContain("Top roaster: Sey (2 bags)");
     expect(text).toContain("Top notes: Jasmine");
   });

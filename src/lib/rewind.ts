@@ -698,7 +698,7 @@ export function buildRewind(
 
 export function formatRewindText(report: RewindReport): string {
   const lines = [
-    `Parchment Rewind ${report.year} — ${report.persona.title}`,
+    `Off Roast Rewind ${report.year} — ${report.persona.title}`,
     `${plural(report.totalBags, "bag")} / ${formatWeight(report.totalGrams)} / ~${report.estimatedCups.toLocaleString("en-US")} cups`,
   ];
   if (report.topRoasters[0]) {

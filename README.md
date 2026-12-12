@@ -1,8 +1,8 @@
-# Parchment
+# Off Roast
 
 A private tracker for coffee bags: roaster, origin, roast and rest dates, freezes, and how fast the stash is going. It runs as one Cloudflare Worker, with Astro and Svelte for the pages, D1 for data and R2 for nightly backups.
 
-Signed-out visitors see the Off Roast preview at `/`. The calculator runs in the browser and the examples use fictional bags. Signing in opens the private Parchment Queue at the same URL. Registration is still closed.
+Signed-out visitors see the Off Roast preview at `/`. The calculator runs in the browser and the examples use fictional bags. Signing in opens the private Queue at the same URL. Registration is still closed.
 
 ## Develop
 
