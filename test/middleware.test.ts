@@ -1,0 +1,120 @@
+import { createContext } from "astro/middleware";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SESSION_COOKIE } from "../src/lib/auth/sessions";
+import { onRequest } from "../src/middleware";
+
+const { getActionContext, prepare } = vi.hoisted(() => ({
+  getActionContext: vi.fn(),
+  prepare: vi.fn(),
+}));
+vi.mock("astro:actions", () => ({ getActionContext }));
+vi.mock("astro:middleware", () => import("astro/middleware"));
+vi.mock("cloudflare:workers", () => ({ env: { DB: { prepare }, RP_ID: "offroast.example" } }));
+
+beforeEach(() => {
+  prepare.mockReset();
+  getActionContext.mockReset().mockReturnValue({});
+});
+
+function request(path: string, init?: RequestInit) {
+  const context = createContext({
+    request: new Request(new URL(path, "https://offroast.example"), init),
+    defaultLocale: "",
+  });
+  const next = vi.fn(async () => new Response("Rendered"));
+  const response = Promise.resolve(onRequest(context, next)).then((result) => {
+    if (!result) throw new Error("Expected a middleware response");
+    return result;
+  });
+  return { context, next, response };
+}
+
+describe("public landing route", () => {
+  it.each([
+    ["GET", "/"],
+    ["GET", "/?view=frozen"],
+    ["HEAD", "/"],
+  ])("allows anonymous %s %s without querying the database", async (method, path) => {
+    const { context, next, response } = request(path, { method });
+
+    expect((await response).headers.get("Cache-Control")).toBe("private, no-store");
+    expect(next).toHaveBeenCalledOnce();
+    expect(context.locals.session).toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("passes the session through for the filtered queue", async () => {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const { context, next, response } = request("/?view=frozen", {
+      headers: { Cookie: SESSION_COOKIE + "=session-token" },
+    });
+
+    expect((await response).headers.get("Cache-Control")).toBe("private, no-store");
+    expect(context.locals.session?.method).toBe("passkey");
+    expect(context.url.searchParams.get("view")).toBe("frozen");
+    expect(next).toHaveBeenCalledOnce();
+  });
+});
+
+describe("anonymous route and action guards", () => {
+  it.each(["/settings", "/bags/1", "/board"])("redirects %s to sign-in", async (path) => {
+    const { next, response } = request(path);
+    const result = await response;
+
+    expect(result.status).toBe(303);
+    expect(result.headers.get("Location")).toBe("/login");
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it.each(["/login", "/login/email"])("continues to serve %s", async (path) => {
+    const { next, response } = request(path);
+
+    expect((await response).status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/api/export", "/api/bags/1/image", "/_actions/unknown"])(
+    "blocks anonymous access to %s before dispatch",
+    async (path) => {
+      const { next, response } = request(path);
+
+      expect((await response).status).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["auth.passkeys", "unknown", ""])("rejects the form action %j at the root", async (name) => {
+    if (name) getActionContext.mockReturnValue({ action: { name, calledFrom: "form" } });
+    const { next, response } = request("/?_action=" + name, { method: "POST" });
+
+    expect((await response).status).toBe(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("allows the public sign-in action on its RPC route", async () => {
+    getActionContext.mockReturnValue({ action: { name: "auth.signInOptions", calledFrom: "rpc" } });
+    const { next, response } = request("/_actions/auth.signInOptions", { method: "POST" });
+
+    expect((await response).status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/settings", "/api/bags/1/image"])(
+    "keeps %s protected when a public action is submitted to it",
+    async (path) => {
+      getActionContext.mockReturnValue({ action: { name: "auth.signInOptions", calledFrom: "form" } });
+      const { next, response } = request(path + "?_action=auth.signInOptions", { method: "POST" });
+
+      expect((await response).status).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+});

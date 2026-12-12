@@ -1,0 +1,274 @@
+---
+import BagArt from "./BagArt.astro";
+import { coffees, daysRested, gujiOnShelf } from "./sample";
+
+const scale = 28;
+---
+
+<figure class="comparison" aria-labelledby="rest-heading">
+  <figcaption id="rest-heading">
+    <span class="caption">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M7 3v4m10-4v4M3 10h18" />
+      </svg>
+      Both roasted Nov 1
+    </span>
+    <span class="date">As of Nov 22</span>
+  </figcaption>
+  {coffees.slice(0, 2).map((bag) => (
+    <div class="coffee" style={`--rest: ${100 * daysRested(bag) / scale}%`}>
+      <div class="art"><BagArt coffee={bag.name} /></div>
+      <div class="info">
+        <div class="summary">
+          <div>
+            <h2>{bag.name}</h2>
+            <p>{bag.origin}, {bag.process}</p>
+          </div>
+          <div class="count">
+            <strong data-guji-days={bag.name === "Guji" ? "" : undefined}>{daysRested(bag)}</strong>
+            <span>days rested</span>
+          </div>
+        </div>
+        <div class="ruler" aria-hidden="true">
+          <div class="track"><div class="fill"></div></div>
+          <div class="ticks">
+            {Array.from({ length: scale + 1 }, (_, day) => (
+              <i>{day % 7 === 0 && <span>{day}</span>}</i>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  ))}
+  <div class="control">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2v20m-3-18 3 3 3-3M9 20l3-3 3 3M3.34 7l17.32 10M3.5 10.6l3.9-1.24-.92-4M17.52 18.64l-.92-4 3.9-1.24M3.34 17 20.66 7M3.5 13.4l3.9 1.24-.92 4M17.52 5.36l-.92 4 3.9 1.24"/>
+    </svg>
+    <label for="freezer">Guji spent a week in the freezer</label>
+    <input type="checkbox" role="switch" id="freezer" checked hidden
+      data-frozen={daysRested(coffees[1])} data-shelf={gujiOnShelf} data-scale={scale} />
+    <span class="sr-only" role="status" id="rest-result"></span>
+  </div>
+</figure>
+
+<script>
+  const freezer = document.querySelector<HTMLInputElement>("#freezer")!;
+  const guji = document.querySelector<HTMLElement>("[data-guji-days]")!;
+  const result = document.querySelector("#rest-result")!;
+  function updateRest() {
+    const days = Number(freezer.checked ? freezer.dataset.frozen : freezer.dataset.shelf);
+    guji.textContent = String(days);
+    guji.closest<HTMLElement>(".coffee")!.style.setProperty("--rest", `${100 * days / Number(freezer.dataset.scale)}%`);
+    const queueDays = document.querySelector("[data-queue-guji]");
+    if (queueDays) queueDays.textContent = String(days);
+    result.textContent = `Guji rested ${days} days${freezer.checked ? ", with 7 days frozen" : ", with no time frozen"}.`;
+  }
+  document.querySelector('label[for="freezer"]')!.textContent = "Freeze Guji for a week";
+  freezer.hidden = false;
+  freezer.addEventListener("change", updateRest);
+  updateRest();
+</script>
+
+<style>
+  .comparison {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    min-width: 0;
+    margin: 0;
+    padding: 0 clamp(1.25rem, 2.5vw, 2rem);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+  }
+  figcaption, .caption, .summary, .control {
+    display: flex;
+    align-items: center;
+  }
+  figcaption, .summary {
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  figcaption {
+    padding-block: 1.25rem;
+    border-bottom: 1px solid var(--color-line);
+    font-size: 0.9375rem;
+  }
+  .caption {
+    gap: 0.5rem;
+    font-weight: 500;
+  }
+  .caption svg {
+    flex-shrink: 0;
+    color: var(--color-muted);
+  }
+  .date, .summary p, .count span, .ticks {
+    color: var(--color-muted);
+  }
+  .date {
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .coffee {
+    display: grid;
+    grid-template-columns: 19% 1fr;
+    align-items: center;
+    gap: 6%;
+    padding: 1.5rem 0;
+  }
+  .coffee + .coffee {
+    border-top: 1px solid var(--color-line);
+  }
+  .art {
+    width: 100%;
+    max-width: 5.25rem;
+    margin: auto;
+  }
+  .summary {
+    align-items: end;
+  }
+  .summary h2 {
+    margin: 0 0 0.25rem;
+    font-size: clamp(1.5rem, 2vw, 1.875rem);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .summary p, .count span {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  .count {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .count strong {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: clamp(2.5rem, 3.6vw, 3.25rem);
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ruler {
+    margin: 1rem 0.5rem 0;
+  }
+  .track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-line);
+    /* Clip the sliding bar at day zero, leaving room above and below for the marker. */
+    clip-path: inset(-8px 0);
+  }
+  .fill {
+    position: relative;
+    height: 100%;
+    transform: translateX(calc(var(--rest) - 100%));
+    background: var(--color-accent);
+  }
+  .fill::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    transform: translate(50%, -50%);
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    outline: 2px solid var(--color-surface);
+  }
+  .ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    height: 1.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .ticks i {
+    background: var(--color-line);
+    width: 1px;
+    height: 4px;
+    position: relative;
+  }
+  .ticks i:not(:empty) {
+    height: 8px;
+    background: color-mix(in srgb, var(--color-muted) 65%, transparent);
+  }
+  .ticks span {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    font-size: 0.75rem;
+    font-style: normal;
+    transform: translateX(-50%);
+  }
+  .control {
+    gap: 0.5rem;
+    border-top: 1px solid var(--color-line);
+    padding-block: 0.75rem;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  .control svg {
+    flex-shrink: 0;
+    color: var(--color-muted);
+  }
+  .control label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-height: 44px;
+  }
+  .control:has(input:not([hidden])) label, input { cursor: pointer; }
+  input {
+    appearance: none;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    position: relative;
+    border-radius: 6px;
+  }
+  input::before, input::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    border-radius: 2rem;
+  }
+  input::before {
+    width: 100%;
+    height: 24px;
+    background: var(--color-muted);
+  }
+  input::after {
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    background: var(--color-surface);
+  }
+  input:checked::before { background: var(--color-accent); }
+  input:checked::after { transform: translate(20px, -50%); }
+  input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .fill { transition: transform 320ms var(--ease); }
+    input::after { transition: transform 160ms var(--ease); }
+    input::before { transition: background-color 160ms var(--ease); }
+  }
+  @media (forced-colors: active) {
+    input { appearance: auto; }
+    input::before, input::after { display: none; }
+  }
+  @media (max-width: 34rem) {
+    .comparison { padding-inline: 1rem; }
+    figcaption { padding-block: 1rem; font-size: 0.8125rem; }
+    .caption { gap: 0.5rem; }
+    .date, .summary p, .count span { font-size: 0.75rem; }
+    .summary h2 { font-size: 1.25rem; }
+    .count strong { font-size: 2rem; }
+    .coffee { padding-block: 1.25rem; gap: 5%; }
+    .ruler { margin-top: 1rem; }
+    .control { font-size: 0.875rem; }
+  }
+</style>
