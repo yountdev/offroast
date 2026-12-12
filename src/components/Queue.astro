@@ -1,0 +1,70 @@
+---
+import BagList from "./bags/BagList.astro";
+import App from "../layouts/App.astro";
+import { listBags } from "../lib/db/bags";
+import { getStats } from "../lib/db/stats";
+import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
+import { todayIn } from "../shared/dates";
+import { env } from "cloudflare:workers";
+
+const [all, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
+const onHand = all.filter((b) => b.state !== "empty");
+const viewParam = Astro.url.searchParams.get("view");
+const views = ["all", "open", "sealed", "frozen"] as const;
+type QueueView = (typeof views)[number];
+const view: QueueView = views.find((v) => v === viewParam) ?? "all";
+const bags = view === "all" ? onHand : onHand.filter((b) => b.state === view);
+
+const counts: Record<QueueView, number> = {
+  all: onHand.length,
+  open: onHand.filter((b) => b.state === "open").length,
+  sealed: onHand.filter((b) => b.state === "sealed").length,
+  frozen: onHand.filter((b) => b.state === "frozen").length,
+};
+const pills: { key: QueueView; label: string; href: string }[] = [
+  { key: "all", label: "All", href: "/" },
+  { key: "open", label: "Open", href: "/?view=open" },
+  { key: "sealed", label: "Sealed", href: "/?view=sealed" },
+  { key: "frozen", label: "Frozen", href: "/?view=frozen" },
+];
+const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
+---
+
+<App title="Queue">
+  <div class="page-head">
+    <h1 class="page-title">Queue</h1>
+    <span class="muted text-[0.9rem]" title={tooltip}>
+      {`${plural(onHand.length, "bag")} / ${formatWeight(stats.grams_on_hand)} / ${formatRunway(stats.runway_weeks)}`}
+    </span>
+  </div>
+  {
+    onHand.length > 0 && (
+      <nav aria-label="Filter queue" class="mb-4 flex flex-wrap gap-1.5 font-ui">
+        {pills.map((p) => (
+          <a
+            href={p.href}
+            aria-current={view === p.key ? "page" : undefined}
+            class="inline-flex min-h-[2.1rem] items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[0.86rem] text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
+          >
+            <span>{p.label}</span>
+            <span class="tabular-nums opacity-80">{counts[p.key]}</span>
+          </a>
+        ))}
+      </nav>
+    )
+  }
+  {
+    bags.length ? (
+      <BagList bags={bags} menu />
+    ) : onHand.length ? (
+      <p class="muted my-4">
+        No bags in this view. <a href="/">Show all on hand</a>.
+      </p>
+    ) : (
+      <p class="muted my-4">
+        Nothing in the queue. <a href="/add">Add a bag</a>.
+      </p>
+    )
+  }
+</App>

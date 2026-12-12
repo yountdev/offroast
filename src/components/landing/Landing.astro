@@ -1,0 +1,254 @@
+---
+import Base from "../../layouts/Base.astro";
+import Wordmark from "./Wordmark.astro";
+import RestComparison from "./RestComparison.astro";
+import SampleQueue from "./SampleQueue.astro";
+import RoastCalculator from "./RoastCalculator.astro";
+
+const questions = [
+  {
+    question: "How do you count days rested?",
+    answer: "Roast day is day zero. Each day after that adds one, except for days you mark the bag as frozen. You can freeze and thaw the same bag more than once.",
+  },
+  {
+    question: "How long should I rest my coffee?",
+    answer: "Start with the roaster’s suggestion for that coffee. Off Roast shows how many days each bag has rested so you can compare it with the window you like.",
+  },
+  {
+    question: "Do I need to log every brew?",
+    answer: "No. Enter the weight of each bag and mark it empty when you finish it. Off Roast uses the total weight of your remaining bags and how much you brew each week to estimate how long your coffee will last.",
+  },
+  {
+    question: "Can I sign up yet?",
+    answer: "Off Roast is in private preview. You can try the calculator and sample queue without an account.",
+  },
+];
+---
+
+<Base page="landing">
+  <div class="landing" id="top">
+    <header>
+      <nav class="wrap flex items-center justify-between" aria-label="Main">
+        <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
+        <div class="links flex items-center">
+          <a href="#queue" class="hidden sm:inline-flex">Sample queue</a>
+          <a href="#faq">FAQ</a>
+          <a href="/login" class="sign-in">Sign in</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <div class="hero wrap">
+        <div class="intro">
+          <h1>Which bag<br /> should you<br /> open next?</h1>
+          <p class="lead">Off Roast tracks how long each coffee has rested since roasting. The count pauses in the freezer and resumes when you thaw the bag.</p>
+          <RoastCalculator />
+          <p class="availability">Public signup coming soon</p>
+        </div>
+        <RestComparison />
+      </div>
+
+      <section class="queue" id="queue" aria-labelledby="queue-title">
+        <div class="wrap"><SampleQueue /></div>
+      </section>
+
+      <section class="faq wrap" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Common questions</h2>
+        <div>
+          {questions.map(({question, answer}) => (
+            <details>
+              <summary>
+                {question}
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                  <path d="M5 12h14" /><path d="M12 5v14" />
+                </svg>
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap flex items-center justify-between">
+        <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
+        <a class="back" href="#top">
+          Back to top
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 19V5m-6 6 6-6 6 6" />
+          </svg>
+        </a>
+      </div>
+    </footer>
+  </div>
+</Base>
+
+<style>
+  .landing {
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --paper: light-dark(#f9f8f4, var(--color-bg));
+    --spacing-y: clamp(4rem, 7vw, 6rem);
+    background: var(--paper);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    width: min(74rem, 88%);
+    margin-inline: auto;
+  }
+  header {
+    border-bottom: 1px solid var(--color-line);
+  }
+  nav, footer .wrap {
+    min-height: 4.5rem;
+  }
+  .logo, .links a, .back {
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .logo {
+    color: var(--color-ink);
+  }
+  .links a, .back {
+    color: var(--color-muted);
+    transition: color 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+  }
+  .logo, .back, .sign-in, .links a[href="#faq"] {
+    display: inline-flex;
+  }
+  .links, .back {
+    gap: 1.5rem;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  .back { gap: 0.5rem; }
+  .links a:hover, .back:hover { color: var(--color-ink); }
+  .sign-in {
+    min-height: 2.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    padding: 0 1rem;
+    color: var(--color-ink);
+  }
+  .sign-in:hover {
+    background: var(--color-sunken);
+    border-color: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  }
+  @media (pointer: coarse) {
+    .sign-in { min-height: 44px; }
+  }
+  .hero, .faq {
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    column-gap: 7%;
+    padding-block: var(--spacing-y);
+  }
+  .hero {
+    align-items: center;
+    padding-block: clamp(4rem, 7vw, 6.5rem);
+  }
+  h1 {
+    margin-block: 0 1.5rem;
+    font-size: clamp(3.25rem, 5.75vw, 5rem);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.04;
+    text-wrap: initial;
+  }
+  .lead {
+    max-width: 26rem;
+    margin-bottom: 1.75rem;
+    font-size: 1.125rem;
+    line-height: 1.55;
+    color: var(--color-muted);
+    text-wrap: pretty;
+  }
+  .availability {
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-muted);
+  }
+  .queue {
+    padding-block: var(--spacing-y);
+    border-block: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .faq h2 {
+    margin: 0;
+    font-size: clamp(2rem, 3.2vw, 2.75rem);
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  details {
+    border-bottom: 1px solid var(--color-line);
+  }
+  details:first-child { border-top: 1px solid var(--color-line); }
+  summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 0;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    color: var(--color-ink);
+    list-style: none;
+    cursor: pointer;
+    transition: color 160ms var(--ease);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary svg {
+    flex: none;
+    color: var(--color-muted);
+    transition: color 160ms var(--ease);
+  }
+  summary path:last-child {
+    transition: opacity 160ms var(--ease);
+  }
+  summary:hover svg, details[open] summary svg { color: var(--color-ink); }
+  details[open] summary path:last-child { opacity: 0; }
+  details p {
+    margin: 0;
+    padding: 0 2rem 1.25rem 0;
+    color: var(--color-muted);
+    line-height: 1.6;
+  }
+  footer {
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--color-line);
+  }
+  footer .logo { width: 7.5rem; }
+  @media (prefers-reduced-motion: reduce) {
+    .links a, .back, summary, summary svg, summary path:last-child { transition: none; }
+  }
+  @media (min-width: 56rem) and (max-width: 70rem) {
+    .wrap { width: 91%; }
+    .hero, .faq { column-gap: 4.5%; }
+  }
+  @media (max-width: 55.999rem) {
+    .wrap { width: min(36rem, calc(100% - 2.5rem)); }
+    .hero, .faq {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 2.5rem;
+    }
+    .landing { --spacing-y: 3.5rem; }
+    .hero { padding-block: 3.25rem; }
+    h1 { font-size: clamp(3rem, 10.5vw, 4.25rem); }
+    .lead { max-width: none; }
+    .links { gap: 1.25rem; }
+  }
+  @media (max-width: 40rem) {
+    nav, footer .wrap { min-height: 4rem; }
+    .hero { padding-block: 2.75rem; row-gap: 2rem; }
+    .logo { width: 7.5rem; }
+    .links { gap: 1rem; font-size: 0.875rem; }
+    .sign-in { padding: 0 0.75rem; }
+    h1 { margin-block: 0 1.25rem; font-size: clamp(2.5rem, 12vw, 4rem); }
+    .lead { margin-bottom: 1.5rem; font-size: 1rem; }
+    summary { font-size: 1rem; }
+  }
+</style>

@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   output: "server",
-  site: process.env.SITE_URL || "https://coffee.example.com",
+  site: process.env.SITE_URL,
   adapter: cloudflare({ imageService: "passthrough" }),
   integrations: [svelte()],
   vite: { plugins: [tailwindcss()] },
