@@ -293,7 +293,7 @@
     actionError = "";
     try {
       await downloadRewindCardPng(report);
-      flashStatus(`Saved parchment-rewind-${report.year}.png.`);
+      flashStatus(`Saved off-roast-rewind-${report.year}.png.`);
     } catch {
       actionError = "Could not generate the PNG card in this browser. Try Copy summary instead.";
     } finally {
@@ -322,7 +322,7 @@
   <section class="mx-auto max-w-[38rem] rounded-md border border-line bg-surface p-7 font-ui">
     <h2 class="m-0 text-[1.4rem] font-bold tracking-[-0.02em]">No bags logged in {report.year}</h2>
     <p class="mt-2 mb-5 text-muted">
-      Parchment Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from {report.year} or switch to another year to see its tasting card.
+      Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from {report.year} or switch to another year to see its tasting card.
     </p>
     <div class="flex flex-wrap gap-2.5">
       <a class="btn" href="/add">Add bag</a>
@@ -381,7 +381,7 @@
     {/if}
 
     <section
-      aria-label={`Parchment Rewind ${report.year}`}
+      aria-label={`Off Roast Rewind ${report.year}`}
       class={viewAll ? "grid gap-5" : "relative"}
       ontouchstart={onTouchStart}
       ontouchend={onTouchEnd}
@@ -1099,7 +1099,7 @@
               {/if}
 
               <div class="mt-6 flex items-baseline justify-between gap-2 border-t border-line pt-4 font-ui text-[0.8rem] text-muted">
-                <span>Parchment — Coffee Bag Ledger</span>
+                <span>Off Roast — Coffee Bag Tracker</span>
                 <span class="tabular-nums">{report.year}</span>
               </div>
             </div>
