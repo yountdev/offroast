@@ -2,6 +2,7 @@
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
+  import { showToast } from "../lib/toast";
 
   interface Passkey {
     id: string;
@@ -45,6 +46,7 @@
       if (result.error) throw new Error(result.error.message);
       passkeys = [...passkeys, result.data];
       prompt = false;
+      showToast(`Added passkey "${result.data.name}".`);
     } catch (err) {
       const name = err instanceof Error ? err.name : "";
       if (name === "InvalidStateError") error = "This device already has a passkey here.";
@@ -61,6 +63,7 @@
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.map((p) => (p.id === id ? { ...p, name } : p));
     editing = null;
+    showToast(`Renamed passkey to "${name}".`);
   }
 
   async function remove(passkey: Passkey) {
@@ -71,6 +74,7 @@
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.filter((p) => p.id !== passkey.id);
     confirmRemove = null;
+    showToast(`Removed passkey "${passkey.name}".`);
   }
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
