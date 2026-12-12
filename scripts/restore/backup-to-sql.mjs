@@ -1,5 +1,5 @@
 // Turns a nightly backup (or an /api/export file) into SQL for an empty, migrated database.
-// Usage: node scripts/restore/backup-to-sql.mjs coffee-tracker-YYYY-MM-DD.json > restore.sql
+// Usage: node scripts/restore/backup-to-sql.mjs offroast-YYYY-MM-DD.json > restore.sql
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -15,8 +15,10 @@ const TABLES = [
 
 const literal = (v) => (v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
 
+const SUPPORTED_FORMATS = new Set(["offroast", "coffee-tracker"]);
+
 export function backupToSql(file) {
-  if (file?.format !== "coffee-tracker" || file.version !== 1) throw new Error("Not a Coffee Tracker backup (format 1)");
+  if (!SUPPORTED_FORMATS.has(file?.format) || file.version !== 1) throw new Error("Not an Off Roast backup (format 1)");
   const lines = [];
   for (const [table, columns] of TABLES) {
     for (const row of file[table]) {

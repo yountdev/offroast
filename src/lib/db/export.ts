@@ -1,7 +1,7 @@
 import { getSettings, type Settings } from "./stats";
 
 export interface ExportFile {
-  format: "coffee-tracker";
+  format: "offroast";
   version: 1;
   exported_at: string;
   settings: Settings;
@@ -32,7 +32,7 @@ export async function buildExport(db: D1Database, now = new Date()): Promise<Exp
   ]);
   const rows = <T>(r: D1Result) => r.results as unknown as T[];
   return {
-    format: "coffee-tracker",
+    format: "offroast",
     version: 1,
     exported_at: now.toISOString(),
     settings,
@@ -46,4 +46,4 @@ export async function buildExport(db: D1Database, now = new Date()): Promise<Exp
   };
 }
 
-export const exportFileName = (date: string) => `coffee-tracker-${date}.json`;
+export const exportFileName = (date: string) => `offroast-${date}.json`;

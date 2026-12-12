@@ -1017,7 +1017,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   );
 
   window.addEventListener(
-    "parchment:sync-board",
+    "offroast:sync-board",
     () => {
       const myGen = ++syncGeneration;
       runSync(myGen, false);

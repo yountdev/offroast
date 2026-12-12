@@ -1,5 +1,5 @@
 ---
-name: Parchment
+name: Off Roast
 description: Personal specialty coffee bag ledger — printed roaster card clarity with restrained, tactile utility.
 colors:
   roasted-terracotta: "#9a4a1f"
@@ -120,13 +120,13 @@ components:
     padding: "0.1rem 0.5rem"
 ---
 
-# Design System: Parchment
+# Design System: Off Roast
 
 ## Overview
 
 **Creative North Star: "The Roaster's Index Card"**
 
-Parchment is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.
+Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.
 
 The visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where color only appears when it carries meaning.
 
@@ -182,7 +182,7 @@ The palette is built on warm, ink-and-stone neutrals with a single roasted terra
 
 ## Layout
 
-Parchment is phone-first and pivots once at the `wide` breakpoint (`64rem` / 1024px):
+Off Roast is phone-first and pivots once at the `wide` breakpoint (`64rem` / 1024px):
 
 - **Container:** Centered `max-width: 76rem` with `1.25rem` (`px-5`) horizontal gutters.
 - **Mobile (`< 64rem`):** Fixed bottom tab bar (`min-height: 3.5rem` plus `env(safe-area-inset-bottom)`) with five slots and a centered circular Add Bag action; main content reserves bottom clearance (`6rem + safe-area-inset-bottom`). Bag lists render as vertical stacks of cards (`0.75rem` gap).
@@ -202,7 +202,7 @@ Surfaces are flat by default and rely on crisp 1px `hairline-stone` (or `hairlin
 
 ## Shapes
 
-Parchment uses crisp, modest corner radii with no pill-shaped buttons or exaggerated rounding:
+Off Roast uses crisp, modest corner radii with no pill-shaped buttons or exaggerated rounding:
 
 - **Controls, Cards, Tables & Menus:** Gently curved corners (`6px` / `rounded-md`) paired with 1px solid hairline borders.
 - **Chips & Menu Items:** Tighter corners (`4px` / `rounded`) so dense tag clusters read like neatly cut labels.
