@@ -67,7 +67,7 @@ Before launch, show the first screen to a few home brewers without explaining it
 
 ## 5. Preview implementation and artwork
 
-The preview uses **Check a roast date** as its primary action. Visitors can enter a roast date and frozen days locally. The comparison includes a freezer switch and the sample queue has a weekly consumption slider. The public page and sign-in use Off Roast. The signed-in app retains its current Parchment identity.
+The preview uses **Check a roast date** as its primary action. Visitors can enter a roast date and frozen days locally. The comparison includes a freezer switch and the sample queue has a weekly consumption slider. The public page, sign-in, and signed-in app all use Off Roast.
 
 The [public brand folder](../public/brand/) contains the adjusted wordmarks, original bean marks, touch icon and [social preview](../public/brand/preview.png). The [bag lineup](../public/brand/coffee-bags.webp) is one 864 × 576 transparent WebP. Each third maps to a sample coffee in [BagArt.astro](../src/components/landing/BagArt.astro). The labels and artwork are fictional.
 

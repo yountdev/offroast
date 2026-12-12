@@ -22,7 +22,7 @@ async function run(
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
     control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
-    window.dispatchEvent(new CustomEvent("parchment:sync-board"));
+    window.dispatchEvent(new CustomEvent("offroast:sync-board"));
     if (afterToast) showToast(afterToast.message, { undo: afterToast.undo });
     return true;
   }

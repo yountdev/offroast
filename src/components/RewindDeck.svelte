@@ -16,7 +16,7 @@
   let { report }: { report: RewindReport } = $props();
 
   const stateOrder: BagState[] = ["empty", "open", "sealed", "frozen"];
-  const triviaStorageKey = $derived(`parchment-rewind-trivia-${report.year}`);
+  const triviaStorageKey = $derived(`offroast-rewind-trivia-${report.year}`);
 
   const highlightRows = $derived.by(() => {
     const h = report.highlights;

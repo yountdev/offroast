@@ -2,7 +2,7 @@ import { actions } from "astro:actions";
 import { toast, type ExternalToast } from "svelte-sonner";
 import { localToday } from "../shared/dates";
 
-const TOAST_KEY = "parchment-toast";
+const TOAST_KEY = "offroast-toast";
 const LEGACY_TOAST_KEY = "bag-actions-toast";
 const SCROLL_KEY = "bag-actions-scroll";
 
@@ -161,7 +161,7 @@ export function showToast(
 
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
-    options.class = opts.undo ? `parchment-toast-${tone} parchment-toast-has-undo` : `parchment-toast-${tone}`;
+    options.class = opts.undo ? `offroast-toast-${tone} offroast-toast-has-undo` : `offroast-toast-${tone}`;
   } else if (!description) {
     options.description = message;
   }
@@ -184,7 +184,7 @@ export function showToast(
             return;
           }
           if (document.querySelector("[data-board]")) {
-            window.dispatchEvent(new CustomEvent("parchment:sync-board"));
+            window.dispatchEvent(new CustomEvent("offroast:sync-board"));
             showToast("Undone.");
           } else {
             reloadWithToast({ message: "Undone." });
