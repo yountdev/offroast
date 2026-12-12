@@ -350,7 +350,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
     }
   }
 
-  // Footer (single Parchment mark — no duplicate top-right logo)
+  // Footer (single Off Roast mark — no duplicate top-right logo)
   ctx.strokeStyle = line;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -360,7 +360,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   ctx.fillStyle = muted;
   ctx.font = `500 21px ${font}`;
-  ctx.fillText("Parchment — Coffee Bag Ledger", innerX, cardY + cardH - 36);
+  ctx.fillText("Off Roast — Coffee Bag Tracker", innerX, cardY + cardH - 36);
   ctx.textAlign = "right";
   ctx.fillText(String(report.year), innerX + innerW, cardY + cardH - 36);
   ctx.textAlign = "left";
@@ -375,14 +375,14 @@ export async function downloadRewindCardPng(report: RewindReport): Promise<void>
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `parchment-rewind-${report.year}.png`;
+  link.download = `off-roast-rewind-${report.year}.png`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function shareRewindCardPng(report: RewindReport): Promise<boolean> {
   const blob = await renderRewindCardBlob(report);
-  const file = new File([blob], `parchment-rewind-${report.year}.png`, { type: "image/png" });
+  const file = new File([blob], `off-roast-rewind-${report.year}.png`, { type: "image/png" });
   if (typeof navigator === "undefined" || !navigator.canShare?.({ files: [file] })) {
     throw new Error("Native sharing is not supported in this browser.");
   }
