@@ -292,7 +292,7 @@ describe("export", () => {
     const bag = await add({ roaster: "Onyx", tasting_notes: ["Cherry"], amount_g: 250 });
     await freezeBag(db(), bag.id, "2026-12-01");
     const file = await buildExport(db(), new Date("2026-12-10T08:00:00Z"));
-    expect(file.format).toBe("coffee-tracker");
+    expect(file.format).toBe("offroast");
     expect(file.bags).toHaveLength(1);
     expect(file.roasters.map((r) => r.name)).toEqual(["Onyx"]);
     expect(file.tags.map((t) => t.name)).toEqual(["Cherry"]);
@@ -300,7 +300,7 @@ describe("export", () => {
     expect(file.freezes[0]).toMatchObject({ started_on: "2026-12-01", ended_on: null, state_before: "sealed" });
 
     const key = await writeBackup(db(), d1.bucket, new Date("2026-12-10T08:00:00Z"));
-    expect(key).toBe("nightly/coffee-tracker-2026-12-10.json");
+    expect(key).toBe("nightly/offroast-2026-12-10.json");
     const stored = await d1.bucket.get(key);
     expect(JSON.parse(await stored!.text()).bags).toHaveLength(1);
   });

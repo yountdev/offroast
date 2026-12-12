@@ -21,13 +21,13 @@
   mobileOffset={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom))", left: "1rem", right: "1rem" }}
   toastOptions={{
     classes: {
-      toast: "parchment-toast",
-      title: "parchment-toast-title",
-      description: "parchment-toast-description",
-      actionButton: "parchment-toast-action",
-      cancelButton: "parchment-toast-cancel",
-      closeButton: "parchment-toast-close",
-      error: "parchment-toast-error",
+      toast: "offroast-toast",
+      title: "offroast-toast-title",
+      description: "offroast-toast-description",
+      actionButton: "offroast-toast-action",
+      cancelButton: "offroast-toast-cancel",
+      closeButton: "offroast-toast-close",
+      error: "offroast-toast-error",
     },
   }}
   errorIcon={null}

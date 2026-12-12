@@ -12,7 +12,7 @@ One person, the owner, signed in with the only account. He tracks the specialty 
 
 ## Product Purpose
 
-Parchment replaces his Notion coffee bag database. It shows what's on hand, how many days each bag has rested (days since roast, minus days frozen), and which bags are frozen or thawed. It also shows stats by roaster and how many weeks the coffee on hand will last at his weekly amount (200 g a week by default). Success means he reaches for it instead of Notion.
+Off Roast replaces his Notion coffee bag database. It shows what's on hand, how many days each bag has rested (days since roast, minus days frozen), and which bags are frozen or thawed. It also shows stats by roaster and how many weeks the coffee on hand will last at his weekly amount (200 g a week by default). Success means he reaches for it instead of Notion.
 
 ## Operating Context
 
@@ -27,7 +27,7 @@ Used at home around brewing: adding a new bag, opening or freezing one, checking
 
 ## Brand Commitments
 
-- Name: Parchment.
+- Name: Off Roast.
 - Phone-first.
 - Follows the device's light and dark mode.
 - State and tasting notes are the only colored parts of the interface.
