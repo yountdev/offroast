@@ -16,10 +16,18 @@ const notes = active ? bag.tasting_notes.slice(0, 3) : [];
 const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length) : 0;
 ---
 
-<li class="group/card relative grid gap-1 rounded-md border border-line bg-surface px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none hover:border-muted/60">
+<li
+  data-board-card
+  data-id={bag.id}
+  data-state={bag.state}
+  data-bag-name={bag.name}
+  data-days-rested={bag.days_rested ?? ""}
+  data-roast-date={bag.roast_date ?? ""}
+  class="group/card relative grid gap-1 rounded-md border border-line bg-surface px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none hover:border-muted/60"
+>
   <div class="flex items-baseline justify-between gap-3">
     <div class="flex min-w-0 flex-wrap items-center gap-[0.35rem]">
-      <a class="text-[0.95rem] leading-snug font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+      <a draggable="false" class="text-[0.95rem] leading-snug font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
         {bag.name}
       </a>
       <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
@@ -27,9 +35,13 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
     {
       active ? (
         bag.days_rested !== null && (
-          <span class="shrink-0 font-ui text-[0.82rem] whitespace-nowrap">
+          <span
+            class="shrink-0 font-ui text-[0.82rem] whitespace-nowrap"
+            aria-label={`${bag.days_rested} days rested`}
+            title={`${bag.days_rested} days rested`}
+          >
             <strong class="text-[0.95rem] font-semibold tabular-nums text-ink">{bag.days_rested}</strong>{" "}
-            <span class="text-muted">d</span>
+            <span class="text-muted" aria-hidden="true">d</span>
           </span>
         )
       ) : (
@@ -40,18 +52,12 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
     }
   </div>
 
-  {
-    (place || active) && (
-      <div class="flex items-center justify-between gap-2">
-        <p class="muted m-0 truncate text-[0.82rem] leading-snug">{place}</p>
-        {active && (
-          <div class="shrink-0 wide:absolute wide:right-2 wide:bottom-2 wide:opacity-65 wide:transition-opacity wide:duration-150 wide:motion-reduce:transition-none wide:group-hover/card:opacity-100 wide:group-focus-within/card:opacity-100">
-            <BagMenu bag={bag} place="board" compact />
-          </div>
-        )}
-      </div>
-    )
-  }
+  <div class="flex items-center justify-between gap-2">
+    <p class={`muted m-0 truncate text-[0.82rem] leading-snug${notes.length === 0 ? " wide:pr-7" : ""}`}>{place}</p>
+    <div class="shrink-0 pointer-coarse:-my-2 pointer-coarse:-mr-1.5 wide:absolute wide:right-2 wide:bottom-2 wide:opacity-65 wide:transition-opacity wide:duration-150 wide:motion-reduce:transition-none wide:group-hover/card:opacity-100 wide:group-focus-within/card:opacity-100">
+      <BagMenu bag={bag} place="board" compact />
+    </div>
+  </div>
 
   {
     notes.length > 0 && (

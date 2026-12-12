@@ -1,84 +1,13 @@
 import { actions } from "astro:actions";
+import { reloadWithToast, showToast, type ToastAction, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { localToday } from "../shared/dates";
 
-const SCROLL_KEY = "bag-actions-scroll";
-const TOAST_KEY = "bag-actions-toast";
-
-type UndoSpec = { type: "state"; id: number; state: "sealed" | "open" | "empty" };
-
-const saved = sessionStorage.getItem(SCROLL_KEY);
-if (saved) {
-  sessionStorage.removeItem(SCROLL_KEY);
-  const { path, y } = JSON.parse(saved) as { path: string; y: number };
-  if (path === location.pathname + location.search) window.scrollTo(0, y);
-}
-
-let hideTimer: ReturnType<typeof setTimeout> | undefined;
-
-function hideToast() {
-  clearTimeout(hideTimer);
-  document.getElementById("toast")?.remove();
-  document.body.classList.remove("pb-24");
-}
-
-function showToast(message: string, opts: { error?: boolean; undo?: UndoSpec } = {}) {
-  hideToast();
-  const el = document.createElement("div");
-  el.id = "toast";
-  el.setAttribute("role", opts.error ? "alert" : "status");
-  el.className = opts.error ? "note note-error toast items-center" : "note toast items-center text-ink";
-
-  const text = document.createElement("p");
-  text.className = "m-0";
-  text.textContent = message;
-  el.appendChild(text);
-
-  const controls = document.createElement("div");
-  controls.className = "flex shrink-0 items-center gap-1.5";
-
-  if (opts.undo) {
-    const undoSpec = opts.undo;
-    const undoBtn = document.createElement("button");
-    undoBtn.type = "button";
-    undoBtn.className = "btn btn-small btn-quiet -my-1";
-    undoBtn.textContent = "Undo";
-    undoBtn.addEventListener("click", () => {
-      clearTimeout(hideTimer);
-      const today = localToday();
-      void run(undoBtn, actions.bags.update({ id: undoSpec.id, state: undoSpec.state, today }), { message: "Undone." });
-    });
-    controls.appendChild(undoBtn);
-  }
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "btn btn-small btn-quiet -my-1";
-  close.textContent = "Close";
-  close.addEventListener("click", hideToast);
-  controls.appendChild(close);
-
-  el.appendChild(controls);
-  document.body.appendChild(el);
-  document.body.classList.add("pb-24");
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(hideToast, 8000);
-}
-
-const pendingToast = sessionStorage.getItem(TOAST_KEY);
-if (pendingToast) {
-  sessionStorage.removeItem(TOAST_KEY);
-  try {
-    const data = JSON.parse(pendingToast) as { message: string; undo?: UndoSpec };
-    showToast(data.message, { undo: data.undo });
-  } catch {
-    // ignore malformed toast payload
-  }
-}
+export { reloadWithToast, showToast, type ToastAction, type ToastSpec, type UndoSpec };
 
 async function run(
   control: HTMLButtonElement | HTMLSelectElement,
   work: Promise<{ error?: { message: string } }>,
-  afterToast?: { message: string; undo?: UndoSpec },
+  afterToast?: ToastSpec,
 ) {
   control.disabled = true;
   const label = control instanceof HTMLButtonElement ? control.textContent : null;
@@ -90,10 +19,14 @@ async function run(
     showToast(error.message, { error: true });
     return false;
   }
-  hideToast();
-  if (afterToast) sessionStorage.setItem(TOAST_KEY, JSON.stringify(afterToast));
-  sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path: location.pathname + location.search, y: window.scrollY }));
-  location.reload();
+  const onBoard = Boolean(document.querySelector("[data-board]"));
+  if (onBoard) {
+    control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
+    window.dispatchEvent(new CustomEvent("parchment:sync-board"));
+    if (afterToast) showToast(afterToast.message, { undo: afterToast.undo });
+    return true;
+  }
+  reloadWithToast(afterToast);
   return true;
 }
 
@@ -110,26 +43,46 @@ document.addEventListener("click", (event) => {
   const message =
     action === "thaw"
       ? `${subject}thawed.`.replace(/^./, (c) => c.toUpperCase())
-      : action === "freeze"
-        ? `${subject}frozen.`.replace(/^./, (c) => c.toUpperCase())
-        : action === "open"
-          ? `${subject}opened.`.replace(/^./, (c) => c.toUpperCase())
-          : `${subject}marked empty.`.replace(/^./, (c) => c.toUpperCase());
+      : action === "thaw-open"
+        ? `${subject}thawed and opened.`.replace(/^./, (c) => c.toUpperCase())
+        : action === "thaw-seal"
+          ? `${subject}thawed and marked sealed.`.replace(/^./, (c) => c.toUpperCase())
+          : action === "thaw-empty"
+            ? `${subject}thawed and marked empty.`.replace(/^./, (c) => c.toUpperCase())
+            : action === "freeze"
+              ? `${subject}frozen.`.replace(/^./, (c) => c.toUpperCase())
+              : action === "seal"
+                ? `${subject}marked sealed.`.replace(/^./, (c) => c.toUpperCase())
+                : action === "open"
+                  ? `${subject}${prevState === "empty" ? "reopened" : "opened"}.`.replace(/^./, (c) => c.toUpperCase())
+                  : `${subject}marked empty.`.replace(/^./, (c) => c.toUpperCase());
 
   let undo: UndoSpec | undefined;
-  if ((action === "open" || action === "empty") && prevState && prevState !== "frozen") {
+  if (action === "freeze") {
+    undo = { type: "thaw", id };
+  } else if (action === "thaw" || action === "thaw-open" || action === "thaw-seal" || action === "thaw-empty") {
+    undo = { type: "freeze", id };
+  } else if ((action === "open" || action === "seal" || action === "empty") && prevState && prevState !== "frozen") {
     undo = { type: "state", id, state: prevState };
   }
 
-  void run(
-    button,
-    action === "thaw"
-      ? actions.bags.thaw({ id, today })
-      : action === "freeze"
-        ? actions.bags.freeze({ id, today })
-        : actions.bags.update({ id, state: action === "open" ? "open" : "empty", today }),
-    { message, undo },
-  );
+  const work = (async (): Promise<{ error?: { message: string } }> => {
+    if (action === "thaw") return actions.bags.thaw({ id, today });
+    if (action === "freeze") return actions.bags.freeze({ id, today });
+    if (action === "thaw-open" || action === "thaw-seal" || action === "thaw-empty") {
+      const target = action === "thaw-open" ? "open" : action === "thaw-seal" ? "sealed" : "empty";
+      const thawed = await actions.bags.thaw({ id, today });
+      if (thawed.error) return thawed;
+      if (thawed.data?.state !== target) {
+        return actions.bags.update({ id, state: target, today });
+      }
+      return thawed;
+    }
+    const target = action === "open" ? "open" : action === "seal" ? "sealed" : "empty";
+    return actions.bags.update({ id, state: target, today });
+  })();
+
+  void run(button, work, { message, undo });
 });
 
 document.addEventListener(
