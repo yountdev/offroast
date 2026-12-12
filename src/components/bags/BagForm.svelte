@@ -313,7 +313,7 @@
         if (fieldError === "product_url") fieldError = null;
       }}
     />
-    <small class="muted">Optional. Parchment fetches and caches the product photo from this page.</small>
+    <small class="muted">Optional. Off Roast fetches and caches the product photo from this page.</small>
   </label>
 
   <hr class="col-span-full my-1 border-0 border-t border-line" />

@@ -11,7 +11,7 @@ interface Props {
 const { title, page = "app" } = Astro.props;
 const landing = page === "landing";
 const publicBrand = page !== "app";
-const brand = publicBrand ? "Off Roast" : "Parchment";
+const brand = "Off Roast";
 const pageTitle = landing ? "Off Roast — Coffee bag and rest tracker" : title ? `${title} — ${brand}` : brand;
 const description = "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.";
 const site = Astro.site ?? Astro.url;
@@ -39,8 +39,8 @@ const site = Astro.site ?? Astro.url;
       </>
     ) : <meta name="robots" content="noindex, nofollow" />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
-    <link rel="icon" href={publicBrand ? "/brand/favicon.svg" : "/favicon.svg"} type="image/svg+xml" />
-    <link rel="apple-touch-icon" href={publicBrand ? "/brand/touch-icon.png" : "/icon-180.png"} />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/brand/touch-icon.png" />
     {!publicBrand && <link rel="manifest" href="/manifest.webmanifest" />}
     <meta name="theme-color" content={landing ? "#f9f8f4" : "#ffffff"} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)" />
