@@ -53,15 +53,15 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
   </div>
 
   <div class="flex items-center justify-between gap-2">
-    <p class={`muted m-0 truncate text-[0.82rem] leading-snug${notes.length === 0 ? " wide:pr-7" : ""}`}>{place}</p>
-    <div class="shrink-0 pointer-coarse:-my-2 pointer-coarse:-mr-1.5 wide:absolute wide:right-2 wide:bottom-2 wide:opacity-65 wide:transition-opacity wide:duration-150 wide:motion-reduce:transition-none wide:group-hover/card:opacity-100 wide:group-focus-within/card:opacity-100">
+    <p class={`muted m-0 truncate text-[0.82rem] leading-snug${notes.length === 0 ? " lg:pr-7" : ""}`}>{place}</p>
+    <div class="shrink-0 pointer-coarse:-my-2 pointer-coarse:-mr-1.5 lg:absolute lg:right-2 lg:bottom-2 lg:opacity-65 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100">
       <BagMenu bag={bag} place="board" compact />
     </div>
   </div>
 
   {
     notes.length > 0 && (
-      <div class="mt-1 flex flex-wrap items-center gap-[0.3rem] wide:pr-7">
+      <div class="mt-1 flex flex-wrap items-center gap-[0.3rem] lg:pr-7">
         <TagChips tags={notes} colored />
         {extraNotes > 0 && <span class="muted font-ui text-[0.75rem] tabular-nums">{`+${extraNotes}`}</span>}
       </div>
