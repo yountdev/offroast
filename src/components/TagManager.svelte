@@ -2,6 +2,7 @@
   import { actions } from "astro:actions";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
+  import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE } from "../lib/ui";
   import { FAMILIES, type Family } from "../shared/schemas";
 
@@ -45,7 +46,6 @@
   let confirmDelete = $state<number | null>(null);
   let busy = $state(false);
   let error = $state("");
-  let notice = $state("");
   let tabButtons = $state<Record<string, HTMLButtonElement | undefined>>({});
 
   onMount(async () => {
@@ -72,7 +72,6 @@
   async function run(work: () => Promise<{ error?: { message: string } }>, done: string) {
     busy = true;
     error = "";
-    notice = "";
     try {
       const result = await work();
       if (result.error) throw new Error(result.error.message);
@@ -81,9 +80,9 @@
       mode = null;
       confirmMerge = false;
       confirmDelete = null;
-      notice = done;
+      showToast(done);
     } catch (err) {
-      error = err instanceof Error ? err.message : "Something went wrong.";
+      showToast(err instanceof Error ? err.message : "Something went wrong.", { error: true });
     } finally {
       busy = false;
     }
@@ -175,7 +174,6 @@
 />
 
 {#if error}<p class="note note-error mb-3" role="alert">{error}</p>{/if}
-{#if notice}<p class="note mb-3" role="status">{notice}</p>{/if}
 
 <ul class="m-0 grid list-none rounded-md border border-line bg-surface p-0 font-ui">
   {#each rows as row (row.id)}

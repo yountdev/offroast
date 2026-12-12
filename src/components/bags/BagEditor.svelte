@@ -2,6 +2,7 @@
   import { actions } from "astro:actions";
   import { untrack, type Snippet } from "svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
+  import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import BagForm from "./BagForm.svelte";
@@ -36,7 +37,11 @@
     ].filter((x): x is { label: string; href: string } => Boolean(x)),
   );
 
-  async function act(work: () => Promise<{ error?: { message: string } }>, after = () => location.reload()) {
+  async function act(
+    work: () => Promise<{ error?: { message: string } }>,
+    afterToast?: ToastSpec,
+    after?: () => void,
+  ) {
     busy = true;
     suppressUnload = true;
     error = "";
@@ -47,14 +52,20 @@
       error = result.error.message;
       return;
     }
-    after();
+    if (after) {
+      if (afterToast) queueToast(afterToast);
+      after();
+    } else {
+      reloadWithToast(afterToast);
+    }
   }
 
   async function save(values: BagValues) {
     const { state, ...rest } = values;
     const { error: err } = await actions.bags.update({ id: bag.id, ...rest, ...(frozen ? {} : { state }), today });
     if (err) return err.message;
-    location.assign(`/bags/${bag.id}?saved=1`);
+    queueToast({ message: "Saved." });
+    location.assign(`/bags/${bag.id}`);
     return null;
   }
 
@@ -78,7 +89,8 @@
         return;
       }
       suppressUnload = true;
-      location.assign(`/bags/${bag.id}?saved=1`);
+      queueToast({ message: "Photo updated." });
+      location.assign(`/bags/${bag.id}`);
       return;
     }
     imageChoices = res.data.urls;
@@ -104,7 +116,8 @@
       return;
     }
     suppressUnload = true;
-    location.assign(`/bags/${bag.id}?saved=1`);
+    queueToast({ message: "Photo uploaded." });
+    location.assign(`/bags/${bag.id}`);
   }
 
   function closeEditor() {
@@ -128,13 +141,15 @@
   }
 
   const saveFreeze = (f: Freeze) =>
-    act(() =>
-      actions.bags.editFreeze({
-        id: f.id,
-        started_on: draft.started_on,
-        ...(f.ended_on === null ? {} : { ended_on: draft.ended_on }),
-        today,
-      }),
+    act(
+      () =>
+        actions.bags.editFreeze({
+          id: f.id,
+          started_on: draft.started_on,
+          ...(f.ended_on === null ? {} : { ended_on: draft.ended_on }),
+          today,
+        }),
+      { message: "Freeze updated." },
     );
 </script>
 
@@ -159,25 +174,25 @@
     {#if !editingBag}
       <div class="flex flex-wrap items-center gap-2 pt-0.5">
         {#if bag.state === "sealed"}
-          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }))}>
+          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} opened.`, undo: { type: "state", id: bag.id, state: "sealed" } })}>
             Open bag
           </button>
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
             Freeze
           </button>
         {:else if bag.state === "open"}
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
             Freeze
           </button>
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }), { message: `${bag.name} marked empty.`, undo: { type: "state", id: bag.id, state: "open" } })}>
             Mark empty
           </button>
         {:else if bag.state === "frozen"}
-          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today: moveDate }))}>
+          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today: moveDate }), { message: `${bag.name} thawed.` })}>
             Thaw
           </button>
         {:else}
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }))}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} reopened.`, undo: { type: "state", id: bag.id, state: "empty" } })}>
             Reopen
           </button>
         {/if}
@@ -281,7 +296,7 @@
                       type="button"
                       class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-danger pointer-coarse:min-h-11 pointer-coarse:px-2"
                       disabled={busy}
-                      onclick={() => act(() => actions.bags.deleteFreeze({ id: f.id, today }))}
+                      onclick={() => act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." })}
                     >
                       Confirm remove
                     </button>
@@ -349,7 +364,7 @@
             type="button"
             class="btn btn-small btn-danger"
             disabled={busy}
-            onclick={() => act(() => actions.bags.removeImage({ id: bag.id }))}
+            onclick={() => act(() => actions.bags.removeImage({ id: bag.id }), { message: "Photo removed." })}
           >
             Yes, remove
           </button>
@@ -388,7 +403,7 @@
               aria-label={`Use photo ${i + 1}`}
               disabled={busy}
               class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-              onclick={() => act(() => actions.bags.setImageFromUrl({ id: bag.id, imageUrl: url }))}
+              onclick={() => act(() => actions.bags.setImageFromUrl({ id: bag.id, imageUrl: url }), { message: "Photo updated." })}
             >
               <img src={url} alt="" class="size-20 object-cover" loading="lazy" />
             </button>
@@ -419,7 +434,7 @@
               type="button"
               class="btn btn-small btn-danger"
               disabled={busy}
-              onclick={() => act(() => actions.bags.delete({ id: bag.id }), () => location.assign("/all"))}
+              onclick={() => act(() => actions.bags.delete({ id: bag.id }), { message: `Deleted ${bag.name}.` }, () => location.assign("/all"))}
             >
               Yes, delete
             </button>
