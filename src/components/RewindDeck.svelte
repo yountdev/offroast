@@ -382,13 +382,13 @@
 
     <section
       aria-label={`Off Roast Rewind ${report.year}`}
-      class={viewAll ? "grid gap-5" : "relative"}
+      class={viewAll ? "grid grid-cols-1 gap-5" : "relative"}
       ontouchstart={onTouchStart}
       ontouchend={onTouchEnd}
     >
       {#each viewAll ? slides : activeSlide ? [activeSlide] : [] as slide (slide.id)}
         <article
-          class={`rewind-card rounded-md border border-line bg-surface p-6 sm:p-8 ${
+          class={`rewind-card min-w-0 rounded-md border border-line bg-surface p-6 sm:p-8 ${
             !viewAll ? (direction > 0 ? "rewind-enter-next" : "rewind-enter-prev") : ""
           }`}
           aria-label={slide.label}
