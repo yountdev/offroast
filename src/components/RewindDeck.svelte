@@ -410,25 +410,25 @@
               <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-6 sm:grid-cols-4">
                 <div>
                   <dt class="font-ui text-[0.82rem] text-muted">Bags logged</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
                     {report.totalBags.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div>
                   <dt class="font-ui text-[0.82rem] text-muted">Total coffee</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
                     {formatWeight(report.totalGrams)}
                   </dd>
                 </div>
                 <div>
                   <dt class="font-ui text-[0.82rem] text-muted">Est. cups (15 g)</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
                     ~{report.estimatedCups.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div>
                   <dt class="font-ui text-[0.82rem] text-muted">Tasting notes</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
                     {report.uniqueTastingNotes.toLocaleString("en-US")}
                   </dd>
                 </div>
@@ -720,19 +720,19 @@
               </div>
 
               {#if orderedFlavorFamilies.length > 0}
-                <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2 font-ui text-[0.8rem]">
-                  <span class="text-muted">Flavor spectrum</span>
+                <div class="mb-2 flex min-h-5 items-center justify-between gap-2 font-ui text-[0.8rem] leading-5">
+                  <span class="shrink-0 text-muted">Flavor spectrum</span>
                   {#if activeFamilyEntry}
                     <span
-                      class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex items-center gap-1.5 font-medium tabular-nums text-tone-fg`}
+                      class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
                       role="status"
                       aria-live="polite"
                     >
-                      <span class="inline-block size-2 rounded-full" style="background: var(--tone-bar)"></span>
-                      {activeFamilyEntry.label} · {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)
+                      <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
+                      <span class="truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
                     </span>
                   {:else}
-                    <span class="text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                    <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
                   {/if}
                 </div>
                 <div
@@ -757,16 +757,15 @@
                   {/each}
                 </div>
 
-                <div class="grid gap-1.5 font-ui">
+                <div role="group" aria-label="Flavor families" class="grid font-ui" onpointerleave={() => (hoveredFamily = null)}>
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {@const isActive = activeFamily === fam.family}
                     {@const dim = activeFamily !== null && !isActive}
                     <a
                       href={`/all?family=${fam.family}`}
-                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-9 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1 text-[0.88rem] text-ink no-underline transition-all duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
+                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1.5 text-[0.88rem] text-ink no-underline transition-[background-color,opacity] duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
                       style={`opacity: ${dim ? 0.48 : 1}`}
                       onpointerenter={() => (hoveredFamily = fam.family)}
-                      onpointerleave={() => (hoveredFamily = null)}
                       onfocus={() => (hoveredFamily = fam.family)}
                       onblur={() => (hoveredFamily = null)}
                     >
@@ -866,20 +865,20 @@
               <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-5 font-ui sm:grid-cols-3">
                 <div>
                   <dt class="text-[0.82rem] text-muted">Bags frozen</dt>
-                  <dd class="m-0 mt-1 text-[1.4rem] font-bold tabular-nums text-ink">
+                  <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink">
                     {report.frozenBagsCount}
                   </dd>
                   {#if report.totalFreezeCycles > 0}
-                    <dd class="m-0 mt-0.5 text-[0.8rem] tabular-nums text-muted">
+                    <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
                       {plural(report.totalFreezeCycles, "cycle")}, {plural(report.totalDaysFrozen, "day")} frozen
                     </dd>
                   {/if}
                 </div>
 
                 <div>
-                  <dt class="text-[0.82rem] text-muted">Avg rest (on hand)</dt>
-                  <dd class="m-0 mt-1 text-[1.4rem] font-bold tabular-nums text-ink">
-                    {report.avgDaysRested !== null ? `${report.avgDaysRested} d` : "—"}
+                  <dt class="text-[0.82rem] text-muted">Average rest (on hand)</dt>
+                  <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink">
+                    {report.avgDaysRested !== null ? plural(report.avgDaysRested, "day") : "—"}
                   </dd>
                   <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
                     {report.avgDaysRested !== null ? "Across current active bags" : "Too few active bags"}
@@ -888,8 +887,8 @@
 
                 <div class="col-span-2 sm:col-span-1">
                   <dt class="text-[0.82rem] text-muted">Caffeine</dt>
-                  <dd class="m-0 mt-1 text-[1.4rem] font-bold tabular-nums text-ink">
-                    {Math.round((report.caffeine.regular / report.totalBags) * 100)}% reg
+                  <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink">
+                    {Math.round((report.caffeine.regular / report.totalBags) * 100)}% full caffeine
                   </dd>
                   <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
                     {#if report.caffeine.decaf > 0 || report.caffeine.low_caf > 0}
@@ -996,19 +995,19 @@
                 <dl class="m-0 grid grid-cols-3 gap-2.5 sm:gap-4">
                   <div>
                     <dt class="text-[0.8rem] text-muted">Bags logged</dt>
-                    <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                    <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap text-ink">
                       {report.totalBags.toLocaleString("en-US")}
                     </dd>
                   </div>
                   <div>
                     <dt class="text-[0.8rem] text-muted">Total coffee</dt>
-                    <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                    <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap text-ink">
                       {formatWeight(report.totalGrams)}
                     </dd>
                   </div>
                   <div>
                     <dt class="text-[0.8rem] text-muted">Est. cups (15 g)</dt>
-                    <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap tabular-nums text-ink">
+                    <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap text-ink">
                       ~{report.estimatedCups.toLocaleString("en-US")}
                     </dd>
                   </div>
@@ -1038,25 +1037,26 @@
 
               {#if orderedFlavorFamilies.length > 0}
                 <div class="mt-6 border-t border-line pt-5 font-ui">
-                  <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-[0.8rem]">
-                    <span class="text-muted">Flavor spectrum</span>
+                  <div class="mb-2 flex min-h-5 items-center justify-between gap-2 text-[0.8rem] leading-5">
+                    <span class="shrink-0 text-muted">Flavor spectrum</span>
                     {#if activeFamilyEntry}
                       <span
-                        class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex items-center gap-1.5 font-medium tabular-nums text-tone-fg`}
+                        class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
                         role="status"
                         aria-live="polite"
                       >
-                        <span class="inline-block size-2 rounded-full" style="background: var(--tone-bar)"></span>
-                        {activeFamilyEntry.label} · {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)
+                        <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
+                        <span class="truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
                       </span>
                     {:else}
-                      <span class="text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                      <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
                     {/if}
                   </div>
                   <div
                     role="group"
                     aria-label={flavorSpectrumAria}
                     class="rewind-bar-x flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px] bg-surface"
+                    onpointerleave={() => (hoveredFamily = null)}
                   >
                     {#each orderedFlavorFamilies as fam (fam.family)}
                       {@const dim = activeFamily !== null && activeFamily !== fam.family}
@@ -1067,14 +1067,13 @@
                         aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
                         aria-pressed={pinnedFamily === fam.family}
                         onpointerenter={() => (hoveredFamily = fam.family)}
-                        onpointerleave={() => (hoveredFamily = null)}
                         onfocus={() => (hoveredFamily = fam.family)}
                         onblur={() => (hoveredFamily = null)}
                         onclick={() => togglePinnedFamily(fam.family)}
                       ></button>
                     {/each}
                   </div>
-                  <div class="mt-2.5 flex flex-wrap gap-1.5">
+                  <div role="group" aria-label="Flavor families" class="mt-2.5 flex flex-wrap gap-1.5" onpointerleave={() => (hoveredFamily = null)}>
                     {#each orderedFlavorFamilies as fam (fam.family)}
                       {@const isActive = activeFamily === fam.family}
                       {@const dim = activeFamily !== null && !isActive}
@@ -1084,7 +1083,6 @@
                         style={`opacity: ${dim ? 0.45 : 1}; outline: ${isActive ? "1.5px solid var(--tone-bar)" : "1px solid transparent"}`}
                         aria-pressed={pinnedFamily === fam.family}
                         onpointerenter={() => (hoveredFamily = fam.family)}
-                        onpointerleave={() => (hoveredFamily = null)}
                         onfocus={() => (hoveredFamily = fam.family)}
                         onblur={() => (hoveredFamily = null)}
                         onclick={() => togglePinnedFamily(fam.family)}
