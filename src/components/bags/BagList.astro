@@ -21,7 +21,7 @@ const th = "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem]
 const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border-b-0";
 ---
 
-<ul class="m-0 grid list-none gap-3 p-0 wide:hidden">
+<ul class="m-0 grid list-none gap-3 p-0 lg:hidden">
   {
     bags.map((bag) => (
       <li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4">
@@ -53,7 +53,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
   }
 </ul>
 
-<div class="hidden overflow-x-clip rounded-md border border-line bg-surface wide:block">
+<div class="hidden overflow-x-clip rounded-md border border-line bg-surface lg:block">
   <table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>

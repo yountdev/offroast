@@ -20,8 +20,6 @@
   --font-body: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;
 
-  --breakpoint-wide: 64rem;
-
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.14);
 }
 
@@ -506,7 +504,7 @@
   right: 0;
   left: auto;
 }
-@media (max-width: 63.999rem) {
+@media (max-width: 47.999rem) {
   [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(4.75rem + env(safe-area-inset-bottom)) !important;
   }
@@ -611,7 +609,7 @@
     display: none;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 39.999rem) {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast {
     width: 100%;
     max-width: calc(100vw - 2rem);
