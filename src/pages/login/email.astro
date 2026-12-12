@@ -1,6 +1,6 @@
 ---
 import { env } from "cloudflare:workers";
-import BrandMark from "../../components/BrandMark.astro";
+import Wordmark from "../../components/landing/Wordmark.astro";
 import Base from "../../layouts/Base.astro";
 import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, issueLoginCode } from "../../lib/auth/email-link";
 import { createSession } from "../../lib/auth/sessions";
@@ -30,33 +30,32 @@ Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
 
-<Base title="Sign in">
+<Base title="Sign in" page="auth">
   <main class="grid min-h-dvh place-items-center p-6">
-    <div class="card">
-      <div class="mb-4 flex items-center gap-2">
-        <BrandMark variant="split" class="size-5 shrink-0" />
-        <span class="font-ui text-[1.1rem] font-bold tracking-[-0.02em] text-ink">Parchment</span>
+    <div class="card rounded-xl p-5 sm:p-6">
+      <div class="mb-4 flex">
+        <a href="/" aria-label="Off Roast home" class="inline-flex min-h-11 items-center"><Wordmark /></a>
       </div>
       {
         view === "sign-in" ? (
           <form method="post">
-            <h1 class="mb-4 text-[1.6rem]">Sign in to Parchment</h1>
+            <h1 class="mb-4 text-2xl font-semibold tracking-tight">Confirm sign-in</h1>
             <input type="hidden" name="t" value={token} />
             <button class="btn" type="submit">Sign in</button>
           </form>
         ) : view === "code" ? (
           <>
-            <h1 class="mb-3 text-[1.6rem]">Your sign-in code</h1>
-            <p class="muted mb-4">This link opened in a different browser from the one that asked for it. Type this code there to sign in.</p>
+            <h1 class="mb-3 text-2xl font-semibold tracking-tight">Your sign-in code</h1>
+            <p class="muted mb-4">Enter this code in the browser where you requested the link.</p>
             <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-[2rem] font-semibold tracking-[0.18em] tabular-nums select-all">
               {code.slice(0, 4)} {code.slice(4)}
             </p>
-            <p class="muted text-[0.9rem]">It works once and expires in 10 minutes. Never give it to anyone else.</p>
+            <p class="muted text-sm">It works once and expires in 10 minutes. Never give it to anyone else.</p>
           </>
         ) : (
           <>
-            <h1 class="mb-4 text-[1.6rem]">Link expired</h1>
-            <p class="muted mb-5">This link was already used, had too many wrong codes, or is more than 15 minutes old.</p>
+            <h1 class="mb-4 text-2xl font-semibold tracking-tight">Link expired</h1>
+            <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
             <a class="btn btn-quiet" href="/login">Get a new link</a>
           </>
         )

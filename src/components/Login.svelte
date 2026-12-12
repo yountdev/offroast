@@ -1,7 +1,7 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
 
   let { children }: { children?: Snippet } = $props();
 
@@ -9,6 +9,7 @@
   let busy = $state<"passkey" | "email" | "code" | null>(null);
   let error = $state("");
   let sent = $state(false);
+  let confirmation: HTMLParagraphElement;
 
   onMount(() => {
     supported = browserSupportsWebAuthn();
@@ -39,7 +40,11 @@
     const result = await actions.auth.requestEmailLink(new FormData(event.currentTarget as HTMLFormElement));
     busy = null;
     if (result.error) error = result.error.message;
-    else sent = true;
+    else {
+      sent = true;
+      await tick();
+      confirmation.focus();
+    }
   }
 
   async function useCode(event: SubmitEvent) {
@@ -54,29 +59,32 @@
   }
 </script>
 
-<div class="card">
-  <div class="mb-5 flex items-center gap-2">
+<div class="card rounded-xl p-5 sm:p-6">
+  <div class="mb-5">
     {#if children}
       {@render children()}
     {/if}
-    <h1 class="m-0 text-[1.5rem] tracking-[-0.02em]">Parchment</h1>
+    <h1 class="mt-4 text-2xl font-semibold tracking-tight">Sign in</h1>
+    <p class="muted mt-1 text-sm">Private preview for existing accounts</p>
   </div>
 
   {#if supported}
     <button class="btn w-full" onclick={signInWithPasskey} disabled={busy !== null}>
       {busy === "passkey" ? "Waiting for your passkey…" : "Sign in with a passkey"}
     </button>
-    <p class="muted mt-5 mb-3 text-center text-[0.9rem]">or get a link by email</p>
+    {#if !sent}
+      <p class="muted my-4 text-center text-sm">or</p>
+    {/if}
   {:else}
-    <p class="muted">This browser can't use passkeys, so sign in with an email link.</p>
+    <p class="muted mb-4 text-sm">This browser doesn’t support passkeys. Use an email link to sign in.</p>
   {/if}
 
   {#if sent}
-    <p class="note mt-4">If that's the owner's address, a sign-in link is on its way. It works once, for 15 minutes.</p>
-    <form class="mt-5 grid gap-[0.6rem]" onsubmit={useCode}>
-      <label class="muted text-[0.9rem]" for="code">Opened the link in another browser? Type the code it shows.</label>
+    <p class="note mt-4" tabindex="-1" bind:this={confirmation}>If that address has access, you’ll get a sign-in link by email. It works once and expires in 15 minutes.</p>
+    <form method="post" class="mt-5 grid gap-2" onsubmit={useCode}>
+      <label class="muted text-sm" for="code">Opened the link in another browser? Enter the code shown there.</label>
       <input
-        class="field font-ui text-[1.2rem] tracking-[0.15em] uppercase"
+        class="field px-3 font-ui text-xl tracking-[0.15em] uppercase"
         id="code"
         name="code"
         autocomplete="one-time-code"
@@ -86,15 +94,15 @@
         maxlength="12"
         required
       />
-      <button class="btn w-full" type="submit" disabled={busy !== null}>
+      <button class="btn mt-1 w-full" type="submit" disabled={busy !== null}>
         {busy === "code" ? "Checking…" : "Sign in with code"}
       </button>
     </form>
   {:else}
-    <form class="grid gap-[0.6rem]" onsubmit={sendLink}>
-      <label class="muted text-[0.9rem]" for="email">Email</label>
-      <input class="field" id="email" name="email" type="email" autocomplete="email" required />
-      <button class="btn btn-quiet w-full" type="submit" disabled={busy !== null}>
+    <form method="post" class="grid gap-2" onsubmit={sendLink}>
+      <label class="muted text-sm" for="email">Email</label>
+      <input class="field px-3" id="email" name="email" type="email" autocomplete="email" required />
+      <button class="btn btn-quiet mt-1 w-full" type="submit" disabled={busy !== null}>
         {busy === "email" ? "Sending…" : "Email me a link"}
       </button>
     </form>

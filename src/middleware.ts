@@ -27,11 +27,22 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const { action } = getActionContext(context);
   const path = context.url.pathname.replace(/\/+$/, "") || "/";
+  const method = context.request.method;
   const actionName = action?.name.replace(/\/+$/, "");
-  const isPublic = actionName ? PUBLIC_ACTIONS.has(actionName) : PUBLIC_PAGES.has(path);
+  const isActionPath = path === "/_actions" || path.startsWith("/_actions/");
+  const isActionRequest =
+    !!action ||
+    isActionPath ||
+    (method === "POST" && context.url.searchParams.has("_action"));
+  const isLandingPath = context.url.pathname === "/";
+  const isPublicPage = PUBLIC_PAGES.has(path);
+  // Form actions continue to render the target route after the action runs.
+  const isPublic = isActionRequest
+    ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
+    : isPublicPage || (isLandingPath && (method === "GET" || method === "HEAD"));
 
   if (!session && !isPublic) {
-    if (action || path.startsWith("/api/") || path.startsWith("/_actions/")) {
+    if (isActionRequest || path === "/api" || path.startsWith("/api/")) {
       return new Response("Unauthorized", { status: 401 });
     }
     return context.redirect("/login", 303);
