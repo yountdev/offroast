@@ -23,8 +23,6 @@ if (Number.isInteger(id) && id > 0) {
 }
 if (!bag) Astro.response.status = 404;
 const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
-const added = Astro.url.searchParams.has("added");
-const saved = Astro.url.searchParams.has("saved");
 const cafInfo = bag ? caffeineSummary(bag) : null;
 const imgSrc = bag ? bagImageSrc(bag) : null;
 const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length || bag.tasting_notes.length || cafInfo || bag.product_url));
@@ -34,17 +32,6 @@ const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length
   {
     bag && lists ? (
       <div class={imgSrc ? "max-w-4xl" : "max-w-3xl"}>
-        {added && (
-          <p class="note mb-4 rounded-md border border-line bg-surface px-4 py-[0.7rem]" role="status">
-            Added. <a href="/add">Add another</a>
-          </p>
-        )}
-        {!added && saved && (
-          <p class="note mb-4 rounded-md border border-line bg-surface px-4 py-[0.7rem]" role="status">
-            Saved.
-          </p>
-        )}
-
         <BagEditor client:load bag={bag} lists={lists} today={today}>
           <div class={imgSrc ? "grid items-start gap-5 sm:grid-cols-[14rem_1fr]" : ""}>
             {imgSrc && (

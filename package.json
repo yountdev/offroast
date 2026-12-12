@@ -21,7 +21,8 @@
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "astro": "^7.5.0",
-    "svelte": "^5.60.2"
+    "svelte": "^5.60.2",
+    "svelte-sonner": "^1.2.3"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
