@@ -138,7 +138,7 @@ const sel = (on: boolean) =>
     <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
   </form>
 
-  {bags.length ? <BagList bags={bags} freezeButtons showAmount roastLevel={settings.show_roast_level} /> : <p class="muted my-4">No bags match these filters.</p>}
+  {bags.length ? <BagList bags={bags} menu showAmount roastLevel={settings.show_roast_level} /> : <p class="muted my-4">No bags match these filters.</p>}
 
   <footer class="muted mt-4 text-right">
     {plural(bags.length, "bag")} / {formatWeight(grams)} total / {formatWeight(gramsOnHand)} on hand
