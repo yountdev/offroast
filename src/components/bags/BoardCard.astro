@@ -21,7 +21,7 @@ const since = dosesSince(bag);
 const dosesTitle = since ? `Frozen in single doses since ${formatDate(since)}` : null;
 const paused = bag.state === "frozen" || since !== null;
 const restText = `${bag.days_rested} days rested${since ? `, doses frozen since ${formatDate(since)}` : bag.state === "frozen" ? ", paused while frozen" : ""}`;
-const caffeineTitle = bag.caffeine === "low_caf" && bag.low_caf_reason ? (caffeineSummary({ ...bag, decaf_method: null }) ?? undefined) : undefined;
+const caffeineTitle = bag.decaf_method || bag.low_caf_reason ? (caffeineSummary(bag) ?? undefined) : undefined;
 const showRoast = roastLevel && bag.roast_level !== null;
 const hasTags = bag.caffeine !== "regular" || showRoast;
 const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length) : 0;

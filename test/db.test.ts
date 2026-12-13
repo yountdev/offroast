@@ -605,6 +605,16 @@ describe("rest windows", () => {
     expect(rests).toEqual({ "Flower Child": 14, September: 45, Hydrangea: 28, "Big Sur": 42, Klover: null });
   });
 
+  it("keeps a Big Sur rest that was changed from the seeded 30 days", async () => {
+    await add({ roaster: "Big Sur" });
+    const bigSur = (await listOptions(db())).roasters.find((r) => r.name === "Big Sur")!;
+    await setRoasterRest(db(), bigSur.id, 35);
+    const sql = await readFile("migrations/0012_roaster_rest_catalog.sql", "utf8");
+    const statements = sql.split(/;\s*(?:\n|$)/).map((s) => s.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
+    await db().batch(statements.map((s) => db().prepare(s)));
+    expect((await listOptions(db())).roasters.find((r) => r.name === "Big Sur")?.rest_min_days).toBe(35);
+  });
+
   it("refuses a rest for an unknown roaster", async () => {
     await rejects(setRoasterRest(db(), 9999, 10), "NOT_FOUND");
   });

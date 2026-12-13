@@ -24,3 +24,16 @@ it("finds every name and alias as its own roaster", () => {
     for (const n of [r.name, ...(r.aliases ?? [])]) expect(findRoaster(n)?.name, n).toBe(r.name);
   }
 });
+
+it("backfills every catalog rest in migration 0012, and nothing else", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sql = await readFile("migrations/0012_roaster_rest_catalog.sql", "utf8");
+  const filled = new Map<string, number>();
+  for (const [, days, list] of sql.matchAll(/rest_min_days = (\d+) WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN \(([^)]*)\)/g)) {
+    for (const [, name] of list.matchAll(/'((?:[^']|'')*)'/g)) filled.set(name.replaceAll("''", "'"), Number(days));
+  }
+  for (const r of ROASTER_CATALOG) {
+    for (const name of [r.name, ...(r.aliases ?? [])]) expect(filled.get(name)).toBe(r.rest_days);
+  }
+  for (const [name, days] of filled) expect(findRoaster(name)?.rest_days).toBe(days);
+});
