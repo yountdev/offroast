@@ -67,3 +67,45 @@ it("associates invalid days with the input and clears the error on correction", 
   expect(screen.queryByRole("alert")).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
+
+it("commits on Enter without re-committing on blur, supports Revert after failed Enter, and shows empty/filter states", async () => {
+  const { first, second, save, user } = setup();
+  save.mockResolvedValueOnce({}).mockResolvedValueOnce({ error: { message: "Offline" } });
+
+  await user.type(second, "21{Enter}");
+  await user.tab();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith({ id: 2, rest_min_days: 21 });
+  expect(screen.getByRole("status").textContent).toBe("Saved");
+
+  await user.clear(first);
+  await user.type(first, "18{Enter}");
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Revert" }));
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(first.value).toBe("42");
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  // Dirty edit triggers beforeunload while enabled
+  await user.type(first, "0");
+  const dirtyEvent = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(dirtyEvent);
+  expect(dirtyEvent.defaultPrevented).toBe(true);
+
+  cleanup();
+  render(RoasterRestList, { roasters: [] });
+  expect(screen.getByText("No roasters yet.")).toBeTruthy();
+
+  cleanup();
+  const many = Array.from({ length: 10 }, (_, i) => ({
+    id: i + 1,
+    name: `Roaster ${i + 1}`,
+    rest_min_days: i === 5 ? 30 : null,
+  }));
+  render(RoasterRestList, { roasters: many });
+  const inputs = screen.getAllByRole<HTMLInputElement>("textbox");
+  expect(inputs[0].getAttribute("aria-label")).toBe("Roaster 6 minimum rest (days)");
+  const search = screen.getByRole("searchbox", { name: "Filter roasters" });
+  await user.type(search, "zzz");
+  expect(screen.getByText(/No roasters match/)).toBeTruthy();
+});

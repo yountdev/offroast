@@ -12,13 +12,23 @@ const { bag, today = todayIn() } = Astro.props;
 const view = rulerView(bag, today);
 const w = view?.status.window;
 const sourceHref = w?.source === "roaster" ? "/settings#rest-roasters" : w?.source === "level" ? "/settings#rest" : null;
-const range = (a: string | null, b: string | null) => (a && b ? `${a}–${b}` : null);
+const range = (a: string | null, b: string | null) => (a && b ? (a === b ? a : `${a}–${b}`) : null);
 const marks =
   view && w
     ? [
-        { label: "Ready", days: `Day ${w.ready}`, dates: view.dateFor(w.ready) },
-        { label: "Peak", days: `Days ${w.peak_start}–${w.peak_end}`, dates: range(view.dateFor(w.peak_start), view.dateFor(w.peak_end)) },
-        { label: "Stale", days: `Day ${w.stale}`, dates: view.dateFor(w.stale) },
+        { label: "Ready", swatch: "bg-rest-ready", days: `Day ${w.ready}`, dates: view.dateFor(w.ready) },
+        {
+          label: "Peak",
+          swatch: "bg-rest-peak",
+          days: w.peak_start === w.peak_end ? `Day ${w.peak_start}` : `Days ${w.peak_start}–${w.peak_end}`,
+          dates: range(view.dateFor(w.peak_start), view.dateFor(w.peak_end)),
+        },
+        {
+          label: "Stale",
+          swatch: view.pastStale ? "border border-danger/70 bg-danger/30" : "border border-rest-border bg-rest-track",
+          days: `Day ${w.stale}`,
+          dates: view.dateFor(w.stale),
+        },
       ]
     : [];
 ---
@@ -27,27 +37,44 @@ const marks =
   view && w && (
     <div data-rest-timeline class="grid gap-2 border-t border-line px-5 py-4 font-ui">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span class={`text-[0.95rem] text-ink ${view.urgent ? "font-semibold" : ""}`}>{view.line}</span>
+        <span
+          class={`text-[0.9rem] ${view.urgency === "stale" ? "font-semibold text-danger" : view.urgency === "peak" ? "font-semibold text-accent" : "text-ink"}`}
+        >
+          {view.line}
+        </span>
         {sourceHref ? (
-          <a class="text-[0.8rem] text-muted" href={sourceHref}>{view.source}</a>
+          <a class="inline-flex items-center text-[0.82rem] text-muted pointer-coarse:min-h-11" href={sourceHref}>
+            {view.source}
+          </a>
         ) : (
-          <span class="text-[0.8rem] text-muted">{view.source}</span>
+          <span class="text-[0.82rem] text-muted">{view.source}</span>
         )}
       </div>
-      <div class="relative mt-1 h-2 rounded bg-rest-track" role="img" aria-label={view.label}>
-        <div class="absolute inset-y-0 right-0 rounded-r bg-rest-ready" style={`left:${view.pct(w.ready)}%`} />
+      <div class="relative mt-1 h-2" aria-hidden="true">
+        <div class="absolute inset-0 overflow-hidden rounded border border-rest-border bg-rest-track">
+          <div class="absolute inset-y-0 bg-rest-ready" style={view.readyStyle} />
+          <div class="absolute inset-y-0 bg-rest-peak" style={view.peakStyle} />
+          {view.pastStale && (
+            <>
+              <div class="absolute inset-y-0 right-0 bg-danger/30" style={`left:${view.staleLeft}%`} />
+              <div class="absolute inset-y-0 w-px bg-danger/70" style={`left:${view.staleLeft}%`} />
+            </>
+          )}
+        </div>
         <div
-          class="absolute inset-y-0 bg-rest-peak"
-          style={view.peakStyle}
+          class={`absolute -inset-y-1 rounded-[1px] ring-1 ring-surface ${view.paused ? "w-1 border border-muted bg-surface" : "w-0.5 bg-ink"}`}
+          style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - ${view.paused ? "2px" : "1px"})`}
         />
-        <div class="absolute -inset-y-1 w-0.5 rounded-[1px] bg-ink ring-1 ring-surface" style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - 1px)`} />
       </div>
-      <dl class="m-0 grid grid-cols-3 gap-3 text-[0.8rem]">
+      <dl class="m-0 grid grid-cols-[1fr_1.45fr_1fr] gap-3 text-[0.82rem]">
         {marks.map((m) => (
           <div class="grid content-start gap-0.5">
-            <dt class="text-muted">{m.label}</dt>
+            <dt class="flex items-center gap-1.5 text-muted">
+              <span class={`inline-block size-1.5 shrink-0 rounded-[1px] ${m.swatch}`} aria-hidden="true" />
+              {m.label}
+            </dt>
             <dd class="m-0 tabular-nums text-ink">{m.days}</dd>
-            {m.dates && <dd class="m-0 text-muted">{m.dates}</dd>}
+            {m.dates && <dd class="m-0 tabular-nums text-muted">{m.dates}</dd>}
           </div>
         ))}
       </dl>
