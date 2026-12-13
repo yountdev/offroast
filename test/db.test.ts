@@ -13,7 +13,7 @@ import {
   updateBag,
 } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
-import { deleteOption, listOptions, mergeOption, updateOption } from "../src/lib/db/options";
+import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
 import { getStats, updateSettings } from "../src/lib/db/stats";
 import { getRestConfig, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
@@ -440,13 +440,33 @@ describe("options", () => {
     const b = await add({ roaster: "Onyx", tasting_notes: ["Plums"] });
     const [plum, plums] = a.tasting_notes;
 
-    expect(await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id })).toEqual({ moved: 1 });
+    expect(await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id })).toMatchObject({ moved: 1 });
     expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx");
 
-    expect(await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id })).toEqual({ moved: 2 });
+    expect(await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id })).toMatchObject({ moved: 2 });
     expect((await getBag(db(), a.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
     expect((await getBag(db(), b.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
     expect((await listOptions(db())).roasters.map((r) => r.name)).toEqual(["Onyx"]);
+  });
+
+  it("undoes a merge, putting back the option and only the links it added", async () => {
+    const a = await add({ roaster: "Onyx Coffee", tasting_notes: ["Plum", "Plums"] });
+    const b = await add({ roaster: "Onyx", tasting_notes: ["Plums"] });
+    const [plum, plums] = a.tasting_notes;
+    await updateOption(db(), { table: "tags", id: plums.id, family: "purple" });
+    await setRoasterRest(db(), a.roaster!.id, 30);
+
+    const roaster = await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id });
+    await undoMerge(db(), roaster.undo);
+    expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx Coffee");
+    expect((await getBag(db(), b.id, TODAY)).roaster!.name).toBe("Onyx");
+    expect((await listOptions(db())).roasters.find((r) => r.name === "Onyx Coffee")?.rest_min_days).toBe(30);
+
+    const tag = await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id });
+    await undoMerge(db(), tag.undo);
+    expect((await getBag(db(), a.id, TODAY)).tasting_notes.map((t) => t.name).sort()).toEqual(["Plum", "Plums"]);
+    expect((await getBag(db(), b.id, TODAY)).tasting_notes.map((t) => [t.name, t.family])).toEqual([["Plums", "purple"]]);
+    await rejects(undoMerge(db(), tag.undo), "CONFLICT");
   });
 
   it("refuses merges across tag kinds", async () => {

@@ -1,4 +1,4 @@
-import type { Family, OptionTable, TagKind } from "../../shared/schemas";
+import type { Family, MergeUndo, OptionTable, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
 
 export interface OptionCount {
@@ -101,7 +101,7 @@ export async function updateOption(
 export async function mergeOption(
   db: D1Database,
   input: { table: OptionTable; id: number; into: number },
-): Promise<{ moved: number }> {
+): Promise<{ moved: number; undo: MergeUndo }> {
   if (input.id === input.into) throw badRequest("Pick a different option to merge into.");
   const [from, into] = await Promise.all([
     findOption(db, input.table, input.id),
@@ -109,8 +109,25 @@ export async function mergeOption(
   ]);
   if (from.kind !== into.kind) throw badRequest("Tags can only merge into a tag of the same kind.");
 
-  const moved = await usage(db, input.table, input.id);
+  const snapshot = await db
+    .prepare(`SELECT * FROM ${input.table} WHERE id = ?`)
+    .bind(input.id)
+    .first<{ id: number; name: string; kind?: TagKind; family?: Family | null; rest_min_days?: number | null }>();
+  const ids = async (sql: string, ...params: unknown[]) =>
+    ((await db.prepare(sql).bind(...params).all<{ id: number }>()).results ?? []).map((r) => r.id);
+
+  let bagIds: number[];
+  let added: number[] = [];
   if (input.table === "tags") {
+    bagIds = await ids("SELECT bag_id AS id FROM bag_tags WHERE tag_id = ?", input.id);
+    const already = new Set(
+      await ids(
+        "SELECT bag_id AS id FROM bag_tags WHERE tag_id = ? AND bag_id IN (SELECT bag_id FROM bag_tags WHERE tag_id = ?)",
+        input.into,
+        input.id,
+      ),
+    );
+    added = bagIds.filter((b) => !already.has(b));
     await db.batch([
       db
         .prepare("INSERT OR IGNORE INTO bag_tags (bag_id, tag_id) SELECT bag_id, ? FROM bag_tags WHERE tag_id = ?")
@@ -120,6 +137,7 @@ export async function mergeOption(
     ]);
   } else {
     const column = BAG_COLUMN[input.table];
+    bagIds = await ids(`SELECT id FROM bags WHERE ${column} = ?`, input.id);
     await db.batch([
       db
         .prepare(`UPDATE bags SET ${column} = ?, updated_at = datetime('now') WHERE ${column} = ?`)
@@ -127,7 +145,47 @@ export async function mergeOption(
       db.prepare(`DELETE FROM ${input.table} WHERE id = ?`).bind(input.id),
     ]);
   }
-  return { moved };
+
+  const restored: MergeUndo["from"] = { id: from.id, name: from.name };
+  if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: snapshot?.family ?? null });
+  if (input.table === "roasters") restored.rest_min_days = snapshot?.rest_min_days ?? null;
+  return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added } };
+}
+
+/** Puts back an option removed by a merge, and returns its bags to it. */
+export async function undoMerge(db: D1Database, undo: MergeUndo): Promise<void> {
+  const { table, from, into } = undo;
+  const sameKind = table === "tags" ? " AND kind = ?" : "";
+  const params = table === "tags" ? [from.name, from.kind] : [from.name];
+  const clash = await db.prepare(`SELECT id FROM ${table} WHERE name = ?${sameKind}`).bind(...params).first();
+  if (clash) throw conflict(`"${from.name}" exists again, so the merge can't be undone.`);
+
+  const list = JSON.stringify(undo.bags);
+  const statements: D1PreparedStatement[] = [];
+  if (table === "tags") {
+    if (!from.kind) throw badRequest("Missing tag kind.");
+    statements.push(
+      db.prepare("INSERT INTO tags (id, kind, name, family) VALUES (?, ?, ?, ?)").bind(from.id, from.kind, from.name, from.family ?? null),
+      db
+        .prepare("INSERT OR IGNORE INTO bag_tags (bag_id, tag_id) SELECT b.id, ? FROM bags b WHERE b.id IN (SELECT value FROM json_each(?))")
+        .bind(from.id, list),
+      db
+        .prepare("DELETE FROM bag_tags WHERE tag_id = ? AND bag_id IN (SELECT value FROM json_each(?))")
+        .bind(into, JSON.stringify(undo.added)),
+    );
+  } else {
+    statements.push(
+      table === "roasters"
+        ? db.prepare("INSERT INTO roasters (id, name, rest_min_days) VALUES (?, ?, ?)").bind(from.id, from.name, from.rest_min_days ?? null)
+        : db.prepare("INSERT INTO origins (id, name) VALUES (?, ?)").bind(from.id, from.name),
+      db
+        .prepare(
+          `UPDATE bags SET ${BAG_COLUMN[table]} = ?, updated_at = datetime('now') WHERE ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,
+        )
+        .bind(from.id, into, list),
+    );
+  }
+  await db.batch(statements);
 }
 
 export async function deleteOption(db: D1Database, input: { table: OptionTable; id: number }): Promise<void> {
