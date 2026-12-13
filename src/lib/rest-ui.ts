@@ -12,6 +12,8 @@ export interface RulerBag {
   rest: RestStatus | null;
   roast_level: RoastLevel | null;
   roaster?: { name: string } | null;
+  roaster_rest_days?: number | null;
+  caffeine?: string;
 }
 
 export interface RulerView {
@@ -48,12 +50,16 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
   const pct = (day: number) => Math.min(100, Math.max(0, (day / scale) * 100));
   const label = `Ready day ${w.ready}, peak days ${w.peak_start} to ${w.peak_end}, stale from day ${w.stale}. Today is day ${now}.`;
   const level = bag.roast_level ? ROAST_LEVEL_LABEL[bag.roast_level].toLowerCase() : "";
+  const decaf = bag.caffeine === "decaf";
+  const roasterName = bag.roaster?.name ?? "the roaster";
   const source =
     w.source === "bag"
       ? `From this bag's ${w.ready}-day rest`
       : w.source === "roaster"
-        ? `From ${bag.roaster?.name ?? "the roaster"}'s minimum rest`
-        : `From the ${level} window`;
+        ? bag.roaster_rest_days != null
+          ? `From ${roasterName}'s ${bag.roaster_rest_days}-day rest${decaf ? ", shortened for decaf" : ""}`
+          : `From ${roasterName}'s minimum rest`
+        : `From the ${level} window${decaf ? ", shortened for decaf" : ""}`;
 
   return { status, line, urgent: alert !== null && !frozen, scale, pct, label, dateFor, source };
 }
