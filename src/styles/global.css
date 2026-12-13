@@ -212,6 +212,22 @@
   .btn-small {
     @apply min-h-[2.1rem] px-3 text-[0.88rem] pointer-coarse:min-h-11;
   }
+  .view-switch {
+    @apply inline-flex min-h-[2.1rem] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 font-ui text-[0.9rem] text-muted transition-colors duration-100 hover:border-muted hover:text-ink aria-checked:text-ink motion-reduce:transition-none pointer-coarse:min-h-11;
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+  .view-switch-track {
+    @apply relative h-4 w-7 rounded-full bg-switch-off transition-colors motion-reduce:transition-none;
+  }
+  .view-switch-knob {
+    @apply absolute top-0.5 left-0.5 size-3 rounded-full bg-surface transition-transform motion-reduce:transition-none;
+  }
+  .view-switch[aria-checked="true"] .view-switch-track {
+    @apply bg-accent;
+  }
+  .view-switch[aria-checked="true"] .view-switch-knob {
+    @apply translate-x-3;
+  }
   .field {
     @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-muted hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
