@@ -5,12 +5,13 @@ import RestToggle from "../components/bags/RestToggle.astro";
 import App from "../layouts/App.astro";
 import { compareByRoastDate, listBags, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
+import { getSettings } from "../lib/db/stats";
 import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/schemas";
 import { env } from "cloudflare:workers";
 
-const [all, options] = await Promise.all([listBags(env.DB, {}, todayIn()), listOptions(env.DB)]);
+const [all, options, settings] = await Promise.all([listBags(env.DB, {}, todayIn()), listOptions(env.DB), getSettings(env.DB)]);
 
 const params = Astro.url.searchParams;
 const num = (key: string) => {
@@ -130,7 +131,7 @@ const sel = (on: boolean) =>
     <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
   </form>
 
-  {bags.length ? <BagList bags={bags} freezeButtons showAmount /> : <p class="muted my-4">No bags match these filters.</p>}
+  {bags.length ? <BagList bags={bags} freezeButtons showAmount roastLevel={settings.show_roast_level} /> : <p class="muted my-4">No bags match these filters.</p>}
 
   <footer class="muted mt-4 text-right">
     {plural(bags.length, "bag")} / {formatWeight(grams)} total / {formatWeight(gramsOnHand)} on hand

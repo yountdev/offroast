@@ -8,6 +8,7 @@ import CaffeineChip from "./CaffeineChip.astro";
 import FreezeButton from "./FreezeButton.astro";
 import RestDays from "./RestDays.astro";
 import RestRuler from "./RestRuler.astro";
+import RoastLevelTag from "./RoastLevelTag.astro";
 import StateChip from "./StateChip.astro";
 import TagChips from "./TagChips.astro";
 
@@ -16,9 +17,10 @@ interface Props {
   freezeButtons?: boolean;
   menu?: boolean;
   showAmount?: boolean;
+  roastLevel?: boolean;
 }
 
-const { bags, freezeButtons = false, menu = false, showAmount = false } = Astro.props;
+const { bags, freezeButtons = false, menu = false, showAmount = false, roastLevel = false } = Astro.props;
 const hasRulers = bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty");
 const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
 const th = "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
@@ -50,6 +52,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
           <span class="muted">
             {bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}
             {showAmount && ` / ${formatGrams(bag.amount_g)}`}
+            {roastLevel && bag.roast_level && <>{" "}<RoastLevelTag level={bag.roast_level} /></>}
           </span>
           {freezeButtons && <FreezeButton bag={bag} place="history-card" />}
           {menu && <BagMenu bag={bag} place="card" />}
@@ -158,7 +161,10 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
             </td>
             <td class={`${td} whitespace-nowrap text-muted`}>
               <div class="grid gap-0.5 leading-snug">
-                <span>{formatDate(bag.roast_date)}</span>
+                <span class="inline-flex items-center gap-1.5">
+                  {formatDate(bag.roast_date)}
+                  {roastLevel && <RoastLevelTag level={bag.roast_level} />}
+                </span>
                 {showAmount && <span class="text-[0.82rem] tabular-nums">{formatGrams(bag.amount_g)}</span>}
               </div>
             </td>
