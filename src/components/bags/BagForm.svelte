@@ -344,7 +344,7 @@
         <button
           type="button"
           aria-pressed={values.roast_level === level}
-          class={`cursor-pointer rounded border px-2.5 py-1 text-[0.85rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-9 ${values.roast_level === level ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+          class={`cursor-pointer rounded border px-2.5 py-1 text-[0.85rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${values.roast_level === level ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
           onclick={() => (values.roast_level = values.roast_level === level ? null : level)}
         >
           {ROAST_LEVEL_LABEL[level]}
@@ -373,7 +373,7 @@
       {#if agtronLevel && agtronLevel !== values.roast_level}
         <small class="muted">
           Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}.
-          <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-ink underline" onclick={() => (values.roast_level = agtronLevel)}>Use it</button>
+          <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:min-w-11" onclick={() => (values.roast_level = agtronLevel)}>Use it</button>
         </small>
       {/if}
     </label>
