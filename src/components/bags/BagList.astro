@@ -44,7 +44,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
           <div class="chips">
             <StateChip state={bag.state} />
             {dosesSince(bag) && <FrozenDoses since={dosesSince(bag)} />}
-            <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
+            <CaffeineChip caffeine={bag.caffeine} lowCafReason={bag.low_caf_reason} />
           </div>
           <RestDays bag={bag} />
         </div>
@@ -99,7 +99,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
         bags.map((bag) => (
           <tr data-bag-row class="group">
             <td class={td}>
-              <div class="flex flex-col items-start gap-1">
+              <div class="flex items-center gap-1">
                 <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
                 {dosesSince(bag) && <FrozenDoses since={dosesSince(bag)} />}
               </div>
@@ -145,7 +145,6 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
                 <TagChips tags={bag.processing} filterKey="processing">
                   <CaffeineChip
                     caffeine={bag.caffeine}
-                    decafMethod={bag.decaf_method}
                     lowCafReason={bag.low_caf_reason}
                     compact
                     href={`/all?caffeine=${bag.caffeine}`}

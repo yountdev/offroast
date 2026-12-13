@@ -69,7 +69,7 @@ export function rulerView(bag: RulerBag): RulerView | null {
   const peakEndingSoon = stage === "peak" && !frozen && peakDaysLeft <= 7;
   let line: string;
   if (frozen) {
-    line = FROZEN_LABEL[stage];
+    line = bag.state === "frozen" ? FROZEN_LABEL[stage] : `Doses ${FROZEN_LABEL[stage].toLowerCase()}`;
   } else if (sealed) {
     if (stage === "resting") {
       line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Wait ~${approxWeeks(days_to_next ?? 0)} wk`;

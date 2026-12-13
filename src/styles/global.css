@@ -254,6 +254,9 @@
   .chip-toggle {
     @apply border border-dashed border-muted/55 bg-surface font-medium text-muted tabular-nums transition-colors duration-100 motion-reduce:transition-none hover:border-ink hover:bg-sunken hover:text-ink;
   }
+  .tag-mini {
+    @apply inline-block rounded-sm border border-muted/40 px-1 font-ui text-[0.72rem] leading-[1.1rem] font-semibold tracking-wide whitespace-nowrap text-muted no-underline align-middle;
+  }
   .chips {
     @apply flex flex-wrap items-center gap-[0.3rem];
   }

@@ -96,6 +96,12 @@ describe("rulerView", () => {
     expect(rulerView(bag({ days_rested: 90, state: "frozen" }))?.line).toBe("Frozen while fading");
   });
 
+  it("names frozen doses on an open bag so the caption doesn't read as a frozen bag", () => {
+    const view = rulerView(bag({ days_rested: 58, state: "open", freezes: [{ mode: "doses", started_on: "2026-11-16", ended_on: null }] }))!;
+    expect(view.line).toBe("Doses frozen at peak");
+    expect(view.paused).toBe(true);
+  });
+
   it("shows a full day for an inclusive single-day peak", () => {
     const b = bag({ days_rested: 5 });
     b.rest!.window = { ready: 2, peak_start: 5, peak_end: 5, source: "level" };

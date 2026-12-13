@@ -49,7 +49,7 @@ const marks =
           style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - ${view.paused ? "2px" : "1px"})`}
         />
       </div>
-      <dl class="m-0 grid grid-cols-2 gap-3 text-[0.82rem]">
+      <dl class="m-0 flex flex-wrap gap-x-10 gap-y-3 text-[0.82rem]">
         {marks.map((m) => (
           <div class="grid content-start gap-0.5">
             <dt class="flex items-center gap-1.5 text-muted">

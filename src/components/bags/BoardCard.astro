@@ -2,9 +2,8 @@
 import Icon from "../Icon.svelte";
 import { dosesSince } from "../../shared/rest";
 import type { Bag } from "../../lib/db/bags";
-import { formatDate } from "../../lib/ui";
+import { CAFFEINE_LABEL, caffeineSummary, formatDate } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
-import CaffeineChip from "./CaffeineChip.astro";
 import RestRuler from "./RestRuler.astro";
 import RoastLevelTag from "./RoastLevelTag.astro";
 import TagChips from "./TagChips.astro";
@@ -20,6 +19,11 @@ const active = bag.state !== "empty";
 const notes = active ? bag.tasting_notes.slice(0, 3) : [];
 const since = dosesSince(bag);
 const dosesTitle = since ? `Frozen in single doses since ${formatDate(since)}` : null;
+const paused = bag.state === "frozen" || since !== null;
+const restText = `${bag.days_rested} days rested${since ? `, doses frozen since ${formatDate(since)}` : bag.state === "frozen" ? ", paused while frozen" : ""}`;
+const caffeineTitle = bag.caffeine === "low_caf" && bag.low_caf_reason ? (caffeineSummary({ ...bag, decaf_method: null }) ?? undefined) : undefined;
+const showRoast = roastLevel && bag.roast_level !== null;
+const hasTags = bag.caffeine !== "regular" || showRoast;
 const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length) : 0;
 ---
 
@@ -33,23 +37,26 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
   class="group/card relative grid gap-1 rounded-md border border-line bg-surface px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none hover:border-muted/60"
 >
   <div class="flex items-baseline justify-between gap-3">
-    <div class="flex min-w-0 flex-wrap items-center gap-[0.35rem]">
-      <a draggable="false" class="text-[0.9rem] leading-snug font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
-        {bag.name}
-      </a>
-      <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
-      {roastLevel && <RoastLevelTag level={bag.roast_level} agtron={bag.agtron} />}
-    </div>
+    <a
+      draggable="false"
+      class="min-w-0 text-[0.9rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-md"
+      href={`/bags/${bag.id}`}
+    >
+      {bag.name}
+    </a>
     {
       active ? (
         bag.days_rested !== null && (
-          <span
-            class="inline-flex shrink-0 items-center gap-1 font-ui text-[0.82rem] whitespace-nowrap"
-            aria-label={`${bag.days_rested} days rested${dosesTitle ? `, ${dosesTitle.toLowerCase()}` : ""}`}
-            title={dosesTitle ?? `${bag.days_rested} days rested`}
-          >
-            {dosesTitle && <span class="tone-purple inline-flex text-tone-fg"><Icon name="snowflake" size={13} /></span>}
-            <strong class="text-[0.9rem] font-semibold tabular-nums text-ink">{bag.days_rested}</strong>{" "}
+          <span class="inline-flex shrink-0 items-baseline gap-1 font-ui text-[0.82rem] whitespace-nowrap" title={dosesTitle ?? restText}>
+            <span class="sr-only">{restText}</span>
+            {since && (
+              <span class="tone-purple inline-flex self-center text-tone-fg" aria-hidden="true">
+                <Icon name="test-tube" size={15} />
+              </span>
+            )}
+            <strong class={`text-[1rem] leading-none font-bold tabular-nums ${paused ? "text-muted" : "text-ink"}`} aria-hidden="true">
+              {bag.days_rested}
+            </strong>
             <span class="text-muted" aria-hidden="true">d</span>
           </span>
         )
@@ -61,18 +68,26 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
     }
   </div>
 
-  <div class="flex items-center justify-between gap-2">
-    <p class={`muted m-0 truncate text-[0.82rem] leading-snug${notes.length === 0 ? " lg:pr-7" : ""}`}>{place}</p>
-    <div class="shrink-0 pointer-coarse:-my-2 pointer-coarse:-mr-1.5 lg:absolute lg:right-2 lg:bottom-2 lg:opacity-65 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100">
+  <div class="flex min-w-0 items-center gap-2">
+    <p class="muted m-0 min-w-0 truncate text-[0.82rem] leading-snug">{place}</p>
+    {
+      hasTags && (
+        <span class="flex shrink-0 items-center gap-[0.3rem]">
+          {bag.caffeine !== "regular" && <span class="tag-mini" title={caffeineTitle}>{CAFFEINE_LABEL[bag.caffeine]}</span>}
+          {showRoast && <RoastLevelTag level={bag.roast_level} agtron={bag.agtron} />}
+        </span>
+      )
+    }
+    <div class="relative z-10 ml-auto shrink-0 -my-[5px] pointer-coarse:-my-3 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100">
       <BagMenu bag={bag} place="board" compact />
     </div>
   </div>
 
-  <div data-rest-slot class={`mt-1 empty:hidden${notes.length === 0 ? " lg:pr-7" : ""}`}><RestRuler bag={bag} /></div>
+  <div data-rest-slot class="mt-1 empty:hidden"><RestRuler bag={bag} /></div>
 
   {
     notes.length > 0 && (
-      <div class="mt-1 flex flex-wrap items-center gap-[0.3rem] lg:pr-7">
+      <div class="mt-1 flex flex-wrap items-center gap-[0.3rem]">
         <TagChips tags={notes} colored />
         {extraNotes > 0 && <span class="muted font-ui text-[0.75rem] tabular-nums">{`+${extraNotes}`}</span>}
       </div>
