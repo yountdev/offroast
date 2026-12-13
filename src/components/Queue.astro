@@ -35,27 +35,27 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
 <App title="Queue">
   <div class="page-head">
     <h1 class="page-title">Queue</h1>
-    <span class="muted text-[0.9rem]" title={tooltip}>
-      {`${plural(onHand.length, "bag")} / ${formatWeight(stats.grams_on_hand)} / ${formatRunway(stats.runway_weeks)}`}
-    </span>
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="muted text-[0.9rem]" title={tooltip}>
+        {`${plural(onHand.length, "bag")} / ${formatWeight(stats.grams_on_hand)} / ${formatRunway(stats.runway_weeks)}`}
+      </span>
+      <RestToggle />
+    </div>
   </div>
   {
     onHand.length > 0 && (
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Filter queue" class="flex flex-wrap gap-1.5 font-ui">
-          {pills.map((p) => (
-            <a
-              href={p.href}
-              aria-current={view === p.key ? "page" : undefined}
-              class="inline-flex min-h-[2.1rem] items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[0.86rem] text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
-            >
-              <span>{p.label}</span>
-              <span class="tabular-nums opacity-80">{counts[p.key]}</span>
-            </a>
-          ))}
-        </nav>
-        <RestToggle />
-      </div>
+      <nav aria-label="Filter queue" class="mb-4 flex flex-wrap gap-1 font-ui sm:gap-1.5">
+        {pills.map((p) => (
+          <a
+            href={p.href}
+            aria-current={view === p.key ? "page" : undefined}
+            class="inline-flex min-h-[2.1rem] items-center gap-1 rounded-md border border-line bg-surface px-2 text-[0.9rem] text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:gap-1.5 sm:px-3 pointer-coarse:min-h-11"
+          >
+            <span>{p.label}</span>
+            <span class="tabular-nums opacity-80">{counts[p.key]}</span>
+          </a>
+        ))}
+      </nav>
     )
   }
   {

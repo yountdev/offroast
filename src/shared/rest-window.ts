@@ -141,7 +141,7 @@ export function restStage(window: LevelWindow, daysRested: number): { stage: Res
 }
 
 export function restAlert(state: BagState, stage: RestStage): RestAlert {
-  if (stage === "peak" && (state === "sealed" || state === "open")) return "freeze";
+  if (stage === "peak" && state === "sealed") return "freeze";
   if (stage === "stale" && state !== "empty" && state !== "frozen") return "stale";
   return null;
 }
