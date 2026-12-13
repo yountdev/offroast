@@ -60,7 +60,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
     <thead>
       <tr>
         <th class={th}>State</th>
-        <th class={th}>Roaster / Coffee</th>
+        <th class={th}>Coffee / Roaster</th>
         <th class={th}>Rested</th>
         <th class={th}>Origin</th>
         <th class={th}>Process</th>
@@ -91,9 +91,12 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
             </td>
             <td data-name-cell class={`${td} max-w-[16rem] min-w-40 break-words`}>
+              <a class="block w-fit max-w-full font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+                {bag.name}
+              </a>
               {bag.roaster && (
                 <a
-                  class="mb-0.5 flex w-fit max-w-full items-center gap-1 font-body text-base font-semibold text-ink no-underline hover:underline"
+                  class="mt-0.5 flex w-fit max-w-full items-center gap-1 text-[0.92rem] decoration-line hover:decoration-current"
                   href={`/all?roaster=${bag.roaster.id}`}
                   aria-label={`Filter History by ${bag.roaster.name}`}
                   title={`Filter History by ${bag.roaster.name}`}
@@ -104,9 +107,6 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
                   </svg>
                 </a>
               )}
-              <a class="text-[0.92rem] decoration-line hover:decoration-current" href={`/bags/${bag.id}`}>
-                {bag.name}
-              </a>
             </td>
             <td class={td}>
               <div data-rest-cell class="grid min-w-44 gap-1.5">
