@@ -220,6 +220,15 @@ Controls have large touch targets, crisp borders and little motion. The colored 
 - **Quiet / Danger:** transparent background, 1px `hairline-stone` border, and `espresso-ink` (quiet) or `danger-crimson` (danger) text. Hover fills with `warm-parchment-stone`.
 - **Small:** `2.1rem` tall (`0.88rem` text, `0 0.75rem` padding) on fine pointers, growing back to `2.75rem` on coarse pointers.
 
+### Control Sizes
+Two sizes, and every control in a row uses the same one:
+- **Default (`2.75rem`):** forms and the values they edit: the bag form, sign-in, passkey rename, numeric fields in settings rows, and their Save buttons.
+- **Small (`2.1rem`, `2.75rem` on coarse pointers):** toolbars that search, filter or change the view of a list, and controls in a page header. History's filter row, the settings list toolbar and the Rest windows switch all use it.
+
+### Toolbars
+- **Search:** the `SearchField` component, a small field with a muted magnifying glass inside on the left, `14rem` preferred width up to `max-w-sm`.
+- **View switch:** a bordered small button (`.view-switch`) holding a mini track and knob and a label, for view options that apply at once and are remembered per browser (Rest windows, Group by family). Off is `muted-roast` text with a `switch-off` track; on is `espresso-ink` text with a `roasted-terracotta` track. The full-size switch stays inside settings rows for saved preferences.
+
 ### Chips
 - **Style:** inline labels with a `4px` radius, `0.1rem 0.5rem` padding and `0.82rem` text, wrapping in clusters with a `0.3rem` gap.
 - **Plain Variant:** transparent background, 1px `hairline-stone` border, `muted-roast` text. Used for processing methods, varietals and unassigned tasting notes.

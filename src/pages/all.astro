@@ -2,6 +2,7 @@
 import Icon from "../components/Icon.svelte";
 import BagList from "../components/bags/BagList.astro";
 import RestToggle from "../components/bags/RestToggle.astro";
+import SearchField from "../components/SearchField.svelte";
 import App from "../layouts/App.astro";
 import { compareByRoastDate, listBags, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
@@ -76,18 +77,7 @@ const sel = (on: boolean) =>
 
   <form class="mb-4 grid gap-2.5" method="get" data-autosubmit aria-label="Filter bags">
     <div class="flex flex-wrap items-center gap-2">
-      <div class="relative flex min-w-[12rem] flex-[1_1_14rem] max-w-sm items-center">
-        <span class="pointer-events-none absolute left-3 inline-flex text-muted"><Icon name="magnifying-glass" size={16} /></span>
-        <input
-          class="field field-small w-full pl-9"
-          type="search"
-          name="q"
-          value={q}
-          aria-label="Search bags"
-          placeholder="Search bags, roasters, notes…"
-          data-search-input
-        />
-      </div>
+      <SearchField name="q" value={q} aria-label="Search bags" placeholder="Search bags, roasters, notes…" />
       <select class={sel(Boolean(state))} name="state" aria-label="State">
         <option value="">State</option>
         {BAG_STATES.map((s) => <option value={s} selected={s === state}>{STATE_LABEL[s]}</option>)}

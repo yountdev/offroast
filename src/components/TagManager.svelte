@@ -1,11 +1,12 @@
 <script lang="ts">
   import { actions } from "astro:actions";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import { FAMILIES, type Family, type MergeUndo } from "../shared/schemas";
   import Icon from "./Icon.svelte";
+  import SearchField from "./SearchField.svelte";
   import RoasterRestField from "./rest/RoasterRestField.svelte";
   import { LIST_PAGES, type ListKey } from "./settings/pages";
 
@@ -50,6 +51,26 @@
     const q = query.trim().toLocaleLowerCase();
     return q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all;
   });
+  const GROUP_KEY = "offroast:notes-by-family";
+  let grouped = $state(true);
+  onMount(() => {
+    try {
+      grouped = localStorage.getItem(GROUP_KEY) !== "off";
+    } catch {}
+  });
+  function setGrouped(next: boolean) {
+    grouped = next;
+    try {
+      if (next) localStorage.removeItem(GROUP_KEY);
+      else localStorage.setItem(GROUP_KEY, "off");
+    } catch {}
+  }
+  const groups = $derived(
+    [...FAMILIES, null]
+      .map((family) => ({ family, rows: rows.filter((r) => (r.family ?? null) === family) }))
+      .filter((g) => g.rows.length > 0),
+  );
+
   const unused = $derived(all.filter((r) => r.bags === 0).length);
   const unassigned = $derived(list === "tasting_note" ? all.filter((r) => !r.family).length : 0);
 
@@ -132,7 +153,7 @@
     );
 
   const summary = (row: Row) => {
-    if (list === "tasting_note") return row.family ? FAMILY_LABEL[row.family] : "No family";
+    if (list === "tasting_note") return grouped ? "" : row.family ? FAMILY_LABEL[row.family] : "No family";
     if (list === "roasters" && restEnabled && row.rest_min_days != null) return `Rests ${plural(row.rest_min_days, "day")}`;
     return "";
   };
@@ -142,146 +163,167 @@
   <p class="settings-panel m-0 px-5 py-6 text-[0.9rem] text-muted">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
 {:else}
   <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui">
-    <input
-      class="field max-w-72 flex-[1_1_14rem]"
-      type="search"
-      data-search-input
-      aria-label={`Search ${meta.label.toLowerCase()}`}
-      placeholder={`Search ${meta.label.toLowerCase()}`}
-      bind:value={query}
-    />
+    <span class="flex flex-[1_1_14rem] flex-wrap items-center gap-2">
+      <SearchField aria-label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search ${meta.label.toLowerCase()}`} bind:value={query} />
+      {#if list === "tasting_note"}
+        <button type="button" role="switch" aria-checked={grouped} class="view-switch" onclick={() => setGrouped(!grouped)}>
+          <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
+          Group by family
+        </button>
+      {/if}
+    </span>
     <span class="text-[0.85rem] text-muted tabular-nums">
       {count(all.length)}{unused ? `, ${unused} unused` : ""}{unassigned ? `, ${unassigned} without a family` : ""}
     </span>
   </div>
 
-  <ul class="settings-panel">
-    {#each rows as row (row.id)}
-      {@const open = expanded === row.id}
-      {@const target = all.find((r) => r.id === mergeInto)}
-      <li class="border-line [&+&]:border-t">
-        <button
-          type="button"
-          class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5"
-          aria-expanded={open}
-          aria-controls={`edit-${row.id}`}
-          onclick={() => toggle(row)}
+  {#if rows.length === 0}
+    <p class="settings-panel settings-row m-0 text-[0.9rem] text-muted">Nothing matches “{query.trim()}”.</p>
+  {:else if grouped && list === "tasting_note"}
+    <div class="grid gap-6">
+      {#each groups as g (g.family ?? "none")}
+        <section aria-labelledby={`family-${g.family ?? "none"}`}>
+          <h3 id={`family-${g.family ?? "none"}`} class={`mt-0 mb-2 flex items-center gap-2 font-ui text-[0.9rem] font-medium text-ink ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}>
+            <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
+            {g.family ? FAMILY_LABEL[g.family] : "No family"}
+            <span class="text-[0.82rem] font-normal text-muted tabular-nums">{g.rows.length}</span>
+          </h3>
+          <ul class="settings-panel">
+            {#each g.rows as row (row.id)}{@render item(row)}{/each}
+          </ul>
+        </section>
+      {/each}
+    </div>
+  {:else}
+    <ul class="settings-panel">
+      {#each rows as row (row.id)}{@render item(row)}{/each}
+    </ul>
+  {/if}
+{/if}
+
+{#snippet item(row: Row)}
+  {@const open = expanded === row.id}
+  {@const target = all.find((r) => r.id === mergeInto)}
+  <li class="border-line [&+&]:border-t">
+    <button
+      type="button"
+      class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5"
+      aria-expanded={open}
+      aria-controls={`edit-${row.id}`}
+      onclick={() => toggle(row)}
+    >
+      <span class="flex min-w-0 flex-1 items-baseline gap-2.5">
+        {#if list === "tasting_note"}
+          <span class={`${row.family ? `chip tone-${FAMILY_TONE[row.family]}` : "chip chip-plain"} truncate`}>{row.name}</span>
+        {:else}
+          <span class="truncate text-[0.95rem]">{row.name}</span>
+        {/if}
+        <span class="shrink-0 text-[0.82rem] text-muted tabular-nums">{row.bags ? plural(row.bags, "bag") : "Unused"}</span>
+      </span>
+      {#if summary(row)}<span class="shrink-0 text-[0.85rem] text-muted tabular-nums">{summary(row)}</span>{/if}
+      <span class="text-muted"><Icon name={open ? "caret-up" : "caret-down"} size={14} /></span>
+    </button>
+
+    {#if open}
+      <div id={`edit-${row.id}`} class="grid gap-4 border-t border-line bg-sunken/40 px-4 py-4 sm:px-5">
+        <form
+          class="editor-field"
+          onsubmit={(e) => {
+            e.preventDefault();
+            if (draft.trim() && draft.trim() !== row.name) rename(row);
+          }}
         >
-          <span class="flex min-w-0 flex-1 items-baseline gap-2.5">
-            {#if list === "tasting_note"}
-              <span class={`${row.family ? `chip tone-${FAMILY_TONE[row.family]}` : "chip chip-plain"} truncate`}>{row.name}</span>
-            {:else}
-              <span class="truncate text-[0.95rem]">{row.name}</span>
+          <label class="editor-label" for={`name-${row.id}`}>Name</label>
+          <span class="flex flex-wrap gap-2">
+            <input id={`name-${row.id}`} class="field field-small max-w-64 flex-1" bind:value={draft} />
+            {#if draft.trim() !== row.name}
+              <button class="btn btn-small" disabled={busy || !draft.trim()}>Save name</button>
             {/if}
-            <span class="shrink-0 text-[0.82rem] text-muted tabular-nums">{row.bags ? plural(row.bags, "bag") : "Unused"}</span>
           </span>
-          {#if summary(row)}<span class="shrink-0 text-[0.85rem] text-muted tabular-nums">{summary(row)}</span>{/if}
-          <span class="text-muted"><Icon name={open ? "caret-up" : "caret-down"} size={14} /></span>
-        </button>
+        </form>
 
-        {#if open}
-          <div id={`edit-${row.id}`} class="grid gap-4 border-t border-line bg-sunken/40 px-4 py-4 sm:px-5">
-            <form
-              class="editor-field"
-              onsubmit={(e) => {
-                e.preventDefault();
-                if (draft.trim() && draft.trim() !== row.name) rename(row);
-              }}
-            >
-              <label class="editor-label" for={`name-${row.id}`}>Name</label>
-              <span class="flex flex-wrap gap-2">
-                <input id={`name-${row.id}`} class="field field-small max-w-64 flex-1" bind:value={draft} />
-                {#if draft.trim() !== row.name}
-                  <button class="btn btn-small" disabled={busy || !draft.trim()}>Save name</button>
-                {/if}
-              </span>
-            </form>
-
-            {#if list === "roasters" && restEnabled}
-              <div class="editor-field">
-                <span class="editor-label">Minimum rest</span>
-                <RoasterRestField
-                  id={row.id}
-                  name={row.name}
-                  days={row.rest_min_days ?? null}
-                  bare
-                  onsaved={(days) => (row.rest_min_days = days)}
-                />
-                <span class="text-[0.82rem] text-muted sm:col-start-2">Leave blank to use the roast level’s Ready day.</span>
-              </div>
-            {/if}
-
-            {#if list === "tasting_note"}
-              <label class="editor-field">
-                <span class="editor-label">Flavor family</span>
-                <select class="field field-small max-w-64" value={row.family ?? ""} disabled={busy} onchange={(e) => setFamily(row, e.currentTarget.value)}>
-                  <option value="">No family</option>
-                  {#each FAMILIES as f (f)}<option value={f}>{FAMILY_LABEL[f]}</option>{/each}
-                </select>
-              </label>
-            {/if}
-
-            <form
-              class="editor-field"
-              onsubmit={(e) => {
-                e.preventDefault();
-                if (!target) return;
-                if (!confirmMerge) return void (confirmMerge = true);
-                merge(row);
-              }}
-            >
-              <label class="editor-label" for={`merge-${row.id}`}>Merge into</label>
-              <span class="grid gap-2">
-                <span class="flex flex-wrap gap-2">
-                  <select id={`merge-${row.id}`} class="field field-small max-w-64 flex-1" bind:value={mergeInto} onchange={() => (confirmMerge = false)}>
-                    <option value={null}>Pick a {meta.singular}…</option>
-                    {#each all.filter((r) => r.id !== row.id) as r (r.id)}
-                      <option value={r.id}>{r.name}</option>
-                    {/each}
-                  </select>
-                  {#if target}
-                    {#if confirmMerge}
-                      <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
-                      <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmMerge = false)}>Back</button>
-                    {:else}
-                      <button type="submit" class="btn btn-small btn-quiet" disabled={busy}>Merge</button>
-                    {/if}
-                  {/if}
-                </span>
-                {#if confirmMerge && target}
-                  <span class="text-[0.85rem] text-muted">
-                    {row.bags ? `Moves ${plural(row.bags, "bag")} to ${target.name}` : `Folds ${row.name} into ${target.name}`} and removes {row.name}. You can undo right after.
-                  </span>
-                {/if}
-              </span>
-            </form>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 text-[0.88rem]">
-              {#if row.bags}
-                <a class="no-underline hover:underline" href={`/all?${filter}=${row.id}`}>Show {plural(row.bags, "bag")}</a>
-              {:else}
-                <span class="text-muted">No bags use this {meta.singular}.</span>
-              {/if}
-              {#if row.bags === 0}
-                {#if confirmDelete === row.id}
-                  <span class="flex items-center gap-2">
-                    <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
-                    <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = null)}>Keep</button>
-                  </span>
-                {:else}
-                  <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => (confirmDelete = row.id)}>Delete</button>
-                {/if}
-              {/if}
-            </div>
-
-            {#if rowError?.id === row.id}
-              <p class="note note-error" role="alert">{rowError.message}</p>
-            {/if}
+        {#if list === "roasters" && restEnabled}
+          <div class="editor-field">
+            <span class="editor-label">Minimum rest</span>
+            <RoasterRestField
+              id={row.id}
+              name={row.name}
+              days={row.rest_min_days ?? null}
+              bare
+              onsaved={(days) => (row.rest_min_days = days)}
+            />
+            <span class="text-[0.82rem] text-muted sm:col-start-2">Leave blank to use the roast level’s Ready day.</span>
           </div>
         {/if}
-      </li>
-    {:else}
-      <li class="settings-row text-[0.9rem] text-muted">Nothing matches “{query.trim()}”.</li>
-    {/each}
-  </ul>
-{/if}
+
+        {#if list === "tasting_note"}
+          <label class="editor-field">
+            <span class="editor-label">Flavor family</span>
+            <select class="field field-small max-w-64" value={row.family ?? ""} disabled={busy} onchange={(e) => setFamily(row, e.currentTarget.value)}>
+              <option value="">No family</option>
+              {#each FAMILIES as f (f)}<option value={f}>{FAMILY_LABEL[f]}</option>{/each}
+            </select>
+          </label>
+        {/if}
+
+        <form
+          class="editor-field"
+          onsubmit={(e) => {
+            e.preventDefault();
+            if (!target) return;
+            if (!confirmMerge) return void (confirmMerge = true);
+            merge(row);
+          }}
+        >
+          <label class="editor-label" for={`merge-${row.id}`}>Merge into</label>
+          <span class="grid gap-2">
+            <span class="flex flex-wrap gap-2">
+              <select id={`merge-${row.id}`} class="field field-small max-w-64 flex-1" bind:value={mergeInto} onchange={() => (confirmMerge = false)}>
+                <option value={null}>Pick a {meta.singular}…</option>
+                {#each all.filter((r) => r.id !== row.id) as r (r.id)}
+                  <option value={r.id}>{r.name}</option>
+                {/each}
+              </select>
+              {#if target}
+                {#if confirmMerge}
+                  <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
+                  <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmMerge = false)}>Back</button>
+                {:else}
+                  <button type="submit" class="btn btn-small btn-quiet" disabled={busy}>Merge</button>
+                {/if}
+              {/if}
+            </span>
+            {#if confirmMerge && target}
+              <span class="text-[0.85rem] text-muted">
+                {row.bags ? `Moves ${plural(row.bags, "bag")} to ${target.name}` : `Folds ${row.name} into ${target.name}`} and removes {row.name}. You can undo right after.
+              </span>
+            {/if}
+          </span>
+        </form>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[0.88rem]">
+          {#if row.bags}
+            <a class="no-underline hover:underline" href={`/all?${filter}=${row.id}`}>Show {plural(row.bags, "bag")}</a>
+          {:else}
+            <span class="text-muted">No bags use this {meta.singular}.</span>
+          {/if}
+          {#if row.bags === 0}
+            {#if confirmDelete === row.id}
+              <span class="flex items-center gap-2">
+                <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
+                <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = null)}>Keep</button>
+              </span>
+            {:else}
+              <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => (confirmDelete = row.id)}>Delete</button>
+            {/if}
+          {/if}
+        </div>
+
+        {#if rowError?.id === row.id}
+          <p class="note note-error" role="alert">{rowError.message}</p>
+        {/if}
+      </div>
+    {/if}
+  </li>
+{/snippet}
+
