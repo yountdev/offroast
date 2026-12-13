@@ -60,6 +60,12 @@ export function restAtOpen(bag: UseInput, today: string): number | null {
   return daysBetween(bag.roast_date, bag.opened_on) - daysFrozenBetween(bag.freezes, bag.roast_date, bag.opened_on, today);
 }
 
+/** Days rested on the day the bag was emptied: days from roast to emptying, minus days frozen in between. */
+export function restAtEmpty(bag: UseInput, today: string): number | null {
+  if (!bag.roast_date || !bag.emptied_on) return null;
+  return daysBetween(bag.roast_date, bag.emptied_on) - daysFrozenBetween(bag.freezes, bag.roast_date, bag.emptied_on, today);
+}
+
 /** Days the bag has been (or was) in use: opened to emptied, or to today, minus whole-bag freezes. */
 export function daysOpen(bag: UseInput, today: string): number | null {
   if (!bag.opened_on) return null;
