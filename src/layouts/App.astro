@@ -16,7 +16,9 @@ interface Props {
 const { title, back = false } = Astro.props;
 const today = todayIn();
 const rewindYear = rewindYearFor(today);
-const showRewind = isRewindSeason(today) && (await getSettings(env.DB)).rewind_dismissed !== rewindYear;
+const showRewind =
+  isRewindSeason(today) &&
+  (await getSettings(env.DB).then((s) => s.rewind_enabled && s.rewind_dismissed !== rewindYear));
 const path = Astro.url.pathname.replace(/\/+$/, "") || "/";
 const on = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 const current = (href: string) => (on(href) ? "page" : undefined);
