@@ -10,6 +10,7 @@ import { DbError } from "../../lib/db/errors";
 import { listOptions } from "../../lib/db/options";
 import { bagImageSrc, caffeineSummary, formatDate, formatGrams, plural } from "../../lib/ui";
 import { todayIn } from "../../shared/dates";
+import { ROAST_LEVEL_LABEL } from "../../shared/rest-window";
 import { env } from "cloudflare:workers";
 
 const today = todayIn();
@@ -26,7 +27,7 @@ if (!bag) Astro.response.status = 404;
 const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
 const cafInfo = bag ? caffeineSummary(bag) : null;
 const imgSrc = bag ? bagImageSrc(bag) : null;
-const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length || bag.tasting_notes.length || cafInfo || bag.product_url));
+const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag.processing.length || bag.varietals.length || bag.tasting_notes.length || cafInfo || bag.product_url));
 ---
 
 <App title={bag?.name ?? "Not found"} back>
@@ -117,6 +118,16 @@ const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length
                       <dt class="text-[0.85rem] text-muted">Tasting notes</dt>
                       <dd class="m-0">
                         <TagChips tags={bag.tasting_notes} colored filterKey="note" />
+                      </dd>
+                    </div>
+                  )}
+                  {(bag.roast_level || bag.agtron !== null) && (
+                    <div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+                      <dt class="text-[0.85rem] text-muted">Roast</dt>
+                      <dd class="m-0 text-[0.95rem] text-ink">
+                        {[bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], bag.agtron !== null && `Agtron ${bag.agtron}`]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </dd>
                     </div>
                   )}

@@ -23,7 +23,7 @@ const view = rulerView(bag, today);
         />
         <div class="absolute -inset-y-[3px] w-0.5 rounded-[1px] bg-ink ring-1 ring-surface" style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - 1px)`} />
       </div>
-      <span class={`font-ui text-[0.8rem] ${view.urgent ? "font-semibold text-ink" : "text-muted"}`}>{view.line}</span>
+      <span class={`font-ui text-[0.8rem] text-balance ${view.urgent ? "font-semibold text-ink" : "text-muted"}`}>{view.line}</span>
     </div>
   )
 }
