@@ -9,7 +9,6 @@ afterEach(cleanup);
 const lists: PickerLists = {
   roasters: [{ name: "Shoebox" }],
   origins: [{ name: "Kenya" }],
-  sources: [],
   processing: [{ name: "Washed" }],
   varietals: [],
   tasting_notes: [{ name: "Blackcurrant", tone: "purple" }],

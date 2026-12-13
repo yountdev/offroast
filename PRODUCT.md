@@ -22,7 +22,7 @@ Used at home around brewing: adding a new bag, opening or freezing one, checking
 
 - Astro with Svelte, running on Cloudflare Workers with a D1 database; nightly JSON backup to R2.
 - Private: passkey sign-in, with an emailed link as the backup. One account only.
-- Tags for roasters, origins, sources, processing, varietals and tasting notes, with rename, merge and flavor families.
+- Tags for roasters, origins, processing, varietals and tasting notes, with rename, merge and flavor families.
 - Brew logging is out of scope.
 
 ## Brand Commitments

@@ -246,7 +246,6 @@
 
   <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
   <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
-  <Picker label="Source" options={lists.sources} bind:value={values.source} />
 
   <div class="grid grid-cols-2 gap-3">
     <div class="grid content-start gap-1.5">

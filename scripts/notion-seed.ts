@@ -40,7 +40,7 @@ export interface Seed {
   notes: string[];
 }
 
-export const IMPORTED_ROWS = ["bags", "tags", "roasters", "origins", "sources"]
+export const IMPORTED_ROWS = ["bags", "tags", "roasters", "origins"]
   .map((t) => `(SELECT count(*) FROM ${t})`)
   .join(" + ");
 
@@ -74,7 +74,6 @@ export function buildSeed(data: NotionExport, today: string): Seed {
 
   checkUnique("Roaster", schema.roasters);
   checkUnique("Origin", schema.origins);
-  checkUnique("Source", schema.sources);
   checkUnique("Processing", schema.processing);
   checkUnique("Varietal", schema.varietals);
   checkUnique("Tasting Notes", schema.tasting_notes.map(([n]) => n));
@@ -85,7 +84,6 @@ export function buildSeed(data: NotionExport, today: string): Seed {
   const known = {
     roaster: new Set(schema.roasters),
     origin: new Set(schema.origins),
-    source: new Set(schema.sources),
     processing: new Set(schema.processing),
     varietals: new Set(schema.varietals),
     tasting_notes: new Set(schema.tasting_notes.map(([n]) => n)),
@@ -103,7 +101,7 @@ export function buildSeed(data: NotionExport, today: string): Seed {
       const value = p[key];
       if (value !== null && !isIsoDate(value)) errors.push(`${where}: ${key} ${value}`);
     }
-    for (const key of ["roaster", "origin", "source"] as const) {
+    for (const key of ["roaster", "origin"] as const) {
       const value = p[key];
       if (value !== null && !known[key].has(value)) errors.push(`${where}: ${key} "${value}" isn't an option`);
     }
@@ -142,12 +140,10 @@ export function buildSeed(data: NotionExport, today: string): Seed {
   const ids = (names: string[]) => new Map(names.map((n, i) => [n, i + 1]));
   const roasterIds = ids(schema.roasters);
   const originIds = ids(schema.origins);
-  const sourceIds = ids(schema.sources);
   const insertNames = (table: string, names: string[]) =>
     lines.push(`INSERT INTO ${table} (id, name) VALUES ${names.map((n, i) => `(${i + 1}, ${q(n)})`).join(", ")};`);
   insertNames("roasters", schema.roasters);
   insertNames("origins", schema.origins);
-  insertNames("sources", schema.sources);
 
   const tags: [kind: string, name: string, family: string | null][] = [
     ...schema.processing.map((n): [string, string, null] => ["processing", n, null]),
@@ -163,7 +159,7 @@ export function buildSeed(data: NotionExport, today: string): Seed {
 
   const idOf = (map: Map<string, number>, name: string | null) => (name === null ? null : map.get(name)!);
   lines.push(
-    `INSERT INTO bags (id, name, state, roaster_id, origin_id, source_id, amount_g, roast_date, notion_page_id) VALUES\n  ${pages
+    `INSERT INTO bags (id, name, state, roaster_id, origin_id, amount_g, roast_date, notion_page_id) VALUES\n  ${pages
       .map(
         (p, i) =>
           `(${[
@@ -172,7 +168,6 @@ export function buildSeed(data: NotionExport, today: string): Seed {
             q(p.state.toLowerCase()),
             q(idOf(roasterIds, p.roaster)),
             q(idOf(originIds, p.origin)),
-            q(idOf(sourceIds, p.source)),
             p.amount_g,
             q(p.roast_date),
             q(p.id),
