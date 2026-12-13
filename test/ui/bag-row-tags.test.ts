@@ -167,6 +167,29 @@ describe("bag-row-tags", () => {
     ]);
   });
 
+  it("fills row 2 with a narrower later chip when the wrapping chip is too wide for the toggle", () => {
+    // 155px wide: "Georgia fuzzy" fills row 1, "Osmanthus oolong" wraps to row 2 but
+    // 130 + 5 + 35 > 155, so it is hidden; "Tamarind" (70) fits beside "+1" instead.
+    const cell = buildCell(
+      [
+        { name: "Georgia fuzzy", width: 99 },
+        { name: "Osmanthus oolong", width: 130 },
+        { name: "Tamarind", width: 70 },
+      ],
+      { width: 155, singular: "tasting note", plural: "tasting notes", toggleWidth: 35 },
+    );
+    document.body.appendChild(cell);
+
+    expect(clampTagCell(cell, false)).toBe(true);
+    const toggle = cell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
+    expect(toggle.textContent).toBe("+1");
+    expect(toggle.getAttribute("aria-label")).toBe("Show 1 more tasting note");
+    const items = [...cell.querySelectorAll<HTMLElement>("[data-tag-item]")];
+    expect(items.map((el) => el.hidden)).toEqual([false, true, false]);
+    expect(items[2].offsetTop).toBeGreaterThan(items[0].offsetTop);
+    expect(toggle.offsetTop).toBe(items[2].offsetTop);
+  });
+
   it("expands and collapses all overflowing cells in a row together while preserving focus", () => {
     const varieties = buildCell(
       [
