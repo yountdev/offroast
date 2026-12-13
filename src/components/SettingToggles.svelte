@@ -20,8 +20,8 @@
       const { error: err } = await actions.settings.update({ [key]: next });
       if (err) throw new Error(err.message);
       values[key] = next;
-      if (key === "rewind_enabled" && !next) {
-        document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", "none"));
+      if (key === "rewind_enabled") {
+        document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
       }
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn’t save.";
