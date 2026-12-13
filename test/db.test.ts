@@ -60,7 +60,6 @@ describe("bags", () => {
       amount_g: 100,
       roaster: { name: "Onyx" },
       origin: { name: "Kenya" },
-      source: null,
       days_rested: 39,
       days_frozen: 0,
     });
