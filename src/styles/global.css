@@ -314,54 +314,20 @@
   border-style: dashed;
   border-color: var(--color-muted);
 }
-.board-drop-whisper {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  padding: 0.1rem 0.45rem;
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--tone-fg);
-  background: transparent;
-  opacity: 0;
-  transform: translateY(2px);
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease;
-  pointer-events: none;
-}
-.board-drop-whisper:empty {
-  display: none;
-}
-[data-board-column][data-drop-target="true"] .board-drop-whisper:not(:empty) {
-  opacity: 1;
-  transform: translateY(0);
-  border-color: color-mix(in srgb, var(--tone-bar) 45%, transparent);
-  background: var(--color-surface);
-}
-[data-board-column][data-drop-active="true"] .board-drop-whisper:not(:empty) {
-  opacity: 1;
-  transform: translateY(0);
-  border-color: var(--tone-bar);
-  background: var(--tone-bg);
-}
-[data-board-column][data-drop-blocked="true"] .board-drop-whisper:not(:empty) {
-  opacity: 1;
-  transform: translateY(0);
-  color: var(--color-muted);
-  border-color: var(--color-line);
-  background: var(--color-surface);
-}
 .board-drop-slot {
   list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.75rem;
   border-radius: 6px;
   border: 1.5px dashed var(--tone-bar);
   background: color-mix(in srgb, var(--tone-bg) 50%, transparent);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--tone-fg);
+  text-align: center;
   animation: board-slot-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .board-drop-cue {
@@ -376,6 +342,14 @@
   color: var(--tone-fg);
   text-align: center;
   animation: board-slot-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.board-drop-cue:not(:last-child) {
+  margin: 0 0 0.5rem;
+}
+[data-board-column][data-drop-blocked="true"] .board-drop-cue {
+  color: var(--color-muted);
+  border-color: var(--color-line);
+  background: var(--color-surface);
 }
 .board-drag-ghost {
   position: fixed;
@@ -476,7 +450,6 @@
 @media (prefers-reduced-motion: reduce) {
   [data-board-card],
   [data-board-column],
-  .board-drop-whisper,
   .board-drop-slot,
   .board-drop-cue,
   [data-board-card][data-landed],
