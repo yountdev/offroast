@@ -72,11 +72,22 @@ describe("restWindow", () => {
     expect(w.stale).toBe(66);
   });
 
-  it("keeps the stages in order", () => {
-    const w = restWindow(input({ roast_level: "dark", rest_days: 0 }))!;
-    expect(w.ready).toBeLessThanOrEqual(w.peak_start);
-    expect(w.peak_start).toBeLessThanOrEqual(w.peak_end);
-    expect(w.peak_end).toBeLessThan(w.stale);
+  it("keeps the intervals after ready when a bag overrides a roaster with zero days", () => {
+    const w = restWindow(input({ roast_level: "medium", rest_days: 0, roaster_rest_days: 30 }));
+    expect(w).toEqual({ ready: 0, peak_start: 7, peak_end: 21, stale: 53, source: "bag" });
+  });
+
+  it("honors a roaster's zero-day minimum", () => {
+    const w = restWindow(input({ roast_level: "dark", roaster_rest_days: 0 }));
+    expect(w).toEqual({ ready: 0, peak_start: 2, peak_end: 12, stale: 28, source: "roaster" });
+  });
+
+  it("moves a zero-ready level forward for bag and roaster minimums", () => {
+    const config = structuredClone(DEFAULT_REST_CONFIG);
+    config.windows.medium.ready = 0;
+    const expected = { ready: 10, peak_start: 24, peak_end: 38, stale: 70 };
+    expect(restWindow(input({ roast_level: "medium", rest_days: 10 }), config)).toEqual({ ...expected, source: "bag" });
+    expect(restWindow(input({ roast_level: "medium", roaster_rest_days: 10 }), config)).toEqual({ ...expected, source: "roaster" });
   });
 });
 
