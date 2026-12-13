@@ -1,0 +1,27 @@
+---
+import { env } from "cloudflare:workers";
+import TagManager from "../../components/TagManager.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
+import { listOptions } from "../../lib/db/options";
+import { getRestConfig } from "../../lib/db/rest";
+
+const entry = (Object.entries(LIST_PAGES) as [ListKey, (typeof LIST_PAGES)[ListKey]][]).find(
+  ([, p]) => p.href === `/settings/${Astro.params.list}`,
+);
+if (!entry) return new Response(null, { status: 404 });
+const [list, meta] = entry;
+
+const [options, rest] = await Promise.all([listOptions(env.DB), list === "roasters" ? getRestConfig(env.DB) : null]);
+---
+
+<SettingsShell page={list} title={`${meta.label} settings`}>
+  <section class="settings-section">
+    <h2>{meta.label}</h2>
+    <p class="settings-intro">
+      {meta.intro}
+      {list === "roasters" && !rest?.enabled && <>Turn on rest windows in <a href="/settings/rest">Rest</a> to set minimums.</>}
+    </p>
+    <TagManager client:load {options} {list} restEnabled={rest?.enabled ?? false} />
+  </section>
+</SettingsShell>

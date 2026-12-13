@@ -1,39 +1,132 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { untrack } from "svelte";
-  import { showToast } from "../lib/toast";
 
-  let { initial }: { initial: { weekly_grams: number; other_threshold: number } } = $props();
+  type Key = "weekly_grams" | "other_threshold";
+  interface Field {
+    key: Key;
+    label: string;
+    hint: string;
+    unit: string;
+    min: number;
+    invalid: string;
+  }
 
-  let weekly = $state(untrack(() => initial.weekly_grams));
-  let threshold = $state(untrack(() => initial.other_threshold));
-  let busy = $state(false);
-  let error = $state("");
+  let { initial }: { initial: Record<Key, number> } = $props();
 
-  async function save(e: SubmitEvent) {
-    e.preventDefault();
-    error = "";
-    if (!Number.isInteger(weekly) || weekly < 1) return void (error = "Weekly grams needs to be a whole number above 0.");
-    if (!Number.isInteger(threshold) || threshold < 0) return void (error = "The roasters cutoff needs to be a whole number.");
-    busy = true;
-    const { error: err } = await actions.settings.update({ weekly_grams: weekly, other_threshold: threshold });
-    busy = false;
-    if (err) error = err.message;
-    else showToast("Settings saved.");
+  const fields: Field[] = [
+    {
+      key: "weekly_grams",
+      label: "Grams per week",
+      hint: "For the runway estimate on Queue.",
+      unit: "g",
+      min: 1,
+      invalid: "Enter a whole number above 0.",
+    },
+    {
+      key: "other_threshold",
+      label: "Roasters chart cutoff",
+      hint: "Roasters with this many bags or fewer go behind a dropdown on the Roasters chart. 0 shows all.",
+      unit: "bags",
+      min: 0,
+      invalid: "Enter a whole number, 0 or more.",
+    },
+  ];
+
+  const values = $state(untrack(() => ({ ...initial })));
+  const saved = $state(untrack(() => ({ ...initial })));
+  const status = $state<Record<Key, "idle" | "saving" | "saved" | "error">>({ weekly_grams: "idle", other_threshold: "idle" });
+  const errors = $state<Record<Key, string>>({ weekly_grams: "", other_threshold: "" });
+  const timers = new Map<Key, ReturnType<typeof setTimeout>>();
+
+  const pending = $derived(fields.some((f) => status[f.key] === "saving" || values[f.key] !== saved[f.key]));
+
+  $effect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (pending) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      for (const timer of timers.values()) clearTimeout(timer);
+    };
+  });
+
+  async function commit(field: Field) {
+    const { key } = field;
+    if (status[key] === "saving") return;
+    const value = values[key];
+    if (!Number.isInteger(value) || value < field.min) {
+      status[key] = "error";
+      errors[key] = field.invalid;
+      return;
+    }
+    if (value === saved[key]) {
+      if (status[key] !== "saved") status[key] = "idle";
+      errors[key] = "";
+      return;
+    }
+    clearTimeout(timers.get(key));
+    status[key] = "saving";
+    errors[key] = "";
+    try {
+      const { error } = await actions.settings.update({ [key]: value });
+      if (error) throw new Error(error.message);
+    } catch (err) {
+      status[key] = "error";
+      errors[key] = err instanceof Error ? err.message : "Couldn’t save.";
+      return;
+    }
+    saved[key] = value;
+    status[key] = "saved";
+    timers.set(
+      key,
+      setTimeout(() => {
+        if (status[key] === "saved") status[key] = "idle";
+      }, 2000),
+    );
   }
 </script>
 
-<form class="grid gap-4" onsubmit={save}>
-  <label class="stack">
-    <span>Grams per week</span>
-    <input class="field max-w-40" type="number" min="1" step="1" inputmode="numeric" bind:value={weekly} />
-    <small class="muted">Used for the runway estimate on the Queue page.</small>
-  </label>
-  <label class="stack">
-    <span>Roasters chart cutoff</span>
-    <input class="field max-w-40" type="number" min="0" step="1" inputmode="numeric" bind:value={threshold} />
-    <small class="muted">Roasters with this many bags or fewer are tucked behind a dropdown on the Roasters chart. Set to 0 to show all.</small>
-  </label>
-  {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
-  <button class="btn justify-self-start" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+<form class="settings-panel" data-shortcut-safe novalidate onsubmit={(e) => e.preventDefault()}>
+  {#each fields as field (field.key)}
+    {@const s = status[field.key]}
+    <div class="settings-row settings-row-wrap">
+      <label class="settings-row-text" for={`setting-${field.key}`}>
+        <span class="settings-row-title">{field.label}</span>
+        <span class="settings-row-hint">{field.hint}</span>
+      </label>
+      <div class="settings-row-control">
+        <span class="text-[0.85rem] text-muted empty:hidden" role="status">
+          {#if s === "saving"}Saving…{:else if s === "saved"}Saved{/if}
+        </span>
+        <input
+          id={`setting-${field.key}`}
+          class="field w-24 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          type="number"
+          min={field.min}
+          step="1"
+          inputmode="numeric"
+          aria-invalid={s === "error"}
+          aria-describedby={s === "error" ? `${field.key}-error` : undefined}
+          readonly={s === "saving"}
+          bind:value={values[field.key]}
+          oninput={() => {
+            if (status[field.key] !== "saving") status[field.key] = "idle";
+          }}
+          onkeydown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit(field);
+            }
+          }}
+          onchange={() => commit(field)}
+        />
+        <span class="settings-unit">{field.unit}</span>
+      </div>
+      {#if s === "error"}
+        <p id={`${field.key}-error`} class="note note-error w-full" role="alert">{errors[field.key]}</p>
+      {/if}
+    </div>
+  {/each}
 </form>
