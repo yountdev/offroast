@@ -58,6 +58,22 @@ const section = () => screen.queryByRole("heading", { name: "History" });
 const rowLabels = () =>
   [...(section()?.parentElement?.querySelectorAll("li > span:first-child > span:first-child") ?? [])].map((el) => el.textContent);
 
+describe("frozen doses", () => {
+  it("offers both freeze modes on open bags", () => {
+    setup(bag({ state: "open" }));
+    expect(screen.getByRole("button", { name: "Freeze bag" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Freeze single doses" })).toBeTruthy();
+  });
+
+  it("can finish directly while doses are frozen, leaving thaw to the storage band", () => {
+    setup(bag({ state: "open", freezes: [{ id: 1, mode: "doses", started_on: "2026-12-01", ended_on: null, state_before: "open" }] }));
+    expect(screen.getByRole("button", { name: "Mark empty" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thaw/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Freeze bag" })).toBeNull();
+    expect(rowLabels()).toContain("Single-dose");
+  });
+});
+
 describe("history section", () => {
   it("shows only Opened for an open bag, with Add date when unrecorded", () => {
     setup(bag({ state: "open" }));

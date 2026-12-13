@@ -14,8 +14,9 @@ const chipClass = (t: TagRef) => (colored && t.family ? `chip tone-${FAMILY_TONE
 ---
 
 {
-  tags.length > 0 && (
+  (tags.length > 0 || Astro.slots.has("default")) && (
     <span class="chips" data-tag-list>
+      <slot />
       {tags.map((t) =>
         filterKey ? (
           <a

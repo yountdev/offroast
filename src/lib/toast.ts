@@ -9,9 +9,9 @@ const SCROLL_KEY = "bag-actions-scroll";
 type UndoDates = { opened_on?: string | null; emptied_on?: string | null };
 type UndoState = { state: "sealed" | "open" | "empty" } & UndoDates;
 export type UndoSpec =
-  | ({ type: "state"; id: number } & UndoState)
+  | ({ type: "state"; id: number; doses?: boolean } & UndoState)
   | { type: "thaw"; id: number }
-  | { type: "freeze"; id: number; restore?: UndoState };
+  | { type: "freeze"; id: number; doses?: boolean; restore?: UndoState };
 
 /** The state and dates to put back on undo, from a bag as it was before the change. */
 export function undoState(bag: {
@@ -26,14 +26,16 @@ export function undoState(bag: {
 async function runUndo(undo: UndoSpec, today: string): Promise<{ error?: { message: string } }> {
   if (undo.type === "thaw") return actions.bags.thaw({ id: undo.id, today });
   if (undo.type === "state") {
-    const { type: _, ...patch } = undo;
-    return actions.bags.update({ ...patch, today });
+    const { type: _, doses, ...patch } = undo;
+    const restored = await actions.bags.update({ ...patch, today });
+    if (restored.error || !doses) return restored;
+    return actions.bags.freeze({ id: undo.id, today, mode: "doses" });
   }
   if (undo.restore) {
     const restored = await actions.bags.update({ id: undo.id, ...undo.restore, today });
     if (restored.error) return restored;
   }
-  return actions.bags.freeze({ id: undo.id, today });
+  return actions.bags.freeze({ id: undo.id, today, ...(undo.doses && { mode: "doses" }) });
 }
 export type ToastLink = { label: string; href: string };
 export type ToastAction = { label: string; onClick: () => void };
@@ -98,7 +100,7 @@ function parseToastMessage(message: string): ParsedToast {
 
   match = message.match(/^Merged\s+(.+?)\s+into\s+(.+?)\.?$/);
   if (match) {
-    return { title: "Merged", description: `${match[1].trim()} → ${match[2].trim()}`, tone: "default" };
+    return { title: "Merged", description: `${match[1].trim()} into ${match[2].trim()}`, tone: "default" };
   }
 
   match = message.match(/^(.+?)\s+is now\s+(.+?)\.?$/);

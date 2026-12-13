@@ -32,26 +32,26 @@ it("stages defaults, restores pending edits on cancel or discard, guards unload 
   const updateRest = vi.fn().mockResolvedValue({ data: DEFAULT_REST_CONFIG });
   actions.settings = { updateRest };
   const initial = structuredClone(DEFAULT_REST_CONFIG);
-  initial.windows.ultralight.stale = 200;
+  initial.windows.ultralight.peak_end = 110;
   render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG, roasters: [] });
   await fireEvent.click(screen.getByText("Roast level windows & decaf timing"));
 
-  const stale = screen.getByLabelText("Ultralight stale (days)") as HTMLInputElement;
-  await fireEvent.input(stale, { target: { value: "730" } });
+  const peakEnd = screen.getByLabelText("Ultralight peak to (days)") as HTMLInputElement;
+  await fireEvent.input(peakEnd, { target: { value: "120" } });
 
   const ev = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(ev);
   expect(ev.defaultPrevented).toBe(true);
 
   await fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
-  expect(stale.value).toBe("200");
+  expect(peakEnd.value).toBe("110");
 
-  await fireEvent.input(stale, { target: { value: "730" } });
+  await fireEvent.input(peakEnd, { target: { value: "120" } });
   const reset = screen.getByRole("button", { name: "Reset to defaults" });
   await fireEvent.click(reset);
-  expect(stale.value).toBe("180");
+  expect(peakEnd.value).toBe("98");
   await fireEvent.click(screen.getByRole("button", { name: "Cancel reset" }));
-  expect(stale.value).toBe("730");
+  expect(peakEnd.value).toBe("120");
   await fireEvent.click(reset);
   expect(updateRest).not.toHaveBeenCalled();
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -72,15 +72,15 @@ it("clears the reset banner on manual edit and prevents concurrent master-switch
   const setRestEnabled = vi.fn().mockReturnValue(pending.promise);
   actions.settings = { setRestEnabled };
   const initial = structuredClone(DEFAULT_REST_CONFIG);
-  initial.windows.ultralight.stale = 200;
+  initial.windows.ultralight.peak_end = 110;
   render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG, roasters: [] });
 
   await fireEvent.click(screen.getByText("Roast level windows & decaf timing"));
   await fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
   expect(screen.getByRole("button", { name: "Cancel reset" })).toBeTruthy();
 
-  const stale = screen.getByLabelText("Ultralight stale (days)");
-  await fireEvent.input(stale, { target: { value: "190" } });
+  const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
+  await fireEvent.input(peakEnd, { target: { value: "105" } });
   expect(screen.queryByRole("button", { name: "Cancel reset" })).toBeNull();
   expect(screen.getByRole("button", { name: "Discard changes" })).toBeTruthy();
 
@@ -97,14 +97,14 @@ it("auto-opens a collapsed matrix on validation failure and focuses the first in
   render(RestWindowSettings, { initial: DEFAULT_REST_CONFIG, defaults: DEFAULT_REST_CONFIG, roasters: [] });
   const details = document.querySelector("details")!;
   expect(details.open).toBe(false);
-  const stale = screen.getByLabelText("Ultralight stale (days)");
+  const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
   const save = screen.getByRole("button", { name: "Save" });
-  for (const [value, message] of [["", "0 to 730"], ["98", "after day 98"]]) {
+  for (const [value, message] of [["", "0 to 730"], ["50", "on or after day 56"]]) {
     details.open = false;
-    await fireEvent.input(stale, { target: { value } });
+    await fireEvent.input(peakEnd, { target: { value } });
     await fireEvent.click(save);
     expect(details.open).toBe(true);
-    expect(document.activeElement).toBe(stale);
+    expect(document.activeElement).toBe(peakEnd);
     expect(screen.getByRole("alert").textContent).toContain(message);
   }
   expect(updateRest).not.toHaveBeenCalled();

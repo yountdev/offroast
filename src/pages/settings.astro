@@ -1,4 +1,5 @@
 ---
+import Icon from "../components/Icon.svelte";
 import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
 import Passkeys from "../components/Passkeys.svelte";
@@ -62,7 +63,7 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
   <section id="export" class="mb-10 max-w-xl scroll-mt-6 border-t border-line pt-8">
     <h2 class="mb-3 text-xl">Export</h2>
     <p class="muted my-4">Every bag, freeze, tag and setting as one JSON file. A copy is also saved each night.</p>
-    <a class="btn btn-quiet" href="/api/export" download>Export JSON</a>
+    <a class="btn btn-quiet" href="/api/export" download><Icon name="download-simple" /> Export JSON</a>
   </section>
 
   <section id="passkeys" class="mb-10 max-w-xl scroll-mt-6 border-t border-line pt-8">

@@ -1,4 +1,5 @@
 ---
+import Icon from "../Icon.svelte";
 import Base from "../../layouts/Base.astro";
 import Wordmark from "./Wordmark.astro";
 import RestComparison from "./RestComparison.astro";
@@ -60,9 +61,8 @@ const questions = [
             <details>
               <summary>
                 {question}
-                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                  <path d="M5 12h14" /><path d="M12 5v14" />
-                </svg>
+                <span class="expand"><Icon name="plus" /></span>
+                <span class="collapse-icon"><Icon name="minus" /></span>
               </summary>
               <p>{answer}</p>
             </details>
@@ -76,9 +76,7 @@ const questions = [
         <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
         <a class="back" href="#top">
           Back to top
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 19V5m-6 6 6-6 6 6" />
-          </svg>
+          <Icon name="arrow-up" />
         </a>
       </div>
     </footer>
@@ -201,16 +199,13 @@ const questions = [
     transition: color 160ms var(--ease);
   }
   summary::-webkit-details-marker { display: none; }
-  summary svg {
-    flex: none;
+  summary span {
+    display: inline-flex;
     color: var(--color-muted);
     transition: color 160ms var(--ease);
   }
-  summary path:last-child {
-    transition: opacity 160ms var(--ease);
-  }
-  summary:hover svg, details[open] summary svg { color: var(--color-ink); }
-  details[open] summary path:last-child { opacity: 0; }
+  summary:hover span, details[open] summary span { color: var(--color-ink); }
+  details[open] .expand, details:not([open]) .collapse-icon { display: none; }
   details p {
     margin: 0;
     padding: 0 2rem 1.25rem 0;
@@ -223,7 +218,7 @@ const questions = [
   }
   footer .logo { width: 7.5rem; }
   @media (prefers-reduced-motion: reduce) {
-    .links a, .back, summary, summary svg, summary path:last-child { transition: none; }
+    .links a, .back, summary, summary span { transition: none; }
   }
   @media (min-width: 64rem) and (max-width: 79.999rem) {
     .wrap { width: 91%; }

@@ -151,8 +151,8 @@ export const bags = {
     },
   }),
   freeze: defineAction({
-    input: byIdOnDay,
-    handler: ({ id, today }) => run(() => freezeBag(env.DB, id, day(today))),
+    input: byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }),
+    handler: ({ id, today, mode }) => run(() => freezeBag(env.DB, id, day(today), mode)),
   }),
   thaw: defineAction({
     input: byIdOnDay,
