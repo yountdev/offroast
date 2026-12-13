@@ -70,7 +70,7 @@ describe("frozen doses", () => {
     expect(screen.getByRole("button", { name: "Mark empty" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Thaw/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Freeze bag" })).toBeNull();
-    expect(rowLabels()).toContain("Single-dose");
+    expect(rowLabels()).toContain("Doses");
   });
 });
 
