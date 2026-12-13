@@ -32,7 +32,6 @@ function buildBoard(opts: { emptyHasBags?: boolean } = {}): HTMLElement {
   board.innerHTML = `
     <section data-board-column="sealed">
       <h2>
-        <span data-drop-whisper class="board-drop-whisper"></span>
         <span data-count>1</span>
       </h2>
       <ul data-column-list>
@@ -44,14 +43,12 @@ function buildBoard(opts: { emptyHasBags?: boolean } = {}): HTMLElement {
     </section>
     <section data-board-column="open">
       <h2>
-        <span data-drop-whisper class="board-drop-whisper"></span>
         <span data-count>0</span>
       </h2>
       <p data-empty-placeholder>No open bags — drag a bag here</p>
     </section>
     <section data-board-column="frozen">
       <h2>
-        <span data-drop-whisper class="board-drop-whisper"></span>
         <span data-count>1</span>
       </h2>
       <ul data-column-list>
@@ -62,7 +59,6 @@ function buildBoard(opts: { emptyHasBags?: boolean } = {}): HTMLElement {
     </section>
     <section data-board-column="empty">
       <h2>
-        <span data-drop-whisper class="board-drop-whisper"></span>
         <span data-count>${emptyHasBags ? 1 : 0}</span>
       </h2>
       ${
@@ -208,12 +204,11 @@ describe("initBoardDrag", () => {
     expect(ghost?.querySelector("[id]")).toBeNull();
     expect(ghost?.querySelector("[data-bag-menu]")).toBeNull();
     expect(openCol.dataset.dropTarget).toBe("true");
-    expect(openCol.querySelector("[data-drop-whisper]")?.textContent).toBe("Open bag");
     expect(sealedCol.dataset.dropTarget).toBeUndefined();
 
     firePointer(window, "pointermove", { clientX: 200, clientY: 10 });
     expect(openCol.dataset.dropActive).toBe("true");
-    expect(openCol.querySelector(".board-drop-slot")).toBeTruthy();
+    expect(openCol.querySelector(".board-drop-slot")?.textContent).toBe("Open bag");
 
     firePointer(window, "pointerup", { clientX: 200, clientY: 10 });
 
@@ -275,7 +270,7 @@ describe("initBoardDrag", () => {
     firePointer(window, "pointermove", { clientX: 30, clientY: 100 });
 
     expect(frozenCol.dataset.dropBlocked).toBe("true");
-    expect(frozenCol.querySelector("[data-drop-whisper]")?.textContent).toBe("Empty bags can't be frozen");
+    expect(frozenCol.querySelector(".board-drop-cue")?.textContent).toBe("Empty bags can't be frozen");
 
     firePointer(window, "pointerup", { clientX: 30, clientY: 100 });
     expect(deps.freeze).not.toHaveBeenCalled();
