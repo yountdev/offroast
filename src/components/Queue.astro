@@ -9,7 +9,6 @@ import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
 const [all, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
-const showRestToggle = all.some((b) => b.rest);
 const onHand = all.filter((b) => b.state !== "empty");
 const viewParam = Astro.url.searchParams.get("view");
 const views = ["all", "open", "sealed", "frozen"] as const;
@@ -43,19 +42,19 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
   {
     onHand.length > 0 && (
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <nav aria-label="Filter queue" class="flex flex-wrap gap-1.5 font-ui">
-        {pills.map((p) => (
-          <a
-            href={p.href}
-            aria-current={view === p.key ? "page" : undefined}
-            class="inline-flex min-h-[2.1rem] items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[0.86rem] text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
-          >
-            <span>{p.label}</span>
-            <span class="tabular-nums opacity-80">{counts[p.key]}</span>
-          </a>
-        ))}
-      </nav>
-      <RestToggle show={showRestToggle} />
+        <nav aria-label="Filter queue" class="flex flex-wrap gap-1.5 font-ui">
+          {pills.map((p) => (
+            <a
+              href={p.href}
+              aria-current={view === p.key ? "page" : undefined}
+              class="inline-flex min-h-[2.1rem] items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[0.86rem] text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
+            >
+              <span>{p.label}</span>
+              <span class="tabular-nums opacity-80">{counts[p.key]}</span>
+            </a>
+          ))}
+        </nav>
+        <RestToggle />
       </div>
     )
   }
@@ -73,4 +72,3 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
     )
   }
 </App>
-

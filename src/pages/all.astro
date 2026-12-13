@@ -65,7 +65,7 @@ const sel = (on: boolean) =>
     <h1 class="page-title">History</h1>
     <div class="flex flex-wrap items-center gap-3">
       <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
-      <RestToggle show={all.some((b) => b.rest)} />
+      <RestToggle />
     </div>
   </div>
 

@@ -124,6 +124,8 @@ export function restWindow(input: WindowInput, config: RestConfig = DEFAULT_REST
 
 export interface RestStatus {
   window: RestWindow;
+  agtronAdjustment: number | null;
+  decafAdjustment: "stale" | "window" | null;
   stage: RestStage;
   /** Days until the next stage, or null once stale. */
   days_to_next: number | null;
@@ -152,7 +154,16 @@ export function restStatus(
   const window = restWindow(input, config);
   if (!window) return null;
   const { stage, days_to_next } = restStage(window, input.days_rested);
-  return { window, stage, days_to_next, alert: restAlert(input.state, stage) };
+  // Compare final days so rounding and overrides cannot produce phantom adjustments.
+  const withoutAgtron = input.agtron === null ? null : restWindow({ ...input, agtron: null }, config);
+  const regular = input.caffeine === "decaf" ? restWindow({ ...input, caffeine: "regular" }, config) : null;
+  const agtronAdjustment = withoutAgtron && KEYS.some((k) => window[k] !== withoutAgtron[k]) ? input.agtron : null;
+  let decafAdjustment: RestStatus["decafAdjustment"] = null;
+  if (regular) {
+    if (KEYS.some((k) => k !== "stale" && window[k] !== regular[k])) decafAdjustment = "window";
+    else if (window.stale !== regular.stale) decafAdjustment = "stale";
+  }
+  return { window, stage, days_to_next, alert: restAlert(input.state, stage), agtronAdjustment, decafAdjustment };
 }
 
 /** Reads saved settings over the defaults, ignoring anything malformed. */

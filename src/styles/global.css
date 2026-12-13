@@ -271,9 +271,9 @@
   }
 }
 
+main:not(:has([data-rest-ruler])) [data-rest-toggle],
 [data-hide-rest] [data-rest-ruler],
-[data-hide-rest] [data-rest-slot],
-[data-hide-rest] [data-rest-timeline] {
+[data-hide-rest] [data-rest-slot] {
   display: none;
 }
 
