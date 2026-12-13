@@ -162,7 +162,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
             <td class={`${td} whitespace-nowrap text-muted`}>
               <div class="grid gap-0.5 leading-snug">
                 <span>{formatDate(bag.roast_date)}</span>
-                {roastLevel && bag.roast_level && <span class="text-[0.82rem]">{ROAST_LEVEL_LABEL[bag.roast_level]}</span>}
+                {roastLevel && bag.roast_level && <span class="text-[0.78rem] text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]">{ROAST_LEVEL_LABEL[bag.roast_level]}</span>}
                 {showAmount && <span class="text-[0.82rem] tabular-nums">{formatGrams(bag.amount_g)}</span>}
               </div>
             </td>
