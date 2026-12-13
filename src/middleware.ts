@@ -13,7 +13,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     env.RP_ID === "localhost" &&
     (env as unknown as Record<string, unknown>).DEV_BYPASS_AUTH === "1";
 
-  const session =
+  const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET","HEAD"].includes(context.request.method);
+  const session = isDemo ? null :
     (await readSession(env.DB, context.cookies)) ??
     (devBypass
       ? {
@@ -39,7 +40,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Form actions continue to render the target route after the action runs.
   const isPublic = isActionRequest
     ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
-    : isPublicPage || (isLandingPath && (method === "GET" || method === "HEAD"));
+    : isDemo || isPublicPage || (isLandingPath && (method === "GET" || method === "HEAD"));
 
   if (!session && !isPublic) {
     if (isActionRequest || path === "/api" || path.startsWith("/api/")) {

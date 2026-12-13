@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions, route } from "../../lib/client";
   import { tick, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS, type LevelWindow, type RestConfig, type RoastLevel } from "../../shared/rest-window";
@@ -265,7 +265,7 @@
 {#if enabled}
   <section id="rest-levels" class="settings-section">
     <h2>Ready and peak by roast level</h2>
-    <p class="settings-intro">Days rested, not counting frozen days. A bag’s own rest days or its <a href="/settings/roasters">roaster’s minimum</a> replace Ready.</p>
+    <p class="settings-intro">Days rested, not counting frozen days. A bag’s own rest days or its <a href={route("/settings/roasters")}>roaster’s minimum</a> replace Ready.</p>
     <form
       class="settings-panel"
       data-shortcut-safe

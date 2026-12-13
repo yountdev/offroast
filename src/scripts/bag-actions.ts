@@ -1,4 +1,4 @@
-import { actions } from "astro:actions";
+import { actions } from "../lib/client";
 import { reloadWithToast, showToast, undoState, type ToastAction, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { localToday } from "../shared/dates";
 

@@ -1,0 +1,172 @@
+// The data actions, written once against a plain database and image store. The server wraps them in
+// Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
+import { z } from "astro/zod";
+import { createBag, deleteBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import { badRequest, notFound } from "../lib/db/errors";
+import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../lib/db/options";
+import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
+import { getSettings, getStats, updateSettings } from "../lib/db/stats";
+import {
+  bagCreate,
+  bagFilters,
+  bagUpdate,
+  family,
+  freezeEdit,
+  id,
+  isoDate,
+  mergeUndo,
+  optionTable,
+  restSettingsUpdate,
+  roasterRestUpdate,
+  settingsUpdate,
+} from "../shared/schemas";
+
+export type ImageResult = { ok: true; key: string } | { ok: false; reason: string };
+
+/** Where bag photos live: R2 on the server, IndexedDB in the demo. */
+export interface ImageStore {
+  scrape(db: D1Database, bagId: number, productUrl: string, oldKey?: string | null): Promise<ImageResult>;
+  listUrls(productUrl: string): Promise<{ ok: true; urls: string[] } | { ok: false; reason: string }>;
+  storeFromUrl(db: D1Database, bagId: number, imageUrl: string, oldKey: string | null): Promise<ImageResult>;
+  remove(db: D1Database, bagId: number, oldKey: string | null): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export interface DataContext {
+  db: D1Database;
+  images: ImageStore;
+  /** Today for requests that don't send one. */
+  today: () => string;
+}
+
+export interface ActionDef<S extends z.ZodType, R> {
+  input: S;
+  handler: (input: z.output<S>, ctx: DataContext) => Promise<R>;
+}
+export interface QueryDef<R> {
+  input: undefined;
+  handler: (input: undefined, ctx: DataContext) => Promise<R>;
+}
+
+const action = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({ input, handler });
+const query = <R>(handler: (ctx: DataContext) => Promise<R>): QueryDef<R> => ({ input: undefined, handler: (_, ctx) => handler(ctx) });
+
+const byId = z.object({ id });
+const byIdOnDay = z.object({ id, today: isoDate.optional() });
+const optionName = z.string().trim().min(1).max(120);
+
+async function imageRow(db: D1Database, bagId: number) {
+  const row = await db
+    .prepare("SELECT product_url, image_key FROM bags WHERE id = ?")
+    .bind(bagId)
+    .first<{ product_url: string | null; image_key: string | null }>();
+  if (!row) throw notFound("Bag");
+  return row;
+}
+
+export const bags = {
+  list: action(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, filters, today ?? ctx.today())),
+  get: action(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, id, today ?? ctx.today())),
+  create: action(bagCreate, async ({ today, ...bag }, ctx) => {
+    const created = await createBag(ctx.db, bag, today ?? ctx.today());
+    if (created.product_url) {
+      const res = await ctx.images.scrape(ctx.db, created.id, created.product_url).catch(() => null);
+      if (res?.ok) return { ...created, image_key: res.key };
+    }
+    return created;
+  }),
+  update: action(bagUpdate, async ({ today, ...patch }, ctx) => {
+    const before =
+      patch.product_url !== undefined
+        ? await ctx.db
+            .prepare("SELECT product_url, image_key FROM bags WHERE id = ?")
+            .bind(patch.id)
+            .first<{ product_url: string | null; image_key: string | null }>()
+        : null;
+    const updated = await updateBag(ctx.db, patch, today ?? ctx.today());
+    if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
+      const res = await ctx.images.scrape(ctx.db, updated.id, patch.product_url, before?.image_key).catch(() => null);
+      if (res?.ok) return { ...updated, image_key: res.key };
+    }
+    return updated;
+  }),
+  listImages: action(byId, async ({ id }, ctx) => {
+    const row = await imageRow(ctx.db, id);
+    if (!row.product_url) throw badRequest("Add a product URL first.");
+    const res = await ctx.images.listUrls(row.product_url);
+    if (!res.ok) throw badRequest(res.reason);
+    return { urls: res.urls };
+  }),
+  setImageFromUrl: action(z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }), async ({ id, imageUrl }, ctx) => {
+    const row = await imageRow(ctx.db, id);
+    const res = await ctx.images.storeFromUrl(ctx.db, id, imageUrl, row.image_key);
+    if (!res.ok) throw badRequest(res.reason);
+    return { image_key: res.key };
+  }),
+  refreshImage: action(byId, async ({ id }, ctx) => {
+    const row = await imageRow(ctx.db, id);
+    if (!row.product_url) throw badRequest("Add a product URL first.");
+    const res = await ctx.images.scrape(ctx.db, id, row.product_url, row.image_key);
+    if (!res.ok) throw badRequest(res.reason);
+    return { image_key: res.key };
+  }),
+  removeImage: action(byId, async ({ id }, ctx) => {
+    const row = await imageRow(ctx.db, id);
+    await ctx.images.remove(ctx.db, id, row.image_key);
+    return { ok: true };
+  }),
+  delete: action(byId, async ({ id }, ctx) => {
+    const row = await ctx.db.prepare("SELECT image_key FROM bags WHERE id = ?").bind(id).first<{ image_key: string | null }>();
+    await deleteBag(ctx.db, id);
+    if (row?.image_key) await ctx.images.delete(row.image_key).catch(() => {});
+    return { ok: true };
+  }),
+  freeze: action(byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }), ({ id, today, mode }, ctx) =>
+    freezeBag(ctx.db, id, today ?? ctx.today(), mode),
+  ),
+  thaw: action(byIdOnDay, ({ id, today }, ctx) => thawBag(ctx.db, id, today ?? ctx.today())),
+  editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) => editFreeze(ctx.db, freeze, today ?? ctx.today())),
+  deleteFreeze: action(byIdOnDay, ({ id, today }, ctx) => deleteFreeze(ctx.db, id, today ?? ctx.today())),
+};
+
+export const options = {
+  list: query((ctx) => listOptions(ctx.db)),
+  update: action(
+    z.object({ table: optionTable, id, name: optionName.optional(), family: family.nullable().optional() }),
+    async (input, ctx) => {
+      await updateOption(ctx.db, input);
+      return { ok: true };
+    },
+  ),
+  merge: action(z.object({ table: optionTable, id, into: id }), (input, ctx) => mergeOption(ctx.db, input)),
+  undoMerge: action(mergeUndo, async (input, ctx) => {
+    await undoMerge(ctx.db, input);
+    return { ok: true };
+  }),
+  delete: action(z.object({ table: optionTable, id }), async (input, ctx) => {
+    await deleteOption(ctx.db, input);
+    return { ok: true };
+  }),
+};
+
+export const stats = {
+  get: query((ctx) => getStats(ctx.db)),
+};
+
+export const settings = {
+  get: query((ctx) => getSettings(ctx.db)),
+  update: action(settingsUpdate, (patch, ctx) => updateSettings(ctx.db, patch)),
+  rest: query((ctx) => getRestSettings(ctx.db)),
+  updateRest: action(restSettingsUpdate, (patch, ctx) => saveRestConfig(ctx.db, patch)),
+  resetRest: query((ctx) => resetRestConfig(ctx.db)),
+  setRestEnabled: action(z.object({ enabled: z.boolean() }), async ({ enabled }, ctx) => {
+    await setRestEnabled(ctx.db, enabled);
+    return { ok: true };
+  }),
+  setRoasterRest: action(roasterRestUpdate, async ({ id, rest_min_days }, ctx) => {
+    await setRoasterRest(ctx.db, id, rest_min_days);
+    return { ok: true };
+  }),
+};
+
+export const definitions = { bags, options, stats, settings };

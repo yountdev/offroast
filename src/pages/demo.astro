@@ -1,0 +1,9 @@
+---
+import Base from "../layouts/Base.astro";
+import Demo from "../demo/Demo.svelte";
+---
+<Base title="Demo">
+  <Demo client:only="svelte">
+    <p slot="fallback" class="mx-auto max-w-5xl p-6">Opening the demo…</p>
+  </Demo>
+</Base>

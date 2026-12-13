@@ -32,6 +32,8 @@ function request(path: string, init?: RequestInit) {
 describe("public landing route", () => {
   it.each([
     ["GET", "/"],
+    ["GET", "/demo"],
+    ["HEAD", "/demo"],
     ["GET", "/?view=frozen"],
     ["HEAD", "/"],
   ])("allows anonymous %s %s without querying the database", async (method, path) => {
@@ -39,6 +41,13 @@ describe("public landing route", () => {
 
     expect((await response).headers.get("Cache-Control")).toBe("private, no-store");
     expect(next).toHaveBeenCalledOnce();
+    expect(context.locals.session).toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("keeps the demo independent of an existing session", async () => {
+    const { context, response } = request("/demo", { headers: { Cookie: SESSION_COOKIE + "=session-token" } });
+    expect((await response).status).toBe(200);
     expect(context.locals.session).toBeNull();
     expect(prepare).not.toHaveBeenCalled();
   });
