@@ -4,7 +4,7 @@ import { restStatus } from "../src/shared/rest-window";
 
 const TODAY = "2026-12-12";
 
-function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number } = {}): RulerBag {
+function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number; agtron?: number; rest_days?: number } = {}): RulerBag {
   const base = {
     state: "sealed" as const,
     freezes: [],
@@ -18,9 +18,9 @@ function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaste
     ...base,
     rest: restStatus({
       roast_level: base.roast_level,
-      agtron: null,
+      agtron: rest.agtron ?? null,
       caffeine: base.caffeine as "regular" | "decaf",
-      rest_days: null,
+      rest_days: rest.rest_days ?? null,
       roaster_rest_days: rest.roaster_rest_days ?? null,
       state: base.state,
       days_rested: base.days_rested,
@@ -38,11 +38,25 @@ describe("rulerView", () => {
     expect(rulerView(bag({ days_rested: 22 }), TODAY)?.line).toBe("Resting, ready Dec 20");
   });
 
-  it("asks to freeze a bag at peak, by the last peak day", () => {
+  it("keeps distant peak deadlines quiet", () => {
     const view = rulerView(bag({ days_rested: 58 }, { roaster_rest_days: 30 }), TODAY)!;
-    expect(view.line).toBe("At peak, freeze by Dec 29");
-    expect(view.urgent).toBe(true);
+    expect(view.line).toBe("At peak through Dec 29");
+    expect(view.urgent).toBe(false);
     expect(view.source).toBe("From Shoebox's 30-day rest");
+  });
+
+  it("reserves freeze reminders for the last two peak days", () => {
+    expect(rulerView(bag({ days_rested: 73 }), TODAY)?.urgent).toBe(false);
+    expect(rulerView(bag({ days_rested: 74 }), TODAY)).toMatchObject({ line: "At peak, freeze by tomorrow", urgent: true });
+    expect(rulerView(bag({ days_rested: 75 }), TODAY)).toMatchObject({ line: "At peak, freeze today", urgent: true });
+  });
+
+  it("names only adjustments that change dates", () => {
+    const fields = { days_rested: 10, roast_level: "light" as const };
+    expect(rulerView(bag(fields, { agtron: 107 }), TODAY)?.source).toContain("adjusted for Agtron 107");
+    expect(rulerView(bag(fields, { agtron: 101 }), TODAY)?.source).not.toContain("Agtron");
+    expect(rulerView(bag({ ...fields, caffeine: "decaf" }, { rest_days: 21 }), TODAY)?.source)
+      .toBe("From this bag's 21-day rest, stale sooner for decaf");
   });
 
   it("says when decaf shortens a roaster's rest", () => {
