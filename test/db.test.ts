@@ -510,6 +510,12 @@ describe("stats", () => {
     expect(after.settings.other_threshold).toBe(0);
     expect(after.roasters.map((r) => r.name)).toEqual(["Onyx", "No roaster", "Prodigal", "Sey"]);
   });
+
+  it("keeps roast level hidden until turned on", async () => {
+    expect((await getStats(db())).settings.show_roast_level).toBe(false);
+    expect((await updateSettings(db(), { show_roast_level: true })).show_roast_level).toBe(true);
+    expect((await updateSettings(db(), { show_roast_level: false })).show_roast_level).toBe(false);
+  });
 });
 
 describe("export", () => {

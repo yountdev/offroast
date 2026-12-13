@@ -3,6 +3,7 @@ import BoardCard from "../components/bags/BoardCard.astro";
 import RestToggle from "../components/bags/RestToggle.astro";
 import App from "../layouts/App.astro";
 import { compareByRoastDate, listBags } from "../lib/db/bags";
+import { getSettings } from "../lib/db/stats";
 import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import type { BagState } from "../shared/rest";
@@ -16,7 +17,7 @@ const EMPTY_COPY: Record<BagState, string> = {
   empty: "No empty bags",
 };
 
-const bags = await listBags(env.DB, {}, todayIn());
+const [bags, settings] = await Promise.all([listBags(env.DB, {}, todayIn()), getSettings(env.DB)]);
 const columns = BOARD_ORDER.map((state) => {
   const list = bags.filter((b) => b.state === state);
   if (state === "empty") list.sort(compareByRoastDate);
@@ -54,7 +55,7 @@ const columns = BOARD_ORDER.map((state) => {
                   <span data-empty-hide class="hidden group-open:inline">{`Hide ${plural(col.bags.length, "empty bag")}`}</span>
                 </summary>
                 <ul data-column-list class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0">
-                  {col.bags.map((bag) => <BoardCard bag={bag} />)}
+                  {col.bags.map((bag) => <BoardCard bag={bag} roastLevel={settings.show_roast_level} />)}
                 </ul>
               </details>
             )
@@ -62,7 +63,7 @@ const columns = BOARD_ORDER.map((state) => {
             <p data-empty-placeholder class="muted m-0 text-[0.88rem]">{EMPTY_COPY[col.state]}</p>
           ) : (
             <ul data-column-list class="m-0 grid list-none gap-2 p-0">
-              {col.bags.map((bag) => <BoardCard bag={bag} />)}
+              {col.bags.map((bag) => <BoardCard bag={bag} roastLevel={settings.show_roast_level} />)}
             </ul>
           )}
         </section>

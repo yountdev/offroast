@@ -4,15 +4,17 @@ import type { Family, SettingsUpdate } from "../../shared/schemas";
 export interface Settings {
   weekly_grams: number;
   other_threshold: number;
+  show_roast_level: boolean;
 }
 
-const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2 };
+const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: false };
 
 export async function getSettings(db: D1Database): Promise<Settings> {
   const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
   const settings = { ...DEFAULTS };
   for (const { key, value } of results) {
-    if (key in settings && Number.isFinite(Number(value))) settings[key as keyof Settings] = Number(value);
+    if (key === "show_roast_level") settings.show_roast_level = value === "1";
+    else if ((key === "weekly_grams" || key === "other_threshold") && Number.isFinite(Number(value))) settings[key] = Number(value);
   }
   return settings;
 }
@@ -24,7 +26,7 @@ export async function updateSettings(db: D1Database, patch: SettingsUpdate): Pro
       entries.map(([key, value]) =>
         db
           .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
-          .bind(key, String(value)),
+          .bind(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
       ),
     );
   }

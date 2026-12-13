@@ -111,7 +111,7 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand, ${weeks} ${stats.r
   }
   {
     bags.length ? (
-      <BagList bags={bags} menu />
+      <BagList bags={bags} menu roastLevel={stats.settings.show_roast_level} />
     ) : onHand.length ? (
       <p class="muted my-4">
         No bags in this view. <a href="/">Show all on hand</a>.
