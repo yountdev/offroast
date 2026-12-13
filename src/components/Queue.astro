@@ -4,30 +4,55 @@ import RestToggle from "./bags/RestToggle.astro";
 import App from "../layouts/App.astro";
 import { listBags } from "../lib/db/bags";
 import { getStats } from "../lib/db/stats";
+import { actionRank, compareSealedByReadiness } from "../lib/rest-ui";
 import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
 const [all, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
 const onHand = all.filter((b) => b.state !== "empty");
+const actionBags = onHand
+  .filter((b) => actionRank(b) !== null)
+  .sort((a, b) => (actionRank(a)! - actionRank(b)!) || (b.days_rested ?? -1) - (a.days_rested ?? -1));
+const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
+
 const viewParam = Astro.url.searchParams.get("view");
-const views = ["all", "open", "sealed", "frozen"] as const;
+const views = ["all", "action", "open", "sealed", "frozen"] as const;
 type QueueView = (typeof views)[number];
 const view: QueueView = views.find((v) => v === viewParam) ?? "all";
-const bags = view === "all" ? onHand : onHand.filter((b) => b.state === view);
+const bags =
+  view === "all"
+    ? onHand
+    : view === "action"
+      ? actionBags
+      : view === "sealed"
+        ? sealedBags
+        : onHand.filter((b) => b.state === view);
 
 const counts: Record<QueueView, number> = {
   all: onHand.length,
+  action: actionBags.length,
   open: onHand.filter((b) => b.state === "open").length,
-  sealed: onHand.filter((b) => b.state === "sealed").length,
+  sealed: sealedBags.length,
   frozen: onHand.filter((b) => b.state === "frozen").length,
 };
 const pills: { key: QueueView; label: string; href: string }[] = [
   { key: "all", label: "All", href: "/" },
+  ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Action", href: "/?view=action" }] : []),
   { key: "open", label: "Open", href: "/?view=open" },
   { key: "sealed", label: "Sealed", href: "/?view=sealed" },
   { key: "frozen", label: "Frozen", href: "/?view=frozen" },
 ];
+const fadingCount = actionBags.filter((b) => b.rest?.stage === "fading").length;
+const freezeSoonCount = actionBags.filter((b) => b.state === "sealed" && actionRank(b) === 3).length;
+const peakSealedCount = actionBags.filter((b) => b.state === "sealed" && actionRank(b) === 5).length;
+const peakOpenSoonCount = actionBags.filter((b) => b.state === "open" && actionRank(b) === 4).length;
+const summaryParts = [
+  fadingCount > 0 ? `${fadingCount} fading` : null,
+  freezeSoonCount > 0 ? `${freezeSoonCount} to freeze this week` : null,
+  peakOpenSoonCount > 0 ? `${peakOpenSoonCount} peak ending soon` : null,
+  peakSealedCount > 0 ? `${peakSealedCount} at peak` : null,
+].filter(Boolean);
 const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
 ---
@@ -56,6 +81,32 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
           </a>
         ))}
       </nav>
+    )
+  }
+  {
+    view === "all" && actionBags.length > 0 && (
+      <div
+        data-rest-slot
+        class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem]"
+      >
+        <span class="text-ink">
+          <strong class="font-semibold">Up next:</strong>{" "}
+          <span class="text-muted">{summaryParts.join(", ")}</span>
+        </span>
+        <a class="inline-flex items-center font-medium pointer-coarse:min-h-11" href="/?view=action">
+          View action list
+        </a>
+      </div>
+    )
+  }
+  {
+    view === "sealed" && sealedBags.some((b) => b.rest) && (
+      <p data-rest-slot class="muted mt-0 mb-3 text-[0.82rem]">Sorted by readiness: fading and peak bags first, then closest to ready.</p>
+    )
+  }
+  {
+    view === "action" && actionBags.length > 0 && (
+      <p class="muted mt-0 mb-3 text-[0.82rem]">Bags to finish, open, or freeze, ordered by urgency.</p>
     )
   }
   {

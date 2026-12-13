@@ -2,7 +2,18 @@ import { daysBetween } from "./dates.ts";
 
 export type BagState = "sealed" | "frozen" | "open" | "empty";
 
+export type FreezeMode = "bag" | "doses";
+
+export function dosesSince(bag: { freezes?: readonly FreezePeriod[] }): string | null {
+  return bag.freezes?.find((f) => f.mode === "doses" && f.ended_on === null)?.started_on ?? null;
+}
+
+export function hasFrozenDoses(bag: { freezes?: readonly FreezePeriod[] }): boolean {
+  return dosesSince(bag) !== null;
+}
+
 export interface FreezePeriod {
+  mode?: FreezeMode;
   started_on: string;
   ended_on: string | null;
 }
@@ -49,9 +60,10 @@ export function restAtOpen(bag: UseInput, today: string): number | null {
   return daysBetween(bag.roast_date, bag.opened_on) - daysFrozenBetween(bag.freezes, bag.roast_date, bag.opened_on, today);
 }
 
-/** Days the bag has been (or was) in use: opened to emptied, or to today, minus days frozen while open. */
+/** Days the bag has been (or was) in use: opened to emptied, or to today, minus whole-bag freezes. */
 export function daysOpen(bag: UseInput, today: string): number | null {
   if (!bag.opened_on) return null;
   const end = bag.emptied_on ?? today;
-  return daysBetween(bag.opened_on, end) - daysFrozenBetween(bag.freezes, bag.opened_on, end, today);
+  const stored = bag.freezes.filter((f) => f.mode !== "doses");
+  return daysBetween(bag.opened_on, end) - daysFrozenBetween(stored, bag.opened_on, end, today);
 }

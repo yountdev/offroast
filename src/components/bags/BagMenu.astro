@@ -1,4 +1,6 @@
 ---
+import Icon, { type IconName } from "../Icon.svelte";
+import { hasFrozenDoses } from "../../shared/rest";
 import type { Bag } from "../../lib/db/bags";
 
 interface Props {
@@ -8,29 +10,23 @@ interface Props {
 }
 
 const { bag, place, compact = false } = Astro.props;
-const items =
+type Item = [action: string, label: string, icon: IconName];
+const finish: Item = ["empty", "Mark empty", "check-circle"];
+const seal: Item = ["seal", "Mark sealed", "package"];
+const items: Item[] =
   bag.state === "frozen"
     ? [
-        ["thaw-open", "Thaw & open"],
-        ["thaw-seal", "Thaw & seal"],
-        ["thaw-empty", "Thaw & finish"],
+        ["thaw-open", "Thaw & open", "coffee"],
+        ["thaw-seal", "Thaw & seal", "package"],
+        ["thaw-empty", "Thaw & finish", "check-circle"],
       ]
     : bag.state === "sealed"
-      ? [
-          ["open", "Open"],
-          ["freeze", "Freeze"],
-          ["empty", "Mark empty"],
-        ]
-      : bag.state === "open"
-        ? [
-            ["seal", "Mark sealed"],
-            ["freeze", "Freeze"],
-            ["empty", "Mark empty"],
-          ]
-        : [
-            ["open", "Reopen"],
-            ["seal", "Mark sealed"],
-          ];
+      ? [["open", "Open", "coffee"], ["freeze", "Freeze", "snowflake"], finish]
+      : bag.state === "empty"
+        ? [["open", "Reopen", "coffee"], seal]
+        : hasFrozenDoses(bag)
+          ? [["thaw-doses", "Thaw doses", "sun"], finish]
+          : [seal, ["freeze", "Freeze bag", "snowflake"], ["freeze-doses", "Freeze single doses", "test-tube"], finish];
 const menuId = `bag-menu-${place}-${bag.id}`;
 ---
 
@@ -50,14 +46,10 @@ const menuId = `bag-menu-${place}-${bag.id}`;
         aria-label={`Actions for ${bag.name}`}
         data-bag-menu-button
       >
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-          <circle cx="4" cy="10" r="1.7" />
-          <circle cx="10" cy="10" r="1.7" />
-          <circle cx="16" cy="10" r="1.7" />
-        </svg>
+        <Icon name="dots-three" size={20} />
       </button>
       <div id={menuId} popover role="menu" class="bag-menu" data-bag-menu>
-        {items.map(([action, label]) => (
+        {items.map(([action, label, icon]) => (
           <button
             type="button"
             role="menuitem"
@@ -67,7 +59,7 @@ const menuId = `bag-menu-${place}-${bag.id}`;
             data-prev-state={bag.state}
             data-bag-name={bag.name}
           >
-            {label}
+            <Icon name={icon} size={17} /> {label}
           </button>
         ))}
       </div>

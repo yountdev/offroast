@@ -13,19 +13,16 @@ export const ROAST_LEVEL_LABEL: Record<RoastLevel, string> = {
   dark: "Dark",
 };
 
-/** Day boundaries in days rested: ready from, peak from, peak to (inclusive), stale from. */
+/** Day boundaries in days rested: ready from, peak from, peak to (inclusive). */
 export interface LevelWindow {
   ready: number;
   peak_start: number;
   peak_end: number;
-  stale: number;
 }
 
 export interface DecafShift {
   /** Percent sooner for ready and peak. */
   start: number;
-  /** Percent sooner for stale. */
-  stale: number;
 }
 
 export interface RestConfig {
@@ -37,15 +34,15 @@ export interface RestConfig {
 export const DEFAULT_REST_CONFIG: RestConfig = {
   enabled: true,
   windows: {
-    ultralight: { ready: 42, peak_start: 56, peak_end: 98, stale: 180 },
-    extralight: { ready: 30, peak_start: 42, peak_end: 75, stale: 150 },
-    light: { ready: 21, peak_start: 35, peak_end: 56, stale: 120 },
-    medium_light: { ready: 14, peak_start: 21, peak_end: 42, stale: 90 },
-    medium: { ready: 7, peak_start: 14, peak_end: 28, stale: 60 },
-    medium_dark: { ready: 4, peak_start: 7, peak_end: 21, stale: 45 },
-    dark: { ready: 2, peak_start: 4, peak_end: 14, stale: 30 },
+    ultralight: { ready: 42, peak_start: 56, peak_end: 98 },
+    extralight: { ready: 30, peak_start: 42, peak_end: 75 },
+    light: { ready: 21, peak_start: 35, peak_end: 56 },
+    medium_light: { ready: 14, peak_start: 21, peak_end: 42 },
+    medium: { ready: 7, peak_start: 14, peak_end: 28 },
+    medium_dark: { ready: 4, peak_start: 7, peak_end: 21 },
+    dark: { ready: 2, peak_start: 4, peak_end: 14 },
   },
-  decaf: { start: 25, stale: 45 },
+  decaf: { start: 25 },
 };
 
 /** Approximate ground Agtron range per level, on the extended scale home meters report. */
@@ -60,8 +57,8 @@ export const AGTRON_RANGE: Record<RoastLevel, [number, number]> = {
 };
 
 export type RestSource = "bag" | "roaster" | "level";
-export type RestStage = "resting" | "ready" | "peak" | "fading" | "stale";
-export type RestAlert = "freeze" | "stale" | null;
+export type RestStage = "resting" | "ready" | "peak" | "fading";
+export type RestAlert = "freeze" | "fading" | null;
 
 export interface WindowInput {
   roast_level: RoastLevel | null;
@@ -75,7 +72,7 @@ export interface RestWindow extends LevelWindow {
   source: RestSource;
 }
 
-const KEYS = ["ready", "peak_start", "peak_end", "stale"] as const;
+const KEYS = ["ready", "peak_start", "peak_end"] as const;
 const mapWindow = (w: LevelWindow, f: (v: number, k: (typeof KEYS)[number]) => number): LevelWindow =>
   Object.fromEntries(KEYS.map((k) => [k, f(w[k], k)])) as unknown as LevelWindow;
 
@@ -108,26 +105,24 @@ export function restWindow(input: WindowInput, config: RestConfig = DEFAULT_REST
     }
   }
 
-  if (input.caffeine === "decaf") {
+  // A bag's own rest days already describe the decaf.
+  if (input.caffeine === "decaf" && source !== "bag") {
     const start = 1 - config.decaf.start / 100;
-    const stale = 1 - config.decaf.stale / 100;
-    // A bag's own rest days already describe the decaf, so only its stale day moves.
-    w = mapWindow(w, (v, k) => (k === "stale" ? v * stale : source === "bag" ? v : v * start));
+    w = mapWindow(w, (v) => v * start);
   }
 
   const ready = Math.max(0, Math.round(w.ready));
   const peak_start = Math.max(ready, Math.round(w.peak_start));
   const peak_end = Math.max(peak_start, Math.round(w.peak_end));
-  const stale = Math.max(peak_end + 1, Math.round(w.stale));
-  return { ready, peak_start, peak_end, stale, source };
+  return { ready, peak_start, peak_end, source };
 }
 
 export interface RestStatus {
   window: RestWindow;
   agtronAdjustment: number | null;
-  decafAdjustment: "stale" | "window" | null;
+  decafAdjustment: boolean;
   stage: RestStage;
-  /** Days until the next stage, or null once stale. */
+  /** Days until the next stage, or null once fading. */
   days_to_next: number | null;
   alert: RestAlert;
 }
@@ -136,13 +131,12 @@ export function restStage(window: LevelWindow, daysRested: number): { stage: Res
   if (daysRested < window.ready) return { stage: "resting", days_to_next: window.ready - daysRested };
   if (daysRested < window.peak_start) return { stage: "ready", days_to_next: window.peak_start - daysRested };
   if (daysRested <= window.peak_end) return { stage: "peak", days_to_next: window.peak_end + 1 - daysRested };
-  if (daysRested < window.stale) return { stage: "fading", days_to_next: window.stale - daysRested };
-  return { stage: "stale", days_to_next: null };
+  return { stage: "fading", days_to_next: null };
 }
 
 export function restAlert(state: BagState, stage: RestStage): RestAlert {
   if (stage === "peak" && state === "sealed") return "freeze";
-  if (stage === "stale" && state !== "empty" && state !== "frozen") return "stale";
+  if (stage === "fading" && (state === "sealed" || state === "open")) return "fading";
   return null;
 }
 
@@ -158,15 +152,11 @@ export function restStatus(
   const withoutAgtron = input.agtron === null ? null : restWindow({ ...input, agtron: null }, config);
   const regular = input.caffeine === "decaf" ? restWindow({ ...input, caffeine: "regular" }, config) : null;
   const agtronAdjustment = withoutAgtron && KEYS.some((k) => window[k] !== withoutAgtron[k]) ? input.agtron : null;
-  let decafAdjustment: RestStatus["decafAdjustment"] = null;
-  if (regular) {
-    if (KEYS.some((k) => k !== "stale" && window[k] !== regular[k])) decafAdjustment = "window";
-    else if (window.stale !== regular.stale) decafAdjustment = "stale";
-  }
+  const decafAdjustment = Boolean(regular && KEYS.some((k) => window[k] !== regular[k]));
   return { window, stage, days_to_next, alert: restAlert(input.state, stage), agtronAdjustment, decafAdjustment };
 }
 
-/** Reads saved settings over the defaults, ignoring anything malformed. */
+/** Reads saved settings over the defaults, ignoring anything malformed or legacy. */
 export function parseRestConfig(
   windowsJson: string | null | undefined,
   decafJson: string | null | undefined,
@@ -185,22 +175,27 @@ export function parseRestConfig(
   const windows = parse(windowsJson);
   if (windows && typeof windows === "object") {
     for (const level of ROAST_LEVELS) {
-      const w = (windows as Record<string, Record<string, unknown>>)[level];
-      if (w && KEYS.every((k) => isDay(w[k])) && validWindow(w as unknown as LevelWindow)) config.windows[level] = w as unknown as LevelWindow;
+      const raw = (windows as Record<string, Record<string, unknown>>)[level];
+      if (raw && KEYS.every((k) => isDay(raw[k]))) {
+        const w: LevelWindow = {
+          ready: raw.ready as number,
+          peak_start: raw.peak_start as number,
+          peak_end: raw.peak_end as number,
+        };
+        if (validWindow(w)) config.windows[level] = w;
+      }
     }
   }
   const decaf = parse(decafJson) as Record<string, unknown> | null;
   if (decaf && typeof decaf === "object") {
-    for (const k of ["start", "stale"] as const) {
-      const v = decaf[k];
-      if (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 90) config.decaf[k] = v as number;
-    }
+    const v = decaf.start;
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 90) config.decaf.start = v;
   }
   return config;
 }
 
 export function validWindow(w: LevelWindow): boolean {
-  return w.ready <= w.peak_start && w.peak_start <= w.peak_end && w.peak_end < w.stale;
+  return w.ready <= w.peak_start && w.peak_start <= w.peak_end;
 }
 
 export const STAGE_LABEL: Record<RestStage, string> = {
@@ -208,5 +203,4 @@ export const STAGE_LABEL: Record<RestStage, string> = {
   ready: "Ready",
   peak: "Peak",
   fading: "Fading",
-  stale: "Stale",
 };

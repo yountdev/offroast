@@ -2,7 +2,7 @@ import type { BagState } from "../shared/rest";
 import type { ToastAction, ToastSpec, UndoSpec } from "./bag-actions";
 
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
-type Dates = { opened_on: string | null; emptied_on: string | null };
+type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | null };
 
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
@@ -104,7 +104,7 @@ export async function performBagTransition(
   return {
     toast: {
       message: cap(`${subject}${verb}.`),
-      undo: { type: "state", id, state: from, ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
+      undo: { type: "state", id, state: from, ...(previous?.doses && { doses: true }), ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
     },
   };
 }

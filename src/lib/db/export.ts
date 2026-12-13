@@ -13,7 +13,7 @@ export interface ExportFile {
   tags: { id: number; kind: string; name: string; family: string | null }[];
   bags: Record<string, unknown>[];
   bag_tags: { bag_id: number; tag_id: number }[];
-  freezes: { id: number; bag_id: number; started_on: string; ended_on: string | null; state_before: string }[];
+  freezes: { id: number; bag_id: number; started_on: string; ended_on: string | null; state_before: string; mode: string }[];
 }
 
 export async function buildExport(db: D1Database, now = new Date()): Promise<ExportFile> {
@@ -29,7 +29,7 @@ export async function buildExport(db: D1Database, now = new Date()): Promise<Exp
            FROM bags ORDER BY id`,
       ),
       db.prepare("SELECT bag_id, tag_id FROM bag_tags ORDER BY bag_id, tag_id"),
-      db.prepare("SELECT id, bag_id, started_on, ended_on, state_before FROM freezes ORDER BY bag_id, id"),
+      db.prepare("SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ORDER BY bag_id, id"),
     ]),
   ]);
   const rows = <T>(r: D1Result) => r.results as unknown as T[];

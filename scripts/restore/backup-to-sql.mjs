@@ -9,7 +9,7 @@ const TABLES = [
   ["tags", ["id", "kind", "name", "family"]],
   ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "notion_page_id", "created_at", "updated_at"]],
   ["bag_tags", ["bag_id", "tag_id"]],
-  ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before"]],
+  ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before", "mode"]],
 ];
 
 const literal = (v) => (v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
@@ -21,7 +21,11 @@ export function backupToSql(file) {
   const lines = [];
   for (const [table, columns] of TABLES) {
     for (const row of file[table]) {
-      const value = (c) => (table === "bags" && c === "caffeine" && (row[c] === null || row[c] === undefined) ? "regular" : row[c]);
+      const value = (c) => {
+        if (table === "bags" && c === "caffeine") return row[c] ?? "regular";
+        if (table === "freezes" && c === "mode") return row[c] ?? "bag";
+        return row[c];
+      };
       lines.push(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => literal(value(c))).join(", ")});`);
     }
   }

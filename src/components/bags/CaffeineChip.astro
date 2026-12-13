@@ -20,7 +20,7 @@ const cls = ["chip border border-line bg-sunken text-ink font-medium", className
 {
   summary &&
     (href ? (
-      <a class={`${cls} no-underline hover:underline`} href={href} title={compact ? summary : undefined}>
+      <a data-tag-item class={`${cls} no-underline hover:underline`} href={href} title={compact ? summary : undefined}>
         {label}
       </a>
     ) : (
