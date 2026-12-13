@@ -38,7 +38,7 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
         {bag.name}
       </a>
       <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
-      {roastLevel && <RoastLevelTag level={bag.roast_level} />}
+      {roastLevel && <RoastLevelTag level={bag.roast_level} agtron={bag.agtron} />}
     </div>
     {
       active ? (
