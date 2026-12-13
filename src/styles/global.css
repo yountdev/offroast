@@ -17,6 +17,10 @@
   --color-mark-frozen: #9b6fd6;
   --color-mark-empty: #8c8279;
 
+  --color-rest-track: #f2f1ee;
+  --color-rest-ready: #dedcd7;
+  --color-rest-peak: #8c8279;
+
   --font-body: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;
 
@@ -37,6 +41,9 @@
     --color-ink: #f1eee9;
     --color-muted: #b6b0a6;
     --color-line: #34312c;
+    --color-rest-track: #2a2825;
+    --color-rest-ready: #4a463f;
+    --color-rest-peak: #8f877c;
     --color-accent: #e08a55;
     --color-danger: #f08078;
 
