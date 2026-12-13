@@ -1,4 +1,6 @@
 import { daysOpen, restAtOpen, restDays, type BagState } from "../../shared/rest";
+import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
+import { REST_KEYS } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
 
@@ -31,6 +33,12 @@ export interface Bag {
   origin: Named | null;
   amount_g: number;
   roast_date: string | null;
+  roast_level: RoastLevel | null;
+  agtron: number | null;
+  /** This bag's own rest days, overriding the roaster's minimum. */
+  rest_days: number | null;
+  roaster_rest_days: number | null;
+  rest: RestStatus | null;
   opened_on: string | null;
   emptied_on: string | null;
   processing: TagRef[];
@@ -59,6 +67,9 @@ interface BagRow {
   image_key: string | null;
   amount_g: number;
   roast_date: string | null;
+  roast_level: RoastLevel | null;
+  agtron: number | null;
+  rest_days: number | null;
   opened_on: string | null;
   emptied_on: string | null;
   notion_page_id: string | null;
@@ -66,6 +77,7 @@ interface BagRow {
   updated_at: string;
   roaster_id: number | null;
   roaster_name: string | null;
+  roaster_rest_days: number | null;
   origin_id: number | null;
   origin_name: string | null;
 }
@@ -119,11 +131,11 @@ const named = (id: number | null, name: string | null): Named | null =>
 
 async function queryBags(db: D1Database, where: Where, today: string): Promise<Bag[]> {
   const ids = `SELECT b.id FROM bags b ${where.sql}`;
-  const [bagRows, tagRows, freezeRows] = await db.batch([
+  const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
       .prepare(
-        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.amount_g, b.roast_date, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
-                b.roaster_id, r.name AS roaster_name, b.origin_id, o.name AS origin_name
+        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
+                b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
            LEFT JOIN origins o ON o.id = b.origin_id
@@ -144,7 +156,10 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...where.params),
+    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}')`),
   ]);
+  const setting = new Map((settingRows.results as unknown as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
 
   const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
   const freezesByBag = Map.groupBy(freezeRows.results as unknown as FreezeRow[], (f) => f.bag_id);
@@ -159,6 +174,7 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
     }));
     const byKind = (kind: TagKind) =>
       tags.filter((t) => t.kind === kind).map(({ id, name, family }) => ({ id, name, family }));
+    const rest = restDays({ state: row.state, roast_date: row.roast_date, freezes }, today);
     return {
       id: row.id,
       name: row.name,
@@ -172,13 +188,18 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       origin: named(row.origin_id, row.origin_name),
       amount_g: row.amount_g,
       roast_date: row.roast_date,
+      roast_level: row.roast_level,
+      agtron: row.agtron,
+      rest_days: row.rest_days,
+      roaster_rest_days: row.roaster_rest_days,
+      rest: restStatus({ ...row, state: row.state, days_rested: rest.days_rested }, restConfig),
       opened_on: row.opened_on,
       emptied_on: row.emptied_on,
       processing: byKind("processing"),
       varietals: byKind("varietal"),
       tasting_notes: byKind("tasting_note"),
       freezes,
-      ...restDays({ state: row.state, roast_date: row.roast_date, freezes }, today),
+      ...rest,
       rest_at_open: restAtOpen({ ...row, freezes }, today),
       days_open: daysOpen({ ...row, freezes }, today),
       notion_page_id: row.notion_page_id,
@@ -244,8 +265,8 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
     ...lookups,
     db
       .prepare(
-        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, amount_g, roast_date, opened_on)
-         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?)`,
+        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, amount_g, roast_date, roast_level, agtron, rest_days, opened_on)
+         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         input.name,
@@ -258,6 +279,9 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
         input.origin,
         input.amount_g,
         input.roast_date,
+        input.roast_level,
+        input.agtron,
+        input.rest_days,
         // A bag added as Open was opened today. One added as Empty is a record of the past, so its dates are unknown.
         input.state === "open" ? today : null,
       ),
@@ -368,6 +392,9 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
   if (input.product_url !== undefined) set("product_url", input.product_url);
   if (input.amount_g !== undefined) set("amount_g", input.amount_g);
   if (input.roast_date !== undefined) set("roast_date", input.roast_date);
+  if (input.roast_level !== undefined) set("roast_level", input.roast_level);
+  if (input.agtron !== undefined) set("agtron", input.agtron);
+  if (input.rest_days !== undefined) set("rest_days", input.rest_days);
   if (dates.opened_on !== before.opened_on) set("opened_on", dates.opened_on);
   if (dates.emptied_on !== before.emptied_on) set("emptied_on", dates.emptied_on);
   for (const field of Object.keys(LOOKUPS) as LookupField[]) {

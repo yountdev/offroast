@@ -38,6 +38,11 @@ function sampleBags(): Bag[] {
       notion_page_id: null,
       created_at: "2026-01-14 09:00:00",
       updated_at: "2026-01-14 09:00:00",
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      roaster_rest_days: null,
+      rest: null,
     },
     {
       id: 2,
@@ -65,6 +70,11 @@ function sampleBags(): Bag[] {
       notion_page_id: null,
       created_at: "2026-01-25 09:00:00",
       updated_at: "2026-01-25 09:00:00",
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      roaster_rest_days: null,
+      rest: null,
     },
     {
       id: 3,
@@ -92,6 +102,11 @@ function sampleBags(): Bag[] {
       notion_page_id: null,
       created_at: "2026-04-04 09:00:00",
       updated_at: "2026-04-04 09:00:00",
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      roaster_rest_days: null,
+      rest: null,
     },
     {
       id: 4,
@@ -119,6 +134,11 @@ function sampleBags(): Bag[] {
       notion_page_id: null,
       created_at: "2026-07-12 09:00:00",
       updated_at: "2026-07-12 09:00:00",
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      roaster_rest_days: null,
+      rest: null,
     },
   ];
 }

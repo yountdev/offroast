@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
+  import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
   import Picker from "./Picker.svelte";
   import type { BagValues, PickerLists } from "./types";
 
@@ -37,12 +38,14 @@
   let busy = $state(false);
   let allowUnload = false;
   let error = $state("");
-  let fieldError = $state<"name" | "amount" | "product_url" | null>(null);
+  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | null>(null);
   let confirmDiscard = $state(false);
 
   let nameInput: HTMLInputElement;
   let amountInput: HTMLInputElement;
   let urlInput: HTMLInputElement;
+  let agtronInput: HTMLInputElement;
+  let restInput: HTMLInputElement;
 
   const states = [
     { value: "sealed", label: "Sealed", tone: "blue" },
@@ -62,6 +65,22 @@
   let decafMethod = $state(untrack(() => initial.decaf_method ?? ""));
   let lowCafReason = $state(untrack(() => initial.low_caf_reason ?? ""));
   let productUrl = $state(untrack(() => initial.product_url ?? ""));
+  let agtron = $state(untrack(() => (initial.agtron == null ? "" : String(initial.agtron))));
+  let restDays = $state(untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days))));
+
+  const roasterRest = $derived(lists.roasters.find((r) => r.name === values.roaster)?.rest_days ?? null);
+  const agtronLevel = $derived.by(() => {
+    const n = Number(agtron);
+    if (!agtron.trim() || !Number.isFinite(n)) return null;
+    return ROAST_LEVELS.find((l) => n >= AGTRON_RANGE[l][0]) ?? "dark";
+  });
+
+  function wholeOrNull(text: string, max: number): number | null | undefined {
+    const t = text.trim();
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isInteger(n) && n >= 0 && n <= max ? n : undefined;
+  }
 
   const initialSnapshot = untrack(() =>
     JSON.stringify({
@@ -71,6 +90,8 @@
       decaf_method: initial.decaf_method ?? "",
       low_caf_reason: initial.low_caf_reason ?? "",
       product_url: initial.product_url ?? "",
+      agtron: initial.agtron == null ? "" : String(initial.agtron),
+      rest_days: initial.rest_days == null ? "" : String(initial.rest_days),
     }),
   );
 
@@ -82,6 +103,8 @@
       decaf_method: decafMethod,
       low_caf_reason: lowCafReason,
       product_url: productUrl,
+      agtron,
+      rest_days: restDays,
     }) !== initialSnapshot,
   );
 
@@ -112,6 +135,13 @@
     }
   }
 
+  function clearFieldError(field: NonNullable<typeof fieldError>) {
+    if (fieldError === field) {
+      fieldError = null;
+      error = "";
+    }
+  }
+
   async function onsubmit(event: SubmitEvent) {
     event.preventDefault();
     const grams = Number(amount);
@@ -134,6 +164,20 @@
       urlInput?.focus();
       return;
     }
+    const agtronValue = wholeOrNull(agtron, 150);
+    if (agtronValue === undefined) {
+      fieldError = "agtron";
+      error = "Agtron needs to be a whole number from 0 to 150.";
+      agtronInput?.focus();
+      return;
+    }
+    const restValue = wholeOrNull(restDays, 365);
+    if (restValue === undefined) {
+      fieldError = "rest_days";
+      error = "Rest needs to be a whole number of days, up to 365.";
+      restInput?.focus();
+      return;
+    }
     busy = true;
     allowUnload = true;
     error = "";
@@ -147,6 +191,8 @@
         product_url: trimmedUrl || null,
         amount_g: grams,
         roast_date: values.roast_date || null,
+        agtron: agtronValue,
+        rest_days: restValue,
       });
       if (message) {
         allowUnload = false;
@@ -162,9 +208,10 @@
 </script>
 
 <form class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-4" {onsubmit} novalidate>
-  <label class="stack col-span-full">
-    Name
+  <div class="stack col-span-full">
+    <label for={`${formId}-name`}>Name</label>
     <input
+      id={`${formId}-name`}
       bind:this={nameInput}
       class="field"
       bind:value={values.name}
@@ -172,12 +219,13 @@
       autocapitalize="words"
       placeholder="Kamwangi AA"
       aria-invalid={fieldError === "name" ? "true" : undefined}
-      aria-describedby={fieldError === "name" ? `${formId}-error` : undefined}
-      oninput={() => {
-        if (fieldError === "name") fieldError = null;
-      }}
+      aria-describedby={fieldError === "name" ? `${formId}-name-error` : undefined}
+      oninput={() => clearFieldError("name")}
     />
-  </label>
+    {#if fieldError === "name" && error}
+      <p id={`${formId}-name-error`} class="note note-error" role="alert">{error}</p>
+    {/if}
+  </div>
 
   <fieldset class="col-span-full m-0 border-0 p-0">
     <legend class="stack mb-[0.35rem] p-0">State</legend>
@@ -187,7 +235,7 @@
       <div class="flex gap-[0.4rem]">
         {#each states as s (s.value)}
           <label
-            class={`tone-${s.tone} grid min-h-[2.6rem] flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+            class={`tone-${s.tone} grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
           >
             <input type="radio" name="state" value={s.value} bind:group={values.state} class="sr-only" />
             {s.label}
@@ -202,7 +250,7 @@
     <div class="flex gap-[0.4rem]">
       {#each caffeineLevels as c (c.value)}
         <label
-          class={`grid min-h-[2.6rem] flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.caffeine === c.value ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+          class={`grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${values.caffeine === c.value ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
         >
           <input type="radio" name="caffeine" value={c.value} bind:group={values.caffeine} class="sr-only" />
           {c.label}
@@ -247,31 +295,33 @@
   <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
   <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
 
-  <div class="grid grid-cols-2 gap-3">
+  <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
     <div class="grid content-start gap-1.5">
-      <label class="stack">
-        Weight (g)
+      <div class="stack">
+        <label for={`${formId}-amount`}>Weight (g)</label>
         <input
+          id={`${formId}-amount`}
           bind:this={amountInput}
-          class="field"
+          class="field tabular-nums"
           inputmode="numeric"
           pattern="[0-9]*"
           bind:value={amount}
           aria-invalid={fieldError === "amount" ? "true" : undefined}
-          aria-describedby={fieldError === "amount" ? `${formId}-error` : undefined}
-          oninput={() => {
-            if (fieldError === "amount") fieldError = null;
-          }}
+          aria-describedby={fieldError === "amount" ? `${formId}-amount-error` : undefined}
+          oninput={() => clearFieldError("amount")}
         />
-      </label>
+        {#if fieldError === "amount" && error}
+          <p id={`${formId}-amount-error`} class="note note-error" role="alert">{error}</p>
+        {/if}
+      </div>
       <div class="flex flex-wrap gap-1 font-ui">
         {#each [100, 200, 250, 300] as preset (preset)}
           <button
             type="button"
-            class={`cursor-pointer rounded border px-2 py-0.5 text-[0.78rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-9 pointer-coarse:px-2.5 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+            class={`cursor-pointer rounded border px-2 py-0.5 text-[0.82rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-3 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
             onclick={() => {
               amount = String(preset);
-              if (fieldError === "amount") fieldError = null;
+              clearFieldError("amount");
             }}
           >
             {preset}g
@@ -288,7 +338,7 @@
         <div>
           <button
             type="button"
-            class="cursor-pointer rounded border border-line bg-surface px-2 py-0.5 font-ui text-[0.78rem] text-muted transition-colors motion-reduce:transition-none hover:border-muted hover:text-ink pointer-coarse:min-h-9 pointer-coarse:px-2.5"
+            class="cursor-pointer rounded border border-line bg-surface px-2 py-0.5 font-ui text-[0.82rem] text-muted transition-colors motion-reduce:transition-none hover:border-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-3"
             onclick={() => (values.roast_date = today)}
           >
             Today
@@ -298,22 +348,97 @@
     </div>
   </div>
 
-  <label class="stack col-span-full">
-    Product URL
+  <div class="stack col-span-full">
+    <label for={`${formId}-roast-level`}>Roast level</label>
+    <select
+      id={`${formId}-roast-level`}
+      class="field"
+      value={values.roast_level ?? ""}
+      onchange={(e) => (values.roast_level = (e.currentTarget.value || null) as RoastLevel | null)}
+    >
+      <option value="">None (hide rest window)</option>
+      {#each ROAST_LEVELS as level (level)}
+        <option value={level}>{ROAST_LEVEL_LABEL[level]}</option>
+      {/each}
+    </select>
+    <small class="muted">Optional. Sets the rest window.</small>
+  </div>
+
+  <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+    <div class="stack content-start">
+      <label for={`${formId}-agtron`}>Agtron (ground)</label>
+      <input
+        id={`${formId}-agtron`}
+        bind:this={agtronInput}
+        class="field tabular-nums"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        bind:value={agtron}
+        placeholder="e.g. 95–107"
+        aria-invalid={fieldError === "agtron" ? "true" : undefined}
+        aria-describedby={fieldError === "agtron" ? `${formId}-agtron-error` : undefined}
+        oninput={() => clearFieldError("agtron")}
+      />
+      {#if fieldError === "agtron" && error}
+        <p id={`${formId}-agtron-error`} class="note note-error" role="alert">{error}</p>
+      {:else if agtronLevel && agtronLevel !== values.roast_level}
+        <small class="muted flex flex-wrap items-center gap-x-1.5">
+          <span>Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}{values.roast_level ? "." : " — needed for a rest window."}</span>
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:px-1"
+            onclick={() => (values.roast_level = agtronLevel)}
+          >
+            Use it
+          </button>
+        </small>
+      {:else}
+        <small class="muted">Optional. Ground Agtron (25–135, higher is lighter) nudges the window.</small>
+      {/if}
+    </div>
+    <div class="stack content-start">
+      <label for={`${formId}-rest`}>Rest (days)</label>
+      <input
+        id={`${formId}-rest`}
+        bind:this={restInput}
+        class="field tabular-nums"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        bind:value={restDays}
+        placeholder={roasterRest != null ? `${roasterRest} (roaster)` : "Optional"}
+        aria-invalid={fieldError === "rest_days" ? "true" : undefined}
+        aria-describedby={fieldError === "rest_days" ? `${formId}-rest-error` : undefined}
+        oninput={() => clearFieldError("rest_days")}
+      />
+      {#if fieldError === "rest_days" && error}
+        <p id={`${formId}-rest-error`} class="note note-error" role="alert">{error}</p>
+      {:else if restDays.trim() && !values.roast_level}
+        <small class="font-medium text-accent">Choose a roast level above to show a rest window for this bag.</small>
+      {:else}
+        <small class="muted">Only if the bag says something different.</small>
+      {/if}
+    </div>
+  </div>
+
+  <div class="stack col-span-full">
+    <label for={`${formId}-url`}>Product URL</label>
     <input
+      id={`${formId}-url`}
       bind:this={urlInput}
       class="field"
       type="url"
       bind:value={productUrl}
       placeholder="https://roaster.com/products/..."
       aria-invalid={fieldError === "product_url" ? "true" : undefined}
-      aria-describedby={fieldError === "product_url" ? `${formId}-error` : undefined}
-      oninput={() => {
-        if (fieldError === "product_url") fieldError = null;
-      }}
+      aria-describedby={fieldError === "product_url" ? `${formId}-url-error` : undefined}
+      oninput={() => clearFieldError("product_url")}
     />
-    <small class="muted">Optional. Off Roast fetches and caches the product photo from this page.</small>
-  </label>
+    {#if fieldError === "product_url" && error}
+      <p id={`${formId}-url-error`} class="note note-error" role="alert">{error}</p>
+    {:else}
+      <small class="muted">Optional. Off Roast fetches and caches the product photo from this page.</small>
+    {/if}
+  </div>
 
   <hr class="col-span-full my-1 border-0 border-t border-line" />
 
@@ -328,7 +453,7 @@
   </div>
 
   <div class="col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4">
-    {#if error}<p id={`${formId}-error`} class="note note-error" role="alert">{error}</p>{/if}
+    {#if error && !fieldError}<p id={`${formId}-error`} class="note note-error" role="alert">{error}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>

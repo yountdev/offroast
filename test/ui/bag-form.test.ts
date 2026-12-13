@@ -65,6 +65,22 @@ it("sets aria-invalid and focuses offending field on validation error, clearing 
 
   await user.type(name, "A");
   expect(name.getAttribute("aria-invalid")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("prompts for a roast level when Rest (days) is entered without one and applies Agtron suggestion", async () => {
+  const { user, submit } = setup();
+  await user.type(screen.getByLabelText("Name"), "Gesha");
+  await user.type(screen.getByLabelText("Rest (days)"), "30");
+  expect(screen.getByText(/Choose a roast level above/i)).toBeTruthy();
+
+  await user.type(screen.getByLabelText("Agtron (ground)"), "102");
+  await user.click(screen.getByRole("button", { name: "Use it" }));
+  expect(screen.getByLabelText("Roast level")).toHaveProperty("value", "light");
+  expect(screen.queryByText(/Choose a roast level above/i)).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ roast_level: "light", agtron: 102, rest_days: 30 }));
 });
 
 it("applies weight presets and Today roast-date shortcut", async () => {
