@@ -10,7 +10,7 @@ export interface Settings {
   rewind_enabled: boolean;
 }
 
-const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: false, rewind_dismissed: 0, rewind_enabled: true };
+const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true };
 
 export async function getSettings(db: D1Database): Promise<Settings> {
   const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
