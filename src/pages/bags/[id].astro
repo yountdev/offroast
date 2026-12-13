@@ -75,7 +75,7 @@ const hasProfile = Boolean(
 
             <section class="overflow-hidden rounded-md border border-line bg-surface">
               {since && <DosesBand client:load id={bag.id} name={bag.name} since={since} today={today} />}
-              <div class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-4 px-5 py-4">
+              <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
                 <div
                   class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-ui"
                   title={bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined}

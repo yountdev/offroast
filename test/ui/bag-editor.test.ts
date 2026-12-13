@@ -70,7 +70,7 @@ describe("frozen doses", () => {
     expect(screen.getByRole("button", { name: "Mark empty" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Thaw/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Freeze bag" })).toBeNull();
-    expect(rowLabels()).toContain("Doses");
+    expect(rowLabels()).toContain("Froze doses");
   });
 });
 
@@ -103,10 +103,10 @@ describe("history section", () => {
 
   it("shows Opened for a bag frozen from open but not for one frozen from sealed", () => {
     setup(frozenFrom("open", { opened_on: "2026-11-20" }));
-    expect(rowLabels()).toEqual(["Opened", "Frozen"]);
+    expect(rowLabels()).toEqual(["Opened", "Froze"]);
     cleanup();
     setup(frozenFrom("sealed"));
-    expect(rowLabels()).toEqual(["Frozen"]);
+    expect(rowLabels()).toEqual(["Froze"]);
   });
 
   it("lists opened, freezes and emptied in date order", () => {
@@ -122,12 +122,12 @@ describe("history section", () => {
         ],
       }),
     );
-    expect(rowLabels()).toEqual(["Frozen", "Opened", "Frozen", "Emptied"]);
+    expect(rowLabels()).toEqual(["Froze", "Opened", "Froze", "Emptied"]);
   });
 
   it("puts an unrecorded opened date first and an unrecorded emptied date last", () => {
     setup(bag({ state: "empty", freezes: [{ id: 1, started_on: "2026-11-02", ended_on: "2026-11-08", state_before: "open" }] }));
-    expect(rowLabels()).toEqual(["Opened", "Frozen", "Emptied"]);
+    expect(rowLabels()).toEqual(["Opened", "Froze", "Emptied"]);
   });
 });
 
@@ -135,21 +135,21 @@ describe("history errors", () => {
   it("shows a failed freeze edit on its row, not at the top of the page", async () => {
     actions.bags.editFreeze = vi.fn().mockResolvedValue({ error: { message: "The end date is before the start date." } });
     setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
-    const row = screen.getByText("Frozen").closest("li")!;
+    const row = screen.getByText("Froze").closest("li")!;
     await fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     await fireEvent.click(within(row).getByRole("button", { name: "Save" }));
 
     const message = await within(row).findByText("The end date is before the start date.");
     expect(message.id).toBe("freeze-7-error");
-    expect(within(row).getByLabelText("Frozen").getAttribute("aria-invalid")).toBe("true");
+    expect(within(row).getByLabelText("Froze").getAttribute("aria-invalid")).toBe("true");
     expect(document.querySelector(".note-error")).toBeNull();
   });
 
   it("limits freeze dates to the roast date, the thaw date and today", async () => {
     setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
-    const row = screen.getByText("Frozen").closest("li")!;
+    const row = screen.getByText("Froze").closest("li")!;
     await fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
-    const started = within(row).getByLabelText("Frozen") as HTMLInputElement;
+    const started = within(row).getByLabelText("Froze") as HTMLInputElement;
     const ended = within(row).getByLabelText("Thawed") as HTMLInputElement;
     expect([started.min, started.max]).toEqual(["2026-11-01", "2026-11-13"]);
     expect([ended.min, ended.max]).toEqual(["2026-11-03", "2026-12-10"]);
