@@ -1,7 +1,9 @@
 ---
+import { env } from "cloudflare:workers";
 import Wordmark from "../components/landing/Wordmark.astro";
 import ToastHost from "../components/ToastHost.svelte";
 import Icon from "../components/Icon.svelte";
+import { getSettings } from "../lib/db/stats";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 import { todayIn } from "../shared/dates";
 import Base from "./Base.astro";
@@ -13,8 +15,8 @@ interface Props {
 
 const { title, back = false } = Astro.props;
 const today = todayIn();
-const showRewind = isRewindSeason(today);
 const rewindYear = rewindYearFor(today);
+const showRewind = isRewindSeason(today) && (await getSettings(env.DB)).rewind_dismissed !== rewindYear;
 const path = Astro.url.pathname.replace(/\/+$/, "") || "/";
 const on = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 const current = (href: string) => (on(href) ? "page" : undefined);
@@ -79,19 +81,30 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
         }
         {
           showRewind && (
-            <>
+            <div class="flex items-stretch" data-rewind-nav>
               <span aria-hidden="true" class="mx-1 my-auto h-4 w-px bg-line lg:mx-2" />
-              <a
-                href="/rewind"
-                aria-current={current("/rewind")}
-                class="flex min-h-14 items-center gap-1.5 border-b-2 border-transparent px-1.5 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:px-3"
-              >
-                <span class="inline-flex text-accent">
-                  <Icon name="gift" size={16} />
-                </span>
-                <span>{rewindYear} Rewind</span>
-              </a>
-            </>
+              <div class="group flex">
+                <a
+                  href="/rewind"
+                  aria-current={current("/rewind")}
+                  class="flex min-h-14 items-center gap-1.5 border-b-2 border-transparent pl-1.5 pr-1 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:pl-3"
+                >
+                  <span class="inline-flex text-accent">
+                    <Icon name="gift" size={16} />
+                  </span>
+                  <span>{rewindYear} Rewind</span>
+                </a>
+                <button
+                  type="button"
+                  class="pointer-events-none my-auto grid size-6 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-sunken hover:text-ink focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none lg:mr-1"
+                  aria-label={`Hide ${rewindYear} Rewind from the menu`}
+                  title="Hide from the menu"
+                  data-rewind-dismiss={rewindYear}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </div>
+            </div>
           )
         }
       </nav>
@@ -101,6 +114,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
             <a
               href="/rewind"
               aria-current={current("/rewind")}
+              data-rewind-nav
               class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-[0.88rem] font-medium whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
             >
               <span class="inline-flex text-accent">
@@ -183,6 +197,35 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
 </Base>
 
 <script>
+  import { actions } from "astro:actions";
+  import { showToast } from "../lib/toast";
+
+  const setRewindNav = (hidden: boolean) =>
+    document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", hidden ? "none" : ""));
+
+  async function saveRewindDismissed(year: number) {
+    const { error } = await actions.settings.update({ rewind_dismissed: year });
+    if (error) showToast("Couldn’t save.", { error: true, description: error.message });
+    return !error;
+  }
+
+  document.querySelector<HTMLButtonElement>("[data-rewind-dismiss]")?.addEventListener("click", async (event) => {
+    const year = Number((event.currentTarget as HTMLButtonElement).dataset.rewindDismiss);
+    setRewindNav(true);
+    if (!(await saveRewindDismissed(year))) return setRewindNav(false);
+    showToast(`${year} Rewind hidden.`, {
+      description: "Find it on the Stats page.",
+      tone: "muted",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setRewindNav(false);
+          void saveRewindDismissed(0).then((ok) => ok || setRewindNav(true));
+        },
+      },
+    });
+  });
+
   const back = document.querySelector<HTMLAnchorElement>("a[data-back]");
   back?.addEventListener("click", (event) => {
     if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
