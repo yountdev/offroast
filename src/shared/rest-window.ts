@@ -29,11 +29,13 @@ export interface DecafShift {
 }
 
 export interface RestConfig {
+  enabled: boolean;
   windows: Record<RoastLevel, LevelWindow>;
   decaf: DecafShift;
 }
 
 export const DEFAULT_REST_CONFIG: RestConfig = {
+  enabled: true,
   windows: {
     ultralight: { ready: 42, peak_start: 56, peak_end: 98, stale: 180 },
     extralight: { ready: 30, peak_start: 42, peak_end: 75, stale: 150 },
@@ -140,7 +142,7 @@ export function restStatus(
   input: WindowInput & { state: BagState; days_rested: number | null },
   config: RestConfig = DEFAULT_REST_CONFIG,
 ): RestStatus | null {
-  if (input.days_rested === null) return null;
+  if (input.days_rested === null || !config.enabled) return null;
   const window = restWindow(input, config);
   if (!window) return null;
   const { stage, days_to_next } = restStage(window, input.days_rested);
@@ -148,8 +150,13 @@ export function restStatus(
 }
 
 /** Reads saved settings over the defaults, ignoring anything malformed. */
-export function parseRestConfig(windowsJson: string | null | undefined, decafJson: string | null | undefined): RestConfig {
+export function parseRestConfig(
+  windowsJson: string | null | undefined,
+  decafJson: string | null | undefined,
+  enabled?: string | null,
+): RestConfig {
   const config = structuredClone(DEFAULT_REST_CONFIG);
+  config.enabled = enabled !== "0";
   const parse = (s: string | null | undefined): unknown => {
     try {
       return s ? JSON.parse(s) : null;

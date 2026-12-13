@@ -29,7 +29,7 @@ export function backupToSql(file) {
     lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
   }
   if (file.rest) {
-    for (const [key, value] of [["rest_windows", file.rest.windows], ["rest_decaf", file.rest.decaf]]) {
+    for (const [key, value] of [["rest_windows", file.rest.windows], ["rest_decaf", file.rest.decaf], ["rest_enabled", file.rest.enabled === false ? 0 : 1]]) {
       lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(JSON.stringify(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
     }
   }

@@ -17,7 +17,18 @@
     { key: "stale", label: "Stale" },
   ] as const;
 
-  const isDefault = $derived(JSON.stringify(config) === JSON.stringify(defaults));
+  const isDefault = $derived(
+    JSON.stringify({ windows: config.windows, decaf: config.decaf }) === JSON.stringify({ windows: defaults.windows, decaf: defaults.decaf }),
+  );
+
+  async function toggle() {
+    const enabled = !config.enabled;
+    error = "";
+    const { error: err } = await actions.settings.setRestEnabled({ enabled });
+    if (err) return void (error = err.message);
+    config.enabled = enabled;
+    showToast(enabled ? "Rest timeline on." : "Rest timeline off.");
+  }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -41,12 +52,31 @@
     const { data, error: err } = await actions.settings.resetRest();
     busy = false;
     if (err) return void (error = err.message);
-    config = JSON.parse(JSON.stringify(data));
+    config = { ...JSON.parse(JSON.stringify(data)), enabled: config.enabled };
     showToast("Rest windows reset.");
   }
 </script>
 
-<form class="grid gap-4" onsubmit={save}>
+<div class="mb-4 flex items-center justify-between gap-4 font-ui">
+  <span class="grid gap-0.5">
+    <span id="rest-toggle-label">Show rest timeline</span>
+    <small class="muted">Rest rulers on bag cards and the timeline on each bag page.</small>
+  </span>
+  <button
+    type="button"
+    role="switch"
+    aria-checked={config.enabled}
+    aria-labelledby="rest-toggle-label"
+    class={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full border-0 transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${config.enabled ? "bg-accent" : "bg-line"}`}
+    onclick={toggle}
+  >
+    <span class={`absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow transition-transform duration-150 motion-reduce:transition-none ${config.enabled ? "translate-x-5" : ""}`}></span>
+  </button>
+</div>
+
+{#if error && !config.enabled}<p class="note note-error" role="alert">{error}</p>{/if}
+
+<form class="grid gap-4" class:hidden={!config.enabled} onsubmit={save}>
   <div class="overflow-x-auto">
     <table class="w-full table-fixed border-collapse font-ui text-[0.9rem]">
       <thead>
