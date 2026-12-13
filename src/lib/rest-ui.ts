@@ -1,10 +1,11 @@
 import { addDays, daysBetween } from "../shared/dates";
 import { ROAST_LEVEL_LABEL, STAGE_LABEL, type RestStatus, type RoastLevel } from "../shared/rest-window";
 import type { BagState, FreezePeriod } from "../shared/rest";
+import { possessive } from "./ui";
 
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const short = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
-const inDays = (n: number) => (n === 1 ? "tomorrow" : `in ${n} days`);
+const inDays = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 
 export interface RulerBag {
   state: BagState;
@@ -21,8 +22,13 @@ export interface RulerView {
   status: RestStatus;
   line: string;
   urgent: boolean;
+  urgency: "peak" | "stale" | null;
+  paused: boolean;
   scale: number;
+  readyStyle: string;
   peakStyle: string;
+  staleLeft: number;
+  pastStale: boolean;
   pct: (day: number) => number;
   label: string;
   /** Calendar date for a day rested, or null while the clock is paused. */
@@ -49,39 +55,62 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
     return short(date);
   };
 
-  const freezeSoon = alert === "freeze" && w.peak_end - now <= 1;
+  const horizon = (daysLeft: number, targetDay: number) => (daysLeft <= 7 ? inDays(daysLeft) : (dateFor(targetDay) ?? inDays(daysLeft)));
+  const peakEndingSoon = stage === "peak" && !frozen && w.peak_end - now <= 1;
+  const freezeSoon = alert === "freeze" && peakEndingSoon;
   let line: string;
-  if (frozen) line = `${STAGE_LABEL[stage]}, paused in freezer`;
+  if (frozen) line = `${STAGE_LABEL[stage]} · paused`;
   else if (freezeSoon) line = now === w.peak_end ? "At peak, freeze today" : "At peak, freeze by tomorrow";
-  else if (alert === "freeze") line = `At peak through ${dateFor(w.peak_end)}`;
-  else if (alert === "stale") line = "Going stale";
-  else if (stage === "resting") line = `Resting, ready ${dateFor(w.ready)}`;
-  else if (stage === "ready") line = `Ready, peak ${inDays(days_to_next ?? 0)}`;
-  else if (stage === "peak") line = `Peak, ${days_to_next} ${days_to_next === 1 ? "day" : "days"} left`;
-  else if (stage === "fading") line = `Fading, stale ${inDays(days_to_next ?? 0)}`;
+  else if (peakEndingSoon) line = now === w.peak_end ? "Peak ends today" : "Peak ends tomorrow";
+  else if (stage === "peak") line = `At peak through ${dateFor(w.peak_end)}`;
+  else if (alert === "stale") line = "Stale";
+  else if (stage === "resting") line = `Resting, ready ${horizon(days_to_next ?? 0, w.ready)}`;
+  else if (stage === "ready") line = `Ready, peak ${horizon(days_to_next ?? 0, w.peak_start)}`;
+  else if (stage === "fading") line = `Fading, stale ${horizon(days_to_next ?? 0, w.stale)}`;
   else line = STAGE_LABEL[stage];
 
+  const urgency: RulerView["urgency"] = frozen ? null : alert === "stale" ? "stale" : peakEndingSoon ? "peak" : null;
   const scale = Math.max(w.stale, now, 1);
   const pct = (day: number) => Math.min(100, Math.max(0, (day / scale) * 100));
+  const readyLeft = pct(w.ready);
+  const staleLeft = pct(w.stale);
+  const readyStyle = `left:${readyLeft}%;width:${Math.max(0, staleLeft - readyLeft)}%`;
   const peakLeft = pct(w.peak_start);
   const peakWidth = pct(w.peak_end + 1) - peakLeft;
   const peakStyle = `left:${peakLeft}%;width:max(2px, ${peakWidth}%)`;
-  const label = `Ready day ${w.ready}, peak days ${w.peak_start} to ${w.peak_end}, stale from day ${w.stale}. Today is day ${now}.`;
+  const peakDesc = w.peak_start === w.peak_end ? `peak day ${w.peak_start}` : `peak days ${w.peak_start} to ${w.peak_end}`;
+  const nowDesc = frozen ? `Paused at day ${now} in freezer.` : `Today is day ${now}.`;
+  const label = `Ready day ${w.ready}, ${peakDesc}, stale from day ${w.stale}. ${nowDesc}`;
   const level = bag.roast_level ? ROAST_LEVEL_LABEL[bag.roast_level].toLowerCase() : "";
 
   const roasterName = bag.roaster?.name ?? "the roaster";
   let source =
     w.source === "bag"
-      ? `From this bag's ${w.ready}-day rest`
+      ? `From this bag’s ${w.ready}-day rest`
       : w.source === "roaster"
         ? bag.roaster_rest_days != null
-          ? `From ${roasterName}'s ${bag.roaster_rest_days}-day rest`
-          : `From ${roasterName}'s minimum rest`
+          ? `From ${possessive(roasterName)} ${bag.roaster_rest_days}-day rest`
+          : `From ${possessive(roasterName)} minimum rest`
         : `From the ${level} window`;
 
   if (status.agtronAdjustment !== null) source += `, adjusted for Agtron ${status.agtronAdjustment}`;
   if (status.decafAdjustment === "stale") source += ", stale sooner for decaf";
   if (status.decafAdjustment === "window") source += ", shortened for decaf";
 
-  return { status, line, urgent: !frozen && (freezeSoon || alert === "stale"), scale, pct, peakStyle, label, dateFor, source };
+  return {
+    status,
+    line,
+    urgent: urgency !== null,
+    urgency,
+    paused: frozen,
+    scale,
+    readyStyle,
+    peakStyle,
+    staleLeft,
+    pastStale: now > w.stale,
+    pct,
+    label,
+    dateFor,
+    source,
+  };
 }

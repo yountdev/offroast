@@ -107,9 +107,9 @@ describe("restStage", () => {
 });
 
 describe("restAlert", () => {
-  it("asks to freeze sealed and open bags at peak", () => {
+  it("asks to freeze sealed bags at peak, not open or frozen ones", () => {
     expect(restAlert("sealed", "peak")).toBe("freeze");
-    expect(restAlert("open", "peak")).toBe("freeze");
+    expect(restAlert("open", "peak")).toBeNull();
     expect(restAlert("frozen", "peak")).toBeNull();
   });
   it("warns about stale bags that are on the shelf", () => {

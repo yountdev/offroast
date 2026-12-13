@@ -8,6 +8,7 @@ import App from "../../layouts/App.astro";
 import { getBag, type Bag } from "../../lib/db/bags";
 import { DbError } from "../../lib/db/errors";
 import { listOptions } from "../../lib/db/options";
+import { getRestConfig } from "../../lib/db/rest";
 import { bagImageSrc, caffeineSummary, formatDate, formatGrams, plural } from "../../lib/ui";
 import { todayIn } from "../../shared/dates";
 import { ROAST_LEVEL_LABEL } from "../../shared/rest-window";
@@ -24,10 +25,21 @@ if (Number.isInteger(id) && id > 0) {
   }
 }
 if (!bag) Astro.response.status = 404;
-const lists = bag ? pickerLists(await listOptions(env.DB)) : null;
+const [lists, restConfig] = bag ? await Promise.all([listOptions(env.DB).then(pickerLists), getRestConfig(env.DB)]) : [null, null];
 const cafInfo = bag ? caffeineSummary(bag) : null;
 const imgSrc = bag ? bagImageSrc(bag) : null;
-const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag.processing.length || bag.varietals.length || bag.tasting_notes.length || cafInfo || bag.product_url));
+const needsRoastLevelHint = Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level);
+const hasProfile = Boolean(
+  bag &&
+    (bag.roast_level ||
+      bag.agtron !== null ||
+      bag.rest_days !== null ||
+      bag.processing.length ||
+      bag.varietals.length ||
+      bag.tasting_notes.length ||
+      cafInfo ||
+      bag.product_url),
+);
 ---
 
 <App title={bag?.name ?? "Not found"} back>
@@ -61,7 +73,7 @@ const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag
                   title={bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined}
                 >
                   {bag.days_rested === null ? (
-                    <span class="text-[1.1rem] font-medium text-muted">No roast date</span>
+                    <span class="text-[1.15rem] font-medium text-muted">No roast date</span>
                   ) : (
                     <>
                       <strong class="text-[2rem] leading-none font-bold tabular-nums text-ink">{bag.days_rested}</strong>
@@ -75,16 +87,16 @@ const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag
 
                 <dl class="m-0 flex flex-wrap gap-x-6 gap-y-2 font-ui text-[0.9rem]">
                   <div>
-                    <dt class="text-[0.78rem] text-muted">Roasted</dt>
+                    <dt class="text-[0.82rem] text-muted">Roasted</dt>
                     <dd class="m-0 font-medium text-ink">{formatDate(bag.roast_date)}</dd>
                   </div>
                   <div>
-                    <dt class="text-[0.78rem] text-muted">Weight</dt>
+                    <dt class="text-[0.82rem] text-muted">Weight</dt>
                     <dd class="m-0 font-medium tabular-nums text-ink">{formatGrams(bag.amount_g)}</dd>
                   </div>
                   {bag.days_frozen > 0 && (
                     <div>
-                      <dt class="text-[0.78rem] text-muted">Frozen</dt>
+                      <dt class="text-[0.82rem] text-muted">Frozen</dt>
                       <dd class="m-0 font-medium tabular-nums text-ink">
                         {bag.days_frozen} {bag.days_frozen === 1 ? "day" : "days"}
                       </dd>
@@ -94,6 +106,11 @@ const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag
               </div>
 
               <RestTimeline bag={bag} today={today} />
+              {needsRoastLevelHint && (
+                <p class="muted m-0 border-t border-line px-5 py-3 text-[0.82rem]">
+                  Add a roast level in Edit to show a rest window.
+                </p>
+              )}
 
               {hasProfile && (
                 <dl class="m-0 grid gap-3.5 border-t border-line px-5 py-4 font-ui">
@@ -124,11 +141,17 @@ const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag
                   {(bag.roast_level || bag.agtron !== null) && (
                     <div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                       <dt class="text-[0.85rem] text-muted">Roast</dt>
-                      <dd class="m-0 text-[0.95rem] text-ink">
+                      <dd class="m-0 text-[0.9rem] text-ink">
                         {[bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], bag.agtron !== null && `Agtron ${bag.agtron}`]
                           .filter(Boolean)
                           .join(", ")}
                       </dd>
+                    </div>
+                  )}
+                  {bag.rest_days !== null && (
+                    <div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+                      <dt class="text-[0.85rem] text-muted">Rest</dt>
+                      <dd class="m-0 text-[0.9rem] tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
                     </div>
                   )}
                   {cafInfo && (

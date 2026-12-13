@@ -28,13 +28,24 @@ it("shows and hides roaster settings immediately after saving the master switch"
   expect(heading()).toBeNull();
 });
 
-it("stages defaults, restores pending edits on cancel and only writes on Save", async () => {
+it("stages defaults, restores pending edits on cancel or discard, guards unload and only writes on Save", async () => {
   const updateRest = vi.fn().mockResolvedValue({ data: DEFAULT_REST_CONFIG });
   actions.settings = { updateRest };
   const initial = structuredClone(DEFAULT_REST_CONFIG);
   initial.windows.ultralight.stale = 200;
   render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG, roasters: [] });
+  await fireEvent.click(screen.getByText("Roast level windows & decaf timing"));
+
   const stale = screen.getByLabelText("Ultralight stale (days)") as HTMLInputElement;
+  await fireEvent.input(stale, { target: { value: "730" } });
+
+  const ev = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(ev);
+  expect(ev.defaultPrevented).toBe(true);
+
+  await fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  expect(stale.value).toBe("200");
+
   await fireEvent.input(stale, { target: { value: "730" } });
   const reset = screen.getByRole("button", { name: "Reset to defaults" });
   await fireEvent.click(reset);
@@ -48,15 +59,51 @@ it("stages defaults, restores pending edits on cancel and only writes on Save", 
   expect(screen.queryByRole("button", { name: "Cancel reset" })).toBeNull();
 });
 
-it("focuses the first missing or out-of-order milestone and explains the correction", async () => {
+it("shows toggle errors directly below the master switch even when disabling fails", async () => {
+  const setRestEnabled = vi.fn().mockResolvedValue({ error: { message: "Could not disable." } });
+  actions.settings = { setRestEnabled };
+  render(RestWindowSettings, { initial: DEFAULT_REST_CONFIG, defaults: DEFAULT_REST_CONFIG, roasters: [] });
+  await fireEvent.click(screen.getByRole("switch"));
+  expect((await screen.findByRole("alert")).textContent).toBe("Could not disable.");
+});
+
+it("clears the reset banner on manual edit and prevents concurrent master-switch toggles", async () => {
+  const pending = Promise.withResolvers<{ data: { ok: boolean } }>();
+  const setRestEnabled = vi.fn().mockReturnValue(pending.promise);
+  actions.settings = { setRestEnabled };
+  const initial = structuredClone(DEFAULT_REST_CONFIG);
+  initial.windows.ultralight.stale = 200;
+  render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG, roasters: [] });
+
+  await fireEvent.click(screen.getByText("Roast level windows & decaf timing"));
+  await fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+  expect(screen.getByRole("button", { name: "Cancel reset" })).toBeTruthy();
+
+  const stale = screen.getByLabelText("Ultralight stale (days)");
+  await fireEvent.input(stale, { target: { value: "190" } });
+  expect(screen.queryByRole("button", { name: "Cancel reset" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Discard changes" })).toBeTruthy();
+
+  const toggle = screen.getByRole("switch");
+  await fireEvent.click(toggle);
+  await fireEvent.click(toggle);
+  expect(setRestEnabled).toHaveBeenCalledTimes(1);
+  pending.resolve({ data: { ok: true } });
+});
+
+it("auto-opens a collapsed matrix on validation failure and focuses the first invalid milestone", async () => {
   const updateRest = vi.fn();
   actions.settings = { updateRest };
   render(RestWindowSettings, { initial: DEFAULT_REST_CONFIG, defaults: DEFAULT_REST_CONFIG, roasters: [] });
+  const details = document.querySelector("details")!;
+  expect(details.open).toBe(false);
   const stale = screen.getByLabelText("Ultralight stale (days)");
   const save = screen.getByRole("button", { name: "Save" });
   for (const [value, message] of [["", "0 to 730"], ["98", "after day 98"]]) {
+    details.open = false;
     await fireEvent.input(stale, { target: { value } });
     await fireEvent.click(save);
+    expect(details.open).toBe(true);
     expect(document.activeElement).toBe(stale);
     expect(screen.getByRole("alert").textContent).toContain(message);
   }
