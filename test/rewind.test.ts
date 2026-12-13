@@ -176,10 +176,26 @@ describe("Off Roast Rewind", () => {
     expect(report.highlights.mostComplexBag?.id).toBe(11);
     expect(report.highlights.longestRestedBag?.id).toBe(11);
     expect(report.highlights.deepestFreezeBag?.id).toBe(12);
+    expect(report.restAtOpen).toBeNull();
+    expect(report.daysToFinish).toBeNull();
+    expect(report.highlights.fastestFinishBag).toBeNull();
 
     const text = formatRewindText(report);
     expect(text).toContain("Off Roast Rewind 2026 — The Clarity Purist");
     expect(text).toContain("Top roaster: Sey (2 bags)");
     expect(text).toContain("Top notes: Jasmine");
+  });
+
+  it("reports rest at opening and days to finish when enough bags have dates", () => {
+    const dated = (id: number, rest: number, open: number) =>
+      makeBag({ id, opened_on: "2026-05-01", emptied_on: "2026-05-20", rest_at_open: rest, days_open: open });
+    const report = buildRewind([dated(1, 7, 19), dated(2, 14, 9), dated(3, 21, 30)], 2026, 200, 2026);
+    expect(report.restAtOpen).toEqual({ count: 3, average: 14, median: 14 });
+    expect(report.daysToFinish).toEqual({ count: 3, average: 19, median: 19 });
+    expect(report.highlights.fastestFinishBag).toMatchObject({ id: 2, metric: "9 days", detail: "Fastest to finish" });
+
+    const sparse = buildRewind([dated(1, 7, 19)], 2026, 200, 2026);
+    expect(sparse.restAtOpen).toBeNull();
+    expect(sparse.highlights.fastestFinishBag).toBeNull();
   });
 });
