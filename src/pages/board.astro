@@ -40,10 +40,7 @@ const columns = BOARD_ORDER.map((state) => {
             <a class="chip text-[0.95rem] font-semibold no-underline decoration-1 underline-offset-2 hover:underline" href={`/all?state=${col.state}`}>
               {STATE_LABEL[col.state]}
             </a>
-            <span class="flex items-center gap-2">
-              <span data-drop-whisper class="board-drop-whisper" aria-hidden="true"></span>
-              <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
-            </span>
+            <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
           </h2>
           {col.state === "empty" ? (
             col.bags.length === 0 ? (
