@@ -1,4 +1,6 @@
 ---
+import FrozenDoses from "./FrozenDoses.svelte";
+import { dosesSince } from "../../shared/rest";
 import type { Bag } from "../../lib/db/bags";
 import { formatDate, formatGrams } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
@@ -20,16 +22,17 @@ const { bags, freezeButtons = false, menu = false, showAmount = false } = Astro.
 const hasRulers = bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty");
 const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
 const th = "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
-const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border-b-0";
+const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-0";
 ---
 
-<ul class="m-0 grid list-none gap-3 p-0 lg:hidden">
+<ul class="m-0 grid list-none gap-3 p-0 lg:grid-cols-2 xl:hidden">
   {
     bags.map((bag) => (
       <li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4">
         <div class="flex items-center justify-between gap-3">
           <div class="chips">
             <StateChip state={bag.state} />
+            {dosesSince(bag) && <FrozenDoses since={dosesSince(bag)} />}
             <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
           </div>
           <RestDays bag={bag} />
@@ -48,7 +51,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
             {bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}
             {showAmount && ` / ${formatGrams(bag.amount_g)}`}
           </span>
-          {freezeButtons && <FreezeButton bag={bag} />}
+          {freezeButtons && <FreezeButton bag={bag} place="history-card" />}
           {menu && <BagMenu bag={bag} place="card" />}
         </div>
       </li>
@@ -56,7 +59,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
   }
 </ul>
 
-<div class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block xl:overflow-x-clip">
+<div class="hidden overflow-x-auto rounded-md border border-line bg-surface xl:block">
   <table data-bag-table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>
@@ -64,8 +67,8 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
         <th class={th}>Coffee / Roaster</th>
         <th class={th}>Rested</th>
         <th class={th}>Origin</th>
-        <th class={th}>Process</th>
-        <th class={th}>Variety</th>
+        <th class={`${th} w-28`}>Process</th>
+        <th class={`${th} w-[8.75rem]`}>Variety</th>
         <th class={th}>Tasting notes</th>
         <th class={th}>{showAmount ? "Roasted / Wt" : "Roasted"}</th>
         {
@@ -89,29 +92,22 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
         bags.map((bag) => (
           <tr data-bag-row class="group">
             <td class={td}>
-              <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
-            </td>
-            <td data-name-cell class={`${td} max-w-[16rem] min-w-36 break-words`}>
-              <div class="flex items-start gap-[0.35rem]">
-                <a
-                  class="line-clamp-2 min-w-0 font-body text-base leading-snug font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
-                  href={`/bags/${bag.id}`}
-                  title={bag.name}
-                >
-                  {bag.name}
-                </a>
-                <CaffeineChip
-                  caffeine={bag.caffeine}
-                  decafMethod={bag.decaf_method}
-                  lowCafReason={bag.low_caf_reason}
-                  compact
-                  class="mt-[0.05rem] shrink-0"
-                  href={`/all?caffeine=${bag.caffeine}`}
-                />
+              <div class="flex flex-col items-start gap-1">
+                <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
+                {dosesSince(bag) && <FrozenDoses since={dosesSince(bag)} />}
               </div>
+            </td>
+            <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>
+              <a
+                class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                href={`/bags/${bag.id}`}
+                title={bag.name}
+              >
+                {bag.name}
+              </a>
               {bag.roaster && (
                 <a
-                  class="mt-0.5 block max-w-full truncate text-[0.92rem] text-muted no-underline hover:text-ink hover:underline"
+                  class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
                   href={`/all?roaster=${bag.roaster.id}`}
                   aria-label={`Filter History by ${bag.roaster.name}`}
                   title={`Filter History by ${bag.roaster.name}`}
@@ -121,7 +117,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               )}
             </td>
             <td class={td}>
-              <div data-rest-cell class={`grid gap-1.5${hasRulers ? " min-w-36" : ""}`}>
+              <div data-rest-cell class={`grid gap-1${hasRulers ? " min-w-36" : ""}`}>
                 <RestDays bag={bag} />
                 <RestRuler bag={bag} />
               </div>
@@ -138,17 +134,25 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               )}
             </td>
             <td class={td}>
-              <div class="max-w-[9rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
-                <TagChips tags={bag.processing} filterKey="processing" />
+              <div class="chips-fit w-[5.75rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+                <TagChips tags={bag.processing} filterKey="processing">
+                  <CaffeineChip
+                    caffeine={bag.caffeine}
+                    decafMethod={bag.decaf_method}
+                    lowCafReason={bag.low_caf_reason}
+                    compact
+                    href={`/all?caffeine=${bag.caffeine}`}
+                  />
+                </TagChips>
               </div>
             </td>
             <td class={td}>
-              <div class="max-w-[9rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+              <div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
                 <TagChips tags={bag.varietals} filterKey="varietal" />
               </div>
             </td>
             <td class={td}>
-              <div class="max-w-[12rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+              <div class="max-w-[14rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
                 <TagChips tags={bag.tasting_notes} colored filterKey="note" />
               </div>
             </td>
@@ -160,14 +164,14 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
             </td>
             {
               freezeButtons && (
-                <td class={`${td} whitespace-nowrap text-right`}>
-                  <FreezeButton bag={bag} />
+                <td class={`${td} sticky right-0 bg-surface whitespace-nowrap text-right`}>
+                  <FreezeButton bag={bag} place="history-row" />
                 </td>
               )
             }
             {
               menu && (
-                <td class={`${td} py-1 text-right`}>
+                <td class={`${td} sticky right-0 bg-surface text-right`}>
                   <BagMenu bag={bag} place="row" />
                 </td>
               )

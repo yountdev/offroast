@@ -51,7 +51,7 @@ describe("restWindow", () => {
 
   it("starts at the roaster's minimum and stretches the rest of the window with it", () => {
     const w = restWindow(input({ roast_level: "extralight", roaster_rest_days: 60 }))!;
-    expect(w).toEqual({ ready: 60, peak_start: 84, peak_end: 150, stale: 300, source: "roaster" });
+    expect(w).toEqual({ ready: 60, peak_start: 84, peak_end: 150, source: "roaster" });
   });
 
   it("lets the bag's own rest days win over the roaster's", () => {
@@ -62,45 +62,43 @@ describe("restWindow", () => {
 
   it("brings decaf forward", () => {
     const w = restWindow(input({ roast_level: "light", caffeine: "decaf" }))!;
-    expect(w).toEqual({ ready: 16, peak_start: 26, peak_end: 42, stale: 66, source: "level" });
+    expect(w).toEqual({ ready: 16, peak_start: 26, peak_end: 42, source: "level" });
   });
 
-  it("keeps a decaf bag's own rest days but still shortens its stale day", () => {
+  it("keeps a decaf bag's own rest days intact", () => {
     const w = restWindow(input({ roast_level: "light", caffeine: "decaf", rest_days: 21 }))!;
-    expect(w.ready).toBe(21);
-    expect(w.peak_start).toBe(35);
-    expect(w.stale).toBe(66);
+    expect(w).toEqual({ ready: 21, peak_start: 35, peak_end: 56, source: "bag" });
   });
 
   it("keeps the intervals after ready when a bag overrides a roaster with zero days", () => {
     const w = restWindow(input({ roast_level: "medium", rest_days: 0, roaster_rest_days: 30 }));
-    expect(w).toEqual({ ready: 0, peak_start: 7, peak_end: 21, stale: 53, source: "bag" });
+    expect(w).toEqual({ ready: 0, peak_start: 7, peak_end: 21, source: "bag" });
   });
 
   it("honors a roaster's zero-day minimum", () => {
     const w = restWindow(input({ roast_level: "dark", roaster_rest_days: 0 }));
-    expect(w).toEqual({ ready: 0, peak_start: 2, peak_end: 12, stale: 28, source: "roaster" });
+    expect(w).toEqual({ ready: 0, peak_start: 2, peak_end: 12, source: "roaster" });
   });
 
   it("moves a zero-ready level forward for bag and roaster minimums", () => {
     const config = structuredClone(DEFAULT_REST_CONFIG);
     config.windows.medium.ready = 0;
-    const expected = { ready: 10, peak_start: 24, peak_end: 38, stale: 70 };
+    const expected = { ready: 10, peak_start: 24, peak_end: 38 };
     expect(restWindow(input({ roast_level: "medium", rest_days: 10 }), config)).toEqual({ ...expected, source: "bag" });
     expect(restWindow(input({ roast_level: "medium", roaster_rest_days: 10 }), config)).toEqual({ ...expected, source: "roaster" });
   });
 });
 
 describe("restStage", () => {
-  const w = { ready: 30, peak_start: 42, peak_end: 75, stale: 150 };
+  const w = { ready: 30, peak_start: 42, peak_end: 75 };
   it.each([
     [0, "resting", 30],
     [29, "resting", 1],
     [30, "ready", 12],
     [42, "peak", 34],
     [75, "peak", 1],
-    [76, "fading", 74],
-    [150, "stale", null],
+    [76, "fading", null],
+    [150, "fading", null],
   ] as const)("day %i is %s", (day, stage, next) => {
     expect(restStage(w, day)).toEqual({ stage, days_to_next: next });
   });
@@ -112,10 +110,11 @@ describe("restAlert", () => {
     expect(restAlert("open", "peak")).toBeNull();
     expect(restAlert("frozen", "peak")).toBeNull();
   });
-  it("warns about stale bags that are on the shelf", () => {
-    expect(restAlert("open", "stale")).toBe("stale");
-    expect(restAlert("frozen", "stale")).toBeNull();
-    expect(restAlert("empty", "stale")).toBeNull();
+  it("warns about fading bags that are on the shelf", () => {
+    expect(restAlert("open", "fading")).toBe("fading");
+    expect(restAlert("sealed", "fading")).toBe("fading");
+    expect(restAlert("frozen", "fading")).toBeNull();
+    expect(restAlert("empty", "fading")).toBeNull();
   });
 });
 
@@ -135,13 +134,13 @@ describe("parseRestConfig", () => {
   it("falls back to the defaults", () => {
     expect(parseRestConfig(null, "not json")).toEqual(DEFAULT_REST_CONFIG);
   });
-  it("takes valid saved rows and skips broken ones", () => {
+  it("takes valid saved rows (ignoring legacy stale keys) and skips broken ones", () => {
     const config = parseRestConfig(
-      JSON.stringify({ light: { ready: 25, peak_start: 40, peak_end: 60, stale: 130 }, dark: { ready: 9, peak_start: 1, peak_end: 2, stale: 3 } }),
+      JSON.stringify({ light: { ready: 25, peak_start: 40, peak_end: 60, stale: 130 }, dark: { ready: 9, peak_start: 1, peak_end: 2 } }),
       JSON.stringify({ start: 10, stale: 500 }),
     );
-    expect(config.windows.light).toEqual({ ready: 25, peak_start: 40, peak_end: 60, stale: 130 });
+    expect(config.windows.light).toEqual({ ready: 25, peak_start: 40, peak_end: 60 });
     expect(config.windows.dark).toEqual(DEFAULT_REST_CONFIG.windows.dark);
-    expect(config.decaf).toEqual({ start: 10, stale: DEFAULT_REST_CONFIG.decaf.stale });
+    expect(config.decaf).toEqual({ start: 10 });
   });
 });

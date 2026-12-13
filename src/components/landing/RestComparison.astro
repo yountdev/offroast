@@ -1,4 +1,5 @@
 ---
+import Icon from "../Icon.svelte";
 import BagArt from "./BagArt.astro";
 import { coffees, daysRested, gujiOnShelf } from "./sample";
 
@@ -8,10 +9,7 @@ const scale = 28;
 <figure class="comparison" aria-labelledby="rest-heading">
   <figcaption id="rest-heading">
     <span class="caption">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-        <rect x="3" y="5" width="18" height="16" rx="2" />
-        <path d="M7 3v4m10-4v4M3 10h18" />
-      </svg>
+      <span class="inline-flex text-muted"><Icon name="calendar-blank" /></span>
       Both roasted Nov 1
     </span>
     <span class="date">As of Nov 22</span>
@@ -42,9 +40,7 @@ const scale = 28;
     </div>
   ))}
   <div class="control">
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 2v20m-3-18 3 3 3-3M9 20l3-3 3 3M3.34 7l17.32 10M3.5 10.6l3.9-1.24-.92-4M17.52 18.64l-.92-4 3.9-1.24M3.34 17 20.66 7M3.5 13.4l3.9 1.24-.92 4M17.52 5.36l-.92 4 3.9 1.24"/>
-    </svg>
+    <span class="inline-flex text-muted"><Icon name="snowflake" /></span>
     <label for="freezer">Guji spent a week in the freezer</label>
     <input type="checkbox" role="switch" id="freezer" checked hidden
       data-frozen={daysRested(coffees[1])} data-shelf={gujiOnShelf} data-scale={scale} />
@@ -96,10 +92,6 @@ const scale = 28;
   .caption {
     gap: 0.5rem;
     font-weight: 500;
-  }
-  .caption svg {
-    flex-shrink: 0;
-    color: var(--color-muted);
   }
   .date, .summary p, .count span, .ticks {
     color: var(--color-muted);
@@ -209,10 +201,6 @@ const scale = 28;
     padding-block: 0.75rem;
     font-size: 0.9375rem;
     font-weight: 500;
-  }
-  .control svg {
-    flex-shrink: 0;
-    color: var(--color-muted);
   }
   .control label {
     display: flex;

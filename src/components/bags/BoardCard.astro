@@ -1,4 +1,6 @@
 ---
+import Icon from "../Icon.svelte";
+import { dosesSince } from "../../shared/rest";
 import type { Bag } from "../../lib/db/bags";
 import { formatDate } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
@@ -14,6 +16,8 @@ const { bag } = Astro.props;
 const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
 const active = bag.state !== "empty";
 const notes = active ? bag.tasting_notes.slice(0, 3) : [];
+const since = dosesSince(bag);
+const dosesTitle = since ? `Frozen in single doses since ${formatDate(since)}` : null;
 const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length) : 0;
 ---
 
@@ -37,10 +41,11 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
       active ? (
         bag.days_rested !== null && (
           <span
-            class="shrink-0 font-ui text-[0.82rem] whitespace-nowrap"
-            aria-label={`${bag.days_rested} days rested`}
-            title={`${bag.days_rested} days rested`}
+            class="inline-flex shrink-0 items-center gap-1 font-ui text-[0.82rem] whitespace-nowrap"
+            aria-label={`${bag.days_rested} days rested${dosesTitle ? `, ${dosesTitle.toLowerCase()}` : ""}`}
+            title={dosesTitle ?? `${bag.days_rested} days rested`}
           >
+            {dosesTitle && <span class="tone-purple inline-flex text-tone-fg"><Icon name="snowflake" size={13} /></span>}
             <strong class="text-[0.9rem] font-semibold tabular-nums text-ink">{bag.days_rested}</strong>{" "}
             <span class="text-muted" aria-hidden="true">d</span>
           </span>

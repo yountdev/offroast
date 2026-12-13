@@ -1,0 +1,32 @@
+---
+import { env } from "cloudflare:workers";
+import SettingsForm from "../../components/SettingsForm.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { getSettings } from "../../lib/db/stats";
+
+const settings = await getSettings(env.DB);
+---
+
+<SettingsShell page="tracking" title="Settings">
+  <section id="tracking" class="settings-section">
+    <h2>Tracking</h2>
+    <SettingsForm client:load initial={settings} />
+  </section>
+</SettingsShell>
+
+<script>
+  const moved: Record<string, string> = {
+    rest: "/settings/rest",
+    "rest-roasters": "/settings/roasters",
+    tags: "/settings/tags",
+    export: "/settings/account#export",
+    passkeys: "/settings/account#passkeys",
+    "sign-out": "/settings/account#sign-out",
+  };
+  const target = moved[location.hash.slice(1)];
+  if (target) {
+    const url = new URL(target, location.origin);
+    if (target === "/settings/tags") url.search = location.search;
+    location.replace(url);
+  }
+</script>

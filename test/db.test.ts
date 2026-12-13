@@ -13,7 +13,7 @@ import {
   updateBag,
 } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
-import { deleteOption, listOptions, mergeOption, updateOption } from "../src/lib/db/options";
+import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
 import { getStats, updateSettings } from "../src/lib/db/stats";
 import { getRestConfig, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
@@ -142,6 +142,33 @@ describe("bags", () => {
 });
 
 describe("freeze and thaw", () => {
+  it("pauses aging while doses stay open and in rotation through the last cup", async () => {
+    const { id } = await add({ state: "open", roast_date: "2026-11-01" });
+    await updateBag(db(), { id, opened_on: "2026-11-10" }, TODAY);
+    await freezeBag(db(), id, "2026-11-12");
+    await thawBag(db(), id, "2026-11-15");
+    await freezeBag(db(), id, "2026-11-15", "doses");
+    expect(await getBag(db(), id, TODAY)).toMatchObject({ state: "open", days_rested: 11, days_open: 27 });
+    await rejects(freezeBag(db(), id, TODAY), "CONFLICT");
+    await rejects(updateBag(db(), { id, state: "empty", emptied_on: "2026-11-14" }, TODAY), "BAD_REQUEST");
+    const finished = await updateBag(db(), { id, state: "empty" }, TODAY);
+    expect(finished).toMatchObject({ state: "empty", days_open: 27, previous: { doses: true } });
+    expect(finished.freezes[1]).toMatchObject({ mode: "doses", ended_on: TODAY });
+    expect((await buildExport(db())).freezes[1].mode).toBe("doses");
+    await updateBag(db(), { id, state: "open", opened_on: finished.previous.opened_on }, TODAY);
+    expect((await freezeBag(db(), id, TODAY, "doses")).freezes).toHaveLength(2);
+  });
+
+  it("requires an open bag and allows undated openings and same-day dose changes", async () => {
+    const { id } = await add({ state: "sealed" });
+    await rejects(freezeBag(db(), id, TODAY, "doses"), "CONFLICT");
+    await updateBag(db(), { id, state: "open", opened_on: null }, TODAY);
+    await freezeBag(db(), id, TODAY, "doses");
+    expect(await thawBag(db(), id, TODAY)).toMatchObject({ state: "open", freezes: [] });
+    await freezeBag(db(), id, TODAY, "doses");
+    expect(await updateBag(db(), { id, state: "empty" }, TODAY)).toMatchObject({ state: "empty", freezes: [] });
+  });
+
   it("freezes, thaws back to the earlier state, and refreezes", async () => {
     const bag = await add({ state: "open", roast_date: "2026-11-01" });
 
@@ -413,13 +440,33 @@ describe("options", () => {
     const b = await add({ roaster: "Onyx", tasting_notes: ["Plums"] });
     const [plum, plums] = a.tasting_notes;
 
-    expect(await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id })).toEqual({ moved: 1 });
+    expect(await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id })).toMatchObject({ moved: 1 });
     expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx");
 
-    expect(await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id })).toEqual({ moved: 2 });
+    expect(await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id })).toMatchObject({ moved: 2 });
     expect((await getBag(db(), a.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
     expect((await getBag(db(), b.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
     expect((await listOptions(db())).roasters.map((r) => r.name)).toEqual(["Onyx"]);
+  });
+
+  it("undoes a merge, putting back the option and only the links it added", async () => {
+    const a = await add({ roaster: "Onyx Coffee", tasting_notes: ["Plum", "Plums"] });
+    const b = await add({ roaster: "Onyx", tasting_notes: ["Plums"] });
+    const [plum, plums] = a.tasting_notes;
+    await updateOption(db(), { table: "tags", id: plums.id, family: "purple" });
+    await setRoasterRest(db(), a.roaster!.id, 30);
+
+    const roaster = await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id });
+    await undoMerge(db(), roaster.undo);
+    expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx Coffee");
+    expect((await getBag(db(), b.id, TODAY)).roaster!.name).toBe("Onyx");
+    expect((await listOptions(db())).roasters.find((r) => r.name === "Onyx Coffee")?.rest_min_days).toBe(30);
+
+    const tag = await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id });
+    await undoMerge(db(), tag.undo);
+    expect((await getBag(db(), a.id, TODAY)).tasting_notes.map((t) => t.name).sort()).toEqual(["Plum", "Plums"]);
+    expect((await getBag(db(), b.id, TODAY)).tasting_notes.map((t) => [t.name, t.family])).toEqual([["Plums", "purple"]]);
+    await rejects(undoMerge(db(), tag.undo), "CONFLICT");
   });
 
   it("refuses merges across tag kinds", async () => {
@@ -508,11 +555,11 @@ describe("rest windows", () => {
   });
 
   it("saves, applies and resets custom level windows", async () => {
-    const windows = { ...DEFAULT_REST_CONFIG.windows, light: { ready: 50, peak_start: 60, peak_end: 80, stale: 160 } };
-    await saveRestConfig(db(), { windows, decaf: { start: 10, stale: 20 } });
+    const windows = { ...DEFAULT_REST_CONFIG.windows, light: { ready: 50, peak_start: 60, peak_end: 80 } };
+    await saveRestConfig(db(), { windows, decaf: { start: 10 } });
     const bag = await add({ roast_date: "2026-11-01", roast_level: "light" });
     expect(bag.rest).toMatchObject({ stage: "resting", window: { ready: 50 } });
-    expect((await getRestConfig(db())).decaf).toEqual({ start: 10, stale: 20 });
+    expect((await getRestConfig(db())).decaf).toEqual({ start: 10 });
     await resetRestConfig(db());
     expect(await getRestConfig(db())).toEqual(DEFAULT_REST_CONFIG);
   });
