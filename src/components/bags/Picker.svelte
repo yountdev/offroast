@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
   import { untrack } from "svelte";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
   import type { PickerOption } from "./types";
@@ -133,7 +134,7 @@
         {@const tone = colored ? toneOf(name) : null}
         <span class={tone ? `chip tone-${tone}` : "chip chip-plain"}>
           {name}
-          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:min-h-9 pointer-coarse:min-w-8" aria-label={`Remove ${name}`} onclick={() => remove(name)}>×</button>
+          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:min-h-9 pointer-coarse:min-w-8" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
         </span>
       {/each}
     {/if}
@@ -174,8 +175,9 @@
           query = "";
           value = null;
           input.focus();
-        }}>×</button
-      >
+        }}>
+        <Icon name="x" />
+      </button>
     {/if}
   </div>
   {#if open && items.length}

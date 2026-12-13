@@ -10,12 +10,12 @@ async function run(
   afterToast?: ToastSpec,
 ) {
   control.disabled = true;
-  const label = control instanceof HTMLButtonElement ? control.textContent : null;
+  const contents = control instanceof HTMLButtonElement ? Array.from(control.childNodes) : null;
   if (control instanceof HTMLButtonElement) control.textContent = "Saving…";
   const { error } = await work;
   if (error) {
     control.disabled = false;
-    if (label !== null) control.textContent = label;
+    if (contents) control.replaceChildren(...contents);
     showToast(error.message, { error: true });
     return false;
   }
@@ -39,6 +39,19 @@ document.addEventListener("click", (event) => {
   const prevState = button.dataset.prevState as "sealed" | "open" | "frozen" | "empty" | undefined;
   const bagName = button.dataset.bagName;
   const subject = bagName ? `${bagName} ` : "";
+
+  if (action === "freeze-doses") {
+    void run(button, actions.bags.freeze({ id, today, mode: "doses" }), {
+      message: `${subject}frozen in single doses.`, undo: { type: "thaw", id },
+    });
+    return;
+  }
+  if (action === "thaw-doses") {
+    void run(button, actions.bags.thaw({ id, today }), {
+      message: `${subject}thawed.`, undo: { type: "freeze", id, doses: true },
+    });
+    return;
+  }
 
   const message =
     action === "thaw"
@@ -83,7 +96,7 @@ document.addEventListener("click", (event) => {
     const target = action === "open" ? "open" : action === "seal" ? "sealed" : "empty";
     const updated = await actions.bags.update({ id, state: target, today });
     if (toast.undo?.type === "state" && updated.data) {
-      toast.undo = { ...toast.undo, opened_on: updated.data.previous.opened_on, emptied_on: updated.data.previous.emptied_on };
+      toast.undo = { ...toast.undo, doses: updated.data.previous.doses, opened_on: updated.data.previous.opened_on, emptied_on: updated.data.previous.emptied_on };
     }
     return updated;
   })();
