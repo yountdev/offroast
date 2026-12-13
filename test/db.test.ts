@@ -182,7 +182,7 @@ describe("freeze and thaw", () => {
   it("edits past freeze dates and refuses overlaps or future dates", async () => {
     const bag = await add({ state: "open", roast_date: "2026-08-14" });
     await freezeBag(db(), bag.id, "2026-10-25");
-    await thawBag(db(), bag.id, TODAY);
+    await thawBag(db(), bag.id, "2026-11-30");
     await freezeBag(db(), bag.id, TODAY);
     const [first, current] = (await getBag(db(), bag.id, TODAY)).freezes;
 
@@ -199,6 +199,32 @@ describe("freeze and thaw", () => {
     const moved = await editFreeze(db(), { id: current.id, started_on: "2026-12-01" }, TODAY);
     expect(moved.freezes[1]).toMatchObject({ started_on: "2026-12-01", ended_on: null });
     await rejects(editFreeze(db(), { id: 9999, started_on: TODAY }, TODAY), "NOT_FOUND");
+  });
+
+  it("keeps no freeze when thawed on the day it started", async () => {
+    const bag = await add({ state: "open", roast_date: "2026-11-01" });
+    await freezeBag(db(), bag.id, TODAY);
+    const thawed = await thawBag(db(), bag.id, TODAY);
+    expect(thawed).toMatchObject({ state: "open", freezes: [], days_frozen: 0 });
+  });
+
+  it("continues the last freeze when refrozen on the day it was thawed", async () => {
+    const bag = await add({ roast_date: "2026-11-01" });
+    await freezeBag(db(), bag.id, "2026-11-20");
+    await thawBag(db(), bag.id, TODAY);
+    const refrozen = await freezeBag(db(), bag.id, TODAY);
+    expect(refrozen.freezes).toHaveLength(1);
+    expect(refrozen.freezes[0]).toMatchObject({ started_on: "2026-11-20", ended_on: null, state_before: "sealed" });
+  });
+
+  it("starts a new freeze when the bag changed state since the last thaw", async () => {
+    const bag = await add({ roast_date: "2026-11-01" });
+    await freezeBag(db(), bag.id, "2026-11-20");
+    await thawBag(db(), bag.id, TODAY);
+    await updateBag(db(), { id: bag.id, state: "open" }, TODAY);
+    const refrozen = await freezeBag(db(), bag.id, TODAY);
+    expect(refrozen.freezes).toHaveLength(2);
+    expect(refrozen.freezes[1]).toMatchObject({ started_on: TODAY, ended_on: null, state_before: "open" });
   });
 
   it("removes past freezes but not the current one", async () => {

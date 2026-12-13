@@ -414,18 +414,27 @@ export async function freezeBag(db: D1Database, id: number, today: string): Prom
   if (state === "empty") throw conflict("Empty bags can't be frozen.");
 
   const last = await db
-    .prepare("SELECT max(ended_on) AS ended_on FROM freezes WHERE bag_id = ?")
+    .prepare("SELECT id, ended_on, state_before FROM freezes WHERE bag_id = ? ORDER BY ended_on DESC LIMIT 1")
     .bind(id)
-    .first<{ ended_on: string | null }>();
-  if (last?.ended_on && today < last.ended_on) throw badRequest("That date is before the last thaw.");
+    .first<{ id: number; ended_on: string; state_before: string }>();
+  if (last && today < last.ended_on) throw badRequest("That date is before the last thaw.");
 
+  // Freezing again on the day of the last thaw continues that freeze instead of starting a new one.
+  const resume = last && last.ended_on === today && last.state_before === state;
   const [, updated] = await db.batch([
-    db
-      .prepare(
-        `INSERT INTO freezes (bag_id, started_on, state_before)
-         SELECT id, ?, state FROM bags WHERE id = ? AND state IN ('sealed', 'open')`,
-      )
-      .bind(today, id),
+    resume
+      ? db
+          .prepare(
+            `UPDATE freezes SET ended_on = NULL
+              WHERE id = ? AND EXISTS (SELECT 1 FROM bags WHERE id = ? AND state IN ('sealed', 'open'))`,
+          )
+          .bind(last.id, id)
+      : db
+          .prepare(
+            `INSERT INTO freezes (bag_id, started_on, state_before)
+             SELECT id, ?, state FROM bags WHERE id = ? AND state IN ('sealed', 'open')`,
+          )
+          .bind(today, id),
     db
       .prepare("UPDATE bags SET state = 'frozen', updated_at = datetime('now') WHERE id = ? AND state IN ('sealed', 'open')")
       .bind(id),
@@ -453,7 +462,10 @@ export async function thawBag(db: D1Database, id: number, today: string): Promis
           WHERE id = ?1 AND state = 'frozen'`,
       )
       .bind(id),
-    db.prepare("UPDATE freezes SET ended_on = ? WHERE bag_id = ? AND ended_on IS NULL").bind(today, id),
+    // A freeze thawed on the day it started counted no days, so it isn't kept.
+    open.started_on === today
+      ? db.prepare("DELETE FROM freezes WHERE bag_id = ? AND ended_on IS NULL").bind(id)
+      : db.prepare("UPDATE freezes SET ended_on = ? WHERE bag_id = ? AND ended_on IS NULL").bind(today, id),
   ]);
   if (updated.meta.changes !== 1) throw conflict("This bag changed while thawing. Reload and try again.");
   return getBag(db, id, today);
