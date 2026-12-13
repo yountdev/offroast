@@ -2,6 +2,7 @@
 import BagEditor from "../../components/bags/BagEditor.svelte";
 import CaffeineChip from "../../components/bags/CaffeineChip.astro";
 import TagChips from "../../components/bags/TagChips.astro";
+import RestTimeline from "../../components/bags/RestTimeline.astro";
 import { pickerLists } from "../../components/bags/types";
 import App from "../../layouts/App.astro";
 import { getBag, type Bag } from "../../lib/db/bags";
@@ -90,6 +91,8 @@ const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length
                   )}
                 </dl>
               </div>
+
+              <RestTimeline bag={bag} today={today} />
 
               {hasProfile && (
                 <dl class="m-0 grid gap-3.5 border-t border-line px-5 py-4 font-ui">

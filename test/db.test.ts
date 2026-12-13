@@ -15,6 +15,8 @@ import {
 import { DbError } from "../src/lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../src/lib/db/options";
 import { getStats, updateSettings } from "../src/lib/db/stats";
+import { getRestConfig, resetRestConfig, saveRestConfig, setRoasterRest } from "../src/lib/db/rest";
+import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
 import { bagCreate } from "../src/shared/schemas";
 import { writeBackup } from "../src/lib/backup";
 import { buildExport } from "../src/lib/db/export";
@@ -72,7 +74,7 @@ describe("bags", () => {
     const b = await add({ roaster: "ONYX", tasting_notes: ["jasmine"] });
     expect(b.roaster).toEqual(a.roaster);
     expect(b.tasting_notes).toEqual(a.tasting_notes);
-    expect((await listOptions(db())).roasters).toEqual([{ id: a.roaster!.id, name: "Onyx", bags: 2 }]);
+    expect((await listOptions(db())).roasters).toEqual([{ id: a.roaster!.id, name: "Onyx", bags: 2, rest_min_days: null }]);
   });
 
   it("allows bags with the same name", async () => {
@@ -481,5 +483,41 @@ describe("export", () => {
     expect(key).toBe("nightly/offroast-2026-12-10.json");
     const stored = await d1.bucket.get(key);
     expect(JSON.parse(await stored!.text()).bags).toHaveLength(1);
+  });
+});
+
+describe("rest windows", () => {
+  it("shows no window without a roast level", async () => {
+    const bag = await add({ roast_date: "2026-11-01" });
+    expect(bag.rest).toBeNull();
+  });
+
+  it("uses the level window, then the roaster's minimum, then the bag's own rest", async () => {
+    const bag = await add({ roaster: "Shoebox", roast_date: "2026-11-01", roast_level: "light", agtron: 101 });
+    expect(bag).toMatchObject({ roast_level: "light", agtron: 101, days_rested: 39 });
+    expect(bag.rest).toMatchObject({ stage: "peak", alert: "freeze", window: { ready: 21, source: "level" } });
+
+    await setRoasterRest(db(), bag.roaster!.id, 30);
+    expect((await getBag(db(), bag.id, TODAY)).rest).toMatchObject({ stage: "ready", window: { ready: 30, peak_start: 50, source: "roaster" } });
+
+    await updateBag(db(), { id: bag.id, rest_days: 45 }, TODAY);
+    expect((await getBag(db(), bag.id, TODAY)).rest).toMatchObject({ stage: "resting", days_to_next: 6, window: { ready: 45, source: "bag" } });
+
+    await updateBag(db(), { id: bag.id, roast_level: null }, TODAY);
+    expect((await getBag(db(), bag.id, TODAY)).rest).toBeNull();
+  });
+
+  it("saves, applies and resets custom level windows", async () => {
+    const windows = { ...DEFAULT_REST_CONFIG.windows, light: { ready: 50, peak_start: 60, peak_end: 80, stale: 160 } };
+    await saveRestConfig(db(), { windows, decaf: { start: 10, stale: 20 } });
+    const bag = await add({ roast_date: "2026-11-01", roast_level: "light" });
+    expect(bag.rest).toMatchObject({ stage: "resting", window: { ready: 50 } });
+    expect((await getRestConfig(db())).decaf).toEqual({ start: 10, stale: 20 });
+    await resetRestConfig(db());
+    expect(await getRestConfig(db())).toEqual(DEFAULT_REST_CONFIG);
+  });
+
+  it("refuses a rest for an unknown roaster", async () => {
+    await rejects(setRoasterRest(db(), 9999, 10), "NOT_FOUND");
   });
 });
