@@ -86,6 +86,32 @@
       levelFromRoaster = level !== null;
     });
   });
+  const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+  const regionOptions = $derived.by(() => {
+    const seen = new Set<string>();
+    return lists.regions.filter((r) => {
+      const key = r.name.toLowerCase();
+      if ((values.origin && !sameText(r.origin, values.origin)) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  });
+
+  // A region picked for one origin is cleared when the origin changes to one it isn't known under.
+  let lastOrigin = untrack(() => initial.origin);
+  $effect(() => {
+    const origin = values.origin;
+    if (sameText(origin, lastOrigin)) return;
+    const previous = lastOrigin;
+    lastOrigin = origin;
+    untrack(() => {
+      if (!previous || !values.region) return;
+      const knownBefore = lists.regions.some((r) => sameText(r.name, values.region) && sameText(r.origin, previous));
+      const knownNow = lists.regions.some((r) => sameText(r.name, values.region) && sameText(r.origin, origin));
+      if (knownBefore && !knownNow) values.region = null;
+    });
+  });
+
   const agtronLevel = $derived.by(() => {
     const n = Number(agtron);
     if (!agtron.trim() || !Number.isFinite(n)) return null;
@@ -311,6 +337,12 @@
 
   <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
   <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
+
+  <div class="col-span-full grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4">
+    <Picker label="Region" options={regionOptions} placeholder="Huila, Sidama…" bind:value={values.region} />
+    <Picker label="Producer" options={lists.producers} placeholder="Optional" bind:value={values.producer} />
+    <Picker label="Farm or station" options={lists.farms} placeholder="Optional" bind:value={values.farm} />
+  </div>
 
   <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
     <div class="grid content-start gap-1.5">

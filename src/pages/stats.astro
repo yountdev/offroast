@@ -50,6 +50,8 @@ const maxFamily = Math.max(1, ...families.map((f) => f.bags));
     <StatBarCard title="Origins" items={stats.origins} filterKey="origin" />
     <StatBarCard title="Processes" items={stats.processes} filterKey="processing" />
     <StatBarCard title="Varieties" items={stats.varieties} filterKey="varietal" />
+    {stats.regions.length > 0 && <StatBarCard title="Regions" items={stats.regions} filterKey="region" />}
+    {stats.producers.length > 0 && <StatBarCard title="Producers" items={stats.producers} filterKey="producer" />}
   </div>
 
   {

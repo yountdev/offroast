@@ -16,10 +16,23 @@ export interface RoasterOption extends OptionCount {
   rest_min_days: number | null;
 }
 
+/** A free-text value used on earlier bags, offered as a suggestion. */
+export interface TextOption {
+  name: string;
+  bags: number;
+}
+
+export interface RegionOption extends TextOption {
+  origin: string | null;
+}
+
 export interface Options {
   roasters: RoasterOption[];
   origins: OptionCount[];
   tags: TagOption[];
+  producers: TextOption[];
+  farms: TextOption[];
+  regions: RegionOption[];
 }
 
 const BAG_COLUMN = { roasters: "roaster_id", origins: "origin_id" } as const;
@@ -34,8 +47,14 @@ const lookupCounts = (db: D1Database, table: LookupTable) =>
       GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
   );
 
+const textValues = (db: D1Database, column: "producer" | "farm") =>
+  db.prepare(
+    `SELECT max(${column}) AS name, count(*) AS bags FROM bags
+      WHERE ${column} IS NOT NULL GROUP BY ${column} COLLATE NOCASE ORDER BY name COLLATE NOCASE`,
+  );
+
 export async function listOptions(db: D1Database): Promise<Options> {
-  const [roasters, origins, tags] = await db.batch([
+  const [roasters, origins, tags, producers, farms, regions] = await db.batch([
     lookupCounts(db, "roasters"),
     lookupCounts(db, "origins"),
     db.prepare(
@@ -43,11 +62,22 @@ export async function listOptions(db: D1Database): Promise<Options> {
          LEFT JOIN bag_tags bt ON bt.tag_id = t.id
         GROUP BY t.id ORDER BY t.kind, t.name COLLATE NOCASE`,
     ),
+    textValues(db, "producer"),
+    textValues(db, "farm"),
+    db.prepare(
+      `SELECT max(b.region) AS name, o.name AS origin, count(*) AS bags FROM bags b
+         LEFT JOIN origins o ON o.id = b.origin_id
+        WHERE b.region IS NOT NULL
+        GROUP BY b.region COLLATE NOCASE, b.origin_id ORDER BY name COLLATE NOCASE`,
+    ),
   ]);
   return {
     roasters: roasters.results as unknown as RoasterOption[],
     origins: origins.results as unknown as OptionCount[],
     tags: tags.results as unknown as TagOption[],
+    producers: producers.results as unknown as TextOption[],
+    farms: farms.results as unknown as TextOption[],
+    regions: regions.results as unknown as RegionOption[],
   };
 }
 

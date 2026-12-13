@@ -7,7 +7,7 @@ const TABLES = [
   ["roasters", ["id", "name", "rest_min_days"]],
   ["origins", ["id", "name"]],
   ["tags", ["id", "kind", "name", "family"]],
-  ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "notion_page_id", "created_at", "updated_at"]],
+  ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "notion_page_id", "created_at", "updated_at"]],
   ["bag_tags", ["bag_id", "tag_id"]],
   ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before", "mode"]],
 ];
