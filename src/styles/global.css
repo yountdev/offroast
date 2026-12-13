@@ -400,6 +400,84 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
   border-color: var(--color-line);
   background: var(--color-surface);
 }
+.board-dock {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 35;
+  display: flex;
+  gap: 0.5rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.4rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+  animation: board-dock-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.board-dock-target {
+  display: grid;
+  flex: 0 1 11rem;
+  grid-template-columns: 1fr auto;
+  min-width: min(9.5rem, 28vw);
+  align-items: baseline;
+  gap: 0.1rem 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1.5px dashed var(--tone-bar);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--tone-bg) 45%, var(--color-surface));
+  font-family: var(--font-ui);
+  color: var(--tone-fg);
+  transition:
+    background-color 120ms,
+    border-color 120ms,
+    transform 120ms;
+}
+.board-dock-target[data-dock-active="true"] {
+  border-style: solid;
+  background: var(--tone-bg);
+  box-shadow: inset 0 0 0 1px var(--tone-bar);
+  transform: scale(1.03);
+}
+.board-dock-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.board-dock-count {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.board-dock-hint {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-dock-target[data-dock-active="true"] .board-dock-hint {
+  color: var(--tone-fg);
+}
+@keyframes board-dock-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.6rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-dock,
+  .board-dock-target {
+    animation: none;
+    transition: none;
+  }
+  .board-dock-target[data-dock-active="true"] {
+    transform: none;
+  }
+}
 .board-drag-ghost {
   position: fixed;
   top: 0;
