@@ -126,7 +126,7 @@ components:
 
 **Creative North Star: "The Roaster's Index Card"**
 
-Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.
+Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. Desktop and mobile are equal priorities: wide screens open into crisp tabular views, while narrow screens present stacked cards without losing clarity or personality.
 
 The visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where color only appears when it carries meaning.
 
@@ -182,7 +182,7 @@ The palette is built on warm, ink-and-stone neutrals with a single roasted terra
 
 ## Layout
 
-Off Roast is phone-first and pivots once at the `wide` breakpoint (`64rem` / 1024px):
+Off Roast treats desktop and mobile as equal priorities and pivots once at the `wide` breakpoint (`64rem` / 1024px):
 
 - **Container:** Centered `max-width: 76rem` with `1.25rem` (`px-5`) horizontal gutters.
 - **Mobile (`< 64rem`):** Fixed bottom tab bar (`min-height: 3.5rem` plus `env(safe-area-inset-bottom)`) with five slots and a centered circular Add Bag action; main content reserves bottom clearance (`6rem + safe-area-inset-bottom`). Bag lists render as vertical stacks of cards (`0.75rem` gap).
@@ -241,7 +241,7 @@ Components feel tactile and restrained: generous touch targets, crisp borders, m
 - **Mobile:** Translucent (`95%` surface with backdrop blur) fixed bottom tab bar with five equal columns, a 3px `espresso-ink` top active indicator, centered circular terracotta Add Bag button, and a floating More popover menu.
 
 ### Signature Components
-- **Bag Card & Rest Days Counter:** Mobile bag cards pair a top row of `StateChip` (left) and `RestDays` (right—bold `1.15rem` tabular numeral + muted `days` label), followed by the semibold bag name, muted `Roaster · Origin` line, stacked plain/colored tag chips, and a footer row with roast date and Freeze/Thaw or action menu.
+- **Bag Card & Rest Days Counter:** Mobile bag cards pair a top row of `StateChip` (left) and `RestDays` (right—bold `1.15rem` tabular numeral + muted `days` label), followed by the semibold bag name, muted `Roaster / Origin` line, stacked plain/colored tag chips, and a footer row with roast date and Freeze/Thaw or action menu.
 - **Board Column:** Tinted section container (`35%` state tone mixed with page background) bounded by a 1px hairline border, topped with a state chip and right-aligned tabular bag count; the Empty column collapses inside a native `<details>` disclosure.
 
 ## Do's and Don'ts
@@ -257,3 +257,4 @@ Components feel tactile and restrained: generous touch targets, crisp borders, m
 - **Don't** introduce café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.
 - **Don't** colorize processing, varietal, roaster, or origin tags—those stay neutral plain chips or muted text.
 - **Don't** add a second display font or arbitrary cool-gray hex values outside the warm stone/charcoal token scale.
+- **Don't** use middots (`·`) as UI separators—use commas, slashes (`/`), or spacing instead.
