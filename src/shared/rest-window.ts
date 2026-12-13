@@ -13,6 +13,16 @@ export const ROAST_LEVEL_LABEL: Record<RoastLevel, string> = {
   dark: "Dark",
 };
 
+export const ROAST_LEVEL_SHORT: Record<RoastLevel, string> = {
+  ultralight: "UL",
+  extralight: "EL",
+  light: "L",
+  medium_light: "ML",
+  medium: "M",
+  medium_dark: "MD",
+  dark: "D",
+};
+
 /** Day boundaries in days rested: ready from, peak from, peak to (inclusive). */
 export interface LevelWindow {
   ready: number;

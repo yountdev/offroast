@@ -6,13 +6,15 @@ import { formatDate } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
 import RestRuler from "./RestRuler.astro";
+import RoastLevelTag from "./RoastLevelTag.astro";
 import TagChips from "./TagChips.astro";
 
 interface Props {
   bag: Bag;
+  roastLevel?: boolean;
 }
 
-const { bag } = Astro.props;
+const { bag, roastLevel = false } = Astro.props;
 const place = [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
 const active = bag.state !== "empty";
 const notes = active ? bag.tasting_notes.slice(0, 3) : [];
@@ -36,6 +38,7 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
         {bag.name}
       </a>
       <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
+      {roastLevel && <RoastLevelTag level={bag.roast_level} />}
     </div>
     {
       active ? (
