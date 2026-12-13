@@ -38,7 +38,7 @@ const marks =
         <div class="absolute inset-y-0 right-0 rounded-r bg-rest-ready" style={`left:${view.pct(w.ready)}%`} />
         <div
           class="absolute inset-y-0 bg-rest-peak"
-          style={`left:${view.pct(w.peak_start)}%;width:${view.pct(w.peak_end) - view.pct(w.peak_start)}%`}
+          style={view.peakStyle}
         />
         <div class="absolute -inset-y-1 w-0.5 rounded-[1px] bg-ink ring-1 ring-surface" style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - 1px)`} />
       </div>
