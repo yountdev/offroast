@@ -99,7 +99,7 @@
         <div class="grid gap-[0.15rem]">
           <strong>{passkey.name}</strong>
           <span class="muted text-[0.9rem]">
-            Added {date(passkey.createdAt)}{passkey.lastUsedAt ? ` — last used ${date(passkey.lastUsedAt)}` : ""}
+            Added {date(passkey.createdAt)}{passkey.lastUsedAt ? `, last used ${date(passkey.lastUsedAt)}` : ""}
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
