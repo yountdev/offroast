@@ -82,6 +82,8 @@ export const bagUpdate = z.object({
   source: patchName,
   amount_g: z.number().int().positive().max(100_000).optional(),
   roast_date: isoDate.nullable().optional(),
+  opened_on: isoDate.nullable().optional(),
+  emptied_on: isoDate.nullable().optional(),
   processing: tagList.optional(),
   varietals: tagList.optional(),
   tasting_notes: tagList.optional(),

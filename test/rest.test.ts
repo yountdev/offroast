@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { daysBetween, isIsoDate, todayIn } from "../src/shared/dates";
-import { daysFrozen, daysRested, restDays, type RestInput } from "../src/shared/rest";
+import { daysFrozen, daysFrozenBetween, daysOpen, daysRested, restAtOpen, restDays, type RestInput } from "../src/shared/rest";
 
 const bag = (overrides: Partial<RestInput> = {}): RestInput => ({
   state: "sealed",
@@ -87,5 +87,45 @@ describe("isIsoDate", () => {
     expect(isIsoDate("2026-02-28")).toBe(true);
     expect(isIsoDate("2026-02-30")).toBe(false);
     expect(isIsoDate("12/10/2026")).toBe(false);
+  });
+});
+
+describe("opened and emptied math", () => {
+  const today = "2026-12-10";
+  const use = (overrides = {}) => ({
+    roast_date: "2026-11-01",
+    opened_on: null as string | null,
+    emptied_on: null as string | null,
+    freezes: [] as { started_on: string; ended_on: string | null }[],
+    ...overrides,
+  });
+
+  it("counts frozen days only inside the window", () => {
+    const freezes = [
+      { started_on: "2026-11-05", ended_on: "2026-11-15" },
+      { started_on: "2026-12-01", ended_on: null },
+    ];
+    expect(daysFrozenBetween(freezes, "2026-11-01", "2026-11-10", today)).toBe(5);
+    expect(daysFrozenBetween(freezes, "2026-11-20", "2026-11-30", today)).toBe(0);
+    expect(daysFrozenBetween(freezes, "2026-11-10", "2026-12-05", today)).toBe(9);
+  });
+
+  it("needs a roast date and an opened date for rest at opening", () => {
+    expect(restAtOpen(use(), today)).toBeNull();
+    expect(restAtOpen(use({ roast_date: null, opened_on: "2026-11-20" }), today)).toBeNull();
+    expect(restAtOpen(use({ opened_on: "2026-11-25" }), today)).toBe(24);
+  });
+
+  it("leaves out freezes before opening from rest at opening", () => {
+    const freezes = [{ started_on: "2026-11-05", ended_on: "2026-11-15" }];
+    expect(restAtOpen(use({ opened_on: "2026-11-25", freezes }), today)).toBe(14);
+  });
+
+  it("counts days open to emptying, or to today, minus freezes while open", () => {
+    expect(daysOpen(use(), today)).toBeNull();
+    expect(daysOpen(use({ opened_on: "2026-12-01" }), today)).toBe(9);
+    expect(daysOpen(use({ opened_on: "2026-11-20", emptied_on: "2026-11-30" }), today)).toBe(10);
+    const freezes = [{ started_on: "2026-11-22", ended_on: "2026-11-25" }];
+    expect(daysOpen(use({ opened_on: "2026-11-20", emptied_on: "2026-11-30", freezes }), today)).toBe(7);
   });
 });
