@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { demo, route } from "../lib/client";
   import Icon from "./Icon.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
@@ -17,7 +18,7 @@
   let { report }: { report: RewindReport } = $props();
 
   const stateOrder: BagState[] = ["empty", "open", "sealed", "frozen"];
-  const triviaStorageKey = $derived(`offroast-rewind-trivia-${report.year}`);
+  const triviaStorageKey = $derived(`${demo ? "demo:" : ""}offroast-rewind-trivia-${report.year}`);
 
   const highlightRows = $derived.by(() => {
     const h = report.highlights;
@@ -78,7 +79,7 @@
   let touchStartY = 0;
 
   onMount(() => {
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(demo ? location.hash.split("?")[1] ?? "" : location.search);
     if (params.get("view") === "all") viewAll = true;
     const slideParam = params.get("slide");
     if (slideParam) {
@@ -111,7 +112,7 @@
   $effect(() => {
     if (!hydrated || typeof window === "undefined") return;
     const active = slides[index];
-    const url = new URL(location.href);
+    const url = new URL(demo ? location.hash.slice(1) : location.href, location.origin);
     if (viewAll) {
       url.searchParams.set("view", "all");
       url.searchParams.delete("slide");
@@ -123,8 +124,8 @@
     if (selectedMonth !== null) url.searchParams.set("month", String(selectedMonth));
     else url.searchParams.delete("month");
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
-    if (nextUrl !== `${location.pathname}${location.search}${location.hash}`) {
-      history.replaceState(history.state, "", nextUrl);
+    if (route(nextUrl) !== `${location.pathname}${location.search}${location.hash}`) {
+      history.replaceState(history.state, "", route(nextUrl));
     }
   });
 
@@ -333,9 +334,9 @@
       Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from {report.year} or switch to another year to see its tasting card.
     </p>
     <div class="flex flex-wrap gap-2.5">
-      <a class="btn" href="/add">Add bag</a>
+      <a class="btn" href={route("/add")}>Add bag</a>
       {#each report.availableYears.filter((y) => y !== report.year) as otherYear (otherYear)}
-        <a class="btn btn-quiet" href={`/rewind?year=${otherYear}`}>View {otherYear}</a>
+        <a class="btn btn-quiet" href={route(`/rewind?year=${otherYear}`)}>View {otherYear}</a>
       {/each}
     </div>
   </section>
@@ -345,7 +346,7 @@
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose year">
         {#each report.availableYears as y (y)}
           <a
-            href={`/rewind?year=${y}`}
+            href={route(`/rewind?year=${y}`)}
             aria-current={y === report.year ? "page" : undefined}
             class="inline-flex min-h-[2.1rem] items-center rounded-md border border-line bg-surface px-3 text-[0.86rem] tabular-nums text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
           >
@@ -522,7 +523,7 @@
                     {#each selectedMonthBucket.items as item (item.id)}
                       <li class="flex items-baseline justify-between gap-3 py-2 text-[0.88rem]">
                         <span class="min-w-0 truncate">
-                          <a href={`/bags/${item.id}`} class="font-medium text-ink no-underline hover:text-accent hover:underline">
+                          <a href={route(`/bags/${item.id}`)} class="font-medium text-ink no-underline hover:text-accent hover:underline">
                             {item.name}
                           </a>
                           {#if item.roaster}
@@ -606,7 +607,7 @@
                   {#each report.topRoasters as r, idx (r.id)}
                     <li>
                       <a
-                        href={`/all?roaster=${r.id}`}
+                        href={route(`/all?roaster=${r.id}`)}
                         class="block rounded-md px-2 py-2 text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken"
                       >
                         <div class="mb-1.5 flex items-baseline justify-between gap-3">
@@ -657,7 +658,7 @@
                 <div class="grid gap-2.5 font-ui">
                   {#each report.topOrigins as origin, idx (origin.id)}
                     <a
-                      href={`/all?origin=${origin.id}`}
+                      href={route(`/all?origin=${origin.id}`)}
                       class="grid min-h-10 grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 rounded-md px-2 py-1.5 text-[0.9rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11"
                     >
                       <span class={`truncate ${idx === 0 ? "font-semibold" : ""}`}>{origin.name}</span>
@@ -679,7 +680,7 @@
                     <h3 class="m-0 mb-2 text-[0.86rem] font-semibold text-muted">Top processes</h3>
                     <div class="chips">
                       {#each report.topProcesses as proc (proc.id)}
-                        <a href={`/all?processing=${proc.id}`} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
+                        <a href={route(`/all?processing=${proc.id}`)} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
                           {proc.name}
                           <span class="tabular-nums">{proc.bags}</span>
                         </a>
@@ -693,7 +694,7 @@
                     <h3 class="m-0 mb-2 text-[0.86rem] font-semibold text-muted">Top varietals</h3>
                     <div class="chips">
                       {#each report.topVarietals as varietal (varietal.id)}
-                        <a href={`/all?varietal=${varietal.id}`} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
+                        <a href={route(`/all?varietal=${varietal.id}`)} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
                           {varietal.name}
                           <span class="tabular-nums">{varietal.bags}</span>
                         </a>
@@ -765,7 +766,7 @@
                     {@const isActive = activeFamily === fam.family}
                     {@const dim = activeFamily !== null && !isActive}
                     <a
-                      href={`/all?family=${fam.family}`}
+                      href={route(`/all?family=${fam.family}`)}
                       class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1.5 text-[0.88rem] text-ink no-underline transition-[background-color,opacity] duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
                       style={`opacity: ${dim ? 0.48 : 1}`}
                       onpointerenter={() => (hoveredFamily = fam.family)}
@@ -817,7 +818,7 @@
                   <div class="chips">
                     {#each report.topNotes as note (note.id)}
                       <a
-                        href={`/all?note=${note.id}`}
+                        href={route(`/all?note=${note.id}`)}
                         class={`chip no-underline hover:underline ${note.family ? `tone-${FAMILY_TONE[note.family]}` : "chip-plain"}`}
                       >
                         {note.name}
@@ -943,7 +944,7 @@
                     <div class="min-w-0">
                       <dt class="text-[0.8rem] text-muted">{row.label}</dt>
                       <dd class="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2">
-                        <a href={`/bags/${row.item.id}`} class="font-semibold text-ink no-underline hover:text-accent hover:underline">
+                        <a href={route(`/bags/${row.item.id}`)} class="font-semibold text-ink no-underline hover:text-accent hover:underline">
                           {row.item.name}
                         </a>
                         {#if row.item.roaster}
@@ -1151,7 +1152,7 @@
           <button type="button" class="btn btn-quiet" onclick={copySummary}>
             Copy summary
           </button>
-          <a href="/" class="col-span-2 inline-flex min-h-11 items-center justify-center text-[0.88rem] text-muted no-underline hover:text-ink hover:underline sm:ml-auto sm:col-span-1">
+          <a href={route("/")} class="col-span-2 inline-flex min-h-11 items-center justify-center text-[0.88rem] text-muted no-underline hover:text-ink hover:underline sm:ml-auto sm:col-span-1">
             Back to queue
           </a>
         </div>

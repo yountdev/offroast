@@ -2,9 +2,8 @@
 import Icon from "../Icon.svelte";
 ---
 
-<button type="button" class="btn h-12 gap-2.5 px-5" id="try-calculator" aria-haspopup="dialog" hidden>
+<button type="button" class="btn btn-quiet h-12 px-4" id="try-calculator" aria-haspopup="dialog" hidden>
   Check a roast date
-  <Icon name="arrow-right" />
 </button>
 <noscript><a href="#queue" class="btn">See the sample queue</a></noscript>
 <dialog id="calculator" aria-labelledby="calculator-title" class="card m-auto rounded-xl p-5 sm:p-6 max-h-[90dvh] w-[calc(100%-2rem)] bg-surface text-ink">

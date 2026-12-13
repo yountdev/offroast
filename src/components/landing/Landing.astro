@@ -21,7 +21,7 @@ const questions = [
   },
   {
     question: "Can I sign up yet?",
-    answer: "Off Roast is in private preview. You can try the calculator and sample queue without an account.",
+    answer: "Off Roast is in private preview. You can try the full demo without an account.",
   },
 ];
 ---
@@ -32,7 +32,6 @@ const questions = [
       <nav class="wrap flex items-center justify-between" aria-label="Main">
         <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
         <div class="links flex items-center">
-          <a href="#queue" class="hidden sm:inline-flex">Sample queue</a>
           <a href="#faq">FAQ</a>
           <a href="/login" class="sign-in">Sign in</a>
         </div>
@@ -44,8 +43,11 @@ const questions = [
         <div class="intro">
           <h1>Which bag<br /> should you<br /> open next?</h1>
           <p class="lead">Off Roast tracks how long each coffee has rested since roasting. The count pauses in the freezer and resumes when you thaw the bag.</p>
-          <RoastCalculator />
-          <p class="availability">Public signup coming soon</p>
+          <div class="flex flex-wrap items-center gap-3">
+            <a class="btn h-12 gap-2.5 px-5" href="/demo">See the demo <Icon name="arrow-right" /></a>
+            <RoastCalculator />
+          </div>
+          <p class="availability">No account needed. Changes stay in your browser.</p>
         </div>
         <RestComparison />
       </div>

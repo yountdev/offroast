@@ -1,10 +1,11 @@
-import { actions } from "astro:actions";
+import { actions, demo, navigate, refresh } from "./client";
+
 import { toast, type ExternalToast } from "svelte-sonner";
 import { localToday } from "../shared/dates";
 
-const TOAST_KEY = "offroast-toast";
-const LEGACY_TOAST_KEY = "bag-actions-toast";
-const SCROLL_KEY = "bag-actions-scroll";
+const TOAST_KEY = (demo ? "demo:" : "") + "offroast-toast";
+const LEGACY_TOAST_KEY = (demo ? "demo:" : "") + "bag-actions-toast";
+const SCROLL_KEY = (demo ? "demo:" : "") + "bag-actions-scroll";
 
 type UndoDates = { opened_on?: string | null; emptied_on?: string | null };
 type UndoState = { state: "sealed" | "open" | "empty" } & UndoDates;
@@ -126,7 +127,7 @@ function inferTone(message: string): ToastTone {
 
 export function saveScroll() {
   try {
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path: location.pathname + location.search, y: window.scrollY }));
+    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path: location.pathname + location.search + location.hash, y: window.scrollY }));
   } catch {
     // ignore storage errors
   }
@@ -138,7 +139,7 @@ export function restoreScroll() {
     if (!saved) return;
     sessionStorage.removeItem(SCROLL_KEY);
     const { path, y } = JSON.parse(saved) as { path: string; y: number };
-    if (path === location.pathname + location.search) window.scrollTo(0, y);
+    if (path === location.pathname + location.search + location.hash) window.scrollTo(0, y);
   } catch {
     // ignore malformed scroll payload
   }
@@ -155,7 +156,7 @@ export function queueToast(spec: ToastSpec) {
 export function reloadWithToast(spec?: ToastSpec) {
   if (spec) queueToast(spec);
   saveScroll();
-  location.reload();
+  refresh();
 }
 
 export function showToast(
@@ -220,7 +221,7 @@ export function showToast(
     options.action = {
       label: link.label,
       onClick: () => {
-        location.assign(link.href);
+        navigate(link.href);
       },
     };
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions } from "../../lib/client";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";

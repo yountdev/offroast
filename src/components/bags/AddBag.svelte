@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions, navigate } from "../../lib/client";
   import { queueToast } from "../../lib/toast";
   import { localToday } from "../../shared/dates";
   import BagForm from "./BagForm.svelte";
@@ -14,7 +14,7 @@
       message: `Added ${values.name.trim() || "bag"}.`,
       link: { label: "Add another", href: "/add" },
     });
-    location.assign(`/bags/${data.id}`);
+    navigate(`/bags/${data.id}`);
     return null;
   }
 </script>
