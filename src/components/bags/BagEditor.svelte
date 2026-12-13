@@ -1,6 +1,6 @@
 <script lang="ts">
   import { actions } from "astro:actions";
-  import { untrack, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
@@ -13,8 +13,6 @@
   let { bag, lists, today, children }: { bag: Bag; lists: PickerLists; today: string; children?: Snippet } = $props();
 
   let editingBag = $state(false);
-  let pickDate = $state(false);
-  let moveDate = $state(untrack(() => today));
   let busy = $state(false);
   let busyAction = $state<"pick" | "upload" | null>(null);
   let error = $state("");
@@ -234,15 +232,15 @@
           <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} opened.`, undo: { type: "state", id: bag.id, state: "sealed", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
             <Icon name="coffee" size={16} /> Open bag
           </button>
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${bag.name} frozen.` })}>
             <Icon name="snowflake" size={16} /> Freeze
           </button>
         {:else if bag.state === "open"}
           {#if !doses}
-            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${bag.name} frozen.` })}>
               <Icon name="snowflake" size={16} /> Freeze bag
             </button>
-            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate, mode: "doses" }), { message: `${bag.name} frozen in single doses.` })}>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today, mode: "doses" }), { message: `${bag.name} frozen in single doses.` })}>
               <Icon name="test-tube" size={16} /> Freeze single doses
             </button>
           {/if}
@@ -250,7 +248,7 @@
             <Icon name="check-circle" size={16} /> Mark empty
           </button>
         {:else if bag.state === "frozen"}
-          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today: moveDate }), { message: `${bag.name} thawed.` })}>
+          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today }), { message: `${bag.name} thawed.` })}>
             <Icon name="sun" size={16} /> Thaw
           </button>
         {:else}
@@ -273,41 +271,6 @@
     {/if}
   </div>
 
-  {#if !editingBag && bag.state !== "empty" && !doses}
-    <div class="flex flex-wrap items-center gap-2 font-ui text-[0.85rem]">
-      {#if pickDate}
-        <label class="inline-flex items-center gap-2 text-muted">
-          <span>{frozen ? "Thaw date" : "Freeze date"}</span>
-          <input class="field field-small" type="date" max={today} bind:value={moveDate} />
-        </label>
-        {#if moveDate !== today}
-          <button
-            type="button"
-            class="inline-flex cursor-pointer items-center border-0 bg-transparent px-1 font-ui text-[0.85rem] text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-2"
-            onclick={() => (moveDate = today)}
-          >
-            Reset to today
-          </button>
-        {/if}
-        <button
-          type="button"
-          class="inline-flex cursor-pointer items-center border-0 bg-transparent px-1 font-ui text-[0.85rem] text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
-          onclick={() => (pickDate = false)}
-        >
-          Done
-        </button>
-      {:else}
-        <button
-          type="button"
-          class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-[0.82rem] text-muted hover:text-ink pointer-coarse:min-h-11"
-          onclick={() => (pickDate = true)}
-        >
-          {moveDate === today ? (frozen ? "Thaw on another date…" : "Freeze on another date…") : `${frozen ? "Thaw" : "Freeze"} date: ${show(moveDate)}`}
-        </button>
-      {/if}
-    </div>
-  {/if}
-
   {#if error && !errorAt}<p class="note note-error" role="alert">{error}</p>{/if}
 </div>
 
@@ -327,7 +290,7 @@
               {#if editingFreeze === f.id}
                 <div class="flex flex-wrap items-end gap-[0.6rem]">
                   <label class="stack">
-                    Frozen
+                    Froze
                     <input
                       class="field field-small"
                       type="date"
@@ -360,7 +323,7 @@
                 </div>
               {:else}
                 <span>
-                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Doses" : "Frozen"}</span>
+                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Froze doses" : "Froze"}</span>
                   <span class="ml-1.5">{show(f.started_on)} to {f.ended_on ? show(f.ended_on) : "now"}</span>
                   <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
                 </span>

@@ -7,15 +7,14 @@ interface Props {
 }
 
 const { level, agtron = null } = Astro.props;
+const full = level ? `${ROAST_LEVEL_LABEL[level]} roast${agtron !== null ? `, Agtron ${agtron}` : ""}` : "";
 ---
 
 {
   level && (
-    <abbr
-      class="inline-block rounded-sm border border-line px-1 font-ui text-[0.68rem] leading-[1.1rem] font-semibold tracking-wide text-muted no-underline align-middle"
-      title={`${ROAST_LEVEL_LABEL[level]} roast${agtron !== null ? `, Agtron ${agtron}` : ""}`}
-    >
-      {ROAST_LEVEL_SHORT[level]}
+    <abbr class="tag-mini" title={full}>
+      <span aria-hidden="true">{ROAST_LEVEL_SHORT[level]}</span>
+      <span class="sr-only">{full}</span>
     </abbr>
   )
 }
