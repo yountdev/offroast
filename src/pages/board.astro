@@ -1,5 +1,6 @@
 ---
 import BoardCard from "../components/bags/BoardCard.astro";
+import RestToggle from "../components/bags/RestToggle.astro";
 import App from "../layouts/App.astro";
 import { compareByRoastDate, listBags } from "../lib/db/bags";
 import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
@@ -26,6 +27,7 @@ const columns = BOARD_ORDER.map((state) => {
 <App title="Board">
   <div class="page-head">
     <h1 class="page-title">Board</h1>
+    <RestToggle show={bags.some((b) => b.rest)} />
   </div>
   <div data-board-live role="status" aria-live="polite" class="sr-only"></div>
   <div data-board class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
