@@ -5,7 +5,6 @@ import type { Bag } from "../../lib/db/bags";
 import { formatDate, formatGrams } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
-import FreezeButton from "./FreezeButton.astro";
 import RestDays from "./RestDays.astro";
 import RestRuler from "./RestRuler.astro";
 import { ROAST_LEVEL_LABEL, ROAST_LEVEL_SHORT } from "../../shared/rest-window";
@@ -14,13 +13,12 @@ import TagChips from "./TagChips.astro";
 
 interface Props {
   bags: Bag[];
-  freezeButtons?: boolean;
   menu?: boolean;
   showAmount?: boolean;
   roastLevel?: boolean;
 }
 
-const { bags, freezeButtons = false, menu = false, showAmount = false, roastLevel = false } = Astro.props;
+const { bags, menu = false, showAmount = false, roastLevel = false } = Astro.props;
 const hasRulers = bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty");
 const roast = (bag: Bag) =>
   bag.roast_level
@@ -67,7 +65,6 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
             ) : roast(bag))}
             {showAmount && ` / ${formatGrams(bag.amount_g)}`}
           </span>
-          {freezeButtons && <FreezeButton bag={bag} place="history-card" />}
           {menu && <BagMenu bag={bag} place="card" />}
         </div>
       </li>
@@ -87,13 +84,6 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
         <th class={`${th} w-[8.75rem]`}>Variety</th>
         <th class={th}>Tasting notes</th>
         <th class={th}>Roasted</th>
-        {
-          freezeButtons && (
-            <th class={th}>
-              <span class="sr-only">Freeze or thaw</span>
-            </th>
-          )
-        }
         {
           menu && (
             <th class={th}>
@@ -186,13 +176,6 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
                 )}
               </div>
             </td>
-            {
-              freezeButtons && (
-                <td class={`${td} sticky right-0 bg-surface whitespace-nowrap text-right`}>
-                  <FreezeButton bag={bag} place="history-row" />
-                </td>
-              )
-            }
             {
               menu && (
                 <td class={`${td} sticky right-0 bg-surface text-right`}>
