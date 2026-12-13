@@ -11,7 +11,7 @@ interface Props {
 const { bag, today = todayIn() } = Astro.props;
 const view = rulerView(bag, today);
 const w = view?.status.window;
-const sourceHref = w?.source === "roaster" ? "/roasters#rest" : w?.source === "level" ? "/settings#rest" : null;
+const sourceHref = w?.source === "roaster" ? "/settings#rest-roasters" : w?.source === "level" ? "/settings#rest" : null;
 const range = (a: string | null, b: string | null) => (a && b ? `${a}–${b}` : null);
 const marks =
   view && w

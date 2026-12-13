@@ -60,7 +60,7 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
     </div>
   </div>
 
-  <div class="mt-1 lg:pr-7 empty:hidden"><RestRuler bag={bag} /></div>
+  <div data-rest-slot class="mt-1 lg:pr-7 empty:hidden"><RestRuler bag={bag} /></div>
 
   {
     notes.length > 0 && (
