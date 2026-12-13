@@ -1,3 +1,4 @@
+import { canLeaveDemo } from "../../src/lib/unsaved";
 import { cleanup, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
@@ -210,4 +211,29 @@ it("keeps the region when the origin is cleared and picked again", async () => {
   expect(region.value).toBe("Nyeri");
   await user.type(screen.getByRole("combobox", { name: "Origin" }), "Kenya{Enter}");
   expect(region.value).toBe("Nyeri");
+});
+
+it("keeps a dirty demo draft and restores its URL when navigation is canceled", async () => {
+  const { user } = setup();
+  const original = location.href;
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  try {
+    expect(canLeaveDemo()).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Name"), "Draft");
+    const oldURL = new URL("/demo#/add", original).href;
+    history.replaceState(null, "", "/demo#/board");
+    expect(canLeaveDemo(new HashChangeEvent("hashchange", { oldURL }))).toBe(false);
+    expect(location.href).toBe(oldURL);
+    expect(screen.getByDisplayValue("Draft")).toBeTruthy();
+    confirm.mockReturnValue(true);
+    expect(canLeaveDemo()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Add bag" }));
+    expect(canLeaveDemo()).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+    history.replaceState(null, "", original);
+  }
 });

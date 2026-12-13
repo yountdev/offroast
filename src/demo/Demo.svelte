@@ -9,6 +9,7 @@
   import { open, reset } from "./database";
   import { load } from "./load";
   import { connect } from "./actions";
+  import { canLeaveDemo } from "../lib/unsaved";
   import { route } from "../lib/client";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
@@ -81,10 +82,12 @@
         console.error(e);
         error = "Couldn’t load the sample collection. Check browser storage or reset the demo.";
       });
-    const change = () => {
-      if (store) void render(true);
+    const change = (event: HashChangeEvent) => {
+      if (store && canLeaveDemo(event)) void render(true);
     };
-    const refresh = () => void render();
+    const refresh = () => {
+      if (canLeaveDemo()) void render();
+    };
     window.addEventListener("hashchange", change);
     window.addEventListener("demo-refresh", refresh);
     return () => {

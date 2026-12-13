@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
+import { IDBFactory } from "fake-indexeddb";
 import init from "sql.js";
-import { describe, expect, it } from "vitest";
-import { adapter, populate } from "../src/demo/database";
+import { describe, expect, it, vi } from "vitest";
+import { adapter, open, populate } from "../src/demo/database";
 import { freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
 import { daysBetween } from "../src/shared/dates";
 
@@ -27,6 +28,29 @@ describe("browser demo", () => {
     first.close();
     second.close();
     restored.close();
+  });
+
+  it("prevents stale tabs from overwriting edits or restoring reset photos", async () => {
+    await init();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const [first, stale] = await Promise.all([open(), open()]);
+      const rename = (db: D1Database) => db.prepare("UPDATE bags SET name='Changed' WHERE id=1").run();
+      await first.write(async (db) => {
+        await rename(db);
+        await db.prepare("INSERT INTO photos VALUES ('old', X'00', 'image/png')").run();
+      });
+      await expect(stale.write((db) => db.prepare("UPDATE bags SET name='Old' WHERE id=1").run())).rejects.toThrow(/another tab/);
+      const second = await open();
+      expect(await second.db.prepare("SELECT name FROM bags WHERE id=1").first()).toEqual({ name: "Changed" });
+      await first.restart();
+      await expect(second.write(rename)).rejects.toThrow(/another tab/);
+      const reopened = await open();
+      expect(await reopened.db.prepare("SELECT key FROM photos").first()).toBeNull();
+      await reopened.write(rename);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("rolls back the entire batch when a statement fails", async () => {

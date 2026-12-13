@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardUnsavedChanges } from "../../lib/unsaved";
   import { navigate } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
@@ -157,14 +158,7 @@
     if (!dirty) confirmDiscard = false;
   });
 
-  $effect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (allowUnload || suppressUnload || !dirty) return;
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  });
+  $effect(() => guardUnsavedChanges(() => dirty && !allowUnload && !suppressUnload));
 
   function handleCancel() {
     if (dirty && !confirmDiscard) {

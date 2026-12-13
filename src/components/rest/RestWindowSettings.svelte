@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { tick, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
@@ -53,12 +54,9 @@
   const decafPending = $derived(decafStatus === "saving" || decaf.trim() !== String(savedDecaf));
 
   $effect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (enabled && (dirty || decafPending)) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
+    const cleanup = guardUnsavedChanges(() => enabled && (dirty || decafPending));
     return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
+      cleanup();
       clearTimeout(decafTimer);
     };
   });
