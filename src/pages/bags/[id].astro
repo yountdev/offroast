@@ -65,7 +65,7 @@ const hasProfile = Boolean(bag && (bag.processing.length || bag.varietals.length
                       <strong class="text-[2rem] leading-none font-bold tabular-nums text-ink">{bag.days_rested}</strong>
                       <span class="text-[0.9rem] text-muted">
                         {bag.days_rested === 1 ? "day rested" : "days rested"}
-                        {bag.state === "frozen" ? " · paused while frozen" : ""}
+                        {bag.state === "frozen" ? ", paused while frozen" : ""}
                       </span>
                     </>
                   )}

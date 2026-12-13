@@ -1,5 +1,5 @@
 import { actions } from "astro:actions";
-import { reloadWithToast, showToast, type ToastAction, type ToastSpec, type UndoSpec } from "../lib/toast";
+import { reloadWithToast, showToast, undoState, type ToastAction, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { localToday } from "../shared/dates";
 
 export { reloadWithToast, showToast, type ToastAction, type ToastSpec, type UndoSpec };
@@ -66,6 +66,7 @@ document.addEventListener("click", (event) => {
     undo = { type: "state", id, state: prevState };
   }
 
+  const toast: ToastSpec = { message, undo };
   const work = (async (): Promise<{ error?: { message: string } }> => {
     if (action === "thaw") return actions.bags.thaw({ id, today });
     if (action === "freeze") return actions.bags.freeze({ id, today });
@@ -74,15 +75,20 @@ document.addEventListener("click", (event) => {
       const thawed = await actions.bags.thaw({ id, today });
       if (thawed.error) return thawed;
       if (thawed.data?.state !== target) {
+        toast.undo = { type: "freeze", id, restore: undoState(thawed.data) };
         return actions.bags.update({ id, state: target, today });
       }
       return thawed;
     }
     const target = action === "open" ? "open" : action === "seal" ? "sealed" : "empty";
-    return actions.bags.update({ id, state: target, today });
+    const updated = await actions.bags.update({ id, state: target, today });
+    if (toast.undo?.type === "state" && updated.data) {
+      toast.undo = { ...toast.undo, opened_on: updated.data.previous.opened_on, emptied_on: updated.data.previous.emptied_on };
+    }
+    return updated;
   })();
 
-  void run(button, work, { message, undo });
+  void run(button, work, toast);
 });
 
 document.addEventListener(

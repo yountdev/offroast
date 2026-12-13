@@ -2,11 +2,12 @@ import type { BagState } from "../shared/rest";
 import type { ToastAction, ToastSpec, UndoSpec } from "./bag-actions";
 
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
+type Dates = { opened_on: string | null; emptied_on: string | null };
 
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
-  thaw: (input: { id: number; today: string }) => ActionResult<{ state: BagState }>;
-  update: (input: { id: number; state: "sealed" | "open" | "empty"; today: string }) => ActionResult;
+  thaw: (input: { id: number; today: string }) => ActionResult<{ state: BagState } & Dates>;
+  update: (input: { id: number; state: "sealed" | "open" | "empty"; today: string }) => ActionResult<{ previous?: Dates }>;
   today: () => string;
   showToast: (message: string, opts?: { error?: boolean; undo?: UndoSpec; action?: ToastAction }) => void;
   reloadWithToast: (toast?: ToastSpec) => void;
@@ -78,21 +79,30 @@ export async function performBagTransition(
       return {
         toast: {
           message: cap(`${subject}thawed and ${verb}.`),
-          undo: { type: "freeze", id },
+          undo: {
+            type: "freeze",
+            id,
+            restore: thawed.data && {
+              state: thawed.data.state as "sealed" | "open",
+              opened_on: thawed.data.opened_on,
+              emptied_on: thawed.data.emptied_on,
+            },
+          },
         },
       };
     }
     return { toast: { message: cap(`${subject}thawed.`), undo: { type: "freeze", id } } };
   }
 
-  const { error } = await deps.update({ id, state: to, today });
+  const { data, error } = await deps.update({ id, state: to, today });
   if (error) return { error };
+  const previous = data?.previous;
   const verb =
     to === "empty" ? "marked empty" : to === "open" ? (from === "empty" ? "reopened" : "opened") : "marked sealed";
   return {
     toast: {
       message: cap(`${subject}${verb}.`),
-      undo: { type: "state", id, state: from },
+      undo: { type: "state", id, state: from, ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
     },
   };
 }

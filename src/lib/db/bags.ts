@@ -1,4 +1,4 @@
-import { restDays, type BagState } from "../../shared/rest";
+import { daysOpen, restAtOpen, restDays, type BagState } from "../../shared/rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
 
@@ -32,12 +32,18 @@ export interface Bag {
   source: Named | null;
   amount_g: number;
   roast_date: string | null;
+  opened_on: string | null;
+  emptied_on: string | null;
   processing: TagRef[];
   varietals: TagRef[];
   tasting_notes: TagRef[];
   freezes: Freeze[];
   days_frozen: number;
   days_rested: number | null;
+  /** Days rested on the day it was opened, or null without both dates. */
+  rest_at_open: number | null;
+  /** Days in use from opening to emptying (or today), minus days frozen while open. */
+  days_open: number | null;
   notion_page_id: string | null;
   created_at: string;
   updated_at: string;
@@ -54,6 +60,8 @@ interface BagRow {
   image_key: string | null;
   amount_g: number;
   roast_date: string | null;
+  opened_on: string | null;
+  emptied_on: string | null;
   notion_page_id: string | null;
   created_at: string;
   updated_at: string;
@@ -117,7 +125,7 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   const [bagRows, tagRows, freezeRows] = await db.batch([
     db
       .prepare(
-        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.amount_g, b.roast_date, b.notion_page_id, b.created_at, b.updated_at,
+        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.amount_g, b.roast_date, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
                 b.roaster_id, r.name AS roaster_name, b.origin_id, o.name AS origin_name, b.source_id, s.name AS source_name
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -169,11 +177,15 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       source: named(row.source_id, row.source_name),
       amount_g: row.amount_g,
       roast_date: row.roast_date,
+      opened_on: row.opened_on,
+      emptied_on: row.emptied_on,
       processing: byKind("processing"),
       varietals: byKind("varietal"),
       tasting_notes: byKind("tasting_note"),
       freezes,
       ...restDays({ state: row.state, roast_date: row.roast_date, freezes }, today),
+      rest_at_open: restAtOpen({ ...row, freezes }, today),
+      days_open: daysOpen({ ...row, freezes }, today),
       notion_page_id: row.notion_page_id,
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -237,8 +249,8 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
     ...lookups,
     db
       .prepare(
-        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, source_id, amount_g, roast_date)
-         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ${lookupId("source")}, ?, ?)`,
+        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, source_id, amount_g, roast_date, opened_on)
+         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ${lookupId("source")}, ?, ?, ?)`,
       )
       .bind(
         input.name,
@@ -252,6 +264,8 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
         input.source,
         input.amount_g,
         input.roast_date,
+        // A bag added as Open was opened today. One added as Empty is a record of the past, so its dates are unknown.
+        input.state === "open" ? today : null,
       ),
     ...(Object.keys(TAG_FIELDS) as TagKind[]).flatMap((kind) =>
       linkTags(db, newestBag, [], kind, input[TAG_FIELDS[kind]]),
@@ -263,18 +277,82 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
 }
 
 async function currentState(db: D1Database, id: number): Promise<BagState> {
-  const row = await db.prepare("SELECT state FROM bags WHERE id = ?").bind(id).first<{ state: BagState }>();
+  return (await currentRow(db, id)).state;
+}
+
+export interface LifecycleDates {
+  opened_on: string | null;
+  emptied_on: string | null;
+}
+
+export interface LifecycleRow extends LifecycleDates {
+  state: BagState;
+  roast_date: string | null;
+  /** The state a frozen bag returns to on thaw; null unless frozen. */
+  frozen_from: "sealed" | "open" | null;
+}
+
+async function currentRow(db: D1Database, id: number): Promise<LifecycleRow> {
+  const row = await db
+    .prepare(
+      `SELECT state, roast_date, opened_on, emptied_on,
+              (SELECT state_before FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL) AS frozen_from
+         FROM bags WHERE id = ?`,
+    )
+    .bind(id)
+    .first<LifecycleRow>();
   if (!row) throw notFound("Bag");
-  return row.state;
+  return row;
+}
+
+/**
+ * Works out opened_on and emptied_on after a patch. A state change stamps or clears the dates
+ * (opening stamps opened_on, emptying stamps emptied_on, going back to Sealed clears both,
+ * reopening clears emptied_on), and dates given in the patch win over the stamps.
+ */
+export function lifecycleDates(
+  before: LifecycleRow,
+  patch: Pick<BagPatch, "state" | "roast_date" | "opened_on" | "emptied_on">,
+  today: string,
+): LifecycleDates {
+  let { opened_on, emptied_on } = before;
+  const target = patch.state ?? before.state;
+  const effective = target !== "frozen" ? target : before.state === "frozen" ? (before.frozen_from ?? "sealed") : before.state;
+  if (target !== before.state) {
+    if (target === "sealed") {
+      opened_on = null;
+      emptied_on = null;
+    } else if (target === "open") {
+      if (before.state === "sealed") opened_on = today;
+      emptied_on = null;
+    } else if (target === "empty") {
+      emptied_on = today;
+    }
+  }
+  if (patch.opened_on !== undefined) opened_on = patch.opened_on;
+  if (patch.emptied_on !== undefined) emptied_on = patch.emptied_on;
+
+  const roast = patch.roast_date !== undefined ? patch.roast_date : before.roast_date;
+  if ((opened_on && opened_on > today) || (emptied_on && emptied_on > today)) throw badRequest("Dates can't be in the future.");
+  if (opened_on && effective === "sealed") throw badRequest("A sealed bag hasn't been opened yet.");
+  if (emptied_on && effective !== "empty") throw badRequest("Only empty bags have an emptied date.");
+  if (opened_on && roast && opened_on < roast) throw badRequest("The opened date is before the roast date.");
+  if (opened_on && emptied_on && emptied_on < opened_on) throw badRequest("The emptied date is before the opened date.");
+  return { opened_on, emptied_on };
 }
 
 export type BagPatch = Partial<Omit<BagUpdate, "id" | "today">> & { id: number };
 
-export async function updateBag(db: D1Database, input: BagPatch, today: string): Promise<Bag> {
-  const state = await currentState(db, input.id);
+/** The bag after the update, with its state and dates from before so the change can be undone. */
+export type UpdatedBag = Bag & { previous: LifecycleDates & { state: BagState } };
+
+export async function updateBag(db: D1Database, input: BagPatch, today: string): Promise<UpdatedBag> {
+  const before = await currentRow(db, input.id);
+  const state = before.state;
   if (input.state && input.state !== state && state === "frozen") {
     throw conflict("Thaw this bag before changing its state.");
   }
+  const dates = lifecycleDates(before, input, today);
 
   const sets: string[] = ["updated_at = datetime('now')"];
   const params: unknown[] = [];
@@ -296,6 +374,8 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
   if (input.product_url !== undefined) set("product_url", input.product_url);
   if (input.amount_g !== undefined) set("amount_g", input.amount_g);
   if (input.roast_date !== undefined) set("roast_date", input.roast_date);
+  if (dates.opened_on !== before.opened_on) set("opened_on", dates.opened_on);
+  if (dates.emptied_on !== before.emptied_on) set("emptied_on", dates.emptied_on);
   for (const field of Object.keys(LOOKUPS) as LookupField[]) {
     if (input[field] !== undefined) set(`${field}_id`, input[field], lookupId(field));
   }
@@ -315,7 +395,8 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
     );
   }
   await db.batch(statements);
-  return getBag(db, input.id, today);
+  const previous = { state: before.state, opened_on: before.opened_on, emptied_on: before.emptied_on };
+  return { ...(await getBag(db, input.id, today)), previous };
 }
 
 export async function deleteBag(db: D1Database, id: number): Promise<void> {

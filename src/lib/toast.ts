@@ -6,10 +6,35 @@ const TOAST_KEY = "offroast-toast";
 const LEGACY_TOAST_KEY = "bag-actions-toast";
 const SCROLL_KEY = "bag-actions-scroll";
 
+type UndoDates = { opened_on?: string | null; emptied_on?: string | null };
+type UndoState = { state: "sealed" | "open" | "empty" } & UndoDates;
 export type UndoSpec =
-  | { type: "state"; id: number; state: "sealed" | "open" | "empty" }
+  | ({ type: "state"; id: number } & UndoState)
   | { type: "thaw"; id: number }
-  | { type: "freeze"; id: number };
+  | { type: "freeze"; id: number; restore?: UndoState };
+
+/** The state and dates to put back on undo, from a bag as it was before the change. */
+export function undoState(bag: {
+  state: string;
+  opened_on: string | null;
+  emptied_on: string | null;
+}): UndoState | undefined {
+  if (bag.state !== "sealed" && bag.state !== "open" && bag.state !== "empty") return undefined;
+  return { state: bag.state, opened_on: bag.opened_on, emptied_on: bag.emptied_on };
+}
+
+async function runUndo(undo: UndoSpec, today: string): Promise<{ error?: { message: string } }> {
+  if (undo.type === "thaw") return actions.bags.thaw({ id: undo.id, today });
+  if (undo.type === "state") {
+    const { type: _, ...patch } = undo;
+    return actions.bags.update({ ...patch, today });
+  }
+  if (undo.restore) {
+    const restored = await actions.bags.update({ id: undo.id, ...undo.restore, today });
+    if (restored.error) return restored;
+  }
+  return actions.bags.freeze({ id: undo.id, today });
+}
 export type ToastLink = { label: string; href: string };
 export type ToastAction = { label: string; onClick: () => void };
 export type ToastTone = "default" | "sealed" | "open" | "frozen" | "muted";
@@ -172,13 +197,7 @@ export function showToast(
       label: "Undo",
       onClick: () => {
         void (async () => {
-          const today = localToday();
-          const res =
-            undoSpec.type === "thaw"
-              ? await actions.bags.thaw({ id: undoSpec.id, today })
-              : undoSpec.type === "freeze"
-                ? await actions.bags.freeze({ id: undoSpec.id, today })
-                : await actions.bags.update({ id: undoSpec.id, state: undoSpec.state, today });
+          const res = await runUndo(undoSpec, localToday());
           if (res.error) {
             showToast(res.error.message, { error: true });
             return;
