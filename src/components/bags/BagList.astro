@@ -96,18 +96,9 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
                   {bag.roaster.name}
                 </a>
               )}
-              <div class="flex flex-wrap items-center gap-[0.35rem]">
-                <a class="text-[0.92rem] text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
-                  {bag.name}
-                </a>
-                <CaffeineChip
-                  caffeine={bag.caffeine}
-                  decafMethod={bag.decaf_method}
-                  lowCafReason={bag.low_caf_reason}
-                  compact
-                  href={`/all?caffeine=${bag.caffeine}`}
-                />
-              </div>
+              <a class="text-[0.92rem] text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+                {bag.name}
+              </a>
             </td>
             <td class={td}>
               <div class="grid min-w-44 gap-1.5">
@@ -123,7 +114,17 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               )}
             </td>
             <td class={td}>
-              <TagChips tags={bag.processing} filterKey="processing" />
+              <div class="flex flex-wrap items-center gap-[0.35rem]">
+                <CaffeineChip
+                  caffeine={bag.caffeine}
+                  decafMethod={bag.decaf_method}
+                  lowCafReason={bag.low_caf_reason}
+                  compact
+                  strong
+                  href={`/all?caffeine=${bag.caffeine}`}
+                />
+                <TagChips tags={bag.processing} filterKey="processing" />
+              </div>
             </td>
             <td class={td}>
               <TagChips tags={bag.varietals} filterKey="varietal" />
