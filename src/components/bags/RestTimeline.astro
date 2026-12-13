@@ -34,13 +34,13 @@ const marks =
           <span class="text-[0.8rem] text-muted">{view.source}</span>
         )}
       </div>
-      <div class="relative mt-1 h-2 rounded bg-sunken" role="img" aria-label={view.label}>
-        <div class="absolute inset-y-0 right-0 rounded-r bg-line" style={`left:${view.pct(w.ready)}%`} />
+      <div class="relative mt-1 h-2 rounded bg-rest-track" role="img" aria-label={view.label}>
+        <div class="absolute inset-y-0 right-0 rounded-r bg-rest-ready" style={`left:${view.pct(w.ready)}%`} />
         <div
-          class="absolute inset-y-0 bg-[#8c8279]"
+          class="absolute inset-y-0 bg-rest-peak"
           style={`left:${view.pct(w.peak_start)}%;width:${view.pct(w.peak_end) - view.pct(w.peak_start)}%`}
         />
-        <div class="absolute -inset-y-1 w-0.5 rounded-[1px] bg-ink" style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - 1px)`} />
+        <div class="absolute -inset-y-1 w-0.5 rounded-[1px] bg-ink ring-1 ring-surface" style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - 1px)`} />
       </div>
       <dl class="m-0 grid grid-cols-3 gap-3 text-[0.8rem]">
         {marks.map((m) => (
