@@ -1,5 +1,6 @@
 import { z } from "astro/zod";
 import { isIsoDate } from "./dates";
+import { ROAST_LEVELS } from "./rest-window";
 
 export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
 export const CAFFEINE_LEVELS = ["regular", "low_caf", "decaf"] as const;
@@ -19,6 +20,9 @@ export const settableState = z.enum(["sealed", "open", "empty"]);
 export const family = z.enum(FAMILIES);
 export const optionTable = z.enum(OPTION_TABLES);
 export const id = z.number().int().positive();
+export const roastLevel = z.enum(ROAST_LEVELS);
+const agtron = z.number().int().min(0).max(150);
+const restDays = z.number().int().min(0).max(365);
 
 const name = z.string().trim().min(1).max(120);
 const optionalName = z.string().trim().max(120).nullable().optional().transform((v) => (v ? v : null));
@@ -61,6 +65,9 @@ export const bagFields = z.object({
   origin: optionalName,
   amount_g: z.number().int().positive().max(100_000).default(100),
   roast_date: isoDate.nullable().default(null),
+  roast_level: roastLevel.nullable().default(null),
+  agtron: agtron.nullable().default(null),
+  rest_days: restDays.nullable().default(null),
   processing: tagList.default([]),
   varietals: tagList.default([]),
   tasting_notes: tagList.default([]),
@@ -80,6 +87,9 @@ export const bagUpdate = z.object({
   origin: patchName,
   amount_g: z.number().int().positive().max(100_000).optional(),
   roast_date: isoDate.nullable().optional(),
+  roast_level: roastLevel.nullable().optional(),
+  agtron: agtron.nullable().optional(),
+  rest_days: restDays.nullable().optional(),
   opened_on: isoDate.nullable().optional(),
   emptied_on: isoDate.nullable().optional(),
   processing: tagList.optional(),
@@ -114,3 +124,18 @@ export const settingsUpdate = z.object({
   other_threshold: z.number().int().min(0).max(100).optional(),
 });
 export type SettingsUpdate = z.output<typeof settingsUpdate>;
+
+const day = z.number().int().min(0).max(730);
+const levelWindow = z
+  .object({ ready: day, peak_start: day, peak_end: day, stale: day })
+  .refine((w) => w.ready <= w.peak_start && w.peak_start <= w.peak_end && w.peak_end < w.stale, {
+    message: "Each level needs ready ≤ peak from ≤ peak to < stale.",
+  });
+
+export const restSettingsUpdate = z.object({
+  windows: z.record(roastLevel, levelWindow),
+  decaf: z.object({ start: z.number().int().min(0).max(90), stale: z.number().int().min(0).max(90) }),
+});
+export type RestSettingsUpdate = z.output<typeof restSettingsUpdate>;
+
+export const roasterRestUpdate = z.object({ id, rest_min_days: restDays.nullable() });

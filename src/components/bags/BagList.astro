@@ -5,6 +5,7 @@ import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
 import FreezeButton from "./FreezeButton.astro";
 import RestDays from "./RestDays.astro";
+import RestRuler from "./RestRuler.astro";
 import StateChip from "./StateChip.astro";
 import TagChips from "./TagChips.astro";
 
@@ -16,6 +17,7 @@ interface Props {
 }
 
 const { bags, freezeButtons = false, menu = false, showAmount = false } = Astro.props;
+const hasRulers = bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty");
 const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
 const th = "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
 const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border-b-0";
@@ -36,6 +38,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
           {bag.name}
         </a>
         {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
+        <div data-rest-slot class="my-1 empty:hidden"><RestRuler bag={bag} /></div>
         <div class="grid gap-[0.3rem]">
           <TagChips tags={[...bag.processing, ...bag.varietals]} />
           <TagChips tags={bag.tasting_notes} colored />
@@ -53,14 +56,14 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
   }
 </ul>
 
-<div class="hidden overflow-x-clip rounded-md border border-line bg-surface lg:block">
-  <table class="w-full border-collapse font-ui text-[0.9rem]">
+<div class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block xl:overflow-x-clip">
+  <table data-bag-table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>
         <th class={th}>State</th>
-        <th class={th}>Name</th>
+        <th class={th}>Coffee / Roaster</th>
         <th class={th}>Rested</th>
-        <th class={th}>Roaster / Origin</th>
+        <th class={th}>Origin</th>
         <th class={th}>Process</th>
         <th class={th}>Variety</th>
         <th class={th}>Tasting notes</th>
@@ -84,13 +87,17 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
     <tbody>
       {
         bags.map((bag) => (
-          <tr class="group">
+          <tr data-bag-row class="group">
             <td class={td}>
               <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
             </td>
-            <td class={`${td} max-w-[16rem] break-words`}>
-              <div class="flex flex-wrap items-center gap-[0.35rem]">
-                <a class="font-body text-base font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+            <td data-name-cell class={`${td} max-w-[16rem] min-w-36 break-words`}>
+              <div class="flex items-start gap-[0.35rem]">
+                <a
+                  class="line-clamp-2 min-w-0 font-body text-base leading-snug font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                  href={`/bags/${bag.id}`}
+                  title={bag.name}
+                >
                   {bag.name}
                 </a>
                 <CaffeineChip
@@ -98,35 +105,52 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
                   decafMethod={bag.decaf_method}
                   lowCafReason={bag.low_caf_reason}
                   compact
+                  class="mt-[0.05rem] shrink-0"
                   href={`/all?caffeine=${bag.caffeine}`}
                 />
               </div>
+              {bag.roaster && (
+                <a
+                  class="mt-0.5 block max-w-full truncate text-[0.92rem] text-muted no-underline hover:text-ink hover:underline"
+                  href={`/all?roaster=${bag.roaster.id}`}
+                  aria-label={`Filter History by ${bag.roaster.name}`}
+                  title={`Filter History by ${bag.roaster.name}`}
+                >
+                  {bag.roaster.name}
+                </a>
+              )}
             </td>
             <td class={td}>
-              <RestDays bag={bag} />
-            </td>
-            <td class={td}>
-              <div class="grid gap-0.5 leading-snug">
-                {bag.roaster && (
-                  <a class="text-ink no-underline hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
-                    {bag.roaster.name}
-                  </a>
-                )}
-                {bag.origin && (
-                  <a class="text-[0.84rem] text-muted no-underline hover:text-ink hover:underline" href={`/all?origin=${bag.origin.id}`}>
-                    {bag.origin.name}
-                  </a>
-                )}
+              <div data-rest-cell class={`grid gap-1.5${hasRulers ? " min-w-36" : ""}`}>
+                <RestDays bag={bag} />
+                <RestRuler bag={bag} />
               </div>
             </td>
             <td class={td}>
-              <TagChips tags={bag.processing} filterKey="processing" />
+              {bag.origin && (
+                <a
+                  class="line-clamp-2 text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                  href={`/all?origin=${bag.origin.id}`}
+                  title={bag.origin.name}
+                >
+                  {bag.origin.name}
+                </a>
+              )}
             </td>
             <td class={td}>
-              <TagChips tags={bag.varietals} filterKey="varietal" />
+              <div class="max-w-[9rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+                <TagChips tags={bag.processing} filterKey="processing" />
+              </div>
             </td>
             <td class={td}>
-              <TagChips tags={bag.tasting_notes} colored filterKey="note" />
+              <div class="max-w-[9rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+                <TagChips tags={bag.varietals} filterKey="varietal" />
+              </div>
+            </td>
+            <td class={td}>
+              <div class="max-w-[12rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+                <TagChips tags={bag.tasting_notes} colored filterKey="note" />
+              </div>
             </td>
             <td class={`${td} whitespace-nowrap text-muted`}>
               <div class="grid gap-0.5 leading-snug">
@@ -154,3 +178,9 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
     </tbody>
   </table>
 </div>
+
+<script>
+  import { initBagRowTags } from "../../scripts/bag-row-tags";
+
+  initBagRowTags();
+</script>
