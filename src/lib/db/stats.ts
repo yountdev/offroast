@@ -1,3 +1,4 @@
+import { byName, mergeSpellings, sameText } from "../../shared/text-values";
 import type { BagState } from "../../shared/rest";
 import type { Family, SettingsUpdate } from "../../shared/schemas";
 
@@ -72,15 +73,20 @@ export interface FamilyStat {
   notes: TastingNoteCount[];
 }
 
-/** A count for a free-text field, filtered by its name. */
 export interface TextCount {
   name: string;
   bags: number;
 }
 
+export interface RegionCount extends TextCount {
+  origin_id: number | null;
+  origin: string | null;
+  label: string;
+}
+
 export interface TagStats {
   origins: NamedCount[];
-  regions: TextCount[];
+  regions: RegionCount[];
   producers: TextCount[];
   processes: NamedCount[];
   varieties: NamedCount[];
@@ -89,11 +95,7 @@ export interface TagStats {
 }
 
 export async function getTagStats(db: D1Database): Promise<TagStats> {
-  const textCounts = (column: "region" | "producer") =>
-    db.prepare(
-      `SELECT max(${column}) AS name, count(*) AS bags FROM bags
-        WHERE ${column} IS NOT NULL GROUP BY ${column} COLLATE NOCASE ORDER BY bags DESC, name COLLATE NOCASE`,
-    );
+  const byCount = (a: TextCount, b: TextCount) => b.bags - a.bags || byName(a, b);
   const [originsRes, procRes, varRes, notesRes, famBagsRes, regionsRes, producersRes] = await db.batch([
     db.prepare(
       `SELECT o.id, o.name, count(b.id) AS bags
@@ -124,8 +126,12 @@ export async function getTagStats(db: D1Database): Promise<TagStats> {
         WHERE t.kind = 'tasting_note' AND t.family IS NOT NULL
         GROUP BY t.family ORDER BY bags DESC, t.family`,
     ),
-    textCounts("region"),
-    textCounts("producer"),
+    db.prepare(
+      `SELECT b.region AS name, b.origin_id, o.name AS origin, count(*) AS bags FROM bags b
+         LEFT JOIN origins o ON o.id = b.origin_id
+        WHERE b.region IS NOT NULL GROUP BY b.region, b.origin_id ORDER BY b.region`,
+    ),
+    db.prepare("SELECT producer AS name, count(*) AS bags FROM bags WHERE producer IS NOT NULL GROUP BY producer ORDER BY producer"),
   ]);
 
   const notes = notesRes.results as unknown as TastingNoteCount[];
@@ -136,10 +142,19 @@ export async function getTagStats(db: D1Database): Promise<TagStats> {
     notes: byFamily.get(row.family) ?? [],
   }));
 
+  const regionRows = mergeSpellings(
+    regionsRes.results as unknown as Omit<RegionCount, "label">[],
+    (r) => String(r.origin_id ?? ""),
+  ).sort(byCount);
+  const regions: RegionCount[] = regionRows.map((r) => ({
+    ...r,
+    label: r.origin && regionRows.some((o) => o !== r && sameText(o.name, r.name)) ? `${r.name}, ${r.origin}` : r.name,
+  }));
+
   return {
     origins: originsRes.results as unknown as NamedCount[],
-    regions: regionsRes.results as unknown as TextCount[],
-    producers: producersRes.results as unknown as TextCount[],
+    regions,
+    producers: mergeSpellings(producersRes.results as unknown as TextCount[]).sort(byCount),
     processes: procRes.results as unknown as NamedCount[],
     varieties: varRes.results as unknown as NamedCount[],
     families,

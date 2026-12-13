@@ -13,6 +13,7 @@ const lists: PickerLists = {
     { name: "Nyeri", origin: "Kenya" },
     { name: "Kirinyaga", origin: "Kenya" },
     { name: "Huila", origin: "Colombia" },
+    { name: "Sidama", origin: null },
   ],
   producers: [{ name: "Juan Peña" }],
   farms: [{ name: "Finca El Paraiso" }],
@@ -177,7 +178,7 @@ it("suggests regions for the chosen origin and autofills producer and farm", asy
   const offered = within(screen.getByRole("listbox", { name: "Region" }))
     .getAllByRole("option")
     .map((o) => o.textContent?.trim());
-  expect(offered).toEqual(["Nyeri", "Kirinyaga"]);
+  expect(offered).toEqual(["Nyeri", "Kirinyaga", "Sidama"]);
   await user.type(screen.getByRole("combobox", { name: "Region" }), "nyeri{Enter}");
   await user.type(screen.getByRole("combobox", { name: "Producer" }), "juan peña");
   await user.tab();
@@ -198,4 +199,15 @@ it("clears a region that doesn't belong to the new origin", async () => {
   await user.clear(origin);
   await user.type(origin, "Colombia{Enter}");
   expect(region.value).toBe("");
+});
+
+it("keeps the region when the origin is cleared and picked again", async () => {
+  const { user } = setup();
+  const region = screen.getByRole("combobox", { name: "Region" }) as HTMLInputElement;
+  await user.type(screen.getByRole("combobox", { name: "Origin" }), "Kenya{Enter}");
+  await user.type(region, "Nyeri{Enter}");
+  await user.click(screen.getByRole("button", { name: "Clear Origin" }));
+  expect(region.value).toBe("Nyeri");
+  await user.type(screen.getByRole("combobox", { name: "Origin" }), "Kenya{Enter}");
+  expect(region.value).toBe("Nyeri");
 });

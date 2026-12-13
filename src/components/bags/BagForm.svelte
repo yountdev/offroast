@@ -2,6 +2,7 @@
   import { untrack, type Snippet } from "svelte";
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
   import { findRoaster } from "../../shared/roaster-catalog";
+  import { foldText, sameText } from "../../shared/text-values";
   import Picker from "./Picker.svelte";
   import type { BagValues, PickerLists } from "./types";
 
@@ -86,12 +87,11 @@
       levelFromRoaster = level !== null;
     });
   });
-  const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
   const regionOptions = $derived.by(() => {
     const seen = new Set<string>();
     return lists.regions.filter((r) => {
-      const key = r.name.toLowerCase();
-      if ((values.origin && !sameText(r.origin, values.origin)) || seen.has(key)) return false;
+      const key = foldText(r.name);
+      if ((values.origin && r.origin && !sameText(r.origin, values.origin)) || seen.has(key)) return false;
       seen.add(key);
       return true;
     });
@@ -101,7 +101,7 @@
   let lastOrigin = untrack(() => initial.origin);
   $effect(() => {
     const origin = values.origin;
-    if (sameText(origin, lastOrigin)) return;
+    if (!origin || sameText(origin, lastOrigin)) return;
     const previous = lastOrigin;
     lastOrigin = origin;
     untrack(() => {

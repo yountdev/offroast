@@ -32,15 +32,21 @@ it("saves, edits and clears region, producer and farm", async () => {
 
 it("suggests earlier values once each, with regions tied to their origin", async () => {
   await add({ origin: "Ecuador", region: "Loja", producer: "Juan Peña" });
+  await add({ origin: "Ecuador", region: "Loja", producer: "Juan Peña" });
   await add({ origin: "Ecuador", region: "loja", producer: "juan peña", farm: "Finca La Toronja" });
   await add({ origin: "Colombia", region: "Huila" });
+  await add({ producer: "Ñame Coop" });
+  await add({ producer: "ñame coop" });
 
   const options = await listOptions(db());
-  expect(options.producers).toEqual([{ name: expect.stringMatching(/^juan peña$/i), bags: 2 }]);
+  expect(options.producers).toEqual([
+    { name: "Juan Peña", bags: 3 },
+    { name: "Ñame Coop", bags: 2 },
+  ]);
   expect(options.farms).toEqual([{ name: "Finca La Toronja", bags: 1 }]);
-  expect(options.regions.map(({ name, origin, bags }) => [name.toLowerCase(), origin, bags])).toEqual([
-    ["huila", "Colombia", 1],
-    ["loja", "Ecuador", 2],
+  expect(options.regions).toEqual([
+    { name: "Huila", origin: "Colombia", bags: 1 },
+    { name: "Loja", origin: "Ecuador", bags: 3 },
   ]);
 });
 
@@ -48,11 +54,15 @@ it("counts regions and producers for stats and includes them in exports", async 
   await add({ origin: "Kenya", region: "Kirinyaga", producer: "New Ngariama FCS" });
   await add({ origin: "Kenya", region: "Kirinyaga" });
   await add({ origin: "Kenya", region: "Nyeri" });
+  await add({ origin: "Honduras", region: "Santa Barbara" });
+  await add({ origin: "Colombia", region: "santa barbara" });
 
   const stats = await getTagStats(db());
-  expect(stats.regions).toEqual([
-    { name: "Kirinyaga", bags: 2 },
-    { name: "Nyeri", bags: 1 },
+  expect(stats.regions.map(({ name, origin, bags, label }) => [name, origin, bags, label])).toEqual([
+    ["Kirinyaga", "Kenya", 2, "Kirinyaga"],
+    ["Nyeri", "Kenya", 1, "Nyeri"],
+    ["Santa Barbara", "Honduras", 1, "Santa Barbara, Honduras"],
+    ["santa barbara", "Colombia", 1, "santa barbara, Colombia"],
   ]);
   expect(stats.producers).toEqual([{ name: "New Ngariama FCS", bags: 1 }]);
   expect((await buildExport(db())).bags?.[0]).toMatchObject({ region: "Kirinyaga", producer: "New Ngariama FCS", farm: null });
