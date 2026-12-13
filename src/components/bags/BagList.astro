@@ -90,7 +90,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
             <td class={td}>
               <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
             </td>
-            <td class={`${td} max-w-[16rem] min-w-40 break-words`}>
+            <td data-name-cell class={`${td} max-w-[16rem] min-w-40 break-words`}>
               {bag.roaster && (
                 <a class="mb-0.5 block font-body text-base font-semibold text-ink no-underline hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
                   {bag.roaster.name}
@@ -114,7 +114,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               )}
             </td>
             <td class={td}>
-              <div class="flex flex-wrap items-center gap-[0.35rem]">
+              <div class="grid max-w-[9rem] justify-items-start gap-[0.35rem]">
                 <CaffeineChip
                   caffeine={bag.caffeine}
                   decafMethod={bag.decaf_method}
@@ -127,10 +127,10 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               </div>
             </td>
             <td class={td}>
-              <TagChips tags={bag.varietals} filterKey="varietal" />
+              <div class="max-w-[9rem]"><TagChips tags={bag.varietals} filterKey="varietal" /></div>
             </td>
             <td class={td}>
-              <TagChips tags={bag.tasting_notes} colored filterKey="note" />
+              <div class="max-w-[12rem]"><TagChips tags={bag.tasting_notes} colored filterKey="note" /></div>
             </td>
             <td class={`${td} whitespace-nowrap text-muted`}>
               <div class="grid gap-0.5 leading-snug">

@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import Passkeys from "../components/Passkeys.svelte";
 import SettingsForm from "../components/SettingsForm.svelte";
 import RestWindowSettings from "../components/rest/RestWindowSettings.svelte";
+import RoasterRestList from "../components/rest/RoasterRestList.svelte";
 import TagManager from "../components/TagManager.svelte";
 import App from "../layouts/App.astro";
 import { listPasskeys } from "../lib/auth/passkeys";
@@ -36,11 +37,19 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
 
   <section id="rest" class="mb-10 max-w-xl scroll-mt-6">
     <h2 class="mb-2 text-xl">Rest windows</h2>
-    <p class="muted mt-0 mb-4">
-      Days rested for each roast level. Set each roaster's minimum rest on the <a href="/roasters#rest">Roasters</a> page.
-    </p>
+    <p class="muted mt-0 mb-4">Days rested for each roast level.</p>
     <RestWindowSettings client:load initial={rest} defaults={DEFAULT_REST_CONFIG} />
   </section>
+
+  {rest.enabled && (
+    <section id="rest-roasters" class="mb-10 max-w-4xl scroll-mt-6">
+      <h2 class="mb-2 text-xl">Rest by roaster</h2>
+      <p class="muted mt-0 mb-4 max-w-xl">
+        The minimum rest each roaster recommends. It replaces the roast level's ready day for their bags. Leave blank to use the level.
+      </p>
+      <RoasterRestList client:load roasters={options.roasters} />
+    </section>
+  )}
 
   <section id="tags" class="mb-10 max-w-4xl scroll-mt-6">
     <h2 class="mb-2 text-xl">Tags</h2>

@@ -48,6 +48,7 @@ const site = Astro.site ?? Astro.url;
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>{pageTitle}</title>
+    <script is:inline>try{if(localStorage.getItem("offroast:rest-timeline")==="off")document.documentElement.dataset.hideRest=""}catch{}</script>
   </head>
   <body>
     <slot />
