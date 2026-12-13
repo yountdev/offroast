@@ -37,7 +37,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
           {bag.name}
         </a>
         {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
-        <div class="my-1 empty:hidden"><RestRuler bag={bag} /></div>
+        <div data-rest-slot class="my-1 empty:hidden"><RestRuler bag={bag} /></div>
         <div class="grid gap-[0.3rem]">
           <TagChips tags={[...bag.processing, ...bag.varietals]} />
           <TagChips tags={bag.tasting_notes} colored />
