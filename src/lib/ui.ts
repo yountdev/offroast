@@ -57,12 +57,12 @@ export function formatDate(iso: string | null): string {
   return iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "No roast date";
 }
 
-export const formatGrams = (g: number) => `${g.toLocaleString("en-US")} g`;
+export const formatGrams = (g: number) => `${g.toLocaleString("en-US")}\u00a0g`;
 
 export function formatWeight(g: number): string {
   if (g >= 1000) {
     const kg = (g / 1000).toLocaleString("en-US", { maximumFractionDigits: 2 });
-    return `${kg} kg`;
+    return `${kg}\u00a0kg`;
   }
   return formatGrams(g);
 }

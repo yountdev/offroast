@@ -86,7 +86,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
         <th class={`${th} w-28`}>Process</th>
         <th class={`${th} w-[8.75rem]`}>Variety</th>
         <th class={th}>Tasting notes</th>
-        <th class={th}>{showAmount ? "Roasted / Wt" : "Roasted"}</th>
+        <th class={th}>Roasted</th>
         {
           freezeButtons && (
             <th class={th}>
@@ -175,14 +175,15 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
             <td class={`${td} whitespace-nowrap text-muted`}>
               <div class="grid gap-0.5 leading-snug">
                 <span>{formatDate(bag.roast_date)}</span>
-                {roastLevel && roast(bag) && (
+                {((roastLevel && roast(bag)) || showAmount) && (
                   <span class="text-[0.78rem] tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]">
-                    {bag.roast_level ? (
+                    {roastLevel && roast(bag) && (bag.roast_level ? (
                       <a class={levelLink} href={levelHref(bag)} aria-label={levelTitle(bag)} title={levelTitle(bag)}>{roast(bag)}</a>
-                    ) : roast(bag)}
+                    ) : roast(bag))}
+                    {roastLevel && roast(bag) && showAmount && " / "}
+                    {showAmount && formatGrams(bag.amount_g)}
                   </span>
                 )}
-                {showAmount && <span class="text-[0.82rem] tabular-nums">{formatGrams(bag.amount_g)}</span>}
               </div>
             </td>
             {
