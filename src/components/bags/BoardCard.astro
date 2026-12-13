@@ -3,6 +3,7 @@ import type { Bag } from "../../lib/db/bags";
 import { formatDate } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
+import RestRuler from "./RestRuler.astro";
 import TagChips from "./TagChips.astro";
 
 interface Props {
@@ -58,6 +59,8 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
       <BagMenu bag={bag} place="board" compact />
     </div>
   </div>
+
+  <div class="mt-1 lg:pr-7 empty:hidden"><RestRuler bag={bag} /></div>
 
   {
     notes.length > 0 && (
