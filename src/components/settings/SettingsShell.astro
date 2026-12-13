@@ -1,0 +1,71 @@
+---
+import App from "../../layouts/App.astro";
+import { SETTINGS_GROUPS, type SettingsPage } from "./pages";
+
+interface Props {
+  page: SettingsPage;
+  title: string;
+}
+
+const { page, title } = Astro.props;
+---
+
+<App title={title}>
+  <div class="page-head">
+    <h1 class="page-title">Settings</h1>
+  </div>
+
+  <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
+    <nav
+      aria-label="Settings"
+      data-settings-nav
+      class="relative mb-7 border-b border-line font-ui lg:sticky lg:top-6 lg:mb-0 lg:border-b-0"
+    >
+      <div
+        data-settings-scroller
+        class="overflow-x-auto [scrollbar-width:none] lg:overflow-visible"
+      >
+        <div class="flex lg:grid lg:gap-5">
+          {
+            SETTINGS_GROUPS.map((group) => (
+              <div class="flex shrink-0 lg:grid lg:gap-0.5">
+                {group.label && (
+                  <p class="m-0 hidden px-3 pb-1 text-[0.8rem] text-muted lg:block">{group.label}</p>
+                )}
+                {group.pages.map((p) => (
+                  <a
+                    href={p.href}
+                    aria-current={p.key === page ? "page" : undefined}
+                    class="-mb-px flex min-h-11 items-center border-b-2 border-transparent px-3 text-[0.95rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:mb-0 lg:min-h-9 lg:rounded-md lg:border-b-0 lg:hover:bg-sunken lg:aria-[current=page]:bg-sunken"
+                  >
+                    {p.label}
+                  </a>
+                ))}
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </nav>
+
+    <div class="min-w-0">
+      <slot />
+    </div>
+  </div>
+</App>
+
+<script>
+  const scroller = document.querySelector<HTMLElement>("[data-settings-scroller]");
+  const current = scroller?.querySelector<HTMLElement>("[aria-current=page]");
+  if (scroller) {
+    const update = () => {
+      scroller.toggleAttribute("data-start", scroller.scrollLeft <= 2);
+      scroller.toggleAttribute("data-end", scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2);
+    };
+    scroller.addEventListener("scroll", update, { passive: true });
+    if (current && window.matchMedia("(max-width: 63.99rem)").matches) {
+      scroller.scrollLeft = current.offsetLeft - (scroller.clientWidth - current.offsetWidth) / 2;
+    }
+    update();
+  }
+</script>
