@@ -1,14 +1,46 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
-import { buildExport, exportFileName } from "../../lib/db/export";
-import { todayIn } from "../../shared/dates";
+import {
+  buildExport,
+  EXPORT_SECTIONS,
+  exportFileName,
+  isPartialExport,
+  type BagState,
+  type ExportOptions,
+  type ExportSection,
+} from "../../lib/db/export";
+import { isIsoDate, todayIn } from "../../shared/dates";
+import { BAG_STATES } from "../../shared/schemas";
 
-export const GET: APIRoute = async () => {
-  const file = await buildExport(env.DB);
+const pick = <T extends string>(params: URLSearchParams, key: string, allowed: readonly T[]) =>
+  params.getAll(key).filter((v): v is T => (allowed as readonly string[]).includes(v));
+
+function readOptions(params: URLSearchParams): ExportOptions | string {
+  // `scoped` marks a submitted form, so an empty checkbox group means "none", not "all"
+  const scoped = params.has("scoped");
+  const opts: ExportOptions = {};
+  if (scoped || params.has("include")) opts.sections = pick<ExportSection>(params, "include", EXPORT_SECTIONS);
+  if (scoped || params.has("state")) opts.states = pick<BagState>(params, "state", BAG_STATES);
+  for (const [key, field] of [["from", "roastedFrom"], ["to", "roastedTo"]] as const) {
+    const value = params.get(key)?.trim();
+    if (!value) continue;
+    if (!isIsoDate(value)) return `Use a YYYY-MM-DD date for "${key}".`;
+    opts[field] = value;
+  }
+  if (opts.sections && !opts.sections.length) return "Pick at least one thing to export.";
+  const withBags = !opts.sections || opts.sections.includes("bags");
+  if (withBags && opts.roastedFrom && opts.roastedTo && opts.roastedFrom > opts.roastedTo) return "The start date is after the end date.";
+  return opts;
+}
+
+export const GET: APIRoute = async ({ url }) => {
+  const opts = readOptions(url.searchParams);
+  if (typeof opts === "string") return new Response(opts, { status: 400 });
+  const file = await buildExport(env.DB, new Date(), opts);
   return new Response(JSON.stringify(file, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${exportFileName(todayIn())}"`,
+      "Content-Disposition": `attachment; filename="${exportFileName(todayIn(), isPartialExport(opts))}"`,
     },
   });
 };

@@ -538,6 +538,31 @@ describe("export", () => {
     const stored = await d1.bucket.get(key);
     expect(JSON.parse(await stored!.text()).bags).toHaveLength(1);
   });
+
+  it("exports only the chosen sections and bags", async () => {
+    const kept = await add({ roaster: "Onyx", tasting_notes: ["Cherry"], roast_date: "2026-11-20" });
+    const old = await add({ roaster: "Onyx", tasting_notes: ["Plum"], roast_date: "2026-10-01" });
+    await updateBag(db(), { id: kept.id, state: "open" }, "2026-11-28");
+    await freezeBag(db(), old.id, "2026-12-01");
+    const now = new Date("2026-12-10T08:00:00Z");
+
+    const bagsOnly = await buildExport(db(), now, { sections: ["bags"], states: ["open", "sealed"] });
+    expect(bagsOnly).toMatchObject({ partial: true });
+    expect(bagsOnly).not.toHaveProperty("settings");
+    expect(bagsOnly).not.toHaveProperty("tags");
+    expect(bagsOnly.bags!.map((b) => b.id)).toEqual([kept.id]);
+    expect(bagsOnly.bag_tags!.map((t) => t.bag_id)).toEqual([kept.id]);
+    expect(bagsOnly.freezes).toEqual([]);
+
+    const dated = await buildExport(db(), now, { roastedFrom: "2026-09-01", roastedTo: "2026-10-31" });
+    expect(dated.bags!.map((b) => b.id)).toEqual([old.id]);
+    expect(dated.freezes).toHaveLength(1);
+    expect(dated.tags).toHaveLength(2);
+
+    const settingsOnly = await buildExport(db(), now, { sections: ["settings"] });
+    expect(Object.keys(settingsOnly).sort()).toEqual(["exported_at", "format", "partial", "rest", "settings", "version"]);
+    expect(await buildExport(db(), now, {})).not.toHaveProperty("partial");
+  });
 });
 
 describe("rest windows", () => {
