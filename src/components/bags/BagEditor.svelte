@@ -36,7 +36,6 @@
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
       bag.origin && { label: bag.origin.name, href: `/all?origin=${bag.origin.id}` },
-      bag.source && { label: bag.source.name, href: `/all?source=${bag.source.id}` },
     ].filter((x): x is { label: string; href: string } => Boolean(x)),
   );
 

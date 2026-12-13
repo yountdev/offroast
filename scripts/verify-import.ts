@@ -33,7 +33,6 @@ const [counts] = query<Record<string, number>>(`SELECT
   (SELECT count(*) FROM bags) AS bags,
   (SELECT count(*) FROM roasters) AS roasters,
   (SELECT count(*) FROM origins) AS origins,
-  (SELECT count(*) FROM sources) AS sources,
   (SELECT count(*) FROM tags WHERE kind = 'processing') AS processing,
   (SELECT count(*) FROM tags WHERE kind = 'varietal') AS varietals,
   (SELECT count(*) FROM tags WHERE kind = 'tasting_note') AS tasting_notes`);
@@ -41,7 +40,6 @@ check("counts", counts, {
   bags: pages.length,
   roasters: data.schema.roasters.length,
   origins: data.schema.origins.length,
-  sources: data.schema.sources.length,
   processing: data.schema.processing.length,
   varietals: data.schema.varietals.length,
   tasting_notes: data.schema.tasting_notes.length,
@@ -54,14 +52,13 @@ check("tasting note families", families.map((t) => [t.name, t.family]), data.sch
 
 type Row = {
   notion_page_id: string; name: string; state: string; roaster: string | null; origin: string | null;
-  source: string | null; amount_g: number; roast_date: string | null; tags: string | null; freezes: string | null;
+  amount_g: number; roast_date: string | null; tags: string | null; freezes: string | null;
 };
-const rows = query<Row>(`SELECT b.notion_page_id, b.name, b.state, r.name AS roaster, o.name AS origin, s.name AS source,
+const rows = query<Row>(`SELECT b.notion_page_id, b.name, b.state, r.name AS roaster, o.name AS origin,
   b.amount_g, b.roast_date,
   (SELECT json_group_array(t.kind || ':' || t.name) FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = b.id) AS tags,
   (SELECT json_group_array(json_array(f.started_on, f.ended_on)) FROM freezes f WHERE f.bag_id = b.id) AS freezes
-  FROM bags b LEFT JOIN roasters r ON r.id = b.roaster_id LEFT JOIN origins o ON o.id = b.origin_id
-  LEFT JOIN sources s ON s.id = b.source_id`);
+  FROM bags b LEFT JOIN roasters r ON r.id = b.roaster_id LEFT JOIN origins o ON o.id = b.origin_id`);
 const byId = new Map(rows.map((r) => [r.notion_page_id, r]));
 
 const rested: [string, string, number | null][] = [];
@@ -69,8 +66,8 @@ for (const p of pages) {
   const row = byId.get(p.id);
   if (!check(`${p.name} exists`, Boolean(row), true) || !row) continue;
   const label = `${p.name} (${p.id})`;
-  check(`${label} fields`, [row.name, row.state, row.roaster, row.origin, row.source, row.amount_g, row.roast_date], [
-    p.name, p.state.toLowerCase(), p.roaster, p.origin, p.source, p.amount_g, p.roast_date,
+  check(`${label} fields`, [row.name, row.state, row.roaster, row.origin, row.amount_g, row.roast_date], [
+    p.name, p.state.toLowerCase(), p.roaster, p.origin, p.amount_g, p.roast_date,
   ]);
   const want = [
     ...p.processing.map((n) => `processing:${n}`),

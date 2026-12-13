@@ -93,7 +93,6 @@ export interface RewindReport {
   uniqueProcesses: number;
   uniqueVarietals: number;
   uniqueTastingNotes: number;
-  uniqueSources: number;
   months: MonthBucket[];
   peakMonth: MonthBucket | null;
   longestMonthStreak: number;
@@ -107,7 +106,6 @@ export interface RewindReport {
   topOrigins: RankedEntity[];
   topProcesses: RankedTag[];
   topVarietals: RankedTag[];
-  topSources: RankedTag[];
   flavorFamilies: FlavorFamilyEntry[];
   seasons: SeasonPalate[];
   topNotes: RankedNote[];
@@ -418,7 +416,6 @@ export function buildRewind(
   }
   const oneOffRoasters = [...roasterBagCounts.values()].filter((c) => c === 1).length;
   const origins = rankEntities(bags, (b) => b.origin, 5);
-  const sources = rankEntities(bags, (b) => b.source, 3);
   const processes = rankTags(bags, (b) => b.processing, 5);
   const varietals = rankTags(bags, (b) => b.varietals, 5);
 
@@ -601,7 +598,6 @@ export function buildRewind(
     uniqueProcesses: processes.unique,
     uniqueVarietals: varietals.unique,
     uniqueTastingNotes: allNotesSorted.length,
-    uniqueSources: sources.unique,
     months,
     peakMonth,
     longestMonthStreak,
@@ -615,7 +611,6 @@ export function buildRewind(
     topOrigins: origins.top,
     topProcesses: processes.top,
     topVarietals: varietals.top,
-    topSources: sources.top.map(({ id, name, bags: count }) => ({ id, name, bags: count })),
     flavorFamilies,
     seasons,
     topNotes,

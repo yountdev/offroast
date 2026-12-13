@@ -15,14 +15,13 @@ export interface TagOption extends OptionCount {
 export interface Options {
   roasters: OptionCount[];
   origins: OptionCount[];
-  sources: OptionCount[];
   tags: TagOption[];
 }
 
-const BAG_COLUMN = { roasters: "roaster_id", origins: "origin_id", sources: "source_id" } as const;
+const BAG_COLUMN = { roasters: "roaster_id", origins: "origin_id" } as const;
 type LookupTable = keyof typeof BAG_COLUMN;
 
-const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Origin", sources: "Source", tags: "Tag" };
+const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Origin", tags: "Tag" };
 
 const lookupCounts = (db: D1Database, table: LookupTable) =>
   db.prepare(
@@ -32,10 +31,9 @@ const lookupCounts = (db: D1Database, table: LookupTable) =>
   );
 
 export async function listOptions(db: D1Database): Promise<Options> {
-  const [roasters, origins, sources, tags] = await db.batch([
+  const [roasters, origins, tags] = await db.batch([
     lookupCounts(db, "roasters"),
     lookupCounts(db, "origins"),
-    lookupCounts(db, "sources"),
     db.prepare(
       `SELECT t.id, t.kind, t.name, t.family, count(bt.bag_id) AS bags FROM tags t
          LEFT JOIN bag_tags bt ON bt.tag_id = t.id
@@ -45,7 +43,6 @@ export async function listOptions(db: D1Database): Promise<Options> {
   return {
     roasters: roasters.results as unknown as OptionCount[],
     origins: origins.results as unknown as OptionCount[],
-    sources: sources.results as unknown as OptionCount[],
     tags: tags.results as unknown as TagOption[],
   };
 }

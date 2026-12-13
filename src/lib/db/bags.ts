@@ -29,7 +29,6 @@ export interface Bag {
   image_key: string | null;
   roaster: Named | null;
   origin: Named | null;
-  source: Named | null;
   amount_g: number;
   roast_date: string | null;
   opened_on: string | null;
@@ -69,8 +68,6 @@ interface BagRow {
   roaster_name: string | null;
   origin_id: number | null;
   origin_name: string | null;
-  source_id: number | null;
-  source_name: string | null;
 }
 
 interface TagRow extends TagRef {
@@ -83,7 +80,7 @@ interface FreezeRow extends Freeze {
 }
 
 const TAG_FIELDS = { processing: "processing", varietal: "varietals", tasting_note: "tasting_notes" } as const;
-const LOOKUPS = { roaster: "roasters", origin: "origins", source: "sources" } as const;
+const LOOKUPS = { roaster: "roasters", origin: "origins" } as const;
 type LookupField = keyof typeof LOOKUPS;
 
 interface Where {
@@ -126,11 +123,10 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
     db
       .prepare(
         `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.amount_g, b.roast_date, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
-                b.roaster_id, r.name AS roaster_name, b.origin_id, o.name AS origin_name, b.source_id, s.name AS source_name
+                b.roaster_id, r.name AS roaster_name, b.origin_id, o.name AS origin_name
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
            LEFT JOIN origins o ON o.id = b.origin_id
-           LEFT JOIN sources s ON s.id = b.source_id
            ${where.sql}`,
       )
       .bind(...where.params),
@@ -174,7 +170,6 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       image_key: row.image_key,
       roaster: named(row.roaster_id, row.roaster_name),
       origin: named(row.origin_id, row.origin_name),
-      source: named(row.source_id, row.source_name),
       amount_g: row.amount_g,
       roast_date: row.roast_date,
       opened_on: row.opened_on,
@@ -249,8 +244,8 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
     ...lookups,
     db
       .prepare(
-        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, source_id, amount_g, roast_date, opened_on)
-         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ${lookupId("source")}, ?, ?, ?)`,
+        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, amount_g, roast_date, opened_on)
+         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?)`,
       )
       .bind(
         input.name,
@@ -261,7 +256,6 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
         input.product_url,
         input.roaster,
         input.origin,
-        input.source,
         input.amount_g,
         input.roast_date,
         // A bag added as Open was opened today. One added as Empty is a record of the past, so its dates are unknown.
