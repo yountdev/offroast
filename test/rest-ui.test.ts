@@ -7,6 +7,7 @@ const TODAY = "2026-12-12";
 function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number } = {}): RulerBag {
   const base = {
     state: "sealed" as const,
+    freezes: [],
     roast_level: "extralight" as const,
     roaster: { name: "Shoebox" },
     roaster_rest_days: rest.roaster_rest_days ?? null,
@@ -55,6 +56,25 @@ describe("rulerView", () => {
     expect(view.line).toBe("Peak, paused in freezer");
     expect(view.urgent).toBe(false);
     expect(view.dateFor(75)).toBeNull();
+  });
+
+  it("dates milestones before, during and after multiple pauses", () => {
+    const view = rulerView(bag({ days_rested: 32, freezes: [
+      { started_on: "2026-11-10", ended_on: "2026-11-15" },
+      { started_on: "2026-12-01", ended_on: "2026-12-05" },
+    ] }), TODAY)!;
+    expect(view.dateFor(0)).toBe("Nov 1");
+    expect(view.dateFor(9)).toBe("Nov 10");
+    expect(view.dateFor(10)).toBe("Nov 16");
+    expect(view.dateFor(25)).toBe("Dec 1");
+    expect(view.dateFor(26)).toBe("Dec 6");
+    expect(view.dateFor(33)).toBe("Dec 13");
+  });
+
+  it("shows a full day for an inclusive single-day peak", () => {
+    const b = bag({ days_rested: 5 });
+    b.rest!.window = { ready: 2, peak_start: 5, peak_end: 5, stale: 10, source: "level" };
+    expect(rulerView(b, TODAY)?.peakStyle).toBe("left:50%;width:max(2px, 10%)");
   });
 
   it("warns when a bag goes stale and pins today to the end", () => {
