@@ -276,6 +276,10 @@
   display: none;
 }
 
+[data-hide-rest] [data-rest-cell] {
+  min-width: 0;
+}
+
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
 .board-is-dragging,
 .board-is-dragging * {
