@@ -360,7 +360,7 @@
                 </div>
               {:else}
                 <span>
-                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Single-dose" : "Frozen"}</span>
+                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Doses" : "Frozen"}</span>
                   <span class="ml-1.5">{show(f.started_on)} to {f.ended_on ? show(f.ended_on) : "now"}</span>
                   <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
                 </span>
