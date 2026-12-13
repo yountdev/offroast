@@ -18,6 +18,7 @@ const SUPPORTED_FORMATS = new Set(["offroast", "coffee-tracker"]);
 
 export function backupToSql(file) {
   if (!SUPPORTED_FORMATS.has(file?.format) || file.version !== 1) throw new Error("Not an Off Roast backup (format 1)");
+  if (file.partial) throw new Error("This is a partial export. Restore from a full backup or a full export.");
   const lines = [];
   for (const [table, columns] of TABLES) {
     for (const row of file[table]) {
@@ -30,7 +31,7 @@ export function backupToSql(file) {
     }
   }
   for (const [key, value] of Object.entries(file.settings)) {
-    lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+    lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(typeof value === "boolean" ? (value ? "1" : "0") : String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
   }
   if (file.rest) {
     for (const [key, value] of [["rest_windows", file.rest.windows], ["rest_decaf", file.rest.decaf], ["rest_enabled", file.rest.enabled === false ? 0 : 1]]) {
@@ -40,7 +41,7 @@ export function backupToSql(file) {
   return lines.join("\n") + "\n";
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.argv[2]) throw new Error("Give the backup file's path");
   process.stdout.write(backupToSql(JSON.parse(readFileSync(process.argv[2], "utf8"))));
 }

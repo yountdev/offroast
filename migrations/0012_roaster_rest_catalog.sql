@@ -1,7 +1,9 @@
 -- Rests the roasters state themselves (docs/research/roaster-rest.md). Fills only roasters with no rest set.
-UPDATE roasters SET rest_min_days = 14 WHERE rest_min_days IS NULL AND name IN ('Sey', 'Flower Child', 'DAK', 'Subtext', 'April', 'Manhattan');
-UPDATE roasters SET rest_min_days = 21 WHERE rest_min_days IS NULL AND name IN ('Hydrangea', 'Prodigal');
-UPDATE roasters SET rest_min_days = 40 WHERE rest_min_days IS NULL AND name = 'H&S';
-UPDATE roasters SET rest_min_days = 45 WHERE rest_min_days IS NULL AND name = 'September';
+-- Names match the catalog case-insensitively, with the suffixes findRoaster strips.
+UPDATE roasters SET rest_min_days = 14 WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN ('Sey', 'Sey Coffee', 'Sey Coffee Roasters', 'Sey Roasters', 'Sey Roastery', 'Sey Coffee Co', 'Flower Child', 'Flower Child Coffee', 'Flower Child Coffee Roasters', 'Flower Child Roasters', 'Flower Child Roastery', 'Flower Child Coffee Co', 'DAK', 'DAK Coffee', 'DAK Coffee Roasters', 'DAK Roasters', 'DAK Roastery', 'DAK Coffee Co', 'Subtext', 'Subtext Coffee', 'Subtext Coffee Roasters', 'Subtext Roasters', 'Subtext Roastery', 'Subtext Coffee Co', 'April', 'April Coffee', 'April Coffee Roasters', 'April Roasters', 'April Roastery', 'April Coffee Co', 'Manhattan', 'Manhattan Coffee', 'Manhattan Coffee Roasters', 'Manhattan Roasters', 'Manhattan Roastery', 'Manhattan Coffee Co');
+UPDATE roasters SET rest_min_days = 21 WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN ('Hydrangea', 'Hydrangea Coffee', 'Hydrangea Coffee Roasters', 'Hydrangea Roasters', 'Hydrangea Roastery', 'Hydrangea Coffee Co', 'Prodigal', 'Prodigal Coffee', 'Prodigal Coffee Roasters', 'Prodigal Roasters', 'Prodigal Roastery', 'Prodigal Coffee Co');
+UPDATE roasters SET rest_min_days = 40 WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN ('H&S', 'H&S Coffee', 'H&S Coffee Roasters', 'H&S Roasters', 'H&S Roastery', 'H&S Coffee Co', 'H and S', 'H and S Coffee', 'H and S Coffee Roasters', 'H and S Roasters', 'H and S Roastery', 'H and S Coffee Co');
+UPDATE roasters SET rest_min_days = 45 WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN ('September', 'September Coffee', 'September Coffee Roasters', 'September Roasters', 'September Roastery', 'September Coffee Co');
 
-UPDATE roasters SET rest_min_days = 42 WHERE name = 'Big Sur';
+-- Big Sur doesn't state a rest; replace 0010's 30 with the ultralight consensus of six weeks, unless it was changed since.
+UPDATE roasters SET rest_min_days = 42 WHERE name = 'Big Sur' AND (rest_min_days IS NULL OR rest_min_days = 30);
