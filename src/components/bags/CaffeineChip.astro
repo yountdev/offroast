@@ -8,13 +8,12 @@ interface Props {
   lowCafReason?: string | null;
   compact?: boolean;
   href?: string;
-  strong?: boolean;
 }
 
-const { caffeine, decafMethod = null, lowCafReason = null, compact = false, href, strong = false } = Astro.props;
+const { caffeine, decafMethod = null, lowCafReason = null, compact = false, href } = Astro.props;
 const summary = caffeineSummary({ caffeine, decaf_method: decafMethod, low_caf_reason: lowCafReason });
 const label = compact ? CAFFEINE_LABEL[caffeine] : summary;
-const cls = strong ? "chip border border-transparent bg-line text-ink font-semibold" : "chip border border-line bg-sunken text-ink font-medium";
+const cls = "chip border border-line bg-sunken text-ink font-medium";
 ---
 
 {
