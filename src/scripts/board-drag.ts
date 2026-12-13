@@ -385,6 +385,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     slot.className = "board-drop-slot";
     slot.style.height = `${Math.max(48, Math.round(cardHeight))}px`;
     slot.setAttribute("aria-hidden", "true");
+    if (fromState) slot.textContent = dropWhisper(fromState, to);
 
     const ref = findInsertionRef(list, card, to);
     flipSiblings(list, () => {
@@ -402,8 +403,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   function clearBlockedColumn() {
     if (!blockedCol) return;
     delete blockedCol.dataset.dropBlocked;
-    const whisper = blockedCol.querySelector<HTMLElement>("[data-drop-whisper]");
-    if (whisper) whisper.textContent = "";
+    removeDropCue();
     blockedCol = null;
   }
 
@@ -415,8 +415,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     if (!to) return;
     blockedCol = col;
     col.dataset.dropBlocked = "true";
-    const whisper = col.querySelector<HTMLElement>("[data-drop-whisper]");
-    if (whisper) whisper.textContent = dropWhisper(fromState, to);
+    showDropCue(col, dropWhisper(fromState, to), true);
   }
 
   function setActiveColumn(col: HTMLElement | null) {
@@ -439,13 +438,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   function markDropTargets(from: BagState) {
     for (const col of columns()) {
       const to = col.dataset.boardColumn as BagState | undefined;
-      const whisper = col.querySelector<HTMLElement>("[data-drop-whisper]");
       if (to && canDrop(from, to)) {
         col.dataset.dropTarget = "true";
-        if (whisper) whisper.textContent = dropWhisper(from, to);
       } else {
         delete col.dataset.dropTarget;
-        if (whisper) whisper.textContent = "";
       }
     }
   }
@@ -458,8 +454,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       delete col.dataset.dropTarget;
       delete col.dataset.dropActive;
       delete col.dataset.dropBlocked;
-      const whisper = col.querySelector<HTMLElement>("[data-drop-whisper]");
-      if (whisper) whisper.textContent = "";
     }
   }
 
