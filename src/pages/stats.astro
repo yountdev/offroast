@@ -3,19 +3,20 @@ import { env } from "cloudflare:workers";
 import StatBarCard from "../components/StatBarCard.astro";
 import App from "../layouts/App.astro";
 import { listBags } from "../lib/db/bags";
-import { getTagStats } from "../lib/db/stats";
+import { getSettings, getTagStats } from "../lib/db/stats";
 import { summarizeOpening } from "../lib/opening";
 import { isRewindSeason, pastRewindYears, rewindYearFor } from "../lib/rewind";
 import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 
 const today = todayIn();
-const showRewind = isRewindSeason(today);
+const rewindOn = (await getSettings(env.DB)).rewind_enabled;
+const showRewind = rewindOn && isRewindSeason(today);
 const rewindYear = rewindYearFor(today);
 const [stats, allBags, dateRows] = await Promise.all([
   getTagStats(env.DB),
   listBags(env.DB, {}, today),
-  showRewind
+  !rewindOn || showRewind
     ? Promise.resolve(null)
     : env.DB.prepare("SELECT roast_date, created_at FROM bags").all<{ roast_date: string | null; created_at: string }>(),
 ]);

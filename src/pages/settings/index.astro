@@ -1,7 +1,7 @@
 ---
 import { env } from "cloudflare:workers";
-import DisplaySettings from "../../components/DisplaySettings.svelte";
 import SettingsForm from "../../components/SettingsForm.svelte";
+import SettingToggles from "../../components/SettingToggles.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { getSettings } from "../../lib/db/stats";
 
@@ -15,7 +15,31 @@ const settings = await getSettings(env.DB);
   </section>
   <section id="display" class="settings-section">
     <h2>Display</h2>
-    <DisplaySettings client:load showRoastLevel={settings.show_roast_level} />
+    <SettingToggles
+      client:load
+      items={[
+        {
+          key: "show_roast_level",
+          title: "Show roast level",
+          hint: "Shown as UL to D under the roast date on Queue and History, with the Agtron number when there is one, and as a tag on Board cards.",
+          on: settings.show_roast_level,
+        },
+      ]}
+    />
+  </section>
+  <section id="rewind" class="settings-section">
+    <h2>Rewind</h2>
+    <SettingToggles
+      client:load
+      items={[
+        {
+          key: "rewind_enabled",
+          title: "Yearly Rewind",
+          hint: "Your year-in-coffee recap, in the menu each December and on Stats. Turn it off to hide Rewind everywhere.",
+          on: settings.rewind_enabled,
+        },
+      ]}
+    />
   </section>
 </SettingsShell>
 
