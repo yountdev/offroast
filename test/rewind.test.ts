@@ -185,7 +185,7 @@ describe("Off Roast Rewind", () => {
     expect(report.highlights.fastestFinishBag).toBeNull();
 
     const text = formatRewindText(report);
-    expect(text).toContain("Off Roast Rewind 2026 — The Clarity Purist");
+    expect(text).toContain("Off Roast Rewind 2026: The Clarity Purist");
     expect(text).toContain("Top roaster: Sey (2 bags)");
     expect(text).toContain("Top notes: Jasmine");
   });

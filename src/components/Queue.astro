@@ -54,7 +54,7 @@ const summaryParts = [
   peakSealedCount > 0 ? `${peakSealedCount} at peak` : null,
 ].filter(Boolean);
 const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
-const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
+const tooltip = `${formatGrams(stats.grams_on_hand)} on hand, ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
 ---
 
 <App title="Queue">
