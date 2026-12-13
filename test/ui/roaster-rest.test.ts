@@ -77,3 +77,20 @@ it("commits on Enter without re-committing on blur, and guards unload while dirt
   window.dispatchEvent(dirty);
   expect(dirty.defaultPrevented).toBe(true);
 });
+
+it("offers the roaster's published rest", async () => {
+  const save = vi.fn().mockResolvedValue({});
+  actions.settings = { setRoasterRest: save };
+  render(RoasterRestField, { id: 2, name: "Sey", days: null });
+  expect(screen.getByText("Sey says at least 14 days.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Source" }).getAttribute("href")).toBe("https://www.seycoffee.com/pages/faq");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Use 14" }));
+  expect(save).toHaveBeenCalledWith({ id: 2, rest_min_days: 14 });
+  expect(screen.queryByRole("button", { name: "Use 14" })).toBeNull();
+});
+
+it("shows no published rest for an unknown roaster", () => {
+  actions.settings = { setRoasterRest: vi.fn() };
+  render(RoasterRestField, { id: 3, name: "Klover", days: null });
+  expect(screen.queryByText(/says/)).toBeNull();
+});

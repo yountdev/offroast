@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { plural, possessive } from "../../lib/ui";
+  import { findRoaster } from "../../shared/roaster-catalog";
 
   let {
     id,
@@ -19,6 +20,12 @@
 
   const errorId = $derived(`rest-error-${id}`);
   const hasError = $derived(status === "invalid" || status === "failed");
+  const published = $derived(findRoaster(name));
+
+  function usePublished(days: number) {
+    value = String(days);
+    commit();
+  }
 
   $effect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -103,6 +110,23 @@
     <span role="status">Saved</span>
   {/if}
 </span>
+{#if published?.rest_days != null && !hasError}
+  <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-[0.82rem] text-muted">
+    <span>{name} says {published.stated}.</span>
+    {#if published.url}
+      <a class="text-ink underline" href={published.url} target="_blank" rel="noopener noreferrer">Source</a>
+    {/if}
+    {#if value.trim() !== String(published.rest_days) && status !== "saving"}
+      <button
+        type="button"
+        class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:px-1"
+        onclick={() => usePublished(published.rest_days!)}
+      >
+        Use {published.rest_days}
+      </button>
+    {/if}
+  </span>
+{/if}
 {#if hasError}
   <div class={`flex max-w-80 flex-wrap items-center gap-2 ${bare ? "" : "justify-end"}`}>
     <p class="note note-error m-0" role="alert" id={errorId}>

@@ -33,8 +33,36 @@ it("submits New bag defaults with picked values", async () => {
     name: "Kamwangi AA",
     state: "open",
     roaster: "Shoebox",
+    roast_level: "ultralight",
     tasting_notes: ["Blackcurrant"],
   });
+});
+
+it("fills in a known roaster's level and follows roaster changes until a level is picked", async () => {
+  const { user } = setup();
+  const roaster = screen.getByRole("combobox", { name: "Roaster" });
+  const level = (screen.getByLabelText("Roast level") as HTMLInputElement);
+  await user.type(roaster, "shoe{Enter}");
+  expect(level.value).toBe("ultralight");
+  expect(screen.getByText("Typical for Shoebox. Sets the rest window.")).toBeTruthy();
+  await user.clear(roaster);
+  await user.type(roaster, "Sey Coffee{Enter}");
+  expect(level.value).toBe("extralight");
+  expect((screen.getByLabelText("Rest (days)") as HTMLInputElement).placeholder).toBe("14 (roaster)");
+  await user.selectOptions(level, "light");
+  await user.clear(roaster);
+  await user.type(roaster, "shoe{Enter}");
+  expect(level.value).toBe("light");
+});
+
+it("leaves a bag's own level alone when the roaster changes", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, {
+    props: { initial: { ...NEW_BAG, roast_level: "medium" }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+  });
+  const user = userEvent.setup();
+  await user.type(screen.getByRole("combobox", { name: "Roaster" }), "shoe{Enter}");
+  expect((screen.getByLabelText("Roast level") as HTMLInputElement).value).toBe("medium");
 });
 
 it("asks for a name and a whole number of grams", async () => {

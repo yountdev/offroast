@@ -1,5 +1,6 @@
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
 import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
+import { findRoaster } from "../../shared/roaster-catalog";
 import { REST_KEYS } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
@@ -245,7 +246,11 @@ function upsertLookups(db: D1Database, values: Partial<Record<LookupField, strin
   return (Object.keys(LOOKUPS) as LookupField[])
     .filter((field) => values[field])
     .map((field) =>
-      db.prepare(`INSERT INTO ${LOOKUPS[field]} (name) VALUES (?) ON CONFLICT (name) DO NOTHING`).bind(values[field]),
+      field === "roaster"
+        ? db
+            .prepare("INSERT INTO roasters (name, rest_min_days) VALUES (?, ?) ON CONFLICT (name) DO NOTHING")
+            .bind(values.roaster, findRoaster(values.roaster)?.rest_days ?? null)
+        : db.prepare(`INSERT INTO ${LOOKUPS[field]} (name) VALUES (?) ON CONFLICT (name) DO NOTHING`).bind(values[field]),
     );
 }
 

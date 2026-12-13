@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
+  import { findRoaster } from "../../shared/roaster-catalog";
   import Picker from "./Picker.svelte";
   import type { BagValues, PickerLists } from "./types";
 
@@ -68,7 +69,23 @@
   let agtron = $state(untrack(() => (initial.agtron == null ? "" : String(initial.agtron))));
   let restDays = $state(untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days))));
 
-  const roasterRest = $derived(lists.roasters.find((r) => r.name === values.roaster)?.rest_days ?? null);
+  const knownRoaster = $derived(lists.roasters.find((r) => r.name.toLowerCase() === values.roaster?.toLowerCase()));
+  const roasterRest = $derived(knownRoaster ? (knownRoaster.rest_days ?? null) : (findRoaster(values.roaster)?.rest_days ?? null));
+
+  // A level filled in from the roaster follows later roaster changes until the user picks one.
+  let levelFromRoaster = $state(false);
+  let lastRoaster = untrack(() => initial.roaster);
+  $effect(() => {
+    const roaster = values.roaster;
+    if (roaster === lastRoaster) return;
+    lastRoaster = roaster;
+    untrack(() => {
+      if (values.roast_level !== null && !levelFromRoaster) return;
+      const level = findRoaster(roaster)?.level ?? null;
+      values.roast_level = level;
+      levelFromRoaster = level !== null;
+    });
+  });
   const agtronLevel = $derived.by(() => {
     const n = Number(agtron);
     if (!agtron.trim() || !Number.isFinite(n)) return null;
@@ -354,14 +371,19 @@
       id={`${formId}-roast-level`}
       class="field"
       value={values.roast_level ?? ""}
-      onchange={(e) => (values.roast_level = (e.currentTarget.value || null) as RoastLevel | null)}
+      onchange={(e) => {
+        values.roast_level = (e.currentTarget.value || null) as RoastLevel | null;
+        levelFromRoaster = false;
+      }}
     >
       <option value="">None (hide rest window)</option>
       {#each ROAST_LEVELS as level (level)}
         <option value={level}>{ROAST_LEVEL_LABEL[level]}</option>
       {/each}
     </select>
-    <small class="muted">Optional. Sets the rest window.</small>
+    <small class="muted">
+      {levelFromRoaster && values.roaster ? `Typical for ${values.roaster}. Sets the rest window.` : "Optional. Sets the rest window."}
+    </small>
   </div>
 
   <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
@@ -387,7 +409,10 @@
           <button
             type="button"
             class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:px-1"
-            onclick={() => (values.roast_level = agtronLevel)}
+            onclick={() => {
+              values.roast_level = agtronLevel;
+              levelFromRoaster = false;
+            }}
           >
             Use it
           </button>
