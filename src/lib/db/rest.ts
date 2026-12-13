@@ -2,7 +2,7 @@ import { DEFAULT_REST_CONFIG, parseRestConfig, type RestConfig } from "../../sha
 import type { RestSettingsUpdate } from "../../shared/schemas";
 import { notFound } from "./errors";
 
-export const REST_KEYS = { windows: "rest_windows", decaf: "rest_decaf" } as const;
+export const REST_KEYS = { windows: "rest_windows", decaf: "rest_decaf", enabled: "rest_enabled" } as const;
 
 export interface RoasterRest {
   id: number;
@@ -18,11 +18,11 @@ export interface RestSettings extends RestConfig {
 
 export async function getRestConfig(db: D1Database): Promise<RestConfig> {
   const { results } = await db
-    .prepare("SELECT key, value FROM settings WHERE key IN (?, ?)")
-    .bind(REST_KEYS.windows, REST_KEYS.decaf)
+    .prepare("SELECT key, value FROM settings WHERE key IN (?, ?, ?)")
+    .bind(REST_KEYS.windows, REST_KEYS.decaf, REST_KEYS.enabled)
     .all<{ key: string; value: string }>();
   const value = (key: string) => results.find((r) => r.key === key)?.value;
-  return parseRestConfig(value(REST_KEYS.windows), value(REST_KEYS.decaf));
+  return parseRestConfig(value(REST_KEYS.windows), value(REST_KEYS.decaf), value(REST_KEYS.enabled));
 }
 
 export async function getRestSettings(db: D1Database): Promise<RestSettings> {
@@ -50,7 +50,14 @@ export async function saveRestConfig(db: D1Database, patch: RestSettingsUpdate):
 
 export async function resetRestConfig(db: D1Database): Promise<RestConfig> {
   await db.prepare("DELETE FROM settings WHERE key IN (?, ?)").bind(REST_KEYS.windows, REST_KEYS.decaf).run();
-  return DEFAULT_REST_CONFIG;
+  return getRestConfig(db);
+}
+
+export async function setRestEnabled(db: D1Database, enabled: boolean): Promise<void> {
+  await db
+    .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    .bind(REST_KEYS.enabled, enabled ? "1" : "0")
+    .run();
 }
 
 export async function setRoasterRest(db: D1Database, id: number, days: number | null): Promise<void> {
