@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   compareByRoastDate,
@@ -579,6 +580,29 @@ describe("rest windows", () => {
     expect((await getRestConfig(db())).enabled).toBe(false);
     await setRestEnabled(db(), true);
     expect((await getBag(db(), bag.id, TODAY)).rest).not.toBeNull();
+  });
+
+  it("gives a new roaster its published rest and keeps an existing roaster's own", async () => {
+    const sey = await add({ roaster: "Sey" });
+    expect((await getBag(db(), sey.id, TODAY)).roaster_rest_days).toBe(14);
+    await setRoasterRest(db(), sey.roaster!.id, null);
+    await add({ roaster: "sey" });
+    expect((await listOptions(db())).roasters.find((r) => r.name === "Sey")?.rest_min_days).toBeNull();
+    expect((await add({ roaster: "Klover" })).roaster_rest_days).toBeNull();
+  });
+
+  it("fills published rests only where none is set, and sets Big Sur to six weeks", async () => {
+    for (const name of ["Flower Child", "September", "Hydrangea", "Big Sur", "Klover"]) await add({ roaster: name });
+    const hydrangea = (await listOptions(db())).roasters.find((r) => r.name === "Hydrangea")!;
+    await setRoasterRest(db(), hydrangea.id, 28);
+    await db().batch(
+      ["Flower Child", "September", "Big Sur"].map((n) => db().prepare("UPDATE roasters SET rest_min_days = NULL WHERE name = ?").bind(n)),
+    );
+    const sql = await readFile("migrations/0012_roaster_rest_catalog.sql", "utf8");
+    const statements = sql.split(/;\s*(?:\n|$)/).map((s) => s.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
+    await db().batch(statements.map((s) => db().prepare(s)));
+    const rests = Object.fromEntries((await listOptions(db())).roasters.map((r) => [r.name, r.rest_min_days]));
+    expect(rests).toEqual({ "Flower Child": 14, September: 45, Hydrangea: 28, "Big Sur": 42, Klover: null });
   });
 
   it("refuses a rest for an unknown roaster", async () => {
