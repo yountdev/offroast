@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { untrack } from "svelte";
   import { showToast } from "../../lib/toast";
@@ -28,12 +29,9 @@
   }
 
   $effect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (status === "saving" || value.trim() !== saved) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
+    const cleanup = guardUnsavedChanges(() => status === "saving" || value.trim() !== saved);
     return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
+      cleanup();
       clearTimeout(timer);
     };
   });

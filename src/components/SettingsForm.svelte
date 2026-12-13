@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardUnsavedChanges } from "../lib/unsaved";
   import { actions } from "../lib/client";
   import { untrack } from "svelte";
 
@@ -42,12 +43,9 @@
   const pending = $derived(fields.some((f) => status[f.key] === "saving" || values[f.key] !== saved[f.key]));
 
   $effect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (pending) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
+    const cleanup = guardUnsavedChanges(() => pending);
     return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
+      cleanup();
       for (const timer of timers.values()) clearTimeout(timer);
     };
   });
