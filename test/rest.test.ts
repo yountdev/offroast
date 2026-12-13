@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { daysBetween, isIsoDate, todayIn } from "../src/shared/dates";
-import { daysFrozen, daysFrozenBetween, daysOpen, daysRested, restAtOpen, restDays, type RestInput } from "../src/shared/rest";
+import { daysFrozen, daysFrozenBetween, daysOpen, daysRested, restAtEmpty, restAtOpen, restDays, type RestInput } from "../src/shared/rest";
 
 const bag = (overrides: Partial<RestInput> = {}): RestInput => ({
   state: "sealed",
@@ -127,5 +127,13 @@ describe("opened and emptied math", () => {
     expect(daysOpen(use({ opened_on: "2026-11-20", emptied_on: "2026-11-30" }), today)).toBe(10);
     const freezes = [{ started_on: "2026-11-22", ended_on: "2026-11-25" }];
     expect(daysOpen(use({ opened_on: "2026-11-20", emptied_on: "2026-11-30", freezes }), today)).toBe(7);
+  });
+
+  it("counts rest up to the day the bag was emptied", () => {
+    expect(restAtEmpty(use(), today)).toBeNull();
+    expect(restAtEmpty(use({ roast_date: null, emptied_on: "2026-11-30" }), today)).toBeNull();
+    expect(restAtEmpty(use({ emptied_on: "2026-11-30" }), today)).toBe(29);
+    const freezes = [{ started_on: "2026-11-05", ended_on: "2026-11-15" }];
+    expect(restAtEmpty(use({ emptied_on: "2026-11-30", freezes }), today)).toBe(19);
   });
 });
