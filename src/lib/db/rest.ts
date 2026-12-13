@@ -1,0 +1,59 @@
+import { DEFAULT_REST_CONFIG, parseRestConfig, type RestConfig } from "../../shared/rest-window";
+import type { RestSettingsUpdate } from "../../shared/schemas";
+import { notFound } from "./errors";
+
+export const REST_KEYS = { windows: "rest_windows", decaf: "rest_decaf" } as const;
+
+export interface RoasterRest {
+  id: number;
+  name: string;
+  rest_min_days: number | null;
+  bags: number;
+}
+
+export interface RestSettings extends RestConfig {
+  defaults: RestConfig;
+  roasters: RoasterRest[];
+}
+
+export async function getRestConfig(db: D1Database): Promise<RestConfig> {
+  const { results } = await db
+    .prepare("SELECT key, value FROM settings WHERE key IN (?, ?)")
+    .bind(REST_KEYS.windows, REST_KEYS.decaf)
+    .all<{ key: string; value: string }>();
+  const value = (key: string) => results.find((r) => r.key === key)?.value;
+  return parseRestConfig(value(REST_KEYS.windows), value(REST_KEYS.decaf));
+}
+
+export async function getRestSettings(db: D1Database): Promise<RestSettings> {
+  const [config, roasters] = await Promise.all([
+    getRestConfig(db),
+    db
+      .prepare(
+        `SELECT r.id, r.name, r.rest_min_days, count(b.id) AS bags
+           FROM roasters r LEFT JOIN bags b ON b.roaster_id = r.id
+          GROUP BY r.id ORDER BY bags DESC, r.name COLLATE NOCASE`,
+      )
+      .all<RoasterRest>(),
+  ]);
+  return { ...config, defaults: DEFAULT_REST_CONFIG, roasters: roasters.results };
+}
+
+export async function saveRestConfig(db: D1Database, patch: RestSettingsUpdate): Promise<RestConfig> {
+  const upsert = "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+  await db.batch([
+    db.prepare(upsert).bind(REST_KEYS.windows, JSON.stringify(patch.windows)),
+    db.prepare(upsert).bind(REST_KEYS.decaf, JSON.stringify(patch.decaf)),
+  ]);
+  return getRestConfig(db);
+}
+
+export async function resetRestConfig(db: D1Database): Promise<RestConfig> {
+  await db.prepare("DELETE FROM settings WHERE key IN (?, ?)").bind(REST_KEYS.windows, REST_KEYS.decaf).run();
+  return DEFAULT_REST_CONFIG;
+}
+
+export async function setRoasterRest(db: D1Database, id: number, days: number | null): Promise<void> {
+  const res = await db.prepare("UPDATE roasters SET rest_min_days = ? WHERE id = ?").bind(days, id).run();
+  if (!res.meta.changes) throw notFound("Roaster");
+}

@@ -5,6 +5,7 @@ import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
 import FreezeButton from "./FreezeButton.astro";
 import RestDays from "./RestDays.astro";
+import RestRuler from "./RestRuler.astro";
 import StateChip from "./StateChip.astro";
 import TagChips from "./TagChips.astro";
 
@@ -36,6 +37,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
           {bag.name}
         </a>
         {place(bag) && <p class="muted m-0 text-[0.92rem]">{place(bag)}</p>}
+        <div class="my-1 empty:hidden"><RestRuler bag={bag} /></div>
         <div class="grid gap-[0.3rem]">
           <TagChips tags={[...bag.processing, ...bag.varietals]} />
           <TagChips tags={bag.tasting_notes} colored />
@@ -103,7 +105,10 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               </div>
             </td>
             <td class={td}>
-              <RestDays bag={bag} />
+              <div class="grid min-w-36 gap-1.5">
+                <RestDays bag={bag} />
+                <RestRuler bag={bag} />
+              </div>
             </td>
             <td class={td}>
               <div class="grid gap-0.5 leading-snug">
