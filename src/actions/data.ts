@@ -14,6 +14,7 @@ import {
 } from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../lib/db/options";
+import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "../lib/scrape-image";
 import { todayIn } from "../shared/dates";
@@ -26,6 +27,8 @@ import {
   id,
   isoDate,
   optionTable,
+  restSettingsUpdate,
+  roasterRestUpdate,
   settingsUpdate,
 } from "../shared/schemas";
 
@@ -198,5 +201,25 @@ export const settings = {
   update: defineAction({
     input: settingsUpdate,
     handler: (patch) => run(() => updateSettings(env.DB, patch)),
+  }),
+  rest: defineAction({ handler: () => run(() => getRestSettings(env.DB)) }),
+  updateRest: defineAction({
+    input: restSettingsUpdate,
+    handler: (patch) => run(() => saveRestConfig(env.DB, patch)),
+  }),
+  resetRest: defineAction({ handler: () => run(() => resetRestConfig(env.DB)) }),
+  setRestEnabled: defineAction({
+    input: z.object({ enabled: z.boolean() }),
+    handler: async ({ enabled }) => {
+      await run(() => setRestEnabled(env.DB, enabled));
+      return { ok: true };
+    },
+  }),
+  setRoasterRest: defineAction({
+    input: roasterRestUpdate,
+    handler: async ({ id, rest_min_days }) => {
+      await run(() => setRoasterRest(env.DB, id, rest_min_days));
+      return { ok: true };
+    },
   }),
 };

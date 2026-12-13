@@ -3,6 +3,7 @@ import type { Bag } from "../../lib/db/bags";
 import { formatDate } from "../../lib/ui";
 import BagMenu from "./BagMenu.astro";
 import CaffeineChip from "./CaffeineChip.astro";
+import RestRuler from "./RestRuler.astro";
 import TagChips from "./TagChips.astro";
 
 interface Props {
@@ -27,7 +28,7 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
 >
   <div class="flex items-baseline justify-between gap-3">
     <div class="flex min-w-0 flex-wrap items-center gap-[0.35rem]">
-      <a draggable="false" class="text-[0.95rem] leading-snug font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
+      <a draggable="false" class="text-[0.9rem] leading-snug font-semibold text-ink no-underline hover:underline" href={`/bags/${bag.id}`}>
         {bag.name}
       </a>
       <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
@@ -40,7 +41,7 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
             aria-label={`${bag.days_rested} days rested`}
             title={`${bag.days_rested} days rested`}
           >
-            <strong class="text-[0.95rem] font-semibold tabular-nums text-ink">{bag.days_rested}</strong>{" "}
+            <strong class="text-[0.9rem] font-semibold tabular-nums text-ink">{bag.days_rested}</strong>{" "}
             <span class="text-muted" aria-hidden="true">d</span>
           </span>
         )
@@ -58,6 +59,8 @@ const extraNotes = active ? Math.max(0, bag.tasting_notes.length - notes.length)
       <BagMenu bag={bag} place="board" compact />
     </div>
   </div>
+
+  <div data-rest-slot class={`mt-1 empty:hidden${notes.length === 0 ? " lg:pr-7" : ""}`}><RestRuler bag={bag} /></div>
 
   {
     notes.length > 0 && (
