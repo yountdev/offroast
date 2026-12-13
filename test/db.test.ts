@@ -15,7 +15,7 @@ import {
 import { DbError } from "../src/lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../src/lib/db/options";
 import { getStats, updateSettings } from "../src/lib/db/stats";
-import { getRestConfig, resetRestConfig, saveRestConfig, setRoasterRest } from "../src/lib/db/rest";
+import { getRestConfig, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
 import { bagCreate } from "../src/shared/schemas";
 import { writeBackup } from "../src/lib/backup";
@@ -515,6 +515,17 @@ describe("rest windows", () => {
     expect((await getRestConfig(db())).decaf).toEqual({ start: 10, stale: 20 });
     await resetRestConfig(db());
     expect(await getRestConfig(db())).toEqual(DEFAULT_REST_CONFIG);
+  });
+
+  it("hides every window while the timeline is off", async () => {
+    const bag = await add({ roast_date: "2026-11-01", roast_level: "light" });
+    await setRestEnabled(db(), false);
+    expect((await getBag(db(), bag.id, TODAY)).rest).toBeNull();
+    expect((await getRestConfig(db())).enabled).toBe(false);
+    await resetRestConfig(db());
+    expect((await getRestConfig(db())).enabled).toBe(false);
+    await setRestEnabled(db(), true);
+    expect((await getBag(db(), bag.id, TODAY)).rest).not.toBeNull();
   });
 
   it("refuses a rest for an unknown roaster", async () => {
