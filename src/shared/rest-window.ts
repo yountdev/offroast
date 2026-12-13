@@ -97,9 +97,15 @@ export function restWindow(input: WindowInput, config: RestConfig = DEFAULT_REST
 
   const minimum = input.rest_days ?? input.roaster_rest_days;
   const source: RestSource = input.rest_days !== null ? "bag" : input.roaster_rest_days !== null ? "roaster" : "level";
-  if (minimum !== null && w.ready > 0) {
-    const ratio = minimum / w.ready;
-    w = mapWindow(w, (v, k) => (k === "ready" ? minimum : v * ratio));
+  if (minimum !== null) {
+    // Scaling to or from zero loses the window. Shift it intact in those cases.
+    const ready = w.ready;
+    if (ready === 0 || minimum === 0) {
+      w = mapWindow(w, (v) => v - ready + minimum);
+    } else {
+      const ratio = minimum / ready;
+      w = mapWindow(w, (v, k) => (k === "ready" ? minimum : v * ratio));
+    }
   }
 
   if (input.caffeine === "decaf") {
