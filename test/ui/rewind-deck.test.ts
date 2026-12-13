@@ -170,4 +170,29 @@ describe("RewindDeck", () => {
     expect(screen.getByRole("button", { name: "Download PNG" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Story mode" })).toBeTruthy();
   });
+
+  it("shows typical rest and finish stats only when dated bags exist", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const plain = buildRewind(sampleBags(), 2026, 200, 2026);
+    const { unmount } = render(RewindDeck, { props: { report: plain } });
+    await user.click(await screen.findByRole("button", { name: "View all cards" }));
+    expect(screen.queryByText("Typical rest at opening")).toBeNull();
+    expect(screen.queryByText("Typical days to finish")).toBeNull();
+    unmount();
+    window.history.replaceState(null, "", "/");
+
+    const dated = sampleBags().map((b, i) => ({
+      ...b,
+      opened_on: "2026-05-01",
+      emptied_on: "2026-05-10",
+      rest_at_open: 10 + i * 2,
+      days_open: 9,
+    }));
+    render(RewindDeck, { props: { report: buildRewind(dated, 2026, 200, 2026) } });
+    await user.click(await screen.findByRole("button", { name: "View all cards" }));
+    expect(screen.getByText("Typical rest at opening")).toBeTruthy();
+    expect(screen.getByText("Typical days to finish")).toBeTruthy();
+    expect(screen.getByText("Fastest finish")).toBeTruthy();
+  });
 });

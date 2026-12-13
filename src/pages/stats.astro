@@ -2,7 +2,9 @@
 import { env } from "cloudflare:workers";
 import StatBarCard from "../components/StatBarCard.astro";
 import App from "../layouts/App.astro";
+import { listBags } from "../lib/db/bags";
 import { getTagStats } from "../lib/db/stats";
+import { summarizeOpening } from "../lib/opening";
 import { isRewindSeason, pastRewindYears, rewindYearFor } from "../lib/rewind";
 import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
@@ -10,13 +12,16 @@ import { todayIn } from "../shared/dates";
 const today = todayIn();
 const showRewind = isRewindSeason(today);
 const rewindYear = rewindYearFor(today);
-const [stats, dateRows] = await Promise.all([
+const [stats, allBags, dateRows] = await Promise.all([
   getTagStats(env.DB),
+  listBags(env.DB, {}, today),
   showRewind
     ? Promise.resolve(null)
     : env.DB.prepare("SELECT roast_date, created_at FROM bags").all<{ roast_date: string | null; created_at: string }>(),
 ]);
 const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
+const opening = summarizeOpening(allBags);
+const showOpening = opening.rest !== null || opening.finish !== null;
 const families = [...stats.families].sort((a, b) => compareFamilies(a.family, b.family));
 const maxFamily = Math.max(1, ...families.map((f) => f.bags));
 ---
@@ -45,6 +50,34 @@ const maxFamily = Math.max(1, ...families.map((f) => f.bags));
     <StatBarCard title="Processes" items={stats.processes} filterKey="processing" />
     <StatBarCard title="Varieties" items={stats.varieties} filterKey="varietal" />
   </div>
+
+  {
+    showOpening && (
+      <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
+        <h2 class="mt-0 mb-3 text-[1.05rem] font-semibold">Opening and finishing</h2>
+        <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+          {opening.rest && (
+            <div>
+              <dt class="text-[0.82rem] text-muted">Rest at opening</dt>
+              <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink tabular-nums">{plural(opening.rest.median, "day")}</dd>
+              <dd class="m-0 mt-0.5 text-[0.8rem] text-muted tabular-nums">
+                Median across {plural(opening.rest.count, "bag")}, average {plural(opening.rest.average, "day")}
+              </dd>
+            </div>
+          )}
+          {opening.finish && (
+            <div>
+              <dt class="text-[0.82rem] text-muted">Days to finish</dt>
+              <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink tabular-nums">{plural(opening.finish.median, "day")}</dd>
+              <dd class="m-0 mt-0.5 text-[0.8rem] text-muted tabular-nums">
+                Median across {plural(opening.finish.count, "bag")}, average {plural(opening.finish.average, "day")}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
+    )
+  }
 
   {
     families.length > 0 && (

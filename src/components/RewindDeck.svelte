@@ -28,8 +28,15 @@
     if (h.mostComplexBag) items.push({ label: "Most tasting notes", item: h.mostComplexBag });
     if (h.longestRestedBag) items.push({ label: "Most patient rest", item: h.longestRestedBag });
     if (h.deepestFreezeBag) items.push({ label: "Deepest freeze", item: h.deepestFreezeBag });
+    if (h.fastestFinishBag) items.push({ label: "Fastest finish", item: h.fastestFinishBag });
     return items;
   });
+
+  const caffeineSpan = $derived(
+    ["col-span-2 sm:col-span-1", "col-span-1 sm:col-span-3", "col-span-2 sm:col-span-2"][
+      Number(Boolean(report.restAtOpen)) + Number(Boolean(report.daysToFinish))
+    ],
+  );
 
   const slides = $derived.by((): SlideDef[] => {
     if (report.totalBags === 0) return [];
@@ -885,7 +892,31 @@
                   </dd>
                 </div>
 
-                <div class="col-span-2 sm:col-span-1">
+                {#if report.restAtOpen}
+                  <div>
+                    <dt class="text-[0.82rem] text-muted">Typical rest at opening</dt>
+                    <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink">
+                      {plural(report.restAtOpen.median, "day")}
+                    </dd>
+                    <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
+                      Median across {plural(report.restAtOpen.count, "bag")}
+                    </dd>
+                  </div>
+                {/if}
+
+                {#if report.daysToFinish}
+                  <div>
+                    <dt class="text-[0.82rem] text-muted">Typical days to finish</dt>
+                    <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink">
+                      {plural(report.daysToFinish.median, "day")}
+                    </dd>
+                    <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
+                      Median across {plural(report.daysToFinish.count, "bag")}
+                    </dd>
+                  </div>
+                {/if}
+
+                <div class={caffeineSpan}>
                   <dt class="text-[0.82rem] text-muted">Caffeine</dt>
                   <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink">
                     {Math.round((report.caffeine.regular / report.totalBags) * 100)}% full caffeine

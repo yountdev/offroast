@@ -1,6 +1,7 @@
 import type { BagState } from "../shared/rest";
 import type { Family } from "../shared/schemas";
 import type { Bag } from "./db/bags";
+import { summarizeOpening, type DaySpread } from "./opening";
 import { FAMILY_LABEL, formatDate, formatGrams, formatWeight, plural } from "./ui";
 
 export interface RankedEntity {
@@ -122,6 +123,8 @@ export interface RewindReport {
   totalFreezeCycles: number;
   totalDaysFrozen: number;
   avgDaysRested: number | null;
+  restAtOpen: DaySpread | null;
+  daysToFinish: DaySpread | null;
   highlights: {
     firstBag: BagHighlight | null;
     latestBag: BagHighlight | null;
@@ -130,6 +133,7 @@ export interface RewindReport {
     mostComplexBag: BagHighlight | null;
     longestRestedBag: BagHighlight | null;
     deepestFreezeBag: BagHighlight | null;
+    fastestFinishBag: BagHighlight | null;
   };
 }
 
@@ -572,6 +576,9 @@ export function buildRewind(
       .filter((b) => b.days_frozen > 0)
       .sort((a, b) => b.days_frozen - a.days_frozen || b.freezes.length - a.freezes.length || a.id - b.id)[0] ?? null;
 
+  const opening = summarizeOpening(bags);
+  const fastest = opening.fastest;
+
   const persona = derivePersona({
     totalBags,
     uniqueRoasters: roasters.unique,
@@ -619,6 +626,8 @@ export function buildRewind(
     totalFreezeCycles,
     totalDaysFrozen,
     avgDaysRested,
+    restAtOpen: opening.rest,
+    daysToFinish: opening.finish,
     highlights: {
       firstBag: firstEntry
         ? {
@@ -690,6 +699,15 @@ export function buildRewind(
               deepestFreeze.freezes.length > 1
                 ? `Frozen across ${plural(deepestFreeze.freezes.length, "cycle")}`
                 : "Longest time in the freezer",
+          }
+        : null,
+      fastestFinishBag: fastest
+        ? {
+            id: fastest.id,
+            name: fastest.name,
+            roaster: fastest.roaster?.name ?? null,
+            metric: plural(fastest.days_open ?? 0, "day"),
+            detail: "Fastest to finish",
           }
         : null,
     },
