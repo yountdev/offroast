@@ -8,7 +8,7 @@ import { actions } from "../helpers/astro-actions";
 
 afterEach(cleanup);
 
-const lists: PickerLists = { roasters: [], origins: [], processing: [], varietals: [], tasting_notes: [] };
+const lists: PickerLists = { roasters: [], origins: [], regions: [], producers: [], farms: [], processing: [], varietals: [], tasting_notes: [] };
 
 function bag(overrides: Partial<Bag>): Bag {
   return {
@@ -20,6 +20,9 @@ function bag(overrides: Partial<Bag>): Bag {
     low_caf_reason: null,
     product_url: null,
     image_key: null,
+    region: null,
+    producer: null,
+    farm: null,
     roaster: null,
     origin: null,
     amount_g: 250,

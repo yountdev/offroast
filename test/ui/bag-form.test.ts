@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import BagForm from "../../src/components/bags/BagForm.svelte";
@@ -8,7 +8,14 @@ afterEach(cleanup);
 
 const lists: PickerLists = {
   roasters: [{ name: "Shoebox" }],
-  origins: [{ name: "Kenya" }],
+  origins: [{ name: "Kenya" }, { name: "Colombia" }],
+  regions: [
+    { name: "Nyeri", origin: "Kenya" },
+    { name: "Kirinyaga", origin: "Kenya" },
+    { name: "Huila", origin: "Colombia" },
+  ],
+  producers: [{ name: "Juan Peña" }],
+  farms: [{ name: "Finca El Paraiso" }],
   processing: [{ name: "Washed" }],
   varietals: [],
   tasting_notes: [{ name: "Blackcurrant", tone: "purple" }],
@@ -160,4 +167,35 @@ it("guards unsaved changes on Cancel and allows unload during successful submit"
   // Successful submit does not trigger beforeunload
   await user.click(screen.getByRole("button", { name: "Add bag" }));
   expect(unloadPreventedDuringSubmit).toEqual([false]);
+});
+
+it("suggests regions for the chosen origin and autofills producer and farm", async () => {
+  const { user, submit } = setup();
+  await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
+  await user.type(screen.getByRole("combobox", { name: "Origin" }), "Kenya{Enter}");
+  await user.click(screen.getByRole("combobox", { name: "Region" }));
+  const offered = within(screen.getByRole("listbox", { name: "Region" }))
+    .getAllByRole("option")
+    .map((o) => o.textContent?.trim());
+  expect(offered).toEqual(["Nyeri", "Kirinyaga"]);
+  await user.type(screen.getByRole("combobox", { name: "Region" }), "nyeri{Enter}");
+  await user.type(screen.getByRole("combobox", { name: "Producer" }), "juan peña");
+  await user.tab();
+  await user.type(screen.getByRole("combobox", { name: "Farm or station" }), "Kamwangi factory");
+  await user.tab();
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ origin: "Kenya", region: "Nyeri", producer: "Juan Peña", farm: "Kamwangi factory" }),
+  );
+});
+
+it("clears a region that doesn't belong to the new origin", async () => {
+  const { user } = setup();
+  const origin = screen.getByRole("combobox", { name: "Origin" });
+  const region = screen.getByRole("combobox", { name: "Region" }) as HTMLInputElement;
+  await user.type(origin, "Kenya{Enter}");
+  await user.type(region, "Nyeri{Enter}");
+  await user.clear(origin);
+  await user.type(origin, "Colombia{Enter}");
+  expect(region.value).toBe("");
 });

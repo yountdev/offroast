@@ -28,6 +28,10 @@ const level = ROAST_LEVELS.find((l) => l === params.get("level")) ?? null;
 const family = FAMILIES.find((f) => f === params.get("family")) ?? null;
 const roaster = num("roaster");
 const origin = num("origin");
+const text = (key: string) => (params.get(key) ?? "").trim() || null;
+const region = text("region");
+const producer = text("producer");
+const sameText = (a: string | null, b: string) => a?.toLocaleLowerCase() === b.toLocaleLowerCase();
 const tagFilters = [
   { key: "processing", label: "Process", kind: "processing", pick: (b: Bag) => b.processing },
   { key: "varietal", label: "Variety", kind: "varietal", pick: (b: Bag) => b.varietals },
@@ -40,6 +44,7 @@ const matchesQuery = (b: Bag) =>
   b.name.toLocaleLowerCase().includes(qLower) ||
   (b.roaster?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
   (b.origin?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
+  [b.region, b.producer, b.farm].some((v) => v?.toLocaleLowerCase().includes(qLower)) ||
   b.processing.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
   b.varietals.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
   b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower));
@@ -54,10 +59,17 @@ const bags = all
       (!family || b.tasting_notes.some((t) => t.family === family)) &&
       (!roaster || b.roaster?.id === roaster) &&
       (!origin || b.origin?.id === origin) &&
+      (!region || sameText(b.region, region)) &&
+      (!producer || sameText(b.producer, producer)) &&
       tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
   )
   .sort(compareByRoastDate);
-const secondaryCount = [caffeine, level, ...Object.values(tagIds)].filter(Boolean).length;
+const secondaryCount = [caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length;
+const textChoices = (values: { name: string }[], current: string | null) => {
+  const names = [...new Map(values.map((v) => [v.name.toLocaleLowerCase(), v.name])).values()];
+  if (current && !names.some((n) => sameText(n, current))) names.push(current);
+  return names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+};
 const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
 const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
 const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
@@ -110,6 +122,14 @@ const sel = (on: boolean) =>
         <select class={sel(Boolean(level))} name="level" aria-label="Roast level">
           <option value="">Roast level</option>
           {ROAST_LEVELS.map((l) => <option value={l} selected={l === level}>{ROAST_LEVEL_LABEL[l]}</option>)}
+        </select>
+        <select class={sel(Boolean(region))} name="region" aria-label="Region">
+          <option value="">Region</option>
+          {textChoices(options.regions, region).map((r) => <option value={r} selected={sameText(region, r)}>{r}</option>)}
+        </select>
+        <select class={sel(Boolean(producer))} name="producer" aria-label="Producer">
+          <option value="">Producer</option>
+          {textChoices(options.producers, producer).map((p) => <option value={p} selected={sameText(producer, p)}>{p}</option>)}
         </select>
         {
           tagFilters.map((f) => (

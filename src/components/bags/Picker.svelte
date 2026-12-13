@@ -25,6 +25,15 @@
   let active = $state(0);
   let input: HTMLInputElement;
 
+  // A single value changed from outside (cleared by another field) shows up in the box.
+  $effect(() => {
+    if (multiple) return;
+    const next = (value as string | null) ?? "";
+    untrack(() => {
+      if (!open && lc(next) !== lc(query.trim())) query = next;
+    });
+  });
+
   const chosen = $derived(multiple ? (value as string[]) : []);
   const toneOf = (name: string) => options.find((o) => lc(o.name) === lc(name))?.tone ?? null;
   const isKnown = (name: string) => options.some((o) => lc(o.name) === lc(name));
