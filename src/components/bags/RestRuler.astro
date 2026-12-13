@@ -19,7 +19,7 @@ const view = rulerView(bag, today);
         <div class="absolute inset-y-0 right-0 bg-rest-ready" style={`left:${view.pct(view.status.window.ready)}%`} />
         <div
           class="absolute inset-y-0 bg-rest-peak"
-          style={`left:${view.pct(view.status.window.peak_start)}%;width:${view.pct(view.status.window.peak_end) - view.pct(view.status.window.peak_start)}%`}
+          style={view.peakStyle}
         />
         <div class="absolute -inset-y-[3px] w-0.5 rounded-[1px] bg-ink ring-1 ring-surface" style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - 1px)`} />
       </div>
