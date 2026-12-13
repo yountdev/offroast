@@ -2,12 +2,14 @@
 import BagList from "./bags/BagList.astro";
 import App from "../layouts/App.astro";
 import { listBags } from "../lib/db/bags";
+import { getRestConfig } from "../lib/db/rest";
 import { getStats } from "../lib/db/stats";
 import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const [all, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
+const [all, stats, rest] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB), getRestConfig(env.DB)]);
+const showRestToggle = rest.enabled && all.some((b) => b.rest);
 const onHand = all.filter((b) => b.state !== "empty");
 const viewParam = Astro.url.searchParams.get("view");
 const views = ["all", "open", "sealed", "frozen"] as const;
@@ -32,6 +34,7 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
 ---
 
 <App title="Queue">
+  {showRestToggle && <script is:inline>if (localStorage.getItem("offroast:queue-rest") === "off") document.documentElement.dataset.hideRest = "";</script>}
   <div class="page-head">
     <h1 class="page-title">Queue</h1>
     <span class="muted text-[0.9rem]" title={tooltip}>
@@ -40,7 +43,8 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
   </div>
   {
     onHand.length > 0 && (
-      <nav aria-label="Filter queue" class="mb-4 flex flex-wrap gap-1.5 font-ui">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <nav aria-label="Filter queue" class="flex flex-wrap gap-1.5 font-ui">
         {pills.map((p) => (
           <a
             href={p.href}
@@ -52,6 +56,20 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
           </a>
         ))}
       </nav>
+      {showRestToggle && (
+        <button
+          type="button"
+          data-rest-toggle
+          aria-pressed="true"
+          class="group inline-flex min-h-[2.1rem] cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 font-ui text-[0.86rem] text-muted transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-pressed:text-ink pointer-coarse:min-h-11"
+        >
+          <span class="relative h-4 w-7 rounded-full bg-line transition-colors group-aria-pressed:bg-accent" aria-hidden="true">
+            <span class="absolute top-0.5 left-0.5 size-3 rounded-full bg-surface transition-transform group-aria-pressed:translate-x-3" />
+          </span>
+          Rest timeline
+        </button>
+      )}
+      </div>
     )
   }
   {
@@ -68,3 +86,23 @@ const tooltip = `${formatGrams(stats.grams_on_hand)} on hand — ${weeks} ${stat
     )
   }
 </App>
+
+<script>
+  const key = "offroast:queue-rest";
+  const button = document.querySelector<HTMLButtonElement>("[data-rest-toggle]");
+  if (button) {
+    const root = document.documentElement;
+    const sync = () => button.setAttribute("aria-pressed", String(!("hideRest" in root.dataset)));
+    sync();
+    button.addEventListener("click", () => {
+      if ("hideRest" in root.dataset) {
+        delete root.dataset.hideRest;
+        localStorage.removeItem(key);
+      } else {
+        root.dataset.hideRest = "";
+        localStorage.setItem(key, "off");
+      }
+      sync();
+    });
+  }
+</script>

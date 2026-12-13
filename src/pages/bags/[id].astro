@@ -127,7 +127,7 @@ const hasProfile = Boolean(bag && (bag.roast_level || bag.agtron !== null || bag
                       <dd class="m-0 text-[0.95rem] text-ink">
                         {[bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], bag.agtron !== null && `Agtron ${bag.agtron}`]
                           .filter(Boolean)
-                          .join(" · ")}
+                          .join(", ")}
                       </dd>
                     </div>
                   )}
