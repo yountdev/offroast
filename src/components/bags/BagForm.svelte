@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
+  import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../../shared/rest-window";
   import Picker from "./Picker.svelte";
   import type { BagValues, PickerLists } from "./types";
 
@@ -37,12 +38,14 @@
   let busy = $state(false);
   let allowUnload = false;
   let error = $state("");
-  let fieldError = $state<"name" | "amount" | "product_url" | null>(null);
+  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | null>(null);
   let confirmDiscard = $state(false);
 
   let nameInput: HTMLInputElement;
   let amountInput: HTMLInputElement;
   let urlInput: HTMLInputElement;
+  let agtronInput: HTMLInputElement;
+  let restInput: HTMLInputElement;
 
   const states = [
     { value: "sealed", label: "Sealed", tone: "blue" },
@@ -62,6 +65,22 @@
   let decafMethod = $state(untrack(() => initial.decaf_method ?? ""));
   let lowCafReason = $state(untrack(() => initial.low_caf_reason ?? ""));
   let productUrl = $state(untrack(() => initial.product_url ?? ""));
+  let agtron = $state(untrack(() => (initial.agtron == null ? "" : String(initial.agtron))));
+  let restDays = $state(untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days))));
+
+  const roasterRest = $derived(lists.roasters.find((r) => r.name === values.roaster)?.rest_days ?? null);
+  const agtronLevel = $derived.by(() => {
+    const n = Number(agtron);
+    if (!agtron.trim() || !Number.isFinite(n)) return null;
+    return ROAST_LEVELS.find((l) => n >= AGTRON_RANGE[l][0]) ?? "dark";
+  });
+
+  function wholeOrNull(text: string, max: number): number | null | undefined {
+    const t = text.trim();
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isInteger(n) && n >= 0 && n <= max ? n : undefined;
+  }
 
   const initialSnapshot = untrack(() =>
     JSON.stringify({
@@ -71,6 +90,8 @@
       decaf_method: initial.decaf_method ?? "",
       low_caf_reason: initial.low_caf_reason ?? "",
       product_url: initial.product_url ?? "",
+      agtron: initial.agtron == null ? "" : String(initial.agtron),
+      rest_days: initial.rest_days == null ? "" : String(initial.rest_days),
     }),
   );
 
@@ -82,6 +103,8 @@
       decaf_method: decafMethod,
       low_caf_reason: lowCafReason,
       product_url: productUrl,
+      agtron,
+      rest_days: restDays,
     }) !== initialSnapshot,
   );
 
@@ -134,6 +157,20 @@
       urlInput?.focus();
       return;
     }
+    const agtronValue = wholeOrNull(agtron, 150);
+    if (agtronValue === undefined) {
+      fieldError = "agtron";
+      error = "Agtron needs to be a whole number from 0 to 150.";
+      agtronInput?.focus();
+      return;
+    }
+    const restValue = wholeOrNull(restDays, 365);
+    if (restValue === undefined) {
+      fieldError = "rest_days";
+      error = "Rest needs to be a whole number of days, up to 365.";
+      restInput?.focus();
+      return;
+    }
     busy = true;
     allowUnload = true;
     error = "";
@@ -147,6 +184,8 @@
         product_url: trimmedUrl || null,
         amount_g: grams,
         roast_date: values.roast_date || null,
+        agtron: agtronValue,
+        rest_days: restValue,
       });
       if (message) {
         allowUnload = false;
@@ -296,6 +335,65 @@
         </div>
       {/if}
     </div>
+  </div>
+
+  <fieldset class="col-span-full m-0 border-0 p-0">
+    <legend class="stack mb-[0.35rem] p-0">Roast level</legend>
+    <div class="flex flex-wrap gap-1 font-ui">
+      {#each ROAST_LEVELS as level (level)}
+        <button
+          type="button"
+          aria-pressed={values.roast_level === level}
+          class={`cursor-pointer rounded border px-2.5 py-1 text-[0.85rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-9 ${values.roast_level === level ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+          onclick={() => (values.roast_level = values.roast_level === level ? null : level)}
+        >
+          {ROAST_LEVEL_LABEL[level]}
+        </button>
+      {/each}
+    </div>
+    <small class="muted mt-1 block">Sets the rest window. Leave it blank to hide the window. Tap again to clear.</small>
+  </fieldset>
+
+  <div class="col-span-full grid grid-cols-2 gap-3">
+    <label class="stack">
+      Agtron (ground)
+      <input
+        bind:this={agtronInput}
+        class="field"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        bind:value={agtron}
+        placeholder="Optional"
+        aria-invalid={fieldError === "agtron" ? "true" : undefined}
+        aria-describedby={fieldError === "agtron" ? `${formId}-error` : undefined}
+        oninput={() => {
+          if (fieldError === "agtron") fieldError = null;
+        }}
+      />
+      {#if agtronLevel && agtronLevel !== values.roast_level}
+        <small class="muted">
+          Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}.
+          <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-ink underline" onclick={() => (values.roast_level = agtronLevel)}>Use it</button>
+        </small>
+      {/if}
+    </label>
+    <label class="stack">
+      Rest (days)
+      <input
+        bind:this={restInput}
+        class="field"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        bind:value={restDays}
+        placeholder={roasterRest != null ? `${roasterRest} (roaster)` : "Optional"}
+        aria-invalid={fieldError === "rest_days" ? "true" : undefined}
+        aria-describedby={fieldError === "rest_days" ? `${formId}-error` : undefined}
+        oninput={() => {
+          if (fieldError === "rest_days") fieldError = null;
+        }}
+      />
+      <small class="muted">Only if the bag says something different.</small>
+    </label>
   </div>
 
   <label class="stack col-span-full">

@@ -1,11 +1,14 @@
+import { getRestConfig } from "./rest";
 import { getSettings, type Settings } from "./stats";
+import type { RestConfig } from "../../shared/rest-window";
 
 export interface ExportFile {
   format: "offroast";
   version: 1;
   exported_at: string;
   settings: Settings;
-  roasters: { id: number; name: string }[];
+  rest: RestConfig;
+  roasters: { id: number; name: string; rest_min_days: number | null }[];
   origins: { id: number; name: string }[];
   tags: { id: number; kind: string; name: string; family: string | null }[];
   bags: Record<string, unknown>[];
@@ -14,14 +17,15 @@ export interface ExportFile {
 }
 
 export async function buildExport(db: D1Database, now = new Date()): Promise<ExportFile> {
-  const [settings, [roasters, origins, tags, bags, bagTags, freezes]] = await Promise.all([
+  const [settings, rest, [roasters, origins, tags, bags, bagTags, freezes]] = await Promise.all([
     getSettings(db),
+    getRestConfig(db),
     db.batch([
-      db.prepare("SELECT id, name FROM roasters ORDER BY id"),
+      db.prepare("SELECT id, name, rest_min_days FROM roasters ORDER BY id"),
       db.prepare("SELECT id, name FROM origins ORDER BY id"),
       db.prepare("SELECT id, kind, name, family FROM tags ORDER BY id"),
       db.prepare(
-        `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, amount_g, roast_date, opened_on, emptied_on, notion_page_id, created_at, updated_at
+        `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, amount_g, roast_date, roast_level, agtron, rest_days, opened_on, emptied_on, notion_page_id, created_at, updated_at
            FROM bags ORDER BY id`,
       ),
       db.prepare("SELECT bag_id, tag_id FROM bag_tags ORDER BY bag_id, tag_id"),
@@ -34,6 +38,7 @@ export async function buildExport(db: D1Database, now = new Date()): Promise<Exp
     version: 1,
     exported_at: now.toISOString(),
     settings,
+    rest,
     roasters: rows(roasters),
     origins: rows(origins),
     tags: rows(tags),

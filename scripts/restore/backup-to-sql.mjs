@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const TABLES = [
-  ["roasters", ["id", "name"]],
+  ["roasters", ["id", "name", "rest_min_days"]],
   ["origins", ["id", "name"]],
   ["tags", ["id", "kind", "name", "family"]],
-  ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "amount_g", "roast_date", "opened_on", "emptied_on", "notion_page_id", "created_at", "updated_at"]],
+  ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "notion_page_id", "created_at", "updated_at"]],
   ["bag_tags", ["bag_id", "tag_id"]],
   ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before"]],
 ];
@@ -27,6 +27,11 @@ export function backupToSql(file) {
   }
   for (const [key, value] of Object.entries(file.settings)) {
     lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+  }
+  if (file.rest) {
+    for (const [key, value] of [["rest_windows", file.rest.windows], ["rest_decaf", file.rest.decaf]]) {
+      lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(JSON.stringify(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+    }
   }
   return lines.join("\n") + "\n";
 }
