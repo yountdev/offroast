@@ -90,7 +90,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
             <td class={td}>
               <StateChip state={bag.state} href={`/all?state=${bag.state}`} />
             </td>
-            <td class={`${td} max-w-[16rem] break-words`}>
+            <td class={`${td} max-w-[16rem] min-w-40 break-words`}>
               {bag.roaster && (
                 <a class="mb-0.5 block font-body text-base font-semibold text-ink no-underline hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
                   {bag.roaster.name}
