@@ -1,4 +1,4 @@
-export const MAX_TAG_ROWS = 3;
+export const MAX_TAG_ROWS = 2;
 export const ROW_TOLERANCE_PX = 4;
 
 function firstOverflowIndex(elements: HTMLElement[], maxRows: number): number {
@@ -94,6 +94,19 @@ export function clampTagCell(cell: HTMLElement, expanded: boolean, maxRows = MAX
     toggle.textContent = `+${items.length - visibleCount}`;
   }
 
+  // Backing off a wide chip can leave room for a narrower later one beside the toggle.
+  for (let i = visibleCount; i < items.length && visibleCount < items.length - 1; i++) {
+    items[i].hidden = false;
+    toggle.textContent = `+${items.length - visibleCount - 1}`;
+    const shown = [...items.filter((item) => !item.hidden), toggle];
+    if (firstOverflowIndex(shown, maxRows) === -1) {
+      visibleCount += 1;
+    } else {
+      items[i].hidden = true;
+      toggle.textContent = `+${items.length - visibleCount}`;
+    }
+  }
+
   const hiddenCount = items.length - visibleCount;
   const singular = cell.dataset.tagSingular || "tag";
   const plural = cell.dataset.tagPlural || "tags";
@@ -181,7 +194,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
 
   let mutationObserver: MutationObserver | null = null;
   if (typeof MutationObserver !== "undefined" && document.documentElement) {
-    mutationObserver = new MutationObserver(() => scheduleSync());
+    mutationObserver = new MutationObserver(() => syncAll());
     mutationObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-hide-rest"],
@@ -190,7 +203,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
 
   let active = true;
   document.fonts?.ready?.then(() => {
-    if (active) scheduleSync();
+    if (active) syncAll();
   });
 
   syncAll();

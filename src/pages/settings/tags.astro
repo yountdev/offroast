@@ -1,0 +1,7 @@
+---
+import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
+
+const tab = Astro.url.searchParams.get("tab");
+const target = tab && tab in LIST_PAGES ? LIST_PAGES[tab as ListKey].href : LIST_PAGES.roasters.href;
+return Astro.redirect(target, 302);
+---

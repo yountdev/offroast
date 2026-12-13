@@ -14,14 +14,16 @@ const chipClass = (t: TagRef) => (colored && t.family ? `chip tone-${FAMILY_TONE
 ---
 
 {
-  tags.length > 0 && (
+  (tags.length > 0 || Astro.slots.has("default")) && (
     <span class="chips" data-tag-list>
+      <slot />
       {tags.map((t) =>
         filterKey ? (
           <a
             data-tag-item
             class={`${chipClass(t)} no-underline ${isToned(t) ? "hover:underline" : "hover:border-muted hover:text-ink"}`}
             href={`/all?${filterKey}=${t.id}`}
+            title={t.name}
           >
             {t.name}
           </a>

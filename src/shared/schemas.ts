@@ -127,15 +127,31 @@ export type SettingsUpdate = z.output<typeof settingsUpdate>;
 
 const day = z.number().int().min(0).max(730);
 const levelWindow = z
-  .object({ ready: day, peak_start: day, peak_end: day, stale: day })
-  .refine((w) => w.ready <= w.peak_start && w.peak_start <= w.peak_end && w.peak_end < w.stale, {
-    message: "Each level needs ready ≤ peak from ≤ peak to < stale.",
+  .object({ ready: day, peak_start: day, peak_end: day })
+  .refine((w) => w.ready <= w.peak_start && w.peak_start <= w.peak_end, {
+    message: "Each level needs ready ≤ peak from ≤ peak to.",
   });
 
 export const restSettingsUpdate = z.object({
   windows: z.record(roastLevel, levelWindow),
-  decaf: z.object({ start: z.number().int().min(0).max(90), stale: z.number().int().min(0).max(90) }),
+  decaf: z.object({ start: z.number().int().min(0).max(90) }),
 });
 export type RestSettingsUpdate = z.output<typeof restSettingsUpdate>;
 
 export const roasterRestUpdate = z.object({ id, rest_min_days: restDays.nullable() });
+
+const idList = z.array(id).max(10_000);
+export const mergeUndo = z.object({
+  table: optionTable,
+  into: id,
+  from: z.object({
+    id,
+    name,
+    kind: z.enum(TAG_KINDS).optional(),
+    family: family.nullable().optional(),
+    rest_min_days: restDays.nullable().optional(),
+  }),
+  bags: idList,
+  added: idList,
+});
+export type MergeUndo = z.output<typeof mergeUndo>;

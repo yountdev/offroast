@@ -11,7 +11,7 @@ import { env } from "cloudflare:workers";
 const BOARD_ORDER: BagState[] = ["open", "sealed", "frozen", "empty"];
 const EMPTY_COPY: Record<BagState, string> = {
   sealed: "No sealed bags",
-  open: "No open bags — drag a bag here",
+  open: "No open bags. Drag one here.",
   frozen: "No frozen bags",
   empty: "No empty bags",
 };
@@ -38,7 +38,7 @@ const columns = BOARD_ORDER.map((state) => {
           class={`rounded-md border border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] p-[0.9rem] tone-${STATE_TONE[col.state]}${col.state === "empty" ? " col-span-full" : ""}`}
           aria-labelledby={`col-${col.state}`}
         >
-          <h2 id={`col-${col.state}`} class="mb-[0.6rem] flex items-center justify-between gap-2 text-base">
+          <h2 id={`col-${col.state}`} class="sticky top-0 z-10 -mx-[0.9rem] -mt-[0.9rem] flex items-center justify-between gap-2 rounded-t-md bg-inherit px-[0.9rem] pt-[0.9rem] pb-[0.6rem] text-base">
             <a class="chip text-[0.9rem] font-semibold no-underline decoration-1 underline-offset-2 hover:underline" href={`/all?state=${col.state}`}>
               {STATE_LABEL[col.state]}
             </a>

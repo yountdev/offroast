@@ -1,15 +1,36 @@
-import { addDays, daysBetween } from "../shared/dates";
-import { ROAST_LEVEL_LABEL, STAGE_LABEL, type RestStatus, type RoastLevel } from "../shared/rest-window";
-import type { BagState, FreezePeriod } from "../shared/rest";
+import { ROAST_LEVEL_LABEL, type RestStage, type RestStatus, type RoastLevel } from "../shared/rest-window";
+import { hasFrozenDoses, type FreezePeriod, type BagState } from "../shared/rest";
 import { possessive } from "./ui";
 
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const short = (iso: string) => shortDate.format(new Date(`${iso}T00:00:00Z`));
-const inDays = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
+export function approxMark(days: number): string {
+  if (days <= 0) return "Day 0";
+  if (days < 7) return `~${days} d`;
+  return `~${Math.round(days / 7)} wk`;
+}
+
+export function approxRange(start: number, end: number): string {
+  if (start < 7 && end < 7) {
+    if (start === end) return approxMark(start);
+    return `~${start}–${end} d`;
+  }
+  if (start < 7) return `~${start} d–${Math.round(end / 7)} wk`;
+  const a = Math.round(start / 7);
+  const b = Math.round(end / 7);
+  return a === b ? `~${a} wk` : `~${a}–${b} wk`;
+}
+
+const approxWeeks = (days: number) => Math.max(1, Math.round(days / 7));
+
+const FROZEN_LABEL: Record<RestStage, string> = {
+  resting: "Frozen while resting",
+  ready: "Frozen while ready",
+  peak: "Frozen at peak",
+  fading: "Frozen while fading",
+};
 
 export interface RulerBag {
   state: BagState;
-  freezes: readonly FreezePeriod[];
+  freezes?: readonly FreezePeriod[];
   days_rested: number | null;
   rest: RestStatus | null;
   roast_level: RoastLevel | null;
@@ -22,65 +43,69 @@ export interface RulerView {
   status: RestStatus;
   line: string;
   urgent: boolean;
-  urgency: "peak" | "stale" | null;
+  urgency: "peak" | "fading" | null;
   paused: boolean;
+  fading: boolean;
   scale: number;
   readyStyle: string;
   peakStyle: string;
-  staleLeft: number;
-  pastStale: boolean;
+  peakEndLeft: number;
   pct: (day: number) => number;
   label: string;
-  /** Calendar date for a day rested, or null while the clock is paused. */
-  dateFor: (day: number) => string | null;
   source: string;
 }
 
-export function rulerView(bag: RulerBag, today: string): RulerView | null {
+export function rulerView(bag: RulerBag): RulerView | null {
   const status = bag.rest;
   if (!status || bag.days_rested === null || bag.state === "empty") return null;
-  const { window: w, stage, days_to_next, alert } = status;
+  const { window: w, stage, days_to_next } = status;
   const now = bag.days_rested;
-  const frozen = bag.state === "frozen";
-  const dateFor = (day: number) => {
-    if (frozen) return null;
-    let date = addDays(today, day - now);
-    // Walk backward through chronological freezes to find when the day was first reached.
-    for (let i = bag.freezes.length - 1; i >= 0; i--) {
-      const { started_on, ended_on } = bag.freezes[i];
-      if (!ended_on) continue;
-      if (date > ended_on) break;
-      date = addDays(date, -daysBetween(started_on, ended_on));
-    }
-    return short(date);
-  };
+  const frozen = bag.state === "frozen" || hasFrozenDoses(bag);
+  const open = bag.state === "open";
+  const sealed = bag.state === "sealed";
+  const fading = stage === "fading";
 
-  const horizon = (daysLeft: number, targetDay: number) => (daysLeft <= 7 ? inDays(daysLeft) : (dateFor(targetDay) ?? inDays(daysLeft)));
-  const peakEndingSoon = stage === "peak" && !frozen && w.peak_end - now <= 1;
-  const freezeSoon = alert === "freeze" && peakEndingSoon;
+  const peakDaysLeft = w.peak_end + 1 - now;
+  const peakEndingSoon = stage === "peak" && !frozen && peakDaysLeft <= 7;
   let line: string;
-  if (frozen) line = `${STAGE_LABEL[stage]} · paused`;
-  else if (freezeSoon) line = now === w.peak_end ? "At peak, freeze today" : "At peak, freeze by tomorrow";
-  else if (peakEndingSoon) line = now === w.peak_end ? "Peak ends today" : "Peak ends tomorrow";
-  else if (stage === "peak") line = `At peak through ${dateFor(w.peak_end)}`;
-  else if (alert === "stale") line = "Stale";
-  else if (stage === "resting") line = `Resting, ready ${horizon(days_to_next ?? 0, w.ready)}`;
-  else if (stage === "ready") line = `Ready, peak ${horizon(days_to_next ?? 0, w.peak_start)}`;
-  else if (stage === "fading") line = `Fading, stale ${horizon(days_to_next ?? 0, w.stale)}`;
-  else line = STAGE_LABEL[stage];
+  if (frozen) {
+    line = FROZEN_LABEL[stage];
+  } else if (sealed) {
+    if (stage === "resting") {
+      line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Wait ~${approxWeeks(days_to_next ?? 0)} wk`;
+    } else if (stage === "ready") {
+      line = (days_to_next ?? 0) <= 7 ? "Ready, peak this week" : `Ready, peak in ~${approxWeeks(days_to_next ?? 0)} wk`;
+    } else if (stage === "peak") {
+      line = peakEndingSoon ? "Freeze or open this week" : "At peak, open or freeze";
+    } else {
+      line = "Fading, open soon";
+    }
+  } else if (open) {
+    if (stage === "resting") {
+      line = (days_to_next ?? 0) <= 7 ? "Still resting, ready this week" : `Still resting, ~${approxWeeks(days_to_next ?? 0)} wk`;
+    } else if (stage === "ready") {
+      line = (days_to_next ?? 0) <= 7 ? "Ready, peak this week" : `Ready, peak in ~${approxWeeks(days_to_next ?? 0)} wk`;
+    } else if (stage === "peak") {
+      line = peakEndingSoon ? "Peak ending soon" : "At peak";
+    } else {
+      line = "Fading, finish soon";
+    }
+  } else {
+    line = "";
+  }
 
-  const urgency: RulerView["urgency"] = frozen ? null : alert === "stale" ? "stale" : peakEndingSoon ? "peak" : null;
-  const scale = Math.max(w.stale, now, 1);
+  const urgency: RulerView["urgency"] = frozen ? null : fading ? "fading" : peakEndingSoon ? "peak" : null;
+  const fadingTail = Math.max(14, Math.round(w.peak_end * 0.35));
+  const scale = Math.max(w.peak_end + fadingTail, now, 1);
   const pct = (day: number) => Math.min(100, Math.max(0, (day / scale) * 100));
   const readyLeft = pct(w.ready);
-  const staleLeft = pct(w.stale);
-  const readyStyle = `left:${readyLeft}%;width:${Math.max(0, staleLeft - readyLeft)}%`;
+  const peakEndLeft = pct(w.peak_end + 1);
+  const readyStyle = `left:${readyLeft}%;width:${Math.max(0, peakEndLeft - readyLeft)}%`;
   const peakLeft = pct(w.peak_start);
-  const peakWidth = pct(w.peak_end + 1) - peakLeft;
+  const peakWidth = peakEndLeft - peakLeft;
   const peakStyle = `left:${peakLeft}%;width:max(2px, ${peakWidth}%)`;
-  const peakDesc = w.peak_start === w.peak_end ? `peak day ${w.peak_start}` : `peak days ${w.peak_start} to ${w.peak_end}`;
-  const nowDesc = frozen ? `Paused at day ${now} in freezer.` : `Today is day ${now}.`;
-  const label = `Ready day ${w.ready}, ${peakDesc}, stale from day ${w.stale}. ${nowDesc}`;
+  const nowDesc = frozen ? `Paused at ${now} days in freezer.` : `Rested ${now} days.`;
+  const label = `Ready ${approxMark(w.ready)}, peak ${approxRange(w.peak_start, w.peak_end)}. ${nowDesc}`;
   const level = bag.roast_level ? ROAST_LEVEL_LABEL[bag.roast_level].toLowerCase() : "";
 
   const roasterName = bag.roaster?.name ?? "the roaster";
@@ -94,8 +119,7 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
         : `From the ${level} window`;
 
   if (status.agtronAdjustment !== null) source += `, adjusted for Agtron ${status.agtronAdjustment}`;
-  if (status.decafAdjustment === "stale") source += ", stale sooner for decaf";
-  if (status.decafAdjustment === "window") source += ", shortened for decaf";
+  if (status.decafAdjustment) source += ", shortened for decaf";
 
   return {
     status,
@@ -103,14 +127,50 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
     urgent: urgency !== null,
     urgency,
     paused: frozen,
+    fading,
     scale,
     readyStyle,
     peakStyle,
-    staleLeft,
-    pastStale: now > w.stale,
+    peakEndLeft,
     pct,
     label,
-    dateFor,
     source,
   };
+}
+
+/** Lower number = higher morning triage priority. Null means the bag is not in the Action list. */
+export function actionRank(bag: RulerBag): number | null {
+  const status = bag.rest;
+  if (!status || bag.days_rested === null || hasFrozenDoses(bag)) return null;
+  if (bag.state !== "open" && bag.state !== "sealed") return null;
+  const { stage, window: w } = status;
+  const peakEndingSoon = stage === "peak" && w.peak_end + 1 - bag.days_rested <= 7;
+  if (bag.state === "open" && stage === "fading") return 1;
+  if (bag.state === "sealed" && stage === "fading") return 2;
+  if (bag.state === "sealed" && peakEndingSoon) return 3;
+  if (bag.state === "open" && peakEndingSoon) return 4;
+  if (bag.state === "sealed" && stage === "peak") return 5;
+  return null;
+}
+
+/** Readiness sort rank for the Sealed view: fading -> freeze soon -> peak -> ready -> resting -> unknown. */
+export function sealedReadinessRank(bag: RulerBag): number {
+  const status = bag.rest;
+  if (!status || bag.days_rested === null) return 6;
+  const { stage, window: w } = status;
+  if (stage === "fading") return 1;
+  if (stage === "peak" && w.peak_end + 1 - bag.days_rested <= 7) return 2;
+  if (stage === "peak") return 3;
+  if (stage === "ready") return 4;
+  return 5;
+}
+
+export function compareSealedByReadiness(a: RulerBag, b: RulerBag): number {
+  const rankDiff = sealedReadinessRank(a) - sealedReadinessRank(b);
+  if (rankDiff !== 0) return rankDiff;
+  // For resting bags, closest to ready first; otherwise most rested first.
+  if (a.rest?.stage === "resting" && b.rest?.stage === "resting") {
+    return (a.rest.days_to_next ?? Infinity) - (b.rest.days_to_next ?? Infinity);
+  }
+  return (b.days_rested ?? -1) - (a.days_rested ?? -1);
 }

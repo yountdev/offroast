@@ -17,8 +17,8 @@ const restTitle =
   bag.days_rested === null ? (
     <span class="font-ui text-[0.85rem] whitespace-nowrap text-muted">No roast date</span>
   ) : (
-    <span class="font-ui whitespace-nowrap" title={restTitle}>
-      <strong class="text-[1.15rem] tabular-nums">{bag.days_rested}</strong> <span class="text-[0.85rem] text-muted">{bag.days_rested === 1 ? "day" : "days"}</span>
+    <span class="font-ui leading-tight whitespace-nowrap" title={restTitle}>
+      <strong class="text-[1.15rem] leading-none tabular-nums">{bag.days_rested}</strong> <span class="text-[0.85rem] text-muted">{bag.days_rested === 1 ? "day" : "days"}</span>
     </span>
   )
 }

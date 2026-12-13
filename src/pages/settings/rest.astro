@@ -1,0 +1,13 @@
+---
+import { env } from "cloudflare:workers";
+import RestWindowSettings from "../../components/rest/RestWindowSettings.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { getRestConfig } from "../../lib/db/rest";
+import { DEFAULT_REST_CONFIG } from "../../shared/rest-window";
+
+const rest = await getRestConfig(env.DB);
+---
+
+<SettingsShell page="rest" title="Rest settings">
+  <RestWindowSettings client:load initial={rest} defaults={DEFAULT_REST_CONFIG} />
+</SettingsShell>

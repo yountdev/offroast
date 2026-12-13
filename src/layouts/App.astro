@@ -1,7 +1,7 @@
 ---
 import Wordmark from "../components/landing/Wordmark.astro";
 import ToastHost from "../components/ToastHost.svelte";
-import Icon from "../components/nav/Icon.astro";
+import Icon from "../components/Icon.svelte";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 import { todayIn } from "../shared/dates";
 import Base from "./Base.astro";
@@ -27,15 +27,15 @@ const topLinks = [
   { href: "/stats", label: "Stats" },
 ];
 const tabs = [
-  { href: "/", label: "Queue", icon: "on-hand" },
-  { href: "/board", label: "Board", icon: "board" },
-  { href: "/all", label: "History", icon: "all" },
+  { href: "/", label: "Queue", icon: "coffee-bean" },
+  { href: "/board", label: "Board", icon: "kanban" },
+  { href: "/all", label: "History", icon: "clock-counter-clockwise" },
 ] as const;
 const moreLinks = [
-  { href: "/roasters", label: "Roasters" },
-  { href: "/stats", label: "Stats" },
-  { href: "/settings", label: "Settings" },
-];
+  { href: "/roasters", label: "Roasters", icon: "storefront" },
+  { href: "/stats", label: "Stats", icon: "chart-bar" },
+  { href: "/settings", label: "Settings", icon: "gear" },
+] as const;
 const moreOn = moreLinks.some((l) => on(l.href));
 const tab = "relative flex min-h-14 flex-col items-center justify-center gap-[0.15rem] px-1 text-[0.72rem] text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-ink";
 const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria-[current=page]:opacity-100";
@@ -53,7 +53,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
       {
         back ? (
           <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href="/" data-back>
-            <Icon name="back" />
+            <Icon name="caret-left" size={22} />
             Back
           </a>
         ) : (
@@ -86,7 +86,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
                 aria-current={current("/rewind")}
                 class="flex min-h-14 items-center gap-1.5 border-b-2 border-transparent px-1.5 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:px-3"
               >
-                <span class="text-accent">
+                <span class="inline-flex text-accent">
                   <Icon name="gift" size={16} />
                 </span>
                 <span>{rewindYear} Rewind</span>
@@ -103,7 +103,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
               aria-current={current("/rewind")}
               class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-[0.88rem] font-medium whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
             >
-              <span class="text-accent">
+              <span class="inline-flex text-accent">
                 <Icon name="gift" size={16} />
               </span>
               <span>{rewindYear} Rewind</span>
@@ -118,7 +118,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
           Settings
         </a>
         <a class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:outline-2 aria-[current=page]:outline-offset-2 aria-[current=page]:outline-accent md:inline-flex" href="/add" aria-current={current("/add")}>
-          <Icon name="add" />
+          <Icon name="plus" size={16} />
           Add bag
         </a>
       </div>
@@ -138,20 +138,20 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
       {tabs.slice(0, 2).map((t) => (
         <a class={`group ${tab}`} href={t.href} aria-current={current(t.href)}>
           <span class={marker} />
-          <Icon name={t.icon} />
+          <Icon name={t.icon} size={22} />
           {t.label}
         </a>
       ))}
       <a class={`group ${tab}`} href="/add" aria-current={current("/add")}>
         <span class="grid size-10 place-items-center rounded-full bg-accent text-surface group-aria-[current=page]:outline-2 group-aria-[current=page]:outline-offset-2 group-aria-[current=page]:outline-accent">
-          <Icon name="add" />
+          <Icon name="plus" size={22} />
         </span>
         <span class="sr-only">Add bag</span>
       </a>
       {tabs.slice(2).map((t) => (
         <a class={`group ${tab}`} href={t.href} aria-current={current(t.href)}>
           <span class={marker} />
-          <Icon name={t.icon} />
+          <Icon name={t.icon} size={22} />
           {t.label}
         </a>
       ))}
@@ -165,7 +165,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
         data-more-button
       >
         <span class={marker} />
-        <Icon name="more" />
+        <Icon name="dots-three" size={22} />
         More
       </button>
     </div>
@@ -174,7 +174,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     {
       moreLinks.map((l) => (
         <a role="menuitem" class="bag-menu-item text-ink no-underline aria-[current=page]:font-semibold" href={l.href} aria-current={current(l.href)}>
-          {l.label}
+          <Icon name={l.icon} size={17} /> {l.label}
         </a>
       ))
     }
@@ -224,7 +224,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     if (document.querySelector(":popover-open")) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
-    if (event.key === "n" && location.pathname !== "/add" && location.pathname !== "/rewind" && !document.querySelector("main form")) {
+    if (event.key === "n" && location.pathname !== "/add" && location.pathname !== "/rewind" && !document.querySelector("main form:not([data-shortcut-safe])")) {
       event.preventDefault();
       location.assign("/add");
     } else if (event.key === "/") {
@@ -233,7 +233,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
         event.preventDefault();
         search.focus();
         search.select();
-      } else if (location.pathname !== "/all" && location.pathname !== "/add" && !document.querySelector("main form")) {
+      } else if (location.pathname !== "/all" && location.pathname !== "/add" && !document.querySelector("main form:not([data-shortcut-safe])")) {
         event.preventDefault();
         location.assign("/all");
       }
