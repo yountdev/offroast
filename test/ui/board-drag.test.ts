@@ -45,7 +45,7 @@ function buildBoard(opts: { emptyHasBags?: boolean } = {}): HTMLElement {
       <h2>
         <span data-count>0</span>
       </h2>
-      <p data-empty-placeholder>No open bags — drag a bag here</p>
+      <p data-empty-placeholder>No open bags. Drag one here.</p>
     </section>
     <section data-board-column="frozen">
       <h2>
@@ -125,7 +125,7 @@ describe("canDrop & dropWhisper", () => {
     expect(dropWhisper("empty", "open")).toBe("Reopen bag");
     expect(dropWhisper("open", "frozen")).toBe("Freeze today");
     expect(dropWhisper("frozen", "open")).toBe("Thaw & open");
-    expect(dropWhisper("frozen", "sealed")).toBe("Thaw & seal");
+    expect(dropWhisper("frozen", "sealed")).toBe("Thaw");
     expect(dropWhisper("frozen", "empty")).toBe("Thaw & finish");
     expect(dropWhisper("open", "empty")).toBe("Finish bag");
     expect(dropWhisper("open", "sealed")).toBe("Mark sealed");
@@ -244,6 +244,70 @@ describe("initBoardDrag", () => {
       expect(deps.syncBoard).toHaveBeenCalled();
     });
     expect(deps.reloadWithToast).not.toHaveBeenCalled();
+
+    stop();
+  });
+
+  it("shows a drop dock while dragging and drops into the column of the hovered dock target", async () => {
+    mockReducedMotion();
+    const board = buildBoard();
+    const deps = makeDeps();
+    const stop = initBoardDrag(board, deps);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    const openCol = board.querySelector<HTMLElement>('[data-board-column="open"]')!;
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+
+    const dock = document.querySelector<HTMLElement>(".board-dock")!;
+    expect([...dock.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual([
+      "open",
+      "frozen",
+      "empty",
+    ]);
+    const openTarget = dock.querySelector<HTMLElement>('[data-dock-target="open"]')!;
+    expect(openTarget.textContent).toContain("Open bag");
+    openTarget.getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
+
+    firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
+    expect(openTarget.dataset.dockActive).toBe("true");
+
+    firePointer(window, "pointerup", { clientX: 150, clientY: 30 });
+    expect(document.querySelector(".board-dock")).toBeNull();
+    expect(openCol.contains(card)).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(deps.update).toHaveBeenCalledWith({ id: 1, state: "open", today: "2026-12-12" });
+    });
+
+    stop();
+  });
+
+  it("leaves columns already on screen out of the drop dock, and skips the dock when every target is in reach", () => {
+    mockReducedMotion();
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    const onScreen = () => ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    board.querySelector<HTMLElement>('[data-board-column="open"]')!.getBoundingClientRect = onScreen;
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual([
+      "frozen",
+      "empty",
+    ]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    for (const col of board.querySelectorAll<HTMLElement>("[data-board-column]")) col.getBoundingClientRect = onScreen;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+    expect(document.querySelector(".board-drag-ghost")).toBeTruthy();
+    expect(document.querySelector(".board-dock")).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
     stop();
   });
