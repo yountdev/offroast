@@ -383,7 +383,7 @@
         <p id={`${formId}-agtron-error`} class="note note-error" role="alert">{error}</p>
       {:else if agtronLevel && agtronLevel !== values.roast_level}
         <small class="muted flex flex-wrap items-center gap-x-1.5">
-          <span>Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}{values.roast_level ? "." : " — needed for a rest window."}</span>
+          <span>Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}{values.roast_level ? "." : ". A rest window needs a roast level."}</span>
           <button
             type="button"
             class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:px-1"

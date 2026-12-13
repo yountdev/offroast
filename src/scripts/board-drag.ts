@@ -26,7 +26,7 @@ const MIN_REACHABLE_PX = 80;
 
 const EMPTY_COPY: Record<BagState, string> = {
   sealed: "No sealed bags",
-  open: "No open bags — drag a bag here",
+  open: "No open bags. Drag one here.",
   frozen: "No frozen bags",
   empty: "No empty bags",
 };
@@ -444,7 +444,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       const to = activeCol.dataset.boardColumn as BagState | undefined;
       if (to) {
         placeDropSlot(activeCol, to);
-        announce(`Over ${STATE_NAME[to]} — ${dropWhisper(fromState, to)}`);
+        announce(`Over ${STATE_NAME[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
       }
     } else {
       removeDropSlot();
@@ -535,7 +535,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     if (!target || !fromState) return;
     target.dataset.dockActive = "true";
     const to = target.dataset.dockTarget as BagState;
-    announce(`Over ${STATE_NAME[to]} : ${dropWhisper(fromState, to).toLowerCase()}`);
+    announce(`Over ${STATE_NAME[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
   }
 
   function columnAtPoint(x: number, y: number): HTMLElement | null {

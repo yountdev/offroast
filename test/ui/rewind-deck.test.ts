@@ -176,7 +176,7 @@ describe("RewindDeck", () => {
     expect(screen.getByText("Who showed up most in 2026?")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: /Sey/ }));
-    expect(screen.getByText(/Nailed it — Sey took the crown/)).toBeTruthy();
+    expect(screen.getByText(/Nailed it. Sey led/)).toBeTruthy();
     expect(screen.getByText(/Sey led your rotation/)).toBeTruthy();
 
     // Toggle View all cards to verify Keepsake + House Lot + PNG button

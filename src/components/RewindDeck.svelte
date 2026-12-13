@@ -182,18 +182,18 @@
     if (typeof guessedRoasterId !== "number" || !report.topRoasters[0]) return null;
     const winner = report.topRoasters[0];
     if (guessedRoasterId === winner.id) {
-      return `Nailed it — ${winner.name} took the crown with ${plural(winner.bags, "bag")}.`;
+      return `Nailed it. ${winner.name} led with ${plural(winner.bags, "bag")}.`;
     }
     const picked = report.roasterTrivia.find((r) => r.id === guessedRoasterId);
     return picked
-      ? `Close — you picked ${picked.name} (${plural(picked.bags, "bag")}), but ${winner.name} led with ${plural(winner.bags, "bag")}.`
+      ? `Not quite. You picked ${picked.name} (${plural(picked.bags, "bag")}), but ${winner.name} led with ${plural(winner.bags, "bag")}.`
       : null;
   });
 
   const houseLotHeadline = $derived.by(() => {
     const origin = report.topOrigins[0]?.name ?? "";
     const sub = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
-    return [origin, sub].filter(Boolean).join(" — ") || report.topRoasters[0]?.name || "";
+    return [origin, sub].filter(Boolean).join(" / ") || report.topRoasters[0]?.name || "";
   });
 
   async function focusSlideHeading(scrollToDeck: boolean) {
@@ -598,7 +598,7 @@
                   {#if triviaVerdict}
                     {triviaVerdict}
                   {:else}
-                    {plural(report.uniqueRoasters, "roaster")} across {plural(report.totalBags, "bag")} — {report.roasterStyle.toLowerCase()}.
+                    {plural(report.uniqueRoasters, "roaster")} across {plural(report.totalBags, "bag")}. {report.roasterStyle}.
                   {/if}
                 </p>
 
@@ -934,7 +934,7 @@
                 Standout bags of {report.year}
               </h2>
               <p class="mt-2 mb-5 font-ui text-[0.95rem] text-muted">
-                The edges and milestones from your ledger.
+                Records from this year, from the first roast to the longest freeze.
               </p>
 
               <dl class="m-0 divide-y divide-line border-t border-line font-ui">
@@ -1124,7 +1124,7 @@
               {/if}
 
               <div class="mt-6 flex items-baseline justify-between gap-2 border-t border-line pt-4 font-ui text-[0.8rem] text-muted">
-                <span>Off Roast — Coffee Bag Tracker</span>
+                <span>Off Roast / coffee bag tracker</span>
                 <span class="tabular-nums">{report.year}</span>
               </div>
             </div>
