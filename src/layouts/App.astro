@@ -224,7 +224,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
     if (document.querySelector(":popover-open")) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
-    if (event.key === "n" && location.pathname !== "/add" && location.pathname !== "/rewind" && !document.querySelector("main form")) {
+    if (event.key === "n" && location.pathname !== "/add" && location.pathname !== "/rewind" && !document.querySelector("main form:not([data-shortcut-safe])")) {
       event.preventDefault();
       location.assign("/add");
     } else if (event.key === "/") {
@@ -233,7 +233,7 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
         event.preventDefault();
         search.focus();
         search.select();
-      } else if (location.pathname !== "/all" && location.pathname !== "/add" && !document.querySelector("main form")) {
+      } else if (location.pathname !== "/all" && location.pathname !== "/add" && !document.querySelector("main form:not([data-shortcut-safe])")) {
         event.preventDefault();
         location.assign("/all");
       }

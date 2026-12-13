@@ -9,7 +9,7 @@ interface Props {
 const { bag } = Astro.props;
 const view = rulerView(bag);
 const w = view?.status.window;
-const sourceHref = w?.source === "roaster" ? "/settings#rest-roasters" : w?.source === "level" ? "/settings#rest" : null;
+const sourceHref = w?.source === "roaster" ? "/settings/roasters" : w?.source === "level" ? "/settings/rest" : null;
 const marks =
   view && w
     ? [

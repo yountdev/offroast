@@ -10,7 +10,6 @@ const settings = await getSettings(env.DB);
 <SettingsShell page="tracking" title="Settings">
   <section id="tracking" class="settings-section">
     <h2>Tracking</h2>
-    <p class="settings-intro">Each field saves when you leave it or press Enter.</p>
     <SettingsForm client:load initial={settings} />
   </section>
 </SettingsShell>
@@ -18,7 +17,7 @@ const settings = await getSettings(env.DB);
 <script>
   const moved: Record<string, string> = {
     rest: "/settings/rest",
-    "rest-roasters": "/settings/rest#rest-roasters",
+    "rest-roasters": "/settings/roasters",
     tags: "/settings/tags",
     export: "/settings/account#export",
     passkeys: "/settings/account#passkeys",
