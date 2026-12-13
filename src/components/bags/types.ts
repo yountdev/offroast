@@ -11,7 +11,6 @@ export interface PickerOption {
 export interface PickerLists {
   roasters: PickerOption[];
   origins: PickerOption[];
-  sources: PickerOption[];
   processing: PickerOption[];
   varietals: PickerOption[];
   tasting_notes: PickerOption[];
@@ -26,7 +25,6 @@ export interface BagValues {
   product_url: string | null;
   roaster: string | null;
   origin: string | null;
-  source: string | null;
   amount_g: number;
   roast_date: string | null;
   processing: string[];
@@ -41,7 +39,6 @@ export function pickerLists(options: Options): PickerLists {
   return {
     roasters: plain(options.roasters),
     origins: plain(options.origins),
-    sources: plain(options.sources),
     processing: tags("processing"),
     varietals: tags("varietal"),
     tasting_notes: tags("tasting_note"),
@@ -57,7 +54,6 @@ export const NEW_BAG: BagValues = {
   product_url: null,
   roaster: null,
   origin: null,
-  source: null,
   amount_g: 100,
   roast_date: null,
   processing: [],
@@ -76,7 +72,6 @@ export function bagValues(bag: Bag): BagValues {
     product_url: bag.product_url,
     roaster: bag.roaster?.name ?? null,
     origin: bag.origin?.name ?? null,
-    source: bag.source?.name ?? null,
     amount_g: bag.amount_g,
     roast_date: bag.roast_date,
     processing: names(bag.processing),

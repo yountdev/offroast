@@ -702,11 +702,6 @@
                 {/if}
               </div>
 
-              {#if report.topSources.length > 0}
-                <div class="mt-5 border-t border-line pt-4 font-ui text-[0.86rem] text-muted">
-                  Top source: <span class="font-semibold text-ink">{report.topSources[0].name}</span> ({plural(report.topSources[0].bags, "bag")})
-                </div>
-              {/if}
             </div>
 
           {:else if slide.id === "flavors"}

@@ -5,7 +5,7 @@ export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
 export const CAFFEINE_LEVELS = ["regular", "low_caf", "decaf"] as const;
 export const TAG_KINDS = ["processing", "varietal", "tasting_note"] as const;
 export const FAMILIES = ["pink", "red", "orange", "yellow", "blue", "green", "purple", "brown"] as const;
-export const OPTION_TABLES = ["roasters", "origins", "sources", "tags"] as const;
+export const OPTION_TABLES = ["roasters", "origins", "tags"] as const;
 
 export type CaffeineLevel = (typeof CAFFEINE_LEVELS)[number];
 export type TagKind = (typeof TAG_KINDS)[number];
@@ -59,7 +59,6 @@ export const bagFields = z.object({
   product_url: optionalUrl,
   roaster: optionalName,
   origin: optionalName,
-  source: optionalName,
   amount_g: z.number().int().positive().max(100_000).default(100),
   roast_date: isoDate.nullable().default(null),
   processing: tagList.default([]),
@@ -79,7 +78,6 @@ export const bagUpdate = z.object({
   product_url: patchUrl,
   roaster: patchName,
   origin: patchName,
-  source: patchName,
   amount_g: z.number().int().positive().max(100_000).optional(),
   roast_date: isoDate.nullable().optional(),
   opened_on: isoDate.nullable().optional(),

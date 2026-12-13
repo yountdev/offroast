@@ -16,7 +16,6 @@ function makeBag(overrides: Partial<Bag> = {}): Bag {
     image_key: null,
     roaster: { id: 1, name: "Sey" },
     origin: { id: 1, name: "Ethiopia" },
-    source: { id: 1, name: "Direct" },
     amount_g: 250,
     roast_date: "2026-03-10",
     processing: [{ id: 10, name: "Washed", family: null }],

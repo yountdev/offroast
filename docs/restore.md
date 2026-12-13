@@ -4,7 +4,7 @@ Every night at 3 AM Eastern (08:00 UTC) the Worker writes the whole collection t
 `nightly/offroast-YYYY-MM-DD.json` in the `coffee-tracker-backups` bucket. Export JSON in Settings
 gives the same file on demand.
 
-A backup holds bags, roasters, origins, sources, tags, freezes and settings. It does not hold
+A backup holds bags, roasters, origins, tags, freezes and settings. It does not hold
 passkeys or sessions, so after a restore you sign in with the email link and add your passkey again.
 
 Restore into a new database and switch the Worker to it. The old database stays untouched until
