@@ -15,17 +15,18 @@ const chipClass = (t: TagRef) => (colored && t.family ? `chip tone-${FAMILY_TONE
 
 {
   tags.length > 0 && (
-    <span class="chips">
+    <span class="chips" data-tag-list>
       {tags.map((t) =>
         filterKey ? (
           <a
+            data-tag-item
             class={`${chipClass(t)} no-underline ${isToned(t) ? "hover:underline" : "hover:border-muted hover:text-ink"}`}
             href={`/all?${filterKey}=${t.id}`}
           >
             {t.name}
           </a>
         ) : (
-          <span class={chipClass(t)}>{t.name}</span>
+          <span data-tag-item class={chipClass(t)}>{t.name}</span>
         ),
       )}
     </span>

@@ -1,5 +1,6 @@
 ---
 import BagList from "../components/bags/BagList.astro";
+import RestToggle from "../components/bags/RestToggle.astro";
 import App from "../layouts/App.astro";
 import { compareByRoastDate, listBags, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
@@ -62,7 +63,10 @@ const sel = (on: boolean) =>
 <App title="History">
   <div class="page-head">
     <h1 class="page-title">History</h1>
-    <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
+      <RestToggle />
+    </div>
   </div>
 
   <form class="mb-4 grid gap-2.5" method="get" data-autosubmit aria-label="Filter bags">

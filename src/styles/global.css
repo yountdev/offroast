@@ -17,6 +17,12 @@
   --color-mark-frozen: #9b6fd6;
   --color-mark-empty: #8c8279;
 
+  --color-rest-track: #f5f3ef;
+  --color-rest-border: #968f85;
+  --color-rest-ready: #918b80;
+  --color-rest-peak: #433c36;
+  --color-switch-off: #756f66;
+
   --font-body: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;
 
@@ -37,6 +43,11 @@
     --color-ink: #f1eee9;
     --color-muted: #b6b0a6;
     --color-line: #34312c;
+    --color-rest-track: #1e1c19;
+    --color-rest-border: #6b655c;
+    --color-rest-ready: #6e675d;
+    --color-rest-peak: #cbc4b9;
+    --color-switch-off: #7a746a;
     --color-accent: #e08a55;
     --color-danger: #f08078;
 
@@ -238,8 +249,11 @@
   .chip-plain {
     @apply border border-line;
   }
+  .chip-toggle {
+    @apply border border-dashed border-muted/55 bg-surface font-medium text-muted tabular-nums transition-colors duration-100 motion-reduce:transition-none hover:border-ink hover:bg-sunken hover:text-ink;
+  }
   .chips {
-    @apply flex flex-wrap gap-[0.3rem];
+    @apply flex flex-wrap items-center gap-[0.3rem];
   }
   .muted {
     @apply font-ui text-muted;
@@ -262,6 +276,41 @@
   .more-menu {
     @apply fixed inset-auto right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] m-0 hidden min-w-44 rounded-md border border-line bg-surface p-1 font-ui shadow-float open:grid;
   }
+}
+
+main:not(:has([data-rest-ruler])) [data-rest-toggle],
+[data-hide-rest] [data-rest-ruler],
+[data-hide-rest] [data-rest-slot] {
+  display: none;
+}
+
+[data-hide-rest] [data-rest-toggle] {
+  color: var(--color-muted);
+}
+
+[data-hide-rest] [data-rest-toggle-track] {
+  background-color: var(--color-switch-off);
+}
+
+[data-hide-rest] [data-rest-toggle-knob] {
+  transform: translateX(0);
+}
+
+[data-hide-rest] [data-rest-cell] {
+  min-width: 0;
+}
+
+[data-hide-rest] [data-name-cell] {
+  min-width: 14rem;
+}
+
+[data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
+  height: 6.75rem;
+}
+
+[data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
+  max-height: 5.4rem;
+  overflow: hidden;
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */

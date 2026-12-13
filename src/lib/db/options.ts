@@ -12,8 +12,12 @@ export interface TagOption extends OptionCount {
   family: Family | null;
 }
 
+export interface RoasterOption extends OptionCount {
+  rest_min_days: number | null;
+}
+
 export interface Options {
-  roasters: OptionCount[];
+  roasters: RoasterOption[];
   origins: OptionCount[];
   tags: TagOption[];
 }
@@ -25,7 +29,7 @@ const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Orig
 
 const lookupCounts = (db: D1Database, table: LookupTable) =>
   db.prepare(
-    `SELECT o.id, o.name, count(b.id) AS bags FROM ${table} o
+    `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""} count(b.id) AS bags FROM ${table} o
        LEFT JOIN bags b ON b.${BAG_COLUMN[table]} = o.id
       GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
   );
@@ -41,7 +45,7 @@ export async function listOptions(db: D1Database): Promise<Options> {
     ),
   ]);
   return {
-    roasters: roasters.results as unknown as OptionCount[],
+    roasters: roasters.results as unknown as RoasterOption[],
     origins: origins.results as unknown as OptionCount[],
     tags: tags.results as unknown as TagOption[],
   };
