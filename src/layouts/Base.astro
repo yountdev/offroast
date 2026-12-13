@@ -12,7 +12,7 @@ const { title, page = "app" } = Astro.props;
 const landing = page === "landing";
 const publicBrand = page !== "app";
 const brand = "Off Roast";
-const pageTitle = landing ? "Off Roast — Coffee bag and rest tracker" : title ? `${title} — ${brand}` : brand;
+const pageTitle = landing ? "Off Roast: coffee bag and rest tracker" : title ? `${title} / ${brand}` : brand;
 const description = "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.";
 const site = Astro.site ?? Astro.url;
 ---

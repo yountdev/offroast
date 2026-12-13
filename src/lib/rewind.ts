@@ -260,7 +260,7 @@ function derivePersona(input: {
   if (input.totalBags === 0) {
     return {
       title: "Fresh Ledger",
-      summary: "No bags logged for this year yet — your first roast will start the story.",
+      summary: "No bags logged for this year yet. Add one to start your Rewind.",
       dominantFamily: null,
     };
   }
@@ -268,7 +268,7 @@ function derivePersona(input: {
   if (input.decafShare >= 0.3 && input.totalBags >= 4) {
     return {
       title: "The All-Hours Brewer",
-      summary: `${Math.round(input.decafShare * 100)}% of your bags were decaf or low-caf — flavor first, clock second.`,
+      summary: `${Math.round(input.decafShare * 100)}% of your bags were decaf or low-caf, so any hour was coffee hour.`,
       dominantFamily: dominant?.family ?? null,
     };
   }
@@ -279,33 +279,33 @@ function derivePersona(input: {
       case "blue":
         return {
           title: "The Clarity Purist",
-          summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}${topProcess.includes("washed") ? " with washed lots at the top" : ""} — delicate, tea-like, and clean.`,
+          summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}${topProcess.includes("washed") ? " with washed lots at the top" : ""}. You went for light, tea-like cups.`,
           dominantFamily: dominant.family,
         };
       case "yellow":
       case "orange":
         return {
           title: "The Bright-Cup Chaser",
-          summary: `${dominant.label} notes anchored your year across ${plural(dominant.bags, "bag")} — crisp acidity and ripe sweetness.`,
+          summary: `${dominant.label} notes anchored your year across ${plural(dominant.bags, "bag")} of bright, sweet coffee.`,
           dominantFamily: dominant.family,
         };
       case "red":
       case "purple":
         return {
           title: "The Fruit-Forward Hunter",
-          summary: `${dominant.label} showed up in ${plural(dominant.bags, "bag")} — juicy, expressive cups with plenty of punch.`,
+          summary: `${dominant.label} notes showed up in ${plural(dominant.bags, "bag")}, most of them juicy and loud.`,
           dominantFamily: dominant.family,
         };
       case "brown":
         return {
           title: "The Comfort Dialer",
-          summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")} — structured, syrupy, and endlessly repeatable.`,
+          summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}: syrupy coffees you could drink every day.`,
           dominantFamily: dominant.family,
         };
       case "green":
         return {
           title: "The Botanical Explorer",
-          summary: `${dominant.label} notes stood out in ${plural(dominant.bags, "bag")} — crisp, herbaceous, and off the beaten path.`,
+          summary: `${dominant.label} notes stood out in ${plural(dominant.bags, "bag")}.`,
           dominantFamily: dominant.family,
         };
     }
@@ -314,14 +314,14 @@ function derivePersona(input: {
   if (input.totalBags >= 5 && input.uniqueRoasters / input.totalBags >= 0.65) {
     return {
       title: "The Roaster Nomad",
-      summary: `${plural(input.uniqueRoasters, "roaster")} across ${plural(input.totalBags, "bag")} — rarely pouring the same house twice.`,
+      summary: `${plural(input.uniqueRoasters, "roaster")} across ${plural(input.totalBags, "bag")}. You rarely bought from the same roaster twice.`,
       dominantFamily: null,
     };
   }
 
   return {
     title: "The Steady Rotation",
-    summary: `${plural(input.totalBags, "bag")} logged with a balanced, unhurried rhythm.`,
+    summary: `${plural(input.totalBags, "bag")} logged at a steady pace.`,
     dominantFamily: null,
   };
 }
@@ -711,7 +711,7 @@ export function buildRewind(
 
 export function formatRewindText(report: RewindReport): string {
   const lines = [
-    `Off Roast Rewind ${report.year} — ${report.persona.title}`,
+    `Off Roast Rewind ${report.year}: ${report.persona.title}`,
     `${plural(report.totalBags, "bag")} / ${formatWeight(report.totalGrams)} / ~${report.estimatedCups.toLocaleString("en-US")} cups`,
   ];
   if (report.topRoasters[0]) {
