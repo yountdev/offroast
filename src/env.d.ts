@@ -5,3 +5,8 @@ declare namespace App {
     session: import("./lib/auth/sessions").Session | null;
   }
 }
+
+declare module "*?inline-script" {
+  const code: string;
+  export default code;
+}
