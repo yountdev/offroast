@@ -257,6 +257,9 @@
   .chips {
     @apply flex flex-wrap items-center gap-[0.3rem];
   }
+  .chips-fit [data-tag-item] {
+    @apply inline-block max-w-full truncate;
+  }
   .muted {
     @apply font-ui text-muted;
   }
@@ -300,10 +303,6 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
 
 [data-hide-rest] [data-rest-cell] {
   min-width: 0;
-}
-
-[data-hide-rest] [data-name-cell] {
-  min-width: 14rem;
 }
 
 [data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
