@@ -23,6 +23,7 @@ const chipClass = (t: TagRef) => (colored && t.family ? `chip tone-${FAMILY_TONE
             data-tag-item
             class={`${chipClass(t)} no-underline ${isToned(t) ? "hover:underline" : "hover:border-muted hover:text-ink"}`}
             href={`/all?${filterKey}=${t.id}`}
+            title={t.name}
           >
             {t.name}
           </a>
