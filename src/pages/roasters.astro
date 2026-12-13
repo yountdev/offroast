@@ -2,22 +2,14 @@
 import RestDays from "../components/bags/RestDays.astro";
 import StateChip from "../components/bags/StateChip.astro";
 import RoasterChart from "../components/RoasterChart.astro";
-import RoasterRestList from "../components/rest/RoasterRestList.svelte";
 import App from "../layouts/App.astro";
 import { listBags, type Bag } from "../lib/db/bags";
-import { listOptions } from "../lib/db/options";
-import { getRestConfig } from "../lib/db/rest";
 import { getStats } from "../lib/db/stats";
 import { plural } from "../lib/ui";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const [bags, stats, options, rest] = await Promise.all([
-  listBags(env.DB, {}, todayIn()),
-  getStats(env.DB),
-  listOptions(env.DB),
-  getRestConfig(env.DB),
-]);
+const [bags, stats] = await Promise.all([listBags(env.DB, {}, todayIn()), getStats(env.DB)]);
 const groups = [
   ...Map.groupBy(
     bags.filter((b) => b.state !== "empty"),
@@ -67,13 +59,4 @@ const groups = [
       </div>
     )
   }
-
-  {rest.enabled && <section id="rest" class="mt-10 scroll-mt-6">
-    <h2 class="mb-2 text-[1.3rem]">Rest by roaster</h2>
-    <p class="muted mt-0 mb-4 max-w-xl">
-      The minimum rest each roaster recommends. It replaces the roast level's ready day for their bags. Leave blank to use the
-      level. Change the level windows in <a href="/settings#rest">Settings</a>.
-    </p>
-    <RoasterRestList client:load roasters={options.roasters} />
-  </section>}
 </App>

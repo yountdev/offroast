@@ -1,0 +1,47 @@
+---
+interface Props {
+  show: boolean;
+}
+
+const { show } = Astro.props;
+---
+
+{
+  show && (
+    <button
+      type="button"
+      data-rest-toggle
+      aria-pressed="true"
+      class="group inline-flex min-h-[2.1rem] cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 font-ui text-[0.86rem] text-muted transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-pressed:text-ink pointer-coarse:min-h-11"
+    >
+      <span class="relative h-4 w-7 rounded-full bg-line transition-colors group-aria-pressed:bg-accent" aria-hidden="true">
+        <span class="absolute top-0.5 left-0.5 size-3 rounded-full bg-surface transition-transform group-aria-pressed:translate-x-3" />
+      </span>
+      Rest timeline
+    </button>
+  )
+}
+
+<script>
+  const key = "offroast:rest-timeline";
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-rest-toggle]");
+  const sync = () => buttons.forEach((b) => b.setAttribute("aria-pressed", String(!("hideRest" in root.dataset))));
+  const apply = (hidden: boolean) => {
+    if (hidden) root.dataset.hideRest = "";
+    else delete root.dataset.hideRest;
+    sync();
+  };
+  sync();
+  buttons.forEach((b) =>
+    b.addEventListener("click", () => {
+      const hidden = !("hideRest" in root.dataset);
+      if (hidden) localStorage.setItem(key, "off");
+      else localStorage.removeItem(key);
+      apply(hidden);
+    }),
+  );
+  addEventListener("storage", (e) => {
+    if (e.key === key || e.key === null) apply(localStorage.getItem(key) === "off");
+  });
+</script>
