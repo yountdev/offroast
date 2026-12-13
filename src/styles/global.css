@@ -249,8 +249,11 @@
   .chip-plain {
     @apply border border-line;
   }
+  .chip-toggle {
+    @apply border border-dashed border-muted/55 bg-surface font-medium text-muted tabular-nums transition-colors duration-100 motion-reduce:transition-none hover:border-ink hover:bg-sunken hover:text-ink;
+  }
   .chips {
-    @apply flex flex-wrap gap-[0.3rem];
+    @apply flex flex-wrap items-center gap-[0.3rem];
   }
   .muted {
     @apply font-ui text-muted;
@@ -299,6 +302,15 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
 
 [data-hide-rest] [data-name-cell] {
   min-width: 14rem;
+}
+
+[data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
+  height: 6.75rem;
+}
+
+[data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
+  max-height: 5.4rem;
+  overflow: hidden;
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
