@@ -21,6 +21,28 @@
       .join(", ")})`;
 </script>
 
+{#snippet unassigned(bar: RoasterBar)}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus reveals the same breakdown as hover.) -->
+  <div
+    tabindex="0"
+    role="img"
+    data-row
+    class="grid grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
+    data-tip={tip(bar)}
+    aria-label={tip(bar)}
+  >
+    <span class="truncate">{bar.name}</span>
+    <span class="flex items-center gap-[0.45rem]">
+      <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
+        {#each order.filter((s) => bar.counts[s]) as s}
+          <span class="min-w-[3px] last:rounded-r-[4px]" style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}
+          ></span>{/each}
+      </span>
+      <span class="tabular-nums text-muted">{bar.total}</span>
+    </span>
+  </div>
+{/snippet}
+
 <figure data-chart class="m-0 rounded-md border border-line bg-surface px-[1.2rem] py-[1.1rem] font-ui">
   <figcaption class="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-2">
     <span class="font-semibold">Bags per roaster, all time, by state</span>
@@ -49,23 +71,7 @@
             </span>
             <span class="tabular-nums text-muted">{bar.total}</span>
           </span>
-        </a>{:else}<div
-          role="img"
-          data-row
-          class="grid grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
-          data-tip={tip(bar)}
-          aria-label={tip(bar)}
-        >
-          <span class="truncate">{bar.name}</span>
-          <span class="flex items-center gap-[0.45rem]">
-            <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
-              {#each order.filter((s) => bar.counts[s]) as s}
-                <span class="min-w-[3px] last:rounded-r-[4px]" style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}
-                ></span>{/each}
-            </span>
-            <span class="tabular-nums text-muted">{bar.total}</span>
-          </span>
-        </div>{/if}{/each}
+        </a>{:else}{@render unassigned(bar)}{/if}{/each}
     {#if hidden.length > 0}<details class="group mt-2">
         <summary
           class="muted inline-flex cursor-pointer items-center px-[0.35rem] py-[0.3rem] text-[0.85rem] tabular-nums hover:text-ink pointer-coarse:min-h-11"
@@ -94,25 +100,7 @@
                   </span>
                   <span class="tabular-nums text-muted">{bar.total}</span>
                 </span>
-              </a>{:else}<div
-                role="img"
-                data-row
-                class="grid grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
-                data-tip={tip(bar)}
-                aria-label={tip(bar)}
-              >
-                <span class="truncate">{bar.name}</span>
-                <span class="flex items-center gap-[0.45rem]">
-                  <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
-                    {#each order.filter((s) => bar.counts[s]) as s}
-                      <span
-                        class="min-w-[3px] last:rounded-r-[4px]"
-                        style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}
-                      ></span>{/each}
-                  </span>
-                  <span class="tabular-nums text-muted">{bar.total}</span>
-                </span>
-              </div>{/if}{/each}
+              </a>{:else}{@render unassigned(bar)}{/if}{/each}
         </div>
       </details>{/if}
   </div>

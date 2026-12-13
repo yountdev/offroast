@@ -1,7 +1,7 @@
 import { definitions, type DataContext } from "../actions/definitions";
 import { installDemo, type actions } from "../lib/client";
 import { localToday } from "../shared/dates";
-import type { open } from "./database";
+import { StaleDemoError, type open } from "./database";
 
 export function connect(store: Awaited<ReturnType<typeof open>>) {
   const unavailable = async () => ({ ok: false as const, reason: "Product photos are unavailable in the demo." });
@@ -58,7 +58,8 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
         await db.prepare("UPDATE bags SET image_key=? WHERE id=?").bind(key, id).run();
       });
       return new Response();
-    } catch {
+    } catch (error) {
+      if (error instanceof StaleDemoError) return new Response(error.message, { status: 409 });
       return new Response("Could not store this photo in your browser.", { status: 500 });
     }
   });

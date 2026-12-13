@@ -60,34 +60,83 @@ async function storage() {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
-  return (value?: Uint8Array | null) =>
-    new Promise<Uint8Array | undefined>((resolve, reject) => {
-      const tx = db.transaction("collection", value === undefined ? "readonly" : "readwrite");
-      const store = tx.objectStore("collection");
-      const request = value === undefined ? store.get("v1") : value === null ? store.clear() : store.put(value, "v1");
-      tx.oncomplete = () => resolve(request.result as Uint8Array | undefined);
-      tx.onabort = () => reject(tx.error);
-    });
+  return db;
+}
+
+export class StaleDemoError extends Error {
+  constructor() {
+    super("Demo changed in another tab. Reload before saving.");
+  }
+}
+
+function complete(tx: IDBTransaction) {
+  return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new StaleDemoError());
+  });
 }
 
 export async function reset() {
-  const save = await storage();
-  await save(null);
+  const db = await storage();
+  const tx = db.transaction("collection", "readwrite");
+  const store = tx.objectStore("collection");
+  store.clear();
+  store.put(crypto.randomUUID(), "revision");
+  db.close();
+  await complete(tx);
 }
+
 export async function open() {
   const SQL = await init({ locateFile: () => wasm });
-  const save = await storage();
-  let snapshot = await save();
-  let sql = new SQL.Database(snapshot);
-  if (!snapshot) {
+  const db = await storage();
+  function fresh() {
+    const sql = new SQL.Database();
     populate(sql, localToday());
-    snapshot = sql.export();
-    await save(snapshot);
+    return sql;
+  }
+
+  const tx = db.transaction("collection", "readwrite");
+  const store = tx.objectStore("collection");
+  const current = store.get("revision");
+  const bytes = store.get("v1");
+  let seeded: Uint8Array | undefined;
+  bytes.onsuccess = () => {
+    if (bytes.result) return;
+    const initial = fresh();
+    seeded = initial.export();
+    store.put(seeded, "v1");
+    initial.close();
+  };
+  await complete(tx);
+  let revision = current.result as string | undefined;
+  let snapshot: Uint8Array = bytes.result ?? seeded;
+  let sql = new SQL.Database(snapshot);
+
+  async function save(value: Uint8Array, resetting = false) {
+    const tx = db.transaction("collection", "readwrite");
+    const store = tx.objectStore("collection");
+    const next = crypto.randomUUID();
+    const check = store.get("revision");
+    check.onsuccess = () => {
+      if (!resetting && check.result !== revision) return tx.abort();
+      store.put(value, "v1");
+      store.put(next, "revision");
+    };
+    await complete(tx);
+    revision = next;
   }
   sql.run("PRAGMA foreign_keys=ON");
   let queue = Promise.resolve();
+  function enqueue<T>(work: () => Promise<T>) {
+    const result = queue.then(work);
+    queue = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
+  }
   function write<T>(work: (db: D1Database) => Promise<T>) {
-    const result = queue.then(async () => {
+    return enqueue(async () => {
       try {
         const data = await work(adapter(sql));
         const next = sql.export();
@@ -102,22 +151,22 @@ export async function open() {
         sql.run("PRAGMA foreign_keys=ON");
       }
     });
-    queue = result.then(
-      () => {},
-      () => {},
-    );
-    return result;
   }
-  async function restart() {
-    await queue;
-    const next = new SQL.Database();
-    populate(next, localToday());
-    const bytes = next.export();
-    await save(bytes);
-    sql.close();
-    sql = next;
-    snapshot = bytes;
-    sql.run("PRAGMA foreign_keys=ON");
+  function restart() {
+    return enqueue(async () => {
+      const next = fresh();
+      const bytes = next.export();
+      try {
+        await save(bytes, true);
+      } catch (error) {
+        next.close();
+        throw error;
+      }
+      sql.close();
+      sql = next;
+      snapshot = bytes;
+      sql.run("PRAGMA foreign_keys=ON");
+    });
   }
   return {
     restart,
