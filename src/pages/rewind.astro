@@ -15,6 +15,7 @@ const parsedYear = yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : 
 const year = parsedYear >= 1970 && parsedYear <= currentYear + 1 ? parsedYear : defaultYear;
 
 const [bags, settings] = await Promise.all([listBags(env.DB, {}, today), getSettings(env.DB)]);
+if (!settings.rewind_enabled) return Astro.redirect("/stats");
 const report = buildRewind(bags, year, settings.weekly_grams, currentYear);
 ---
 
