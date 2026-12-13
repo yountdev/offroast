@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions, route } from "../../lib/client";
   import { untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { plural, possessive } from "../../lib/ui";
@@ -114,7 +114,7 @@
   <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-[0.82rem] text-muted">
     <span>{name} says {published.stated}.</span>
     {#if published.url}
-      <a class="text-ink underline" href={published.url} target="_blank" rel="noopener noreferrer">Source</a>
+      <a class="text-ink underline" href={route(published.url)} target="_blank" rel="noopener noreferrer">Source</a>
     {/if}
     {#if value.trim() !== String(published.rest_days) && status !== "saving"}
       <button

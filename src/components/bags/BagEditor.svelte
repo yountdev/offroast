@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions, demo, navigate, route, upload } from "../../lib/client";
   import type { Snippet } from "svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
@@ -69,7 +69,7 @@
     const { error: err } = await actions.bags.update({ id: bag.id, ...rest, ...(frozen ? {} : { state }), today });
     if (err) return err.message;
     queueToast({ message: "Saved." });
-    location.assign(`/bags/${bag.id}`);
+    navigate(`/bags/${bag.id}`);
     return null;
   }
 
@@ -94,7 +94,7 @@
       }
       suppressUnload = true;
       queueToast({ message: "Photo updated." });
-      location.assign(`/bags/${bag.id}`);
+      navigate(`/bags/${bag.id}`);
       return;
     }
     imageChoices = res.data.urls;
@@ -111,7 +111,7 @@
     error = "";
     const form = new FormData();
     form.set("file", file);
-    const res = await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
+    const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
     if (!res.ok) {
       busy = false;
       busyAction = null;
@@ -121,7 +121,7 @@
     }
     suppressUnload = true;
     queueToast({ message: "Photo uploaded." });
-    location.assign(`/bags/${bag.id}`);
+    navigate(`/bags/${bag.id}`);
   }
 
   function closeEditor() {
@@ -213,13 +213,13 @@
     <div class="grid min-w-0 gap-2">
       <h1 class="m-0 text-[clamp(1.75rem,5vw,2.35rem)] leading-[1.12]">{bag.name}</h1>
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-ui text-[0.95rem]">
-        <a class={`chip tone-${STATE_TONE[bag.state]} no-underline hover:underline`} href={`/all?state=${bag.state}`}>
+        <a class={`chip tone-${STATE_TONE[bag.state]} no-underline hover:underline`} href={route(`/all?state=${bag.state}`)}>
           {STATE_LABEL[bag.state]}
         </a>
         {#if metaLinks.length > 0}
           <span class="inline-flex flex-wrap items-center text-muted">
             {#each metaLinks as m, i (m.href)}
-              {#if i > 0}<span class="mx-2 text-muted/45 select-none" aria-hidden="true">/</span>{/if}<a class="text-muted no-underline hover:text-ink hover:underline" href={m.href}>{m.label}</a>
+              {#if i > 0}<span class="mx-2 text-muted/45 select-none" aria-hidden="true">/</span>{/if}<a class="text-muted no-underline hover:text-ink hover:underline" href={route(m.href)}>{m.label}</a>
             {/each}
           </span>
         {/if}
@@ -417,7 +417,7 @@
 
     <div class="mb-5 flex flex-wrap items-center gap-2 border-b border-line pb-4 font-ui text-[0.85rem]">
       <span class="mr-1 text-muted">Photo</span>
-      {#if bag.product_url}
+      {#if bag.product_url && !demo}
         <button
           type="button"
           class="btn btn-small btn-quiet"
@@ -508,7 +508,7 @@
               type="button"
               class="btn btn-small btn-danger"
               disabled={busy}
-              onclick={() => act(() => actions.bags.delete({ id: bag.id }), { message: `Deleted ${bag.name}.` }, () => location.assign("/all"))}
+              onclick={() => act(() => actions.bags.delete({ id: bag.id }), { message: `Deleted ${bag.name}.` }, () => navigate("/all"))}
             >
               Yes, delete
             </button>

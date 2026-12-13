@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigate } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
   import { findRoaster } from "../../shared/roaster-catalog";
@@ -174,7 +175,7 @@
       onCancel();
     } else if (cancelHref) {
       allowUnload = true;
-      location.assign(cancelHref);
+      navigate(cancelHref);
     }
   }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions, demo, route } from "../lib/client";
   import { onMount, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
   import { showToast } from "../lib/toast";
@@ -51,7 +51,7 @@
     const q = query.trim().toLocaleLowerCase();
     return q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all;
   });
-  const GROUP_KEY = "offroast:notes-by-family";
+  const GROUP_KEY = demo ? "demo:notes-by-family" : "offroast:notes-by-family";
   let grouped = $state(true);
   onMount(() => {
     try {
@@ -303,7 +303,7 @@
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-[0.88rem]">
           {#if row.bags}
-            <a class="no-underline hover:underline" href={`/all?${filter}=${row.id}`}>Show {plural(row.bags, "bag")}</a>
+            <a class="no-underline hover:underline" href={route(`/all?${filter}=${row.id}`)}>Show {plural(row.bags, "bag")}</a>
           {:else}
             <span class="text-muted">No bags use this {meta.singular}.</span>
           {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions } from "../lib/client";
   import { untrack } from "svelte";
 
   type Key = "weekly_grams" | "other_threshold";
