@@ -1,24 +1,24 @@
-# Off Roast · Brand review and public landing page plan
+# Off Roast: brand review and public landing page plan
 
-**Recommendation** — Keep the name and the roaster-card look. Make the resting timeline the most recognizable part of Off Roast. The first screen should help a home brewer decide which bag to open next.
+Keep the name and the roaster-card look, and make the resting timeline the part people recognize. The first screen should help a home brewer decide which bag to open next.
 
 ## 1. Brand critique
 
-**The name earns its place.** Parchment evokes the paper label. Off Roast gives a light-roast enthusiast a phrase they can use while looking at a bag. Someone encountering the name cold could still mistake it for a roaster. Put “coffee bag tracker” in the first screen and the page title.
+**Name.** Parchment evokes the paper label. Off Roast gives a light-roast enthusiast a phrase to use while looking at a bag. Someone seeing the name for the first time could still take it for a roaster, so put "coffee bag tracker" on the first screen and in the page title.
 
-**The typography and palette fit the task.** Schibsted Grotesk, aligned numerals, warm paper and terracotta already work in the app. Keep them. Much of the kit restates [the existing design system](../DESIGN.md). Its best new contribution is the idea of showing time across every bag. A visitor should recognize Off Roast from the rows of days even with the logo covered.
+**Typography and palette.** Schibsted Grotesk, aligned numerals, warm paper and terracotta already work in the app, so keep them. Much of the kit restates [the existing design system](../DESIGN.md). Its most useful new idea is showing time across every bag: a visitor should recognize Off Roast from the rows of days even with the logo covered.
 
-**The wordmark needs a spacing pass.** The split bean works as an initial “o” at display size. In the outlined SVG the two f crossbars meet and the end of “roast” crowds together. At the proposed 72 px minimum it reads almost as one word. Loosen those pairs by hand, preserve a clear word space and try 112–128 px in the header. Check the result at actual size in both themes. Keep the bean alone for the tab icon.
+**Wordmark spacing.** The split bean works as an initial "o" at display size. In the outlined SVG the two f crossbars meet and the end of "roast" crowds together, so at the proposed 72 px minimum it reads almost as one word. Loosen those pairs by hand, keep a clear word space and try 112 to 128 px in the header. Check the result at actual size in both themes. Use the bean alone for the tab icon.
 
-**Clean up the handoff.** The HTML guide shows both uppercase and lowercase stacked marks, two different bean shapes for the app icon, and clearance measured by both width and height. Use one approved set of SVGs throughout the guide, one clearance rule and a separate section for concepts. Add UTF-8 and viewport declarations. The local preview showed broken punctuation.
+**Handoff cleanup.** The HTML guide shows both uppercase and lowercase stacked marks, two different bean shapes for the app icon, and clearance measured by both width and height. Use one approved set of SVGs throughout, one clearance rule and a separate section for concepts. Add UTF-8 and viewport declarations; the local preview showed broken punctuation.
 
-**The timeline is stronger than the curve.** The guide plots five coffees on a single mathematical curve with no named vertical measure. That makes a sample rest window look like a prediction of flavor. At phone width the graph drops the coffee names, precisely what someone needs to choose a bag. Keep the shaded interval and the moving marker. Give each coffee its own labeled row on a shared scale.
+**Timeline over curve.** The guide plots five coffees on one mathematical curve with no named vertical axis, which makes a sample rest window look like a flavor prediction. At phone width the graph also drops the coffee names, and those are what someone needs to choose a bag. Keep the shaded interval and the moving marker, and give each coffee its own labeled row on a shared scale.
 
-**Use plain language for the first visit.** “Opens in 9 days” beside a Sealed badge could mean a change of bag state. Use “9 days until your window” when a window exists. Say “days rested” for the adjusted count and “days since roast” for calendar time. Save “runway” for the app after showing what it means in weeks.
+**Plain language for the first visit.** "Opens in 9 days" beside a Sealed badge could read as a change of bag state. Use "9 days until your window" when a window exists. Say "days rested" for the adjusted count and "days since roast" for calendar time. Hold "runway" back for the app, after showing what it means in weeks.
 
 ## 2. First screen
 
-Write for someone juggling two or more bags, including a bag in the freezer. The example should also make sense to someone who keeps everything on the shelf.
+Write for someone with two or more bags going, one of them in the freezer. The example should still make sense to someone who keeps everything on the shelf.
 
 > Coffee bag tracker
 >
@@ -26,50 +26,50 @@ Write for someone juggling two or more bags, including a bag in the freezer. The
 >
 > Off Roast tracks how long each coffee has rested since roast day. Freeze a bag and the count pauses. Thaw it and the count picks up where it left off.
 
-### Same roast date. A week apart.
+### Same roast date, a week apart
 
-Show two sample coffees, both roasted on November 1, viewed on November 22. Keep both names, counts and freeze histories visible without interaction.
+Show two sample coffees, both roasted on November 1 and viewed on November 22. Keep both names, counts and freeze histories visible without interaction.
 
 | Sample coffee | Storage history | Days rested | Once resting windows ship |
 | --- | --- | ---: | --- |
-| Kenya · Nyeri | On the shelf | 21 | In your window |
-| Ethiopia · Guji | Frozen Nov 8–15, then thawed | 14 | 4 days until your window |
+| Kenya / Nyeri | On the shelf | 21 | In your window |
+| Ethiopia / Guji | Frozen Nov 8 to 15, then thawed | 14 | 4 days until your window |
 
-Draw a thin horizontal scale under each name with a prominent day marker. Align the two scales and keep the counts in a right-aligned column. Label the axis “Days rested.” The end of the scale has no implied expiry date.
+Draw a thin horizontal scale under each name with a prominent day marker. Align the two scales and keep the counts in a right-aligned column. Label the axis "Days rested." The scale's end does not imply an expiry date.
 
-One optional control under Guji, **Include a week in the freezer**, starts checked. Uncheck it and Guji moves from 14 to 21, level with Nyeri. Recheck it and the gap returns. Update the storage label and spoken result together. The example runs locally and saves nothing. The [app’s calculation](../src/shared/rest.ts) gives 21 and 14 for these dates.
+One optional control under Guji, **Include a week in the freezer**, starts checked. Unchecking it moves Guji from 14 to 21, level with Nyeri, and checking it again brings the gap back. Update the storage label and the spoken result together. The example runs locally and saves nothing. The [app's calculation](../src/shared/rest.ts) gives 21 and 14 for these dates.
 
-**When resting timelines ship**, use the product’s actual timeline component here. Add a shaded band, a text range and relative status for bags with a target. The table illustrates a sample window of days 18–42. The source of a window, its defaults and whether users can edit it are open product decisions. Keep elapsed rest visible without a target. For a currently frozen bag say “Paused at 14 days” and avoid a projected calendar date until thaw.
+When resting timelines ship, use the product's real timeline component here, with a shaded band, a text range and relative status for bags with a target. The table uses a sample window of days 18 to 42. Where a window comes from, its defaults and whether users can edit it are still open product decisions. Keep elapsed rest visible when there is no target. For a bag that is frozen now, say "Paused at 14 days" and don't project a calendar date until it thaws.
 
 ## 3. Page order and launch states
 
-1. **Header.** Wordmark left, Sign in right. During the owner-only preview keep sign-in available at its existing URL and out of the main pitch. Omit Pricing until there is an offer to explain.
-2. **Hero and comparison.** On wide screens put the pitch and primary action on the left, the two timelines on the right. On phones stack headline, short explanation, action and comparison. Use one shared paper surface with hairline dividers. Keep the day numbers larger than the bag names. No phone frame around the demo.
-3. **“What’s on hand?”** Show a compact, read-only sample of the real Queue with Open, Sealed and Frozen bags. Pair it with “600 g on hand · About 3 weeks at 200 g a week.” The estimate uses recorded bag weights and weekly consumption. Avoid implying automatic tracking of each brew.
-4. **Close.** Repeat the primary action after the example if signup is live. Include working privacy and contact links when available. Save the board, tag editor and yearly recap for discovery inside the app.
+1. **Header.** Wordmark on the left, Sign in on the right. During the owner-only preview, keep sign-in at its existing URL and out of the main pitch. Leave out Pricing until there is an offer to explain.
+2. **Hero and comparison.** On wide screens, put the pitch and primary action on the left and the two timelines on the right. On phones, stack the headline, short explanation, action and comparison. Use one shared paper surface with hairline dividers. Keep the day numbers larger than the bag names, and don't put the demo in a phone frame.
+3. **"What's on hand?"** Show a compact, read-only sample of the real Queue with Open, Sealed and Frozen bags, paired with "600 g on hand, about 3 weeks at 200 g a week." The estimate comes from recorded bag weights and weekly consumption, so don't imply that each brew is tracked.
+4. **Close.** If signup is live, repeat the primary action after the example. Add working privacy and contact links when they exist. Leave the board, tag editor and yearly recap for people to find inside the app.
 
 | Public access | Main action | Destination | Success signal |
 | --- | --- | --- | --- |
-| Preview only | Try the example | Focus the freezer control with “Public signup coming soon” beside the action | Visitor can explain the seven-day gap |
-| Signup open | Start tracking | Registration, then Add bag with roast date easy to find | New user saves a first dated bag |
+| Preview only | Try the example | Focus the freezer control, with "Public signup coming soon" beside the action | Visitor can explain the seven-day gap |
+| Signup open | Start tracking | Registration, then Add bag with the roast date easy to find | New user saves a first dated bag |
 
-The access change and the timeline release can happen in either order. No waitlist or pricing model is assumed.
+The access change and the timeline release can happen in either order. The plan assumes no waitlist or pricing model.
 
 ## 4. Build sequence
 
-1. **Make the public route explicit.** Keep [the Queue](../src/pages/index.astro) at `/` for signed-in users, including `?view=frozen` and installed-app launches. Extract it into a private Astro component with its data queries. Allow anonymous page visits to `/` in [middleware](../src/middleware.ts) and render only the landing component for those visits. Preserve action checks, protected routes and private, no-store responses.
-2. **Build the comparison in Astro.** Use [the existing styles](../src/styles/global.css), local font and fictional data. Render the full example on the server. Hydrate only the freezer control and its output. Reuse the rest calculation and state labels. Keep the preview independent of bag APIs, private photos and live inventory.
-3. **Prepare discovery and identity.** Allow crawling of the public root in [robots.txt](../public/robots.txt) and make indexing opt-in in [Base.astro](../src/layouts/Base.astro). Keep sign-in and app pages unindexed. Use “Off Roast — Coffee bag and rest tracker” with a short description, canonical URL on the confirmed domain and a social image of the comparison. Coordinate the approved name across sign-in, email, passkeys and install icons before inviting users. Treat a domain move as separate work.
-4. **Test the preview.** Check 320 and 390 px phones, desktop, both themes, keyboard, reduced motion and JavaScript disabled. Show the static comparison without an inert control. Verify a signed-out visitor gets no private bag data, private pages still redirect, private APIs reject anonymous requests and signed-in filters still work. Run `npm run check`, `npm test` and `npm run build` on Node 26.
-5. **Open signup separately.** The [current sign-in flow](../src/actions/index.ts) is owner-only. Verify registration, account-specific data access and recovery with two test accounts before switching the action. When timelines arrive, test before, inside and after a window, a paused bag, a missing roast date and a bag beyond the visible scale.
+1. **Make the public route explicit.** Keep [the Queue](../src/pages/index.astro) at `/` for signed-in users, including `?view=frozen` and installed-app launches. Move it into a private Astro component along with its data queries. Allow anonymous visits to `/` in [middleware](../src/middleware.ts) and render only the landing component for them. Keep action checks, protected routes and private, no-store responses as they are.
+2. **Build the comparison in Astro.** Use [the existing styles](../src/styles/global.css), the local font and fictional data. Render the full example on the server and hydrate only the freezer control and its output. Reuse the rest calculation and state labels. The preview must not depend on bag APIs, private photos or live inventory.
+3. **Prepare discovery and identity.** Allow crawling of the public root in [robots.txt](../public/robots.txt) and make indexing opt-in in [Base.astro](../src/layouts/Base.astro). Keep sign-in and app pages unindexed. Use the title "Off Roast: coffee bag and rest tracker" with a short description, a canonical URL on the confirmed domain and a social image of the comparison. Use the approved name everywhere (sign-in, email, passkeys, install icons) before inviting users. A domain move is separate work.
+4. **Test the preview.** Check 320 and 390 px phones, desktop, both themes, keyboard use, reduced motion and JavaScript disabled; without JavaScript, show the static comparison with no dead control. Verify that a signed-out visitor gets no private bag data, private pages still redirect, private APIs reject anonymous requests and signed-in filters still work. Run `npm run check`, `npm test` and `npm run build` on Node 26.
+5. **Open signup separately.** The [current sign-in flow](../src/actions/index.ts) is owner-only. Before switching it, verify registration, per-account data access and recovery with two test accounts. When timelines arrive, test a bag before, inside and after its window, a paused bag, a missing roast date and a bag past the visible scale.
 
-Before launch, show the first screen to a few home brewers without explaining it. Ask “What does this track?” and “Why does Guji show fewer days?” If they think Off Roast sells coffee or predicts a universal best day, revise the first screen before adding more sections.
+Before launch, show the first screen to a few home brewers without explaining it. Ask "What does this track?" and "Why does Guji show fewer days?" If they think Off Roast sells coffee or predicts one best day for everyone, revise the first screen before adding more sections.
 
 ## 5. Preview implementation and artwork
 
-The preview uses **Check a roast date** as its primary action. Visitors can enter a roast date and frozen days locally. The comparison includes a freezer switch and the sample queue has a weekly consumption slider. The public page, sign-in, and signed-in app all use Off Roast.
+The preview's primary action is **Check a roast date**, where visitors enter a roast date and frozen days and get the result in the browser. The comparison has a freezer switch, and the sample queue has a weekly consumption slider. The public page, sign-in and the signed-in app all use the Off Roast name.
 
-The [public brand folder](../public/brand/) contains the adjusted wordmarks, original bean marks, touch icon and [social preview](../public/brand/preview.png). The [bag lineup](../public/brand/coffee-bags.webp) is one 864 × 576 transparent WebP. Each third maps to a sample coffee in [BagArt.astro](../src/components/landing/BagArt.astro). The labels and artwork are fictional.
+The [public brand folder](../public/brand/) holds the adjusted wordmarks, the original bean marks, the touch icon and the [social preview](../public/brand/preview.png). The [bag lineup](../public/brand/coffee-bags.webp) is one 864 × 576 transparent WebP, and each third maps to a sample coffee in [BagArt.astro](../src/components/landing/BagArt.astro). The labels and artwork are fictional.
 
 <details>
 <summary>Original artwork prompt for the built-in image generator</summary>

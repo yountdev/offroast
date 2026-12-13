@@ -5,6 +5,8 @@
   import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
+  import Icon from "../Icon.svelte";
+  import { hasFrozenDoses } from "../../shared/rest";
   import BagForm from "./BagForm.svelte";
   import { bagValues, type BagValues, type PickerLists } from "./types";
 
@@ -29,6 +31,7 @@
   let suppressUnload = $state(false);
   let imageChoices = $state<string[]>([]);
 
+  const doses = $derived(hasFrozenDoses(bag));
   const frozen = $derived(bag.state === "frozen");
   const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const show = (iso: string) => dateFormat.format(new Date(`${iso}T00:00:00Z`));
@@ -226,28 +229,33 @@
     </div>
 
     {#if !editingBag}
-      <div class="flex flex-wrap items-center gap-2 pt-0.5">
+      <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:[&>button]:gap-1.5 max-sm:[&>button]:px-2">
         {#if bag.state === "sealed"}
           <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} opened.`, undo: { type: "state", id: bag.id, state: "sealed", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
-            Open bag
+            <Icon name="coffee" size={16} /> Open bag
           </button>
           <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
-            Freeze
+            <Icon name="snowflake" size={16} /> Freeze
           </button>
         {:else if bag.state === "open"}
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
-            Freeze
-          </button>
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }), { message: `${bag.name} marked empty.`, undo: { type: "state", id: bag.id, state: "open", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
-            Mark empty
+          {#if !doses}
+            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate }), { message: `${bag.name} frozen.` })}>
+              <Icon name="snowflake" size={16} /> Freeze bag
+            </button>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today: moveDate, mode: "doses" }), { message: `${bag.name} frozen in single doses.` })}>
+              <Icon name="test-tube" size={16} /> Freeze single doses
+            </button>
+          {/if}
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }), { message: `${bag.name} marked empty.`, undo: { type: "state", id: bag.id, state: "open", doses, opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
+            <Icon name="check-circle" size={16} /> Mark empty
           </button>
         {:else if bag.state === "frozen"}
           <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today: moveDate }), { message: `${bag.name} thawed.` })}>
-            Thaw
+            <Icon name="sun" size={16} /> Thaw
           </button>
         {:else}
           <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} reopened.`, undo: { type: "state", id: bag.id, state: "empty", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
-            Reopen
+            <Icon name="coffee" size={16} /> Reopen
           </button>
         {/if}
         <button
@@ -259,13 +267,13 @@
             error = "";
           }}
         >
-          Edit
+          <Icon name="pencil-simple" size={16} /> Edit
         </button>
       </div>
     {/if}
   </div>
 
-  {#if !editingBag && bag.state !== "empty"}
+  {#if !editingBag && bag.state !== "empty" && !doses}
     <div class="flex flex-wrap items-center gap-2 font-ui text-[0.85rem]">
       {#if pickDate}
         <label class="inline-flex items-center gap-2 text-muted">
@@ -352,8 +360,8 @@
                 </div>
               {:else}
                 <span>
-                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">Frozen</span>
-                  <span class="ml-1.5">{show(f.started_on)} – {f.ended_on ? show(f.ended_on) : "now"}</span>
+                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Doses" : "Frozen"}</span>
+                  <span class="ml-1.5">{show(f.started_on)} to {f.ended_on ? show(f.ended_on) : "now"}</span>
                   <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
                 </span>
                 <span class="flex items-center gap-3 text-[0.85rem]">

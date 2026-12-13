@@ -2,7 +2,7 @@ import type { BagState } from "../shared/rest";
 import type { ToastAction, ToastSpec, UndoSpec } from "./bag-actions";
 
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
-type Dates = { opened_on: string | null; emptied_on: string | null };
+type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | null };
 
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
@@ -21,10 +21,12 @@ const TOUCH_LONG_PRESS_MS = 250;
 const TOUCH_MOVE_CANCEL_PX = 8;
 const MAX_TILT_DEG = 4.5;
 const MAX_SCROLL_PX_PER_SEC = 480;
+const DOCK_TRAIL_PX = 14;
+const MIN_REACHABLE_PX = 80;
 
 const EMPTY_COPY: Record<BagState, string> = {
   sealed: "No sealed bags",
-  open: "No open bags — drag a bag here",
+  open: "No open bags. Drag one here.",
   frozen: "No frozen bags",
   empty: "No empty bags",
 };
@@ -46,7 +48,7 @@ export function dropWhisper(from: BagState, to: BagState): string {
   if (from === "empty" && to === "frozen") return "Empty bags can't be frozen";
   if (to === "frozen") return "Freeze today";
   if (to === "empty") return from === "frozen" ? "Thaw & finish" : "Finish bag";
-  if (from === "frozen") return to === "open" ? "Thaw & open" : "Thaw & seal";
+  if (from === "frozen") return to === "open" ? "Thaw & open" : "Thaw";
   if (from === "empty" && to === "open") return "Reopen bag";
   return to === "open" ? "Open bag" : "Mark sealed";
 }
@@ -102,7 +104,7 @@ export async function performBagTransition(
   return {
     toast: {
       message: cap(`${subject}${verb}.`),
-      undo: { type: "state", id, state: from, ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
+      undo: { type: "state", id, state: from, ...(previous?.doses && { doses: true }), ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
     },
   };
 }
@@ -291,6 +293,8 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   let dropCue: HTMLElement | null = null;
   let tempTargetList: HTMLElement | null = null;
   let hiddenPlaceholder: HTMLElement | null = null;
+  let dock: HTMLElement | null = null;
+  let dockHover: HTMLElement | null = null;
 
   let startX = 0;
   let startY = 0;
@@ -301,6 +305,8 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   let pointerY = 0;
   let prevGhostX = 0;
   let currentTilt = 0;
+  let currentScale = 1;
+  let currentTrail = 0;
   let lastTickTime = 0;
   let rafId = 0;
 
@@ -438,7 +444,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       const to = activeCol.dataset.boardColumn as BagState | undefined;
       if (to) {
         placeDropSlot(activeCol, to);
-        announce(`Over ${STATE_NAME[to]} — ${dropWhisper(fromState, to)}`);
+        announce(`Over ${STATE_NAME[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
       }
     } else {
       removeDropSlot();
@@ -467,6 +473,71 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     }
   }
 
+  function columnFor(state: BagState): HTMLElement | undefined {
+    return columns().find((col) => col.dataset.boardColumn === state);
+  }
+
+  function inReach(col: HTMLElement): boolean {
+    const r = col.getBoundingClientRect();
+    return Math.min(r.bottom, getBottomFloor()) - Math.max(r.top, 0) >= MIN_REACHABLE_PX;
+  }
+
+  function showDock(from: BagState) {
+    removeDock();
+    const targets = columns().filter((col) => {
+      const to = col.dataset.boardColumn as BagState | undefined;
+      return to && canDrop(from, to) && !inReach(col);
+    });
+    if (targets.length === 0) return;
+    const el = document.createElement("div");
+    el.className = "board-dock";
+    el.setAttribute("aria-hidden", "true");
+    for (const col of targets) {
+      const to = col.dataset.boardColumn as BagState;
+      const target = document.createElement("div");
+      target.className = `board-dock-target ${[...col.classList].find((c) => c.startsWith("tone-")) ?? ""}`;
+      target.dataset.dockTarget = to;
+      const name = document.createElement("span");
+      name.className = "board-dock-name";
+      name.textContent = STATE_NAME[to];
+      const count = document.createElement("span");
+      count.className = "board-dock-count";
+      count.textContent = col.querySelector("[data-count]")?.textContent ?? "";
+      const hint = document.createElement("span");
+      hint.className = "board-dock-hint";
+      hint.textContent = dropWhisper(from, to);
+      for (const part of [name, count, hint]) target.appendChild(part);
+      el.appendChild(target);
+    }
+    document.body.appendChild(el);
+    dock = el;
+  }
+
+  function removeDock() {
+    dock?.remove();
+    dock = null;
+    dockHover = null;
+  }
+
+  function dockTargetAtPoint(x: number, y: number): HTMLElement | null {
+    if (!dock) return null;
+    for (const target of dock.querySelectorAll<HTMLElement>("[data-dock-target]")) {
+      const r = target.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return target;
+    }
+    return null;
+  }
+
+  function setDockHover(target: HTMLElement | null) {
+    if (dockHover === target) return;
+    if (dockHover) delete dockHover.dataset.dockActive;
+    dockHover = target;
+    if (!target || !fromState) return;
+    target.dataset.dockActive = "true";
+    const to = target.dataset.dockTarget as BagState;
+    announce(`Over ${STATE_NAME[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
+  }
+
   function columnAtPoint(x: number, y: number): HTMLElement | null {
     const els = document.elementsFromPoint
       ? document.elementsFromPoint(x, y)
@@ -480,6 +551,14 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
 
   function updateHoverFromPointer() {
     if (!active || !fromState) return;
+    const dockTarget = dockTargetAtPoint(pointerX, pointerY);
+    if (dockTarget) {
+      setActiveColumn(null);
+      clearBlockedColumn();
+      setDockHover(dockTarget);
+      return;
+    }
+    setDockHover(null);
     const col = columnAtPoint(pointerX, pointerY);
     const to = col?.dataset.boardColumn as BagState | undefined;
     if (col && to && canDrop(fromState, to)) {
@@ -522,7 +601,14 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     currentTilt += (targetTilt - currentTilt) * 0.22;
     if (Math.abs(currentTilt) < 0.05) currentTilt = 0;
 
-    updateGhostTransform(x, y, currentTilt, reduced ? 1 : 1.02);
+    const targetScale = dockHover ? 0.45 : reduced ? 1 : 1.02;
+    const targetTrail = dockHover ? 1 : 0;
+    currentScale = reduced ? targetScale : currentScale + (targetScale - currentScale) * 0.3;
+    currentTrail = reduced ? targetTrail : currentTrail + (targetTrail - currentTrail) * 0.3;
+    // Over the dock, slide the shrunken ghost so its top-left trails just below-right of the pointer
+    const trailX = currentTrail * (DOCK_TRAIL_PX + offsetX * currentScale);
+    const trailY = currentTrail * (DOCK_TRAIL_PX + offsetY * currentScale);
+    updateGhostTransform(x + trailX, y + trailY, currentTilt, currentScale);
 
     const edge = 64;
     const floor = getBottomFloor();
@@ -534,6 +620,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       const intensity = Math.max(0, Math.min(1, (pointerY - (floor - edge)) / edge));
       scrollDelta = MAX_SCROLL_PX_PER_SEC * intensity * dt;
     }
+    if (dockHover || dockTargetAtPoint(pointerX, pointerY)) scrollDelta = 0;
     if (Math.abs(scrollDelta) >= 0.5) {
       const beforeY = window.scrollY;
       window.scrollBy(0, scrollDelta);
@@ -560,6 +647,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     rafId = 0;
     lastTickTime = 0;
     document.body.classList.remove("board-is-dragging");
+    removeDock();
     window.removeEventListener("touchmove", preventTouchScroll);
     window.removeEventListener("contextmenu", preventContextMenu);
     pointerId = null;
@@ -654,17 +742,21 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     clone.style.left = "0";
     clone.style.width = `${rect.width}px`;
     clone.style.height = `${rect.height}px`;
+    clone.style.transformOrigin = `${offsetX}px ${offsetY}px`;
     document.body.appendChild(clone);
     ghost = clone;
 
     prevGhostX = pointerX - offsetX;
     currentTilt = 0;
+    currentScale = prefersReducedMotion() ? 1 : 1.02;
+    currentTrail = 0;
     lastTickTime = 0;
     updateGhostTransform(prevGhostX, pointerY - offsetY, 0, prefersReducedMotion() ? 1 : 1.02);
 
     card.dataset.dragging = "true";
     document.body.classList.add("board-is-dragging");
     markDropTargets(fromState);
+    showDock(fromState);
     announce(`Picked up ${card.dataset.bagName ?? "bag"}.`);
 
     if (isTouch) {
@@ -698,6 +790,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     slotEl: HTMLElement | null,
     tempList: HTMLElement | null,
     hiddenPh: HTMLElement | null,
+    dockRect: DOMRect | null = null,
   ) {
     const myGen = ++syncGeneration;
     const id = Number(draggedCard.dataset.id);
@@ -745,7 +838,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
 
       if (ghostEl) {
         const anchor = tgtCol.querySelector<HTMLElement>("summary, h2") ?? tgtCol;
-        const rect = anchor.getBoundingClientRect();
+        const rect = dockRect ?? anchor.getBoundingClientRect();
         flyPromise = animateGhostTo(
           ghostEl,
           `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(0.86)`,
@@ -773,7 +866,13 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
         targetList.insertBefore(draggedCard, ref);
       }
 
-      if (ghostEl && !prefersReducedMotion()) {
+      if (ghostEl && dockRect && !prefersReducedMotion()) {
+        flyPromise = animateGhostTo(
+          ghostEl,
+          `translate3d(${dockRect.left}px, ${dockRect.top}px, 0) rotate(0deg) scale(0.6)`,
+          { opacity: "0", duration: 210, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+        );
+      } else if (ghostEl && !prefersReducedMotion()) {
         draggedCard.style.visibility = "hidden";
         const dest = draggedCard.getBoundingClientRect();
         flyPromise = animateGhostTo(
@@ -962,7 +1061,9 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       const draggedCard = card;
       const from = fromState;
       const srcCol = sourceCol;
-      const tgtCol = activeCol;
+      const dockTarget = dockHover;
+      const dockRect = dockTarget?.getBoundingClientRect() ?? null;
+      const tgtCol = dockTarget ? columnFor(dockTarget.dataset.dockTarget as BagState) : activeCol;
       const to = tgtCol?.dataset.boardColumn as BagState | undefined;
       const ghostEl = ghost;
       const slotEl = dropSlot;
@@ -986,7 +1087,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       tempTargetList = null;
       hiddenPlaceholder = null;
 
-      void commitDrop(draggedCard, from, to, srcCol, tgtCol, ghostEl, slotEl, tempList, hiddenPh);
+      void commitDrop(draggedCard, from, to, srcCol, tgtCol, ghostEl, slotEl, tempList, hiddenPh, dockRect);
     },
     { signal },
   );

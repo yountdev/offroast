@@ -86,46 +86,55 @@
   </div>
 {/if}
 
-<ul class="m-0 mb-4 grid list-none gap-2 p-0">
+<ul class="settings-panel">
   {#each passkeys as passkey (passkey.id)}
-    <li class="flex flex-wrap items-center justify-between gap-3 border-b border-line py-[0.85rem]">
+    <li class="settings-row settings-row-wrap">
       {#if editing === passkey.id}
-        <form class="flex flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
-          <input class="field flex-[1_1_10rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
+        <form class="flex w-full flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
+          <input class="field flex-[1_1_12rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
           <button class="btn" type="submit">Save</button>
           <button class="btn btn-quiet" type="button" onclick={() => (editing = null)}>Cancel</button>
         </form>
       {:else}
-        <div class="grid gap-[0.15rem]">
-          <strong>{passkey.name}</strong>
-          <span class="muted text-[0.9rem]">
-            Added {date(passkey.createdAt)}{passkey.lastUsedAt ? ` — last used ${date(passkey.lastUsedAt)}` : ""}
+        <div class="settings-row-text">
+          <span class="settings-row-title">{passkey.name}</span>
+          <span class="settings-row-hint">
+            Added {date(passkey.createdAt)}{passkey.lastUsedAt ? `, last used ${date(passkey.lastUsedAt)}` : ""}
           </span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="settings-row-control flex-wrap justify-end">
           {#if confirmRemove === passkey.id}
-            <span class="font-ui text-[0.88rem] text-muted">Remove passkey?</span>
+            <span class="text-[0.88rem] text-muted">Remove this passkey?</span>
             <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)}>
               {busyAction === "remove" ? "Removing…" : "Yes, remove"}
             </button>
             <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => (confirmRemove = null)}>Keep</button>
           {:else}
-            <button type="button" class="btn btn-quiet" disabled={busyAction !== null} onclick={() => { editing = passkey.id; confirmRemove = null; draft = passkey.name; }}>Rename</button>
-            <button type="button" class="btn btn-danger" disabled={busyAction !== null} onclick={() => (confirmRemove = passkey.id)}>Remove</button>
+            <button type="button" class="row-action" disabled={busyAction !== null} onclick={() => { editing = passkey.id; confirmRemove = null; draft = passkey.name; }}>Rename</button>
+            <button type="button" class="row-action row-action-danger" disabled={busyAction !== null} onclick={() => (confirmRemove = passkey.id)}>Remove</button>
           {/if}
         </div>
       {/if}
     </li>
   {:else}
-    <li class="muted flex flex-wrap items-center justify-between gap-3 border-b border-line py-[0.85rem] text-[0.9rem]">No passkeys yet.</li>
+    <li class="settings-row text-[0.9rem] text-muted">No passkeys yet.</li>
   {/each}
+  <li class="settings-row settings-row-wrap">
+    {#if supported}
+      <div class="settings-row-text">
+        <span class="settings-row-title">This device</span>
+        <span class="settings-row-hint">Sign in here without waiting for an email link.</span>
+      </div>
+      <div class="settings-row-control">
+        <button type="button" class="btn btn-quiet" onclick={add} disabled={busyAction !== null}>
+          {busyAction === "add" ? "Waiting for your device…" : "Add a passkey"}
+        </button>
+      </div>
+    {:else}
+      <p class="m-0 text-[0.9rem] text-muted">This browser can't create passkeys. Use the email link to sign in here.</p>
+    {/if}
+  </li>
 </ul>
-
-{#if supported}
-  <button type="button" class="btn" onclick={add} disabled={busyAction !== null}>{busyAction === "add" ? "Waiting for your device…" : "Add a passkey on this device"}</button>
-{:else}
-  <p class="muted my-4 text-[0.9rem]">This browser can't create passkeys. Use the email link to sign in here.</p>
-{/if}
 
 {#if error}
   <p class="note note-error mt-3" role="alert">{error}</p>

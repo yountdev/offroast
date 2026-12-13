@@ -106,7 +106,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const lotRoaster = report.topRoasters[0]?.name ?? "";
   const lotOrigin = report.topOrigins[0]?.name ?? "";
   const lotSub = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
-  const headline = [lotOrigin, lotSub].filter(Boolean).join(" — ") || lotRoaster;
+  const headline = [lotOrigin, lotSub].filter(Boolean).join(" / ") || lotRoaster;
   const showRoasterLine = Boolean(lotRoaster && lotRoaster !== headline);
 
   // Pre-measure tasting note chips that fit on one row
@@ -360,7 +360,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   ctx.fillStyle = muted;
   ctx.font = `500 21px ${font}`;
-  ctx.fillText("Off Roast — Coffee Bag Tracker", innerX, cardY + cardH - 36);
+  ctx.fillText("Off Roast / coffee bag tracker", innerX, cardY + cardH - 36);
   ctx.textAlign = "right";
   ctx.fillText(String(report.year), innerX + innerW, cardY + cardH - 36);
   ctx.textAlign = "left";

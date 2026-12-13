@@ -16,7 +16,7 @@ if (Astro.request.method === "POST") {
   if (token && (await consumeLoginToken(env.DB, token, browser))) {
     clearLoginBrowser(Astro.cookies);
     await createSession(env.DB, Astro.cookies, "email");
-    return Astro.redirect("/settings?from=email", 303);
+    return Astro.redirect("/settings/account?from=email", 303);
   }
 } else if (token) {
   const check = await checkLoginToken(env.DB, token, browser);
