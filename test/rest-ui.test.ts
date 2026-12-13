@@ -34,12 +34,12 @@ describe("rulerView", () => {
   });
 
   it("says when a resting bag is ready", () => {
-    expect(rulerView(bag({ days_rested: 22 }), TODAY)?.line).toBe("Resting · ready Dec 20");
+    expect(rulerView(bag({ days_rested: 22 }), TODAY)?.line).toBe("Resting, ready Dec 20");
   });
 
   it("asks to freeze a bag at peak, by the last peak day", () => {
     const view = rulerView(bag({ days_rested: 58 }, { roaster_rest_days: 30 }), TODAY)!;
-    expect(view.line).toBe("At peak · freeze by Dec 29");
+    expect(view.line).toBe("At peak, freeze by Dec 29");
     expect(view.urgent).toBe(true);
     expect(view.source).toBe("From Shoebox's 30-day rest");
   });
@@ -52,7 +52,7 @@ describe("rulerView", () => {
 
   it("pauses frozen bags and drops dates", () => {
     const view = rulerView(bag({ days_rested: 58, state: "frozen" }), TODAY)!;
-    expect(view.line).toBe("Peak · paused in freezer");
+    expect(view.line).toBe("Peak, paused in freezer");
     expect(view.urgent).toBe(false);
     expect(view.dateFor(75)).toBeNull();
   });

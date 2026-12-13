@@ -37,13 +37,13 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
   const dateFor = (day: number) => (frozen ? null : short(addDays(today, day - now)));
 
   let line: string;
-  if (frozen) line = `${STAGE_LABEL[stage]} · paused in freezer`;
-  else if (alert === "freeze") line = `At peak · freeze by ${dateFor(w.peak_end)}`;
+  if (frozen) line = `${STAGE_LABEL[stage]}, paused in freezer`;
+  else if (alert === "freeze") line = `At peak, freeze by ${dateFor(w.peak_end)}`;
   else if (alert === "stale") line = "Going stale";
-  else if (stage === "resting") line = `Resting · ready ${dateFor(w.ready)}`;
-  else if (stage === "ready") line = `Ready · peak ${inDays(days_to_next ?? 0)}`;
-  else if (stage === "peak") line = `Peak · ${days_to_next} ${days_to_next === 1 ? "day" : "days"} left`;
-  else if (stage === "fading") line = `Fading · stale ${inDays(days_to_next ?? 0)}`;
+  else if (stage === "resting") line = `Resting, ready ${dateFor(w.ready)}`;
+  else if (stage === "ready") line = `Ready, peak ${inDays(days_to_next ?? 0)}`;
+  else if (stage === "peak") line = `Peak, ${days_to_next} ${days_to_next === 1 ? "day" : "days"} left`;
+  else if (stage === "fading") line = `Fading, stale ${inDays(days_to_next ?? 0)}`;
   else line = STAGE_LABEL[stage];
 
   const scale = Math.max(w.stale, now, 1);
