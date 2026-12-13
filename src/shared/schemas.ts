@@ -123,6 +123,7 @@ export const settingsUpdate = z.object({
   weekly_grams: z.number().int().min(1).max(10_000).optional(),
   other_threshold: z.number().int().min(0).max(100).optional(),
   show_roast_level: z.boolean().optional(),
+  rewind_dismissed: z.number().int().min(0).max(9999).optional(),
 });
 export type SettingsUpdate = z.output<typeof settingsUpdate>;
 
