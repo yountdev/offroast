@@ -62,7 +62,7 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
         <th class={th}>State</th>
         <th class={th}>Name</th>
         <th class={th}>Rested</th>
-        <th class={th}>Roaster / Origin</th>
+        <th class={th}>Origin</th>
         <th class={th}>Process</th>
         <th class={th}>Variety</th>
         <th class={th}>Tasting notes</th>
@@ -103,6 +103,11 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
                   href={`/all?caffeine=${bag.caffeine}`}
                 />
               </div>
+              {bag.roaster && (
+                <a class="mt-0.5 block text-[0.84rem] text-muted no-underline hover:text-ink hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
+                  {bag.roaster.name}
+                </a>
+              )}
             </td>
             <td class={td}>
               <div class="grid min-w-44 gap-1.5">
@@ -111,18 +116,11 @@ const td = "border-b border-line px-2.5 py-[0.65rem] align-top group-last:border
               </div>
             </td>
             <td class={td}>
-              <div class="grid gap-0.5 leading-snug">
-                {bag.roaster && (
-                  <a class="text-ink no-underline hover:underline" href={`/all?roaster=${bag.roaster.id}`}>
-                    {bag.roaster.name}
-                  </a>
-                )}
-                {bag.origin && (
-                  <a class="text-[0.84rem] text-muted no-underline hover:text-ink hover:underline" href={`/all?origin=${bag.origin.id}`}>
-                    {bag.origin.name}
-                  </a>
-                )}
-              </div>
+              {bag.origin && (
+                <a class="text-ink no-underline hover:underline" href={`/all?origin=${bag.origin.id}`}>
+                  {bag.origin.name}
+                </a>
+              )}
             </td>
             <td class={td}>
               <TagChips tags={bag.processing} filterKey="processing" />
