@@ -49,9 +49,11 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
     return short(date);
   };
 
+  const freezeSoon = alert === "freeze" && w.peak_end - now <= 1;
   let line: string;
   if (frozen) line = `${STAGE_LABEL[stage]}, paused in freezer`;
-  else if (alert === "freeze") line = `At peak, freeze by ${dateFor(w.peak_end)}`;
+  else if (freezeSoon) line = now === w.peak_end ? "At peak, freeze today" : "At peak, freeze by tomorrow";
+  else if (alert === "freeze") line = `At peak through ${dateFor(w.peak_end)}`;
   else if (alert === "stale") line = "Going stale";
   else if (stage === "resting") line = `Resting, ready ${dateFor(w.ready)}`;
   else if (stage === "ready") line = `Ready, peak ${inDays(days_to_next ?? 0)}`;
@@ -66,16 +68,20 @@ export function rulerView(bag: RulerBag, today: string): RulerView | null {
   const peakStyle = `left:${peakLeft}%;width:max(2px, ${peakWidth}%)`;
   const label = `Ready day ${w.ready}, peak days ${w.peak_start} to ${w.peak_end}, stale from day ${w.stale}. Today is day ${now}.`;
   const level = bag.roast_level ? ROAST_LEVEL_LABEL[bag.roast_level].toLowerCase() : "";
-  const decaf = bag.caffeine === "decaf";
+
   const roasterName = bag.roaster?.name ?? "the roaster";
-  const source =
+  let source =
     w.source === "bag"
       ? `From this bag's ${w.ready}-day rest`
       : w.source === "roaster"
         ? bag.roaster_rest_days != null
-          ? `From ${roasterName}'s ${bag.roaster_rest_days}-day rest${decaf ? ", shortened for decaf" : ""}`
+          ? `From ${roasterName}'s ${bag.roaster_rest_days}-day rest`
           : `From ${roasterName}'s minimum rest`
-        : `From the ${level} window${decaf ? ", shortened for decaf" : ""}`;
+        : `From the ${level} window`;
 
-  return { status, line, urgent: alert !== null && !frozen, scale, pct, peakStyle, label, dateFor, source };
+  if (status.agtronAdjustment !== null) source += `, adjusted for Agtron ${status.agtronAdjustment}`;
+  if (status.decafAdjustment === "stale") source += ", stale sooner for decaf";
+  if (status.decafAdjustment === "window") source += ", shortened for decaf";
+
+  return { status, line, urgent: !frozen && (freezeSoon || alert === "stale"), scale, pct, peakStyle, label, dateFor, source };
 }
