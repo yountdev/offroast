@@ -33,6 +33,9 @@ export interface Bag {
   image_key: string | null;
   roaster: Named | null;
   origin: Named | null;
+  region: string | null;
+  producer: string | null;
+  farm: string | null;
   amount_g: number;
   roast_date: string | null;
   roast_level: RoastLevel | null;
@@ -67,6 +70,9 @@ interface BagRow {
   low_caf_reason: string | null;
   product_url: string | null;
   image_key: string | null;
+  region: string | null;
+  producer: string | null;
+  farm: string | null;
   amount_g: number;
   roast_date: string | null;
   roast_level: RoastLevel | null;
@@ -136,7 +142,7 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
       .prepare(
-        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
+        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
                 b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -189,6 +195,9 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       image_key: row.image_key,
       roaster: named(row.roaster_id, row.roaster_name),
       origin: named(row.origin_id, row.origin_name),
+      region: row.region,
+      producer: row.producer,
+      farm: row.farm,
       amount_g: row.amount_g,
       roast_date: row.roast_date,
       roast_level: row.roast_level,
@@ -272,8 +281,8 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
     ...lookups,
     db
       .prepare(
-        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, amount_g, roast_date, roast_level, agtron, rest_days, opened_on)
-         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on)
+         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         input.name,
@@ -284,6 +293,9 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
         input.product_url,
         input.roaster,
         input.origin,
+        input.region,
+        input.producer,
+        input.farm,
         input.amount_g,
         input.roast_date,
         input.roast_level,
@@ -395,6 +407,9 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
     else if (input.low_caf_reason !== undefined) set("low_caf_reason", input.low_caf_reason);
   }
   if (input.product_url !== undefined) set("product_url", input.product_url);
+  if (input.region !== undefined) set("region", input.region);
+  if (input.producer !== undefined) set("producer", input.producer);
+  if (input.farm !== undefined) set("farm", input.farm);
   if (input.amount_g !== undefined) set("amount_g", input.amount_g);
   if (input.roast_date !== undefined) set("roast_date", input.roast_date);
   if (input.roast_level !== undefined) set("roast_level", input.roast_level);

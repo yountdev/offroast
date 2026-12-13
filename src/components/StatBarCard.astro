@@ -1,10 +1,10 @@
 ---
-import type { NamedCount } from "../lib/db/stats";
+import type { NamedCount, TextCount } from "../lib/db/stats";
 
 interface Props {
   title: string;
-  items: NamedCount[];
-  filterKey: "origin" | "processing" | "varietal";
+  items: (NamedCount | TextCount)[];
+  filterKey: "origin" | "processing" | "varietal" | "region" | "producer";
   limit?: number;
 }
 
@@ -12,6 +12,8 @@ const { title, items, filterKey, limit = 8 } = Astro.props;
 const max = Math.max(1, ...items.map((i) => i.bags));
 const shown = items.slice(0, limit);
 const hidden = items.slice(limit);
+const href = (item: NamedCount | TextCount) =>
+  `/all?${new URLSearchParams({ [filterKey]: "id" in item ? String(item.id) : item.name })}`;
 ---
 
 <section class="rounded-md border border-line bg-surface px-5 py-4 font-ui">
@@ -26,7 +28,7 @@ const hidden = items.slice(limit);
       <div class="grid gap-[0.15rem]">
         {shown.map((item) => (
           <a
-            href={`/all?${filterKey}=${item.id}`}
+            href={href(item)}
             class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken"
           >
             <span class="truncate">{item.name}</span>
@@ -45,7 +47,7 @@ const hidden = items.slice(limit);
             <div class="mt-1 grid gap-[0.15rem]">
               {hidden.map((item) => (
                 <a
-                  href={`/all?${filterKey}=${item.id}`}
+                  href={href(item)}
                   class="grid grid-cols-[minmax(5.5rem,8.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken"
                 >
                   <span class="truncate">{item.name}</span>

@@ -72,8 +72,16 @@ export interface FamilyStat {
   notes: TastingNoteCount[];
 }
 
+/** A count for a free-text field, filtered by its name. */
+export interface TextCount {
+  name: string;
+  bags: number;
+}
+
 export interface TagStats {
   origins: NamedCount[];
+  regions: TextCount[];
+  producers: TextCount[];
   processes: NamedCount[];
   varieties: NamedCount[];
   families: FamilyStat[];
@@ -81,7 +89,12 @@ export interface TagStats {
 }
 
 export async function getTagStats(db: D1Database): Promise<TagStats> {
-  const [originsRes, procRes, varRes, notesRes, famBagsRes] = await db.batch([
+  const textCounts = (column: "region" | "producer") =>
+    db.prepare(
+      `SELECT max(${column}) AS name, count(*) AS bags FROM bags
+        WHERE ${column} IS NOT NULL GROUP BY ${column} COLLATE NOCASE ORDER BY bags DESC, name COLLATE NOCASE`,
+    );
+  const [originsRes, procRes, varRes, notesRes, famBagsRes, regionsRes, producersRes] = await db.batch([
     db.prepare(
       `SELECT o.id, o.name, count(b.id) AS bags
          FROM origins o JOIN bags b ON b.origin_id = o.id
@@ -111,6 +124,8 @@ export async function getTagStats(db: D1Database): Promise<TagStats> {
         WHERE t.kind = 'tasting_note' AND t.family IS NOT NULL
         GROUP BY t.family ORDER BY bags DESC, t.family`,
     ),
+    textCounts("region"),
+    textCounts("producer"),
   ]);
 
   const notes = notesRes.results as unknown as TastingNoteCount[];
@@ -123,6 +138,8 @@ export async function getTagStats(db: D1Database): Promise<TagStats> {
 
   return {
     origins: originsRes.results as unknown as NamedCount[],
+    regions: regionsRes.results as unknown as TextCount[],
+    producers: producersRes.results as unknown as TextCount[],
     processes: procRes.results as unknown as NamedCount[],
     varieties: varRes.results as unknown as NamedCount[],
     families,

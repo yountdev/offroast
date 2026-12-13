@@ -1,0 +1,59 @@
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createBag, updateBag } from "../src/lib/db/bags";
+import { buildExport } from "../src/lib/db/export";
+import { listOptions } from "../src/lib/db/options";
+import { getTagStats } from "../src/lib/db/stats";
+import { bagCreate } from "../src/shared/schemas";
+import { localD1 } from "./helpers/d1";
+
+let d1: Awaited<ReturnType<typeof localD1>>;
+const db = () => d1.db;
+const TODAY = "2026-12-10";
+
+beforeAll(async () => {
+  d1 = await localD1();
+}, 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(() => d1.reset());
+
+const add = (fields: Record<string, unknown>) => {
+  const { today: _today, ...bag } = bagCreate.parse({ name: "Test bag", ...fields });
+  return createBag(db(), bag, TODAY);
+};
+
+it("saves, edits and clears region, producer and farm", async () => {
+  const bag = await add({ origin: "Ecuador", region: " Loja ", producer: "Juan Peña", farm: "Hacienda La Papaya" });
+  expect(bag).toMatchObject({ region: "Loja", producer: "Juan Peña", farm: "Hacienda La Papaya" });
+
+  const edited = await updateBag(db(), { id: bag.id, farm: "Yacuri", region: null }, TODAY);
+  expect(edited).toMatchObject({ region: null, producer: "Juan Peña", farm: "Yacuri" });
+  expect((await add({})).producer).toBeNull();
+});
+
+it("suggests earlier values once each, with regions tied to their origin", async () => {
+  await add({ origin: "Ecuador", region: "Loja", producer: "Juan Peña" });
+  await add({ origin: "Ecuador", region: "loja", producer: "juan peña", farm: "Finca La Toronja" });
+  await add({ origin: "Colombia", region: "Huila" });
+
+  const options = await listOptions(db());
+  expect(options.producers).toEqual([{ name: expect.stringMatching(/^juan peña$/i), bags: 2 }]);
+  expect(options.farms).toEqual([{ name: "Finca La Toronja", bags: 1 }]);
+  expect(options.regions.map(({ name, origin, bags }) => [name.toLowerCase(), origin, bags])).toEqual([
+    ["huila", "Colombia", 1],
+    ["loja", "Ecuador", 2],
+  ]);
+});
+
+it("counts regions and producers for stats and includes them in exports", async () => {
+  await add({ origin: "Kenya", region: "Kirinyaga", producer: "New Ngariama FCS" });
+  await add({ origin: "Kenya", region: "Kirinyaga" });
+  await add({ origin: "Kenya", region: "Nyeri" });
+
+  const stats = await getTagStats(db());
+  expect(stats.regions).toEqual([
+    { name: "Kirinyaga", bags: 2 },
+    { name: "Nyeri", bags: 1 },
+  ]);
+  expect(stats.producers).toEqual([{ name: "New Ngariama FCS", bags: 1 }]);
+  expect((await buildExport(db())).bags?.[0]).toMatchObject({ region: "Kirinyaga", producer: "New Ngariama FCS", farm: null });
+});

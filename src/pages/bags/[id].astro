@@ -38,7 +38,10 @@ const imgSrc = bag ? bagImageSrc(bag) : null;
 const needsRoastLevelHint = Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level);
 const hasProfile = Boolean(
   bag &&
-    (bag.roast_level ||
+    (bag.region ||
+      bag.producer ||
+      bag.farm ||
+      bag.roast_level ||
       bag.agtron !== null ||
       bag.rest_days !== null ||
       bag.processing.length ||
@@ -47,6 +50,14 @@ const hasProfile = Boolean(
       cafInfo ||
       bag.product_url),
 );
+const filterHref = (key: string, value: string) => `/all?${new URLSearchParams({ [key]: value })}`;
+const provenance = bag
+  ? [
+      bag.region && { label: "Region", value: bag.region, href: filterHref("region", bag.region) },
+      bag.producer && { label: "Producer", value: bag.producer, href: filterHref("producer", bag.producer) },
+      bag.farm && { label: "Farm or station", value: bag.farm, href: null },
+    ].filter((row): row is { label: string; value: string; href: string | null } => Boolean(row))
+  : [];
 ---
 
 <App title={bag?.name ?? "Not found"} back>
@@ -124,6 +135,14 @@ const hasProfile = Boolean(
 
               {hasProfile && (
                 <dl class="m-0 grid gap-3.5 border-t border-line px-5 py-4 font-ui">
+                  {provenance.map((row) => (
+                    <div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+                      <dt class="text-[0.85rem] text-muted">{row.label}</dt>
+                      <dd class="m-0 text-[0.9rem] text-ink">
+                        {row.href ? <a href={row.href} class="text-ink">{row.value}</a> : row.value}
+                      </dd>
+                    </div>
+                  ))}
                   {bag.processing.length > 0 && (
                     <div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                       <dt class="text-[0.85rem] text-muted">Process</dt>
