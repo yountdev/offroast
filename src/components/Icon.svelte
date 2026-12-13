@@ -9,6 +9,7 @@
     "caret-right": "icon-[ph--caret-right-bold]",
     gift: "icon-[ph--gift-bold]",
     x: "icon-[ph--x-bold]",
+    check: "icon-[ph--check-bold]",
     "calendar-blank": "icon-[ph--calendar-blank-bold]",
     snowflake: "icon-[ph--snowflake-bold]",
     "arrow-right": "icon-[ph--arrow-right-bold]",
