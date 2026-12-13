@@ -13,7 +13,7 @@ import {
   updateBag,
 } from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
-import { deleteOption, listOptions, mergeOption, updateOption } from "../lib/db/options";
+import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../lib/db/options";
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "../lib/scrape-image";
@@ -26,6 +26,7 @@ import {
   freezeEdit,
   id,
   isoDate,
+  mergeUndo,
   optionTable,
   restSettingsUpdate,
   roasterRestUpdate,
@@ -182,6 +183,13 @@ export const options = {
   merge: defineAction({
     input: z.object({ table: optionTable, id, into: id }),
     handler: (input) => run(() => mergeOption(env.DB, input)),
+  }),
+  undoMerge: defineAction({
+    input: mergeUndo,
+    handler: async (input) => {
+      await run(() => undoMerge(env.DB, input));
+      return { ok: true };
+    },
   }),
   delete: defineAction({
     input: z.object({ table: optionTable, id }),
