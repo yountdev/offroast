@@ -14,7 +14,7 @@ import {
 } from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, updateOption } from "../lib/db/options";
-import { getRestSettings, resetRestConfig, saveRestConfig, setRoasterRest } from "../lib/db/rest";
+import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "../lib/scrape-image";
 import { todayIn } from "../shared/dates";
@@ -208,6 +208,13 @@ export const settings = {
     handler: (patch) => run(() => saveRestConfig(env.DB, patch)),
   }),
   resetRest: defineAction({ handler: () => run(() => resetRestConfig(env.DB)) }),
+  setRestEnabled: defineAction({
+    input: z.object({ enabled: z.boolean() }),
+    handler: async ({ enabled }) => {
+      await run(() => setRestEnabled(env.DB, enabled));
+      return { ok: true };
+    },
+  }),
   setRoasterRest: defineAction({
     input: roasterRestUpdate,
     handler: async ({ id, rest_min_days }) => {

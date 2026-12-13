@@ -156,10 +156,10 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...where.params),
-    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}')`),
+    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}')`),
   ]);
   const setting = new Map((settingRows.results as unknown as { key: string; value: string }[]).map((r) => [r.key, r.value]));
-  const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf));
+  const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
 
   const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
   const freezesByBag = Map.groupBy(freezeRows.results as unknown as FreezeRow[], (f) => f.bag_id);
