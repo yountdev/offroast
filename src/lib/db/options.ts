@@ -157,7 +157,10 @@ export async function undoMerge(db: D1Database, undo: MergeUndo): Promise<void> 
   const { table, from, into } = undo;
   const sameKind = table === "tags" ? " AND kind = ?" : "";
   const params = table === "tags" ? [from.name, from.kind] : [from.name];
-  const clash = await db.prepare(`SELECT id FROM ${table} WHERE name = ?${sameKind}`).bind(...params).first();
+  const clash = await db
+    .prepare(`SELECT id FROM ${table} WHERE id = ? OR (name = ?${sameKind})`)
+    .bind(from.id, ...params)
+    .first();
   if (clash) throw conflict(`"${from.name}" exists again, so the merge can't be undone.`);
 
   const list = JSON.stringify(undo.bags);
