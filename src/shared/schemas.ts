@@ -139,3 +139,19 @@ export const restSettingsUpdate = z.object({
 export type RestSettingsUpdate = z.output<typeof restSettingsUpdate>;
 
 export const roasterRestUpdate = z.object({ id, rest_min_days: restDays.nullable() });
+
+const idList = z.array(id).max(10_000);
+export const mergeUndo = z.object({
+  table: optionTable,
+  into: id,
+  from: z.object({
+    id,
+    name,
+    kind: z.enum(TAG_KINDS).optional(),
+    family: family.nullable().optional(),
+    rest_min_days: restDays.nullable().optional(),
+  }),
+  bags: idList,
+  added: idList,
+});
+export type MergeUndo = z.output<typeof mergeUndo>;
