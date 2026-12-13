@@ -11,6 +11,7 @@ import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from 
 import { todayIn } from "../shared/dates";
 import { ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../shared/rest-window";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/schemas";
+import { sameText } from "../shared/text-values";
 import { env } from "cloudflare:workers";
 
 const [all, options, settings] = await Promise.all([listBags(env.DB, {}, todayIn()), listOptions(env.DB), getSettings(env.DB)]);
@@ -31,7 +32,6 @@ const origin = num("origin");
 const text = (key: string) => (params.get(key) ?? "").trim() || null;
 const region = text("region");
 const producer = text("producer");
-const sameText = (a: string | null, b: string) => a?.toLocaleLowerCase() === b.toLocaleLowerCase();
 const tagFilters = [
   { key: "processing", label: "Process", kind: "processing", pick: (b: Bag) => b.processing },
   { key: "varietal", label: "Variety", kind: "varietal", pick: (b: Bag) => b.varietals },
