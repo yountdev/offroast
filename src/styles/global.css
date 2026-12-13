@@ -260,6 +260,10 @@
   .chips-fit [data-tag-item] {
     @apply inline-block max-w-full truncate;
   }
+  /* Same height as bordered chips so the pre-script clip in clamped cells is exactly two rows */
+  [data-tag-clamp] .chip:not(.chip-plain, .chip-toggle) {
+    border: 1px solid transparent;
+  }
   .muted {
     @apply font-ui text-muted;
   }
@@ -358,7 +362,8 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
 }
 
 [data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
-  max-height: 3.6rem;
+  /* Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
+  max-height: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
   overflow: hidden;
 }
 

@@ -10,6 +10,7 @@ import RestRuler from "./RestRuler.astro";
 import { ROAST_LEVEL_LABEL, ROAST_LEVEL_SHORT } from "../../shared/rest-window";
 import StateChip from "./StateChip.astro";
 import TagChips from "./TagChips.astro";
+import bagRowTags from "../../scripts/bag-row-tags.boot.ts?inline-script";
 
 interface Props {
   bags: Bag[];
@@ -82,7 +83,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
         <th class={th}>Origin</th>
         <th class={`${th} w-28`}>Process</th>
         <th class={`${th} w-[8.75rem]`}>Variety</th>
-        <th class={th}>Tasting notes</th>
+        <th class={`${th} w-[15.25rem]`}>Tasting notes</th>
         <th class={th}>Roasted</th>
         {
           menu && (
@@ -158,7 +159,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
               </div>
             </td>
             <td class={td}>
-              <div class="max-w-[14rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+              <div class="w-[14rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
                 <TagChips tags={bag.tasting_notes} colored filterKey="note" />
               </div>
             </td>
@@ -190,8 +191,4 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
   </table>
 </div>
 
-<script>
-  import { initBagRowTags } from "../../scripts/bag-row-tags";
-
-  initBagRowTags();
-</script>
+<script is:inline set:html={bagRowTags} />
