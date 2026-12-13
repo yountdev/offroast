@@ -1,16 +1,26 @@
 ---
 import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
-import Icon from "../../components/Icon.svelte";
+import ExportData from "../../components/ExportData.svelte";
 import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { listPasskeys } from "../../lib/auth/passkeys";
+import { todayIn } from "../../shared/dates";
+import type { BagState } from "../../lib/db/export";
 
 const signedOut = Astro.getActionResult(actions.auth.signOut) ?? Astro.getActionResult(actions.auth.signOutEverywhere);
 if (signedOut?.data) return Astro.redirect("/login", 303);
 
 const passkeys = await listPasskeys(env.DB);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
+
+const [bagRows, counts] = await Promise.all([
+  env.DB.prepare("SELECT state, roast_date FROM bags").all<{ state: BagState; roast_date: string | null }>(),
+  env.DB
+    .prepare("SELECT (SELECT COUNT(*) FROM roasters) AS roasters, (SELECT COUNT(*) FROM origins) AS origins, (SELECT COUNT(*) FROM tags) AS tags")
+    .first<{ roasters: number; origins: number; tags: number }>(),
+]);
+const exportBags = bagRows.results;
 ---
 
 <SettingsShell page="account" title="Account settings">
@@ -22,17 +32,7 @@ const fromEmail = Astro.url.searchParams.get("from") === "email";
 
   <section id="export" class="settings-section">
     <h2>Data</h2>
-    <div class="settings-panel">
-      <div class="settings-row settings-row-wrap">
-        <div class="settings-row-text">
-          <span class="settings-row-title">Export everything</span>
-          <span class="settings-row-hint">Every bag, freeze, tag and setting as one JSON file. A copy is also saved each night.</span>
-        </div>
-        <div class="settings-row-control">
-          <a class="btn btn-quiet" href="/api/export" download><Icon name="download-simple" /> Export JSON</a>
-        </div>
-      </div>
-    </div>
+    <ExportData client:visible bags={exportBags} roasters={counts?.roasters ?? 0} origins={counts?.origins ?? 0} tags={counts?.tags ?? 0} today={todayIn()} />
   </section>
 
   <section id="sign-out" class="settings-section">

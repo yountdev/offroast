@@ -21,7 +21,7 @@ export function backupToSql(file) {
   if (file.partial) throw new Error("This is a partial export. Restore from a full backup or a full export.");
   const lines = [];
   for (const [table, columns] of TABLES) {
-    for (const row of file[table]) {
+    for (const row of file[table] ?? []) {
       const value = (c) => {
         if (table === "bags" && c === "caffeine") return row[c] ?? "regular";
         if (table === "freezes" && c === "mode") return row[c] ?? "bag";
@@ -30,7 +30,7 @@ export function backupToSql(file) {
       lines.push(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => literal(value(c))).join(", ")});`);
     }
   }
-  for (const [key, value] of Object.entries(file.settings)) {
+  for (const [key, value] of Object.entries(file.settings ?? {})) {
     lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(typeof value === "boolean" ? (value ? "1" : "0") : String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
   }
   if (file.rest) {
