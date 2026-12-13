@@ -8,7 +8,7 @@ import CaffeineChip from "./CaffeineChip.astro";
 import FreezeButton from "./FreezeButton.astro";
 import RestDays from "./RestDays.astro";
 import RestRuler from "./RestRuler.astro";
-import RoastLevelTag from "./RoastLevelTag.astro";
+import { ROAST_LEVEL_LABEL } from "../../shared/rest-window";
 import StateChip from "./StateChip.astro";
 import TagChips from "./TagChips.astro";
 
@@ -51,8 +51,8 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
         <div class="flex items-center justify-between gap-3 text-[0.88rem]">
           <span class="muted">
             {bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}
+            {roastLevel && bag.roast_level && ` / ${ROAST_LEVEL_LABEL[bag.roast_level]}`}
             {showAmount && ` / ${formatGrams(bag.amount_g)}`}
-            {roastLevel && bag.roast_level && <>{" "}<RoastLevelTag level={bag.roast_level} /></>}
           </span>
           {freezeButtons && <FreezeButton bag={bag} place="history-card" />}
           {menu && <BagMenu bag={bag} place="card" />}
@@ -161,10 +161,8 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
             </td>
             <td class={`${td} whitespace-nowrap text-muted`}>
               <div class="grid gap-0.5 leading-snug">
-                <span class="inline-flex items-center gap-1.5">
-                  {formatDate(bag.roast_date)}
-                  {roastLevel && <RoastLevelTag level={bag.roast_level} />}
-                </span>
+                <span>{formatDate(bag.roast_date)}</span>
+                {roastLevel && bag.roast_level && <span class="text-[0.82rem]">{ROAST_LEVEL_LABEL[bag.roast_level]}</span>}
                 {showAmount && <span class="text-[0.82rem] tabular-nums">{formatGrams(bag.amount_g)}</span>}
               </div>
             </td>
