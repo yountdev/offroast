@@ -153,6 +153,23 @@ describe("performBagTransition", () => {
     });
   });
 
+  it("includes the previous dates in the undo, and omits them without previous", async () => {
+    const deps = makeDeps({
+      update: vi.fn().mockResolvedValue({ data: { previous: { state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" } } }),
+    });
+    const res = await performBagTransition(3, "empty", "open", "Benti Nenka", deps);
+    expect(res).toEqual({
+      toast: {
+        message: "Benti Nenka reopened.",
+        undo: { type: "state", id: 3, state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" },
+      },
+    });
+
+    const bare = await performBagTransition(3, "empty", "open", "Benti Nenka", makeDeps());
+    expect(bare).toMatchObject({ toast: { undo: { type: "state", id: 3, state: "empty" } } });
+    expect((bare as { toast: { undo: object } }).toast.undo).not.toHaveProperty("opened_on");
+  });
+
   it("freezes with thaw undo when moving to frozen", async () => {
     const deps = makeDeps();
     const res = await performBagTransition(1, "open", "frozen", "El Paraiso", deps);
@@ -163,12 +180,15 @@ describe("performBagTransition", () => {
   });
 
   it("thaws then updates with freeze undo and flags partial failure if update fails after thaw", async () => {
-    const deps = makeDeps({ thaw: vi.fn().mockResolvedValue({ data: { state: "sealed" } }) });
+    const deps = makeDeps({ thaw: vi.fn().mockResolvedValue({ data: { state: "sealed", opened_on: null, emptied_on: null } }) });
     const res = await performBagTransition(2, "frozen", "open", "Worka", deps);
     expect(deps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12" });
     expect(deps.update).toHaveBeenCalledWith({ id: 2, state: "open", today: "2026-12-12" });
     expect(res).toEqual({
-      toast: { message: "Worka thawed and opened.", undo: { type: "freeze", id: 2 } },
+      toast: {
+        message: "Worka thawed and opened.",
+        undo: { type: "freeze", id: 2, restore: { state: "sealed", opened_on: null, emptied_on: null } },
+      },
     });
 
     const partialDeps = makeDeps({

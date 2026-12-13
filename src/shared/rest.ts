@@ -25,3 +25,33 @@ export function daysRested(bag: RestInput, today: string): number | null {
 export function restDays(bag: RestInput, today: string) {
   return { days_frozen: daysFrozen(bag.freezes, today), days_rested: daysRested(bag, today) };
 }
+
+/** Days frozen that fall inside [from, to). A freeze still running counts up to today. */
+export function daysFrozenBetween(freezes: readonly FreezePeriod[], from: string, to: string, today: string): number {
+  return freezes.reduce((total, freeze) => {
+    const start = freeze.started_on > from ? freeze.started_on : from;
+    const freezeEnd = freeze.ended_on ?? today;
+    const end = freezeEnd < to ? freezeEnd : to;
+    return end > start ? total + daysBetween(start, end) : total;
+  }, 0);
+}
+
+export interface UseInput {
+  roast_date: string | null;
+  opened_on: string | null;
+  emptied_on: string | null;
+  freezes: readonly FreezePeriod[];
+}
+
+/** Days rested on the day the bag was opened: days from roast to opening, minus days frozen in between. */
+export function restAtOpen(bag: UseInput, today: string): number | null {
+  if (!bag.roast_date || !bag.opened_on) return null;
+  return daysBetween(bag.roast_date, bag.opened_on) - daysFrozenBetween(bag.freezes, bag.roast_date, bag.opened_on, today);
+}
+
+/** Days the bag has been (or was) in use: opened to emptied, or to today, minus days frozen while open. */
+export function daysOpen(bag: UseInput, today: string): number | null {
+  if (!bag.opened_on) return null;
+  const end = bag.emptied_on ?? today;
+  return daysBetween(bag.opened_on, end) - daysFrozenBetween(bag.freezes, bag.opened_on, end, today);
+}
