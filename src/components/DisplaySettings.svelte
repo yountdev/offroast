@@ -30,7 +30,7 @@
     <div class="settings-row-text">
       <span id="roast-level-label" class="settings-row-title">Show roast level</span>
       <span id="roast-level-hint" class="settings-row-hint">
-        A short tag next to the roast date on Queue, Board and History: UL, EL, L, ML, M, MD or D.
+        Shown under the roast date on Queue and History, and as a short tag (UL to D) on Board cards.
       </span>
     </div>
     <div class="settings-row-control">
