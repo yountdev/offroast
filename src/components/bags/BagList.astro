@@ -67,8 +67,8 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
         <th class={th}>Coffee / Roaster</th>
         <th class={th}>Rested</th>
         <th class={th}>Origin</th>
-        <th class={th}>Process</th>
-        <th class={th}>Variety</th>
+        <th class={`${th} w-28`}>Process</th>
+        <th class={`${th} w-32`}>Variety</th>
         <th class={th}>Tasting notes</th>
         <th class={th}>{showAmount ? "Roasted / Wt" : "Roasted"}</th>
         {
@@ -134,7 +134,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
               )}
             </td>
             <td class={td}>
-              <div class="max-w-[9rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+              <div class="chips-fit w-[5.75rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
                 <TagChips tags={bag.processing} filterKey="processing">
                   <CaffeineChip
                     caffeine={bag.caffeine}
@@ -147,7 +147,7 @@ const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-
               </div>
             </td>
             <td class={td}>
-              <div class="max-w-[9rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+              <div class="chips-fit w-[6.75rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
                 <TagChips tags={bag.varietals} filterKey="varietal" />
               </div>
             </td>
