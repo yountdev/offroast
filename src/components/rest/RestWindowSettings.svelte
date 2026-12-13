@@ -27,7 +27,7 @@
     const { error: err } = await actions.settings.setRestEnabled({ enabled });
     if (err) return void (error = err.message);
     config.enabled = enabled;
-    showToast(enabled ? "Rest timeline on." : "Rest timeline off.");
+    showToast(enabled ? "Rest windows on." : "Rest windows off.");
   }
 
   async function save(e: SubmitEvent) {
@@ -59,8 +59,8 @@
 
 <div class="mb-4 flex items-center justify-between gap-4 font-ui">
   <span class="grid gap-0.5">
-    <span id="rest-toggle-label">Show rest timeline</span>
-    <small class="muted">Rest rulers on bag cards and the timeline on each bag page.</small>
+    <span id="rest-toggle-label">Use rest windows</span>
+    <small class="muted">Turns the whole feature off, including the Rest timeline switch on the Queue, Board and History. That switch only hides the timeline in this browser.</small>
   </span>
   <button
     type="button"
