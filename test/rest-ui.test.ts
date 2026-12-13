@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { rulerView, type RulerBag } from "../src/lib/rest-ui";
+import { actionRank, approxMark, approxRange, compareSealedByReadiness, rulerView, type RulerBag } from "../src/lib/rest-ui";
 import { restStatus } from "../src/shared/rest-window";
-
-const TODAY = "2026-12-12";
 
 function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number; agtron?: number; rest_days?: number } = {}): RulerBag {
   const base = {
     state: "sealed" as const,
-    freezes: [],
     roast_level: "extralight" as const,
     roaster: { name: "Shoebox" },
     roaster_rest_days: rest.roaster_rest_days ?? null,
@@ -28,100 +25,139 @@ function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaste
   };
 }
 
+describe("approxMark & approxRange", () => {
+  it("formats milestones in approximate weeks and falls back to days below a week", () => {
+    expect(approxMark(0)).toBe("Day 0");
+    expect(approxMark(4)).toBe("~4 d");
+    expect(approxMark(7)).toBe("~1 wk");
+    expect(approxMark(42)).toBe("~6 wk");
+    expect(approxRange(56, 98)).toBe("~8–14 wk");
+    expect(approxRange(4, 14)).toBe("~4 d–2 wk");
+    expect(approxRange(2, 5)).toBe("~2–5 d");
+    expect(approxRange(21, 22)).toBe("~3 wk");
+  });
+});
+
 describe("rulerView", () => {
   it("hides without a window or for empty bags", () => {
-    expect(rulerView(bag({ days_rested: 10, roast_level: null }), TODAY)).toBeNull();
-    expect(rulerView(bag({ days_rested: 10, state: "empty" }), TODAY)).toBeNull();
+    expect(rulerView(bag({ days_rested: 10, roast_level: null }))).toBeNull();
+    expect(rulerView(bag({ days_rested: 10, state: "empty" }))).toBeNull();
   });
 
-  it("says when a resting bag is ready using dates past a week and relative days within a week", () => {
-    expect(rulerView(bag({ days_rested: 22 }), TODAY)?.line).toBe("Resting, ready Dec 20");
-    expect(rulerView(bag({ days_rested: 25 }), TODAY)?.line).toBe("Resting, ready in 5 days");
-    expect(rulerView(bag({ days_rested: 29 }), TODAY)?.line).toBe("Resting, ready tomorrow");
+  it("gives state-aware waiting cues for resting bags", () => {
+    expect(rulerView(bag({ days_rested: 12 }))?.line).toBe("Wait ~3 wk");
+    expect(rulerView(bag({ days_rested: 25 }))?.line).toBe("Ready this week");
+    expect(rulerView(bag({ days_rested: 12, state: "open" }))?.line).toBe("Still resting, ~3 wk");
+    expect(rulerView(bag({ days_rested: 25, state: "open" }))?.line).toBe("Still resting, ready this week");
   });
 
-  it("keeps distant peak deadlines quiet and formats possessives cleanly", () => {
-    const view = rulerView(bag({ days_rested: 58 }, { roaster_rest_days: 30 }), TODAY)!;
-    expect(view.line).toBe("At peak through Dec 29");
-    expect(view.urgent).toBe(false);
-    expect(view.source).toBe("From Shoebox’s 30-day rest");
-    expect(rulerView(bag({ days_rested: 58, roaster: { name: "Bean’s Beans" } }, { roaster_rest_days: 60 }), TODAY)?.source).toBe(
+  it("gives actionable peak cues and formats possessives cleanly", () => {
+    const sealed = rulerView(bag({ days_rested: 58 }, { roaster_rest_days: 30 }))!;
+    expect(sealed.line).toBe("At peak, open or freeze");
+    expect(sealed.urgent).toBe(false);
+    expect(sealed.source).toBe("From Shoebox’s 30-day rest");
+    expect(rulerView(bag({ days_rested: 58, state: "open" }))).toMatchObject({ line: "At peak", urgent: false });
+    expect(rulerView(bag({ days_rested: 58, roaster: { name: "Bean’s Beans" } }, { roaster_rest_days: 60 }))?.source).toBe(
       "From Bean’s Beans’ 60-day rest",
     );
-    expect(rulerView(bag({ days_rested: 58, roaster: { name: "H&S" } }, { roaster_rest_days: 40 }), TODAY)?.source).toBe(
+    expect(rulerView(bag({ days_rested: 58, roaster: { name: "H&S" } }, { roaster_rest_days: 40 }))?.source).toBe(
       "From H&S’ 40-day rest",
     );
   });
 
-  it("reserves freeze reminders for sealed bags on the last two peak days, and peak-ending reminders for open bags", () => {
-    expect(rulerView(bag({ days_rested: 73 }), TODAY)?.urgent).toBe(false);
-    expect(rulerView(bag({ days_rested: 74 }), TODAY)).toMatchObject({ line: "At peak, freeze by tomorrow", urgent: true, urgency: "peak" });
-    expect(rulerView(bag({ days_rested: 75 }), TODAY)).toMatchObject({ line: "At peak, freeze today", urgent: true, urgency: "peak" });
-    expect(rulerView(bag({ days_rested: 74, state: "open" }), TODAY)).toMatchObject({ line: "Peak ends tomorrow", urgent: true, urgency: "peak" });
-    expect(rulerView(bag({ days_rested: 75, state: "open" }), TODAY)).toMatchObject({ line: "Peak ends today", urgent: true, urgency: "peak" });
+  it("flags sealed and open bags in the last week of peak", () => {
+    expect(rulerView(bag({ days_rested: 68 }))).toMatchObject({ line: "At peak, open or freeze", urgent: false });
+    expect(rulerView(bag({ days_rested: 69 }))).toMatchObject({ line: "Freeze or open this week", urgent: true, urgency: "peak" });
+    expect(rulerView(bag({ days_rested: 75 }))).toMatchObject({ line: "Freeze or open this week", urgent: true, urgency: "peak" });
+    expect(rulerView(bag({ days_rested: 70, state: "open" }))).toMatchObject({ line: "Peak ending soon", urgent: true, urgency: "peak" });
   });
 
-  it("names only adjustments that change dates", () => {
+  it("names only adjustments that change the window", () => {
     const fields = { days_rested: 10, roast_level: "light" as const };
-    expect(rulerView(bag(fields, { agtron: 107 }), TODAY)?.source).toContain("adjusted for Agtron 107");
-    expect(rulerView(bag(fields, { agtron: 101 }), TODAY)?.source).not.toContain("Agtron");
-    expect(rulerView(bag({ ...fields, caffeine: "decaf" }, { rest_days: 21 }), TODAY)?.source)
-      .toBe("From this bag’s 21-day rest, stale sooner for decaf");
+    expect(rulerView(bag(fields, { agtron: 107 }))?.source).toContain("adjusted for Agtron 107");
+    expect(rulerView(bag(fields, { agtron: 101 }))?.source).not.toContain("Agtron");
+    expect(rulerView(bag({ ...fields, caffeine: "decaf" }, { rest_days: 21 }))?.source).toBe("From this bag’s 21-day rest");
   });
 
   it("says when decaf shortens a roaster's rest", () => {
-    const view = rulerView(bag({ days_rested: 10, caffeine: "decaf" }, { roaster_rest_days: 40 }), TODAY)!;
+    const view = rulerView(bag({ days_rested: 10, caffeine: "decaf" }, { roaster_rest_days: 40 }))!;
     expect(view.status.window.ready).toBe(30);
     expect(view.source).toBe("From Shoebox’s 40-day rest, shortened for decaf");
   });
 
-  it("pauses frozen bags, drops dates and notes the pause in its accessible label", () => {
-    const view = rulerView(bag({ days_rested: 58, state: "frozen" }), TODAY)!;
-    expect(view.line).toBe("Peak · paused");
-    expect(view.paused).toBe(true);
-    expect(view.urgent).toBe(false);
-    expect(view.dateFor(75)).toBeNull();
-    expect(view.label).toContain("Paused at day 58 in freezer.");
+  it("states where frozen bags were paused without middots", () => {
+    expect(rulerView(bag({ days_rested: 10, state: "frozen" }))?.line).toBe("Frozen while resting");
+    expect(rulerView(bag({ days_rested: 35, state: "frozen" }))?.line).toBe("Frozen while ready");
+    const peak = rulerView(bag({ days_rested: 58, state: "frozen" }))!;
+    expect(peak.line).toBe("Frozen at peak");
+    expect(peak.paused).toBe(true);
+    expect(peak.urgent).toBe(false);
+    expect(peak.label).toContain("Paused at 58 days in freezer.");
+    expect(rulerView(bag({ days_rested: 90, state: "frozen" }))?.line).toBe("Frozen while fading");
   });
 
-  it("dates milestones before, during and after multiple pauses", () => {
-    const view = rulerView(bag({ days_rested: 32, freezes: [
-      { started_on: "2026-11-10", ended_on: "2026-11-15" },
-      { started_on: "2026-12-01", ended_on: "2026-12-05" },
-    ] }), TODAY)!;
-    expect(view.dateFor(0)).toBe("Nov 1");
-    expect(view.dateFor(9)).toBe("Nov 10");
-    expect(view.dateFor(10)).toBe("Nov 16");
-    expect(view.dateFor(25)).toBe("Dec 1");
-    expect(view.dateFor(26)).toBe("Dec 6");
-    expect(view.dateFor(33)).toBe("Dec 13");
-  });
-
-  it("shows a full day for an inclusive single-day peak and collapses its accessible range", () => {
+  it("shows a full day for an inclusive single-day peak", () => {
     const b = bag({ days_rested: 5 });
-    b.rest!.window = { ready: 2, peak_start: 5, peak_end: 5, stale: 10, source: "level" };
-    const view = rulerView(b, TODAY)!;
-    expect(view.peakStyle).toBe("left:50%;width:max(2px, 10%)");
-    expect(view.label).toContain("peak day 5,");
+    b.rest!.window = { ready: 2, peak_start: 5, peak_end: 5, source: "level" };
+    const view = rulerView(b)!;
+    expect(view.peakStyle).toContain("width:max(2px,");
+    expect(view.label).toContain("peak ~5 d.");
   });
 
-  it("warns when a bag is stale, caps the ready band at stale and pins today to the end", () => {
-    const exact = rulerView(bag({ days_rested: 150, state: "open" }), TODAY)!;
-    expect(exact).toMatchObject({ line: "Stale", urgency: "stale", pastStale: false, staleLeft: 100 });
+  it("gives actionable fading cues without a stale countdown", () => {
+    const openFading = rulerView(bag({ days_rested: 90, state: "open" }))!;
+    expect(openFading).toMatchObject({ line: "Fading, finish soon", urgent: true, urgency: "fading", fading: true });
 
-    const view = rulerView(bag({ days_rested: 200, state: "open" }), TODAY)!;
-    expect(view.line).toBe("Stale");
-    expect(view.urgency).toBe("stale");
-    expect(view.pastStale).toBe(true);
-    expect(view.staleLeft).toBe(75);
-    expect(view.readyStyle).toBe("left:15%;width:60%");
-    expect(view.pct(200)).toBe(100);
+    const sealedFading = rulerView(bag({ days_rested: 90, state: "sealed" }))!;
+    expect(sealedFading).toMatchObject({ line: "Fading, open soon", urgent: true, urgency: "fading", fading: true });
   });
 
-  it("formats ready and fading horizons consistently around the 7-day boundary", () => {
-    expect(rulerView(bag({ days_rested: 33 }), TODAY)?.line).toBe("Ready, peak Dec 21");
-    expect(rulerView(bag({ days_rested: 36 }), TODAY)?.line).toBe("Ready, peak in 6 days");
-    expect(rulerView(bag({ days_rested: 140 }), TODAY)?.line).toBe("Fading, stale Dec 22");
-    expect(rulerView(bag({ days_rested: 145 }), TODAY)?.line).toBe("Fading, stale in 5 days");
+  it("formats ready horizons cleanly", () => {
+    expect(rulerView(bag({ days_rested: 33 }))?.line).toBe("Ready, peak in ~1 wk");
+    expect(rulerView(bag({ days_rested: 36 }))?.line).toBe("Ready, peak this week");
+    expect(rulerView(bag({ days_rested: 33, state: "open" }))?.line).toBe("Ready, peak in ~1 wk");
+  });
+});
+
+describe("Queue triage helpers", () => {
+  it("pauses urgency for frozen doses until thawed", () => {
+    const coffee = bag({ state: "open", days_rested: 130 });
+    const doses = { mode: "doses" as const, started_on: "2026-12-01", ended_on: null };
+    coffee.freezes = [doses];
+    expect(actionRank(coffee)).toBeNull();
+    expect(rulerView(coffee)).toMatchObject({ paused: true, urgency: null });
+    coffee.freezes = [{ ...doses, ended_on: "2026-12-07" }];
+    expect(actionRank(coffee)).toBe(1);
+  });
+
+  it("ranks actionable bags by urgency and excludes resting/frozen/mid-peak open bags", () => {
+    const openFading = bag({ days_rested: 90, state: "open" });
+    const sealedFading = bag({ days_rested: 90, state: "sealed" });
+    const sealedFreezeSoon = bag({ days_rested: 72, state: "sealed" });
+    const openPeakSoon = bag({ days_rested: 72, state: "open" });
+    const sealedPeak = bag({ days_rested: 55, state: "sealed" });
+    const openPeak = bag({ days_rested: 55, state: "open" });
+    const sealedResting = bag({ days_rested: 10, state: "sealed" });
+    const frozenPeak = bag({ days_rested: 55, state: "frozen" });
+
+    expect(actionRank(openFading)).toBe(1);
+    expect(actionRank(sealedFading)).toBe(2);
+    expect(actionRank(sealedFreezeSoon)).toBe(3);
+    expect(actionRank(openPeakSoon)).toBe(4);
+    expect(actionRank(sealedPeak)).toBe(5);
+    expect(actionRank(openPeak)).toBeNull();
+    expect(actionRank(sealedResting)).toBeNull();
+    expect(actionRank(frozenPeak)).toBeNull();
+  });
+
+  it("sorts sealed bags by readiness across roast levels", () => {
+    const ultralightResting = bag({ days_rested: 38, roast_level: "ultralight" }); // 4 days to ready
+    const lightPeak = bag({ days_rested: 45, roast_level: "light" }); // at peak
+    const lightReady = bag({ days_rested: 25, roast_level: "light" }); // ready
+    const lightFading = bag({ days_rested: 60, roast_level: "light" }); // fading
+    const extralightRestingFar = bag({ days_rested: 10, roast_level: "extralight" }); // 20 days to ready
+
+    const sorted = [extralightRestingFar, ultralightResting, lightReady, lightPeak, lightFading].sort(compareSealedByReadiness);
+    expect(sorted).toEqual([lightFading, lightPeak, lightReady, ultralightResting, extralightRestingFar]);
   });
 });

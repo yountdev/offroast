@@ -1,4 +1,4 @@
-export const MAX_TAG_ROWS = 3;
+export const MAX_TAG_ROWS = 2;
 export const ROW_TOLERANCE_PX = 4;
 
 function firstOverflowIndex(elements: HTMLElement[], maxRows: number): number {
@@ -181,7 +181,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
 
   let mutationObserver: MutationObserver | null = null;
   if (typeof MutationObserver !== "undefined" && document.documentElement) {
-    mutationObserver = new MutationObserver(() => scheduleSync());
+    mutationObserver = new MutationObserver(() => syncAll());
     mutationObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-hide-rest"],
@@ -190,7 +190,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
 
   let active = true;
   document.fonts?.ready?.then(() => {
-    if (active) scheduleSync();
+    if (active) syncAll();
   });
 
   syncAll();

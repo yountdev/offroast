@@ -100,11 +100,10 @@ afterEach(() => {
 });
 
 describe("bag-row-tags", () => {
-  it("leaves cells that fit within 3 rows untouched", () => {
+  it("leaves cells that fit within 2 rows untouched", () => {
     const cell = buildCell(
       [
         { name: "Washed", width: 80 },
-        { name: "Anaerobic", width: 80 },
         { name: "Thermal Shock", width: 100 },
       ],
       { width: 144, singular: "process", plural: "processes" },
@@ -119,16 +118,15 @@ describe("bag-row-tags", () => {
     expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
   });
 
-  it("clamps overflowing tags to 3 rows and backs off a row-3 chip when +N would wrap to row 4", () => {
-    // 144px wide: each 100px chip takes its own row (rows 1, 2, 3, 4, 5).
-    // On row 3, 100 + 5 + 34 = 139 <= 144, so "+2" fits beside chip 3.
+  it("clamps overflowing tags to 2 rows and backs off a row-2 chip when +N would wrap to row 3", () => {
+    // 144px wide: each 100px chip takes its own row (rows 1, 2, 3, 4).
+    // On row 2, 100 + 5 + 34 = 139 <= 144, so "+2" fits beside chip 2.
     const fitsCell = buildCell(
       [
         { name: "SL28", width: 100 },
         { name: "SL34", width: 100 },
         { name: "Ruiru 11", width: 100 },
         { name: "Batian", width: 100 },
-        { name: "K7", width: 100 },
       ],
       { width: 144, singular: "variety", plural: "varieties", toggleWidth: 34 },
     );
@@ -142,19 +140,17 @@ describe("bag-row-tags", () => {
     expect([...fitsCell.querySelectorAll<HTMLElement>("[data-tag-item]")].map((el) => el.hidden)).toEqual([
       false,
       false,
-      false,
       true,
       true,
     ]);
 
-    // Now row 3 has a 120px chip: 120 + 5 + 34 = 159 > 144, so "+1" would wrap to row 4.
-    // Algorithm must hide chip 3 too so "+2" sits on row 3.
+    // Now row 2 has a 120px chip: 120 + 5 + 34 = 159 > 144, so "+1" would wrap to row 3.
+    // Algorithm must hide chip 2 too so "+2" sits on row 2.
     const wrapsCell = buildCell(
       [
         { name: "Peach", width: 120 },
         { name: "Jasmine", width: 120 },
         { name: "Blood Orange", width: 120 },
-        { name: "Bergamot", width: 120 },
       ],
       { width: 144, singular: "tasting note", plural: "tasting notes", toggleWidth: 34 },
     );
@@ -165,7 +161,6 @@ describe("bag-row-tags", () => {
     expect(wrapsToggle.textContent).toBe("+2");
     expect(wrapsToggle.getAttribute("aria-label")).toBe("Show 2 more tasting notes");
     expect([...wrapsCell.querySelectorAll<HTMLElement>("[data-tag-item]")].map((el) => el.hidden)).toEqual([
-      false,
       false,
       true,
       true,
@@ -178,7 +173,6 @@ describe("bag-row-tags", () => {
         { name: "SL28", width: 100 },
         { name: "SL34", width: 100 },
         { name: "Ruiru 11", width: 100 },
-        { name: "Batian", width: 100 },
       ],
       { width: 144, singular: "variety", plural: "varieties" },
     );
@@ -188,7 +182,6 @@ describe("bag-row-tags", () => {
         { name: "White Peach", width: 120 },
         { name: "Jasmine", width: 120 },
         { name: "Black Tea", width: 120 },
-        { name: "Honey", width: 120 },
       ],
       { width: 192, singular: "tasting note", plural: "tasting notes" },
     );
@@ -232,7 +225,6 @@ describe("bag-row-tags", () => {
         { name: "A", width: 100 },
         { name: "B", width: 100 },
         { name: "C", width: 100 },
-        { name: "D", width: 100 },
       ],
       { width: 144, singular: "variety", plural: "varieties" },
     );

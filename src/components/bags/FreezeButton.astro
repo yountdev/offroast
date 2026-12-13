@@ -1,8 +1,10 @@
 ---
+import BagMenu from "./BagMenu.astro";
 import type { Bag } from "../../lib/db/bags";
 
 interface Props {
   bag: Bag;
+  place: string;
 }
 
 const { bag } = Astro.props;
@@ -10,7 +12,7 @@ const action = bag.state === "frozen" ? "thaw" : bag.state === "empty" ? null : 
 ---
 
 {
-  action && (
+  bag.state === "open" ? <BagMenu bag={bag} place={Astro.props.place} /> : action && (
     <button
       type="button"
       class="btn btn-small btn-quiet"

@@ -127,14 +127,14 @@ export type SettingsUpdate = z.output<typeof settingsUpdate>;
 
 const day = z.number().int().min(0).max(730);
 const levelWindow = z
-  .object({ ready: day, peak_start: day, peak_end: day, stale: day })
-  .refine((w) => w.ready <= w.peak_start && w.peak_start <= w.peak_end && w.peak_end < w.stale, {
-    message: "Each level needs ready ≤ peak from ≤ peak to < stale.",
+  .object({ ready: day, peak_start: day, peak_end: day })
+  .refine((w) => w.ready <= w.peak_start && w.peak_start <= w.peak_end, {
+    message: "Each level needs ready ≤ peak from ≤ peak to.",
   });
 
 export const restSettingsUpdate = z.object({
   windows: z.record(roastLevel, levelWindow),
-  decaf: z.object({ start: z.number().int().min(0).max(90), stale: z.number().int().min(0).max(90) }),
+  decaf: z.object({ start: z.number().int().min(0).max(90) }),
 });
 export type RestSettingsUpdate = z.output<typeof restSettingsUpdate>;
 
