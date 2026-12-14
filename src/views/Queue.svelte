@@ -51,8 +51,8 @@
 
 <div class="page-head">
   <h1 class="page-title">Queue</h1>
-  <div class="flex flex-wrap items-center gap-3">
-    <span class="muted text-[0.9rem]" title={tooltip}>
+  <div class="contents sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+    <span class="muted text-[0.9rem] max-sm:order-last max-sm:w-full" title={tooltip}>
       {`${plural(onHand.length, "bag")} / ${formatWeight(stats.grams_on_hand)} / ${formatRunway(stats.runway_weeks)}`}
     </span>
     <RestToggle />

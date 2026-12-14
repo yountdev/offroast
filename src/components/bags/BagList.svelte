@@ -38,7 +38,7 @@
 </script>
 
 <ul class="m-0 grid list-none gap-3 p-0 lg:grid-cols-2 xl:hidden">
-  {#each bags as bag}<li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4">
+  {#each bags as bag}<li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere [&_.chip]:whitespace-normal">
       <div class="flex items-center justify-between gap-3">
         <div class="chips">
           <StateChip state={bag.state} />

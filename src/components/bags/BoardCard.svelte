@@ -72,7 +72,7 @@
           <RoastLevelTag level={bag.roast_level} agtron={bag.agtron} />{/if}
       </span>{/if}
     <div
-      class="relative z-10 ml-auto shrink-0 -my-[5px] pointer-coarse:-my-3 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100"
+      class="relative z-10 ml-auto shrink-0 -my-1 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100"
     >
       <BagMenu {bag} place="board" compact />
     </div>
