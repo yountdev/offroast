@@ -149,7 +149,7 @@
     </div>
   </aside>
 </header>
-<AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} />
+<AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}

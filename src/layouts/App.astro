@@ -31,7 +31,7 @@ const path = normalizePath(Astro.url.pathname);
   >
     Skip to content
   </a>
-  <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} />
+  <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
   <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
     <slot />
