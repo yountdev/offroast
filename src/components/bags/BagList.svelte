@@ -60,8 +60,8 @@
       <div class="flex items-center justify-between gap-3 text-[0.88rem]">
         <span class="muted">
           {bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}
-          {roastLevel && roast(bag) && " / "}
-          {#if roastLevel && roast(bag)}{#if bag.roast_level}<a
+          {#if roastLevel && roast(bag)}
+            / {#if bag.roast_level}<a
                 class={levelLink}
                 href={route(levelHref(bag))}
                 aria-label={levelTitle(bag)}
@@ -69,7 +69,7 @@
               >
                 {roast(bag)}
               </a>{:else}{roast(bag)}{/if}{/if}
-          {showAmount && ` / ${formatGrams(bag.amount_g)}`}
+          {#if showAmount} / {formatGrams(bag.amount_g)}{/if}
         </span>
         {#if menu}
           <BagMenu {bag} place="card" />{/if}
@@ -172,8 +172,10 @@
                       >
                         {roast(bag)}
                       </a>{:else}{roast(bag)}{/if}{/if}
-                  {roastLevel && roast(bag) && showAmount && " / "}
-                  {showAmount && formatGrams(bag.amount_g)}
+                  {#if showAmount}
+                    {#if roastLevel && roast(bag)} / {/if}
+                    {formatGrams(bag.amount_g)}
+                  {/if}
                 </span>{/if}
             </div>
           </td>
