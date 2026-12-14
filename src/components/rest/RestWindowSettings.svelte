@@ -281,11 +281,11 @@
         </div>
         {#each ROAST_LEVELS as level (level)}
           <div class="grid grid-cols-[minmax(0,1fr)_repeat(3,4.5rem)] items-center gap-2 border-t border-line py-1.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
-            <span class="truncate text-[0.95rem]">{ROAST_LEVEL_LABEL[level]}</span>
+            <span class="truncate text-base">{ROAST_LEVEL_LABEL[level]}</span>
             {#each columns as c (c.key)}
               {@const name = `${level}-${c.key}`}
               <input
-                class="field field-small w-full min-w-0 px-2 text-right text-[0.95rem] tabular-nums"
+                class="field field-small w-full min-w-0 px-2 text-right text-base tabular-nums"
                 type="text"
                 {name}
                 required

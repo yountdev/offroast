@@ -219,7 +219,7 @@
   <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div class="grid min-w-0 gap-2">
       <h1 class="m-0 text-[clamp(1.75rem,5vw,2.35rem)] leading-[1.12]">{bag.name}</h1>
-      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-ui text-[0.95rem]">
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-ui text-base">
         <a class={`chip tone-${STATE_TONE[bag.state]} no-underline hover:underline`} href={route(`/all?state=${bag.state}`)}>
           {STATE_LABEL[bag.state]}
         </a>

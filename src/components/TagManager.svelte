@@ -216,7 +216,7 @@
         {#if list === "tasting_note"}
           <span class={`${row.family ? `chip tone-${FAMILY_TONE[row.family]}` : "chip chip-plain"} truncate`}>{row.name}</span>
         {:else}
-          <span class="truncate text-[0.95rem]">{row.name}</span>
+          <span class="truncate text-base">{row.name}</span>
         {/if}
         <span class="shrink-0 text-[0.82rem] text-muted tabular-nums">{row.bags ? plural(row.bags, "bag") : "Unused"}</span>
       </span>
