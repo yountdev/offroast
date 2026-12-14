@@ -4,8 +4,11 @@
   import { summarizeOpening } from "../lib/opening";
   import { pastRewindYears } from "../lib/rewind";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
+  import Spend from "../components/pricing/Spend.svelte";
+  import type { SpendView } from "../demo/pricing";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
+  export let spend: SpendView | null = null;
   const { today, showRewind, rewindYear, stats, allBags, dateRows } = data;
   const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
@@ -25,6 +28,8 @@
         {pastYears.length === 1 ? `${pastYears[0]} Rewind` : "Past rewinds"}
       </a>{:else}{null}{/if}{/if}
 </div>
+
+{#if spend}<Spend {spend} />{/if}
 
 <div class="mb-8 grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-4">
   <StatBarCard title="Origins" items={stats.origins} filterKey="origin" />
