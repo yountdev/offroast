@@ -38,7 +38,7 @@
   const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-0";
 </script>
 
-<ul class="m-0 grid list-none gap-3 p-0 lg:grid-cols-2 xl:hidden">
+<ul class="m-0 grid list-none gap-3 p-0 md:grid-cols-2 lg:hidden">
   {#each bags as bag, i}{#if group && i === group.at}<li class="col-span-full mt-2">
         <h2 class="m-0 font-ui text-[0.9rem] font-semibold text-muted">{group.label}</h2>
       </li>{/if}<li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere [&_.chip]:whitespace-normal">
@@ -106,7 +106,7 @@
               </a>{/if}
           </td>
           <td class={td}>
-            <div data-rest-cell class={`grid gap-1${hasRulers ? " min-w-36" : ""}`}>
+            <div data-rest-cell class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
               <RestDays {bag} />
               <RestRuler {bag} />
             </div>
@@ -133,13 +133,13 @@
               </TagChips>
             </div>
           </td>
-          <td class={td}>
+          <td class={`${td} hidden xl:table-cell`}>
             <div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
               <TagChips tags={bag.varietals} filterKey="varietal" />
             </div>
           </td>
           <td class={td}>
-            <div class="w-[14rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+            <div class="w-[10.5rem] xl:w-[13rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
               <TagChips tags={bag.tasting_notes} colored filterKey="note" />
             </div>
           </td>
@@ -169,7 +169,7 @@
             </td>{/if}
         </tr>{/snippet}
 
-<div class="hidden overflow-x-auto rounded-md border border-line bg-surface xl:block">
+<div class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block">
   <table data-bag-table class="w-full border-collapse font-ui text-[0.9rem]">
     <thead>
       <tr>
@@ -178,8 +178,8 @@
         <th class={th}>Rested</th>
         <th class={th}>Origin</th>
         <th class={`${th} w-28`}>Process</th>
-        <th class={`${th} w-[8.75rem]`}>Variety</th>
-        <th class={`${th} w-[15.25rem]`}>Tasting notes</th>
+        <th class={`${th} hidden w-[8.75rem] xl:table-cell`}>Variety</th>
+        <th class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
         <th class={th}>Roasted</th>
         {#if menu}<th class={th}>
             <span class="sr-only">Actions</span>
