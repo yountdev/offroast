@@ -202,6 +202,20 @@ describe("freeze and thaw", () => {
     await rejects(freezeBag(db(), 9999, TODAY), "NOT_FOUND");
   });
 
+  it("adds a bag straight into the freezer", async () => {
+    const sealed = await add({ roast_date: "2026-12-01", frozen: true });
+    expect(sealed).toMatchObject({ state: "frozen", opened_on: null, days_rested: 9 });
+    expect(sealed.freezes).toEqual([expect.objectContaining({ started_on: TODAY, ended_on: null, state_before: "sealed", mode: "bag" })]);
+    expect(await thawBag(db(), sealed.id, TODAY)).toMatchObject({ state: "sealed", freezes: [] });
+
+    const open = await add({ state: "open", frozen: true });
+    expect(open).toMatchObject({ state: "frozen", opened_on: TODAY, freezes: [expect.objectContaining({ state_before: "open" })] });
+    expect((await thawBag(db(), open.id, TODAY)).state).toBe("open");
+
+    await rejects(add({ state: "empty", frozen: true }), "BAD_REQUEST");
+    expect((await add({ frozen: false })).state).toBe("sealed");
+  });
+
   it("allows thawing and refreezing on the same day", async () => {
     const bag = await add({});
     await freezeBag(db(), bag.id, TODAY);
