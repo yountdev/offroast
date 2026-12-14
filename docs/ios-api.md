@@ -1,0 +1,76 @@
+# Native app API (v1)
+
+Everything lives under `/api/v1` and speaks plain JSON. It runs the same handlers as the web app's actions, so field names and rules match `src/shared/schemas.ts`. Breaking changes get a new prefix (`/api/v2`); new fields can appear in v1 at any time, so decode leniently.
+
+## Auth
+
+Send `Authorization: Bearer <token>` on every request except the sign-in routes. Tokens last 90 days from last use. The API never reads the web session cookie, and a cookie session can't be used as a token.
+
+Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` in the app):
+
+1. `POST /auth/passkey/options` returns WebAuthn request options.
+2. Run them through `ASAuthorizationPlatformPublicKeyCredentialProvider`.
+3. `POST /auth/passkey` with `{ "response": <AuthenticationResponseJSON>, "device": "Matt's iPhone" }` returns `201 { token, expires_at }`.
+
+Email code (no cookie, no link to open):
+
+1. `POST /auth/email` with `{ "email": "..." }` returns `{ request }`. Every address gets one, but only the owner gets an email.
+2. `POST /auth/email/verify` with `{ request, code, device? }` returns `201 { token, expires_at }`.
+
+Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from the app.
+
+## Dates
+
+Send `X-Client-Date: YYYY-MM-DD` with the phone's local date. It fills in `today` (days rested, freeze dates) wherever the body or query doesn't give one. Without it the server uses New York time.
+
+## Routes
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/bags` | Query: `state`, `caffeine`, `roaster`, `tag` |
+| POST | `/bags` | `201` with the bag |
+| GET, PATCH, DELETE | `/bags/:id` | |
+| POST | `/bags/:id/freeze` | `{ mode?: "bag" \| "doses" }` |
+| POST | `/bags/:id/thaw` | |
+| PATCH, DELETE | `/freezes/:id` | |
+| GET, PUT, DELETE | `/bags/:id/image` | PUT takes raw bytes with the image's `Content-Type`, up to 5 MB |
+| GET | `/bags/:id/image/candidates` | Photos found on the product page |
+| POST | `/bags/:id/image/url` | `{ imageUrl }` |
+| POST | `/bags/:id/image/refresh` | Re-scrape the product page |
+| GET | `/options` | Roasters, origins, tags |
+| PATCH, DELETE | `/options/:table/:id` | |
+| POST | `/options/:table/:id/merge` | `{ into }` |
+| POST | `/options/undo-merge` | |
+| GET | `/stats` | |
+| GET, PATCH | `/settings` | |
+| GET, PATCH | `/settings/rest` | |
+| POST | `/settings/rest/reset` | |
+| PUT | `/settings/rest/enabled` | `{ enabled }` |
+| PUT | `/roasters/:id/rest` | `{ rest_min_days }` |
+| GET | `/orders`, `/subscriptions` | |
+| GET, PATCH, DELETE | `/orders/:id` | |
+| POST | `/subscriptions` | |
+| PATCH, DELETE | `/subscriptions/:id` | |
+| POST | `/devices` | `{ token: <hex>, environment: "sandbox" \| "production" }` |
+| DELETE | `/devices/:token` | |
+| GET | `/changes?since=<cursor>` | See below |
+
+Uploads are raw bytes, not multipart: Astro refuses form posts that have no `Origin`, and URLSession sends none. HEIC is refused with `415`, since most browsers can't show it; convert to JPEG first (`UIImage.jpegData`).
+
+## Errors
+
+Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `UNSUPPORTED_MEDIA_TYPE` (415), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
+
+## Sync
+
+`GET /changes` returns raw table rows for a local mirror:
+
+```json
+{ "cursor": "2026-12-14T16:03:26.074Z", "full": true, "changes": { "bags": [], "freezes": [], "bag_tags": [], "tags": [], "roasters": [], "origins": [], "sellers": [], "subscriptions": [], "orders": [], "settings": [] }, "deleted": [{ "table": "bags", "key": "12", "deleted_at": "..." }] }
+```
+
+Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so the app needs a connection to change anything.
+
+## Push
+
+`POST /devices` after `registerForRemoteNotifications`. Every morning (14:00 UTC) the Worker sends one reminder per bag when a sealed bag is ready to open, when a sealed bag reaches its peak (open or freeze it), and when a sealed or open bag passes its peak. More than three on one day arrive as one summary. Alerts carry `bag_id` and `kind` next to `aps`. Push stays off until all four `APNS_*` secrets are set.

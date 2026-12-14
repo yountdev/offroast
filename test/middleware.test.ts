@@ -127,3 +127,20 @@ describe("anonymous route and action guards", () => {
     },
   );
 });
+
+describe("native API", () => {
+  it("leaves /api/v1 to its own bearer check without reading the cookie", async () => {
+    const { context, next, response } = request("/api/v1/bags", { headers: { Cookie: SESSION_COOKIE + "=session-token" } });
+    const res = await response;
+    expect(next).toHaveBeenCalledOnce();
+    expect(context.locals.session).toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("still guards the older /api routes", async () => {
+    const { next, response } = request("/api/export");
+    expect((await response).status).toBe(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
