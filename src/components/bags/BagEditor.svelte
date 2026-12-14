@@ -239,15 +239,15 @@
           <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} opened.`, undo: { type: "state", id: bag.id, state: "sealed", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
             <Icon name="coffee" size={16} /> Open bag
           </button>
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${bag.name} frozen.` })}>
+          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${bag.name} frozen.`, undo: { type: "thaw", id: bag.id } })}>
             <Icon name="snowflake" size={16} /> Freeze
           </button>
         {:else if bag.state === "open"}
           {#if !doses}
-            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${bag.name} frozen.` })}>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${bag.name} frozen.`, undo: { type: "thaw", id: bag.id } })}>
               <Icon name="snowflake" size={16} /> Freeze bag
             </button>
-            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today, mode: "doses" }), { message: `${bag.name} frozen in single doses.` })}>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today, mode: "doses" }), { message: `${bag.name} frozen in single doses.`, undo: { type: "thaw", id: bag.id } })}>
               <Icon name="test-tube" size={16} /> Freeze single doses
             </button>
           {/if}
@@ -255,7 +255,7 @@
             <Icon name="check-circle" size={16} /> Mark empty
           </button>
         {:else if bag.state === "frozen"}
-          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today }), { message: `${bag.name} thawed.` })}>
+          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today }), { message: `${bag.name} thawed.`, undo: { type: "freeze", id: bag.id } })}>
             <Icon name="sun" size={16} /> Thaw
           </button>
         {:else}

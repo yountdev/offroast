@@ -238,6 +238,23 @@ describe("freeze and thaw", () => {
     expect(thawed).toMatchObject({ state: "open", freezes: [], days_frozen: 0 });
   });
 
+  it("leaves no zero-day freeze when a freeze is undone the same day", async () => {
+    const bag = await add({ state: "open", roast_date: "2026-11-01", opened_on: "2026-11-20" });
+    await freezeBag(db(), bag.id, TODAY);
+    expect(await thawBag(db(), bag.id, TODAY)).toMatchObject({ state: "open", freezes: [], days_frozen: 0, days_rested: 39 });
+    await freezeBag(db(), bag.id, TODAY, "doses");
+    expect(await thawBag(db(), bag.id, TODAY)).toMatchObject({ state: "open", freezes: [], days_frozen: 0 });
+  });
+
+  it("restores the same freeze when a thaw is undone the same day", async () => {
+    const bag = await add({ roast_date: "2026-11-01" });
+    const frozen = await freezeBag(db(), bag.id, "2026-11-20");
+    await thawBag(db(), bag.id, TODAY);
+    const undone = await freezeBag(db(), bag.id, TODAY);
+    expect(undone).toMatchObject({ state: "frozen", days_frozen: frozen.days_frozen + 20, days_rested: frozen.days_rested });
+    expect(undone.freezes).toEqual([expect.objectContaining({ id: frozen.freezes[0].id, started_on: "2026-11-20", ended_on: null })]);
+  });
+
   it("continues the last freeze when refrozen on the day it was thawed", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
     await freezeBag(db(), bag.id, "2026-11-20");
