@@ -6,7 +6,28 @@ import { readSession } from "./lib/auth/sessions";
 const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
 
+function secure(response: Response) {
+  const headers = response.headers;
+  try {
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("X-Frame-Options", "DENY");
+    headers.set("Referrer-Policy", "no-referrer");
+    if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
+  } catch {
+    // immutable headers on redirects
+  }
+  return response;
+}
+
+const isNativeApi = (pathname: string) => pathname === "/api/v1" || pathname.startsWith("/api/v1/");
+
 export const onRequest = defineMiddleware(async (context, next) => {
+  // The native API checks its own bearer tokens and never reads the session cookie.
+  if (isNativeApi(context.url.pathname)) {
+    context.locals.session = null;
+    return secure(await next());
+  }
+
   const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
   const devBypass =
     isLocalHost &&
@@ -52,14 +73,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (session && path === "/login") return context.redirect("/", 303);
 
   const response = await next();
-  const headers = response.headers;
   try {
-    headers.set("X-Content-Type-Options", "nosniff");
-    headers.set("X-Frame-Options", "DENY");
-    headers.set("Referrer-Policy", "no-referrer");
-    headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Cache-Control", "private, no-store");
   } catch {
     // immutable headers on redirects
   }
-  return response;
+  return secure(response);
 });
