@@ -912,17 +912,3 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
     min-width: 2.75rem;
   }
 }
-
-@media (max-width: 63.99rem) {
-  [data-settings-scroller] {
-    --fade-start: 0px;
-    --fade-end: 0px;
-    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
-  }
-  [data-settings-scroller]:not([data-start]) {
-    --fade-start: 2.5rem;
-  }
-  [data-settings-scroller]:not([data-end]) {
-    --fade-end: 2.5rem;
-  }
-}

@@ -138,19 +138,3 @@ export function initAppNav() {
 
   return () => ac.abort();
 }
-
-export function initSettingsNav() {
-  const scroller = document.querySelector<HTMLElement>("[data-settings-scroller]");
-  if (!scroller) return () => {};
-  const current = scroller.querySelector<HTMLElement>("[aria-current=page]");
-  const update = () => {
-    scroller.toggleAttribute("data-start", scroller.scrollLeft <= 2);
-    scroller.toggleAttribute("data-end", scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2);
-  };
-  scroller.addEventListener("scroll", update, { passive: true });
-  if (current && window.matchMedia("(max-width: 63.99rem)").matches) {
-    scroller.scrollLeft = current.offsetLeft - (scroller.clientWidth - current.offsetWidth) / 2;
-  }
-  update();
-  return () => scroller.removeEventListener("scroll", update);
-}

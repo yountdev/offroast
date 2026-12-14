@@ -71,7 +71,7 @@
   const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
   const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
   const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
-  const sel = (on: boolean) => `field field-small max-w-[11.5rem] ${on ? "border-ink bg-sunken font-medium text-ink" : "text-muted"}`;
+  const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-medium text-ink" : "text-muted"}`;
 </script>
 
 <div class="page-head">
@@ -83,8 +83,8 @@
 </div>
 
 <form class="mb-4 grid gap-2.5" method="get" data-autosubmit aria-label="Filter bags">
-  <div class="flex flex-wrap items-center gap-2">
-    <SearchField name="q" value={q} aria-label="Search bags" placeholder="Search bags, roasters, notes…" />
+  <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+    <SearchField class="max-sm:col-span-2 max-sm:max-w-none" name="q" value={q} aria-label="Search bags" placeholder="Search bags, roasters, notes…" />
     <select class={sel(Boolean(state))} name="state" aria-label="State">
       <option value="">State</option>
       {#each BAG_STATES as s}<option value={s} selected={s === state}>{STATE_LABEL[s]}</option>{/each}
@@ -101,7 +101,7 @@
       <option value="">Flavor family</option>
       {#each FAMILIES as f}<option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>{/each}
     </select>
-    {#if filtered}<a class="btn btn-small btn-quiet" href={route("/all")}>Clear</a>{/if}
+    {#if filtered}<a class="btn btn-small btn-quiet max-sm:col-span-2" href={route("/all")}>Clear</a>{/if}
   </div>
 
   <details class="group" open={secondaryCount > 0}>
@@ -109,7 +109,7 @@
       <span class="inline-flex group-open:rotate-180"><Icon name="caret-down" size={14} /></span>
       <span>{secondaryCount > 0 ? `More filters (${secondaryCount})` : "More filters"}</span>
     </summary>
-    <div class="mt-2 flex flex-wrap items-center gap-2">
+    <div class="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
       <select class={sel(Boolean(caffeine))} name="caffeine" aria-label="Caffeine">
         <option value="">Caffeine</option>
         {#each CAFFEINE_LEVELS as c}<option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>{/each}
