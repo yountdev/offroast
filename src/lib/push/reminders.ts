@@ -39,10 +39,19 @@ export function planReminders(bags: readonly ReminderBag[], alreadySent: Readonl
 }
 
 export function alertsFor(reminders: readonly Reminder[]): ApnsAlert[] {
+  return plannedAlerts(reminders).map((p) => p.alert);
+}
+
+/** Each alert with the reminders it carries, so only delivered ones are recorded. */
+function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; covers: readonly Reminder[] }[] {
   if (reminders.length > SUMMARY_AFTER) {
-    return [{ title: `${reminders.length} bags need a look`, body: reminders.map((r) => r.title).join("\n"), collapseId: "rest-summary" }];
+    const alert = { title: `${reminders.length} bags need a look`, body: reminders.map((r) => r.title).join("\n"), collapseId: "rest-summary" };
+    return [{ alert, covers: reminders }];
   }
-  return reminders.map((r) => ({ title: r.title, body: r.body, data: { bag_id: r.bag_id, kind: r.kind }, collapseId: `rest-${r.bag_id}` }));
+  return reminders.map((r) => ({
+    alert: { title: r.title, body: r.body, data: { bag_id: r.bag_id, kind: r.kind }, collapseId: `rest-${r.bag_id}` },
+    covers: [r],
+  }));
 }
 
 interface DeviceRow {
@@ -50,7 +59,7 @@ interface DeviceRow {
   environment: ApnsEnvironment;
 }
 
-/** Sends today's rest reminders to every signed-in device. Reminders count as sent once any device takes them. */
+/** Sends today's rest reminders to every signed-in device. A reminder counts as sent once any device takes its alert. */
 export async function sendRestReminders(db: D1Database, config: ApnsConfig, today: string, fetcher: typeof fetch = fetch, now = Date.now()) {
   const { results: devices } = await db
     .prepare("SELECT d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash WHERE s.expires_at > ?")
@@ -66,14 +75,19 @@ export async function sendRestReminders(db: D1Database, config: ApnsConfig, toda
   if (!reminders.length) return { devices: devices.length, reminders: 0, delivered: 0 };
 
   let delivered = 0;
+  const sent = new Set<Reminder>();
   const gone: string[] = [];
+  const planned = plannedAlerts(reminders);
   for (const device of devices) {
-    for (const alert of alertsFor(reminders)) {
+    for (const { alert, covers } of planned) {
       const res = await sendAlert(config, device, alert, fetcher).catch((err: unknown) => {
         console.error("APNs send failed", err instanceof Error ? err.message : err);
         return null;
       });
-      if (res?.ok) delivered++;
+      if (res?.ok) {
+        delivered++;
+        for (const r of covers) sent.add(r);
+      }
       else if (res && res.unregistered) {
         gone.push(device.token);
         break;
@@ -82,13 +96,11 @@ export async function sendRestReminders(db: D1Database, config: ApnsConfig, toda
   }
 
   const writes = gone.map((token) => db.prepare("DELETE FROM devices WHERE token = ?").bind(token));
-  if (delivered) {
-    writes.push(
-      ...reminders.map((r) =>
-        db.prepare("INSERT OR IGNORE INTO notifications_sent (bag_id, kind, sent_on) VALUES (?, ?, ?)").bind(r.bag_id, r.kind, today),
-      ),
-    );
-  }
+  writes.push(
+    ...[...sent].map((r) =>
+      db.prepare("INSERT OR IGNORE INTO notifications_sent (bag_id, kind, sent_on) VALUES (?, ?, ?)").bind(r.bag_id, r.kind, today),
+    ),
+  );
   if (writes.length) await db.batch(writes);
   return { devices: devices.length, reminders: reminders.length, delivered };
 }

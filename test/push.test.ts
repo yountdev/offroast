@@ -120,6 +120,34 @@ describe("sending rest reminders", () => {
     const again = await sendRestReminders(db, config, TODAY, fetcher as unknown as typeof fetch);
     expect(again.reminders).toBe(0);
   });
+  it("records only the reminders that reached a device, so failed ones go out again", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    const ids: number[] = [];
+    for (const name of ["Lot 1", "Lot 2"]) {
+      const { today: _t, ...input } = bagCreate.parse({ name, roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
+      ids.push((await createBag(db, input, TODAY)).id);
+    }
+    const { token } = await createBearerSession(db, "passkey", null);
+    const now = new Date().toISOString();
+    await db
+      .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+      .bind("cc".repeat(32), await sha256(token), now, now)
+      .run();
+
+    const failSecond = vi.fn(async (_url: string, init: RequestInit) =>
+      (init.headers as Record<string, string>)["apns-collapse-id"] === `rest-${ids[1]}` ? new Response(null, { status: 500 }) : new Response(null),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await sendRestReminders(db, config, TODAY, failSecond as unknown as typeof fetch)).toMatchObject({ reminders: 2, delivered: 1 });
+    const sent = await db.prepare("SELECT bag_id FROM notifications_sent").all<{ bag_id: number }>();
+    expect(sent.results.map((r) => r.bag_id)).toEqual([ids[0]]);
+
+    const retry = await sendRestReminders(db, config, TODAY, vi.fn(async () => new Response(null)) as unknown as typeof fetch);
+    expect(retry).toMatchObject({ reminders: 1, delivered: 1 });
+    vi.restoreAllMocks();
+  });
 });
 
 describe("app site association", () => {
