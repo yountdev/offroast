@@ -2,12 +2,14 @@
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick, type Snippet } from "svelte";
+  import { passkeyErrorMessage } from "../lib/passkey-error";
 
   let { children }: { children?: Snippet } = $props();
 
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
   let error = $state("");
+  let emailError = $state("");
   let sent = $state(false);
   let confirmation: HTMLParagraphElement;
 
@@ -20,14 +22,13 @@
     error = "";
     try {
       const options = await actions.auth.signInOptions();
-      if (options.error) throw new Error(options.error.message);
+      if (options.error) return void (error = options.error.message);
       const response = await startAuthentication({ optionsJSON: options.data });
       const result = await actions.auth.signIn({ response });
-      if (result.error) throw new Error(result.error.message);
+      if (result.error) return void (error = result.error.message);
       window.location.assign("/");
     } catch (err) {
-      const name = err instanceof Error ? err.name : "";
-      error = name === "NotAllowedError" ? "" : err instanceof Error ? err.message : "Sign-in failed.";
+      error = passkeyErrorMessage(err);
     } finally {
       busy = null;
     }
@@ -35,9 +36,17 @@
 
   async function sendLink(event: SubmitEvent) {
     event.preventDefault();
-    busy = "email";
+    const form = event.currentTarget as HTMLFormElement;
+    const email = form.elements.namedItem("email") as HTMLInputElement;
     error = "";
-    const result = await actions.auth.requestEmailLink(new FormData(event.currentTarget as HTMLFormElement));
+    emailError = email.validity.valueMissing
+      ? "Enter your email address."
+      : email.validity.valid
+        ? ""
+        : "Enter a full email address, like name@example.com.";
+    if (emailError) return email.focus();
+    busy = "email";
+    const result = await actions.auth.requestEmailLink(new FormData(form));
     busy = null;
     if (result.error) error = result.error.message;
     else {
@@ -99,9 +108,20 @@
       </button>
     </form>
   {:else}
-    <form method="post" class="grid gap-2" onsubmit={sendLink}>
+    <form method="post" class="grid gap-2" onsubmit={sendLink} novalidate>
       <label class="muted text-sm" for="email">Email</label>
-      <input class="field px-3" id="email" name="email" type="email" autocomplete="email" required />
+      <input
+        class="field px-3"
+        id="email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        required
+        aria-invalid={emailError ? "true" : undefined}
+        aria-describedby={emailError ? "email-error" : undefined}
+        oninput={() => (emailError = "")}
+      />
+      {#if emailError}<p class="note note-error" id="email-error">{emailError}</p>{/if}
       <button class="btn btn-quiet mt-1 w-full" type="submit" disabled={busy !== null}>
         {busy === "email" ? "Sending…" : "Email me a link"}
       </button>
