@@ -36,12 +36,12 @@
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "tracking";
+  let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
   const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
   const rewindHidden = $derived(
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
   );
   const navPath = $derived(screenData?.path ?? currentPath());
-  let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
   let error = $state("");
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
