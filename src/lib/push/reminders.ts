@@ -1,0 +1,94 @@
+import { iso } from "../auth/time";
+import { listBags, type Bag } from "../db/bags";
+import { sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
+
+export type ReminderKind = "ready" | "freeze" | "fading";
+
+export interface Reminder {
+  bag_id: number;
+  kind: ReminderKind;
+  title: string;
+  body: string;
+}
+
+/** More reminders than this on one day go out as a single summary. */
+export const SUMMARY_AFTER = 3;
+
+type ReminderBag = Pick<Bag, "id" | "name" | "state" | "rest" | "days_rested"> & { roaster: { name: string } | null };
+
+const label = (bag: ReminderBag) => (bag.roaster ? `${bag.roaster.name} ${bag.name}` : bag.name);
+
+/** Picks each bag's reminder for today, skipping any it already got. Rest settings that are off give no status, so nothing. */
+export function planReminders(bags: readonly ReminderBag[], alreadySent: ReadonlySet<string>): Reminder[] {
+  const out: Reminder[] = [];
+  for (const bag of bags) {
+    const rest = bag.rest;
+    if (!rest || (bag.state !== "sealed" && bag.state !== "open")) continue;
+    const days = bag.days_rested ?? 0;
+    let reminder: Omit<Reminder, "bag_id"> | null = null;
+    if (rest.alert === "fading") {
+      reminder = { kind: "fading", title: `Past its peak: ${label(bag)}`, body: `Day ${days}, past the ${rest.window.peak_end}-day window.` };
+    } else if (rest.alert === "freeze") {
+      reminder = { kind: "freeze", title: `At its peak: ${label(bag)}`, body: "Open it or freeze it to hold it here." };
+    } else if (rest.stage === "ready" && bag.state === "sealed") {
+      reminder = { kind: "ready", title: `Ready to open: ${label(bag)}`, body: `Rested ${days} days. Peak starts around day ${rest.window.peak_start}.` };
+    }
+    if (reminder && !alreadySent.has(`${bag.id}:${reminder.kind}`)) out.push({ bag_id: bag.id, ...reminder });
+  }
+  return out;
+}
+
+export function alertsFor(reminders: readonly Reminder[]): ApnsAlert[] {
+  if (reminders.length > SUMMARY_AFTER) {
+    return [{ title: `${reminders.length} bags need a look`, body: reminders.map((r) => r.title).join("\n"), collapseId: "rest-summary" }];
+  }
+  return reminders.map((r) => ({ title: r.title, body: r.body, data: { bag_id: r.bag_id, kind: r.kind }, collapseId: `rest-${r.bag_id}` }));
+}
+
+interface DeviceRow {
+  token: string;
+  environment: ApnsEnvironment;
+}
+
+/** Sends today's rest reminders to every signed-in device. Reminders count as sent once any device takes them. */
+export async function sendRestReminders(db: D1Database, config: ApnsConfig, today: string, fetcher: typeof fetch = fetch, now = Date.now()) {
+  const { results: devices } = await db
+    .prepare("SELECT d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash WHERE s.expires_at > ?")
+    .bind(iso(now))
+    .all<DeviceRow>();
+  if (!devices.length) return { devices: 0, reminders: 0, delivered: 0 };
+
+  const [bags, sentRows] = await Promise.all([
+    listBags(db, {}, today),
+    db.prepare("SELECT bag_id, kind FROM notifications_sent").all<{ bag_id: number; kind: ReminderKind }>(),
+  ]);
+  const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)));
+  if (!reminders.length) return { devices: devices.length, reminders: 0, delivered: 0 };
+
+  let delivered = 0;
+  const gone: string[] = [];
+  for (const device of devices) {
+    for (const alert of alertsFor(reminders)) {
+      const res = await sendAlert(config, device, alert, fetcher).catch((err: unknown) => {
+        console.error("APNs send failed", err instanceof Error ? err.message : err);
+        return null;
+      });
+      if (res?.ok) delivered++;
+      else if (res && res.unregistered) {
+        gone.push(device.token);
+        break;
+      } else if (res) console.error("APNs rejected a reminder", res.status, res.reason);
+    }
+  }
+
+  const writes = gone.map((token) => db.prepare("DELETE FROM devices WHERE token = ?").bind(token));
+  if (delivered) {
+    writes.push(
+      ...reminders.map((r) =>
+        db.prepare("INSERT OR IGNORE INTO notifications_sent (bag_id, kind, sent_on) VALUES (?, ?, ?)").bind(r.bag_id, r.kind, today),
+      ),
+    );
+  }
+  if (writes.length) await db.batch(writes);
+  return { devices: devices.length, reminders: reminders.length, delivered };
+}
