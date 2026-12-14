@@ -10,7 +10,7 @@
   const view = $derived(rulerView(bag));
 </script>
 
-{#if view}<div data-rest-ruler class="grid gap-1">
+{#if view}<div data-rest-ruler class="grid gap-1" title={view.label}>
     <div class="relative h-1.5" role="img" aria-label={view.label}>
       <div class="absolute inset-0 overflow-hidden rounded-sm border border-rest-border bg-rest-track">
         <div class="absolute inset-y-0 bg-rest-ready" style={view.readyStyle}></div>
