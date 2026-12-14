@@ -68,9 +68,9 @@ export function formatWeight(g: number): string {
 }
 
 export function formatRunway(weeks: number): string {
-  if (weeks >= 52) return `${(weeks / 52).toLocaleString("en-US", { maximumFractionDigits: 1 })} yr`;
-  if (weeks >= 8) return `${(weeks / 4.345).toLocaleString("en-US", { maximumFractionDigits: 1 })} mo`;
-  return `${weeks.toLocaleString("en-US", { maximumFractionDigits: 1 })} wk`;
+  if (weeks <= 0) return "0 wk of coffee";
+  if (weeks < 1) return "<1 wk of coffee";
+  return `~${Math.round(weeks).toLocaleString("en-US")} wk of coffee`;
 }
 
 export function bagImageSrc(bag: { id: number; image_key: string | null }): string | null {
