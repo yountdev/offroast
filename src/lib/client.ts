@@ -6,10 +6,20 @@ export function refresh() {
   if (demo) window.dispatchEvent(new Event("demo-refresh"));
   else location.reload();
 }
+export const NAV_FROM_KEY = "nav-from-depth";
+/** Notes that the next page load comes from inside the app, so its Back button can use browser history. */
+export function markInAppNav() {
+  if (demo) return;
+  const depth = history.state?.navDepth;
+  sessionStorage.setItem(NAV_FROM_KEY, String(typeof depth === "number" ? depth : 0));
+}
 export function navigate(path: string) {
   const target = route(path);
   if (demo && target === location.pathname + location.hash) refresh();
-  else location.assign(target);
+  else {
+    markInAppNav();
+    location.assign(target);
+  }
 }
 
 type Actions = Pick<typeof live, "bags" | "settings" | "options" | "stats" | "pricing">;

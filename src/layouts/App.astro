@@ -1,8 +1,9 @@
 ---
 import { env } from "cloudflare:workers";
-import Wordmark from "../components/landing/Wordmark.astro";
 import ToastHost from "../components/ToastHost.svelte";
-import Icon from "../components/Icon.svelte";
+import AppHeader from "../components/nav/AppHeader.svelte";
+import TabBar from "../components/nav/TabBar.svelte";
+import { MAIN_CLASS, normalizePath } from "../components/nav/links";
 import { getSettings } from "../lib/db/stats";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 import { todayIn } from "../shared/dates";
@@ -19,31 +20,9 @@ const rewindYear = rewindYearFor(today);
 const showRewind =
   isRewindSeason(today) &&
   (await getSettings(env.DB).then((s) => s.rewind_enabled && s.rewind_dismissed !== rewindYear));
-const path = Astro.url.pathname.replace(/\/+$/, "") || "/";
-const on = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
-const current = (href: string) => (on(href) ? "page" : undefined);
-
-const topLinks = [
-  { href: "/", label: "Queue" },
-  { href: "/board", label: "Board" },
-  { href: "/all", label: "History" },
-  { href: "/roasters", label: "Roasters" },
-  { href: "/stats", label: "Stats" },
-];
-const tabs = [
-  { href: "/", label: "Queue", icon: "coffee-bean" },
-  { href: "/board", label: "Board", icon: "kanban" },
-  { href: "/all", label: "History", icon: "clock-counter-clockwise" },
-] as const;
-const moreLinks = [
-  { href: "/roasters", label: "Roasters", icon: "storefront" },
-  { href: "/stats", label: "Stats", icon: "chart-bar" },
-  { href: "/settings", label: "Settings", icon: "gear" },
-] as const;
-const moreOn = moreLinks.some((l) => on(l.href));
-const tab = "relative flex min-h-14 flex-col items-center justify-center gap-[0.15rem] px-1 text-[0.72rem] text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-ink";
-const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria-[current=page]:opacity-100";
+const path = normalizePath(Astro.url.pathname);
 ---
+
 
 <Base title={title}>
   <a
@@ -52,236 +31,17 @@ const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria
   >
     Skip to content
   </a>
-  <header class="border-b border-line">
-    <div class="mx-auto flex max-w-[76rem] items-center gap-3 px-4 py-2 md:gap-2 md:py-0 lg:gap-6 lg:px-5">
-      {
-        back ? (
-          <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href="/" data-back>
-            <Icon name="caret-left" size={22} />
-            Back
-          </a>
-        ) : (
-          <a class="flex min-h-11 w-[7.5rem] items-center text-ink no-underline md:hidden" href="/" aria-label="Off Roast home">
-            <Wordmark />
-          </a>
-        )
-      }
-      <a class="hidden min-h-11 w-[6rem] shrink-0 items-center text-ink no-underline md:flex lg:w-[7.5rem]" href="/" aria-label="Off Roast home">
-        <Wordmark />
-      </a>
-      <nav aria-label="Main" class="hidden flex-1 items-stretch gap-0.5 self-stretch font-ui md:flex md:text-[0.88rem] lg:gap-1 lg:text-base">
-        {
-          topLinks.map((l) => (
-            <a
-              class="flex min-h-14 items-center border-b-2 border-transparent px-1.5 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:px-3"
-              href={l.href}
-              aria-current={current(l.href)}
-            >
-              {l.label}
-            </a>
-          ))
-        }
-        {
-          showRewind && (
-            <div class="flex items-stretch" data-rewind-nav>
-              <span aria-hidden="true" class="mx-1 my-auto h-4 w-px bg-line lg:mx-2" />
-              <div class="group flex">
-                <a
-                  href="/rewind"
-                  aria-current={current("/rewind")}
-                  class="flex min-h-14 items-center gap-1.5 border-b-2 border-transparent pl-1.5 pr-1 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:pl-3"
-                >
-                  <span class="inline-flex text-accent">
-                    <Icon name="gift" size={16} />
-                  </span>
-                  <span>{rewindYear} Rewind</span>
-                </a>
-                <button
-                  type="button"
-                  class="pointer-events-none my-auto grid size-6 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-sunken hover:text-ink focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none lg:mr-1"
-                  aria-label={`Hide ${rewindYear} Rewind from the menu`}
-                  title="Hide from the menu"
-                  data-rewind-dismiss={rewindYear}
-                >
-                  <Icon name="x" size={12} />
-                </button>
-              </div>
-            </div>
-          )
-        }
-      </nav>
-      <div class="ml-auto flex shrink-0 items-center gap-1.5 lg:gap-2">
-        {
-          showRewind && (
-            <a
-              href="/rewind"
-              aria-current={current("/rewind")}
-              data-rewind-nav
-              class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-[0.88rem] font-medium whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
-            >
-              <span class="inline-flex text-accent">
-                <Icon name="gift" size={16} />
-              </span>
-              <span>{rewindYear} Rewind</span>
-            </a>
-          )
-        }
-        <a
-          class="hidden min-h-11 items-center px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-[0.88rem] lg:px-3 lg:text-base"
-          href="/settings"
-          aria-current={current("/settings")}
-        >
-          Settings
-        </a>
-        <a class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:outline-2 aria-[current=page]:outline-offset-2 aria-[current=page]:outline-accent md:inline-flex" href="/add" aria-current={current("/add")}>
-          <Icon name="plus" size={16} />
-          Add bag
-        </a>
-      </div>
-    </div>
-  </header>
+  <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} />
 
-  <main id="main-content" tabindex="-1" class="mx-auto max-w-[76rem] px-5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none md:pb-12">
+  <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
     <slot />
   </main>
 
-  <nav
-    aria-label="Main"
-    data-tabbar
-    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] font-ui backdrop-blur md:hidden"
-  >
-    <div class="mx-auto grid max-w-[32rem] grid-cols-5">
-      {tabs.slice(0, 2).map((t) => (
-        <a class={`group ${tab}`} href={t.href} aria-current={current(t.href)}>
-          <span class={marker} />
-          <Icon name={t.icon} size={22} />
-          {t.label}
-        </a>
-      ))}
-      <a class={`group ${tab}`} href="/add" aria-current={current("/add")}>
-        <span class="grid size-10 place-items-center rounded-full bg-accent text-surface group-aria-[current=page]:outline-2 group-aria-[current=page]:outline-offset-2 group-aria-[current=page]:outline-accent">
-          <Icon name="plus" size={22} />
-        </span>
-        <span class="sr-only">Add bag</span>
-      </a>
-      {tabs.slice(2).map((t) => (
-        <a class={`group ${tab}`} href={t.href} aria-current={current(t.href)}>
-          <span class={marker} />
-          <Icon name={t.icon} size={22} />
-          {t.label}
-        </a>
-      ))}
-      <button
-        type="button"
-        class={`group ${tab} cursor-pointer border-0 bg-transparent font-ui`}
-        popovertarget="more-menu"
-        aria-haspopup="menu"
-        aria-expanded="false"
-        aria-current={moreOn ? "page" : undefined}
-        data-more-button
-      >
-        <span class={marker} />
-        <Icon name="dots-three" size={22} />
-        More
-      </button>
-    </div>
-  </nav>
-  <div id="more-menu" popover role="menu" class="more-menu" data-more-menu>
-    {
-      moreLinks.map((l) => (
-        <a role="menuitem" class="bag-menu-item text-ink no-underline aria-[current=page]:font-semibold" href={l.href} aria-current={current(l.href)}>
-          <Icon name={l.icon} size={17} /> {l.label}
-        </a>
-      ))
-    }
-  </div>
+  <TabBar {path} />
   <ToastHost client:load />
 </Base>
 
 <script>
-  import { actions } from "astro:actions";
-  import { showToast } from "../lib/toast";
-
-  const setRewindNav = (hidden: boolean) =>
-    document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", hidden ? "none" : ""));
-
-  async function saveRewindDismissed(year: number) {
-    const { error } = await actions.settings.update({ rewind_dismissed: year });
-    if (error) showToast("Couldn’t save.", { error: true, description: error.message });
-    return !error;
-  }
-
-  document.querySelector<HTMLButtonElement>("[data-rewind-dismiss]")?.addEventListener("click", async (event) => {
-    const year = Number((event.currentTarget as HTMLButtonElement).dataset.rewindDismiss);
-    setRewindNav(true);
-    if (!(await saveRewindDismissed(year))) return setRewindNav(false);
-    showToast(`${year} Rewind hidden.`, {
-      description: "Find it on the Stats page.",
-      tone: "muted",
-      action: {
-        label: "Undo",
-        onClick: () => {
-          setRewindNav(false);
-          void saveRewindDismissed(0).then((ok) => ok || setRewindNav(true));
-        },
-      },
-    });
-  });
-
-  const back = document.querySelector<HTMLAnchorElement>("a[data-back]");
-  back?.addEventListener("click", (event) => {
-    if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
-      event.preventDefault();
-      history.back();
-    }
-  });
-
-  const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-button]");
-  const moreMenu = document.querySelector<HTMLElement>("[data-more-menu]");
-  if (moreBtn && moreMenu) {
-    moreMenu.addEventListener("toggle", (event) => {
-      const open = (event as ToggleEvent).newState === "open";
-      moreBtn.setAttribute("aria-expanded", String(open));
-      if (open) moreMenu.querySelector<HTMLElement>("a, button")?.focus();
-    });
-    moreMenu.addEventListener("keydown", (event) => {
-      const items = [...moreMenu.querySelectorAll<HTMLElement>("a, button")];
-      const idx = items.indexOf(document.activeElement as HTMLElement);
-      if (!items.length) return;
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        items[(idx + 1) % items.length]?.focus();
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        items[(idx - 1 + items.length) % items.length]?.focus();
-      } else if (event.key === "Home") {
-        event.preventDefault();
-        items[0]?.focus();
-      } else if (event.key === "End") {
-        event.preventDefault();
-        items[items.length - 1]?.focus();
-      }
-    });
-  }
-
-  document.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (document.querySelector(":popover-open")) return;
-    const target = event.target;
-    if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
-    if (event.key === "n" && location.pathname !== "/add" && location.pathname !== "/rewind" && !document.querySelector("main form:not([data-shortcut-safe])")) {
-      event.preventDefault();
-      location.assign("/add");
-    } else if (event.key === "/") {
-      const search = document.querySelector<HTMLInputElement>("[data-search-input], input[type='search']");
-      if (search) {
-        event.preventDefault();
-        search.focus();
-        search.select();
-      } else if (location.pathname !== "/all" && location.pathname !== "/add" && !document.querySelector("main form:not([data-shortcut-safe])")) {
-        event.preventDefault();
-        location.assign("/all");
-      }
-    }
-  });
+  import { initAppNav } from "../scripts/app-nav";
+  initAppNav();
 </script>
