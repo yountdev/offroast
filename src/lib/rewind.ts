@@ -690,6 +690,11 @@ export function buildRewind(
   };
 }
 
+export function houseLotHeadline(report: Pick<RewindReport, "topRoasters" | "topOrigins" | "topProcesses" | "topVarietals">): string {
+  const detail = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
+  return [report.topOrigins[0]?.name, detail].filter(Boolean).join(" / ") || report.topRoasters[0]?.name || "";
+}
+
 export function formatRewindText(report: RewindReport): string {
   const lines = [
     `Off Roast Rewind ${report.year}: ${report.persona.title}`,

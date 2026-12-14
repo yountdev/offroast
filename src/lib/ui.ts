@@ -79,4 +79,6 @@ export function bagImageSrc(bag: { id: number; image_key: string | null }): stri
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
+export const upperFirst = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
+
 export const possessive = (name: string) => (/[sS]$/.test(name) ? `${name}’` : `${name}’s`);

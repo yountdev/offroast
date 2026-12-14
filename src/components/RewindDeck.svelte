@@ -2,7 +2,7 @@
   import { demo, route } from "../lib/client";
   import Icon from "./Icon.svelte";
   import { onMount, tick, untrack } from "svelte";
-  import { formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
+  import { formatRewindText, houseLotHeadline, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng } from "../lib/rewind-card";
   import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
@@ -195,11 +195,7 @@
       : null;
   });
 
-  const houseLotHeadline = $derived.by(() => {
-    const origin = report.topOrigins[0]?.name ?? "";
-    const sub = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
-    return [origin, sub].filter(Boolean).join(" / ") || report.topRoasters[0]?.name || "";
-  });
+  const lotHeadline = $derived(houseLotHeadline(report));
 
   async function focusSlideHeading(scrollToDeck: boolean) {
     await tick();
@@ -1043,11 +1039,11 @@
                     If {report.year} were a single bag
                   </h3>
                   <div class="rounded-md border border-line bg-sunken px-4 py-4 sm:px-5">
-                    {#if report.topRoasters[0] && report.topRoasters[0].name !== houseLotHeadline}
+                    {#if report.topRoasters[0] && report.topRoasters[0].name !== lotHeadline}
                       <div class="text-[0.88rem] font-medium text-muted">{report.topRoasters[0].name}</div>
                     {/if}
                     <div class="mt-0.5 text-[clamp(1.18rem,4vw,1.45rem)] leading-snug font-bold tracking-[-0.015em] text-ink">
-                      {houseLotHeadline}
+                      {lotHeadline}
                     </div>
                     {#if report.topNotes.length > 0}
                       <div class="chips mt-3">
