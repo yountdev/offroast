@@ -29,10 +29,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
-  const devBypass =
-    isLocalHost &&
-    env.RP_ID === "localhost" &&
-    (env as unknown as Record<string, unknown>).DEV_BYPASS_AUTH === "1";
+  const devBypass = isLocalHost && env.RP_ID === "localhost" && "DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1";
 
   const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET","HEAD"].includes(context.request.method);
   const session = isDemo ? null :
