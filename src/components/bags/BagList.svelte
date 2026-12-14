@@ -17,9 +17,10 @@
     menu?: boolean;
     showAmount?: boolean;
     roastLevel?: boolean;
+    group?: { at: number; label: string };
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, group }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const roast = (bag: Bag) =>
     bag.roast_level
@@ -38,7 +39,9 @@
 </script>
 
 <ul class="m-0 grid list-none gap-3 p-0 lg:grid-cols-2 xl:hidden">
-  {#each bags as bag}<li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere [&_.chip]:whitespace-normal">
+  {#each bags as bag, i}{#if group && i === group.at}<li class="col-span-full mt-2">
+        <h2 class="m-0 font-ui text-[0.9rem] font-semibold text-muted">{group.label}</h2>
+      </li>{/if}<li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere [&_.chip]:whitespace-normal">
       <div class="flex items-center justify-between gap-3">
         <div class="chips">
           <StateChip state={bag.state} />
@@ -77,25 +80,7 @@
     </li>{/each}
 </ul>
 
-<div class="hidden overflow-x-auto rounded-md border border-line bg-surface xl:block">
-  <table data-bag-table class="w-full border-collapse font-ui text-[0.9rem]">
-    <thead>
-      <tr>
-        <th class={th}>State</th>
-        <th class={th}>Coffee / Roaster</th>
-        <th class={th}>Rested</th>
-        <th class={th}>Origin</th>
-        <th class={`${th} w-28`}>Process</th>
-        <th class={`${th} w-[8.75rem]`}>Variety</th>
-        <th class={`${th} w-[15.25rem]`}>Tasting notes</th>
-        <th class={th}>Roasted</th>
-        {#if menu}<th class={th}>
-            <span class="sr-only">Actions</span>
-          </th>{/if}
-      </tr>
-    </thead>
-    <tbody>
-      {#each bags as bag}<tr data-bag-row class="group">
+{#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
             <div class="flex items-center gap-1">
               <StateChip state={bag.state} href={route(`/all?state=${bag.state}`)} />
@@ -182,7 +167,35 @@
           {#if menu}<td class={`${td} sticky right-0 bg-surface text-right`}>
               <BagMenu {bag} place="row" />
             </td>{/if}
-        </tr>{/each}
+        </tr>{/snippet}
+
+<div class="hidden overflow-x-auto rounded-md border border-line bg-surface xl:block">
+  <table data-bag-table class="w-full border-collapse font-ui text-[0.9rem]">
+    <thead>
+      <tr>
+        <th class={th}>State</th>
+        <th class={th}>Coffee / Roaster</th>
+        <th class={th}>Rested</th>
+        <th class={th}>Origin</th>
+        <th class={`${th} w-28`}>Process</th>
+        <th class={`${th} w-[8.75rem]`}>Variety</th>
+        <th class={`${th} w-[15.25rem]`}>Tasting notes</th>
+        <th class={th}>Roasted</th>
+        {#if menu}<th class={th}>
+            <span class="sr-only">Actions</span>
+          </th>{/if}
+      </tr>
+    </thead>
+    <tbody>
+      {#each group ? bags.slice(0, group.at) : bags as bag}{@render row(bag)}{/each}
     </tbody>
+    {#if group}<tbody>
+        <tr>
+          <th scope="rowgroup" colspan={menu ? 9 : 8} class="border-y border-line bg-sunken/60 px-2.5 py-1.5 text-left font-semibold text-muted">
+            {group.label}
+          </th>
+        </tr>
+        {#each bags.slice(group.at) as bag}{@render row(bag)}{/each}
+      </tbody>{/if}
   </table>
 </div>

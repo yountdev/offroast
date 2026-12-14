@@ -181,3 +181,17 @@ export function compareSealedByReadiness(a: RulerBag, b: RulerBag): number {
   }
   return (b.days_rested ?? -1) - (a.days_rested ?? -1);
 }
+
+const QUEUE_STATE_ORDER: Partial<Record<BagState, number>> = { open: 0, sealed: 1, frozen: 2 };
+
+/** Queue "All" order: open bags by urgency, then sealed by readiness, then frozen, most rested first. */
+export function compareQueue(a: RulerBag, b: RulerBag): number {
+  const stateDiff = (QUEUE_STATE_ORDER[a.state] ?? 3) - (QUEUE_STATE_ORDER[b.state] ?? 3);
+  if (stateDiff !== 0) return stateDiff;
+  if (a.state === "sealed") return compareSealedByReadiness(a, b);
+  if (a.state === "open") {
+    const rankDiff = (actionRank(a) ?? 9) - (actionRank(b) ?? 9);
+    if (rankDiff !== 0) return rankDiff;
+  }
+  return (b.days_rested ?? -1) - (a.days_rested ?? -1);
+}
