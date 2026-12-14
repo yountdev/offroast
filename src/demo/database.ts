@@ -1,6 +1,7 @@
 import init, { type Database, type SqlValue } from "sql.js";
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import seed from "./seed.sql?raw";
+import pricing from "./pricing.sql?raw";
 import { addDays, daysBetween, localToday } from "../shared/dates";
 
 const migrations = import.meta.glob("../../migrations/*.sql", { query: "?raw", import: "default", eager: true }) as Record<
@@ -49,9 +50,13 @@ export function adapter(sql: Database): D1Database {
 export function populate(sql: Database, today: string) {
   for (const key of Object.keys(migrations).sort()) sql.run(migrations[key]);
   const shift = daysBetween("2026-12-13", today);
-  sql.run(seed.replace(/'([0-9]{4}-[0-9]{2}-[0-9]{2})\b/g, (_, date) => "'" + addDays(date, shift)));
+  const shifted = (text: string) => text.replace(/'([0-9]{4}-[0-9]{2}-[0-9]{2})\b/g, (_, date) => "'" + addDays(date, shift));
+  sql.run(shifted(seed));
+  sql.run(shifted(pricing));
   sql.run("CREATE TABLE photos (key TEXT PRIMARY KEY, data BLOB, mime TEXT)");
 }
+
+const SNAPSHOT = "v4";
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -98,13 +103,14 @@ export async function open() {
   const tx = db.transaction("collection", "readwrite");
   const store = tx.objectStore("collection");
   const current = store.get("revision");
-  const bytes = store.get("v1");
+  for (const old of ["v1", "v2", "v3"]) store.delete(old);
+  const bytes = store.get(SNAPSHOT);
   let seeded: Uint8Array | undefined;
   bytes.onsuccess = () => {
     if (bytes.result) return;
     const initial = fresh();
     seeded = initial.export();
-    store.put(seeded, "v1");
+    store.put(seeded, SNAPSHOT);
     initial.close();
   };
   await complete(tx);
@@ -119,7 +125,7 @@ export async function open() {
     const check = store.get("revision");
     check.onsuccess = () => {
       if (!resetting && check.result !== revision) return tx.abort();
-      store.put(value, "v1");
+      store.put(value, SNAPSHOT);
       store.put(next, "revision");
     };
     await complete(tx);

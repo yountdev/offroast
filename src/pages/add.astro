@@ -3,10 +3,17 @@ import AddBag from "../components/bags/AddBag.svelte";
 import { pickerLists } from "../components/bags/types";
 import App from "../layouts/App.astro";
 import { listOptions } from "../lib/db/options";
+import { orderChoices } from "../lib/db/pricing";
+import { getSettings } from "../lib/db/stats";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const lists = pickerLists(await listOptions(env.DB));
+const today = todayIn();
+const [lists, settings] = await Promise.all([listOptions(env.DB).then(pickerLists), getSettings(env.DB)]);
+const orderParam = Number(Astro.url.searchParams.get("order"));
+const fromOrder = settings.price_tracking && Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
+const pricing = settings.price_tracking ? await orderChoices(env.DB, today, fromOrder) : null;
+const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrder) ? fromOrder : null;
 ---
 
 <App title="Add bag">
@@ -14,6 +21,13 @@ const lists = pickerLists(await listOptions(env.DB));
     <div class="page-head">
       <h1 class="page-title">Add a bag</h1>
     </div>
-    <AddBag client:load {lists} today={todayIn()} />
+    <AddBag
+      client:load
+      {lists}
+      {today}
+      {pricing}
+      fromOrder={known}
+      roaster={known ? Astro.url.searchParams.get("roaster") : null}
+    />
   </div>
 </App>

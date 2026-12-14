@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adapter, open, populate } from "../src/demo/database";
 import { freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
 import { daysBetween } from "../src/shared/dates";
+import { listOrders, listSubscriptions, loadSpend } from "../src/lib/db/pricing";
 
 describe("browser demo", () => {
   it("shifts the collection without changing ages or sharing edits", async () => {
@@ -51,6 +52,21 @@ describe("browser demo", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("turns price tracking on with subscriptions and no made-up orders", async () => {
+    const SQL = await init();
+    const sql = new SQL.Database();
+    populate(sql, "2026-12-13");
+    const db = adapter(sql);
+    expect((await listSubscriptions(db)).map((s) => [s.seller, s.bags_per_box, s.box_cents])).toEqual([
+      ["Airworks", 4, 6800],
+      ["H&S", 2, 3200],
+      ["Shoebox", 2, 3200],
+    ]);
+    expect(await listOrders(db)).toEqual([]);
+    expect((await loadSpend(db, "2026-12-13")).orders).toBe(0);
+    sql.close();
   });
 
   it("rolls back the entire batch when a statement fails", async () => {

@@ -2,7 +2,9 @@ import { pickerLists } from "../components/bags/types";
 import { getBag, type Bag } from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
 import { listOptions } from "../lib/db/options";
+import { bagPrice, orderChoices } from "../lib/db/pricing";
 import { getRestConfig } from "../lib/db/rest";
+import { getSettings } from "../lib/db/stats";
 import { bagImageSrc } from "../lib/ui";
 
 export async function loadDetail(db: D1Database, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc) {
@@ -16,8 +18,14 @@ export async function loadDetail(db: D1Database, today: string, idParam: string,
     }
   }
 
-  const [lists, restConfig] = bag ? await Promise.all([listOptions(db).then(pickerLists), getRestConfig(db)]) : [null, null];
+  const [lists, restConfig, settings] = bag
+    ? await Promise.all([listOptions(db).then(pickerLists), getRestConfig(db), getSettings(db)])
+    : [null, null, null];
+  const priced = Boolean(bag && settings?.price_tracking);
+  const [price, pricing] = priced
+    ? await Promise.all([bagPrice(db, bag!.id), orderChoices(db, today, bag!.order_id)])
+    : [null, null];
 
   const imgSrc = bag ? image(bag) : null;
-  return { bag, lists, restConfig, today, imgSrc };
+  return { bag, lists, restConfig, today, imgSrc, price, pricing };
 }

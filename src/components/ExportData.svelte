@@ -5,19 +5,21 @@
   import { STATE_LABEL, STATE_TONE } from "../lib/ui";
 
   type BagState = (typeof BAG_STATES)[number];
-  type Section = "bags" | "places" | "tags" | "settings";
+  type Section = "bags" | "places" | "tags" | "settings" | "prices";
 
   let {
     bags,
     roasters,
     origins,
     tags,
+    orders = 0,
     today,
   }: {
     bags: { state: BagState; roast_date: string | null }[];
     roasters: number;
     origins: number;
     tags: number;
+    orders?: number;
     today: string;
   } = $props();
 
@@ -28,6 +30,9 @@
     { key: "places", label: "Roasters and origins", detail: () => `${plural(roasters, "roaster")}, ${plural(origins, "origin")}` },
     { key: "tags", label: "Tag list", detail: () => plural(tags, "tag") },
     { key: "settings", label: "Settings", detail: () => "Display and rest windows" },
+    ...(orders > 0
+      ? [{ key: "prices" as const, label: "Orders and subscriptions", detail: () => `${plural(orders, "order")}, with sellers and subscriptions` }]
+      : []),
   ];
 
   const presets = [
@@ -38,7 +43,7 @@
   ] as const;
 
   let open = $state(false);
-  let sections = $state<Section[]>(["bags", "places", "tags", "settings"]);
+  let sections = $state<Section[]>(["bags", "places", "tags", "settings", "prices"]);
   let states = $state<BagState[]>([...BAG_STATES]);
   let preset = $state<(typeof presets)[number]["key"]>("any");
   let customFrom = $state("");

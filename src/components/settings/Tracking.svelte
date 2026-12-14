@@ -35,3 +35,16 @@
     ]}
   />
 </section>
+<section id="prices" class="settings-section">
+  <h2>Prices</h2>
+  <SettingToggles
+    items={[
+      {
+        key: "price_tracking",
+        title: "Track prices",
+        hint: "Record what you paid through orders and subscriptions, see each bag’s cost per 100 g, and add spending to Stats and Rewind. Turning it off hides prices everywhere and keeps what you entered.",
+        on: settings.price_tracking,
+      },
+    ]}
+  />
+</section>

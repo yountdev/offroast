@@ -3,7 +3,7 @@ import { getSettings, type Settings } from "./stats";
 import type { RestConfig } from "../../shared/rest-window";
 import { BAG_STATES } from "../../shared/schemas";
 
-export const EXPORT_SECTIONS = ["bags", "places", "tags", "settings"] as const;
+export const EXPORT_SECTIONS = ["bags", "places", "tags", "settings", "prices"] as const;
 export type ExportSection = (typeof EXPORT_SECTIONS)[number];
 export type BagState = (typeof BAG_STATES)[number];
 
@@ -27,6 +27,9 @@ export interface ExportFile {
   bags?: Record<string, unknown>[];
   bag_tags?: { bag_id: number; tag_id: number }[];
   freezes?: { id: number; bag_id: number; started_on: string; ended_on: string | null; state_before: string; mode: string }[];
+  sellers?: { id: number; name: string }[];
+  subscriptions?: Record<string, unknown>[];
+  orders?: Record<string, unknown>[];
 }
 
 export const isPartialExport = (opts: ExportOptions) =>
@@ -76,7 +79,7 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
       "bags",
       db
         .prepare(
-          `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on, emptied_on, notion_page_id, created_at, updated_at
+          `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on, emptied_on, notion_page_id, order_id, item_cents, created_at, updated_at
              FROM bags ${where} ORDER BY id`,
         )
         .bind(...binds),
@@ -87,6 +90,20 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
       db
         .prepare(`SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ${inBags} ORDER BY bag_id, id`)
         .bind(...binds),
+    ]);
+  }
+
+  if (has("prices")) {
+    queries.push(["sellers", db.prepare("SELECT id, name FROM sellers ORDER BY id")]);
+    queries.push([
+      "subscriptions",
+      db.prepare("SELECT id, seller_id, bags_per_box, price_cents, shipping_cents, tax_cents, active FROM subscriptions ORDER BY id"),
+    ]);
+    queries.push([
+      "orders",
+      db.prepare(
+        "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders ORDER BY id",
+      ),
     ]);
   }
 

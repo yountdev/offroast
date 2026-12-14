@@ -1,0 +1,16 @@
+---
+import { env } from "cloudflare:workers";
+import OrderPage from "../../components/pricing/OrderPage.svelte";
+import App from "../../layouts/App.astro";
+import { loadOrderPage } from "../../views/Prices";
+import { getSettings } from "../../lib/db/stats";
+import { todayIn } from "../../shared/dates";
+
+if (!(await getSettings(env.DB)).price_tracking) return Astro.redirect("/settings#prices");
+const data = await loadOrderPage(env.DB, Astro.params.id ?? "");
+if (!data.order) Astro.response.status = 404;
+---
+
+<App title={data.order?.title ?? "Order not found"} back>
+  <OrderPage client:load {...data} today={todayIn()} />
+</App>

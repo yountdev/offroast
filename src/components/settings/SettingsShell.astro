@@ -1,6 +1,8 @@
 ---
+import { env } from "cloudflare:workers";
 import App from "../../layouts/App.astro";
 import SettingsNav from "../nav/SettingsNav.svelte";
+import { getSettings } from "../../lib/db/stats";
 import type { SettingsPage } from "./pages";
 
 interface Props {
@@ -9,6 +11,7 @@ interface Props {
 }
 
 const { page, title } = Astro.props;
+const { price_tracking } = await getSettings(env.DB);
 ---
 
 <App title={title}>
@@ -17,7 +20,7 @@ const { page, title } = Astro.props;
   </div>
 
   <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
-    <SettingsNav {page} />
+    <SettingsNav {page} priceTracking={price_tracking} />
 
     <div class="min-w-0">
       <slot />

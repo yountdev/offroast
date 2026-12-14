@@ -17,6 +17,8 @@
   import Detail from "../views/Detail.svelte";
   import Stats from "../views/Stats.svelte";
   import Roasters from "../views/Roasters.svelte";
+  import OrderPage from "../components/pricing/OrderPage.svelte";
+  import PricesSettings from "../components/pricing/PricesSettings.svelte";
   import AddBag from "../components/bags/AddBag.svelte";
   import RewindDeck from "../components/RewindDeck.svelte";
   import Tracking from "../components/settings/Tracking.svelte";
@@ -159,16 +161,17 @@
       {:else if page.view === "Stats"}<Stats data={page.data} />
       {:else if page.view === "Roasters"}<Roasters data={page.data} />
       {:else if page.view === "Bag"}<Detail data={page.data} />
+      {:else if page.view === "Order"}<OrderPage {...page.data} today={screenData.today} />
       {:else if page.view === "Add a bag"}<div class="max-w-3xl">
           <div class="page-head"><h1 class="page-title">Add a bag</h1></div>
-          <AddBag lists={page.lists} today={screenData.today} />
+          <AddBag lists={page.lists} today={screenData.today} pricing={page.pricing} fromOrder={page.fromOrder} roaster={page.roaster} />
         </div>
       {:else if page.view === "Rewind"}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
-        <RewindDeck report={page.report} />
+        <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
         <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
-          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
+          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} priceTracking={screenData.settings.price_tracking} />
           <div class="min-w-0">
             {#if page.list}
               {@const meta = LIST_PAGES[page.list]}
@@ -177,6 +180,7 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
+            {:else if page.prices}<PricesSettings {...page.prices} />
             {:else if screenData.path === "/settings/rest"}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else}<Tracking settings={screenData.settings} />{/if}
           </div>
