@@ -36,7 +36,7 @@ const path = normalizePath(Astro.url.pathname);
 
   <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
     <slot />
-    <VersionFooter client:visible />
+    <VersionFooter {path} client:visible />
   </main>
 
   <TabBar {path} />
