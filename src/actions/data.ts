@@ -69,3 +69,13 @@ export const settings = {
   setRestEnabled: defineAction(action(definitions.settings.setRestEnabled)),
   setRoasterRest: defineAction(action(definitions.settings.setRoasterRest)),
 };
+export const pricing = {
+  orders: query(definitions.pricing.orders),
+  getOrder: defineAction(action(definitions.pricing.getOrder)),
+  updateOrder: defineAction(action(definitions.pricing.updateOrder)),
+  deleteOrder: defineAction(action(definitions.pricing.deleteOrder)),
+  subscriptions: query(definitions.pricing.subscriptions),
+  createSubscription: defineAction(action(definitions.pricing.createSubscription)),
+  updateSubscription: defineAction(action(definitions.pricing.updateSubscription)),
+  deleteSubscription: defineAction(action(definitions.pricing.deleteSubscription)),
+};

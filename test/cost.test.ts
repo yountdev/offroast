@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, splitOrder } from "../src/shared/cost";
+import { formatMoney, moneyInput, parseMoney, splitOrder } from "../src/shared/cost";
 
 const bag = (id: number, amount_g: number, item_cents: number | null = null) => ({ id, amount_g, item_cents });
 const sum = (costs: { cost_cents: number }[]) => costs.reduce((a, c) => a + c.cost_cents, 0);
@@ -42,5 +42,18 @@ describe("formatMoney", () => {
     expect(formatMoney(8400, { whole: true })).toBe("$84");
     expect(formatMoney(8450, { whole: true })).toBe("$84.50");
     expect(formatMoney(2200)).toBe("$22.00");
+  });
+});
+
+describe("parseMoney", () => {
+  it("reads dollars as cents and rejects anything else", () => {
+    expect(parseMoney("22")).toBe(2200);
+    expect(parseMoney("$1,234.5")).toBe(123450);
+    expect(parseMoney(".99")).toBe(99);
+    expect(parseMoney(" ")).toBeNull();
+    expect(parseMoney("12.345")).toBeUndefined();
+    expect(parseMoney("-3")).toBeUndefined();
+    expect(moneyInput(8400)).toBe("84");
+    expect(moneyInput(8450)).toBe("84.50");
   });
 });

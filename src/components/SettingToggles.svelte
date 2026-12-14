@@ -2,7 +2,7 @@
   import { actions } from "../lib/client";
   import { untrack } from "svelte";
 
-  type Key = "show_roast_level" | "rewind_enabled";
+  type Key = "show_roast_level" | "rewind_enabled" | "price_tracking";
   type Item = { key: Key; title: string; hint: string; on: boolean };
 
   let { items }: { items: Item[] } = $props();
@@ -22,6 +22,9 @@
       values[key] = next;
       if (key === "rewind_enabled") {
         document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
+      }
+      if (key === "price_tracking") {
+        document.querySelectorAll<HTMLElement>("[data-prices-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
       }
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn’t save.";

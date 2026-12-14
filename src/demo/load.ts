@@ -12,7 +12,8 @@ import { getSettings } from "../lib/db/stats";
 import { loadRewind } from "../views/Rewind";
 import { localToday } from "../shared/dates";
 import type { open } from "./database";
-import { bagPrice, listSubscriptions, loadOrder, loadSpend } from "./pricing";
+import { loadOrderPage, loadPrices } from "../views/Prices";
+import { orderChoices } from "../lib/db/pricing";
 
 export async function load(store: Awaited<ReturnType<typeof open>>) {
   const url = new URL(location.hash.slice(1) || "/", location.origin);
@@ -23,22 +24,31 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   async function page() {
     if (path === "/all") return { view: "History", data: await loadHistory(db, today) } as const;
     if (path === "/board") return { view: "Board", data: await loadBoard(db, today) } as const;
-    if (path === "/stats") return { view: "Stats", data: await loadStats(db, today), spend: await loadSpend(db, today) } as const;
+    if (path === "/stats") return { view: "Stats", data: await loadStats(db, today) } as const;
     if (path === "/roasters") return { view: "Roasters", data: await loadRoasters(db, today) } as const;
-    if (path.startsWith("/bags/")) {
-      const data = await loadDetail(db, today, path.slice(6), store.image);
-      return { view: "Bag", data, price: data.bag ? await bagPrice(db, data.bag.id) : null } as const;
+    if (path.startsWith("/bags/")) return { view: "Bag", data: await loadDetail(db, today, path.slice(6), store.image) } as const;
+    if (path.startsWith("/orders/") && settings.price_tracking) return { view: "Order", data: await loadOrderPage(db, path.slice(8)) } as const;
+    if (path === "/add") {
+      const order = Number(url.searchParams.get("order"));
+      const fromOrder = settings.price_tracking && Number.isInteger(order) && order > 0 ? order : null;
+      const pricing = settings.price_tracking ? await orderChoices(db, today, fromOrder) : null;
+      const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrder) ? fromOrder : null;
+      return {
+        view: "Add a bag",
+        lists: pickerLists(await listOptions(db)),
+        pricing,
+        fromOrder: known,
+        roaster: known ? url.searchParams.get("roaster") : null,
+      } as const;
     }
-    if (path.startsWith("/orders/")) return { view: "Order", order: await loadOrder(db, Number(path.slice(8))) } as const;
-    if (path === "/add") return { view: "Add a bag", lists: pickerLists(await listOptions(db)) } as const;
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);
-      const subscriptions = path === "/settings/subscriptions" ? await listSubscriptions(db) : null;
-      return { view: "Settings", list, subscriptions, rest: await getRestConfig(db), options: await listOptions(db) } as const;
+      const prices = path === "/settings/prices" && settings.price_tracking ? await loadPrices(db) : null;
+      return { view: "Settings", list, prices, rest: await getRestConfig(db), options: await listOptions(db) } as const;
     }
     if (path === "/rewind" && settings.rewind_enabled) {
-      const report = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams);
-      return { view: "Rewind", report } as const;
+      const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking);
+      return { view: "Rewind", report, spend } as const;
     }
     return { view: "Queue", data: await loadQueue(db, today) } as const;
   }

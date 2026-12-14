@@ -7,15 +7,17 @@
   import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
   import type { Family } from "../shared/schemas";
+  import type { SpendView } from "../lib/db/pricing";
+  import { formatMoney } from "../shared/cost";
 
-  type SlideId = "cover" | "rhythm" | "roasters" | "passport" | "flavors" | "vault" | "superlatives" | "keepsake";
+  type SlideId = "cover" | "rhythm" | "roasters" | "passport" | "flavors" | "vault" | "spend" | "superlatives" | "keepsake";
 
   interface SlideDef {
     id: SlideId;
     label: string;
   }
 
-  let { report }: { report: RewindReport } = $props();
+  let { report, spend = null }: { report: RewindReport; spend?: SpendView | null } = $props();
 
   const stateOrder: BagState[] = ["empty", "open", "sealed", "frozen"];
   const triviaStorageKey = $derived(`${demo ? "demo:" : ""}offroast-rewind-trivia-${report.year}`);
@@ -52,6 +54,7 @@
       list.push({ id: "flavors", label: "Flavors" });
     }
     list.push({ id: "vault", label: "Vault & pace" });
+    if (spend) list.push({ id: "spend", label: "Spending" });
     if (highlightRows.length >= 2) list.push({ id: "superlatives", label: "Highlights" });
     list.push({ id: "keepsake", label: "Tasting card" });
     return list;
@@ -926,6 +929,46 @@
                     {/if}
                   </dd>
                 </div>
+              </dl>
+            </div>
+
+          {:else if slide.id === "spend" && spend}
+            <div>
+              <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] outline-none">
+                {formatMoney(Math.round(spend.total / 100) * 100, { whole: true })} on coffee in {report.year}
+              </h2>
+              <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100 g on average.{spend.unpriced > 0
+                  ? ` ${plural(spend.unpriced, "bag")} without a price aren’t counted.`
+                  : ""}
+              </p>
+              <dl class="m-0 divide-y divide-line border-t border-line font-ui">
+                {#each [["Best value", spend.best], ["Priciest per 100 g", spend.priciest]] as const as [label, bag] (label)}
+                  {#if bag}
+                    <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                      <div class="min-w-0">
+                        <dt class="text-[0.8rem] text-muted">{label}</dt>
+                        <dd class="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                          <a href={route(`/bags/${bag.id}`)} class="font-semibold text-ink no-underline hover:text-accent hover:underline">{bag.name}</a>
+                          {#if bag.roaster}<span class="text-[0.84rem] text-muted">{bag.roaster}</span>{/if}
+                        </dd>
+                      </div>
+                      <dd class="m-0 shrink-0 text-left sm:text-right">
+                        <span class="font-semibold tabular-nums text-ink">{formatMoney(bag.cost_per_100g_cents ?? 0)} / 100 g</span>
+                        <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.78rem]">{formatMoney(bag.cost_cents)} for {formatGrams(bag.amount_g)}</span>
+                      </dd>
+                    </div>
+                  {/if}
+                {/each}
+                {#if spend.roasterSpend[0]}
+                  <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                    <dt class="text-[0.8rem] text-muted">Most spent with</dt>
+                    <dd class="m-0 font-semibold text-ink">
+                      {spend.roasterSpend[0].name}
+                      <span class="ml-2 font-normal tabular-nums text-muted">{formatMoney(spend.roasterSpend[0].cents)}</span>
+                    </dd>
+                  </div>
+                {/if}
               </dl>
             </div>
 

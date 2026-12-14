@@ -1,5 +1,7 @@
 ---
+import { env } from "cloudflare:workers";
 import App from "../../layouts/App.astro";
+import { getSettings } from "../../lib/db/stats";
 import { SETTINGS_GROUPS, type SettingsPage } from "./pages";
 
 interface Props {
@@ -8,6 +10,7 @@ interface Props {
 }
 
 const { page, title } = Astro.props;
+const { price_tracking } = await getSettings(env.DB);
 ---
 
 <App title={title}>
@@ -35,6 +38,8 @@ const { page, title } = Astro.props;
                 {group.pages.map((p) => (
                   <a
                     href={p.href}
+                    data-prices-nav={p.key === "prices" ? true : undefined}
+                    style={p.key === "prices" && !price_tracking ? "display: none" : undefined}
                     aria-current={p.key === page ? "page" : undefined}
                     class="flex min-h-11 items-center border-b-2 border-transparent px-3 text-[0.95rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:min-h-9 lg:rounded-md lg:border-b-0 lg:hover:bg-sunken lg:aria-[current=page]:bg-sunken"
                   >
