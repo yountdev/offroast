@@ -50,7 +50,7 @@
             <span class={`inline-block size-1.5 shrink-0 rounded-[1px] ${m.swatch}`} aria-hidden="true"></span>
             {m.label}
           </dt>
-          <dd class="m-0 tabular-nums text-ink">{m.span}</dd>
+          <dd class="m-0 tabular-nums text-ink">{m.span} <span class="text-muted">after roast</span></dd>
         </div>{/each}
     </dl>
   </div>{/if}
