@@ -4,7 +4,6 @@ import { toast, type ExternalToast } from "svelte-sonner";
 import { localToday } from "../shared/dates";
 
 const TOAST_KEY = (demo ? "demo:" : "") + "offroast-toast";
-const LEGACY_TOAST_KEY = (demo ? "demo:" : "") + "bag-actions-toast";
 const SCROLL_KEY = (demo ? "demo:" : "") + "bag-actions-scroll";
 
 type UndoDates = { opened_on?: string | null; emptied_on?: string | null };
@@ -236,9 +235,8 @@ export function showToast(
 export function flushQueuedToast() {
   let raw: string | null = null;
   try {
-    raw = sessionStorage.getItem(TOAST_KEY) ?? sessionStorage.getItem(LEGACY_TOAST_KEY);
+    raw = sessionStorage.getItem(TOAST_KEY);
     sessionStorage.removeItem(TOAST_KEY);
-    sessionStorage.removeItem(LEGACY_TOAST_KEY);
   } catch {
     return;
   }
