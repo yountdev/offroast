@@ -79,6 +79,24 @@ describe("frozen doses", () => {
   });
 });
 
+describe("freeze and thaw undo", () => {
+  const queued = () => JSON.parse(sessionStorage.getItem("offroast-toast") ?? "null");
+
+  it.each([
+    ["Freeze", bag({ state: "sealed" }), "freeze", { type: "thaw", id: 1 }],
+    ["Freeze bag", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
+    ["Freeze single doses", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
+    ["Thaw", frozenFrom("open"), "thaw", { type: "freeze", id: 1 }],
+  ] as const)("offers Undo after %s", async (label, b, action, undo) => {
+    sessionStorage.clear();
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    actions.bags[action] = vi.fn().mockResolvedValue({ data: {} });
+    setup(b);
+    await fireEvent.click(screen.getByRole("button", { name: label }));
+    await vi.waitFor(() => expect(queued()?.undo).toEqual(undo));
+  });
+});
+
 describe("history section", () => {
   it("shows only Opened for an open bag, with Add date when unrecorded", () => {
     setup(bag({ state: "open" }));
