@@ -21,6 +21,7 @@ import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
 import { bagCreate } from "../src/shared/schemas";
 import { writeBackup } from "../src/lib/backup";
 import { buildExport } from "../src/lib/db/export";
+import { readBagImage } from "../src/lib/scrape-image";
 import { localD1 } from "./helpers/d1";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -642,5 +643,22 @@ describe("rest windows", () => {
 
   it("refuses a rest for an unknown roaster", async () => {
     await rejects(setRoasterRest(db(), 9999, 10), "NOT_FOUND");
+  });
+});
+
+describe("bag images", () => {
+  it("clears an image key whose stored object is missing", async () => {
+    const bag = await add({});
+    const setKey = (key: string) => db().prepare("UPDATE bags SET image_key = ? WHERE id = ?").bind(key, bag.id).run();
+    const key = async () => (await getBag(db(), bag.id, TODAY)).image_key;
+
+    await setKey("images/bags/kept.jpg");
+    await d1.bucket.put("images/bags/kept.jpg", new Uint8Array([1, 2, 3]), { httpMetadata: { contentType: "image/jpeg" } });
+    expect(await readBagImage(d1.bucket, db(), bag.id)).not.toBeNull();
+    expect(await key()).toBe("images/bags/kept.jpg");
+
+    await setKey("images/bags/missing.jpg");
+    expect(await readBagImage(d1.bucket, db(), bag.id)).toBeNull();
+    expect(await key()).toBeNull();
   });
 });
