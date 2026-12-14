@@ -57,11 +57,46 @@ it("fills in a known roaster's level and follows roaster changes until a level i
   await user.clear(roaster);
   await user.type(roaster, "Sey Coffee{Enter}");
   expect(level.value).toBe("extralight");
-  expect((screen.getByLabelText("Rest (days)") as HTMLInputElement).placeholder).toBe("14 (roaster)");
+  expect((screen.getByLabelText("Rest (days)") as HTMLInputElement).placeholder).toBe("e.g. 14");
+  expect(screen.getByText(/Sey Coffee suggests 14 days/)).toBeTruthy();
   await user.selectOptions(level, "light");
   await user.clear(roaster);
   await user.type(roaster, "shoe{Enter}");
   expect(level.value).toBe("light");
+});
+
+it("asks before adding a bag without a roast date, and can freeze it on arrival", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", adding: true, submitLabel: "Add bag", submit } });
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
+  await user.click(screen.getByLabelText("Freeze on arrival"));
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(submit).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toMatch(/can’t count/);
+  expect(document.activeElement).toBe(screen.getByLabelText("Roast date"));
+  await user.click(screen.getByRole("button", { name: "Save anyway" }));
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ roast_date: null, frozen: true }));
+
+  submit.mockClear();
+  await user.click(screen.getByText("Empty"));
+  expect(screen.queryByLabelText("Freeze on arrival")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(submit).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Today" }));
+  expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(submit).toHaveBeenCalledWith(expect.not.objectContaining({ frozen: true }));
+});
+
+it("opens More details when a bag already has some of them", () => {
+  render(BagForm, {
+    props: { initial: { ...NEW_BAG, producer: "Juan Peña" }, lists, today: "2026-12-10", submitLabel: "Save", submit: vi.fn() },
+  });
+  expect(screen.getByText("More details (1)").closest("details")?.open).toBe(true);
+  cleanup();
+  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Save", submit: vi.fn() } });
+  expect(screen.getByText("More details").closest("details")?.open).toBe(false);
 });
 
 it("leaves a bag's own level alone when the roaster changes", async () => {
