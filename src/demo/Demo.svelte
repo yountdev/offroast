@@ -145,7 +145,7 @@
         <Icon name="arrow-counter-clockwise" size={16} />
         Reset<span class="long"> demo</span>
       </button>
-      <a class="signup" href="/" aria-label="About Off Roast">About<span class="long"> Off Roast</span></a>
+      <a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
     </div>
   </aside>
 </header>
