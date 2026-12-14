@@ -289,3 +289,12 @@ export async function removeBagImage(bucket: R2Bucket, db: D1Database, bagId: nu
   await db.prepare("UPDATE bags SET image_key = NULL, updated_at = datetime('now') WHERE id = ?").bind(bagId).run();
   if (oldKey) await bucket.delete(oldKey).catch(() => {});
 }
+
+/** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */
+export async function readBagImage(bucket: R2Bucket, db: D1Database, bagId: number): Promise<R2ObjectBody | null> {
+  const row = await db.prepare("SELECT image_key FROM bags WHERE id = ?").bind(bagId).first<{ image_key: string | null }>();
+  if (!row?.image_key) return null;
+  const obj = await bucket.get(row.image_key);
+  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL WHERE id = ? AND image_key = ?").bind(bagId, row.image_key).run();
+  return obj;
+}
