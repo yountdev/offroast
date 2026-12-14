@@ -42,7 +42,7 @@
       {
         key: "price_tracking",
         title: "Track prices",
-        hint: "Record what you paid through orders and subscriptions, see each bag’s cost per 100 g, and add spending to Stats and Rewind. Turning it off hides prices everywhere and keeps what you entered.",
+        hint: "Each bag’s cost per 100 g, plus spending in Stats and Rewind. Turning it off keeps what you entered.",
         on: settings.price_tracking,
       },
     ]}

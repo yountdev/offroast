@@ -94,7 +94,7 @@
               </div>
               {#if price}<div>
                   <dt class="text-[0.82rem] text-muted">Cost</dt>
-                  <dd class="m-0 font-medium tabular-nums text-ink">
+                  <dd class="m-0 font-medium text-ink">
                     {formatMoney(price.cost_cents)}
                     {#if price.per100_cents !== null}<span class="font-normal text-muted">
                         ({formatMoney(price.per100_cents)} / 100&nbsp;g)
@@ -120,7 +120,7 @@
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Order</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="text-ink">{price.order.label}</a><span class="text-muted"
+                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
                       >: {price.order.summary}</span
                     >
                   </dd>

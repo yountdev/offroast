@@ -67,11 +67,17 @@ describe("price tracking", () => {
     });
     const bag = await add({ amount_g: 125, order: newOrder({ subscription_id: sub, total_cents: 3200 }) });
     const order = (await getOrder(db(), bag.order_id!))!;
-    expect(order).toMatchObject({ title: "Shoebox box, December 2026", box: true, missing: 1, missing_cents: 1600 });
-    expect((await orderChoices(db(), TODAY)).orders).toEqual([
-      expect.objectContaining({ id: bag.order_id, summary: "1 of 2 bags added, $32", open: true }),
-    ]);
+    expect(order).toMatchObject({ title: "Shoebox, December 2026", box: true, missing: 1, missing_cents: 1600 });
+    const choices = await orderChoices(db(), TODAY);
+    expect(choices.orders).toEqual([expect.objectContaining({ id: bag.order_id, summary: "1 of 2 bags added, $32", open: true })]);
+    expect(choices.subscriptions).toEqual([]);
+    expect((await orderChoices(db(), "2027-01-05")).subscriptions).toEqual([expect.objectContaining({ id: sub })]);
     await expect(deleteSubscription(db(), sub)).rejects.toBeInstanceOf(DbError);
+  });
+
+  it("names an order without a seller by its date", async () => {
+    const bag = await add({ order: newOrder({ total_cents: 2000 }) });
+    expect((await getOrder(db(), bag.order_id!))!.title).toBe("Order, Dec 10, 2026");
   });
 
   it("moves a bag between orders and out of them", async () => {
@@ -97,11 +103,11 @@ describe("price tracking", () => {
     expect((await getBag(db(), b.id, TODAY)).order_id).toBeNull();
   });
 
-  it("sums spending for the year and counts bags without a price", async () => {
+  it("sums spending for the year from priced bags only", async () => {
     await add({ roast_date: "2026-11-01", amount_g: 200, order: newOrder({ seller: "Sey", total_cents: 4000, shipping_cents: 1000 }) });
     await add({ roast_date: "2026-11-02" });
     const spend = await loadSpend(db(), TODAY);
-    expect(spend).toMatchObject({ total: 4000, orders: 1, per100: 2000, extrasShare: 0.25, unpriced: 1 });
+    expect(spend).toMatchObject({ total: 4000, orders: 1, per100: 2000, extrasShare: 0.25, pricedBags: 1 });
     expect(spend.months.at(-1)).toMatchObject({ key: "2026-12", cents: 4000 });
   });
 

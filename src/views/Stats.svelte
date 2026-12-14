@@ -27,8 +27,6 @@
       </a>{:else}{null}{/if}{/if}
 </div>
 
-{#if spend}<Spend {spend} />{/if}
-
 <div class="mb-8 grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-4">
   <StatBarCard title="Origins" items={stats.origins} filterKey="origin" />
   <StatBarCard title="Processes" items={stats.processes} filterKey="processing" />
@@ -58,6 +56,8 @@
         </div>{/if}
     </dl>
   </section>{/if}
+
+{#if spend}<Spend {spend} />{/if}
 
 {#if families.length > 0}<section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
