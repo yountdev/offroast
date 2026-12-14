@@ -1,0 +1,45 @@
+export interface CostInput {
+  id: number;
+  amount_g: number;
+  item_cents: number | null;
+}
+
+export interface BagCost {
+  id: number;
+  cost_cents: number;
+  cost_per_100g_cents: number | null;
+}
+
+/**
+ * Splits what an order actually charged across its bags: by item price when every bag has one, otherwise by weight.
+ * When the order expects more bags than it has, the missing ones keep their share, so a half-entered box doesn't
+ * make its first bags look expensive. Leftover cents go to the largest bag.
+ */
+export function splitOrder(totalCents: number, bags: CostInput[], expected = bags.length): BagCost[] {
+  if (bags.length === 0) return [];
+  const byItems = bags.every((b) => b.item_cents !== null) && bags.some((b) => (b.item_cents ?? 0) > 0);
+  let weights = bags.map((b) => (byItems ? (b.item_cents ?? 0) : b.amount_g));
+  if (weights.every((w) => w <= 0)) weights = bags.map(() => 1);
+  const known = weights.reduce((a, b) => a + b, 0);
+  const missing = Math.max(0, expected - bags.length);
+  const denominator = known + missing * (known / bags.length);
+  const target = Math.round((totalCents * known) / denominator);
+  const shares = weights.map((w) => Math.floor((totalCents * w) / denominator));
+  let largest = 0;
+  weights.forEach((w, i) => {
+    if (w > weights[largest]) largest = i;
+  });
+  shares[largest] += target - shares.reduce((a, b) => a + b, 0);
+  return bags.map((b, i) => ({
+    id: b.id,
+    cost_cents: shares[i],
+    cost_per_100g_cents: b.amount_g > 0 ? Math.round((shares[i] * 100) / b.amount_g) : null,
+  }));
+}
+
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const wholeDollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+export function formatMoney(cents: number, { whole = false } = {}): string {
+  return whole && cents % 100 === 0 ? wholeDollars.format(cents / 100) : dollars.format(cents / 100);
+}
