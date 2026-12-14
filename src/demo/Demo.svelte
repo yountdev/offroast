@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "../scripts/bag-actions";
   import { initBoard } from "../scripts/board";
   import { initHistory } from "../scripts/history";
   import { initChart } from "../scripts/chart";
