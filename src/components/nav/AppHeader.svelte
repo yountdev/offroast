@@ -8,9 +8,10 @@
     back?: boolean;
     rewindYear?: number | null;
     rewindHidden?: boolean;
+    rewindOnPhones?: boolean;
   }
 
-  let { path, back = false, rewindYear = null, rewindHidden = false }: Props = $props();
+  let { path, back = false, rewindYear = null, rewindHidden = false, rewindOnPhones = false }: Props = $props();
   const current = (href: string) => currentFor(path, href);
 </script>
 
@@ -74,7 +75,7 @@
       {/if}
     </nav>
     <div class="ml-auto flex shrink-0 items-center gap-1.5 lg:gap-2">
-      {#if rewindYear}
+      {#if rewindYear && rewindOnPhones}
         <a
           href={route("/rewind")}
           aria-current={current("/rewind")}
@@ -96,7 +97,7 @@
         Settings
       </a>
       <a
-        class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:outline-2 aria-[current=page]:outline-offset-2 aria-[current=page]:outline-accent md:inline-flex"
+        class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:bg-[color-mix(in_srgb,var(--color-accent)_70%,var(--color-ink))] md:inline-flex"
         href={route("/add")}
         aria-current={current("/add")}
       >
