@@ -46,12 +46,31 @@
         bag.farm && { label: "Farm or station", value: bag.farm, href: null },
       ].filter((row): row is { label: string; value: string; href: string | null } => Boolean(row))
     : [];
+
+  let imgStatus: "loading" | "loaded" | "failed" = "loading";
+  function watchImage(img: HTMLImageElement) {
+    const sync = () => {
+      if (img.complete) imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
+    };
+    img.addEventListener("load", sync);
+    img.addEventListener("error", sync);
+    sync();
+    return {
+      destroy() {
+        img.removeEventListener("load", sync);
+        img.removeEventListener("error", sync);
+      },
+    };
+  }
 </script>
 
-{#if bag && lists}<div class={imgSrc ? "max-w-4xl" : "max-w-3xl"}>
+{#if bag && lists}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {lists} {today} {pricing}>
-      <div class={imgSrc ? "grid items-start gap-5 sm:grid-cols-[14rem_1fr]" : ""}>
-        {#if imgSrc}<figure class="m-0 max-w-[16rem] overflow-hidden rounded-md border border-line bg-sunken sm:max-w-none">
+      {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <div class="grid min-w-0 gap-5">
+        {#if imgSrc && imgStatus !== "failed"}<figure
+            class={`m-0 max-w-[16rem] overflow-hidden rounded-md lg:max-w-none ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
+          >
             {#if bag.product_url}<a
                 class="block no-underline"
                 href={route(bag.product_url)}
@@ -59,12 +78,12 @@
                 rel="noopener noreferrer"
                 aria-label={`Open product page for ${bag.name}`}
               >
-                <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" />
+                <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" use:watchImage />
               </a>{:else}
-              <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" />{/if}
+              <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" use:watchImage />{/if}
           </figure>{/if}
 
-        <section class="overflow-hidden rounded-md border border-line bg-surface">
+        <section class="overflow-hidden rounded-md border border-line bg-surface lg:order-first">
           {#if since}
             <DosesBand id={bag.id} name={bag.name} {since} {today} />{/if}
           <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
@@ -77,8 +96,8 @@
                 </span>{:else}{#if restedDays === null}<span class="text-[1.15rem] font-medium text-muted">Finished</span>{:else}
                   <strong class="text-[2rem] leading-none font-bold tabular-nums text-ink">{restedDays}</strong>
                   <span class="text-[0.9rem] text-muted">
-                    {restedDays === 1 ? "day rested" : "days rested"}
-                    {bag.state === "empty" ? " when finished" : bag.state === "frozen" || since ? ", paused while frozen" : ""}
+                    {(restedDays === 1 ? "day rested" : "days rested") +
+                      (bag.state === "empty" ? " when finished" : bag.state === "frozen" || since ? ", paused while frozen" : "")}
                   </span>
                 {/if}{/if}
             </div>
@@ -115,8 +134,11 @@
           {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-[0.82rem]">
               Add a roast level in Edit to show a rest window.
             </p>{/if}
+        </section>
+        </div>
 
-          {#if hasProfile}<dl class="m-0 grid gap-3.5 border-t border-line px-5 py-4 font-ui">
+        <div class="grid min-w-0 gap-5">
+          {#if hasProfile}<dl class="m-0 grid gap-3.5 rounded-md border border-line bg-surface px-5 py-4 font-ui">
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Order</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
@@ -182,8 +204,9 @@
                   </dd>
                 </div>{/if}
             </dl>{/if}
-        </section>
-      </div>
+          {@render history()}
+        </div>
+      </div>{/snippet}
     </BagEditor>
   </div>{:else}<div class="page-head">
     <h1 class="page-title">Bag not found</h1>
