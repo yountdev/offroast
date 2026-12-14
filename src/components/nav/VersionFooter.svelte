@@ -20,9 +20,9 @@
 </script>
 
 <footer class="mt-16 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted">
-  <div class="flex items-baseline gap-2">
+  <div class="flex items-baseline gap-2 font-mono">
     <span class="font-semibold text-ink">v{__APP_VERSION__}</span>
     <code title="Commit">{__APP_COMMIT__}</code>
   </div>
-  <span>Deployed <time class="tabular-nums" datetime={__APP_BUILT_AT__}>{deployed}</time></span>
+  <span>Deployed <time datetime={__APP_BUILT_AT__}>{deployed}</time></span>
 </footer>
