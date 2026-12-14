@@ -46,6 +46,7 @@
     <Icon name="dots-three" size={20} />
   </button>
   <div id={menuId} popover role="menu" class="bag-menu" data-bag-menu>
+    <p class="bag-menu-title" aria-hidden="true">{bag.name}</p>
     {#each items as [action, label, icon]}<button
         type="button"
         role="menuitem"
