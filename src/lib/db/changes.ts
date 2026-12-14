@@ -26,7 +26,11 @@ export interface Changes {
   deleted: Tombstone[];
 }
 
-/** Rows changed after `since` and rows deleted after it, read in one batch so the cursor matches the rows. */
+/**
+ * Rows changed at or after `since` and rows deleted at or after it, read in one batch so the cursor matches the rows.
+ * The bound is inclusive because a write can land in the same millisecond as the cursor; rows at the cursor may
+ * come back twice, which clients handle by upserting.
+ */
 export async function changesSince(db: D1Database, since: string | null, now = Date.now()): Promise<Changes> {
   if (since !== null && !SINCE.test(since)) throw badRequest("Use the cursor from the last sync as `since`.");
   const full = since === null || Date.parse(since) < now - TOMBSTONE_RETENTION;
@@ -34,8 +38,8 @@ export async function changesSince(db: D1Database, since: string | null, now = D
 
   const [cursorRow, tombstones, ...tables] = await db.batch([
     db.prepare(`SELECT ${SYNC_NOW} AS cursor`),
-    db.prepare("SELECT tbl, row_key, deleted_at FROM tombstones WHERE deleted_at > ? ORDER BY deleted_at").bind(full ? "9" : after),
-    ...SYNC_TABLES.map((t) => db.prepare(`SELECT * FROM ${t} WHERE changed_at > ? ORDER BY changed_at`).bind(after)),
+    db.prepare("SELECT tbl, row_key, deleted_at FROM tombstones WHERE deleted_at >= ? ORDER BY deleted_at").bind(full ? "9" : after),
+    ...SYNC_TABLES.map((t) => db.prepare(`SELECT * FROM ${t} WHERE changed_at >= ? ORDER BY changed_at`).bind(after)),
   ]);
 
   return {
