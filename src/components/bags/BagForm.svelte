@@ -845,10 +845,11 @@
             bind:value={itemPrice}
             placeholder="Optional"
             aria-invalid={fieldError === "item_price" ? "true" : undefined}
+            aria-describedby={fieldError === "item_price" ? `${formId}-item-price-error` : undefined}
             oninput={() => clearFieldError("item_price")}
           />
           {#if fieldError === "item_price" && error}
-            <p class="note note-error" role="alert">{error}</p>
+            <p id={`${formId}-item-price-error`} class="note note-error" role="alert">{error}</p>
           {:else}
             <small class="muted">This bag’s line on the receipt. When every bag has one, the total splits by these.</small>
           {/if}

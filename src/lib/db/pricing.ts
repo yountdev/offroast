@@ -336,9 +336,10 @@ export async function loadSpend(db: D1Database, today: string, year = today.slic
   for (const o of inYear) sellers.set(o.seller ?? "No seller", (sellers.get(o.seller ?? "No seller") ?? 0) + o.total_cents);
 
   const priced = inYear.flatMap((o) => (byOrder.get(o.id) ?? []).map((b) => ({ ...b, box: isBox(o) })));
+  const NO_ROASTER = "No roaster";
   const roasters = new Map<string, { cents: number; grams: number; bags: number }>();
   for (const b of priced) {
-    const key = b.roaster ?? "No roaster";
+    const key = b.roaster ?? NO_ROASTER;
     const r = roasters.get(key) ?? { cents: 0, grams: 0, bags: 0 };
     roasters.set(key, { cents: r.cents + b.cost_cents, grams: r.grams + b.amount_g, bags: r.bags + 1 });
   }
@@ -378,7 +379,7 @@ export async function loadSpend(db: D1Database, today: string, year = today.slic
     extrasShare: total ? extras / total : 0,
     months,
     sellers: [...sellers].map(([name, cents]) => ({ name, cents })).sort((a, b) => b.cents - a.cents),
-    roasterSpend: [...roasterSpend].sort((a, b) => b.cents - a.cents),
+    roasterSpend: roasterSpend.filter((r) => r.name !== NO_ROASTER).sort((a, b) => b.cents - a.cents),
     roasters: [...roasterSpend].sort((a, b) => b.per100 - a.per100),
     box: kind(true),
     oneOff: kind(false),
