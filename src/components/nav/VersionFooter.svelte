@@ -24,7 +24,7 @@
 <footer
   class={[
     path === "/settings" ? "flex" : "hidden md:flex",
-    "mt-16 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted",
+    "mt-16 flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted",
   ]}
 >
   <div class="flex items-baseline gap-2 font-mono">
