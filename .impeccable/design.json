@@ -188,7 +188,9 @@
     "typographyMeta": {
       "page-title": { "displayName": "Page Title", "purpose": "Primary screen heading inside .page-head." },
       "section-heading": { "displayName": "Section Heading", "purpose": "Header brand wordmark and major subheadings." },
+      "stat-numeral": { "displayName": "Stat Numeral", "purpose": "Headline figures in Stats panels, including money spent." },
       "card-title": { "displayName": "Card Title", "purpose": "Bag names on mobile cards and rest-day numerals." },
+      "panel-heading": { "displayName": "Panel Heading", "purpose": "The h2 of a bordered panel on Stats, the order page and the bag page." },
       "body": { "displayName": "Body", "purpose": "Default reading text, form inputs, and desktop table names." },
       "ui": { "displayName": "UI / Table", "purpose": "Stats strip, table cells, secondary metadata, and form labels." },
       "label": { "displayName": "Label / Chip", "purpose": "State chips, plain tags, and colored tasting-note chips." },

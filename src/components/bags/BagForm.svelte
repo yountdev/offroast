@@ -6,7 +6,7 @@
   import { findRoaster } from "../../shared/roaster-catalog";
   import { foldText, sameText } from "../../shared/text-values";
   import Picker from "./Picker.svelte";
-  import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
+  import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderChoices } from "../../lib/db/pricing";
   import type { OrderChoice } from "../../shared/schemas";
   import type { BagSubmit, BagValues, InitialOrder, PickerLists } from "./types";
@@ -50,7 +50,7 @@
   let busy = $state(false);
   let allowUnload = false;
   let error = $state("");
-  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | "order_total" | "order_extra" | "item_price" | null>(
+  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | "order_seller" | "order_total" | "order_extra" | "item_price" | null>(
     null,
   );
   let confirmDiscard = $state(false);
@@ -62,6 +62,9 @@
   let restInput: HTMLInputElement;
   let totalInput = $state<HTMLInputElement>();
   let itemInput = $state<HTMLInputElement>();
+  let sellerBox = $state<HTMLDivElement>();
+  let extrasBox = $state<HTMLDivElement>();
+  let badExtras = $state<string[]>([]);
 
   const initialOrderKey = untrack(() => (initialOrder.order_id ? `order:${initialOrder.order_id}` : "none"));
   let orderKey = $state(initialOrderKey);
@@ -226,6 +229,12 @@
     }
   }
 
+  const boxName = (seller: string) => (/box$/i.test(seller) ? seller : `${seller} box`);
+
+  $effect(() => {
+    if (orderSeller?.trim()) untrack(() => clearFieldError("order_seller"));
+  });
+
   function clearFieldError(field: NonNullable<typeof fieldError>) {
     if (fieldError === field) {
       fieldError = null;
@@ -272,40 +281,58 @@
     let order: OrderChoice | undefined;
     let itemCents: number | null | undefined;
     if (pricing) {
+      if (orderKey === "none") order = { kind: "none" };
+      else if (orderKey.startsWith("order:")) order = { kind: "existing", id: Number(orderKey.slice(6)) };
+      else {
+        const seller = pickedSubscription ? null : orderSeller?.trim() || null;
+        if (!pickedSubscription && !seller) {
+          fieldError = "order_seller";
+          error = "Name the shop or roaster you paid.";
+          sellerBox?.querySelector("input")?.focus();
+          return;
+        }
+        const total = parseMoney(orderTotal);
+        if (total == null) {
+          fieldError = "order_total";
+          error = total === null ? "Enter what the order cost in total." : "Total needs to be an amount like 64 or 64.50, with no minus sign.";
+          totalInput?.focus();
+          return;
+        }
+        const extras = [orderShipping, orderTax, orderDiscount].map(parseMoney);
+        const bad = extras.findIndex((v) => v === undefined);
+        if (bad >= 0) {
+          fieldError = "order_extra";
+          error = `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`;
+          badExtras = [["shipping", "tax", "discount"][bad]];
+          extrasBox?.querySelectorAll("input")[bad]?.focus();
+          return;
+        }
+        const [shipping, tax, discount] = (extras as (number | null)[]).map((v) => v ?? 0);
+        const parts = orderPartsError(total, shipping, tax, discount);
+        if (parts) {
+          fieldError = "order_extra";
+          error = parts;
+          badExtras = ["shipping", "tax"];
+          extrasBox?.querySelector("input")?.focus();
+          return;
+        }
+        order = {
+          kind: "new",
+          seller,
+          subscription_id: pickedSubscription?.id ?? null,
+          ordered_on: orderDate || today,
+          total_cents: total,
+          shipping_cents: shipping,
+          tax_cents: tax,
+          discount_cents: discount,
+        };
+      }
       itemCents = orderKey === "none" ? null : parseMoney(itemPrice);
       if (itemCents === undefined) {
         fieldError = "item_price";
         error = "Item price needs to be an amount like 22 or 22.50.";
         itemInput?.focus();
         return;
-      }
-      if (orderKey === "none") order = { kind: "none" };
-      else if (orderKey.startsWith("order:")) order = { kind: "existing", id: Number(orderKey.slice(6)) };
-      else {
-        const total = parseMoney(orderTotal);
-        if (total == null) {
-          fieldError = "order_total";
-          error = "Enter what the order cost in total, like 64 or 64.50.";
-          totalInput?.focus();
-          return;
-        }
-        const extras = [orderShipping, orderTax, orderDiscount].map(parseMoney);
-        if (extras.some((v) => v === undefined)) {
-          fieldError = "order_extra";
-          error = "Shipping, tax and discount need to be amounts like 6 or 6.50.";
-          return;
-        }
-        const [shipping, tax, discount] = extras as (number | null)[];
-        order = {
-          kind: "new",
-          seller: pickedSubscription ? null : orderSeller?.trim() || null,
-          subscription_id: pickedSubscription?.id ?? null,
-          ordered_on: orderDate || today,
-          total_cents: total,
-          shipping_cents: shipping ?? 0,
-          tax_cents: tax ?? 0,
-          discount_cents: discount ?? 0,
-        };
       }
     }
     busy = true;
@@ -587,7 +614,18 @@
 
   <hr class="col-span-full my-1 border-0 border-t border-line" />
 
+  <div class="col-span-full">
+    <Picker label="Process" options={lists.processing} multiple casing="title" bind:value={values.processing} />
+  </div>
+  <div class="col-span-full">
+    <Picker label="Variety" options={lists.varietals} multiple casing="title" bind:value={values.varietals} />
+  </div>
+  <div class="col-span-full">
+    <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored casing="sentence" bind:value={values.tasting_notes} />
+  </div>
+
   {#if pricing}
+    <hr class="col-span-full my-1 border-0 border-t border-line" />
     <div class="col-span-full grid gap-3">
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
@@ -601,7 +639,7 @@
           {#if pricing.subscriptions.length > 0}
             <optgroup label="New box from a subscription">
               {#each pricing.subscriptions as s (s.id)}<option value={`sub:${s.id}`}>
-                  {s.seller} box ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true })})
+                  {boxName(s.seller)} ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true })})
                 </option>{/each}
             </optgroup>
           {/if}
@@ -621,21 +659,23 @@
       {#if creatingOrder}
         <div class="grid grid-cols-1 gap-3 rounded-md border border-line bg-sunken/50 p-3 min-[420px]:grid-cols-2">
           {#if !pickedSubscription}
-            <Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={orderSeller} />
+            <div class="col-span-full grid gap-[0.35rem]" bind:this={sellerBox}>
+              <Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={orderSeller} />
+              {#if fieldError === "order_seller" && error}<p class="note note-error" role="alert">{error}</p>{/if}
+            </div>
           {/if}
-          <label class="stack">
+          <label class="stack content-start">
             {pickedSubscription ? "Box month" : "Order date"}
-            <input class="field pr-2" type="date" max={today} bind:value={orderDate} />
+            <input class="field h-11 pr-2" type="date" max={today} bind:value={orderDate} />
           </label>
-          <div class="stack">
+          <div class="stack content-start">
             <label for={`${formId}-order-total`}>Total charged ($)</label>
             <input
               id={`${formId}-order-total`}
               bind:this={totalInput}
-              class="field tabular-nums"
+              class="field"
               inputmode="decimal"
               bind:value={orderTotal}
-              placeholder="64.00"
               aria-invalid={fieldError === "order_total" ? "true" : undefined}
               aria-describedby={fieldError === "order_total" ? `${formId}-order-total-error` : undefined}
               oninput={() => clearFieldError("order_total")}
@@ -643,34 +683,32 @@
             {#if fieldError === "order_total" && error}
               <p id={`${formId}-order-total-error`} class="note note-error" role="alert">{error}</p>
             {:else}
-              <small class="muted">What your card was charged, everything included.</small>
+              <small class="muted">Everything your card was charged.</small>
             {/if}
           </div>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-full grid grid-cols-3 gap-2" bind:this={extrasBox}>
             {#each [["Shipping", "shipping"], ["Tax", "tax"], ["Discount", "discount"]] as const as [label, key] (key)}
               <label class="stack">
                 {label}
-                {#if key === "shipping"}<input class="field tabular-nums" inputmode="decimal" bind:value={orderShipping} placeholder="0" oninput={() => clearFieldError("order_extra")} />
-                {:else if key === "tax"}<input class="field tabular-nums" inputmode="decimal" bind:value={orderTax} placeholder="0" oninput={() => clearFieldError("order_extra")} />
-                {:else}<input class="field tabular-nums" inputmode="decimal" bind:value={orderDiscount} placeholder="0" oninput={() => clearFieldError("order_extra")} />{/if}
+                {#if key === "shipping"}<input class="field" inputmode="decimal" bind:value={orderShipping} placeholder="Optional" aria-invalid={fieldError === "order_extra" && badExtras.includes(key) ? "true" : undefined} oninput={() => clearFieldError("order_extra")} />
+                {:else if key === "tax"}<input class="field" inputmode="decimal" bind:value={orderTax} placeholder="Optional" aria-invalid={fieldError === "order_extra" && badExtras.includes(key) ? "true" : undefined} oninput={() => clearFieldError("order_extra")} />
+                {:else}<input class="field" inputmode="decimal" bind:value={orderDiscount} placeholder="Optional" aria-invalid={fieldError === "order_extra" && badExtras.includes(key) ? "true" : undefined} oninput={() => clearFieldError("order_extra")} />{/if}
               </label>
             {/each}
             {#if fieldError === "order_extra" && error}
               <p class="note note-error col-span-full" role="alert">{error}</p>
-            {:else}
-              <small class="muted col-span-full">Optional. Shown on the order and in Stats.</small>
             {/if}
           </div>
         </div>
       {/if}
 
       {#if orderKey !== "none"}
-        <div class="stack max-w-[14rem]">
+        <div class="stack max-w-[16rem]">
           <label for={`${formId}-item-price`}>Item price ($)</label>
           <input
             id={`${formId}-item-price`}
             bind:this={itemInput}
-            class="field tabular-nums"
+            class="field"
             inputmode="decimal"
             bind:value={itemPrice}
             placeholder="Optional"
@@ -680,24 +718,12 @@
           {#if fieldError === "item_price" && error}
             <p class="note note-error" role="alert">{error}</p>
           {:else}
-            <small class="muted">The bag’s own line on the receipt. When every bag in an order has one, the total is split by these.</small>
+            <small class="muted">This bag’s line on the receipt. When every bag has one, the total splits by these.</small>
           {/if}
         </div>
       {/if}
     </div>
-
-    <hr class="col-span-full my-1 border-0 border-t border-line" />
   {/if}
-
-  <div class="col-span-full">
-    <Picker label="Process" options={lists.processing} multiple casing="title" bind:value={values.processing} />
-  </div>
-  <div class="col-span-full">
-    <Picker label="Variety" options={lists.varietals} multiple casing="title" bind:value={values.varietals} />
-  </div>
-  <div class="col-span-full">
-    <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored casing="sentence" bind:value={values.tasting_notes} />
-  </div>
 
   <div class="col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4">
     {#if error && !fieldError}<p id={`${formId}-error`} class="note note-error" role="alert">{error}</p>{/if}

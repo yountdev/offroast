@@ -17,7 +17,9 @@
   let draft = $state<Draft>({ ...blank });
   let busy = $state(false);
   let error = $state("");
+  let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
   let confirmDelete = $state<number | null>(null);
+  let formEl = $state<HTMLFormElement>();
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   const shownOrders = $derived(showAllOrders ? orders : orders.slice(0, 12));
@@ -32,6 +34,7 @@
 
   function edit(sub: SubscriptionView | null) {
     error = "";
+    invalid = null;
     confirmDelete = null;
     editing = sub ? sub.id : "new";
     draft = sub
@@ -57,15 +60,24 @@
     reloadWithToast({ message });
   }
 
+  function fail(field: NonNullable<typeof invalid>, message: string) {
+    invalid = field;
+    error = message;
+    (field === "seller" ? formEl?.querySelector("input") : document.getElementById(`sub-${field}`))?.focus();
+  }
+
   function save(event: SubmitEvent) {
     event.preventDefault();
     const seller = draft.seller?.trim();
     const bags = Number(draft.bags);
     const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map(parseMoney);
-    if (!seller) return void (error = "Name the seller you subscribe to.");
-    if (!Number.isInteger(bags) || bags < 1 || bags > 50) return void (error = "Bags per box needs to be a whole number from 1 to 50.");
-    if (price == null) return void (error = "Enter the price per box, like 32 or 32.50.");
-    if (shipping === undefined || tax === undefined) return void (error = "Shipping and tax need to be amounts like 6 or 6.50.");
+    if (!seller) return fail("seller", "Name the seller you subscribe to.");
+    if (!Number.isInteger(bags) || bags < 1 || bags > 50) return fail("bags", "Bags per box needs to be a whole number from 1 to 50.");
+    if (price === null) return fail("price", "Enter the price of one box.");
+    if (price === undefined) return fail("price", "Box price needs to be an amount like 32 or 32.50, with no minus sign.");
+    if (shipping === undefined) return fail("shipping", "Shipping needs to be an amount like 6 or 6.50.");
+    if (tax === undefined) return fail("tax", "Tax needs to be an amount like 2 or 2.40.");
+    invalid = null;
     const fields = { seller, bags_per_box: bags, price_cents: price, shipping_cents: shipping ?? 0, tax_cents: tax ?? 0 };
     const id = editing;
     void run(
@@ -77,10 +89,7 @@
 
 <section class="settings-section">
   <h2>Subscriptions</h2>
-  <p class="settings-intro">
-    A subscription fills in a box when you add a bag from it. It never adds orders by itself, since a box can be late, skipped or bigger than
-    usual. Changing a price only affects future boxes.
-  </p>
+  <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
   <ul class="settings-panel">
     {#each subscriptions as sub (sub.id)}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
@@ -89,9 +98,13 @@
               {sub.seller}{#if !sub.active}<span class="muted font-normal">, paused</span>{/if}
             </span>
             <span class="settings-row-hint">{billing(sub)}</span>
-            {#if sub.boxes.length > 0}<span class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.85rem]">
-                {#each sub.boxes.slice(0, 6) as box (box.id)}<a href={route(`/orders/${box.id}`)} title={box.summary}>
-                    {box.label.replace(`${sub.seller} box, `, "")}{box.open ? " (open)" : ""}
+            {#if sub.boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-[0.85rem]">
+                {#each sub.boxes.slice(0, 6) as box (box.id)}<a
+                    href={route(`/orders/${box.id}`)}
+                    title={box.summary}
+                    class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
+                  >
+                    {box.label.replace(/^.*, /, "")}{box.open ? " (open)" : ""}
                   </a>{/each}
               </span>{/if}
           </div>
@@ -113,6 +126,8 @@
               {:else}
                 <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
               {/if}
+            {:else}
+              <span class="row-action invisible" aria-hidden="true">Remove</span>
             {/if}
           </div>
         {/if}
@@ -133,17 +148,16 @@
 
 <section class="settings-section">
   <h2>Orders</h2>
-  <p class="settings-intro">
-    Every price lives on an order. Start one from the Order field when you add a bag. Empty orders still count as spending until you delete
-    them.
-  </p>
+  <p class="settings-intro">Start an order from the Order field when you add a bag.</p>
   {#if orders.length === 0}<p class="muted font-ui text-[0.9rem]">No orders yet.</p>{:else}
     <ul class="settings-panel">
-      {#each shownOrders as o (o.id)}<li class="settings-row">
-          <div class="settings-row-text">
-            <a href={route(`/orders/${o.id}`)} class="settings-row-title">{o.label}</a>
-            <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}</span>
-          </div>
+      {#each shownOrders as o (o.id)}<li class="border-line [&+li]:border-t">
+          <a href={route(`/orders/${o.id}`)} class="settings-row group no-underline hover:bg-sunken">
+            <span class="settings-row-text">
+              <span class="settings-row-title underline decoration-[1px] underline-offset-[0.18em] group-hover:decoration-2">{o.label}</span>
+              <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
+            </span>
+          </a>
         </li>{/each}
     </ul>
     {#if orders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
@@ -153,36 +167,32 @@
 </section>
 
 {#snippet form()}
-  <form class="grid w-full gap-3" onsubmit={save} novalidate>
+  <form bind:this={formEl} class="grid w-full gap-3" onsubmit={save} novalidate>
     <div class="grid gap-3 min-[420px]:grid-cols-[minmax(0,1fr)_8rem]">
       <Picker label="Seller" options={sellerOptions} placeholder="Shoebox, Airworks…" bind:value={draft.seller} />
       <label class="stack">
         Bags per box
-        <input class="field tabular-nums" inputmode="numeric" bind:value={draft.bags} />
+        <input id="sub-bags" class="field" inputmode="numeric" bind:value={draft.bags} aria-invalid={invalid === "bags" ? "true" : undefined} />
       </label>
     </div>
-    <div class="grid grid-cols-3 gap-3">
-      <label class="stack">
-        Price per box ($)
-        <input class="field tabular-nums" inputmode="decimal" bind:value={draft.price} placeholder="32" />
+    <div class="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3">
+      <label class="stack col-span-full min-[420px]:col-span-1">
+        Box price ($)
+        <input id="sub-price" class="field" inputmode="decimal" bind:value={draft.price} aria-invalid={invalid === "price" ? "true" : undefined} />
       </label>
       <label class="stack">
         Shipping ($)
-        <input class="field tabular-nums" inputmode="decimal" bind:value={draft.shipping} placeholder="0" />
+        <input id="sub-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" aria-invalid={invalid === "shipping" ? "true" : undefined} />
       </label>
       <label class="stack">
         Tax ($)
-        <input class="field tabular-nums" inputmode="decimal" bind:value={draft.tax} placeholder="0" />
+        <input id="sub-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" aria-invalid={invalid === "tax" ? "true" : undefined} />
       </label>
     </div>
-    <small class="muted">
-      Leave shipping and tax empty if the box price is all-in. If a box includes an add-on, like a decaf bag, count it in the bags and the
-      price, and give its bags item prices so each one carries its own cost.
-    </small>
-    {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
+    {#if error}<p class="note note-error" role="alert">{error}</p>{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
     <div class="flex gap-2">
       <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
-      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => ((editing = null), (error = ""))}>Cancel</button>
+      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => ((editing = null), (error = ""), (invalid = null))}>Cancel</button>
     </div>
   </form>
 {/snippet}

@@ -137,7 +137,7 @@
 
 <div class="relative grid gap-[0.35rem]">
   <label class="stack" for={`${uid}-input`}>{label}</label>
-  <div class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2" : "pl-[0.85rem]"} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
+  <div class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 pointer-coarse:py-0 ${multiple ? "pl-2" : "pl-[0.85rem]"} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
     {#if multiple}
       {#each chosen as name (name)}
         {@const tone = colored ? toneOf(name) : null}
@@ -156,7 +156,7 @@
       aria-activedescendant={open && items[active] ? `${uid}-opt-${active}` : undefined}
       aria-autocomplete="list"
       autocomplete="off"
-      class="min-h-8 min-w-24 flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0"
+      class="min-h-8 min-w-24 flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 placeholder:text-muted pointer-coarse:min-h-[calc(2.75rem-2px)]"
       autocapitalize={casing === "sentence" ? "sentences" : "words"}
       placeholder={effectivePlaceholder}
       bind:value={query}
