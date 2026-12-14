@@ -10,7 +10,6 @@
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
-  import { route } from "../lib/client";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
   import Board from "../views/Board.svelte";
@@ -27,17 +26,21 @@
   import TagManager from "../components/TagManager.svelte";
   import Icon from "../components/Icon.svelte";
   import ToastHost from "../components/ToastHost.svelte";
-  import { SETTINGS_GROUPS, LIST_PAGES } from "../components/settings/pages";
+  import AppHeader from "../components/nav/AppHeader.svelte";
+  import TabBar from "../components/nav/TabBar.svelte";
+  import SettingsNav from "../components/nav/SettingsNav.svelte";
+  import { MAIN_CLASS } from "../components/nav/links";
+  import { currentPath, initAppNav, initSettingsNav } from "../scripts/app-nav";
+  import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
+  import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
-  const nav = [
-    ["/", "Queue"],
-    ["/board", "Board"],
-    ["/all", "History"],
-    ["/roasters", "Roasters"],
-    ["/stats", "Stats"],
-    ["/rewind", "Rewind"],
-    ["/settings", "Settings"],
-  ];
+  const settingsPage = (path: string): SettingsPage =>
+    SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "tracking";
+  const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
+  const rewindHidden = $derived(
+    !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
+  );
+  const navPath = $derived(screenData?.path ?? currentPath());
   let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
   let error = $state("");
   let store: Awaited<ReturnType<typeof open>>;
@@ -48,9 +51,11 @@
     const cleanup = view === "Board" ? initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     if (view === "History") initHistory();
     if (view === "Roasters") initChart();
+    const settingsNav = view === "Settings" ? initSettingsNav() : undefined;
     return () => {
       toggle();
       cleanup?.();
+      settingsNav?.();
     };
   }
   async function render(scroll = false) {
@@ -74,6 +79,7 @@
     }
   }
   onMount(() => {
+    const disposeNav = initAppNav();
     void open()
       .then((value) => {
         store = value;
@@ -94,6 +100,7 @@
     window.addEventListener("demo-refresh", refresh);
     return () => {
       dispose();
+      disposeNav();
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
     };
@@ -119,7 +126,17 @@
   }
 </script>
 
-<header class="border-b border-line font-ui">
+<a
+  href="#main-content"
+  onclick={(e) => {
+    e.preventDefault();
+    document.getElementById("main-content")?.focus();
+  }}
+  class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
+>
+  Skip to content
+</a>
+<header class="font-ui">
   <aside aria-label="Demo mode" class="demo-banner">
     <div class="demo-bar">
       <strong>Demo mode</strong>
@@ -131,34 +148,9 @@
       <span class="signup">Signups coming soon</span>
     </div>
   </aside>
-  <div class="mx-auto flex max-w-[76rem] flex-wrap items-center gap-x-5 px-4 py-2">
-    <a href="/" aria-label="Off Roast home">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" /><img
-          src="/brand/wordmark.svg"
-          width="120"
-          height="26"
-          alt="Off Roast"
-        />
-      </picture>
-    </a>
-    <nav aria-label="Demo" class="order-last flex w-full flex-wrap gap-x-4 md:order-none md:w-auto">
-      {#each nav as [path, label]}
-        <a
-          href={route(path)}
-          data-rewind-nav={path === "/rewind" ? true : undefined}
-          style:display={path === "/rewind" && screenData && !screenData.settings.rewind_enabled ? "none" : undefined}
-          aria-current={screenData?.path === path ? "page" : undefined}
-          class="py-2 text-muted no-underline hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-ink"
-        >
-          {label}
-        </a>
-      {/each}
-    </nav>
-    <a class="btn ml-auto" href={route("/add")}>Add bag</a>
-  </div>
 </header>
-<main class="mx-auto max-w-[76rem] px-4 py-6 pb-24 lg:px-5">
+<AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} />
+<main id="main-content" tabindex="-1" class={MAIN_CLASS}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData}
@@ -178,20 +170,8 @@
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
-        <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:gap-14">
-          <nav aria-label="Settings" class="mb-5 flex flex-wrap gap-x-4 lg:block">
-            {#each SETTINGS_GROUPS as group}{#each group.pages as p}{#if p.key !== "account"}
-                  <a
-                    href={route(p.href)}
-                    data-prices-nav={p.key === "prices" ? true : undefined}
-                    style:display={p.key === "prices" && !screenData.settings.price_tracking ? "none" : undefined}
-                    aria-current={screenData.path === p.href ? "page" : undefined}
-                    class="block py-2 text-muted no-underline hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-ink"
-                  >
-                    {p.label}
-                  </a>
-                {/if}{/each}{/each}
-          </nav>
+        <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
+          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} priceTracking={screenData.settings.price_tracking} />
           <div class="min-w-0">
             {#if page.list}
               {@const meta = LIST_PAGES[page.list]}
@@ -209,6 +189,7 @@
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
 </main>
+<TabBar path={navPath} />
 <ToastHost />
 
 <style>
