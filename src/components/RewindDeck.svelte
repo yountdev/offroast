@@ -352,7 +352,7 @@
           <a
             href={route(`/rewind?year=${y}`)}
             aria-current={y === report.year ? "page" : undefined}
-            class="inline-flex min-h-[2.1rem] items-center rounded-md border border-line bg-surface px-3 text-[0.86rem] tabular-nums text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
+            class="inline-flex min-h-[2.1rem] items-center rounded-md border border-line bg-surface px-3 text-[0.9rem] tabular-nums text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11"
           >
             {y}
           </a>
@@ -458,7 +458,7 @@
                 {/if}
               </h2>
               {#if report.peakMonth}
-                <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+                <p class="mt-2 mb-6 font-ui text-base text-muted">
                   {plural(report.peakMonth.bags, "bag")} ({formatWeight(report.peakMonth.grams)}) landed in {report.peakMonth.fullLabel}, across {plural(report.activeMonths, "active month")}. Tap any month to inspect its bags.
                 </p>
               {/if}
@@ -508,7 +508,7 @@
                 <div id="rewind-month-panel" class="mt-5 border-t border-line pt-4 font-ui">
                   <div class="mb-2 flex items-center justify-between gap-2">
                     <div class="flex flex-wrap items-baseline gap-x-2">
-                      <h3 class="m-0 text-[0.95rem] font-semibold text-ink">
+                      <h3 class="m-0 text-base font-semibold text-ink">
                         {selectedMonthBucket.fullLabel} {report.year}
                       </h3>
                       <span class="text-[0.82rem] tabular-nums text-muted">
@@ -569,7 +569,7 @@
                 <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] outline-none">
                   Who showed up most in {report.year}?
                 </h2>
-                <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+                <p class="mt-2 mb-6 font-ui text-base text-muted">
                   You poured from {plural(report.uniqueRoasters, "roaster")} this year. Take a guess before the reveal.
                 </p>
 
@@ -599,7 +599,7 @@
                 <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] outline-none">
                   {report.topRoasters[0].name} led your rotation
                 </h2>
-                <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+                <p class="mt-2 mb-6 font-ui text-base text-muted">
                   {#if triviaVerdict}
                     {triviaVerdict}
                   {:else}
@@ -617,7 +617,7 @@
                         <div class="mb-1.5 flex items-baseline justify-between gap-3">
                           <span class="flex min-w-0 items-baseline gap-2.5">
                             <span class="w-4 shrink-0 text-[0.82rem] tabular-nums text-muted">{idx + 1}</span>
-                            <span class={`truncate ${idx === 0 ? "text-[1.05rem] font-semibold" : "text-[0.95rem] font-medium"}`}>
+                            <span class={`truncate ${idx === 0 ? "text-[1.05rem] font-semibold" : "text-base font-medium"}`}>
                               {r.name}
                             </span>
                           </span>
@@ -636,7 +636,7 @@
                   {/each}
                 </ol>
                 {#if report.oneOffRoasters > 0 && report.uniqueRoasters > 1}
-                  <p class="m-0 mt-5 border-t border-line pt-4 font-ui text-[0.86rem] text-muted">
+                  <p class="m-0 mt-5 border-t border-line pt-4 font-ui text-[0.9rem] text-muted">
                     {plural(report.oneOffRoasters, "roaster")} of {report.uniqueRoasters} {report.oneOffRoasters === 1 ? "was a" : "were"} single-bag {report.oneOffRoasters === 1 ? "visit" : "visits"}.
                   </p>
                 {/if}
@@ -653,7 +653,7 @@
                 {/if}
               </h2>
               {#if report.topOrigins[0]}
-                <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+                <p class="mt-2 mb-6 font-ui text-base text-muted">
                   {report.topOrigins[0].name} was your most-brewed origin ({plural(report.topOrigins[0].bags, "bag")}, {formatWeight(report.topOrigins[0].grams)}).
                 </p>
               {/if}
@@ -681,7 +681,7 @@
               <div class="mt-6 grid gap-5 border-t border-line pt-5 font-ui sm:grid-cols-2">
                 {#if report.topProcesses.length > 0}
                   <div>
-                    <h3 class="m-0 mb-2 text-[0.86rem] font-semibold text-muted">Top processes</h3>
+                    <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top processes</h3>
                     <div class="chips">
                       {#each report.topProcesses as proc (proc.id)}
                         <a href={route(`/all?processing=${proc.id}`)} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
@@ -695,7 +695,7 @@
 
                 {#if report.topVarietals.length > 0}
                   <div>
-                    <h3 class="m-0 mb-2 text-[0.86rem] font-semibold text-muted">Top varietals</h3>
+                    <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top varietals</h3>
                     <div class="chips">
                       {#each report.topVarietals as varietal (varietal.id)}
                         <a href={route(`/all?varietal=${varietal.id}`)} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
@@ -722,7 +722,7 @@
                 <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] text-current outline-none">
                   {report.persona.title}
                 </h2>
-                <p class="m-0 mt-1.5 font-ui text-[0.95rem] text-current">
+                <p class="m-0 mt-1.5 font-ui text-base text-current">
                   {report.persona.summary}
                 </p>
               </div>
@@ -791,7 +791,7 @@
 
               {#if activeSeasonsCount >= 2}
                 <div class="mt-6 border-t border-line pt-5 font-ui">
-                  <h3 class="m-0 mb-3 text-[0.86rem] font-semibold text-muted">Palate across the seasons</h3>
+                  <h3 class="m-0 mb-3 text-[0.9rem] font-semibold text-muted">Palate across the seasons</h3>
                   <dl class="m-0 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {#each report.seasons as s (s.season)}
                       <div>
@@ -815,7 +815,7 @@
               {#if report.topNotes.length > 0}
                 <div class="mt-6 border-t border-line pt-5 font-ui">
                   <div class="mb-2.5 flex items-baseline justify-between gap-2">
-                    <h3 class="m-0 text-[0.86rem] font-semibold text-muted">Most-tasted notes</h3>
+                    <h3 class="m-0 text-[0.9rem] font-semibold text-muted">Most-tasted notes</h3>
                     <span class="text-[0.8rem] tabular-nums text-muted">{plural(report.uniqueTastingNotes, "unique note")}</span>
                   </div>
                   <div class="chips">
@@ -838,7 +838,7 @@
               <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] outline-none">
                 How the bags moved
               </h2>
-              <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+              <p class="mt-2 mb-6 font-ui text-base text-muted">
                 {plural(report.states.empty, "bag")} finished so far; {plural(report.totalBags - report.states.empty, "bag")} still on hand from {report.year}.
               </p>
 
@@ -939,7 +939,7 @@
                   ? ` across ${plural(spend.pricedBags, "priced bag")}`
                   : ` on coffee in ${report.year}`}
               </h2>
-              <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
+              <p class="mt-2 mb-6 font-ui text-base text-muted">
                 Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100 g on average.
               </p>
               <dl class="m-0 divide-y divide-line border-t border-line font-ui">
@@ -977,7 +977,7 @@
               <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] outline-none">
                 Standout bags of {report.year}
               </h2>
-              <p class="mt-2 mb-5 font-ui text-[0.95rem] text-muted">
+              <p class="mt-2 mb-5 font-ui text-base text-muted">
                 Records from this year, from the first roast to the longest freeze.
               </p>
 
@@ -997,7 +997,7 @@
                     </div>
                     <dd class="m-0 shrink-0 text-left sm:text-right">
                       <span class="font-semibold tabular-nums text-ink">{row.item.metric}</span>
-                      <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.78rem]">{row.item.detail}</span>
+                      <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.82rem]">{row.item.detail}</span>
                     </dd>
                   </div>
                 {/each}
@@ -1011,7 +1011,7 @@
                     </div>
                     <dd class="m-0 shrink-0 text-left sm:text-right">
                       <span class="font-semibold tabular-nums text-ink">{plural(report.busiestRoastDay.bags, "bag")}</span>
-                      <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.78rem]">
+                      <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.82rem]">
                         {formatWeight(report.busiestRoastDay.grams)} roasted on one day
                       </span>
                     </dd>
@@ -1039,7 +1039,7 @@
 
               {#if hasHouseLot}
                 <div class="mt-5 font-ui">
-                  <h3 class="m-0 mb-2.5 text-[0.95rem] font-semibold text-ink">
+                  <h3 class="m-0 mb-2.5 text-base font-semibold text-ink">
                     If {report.year} were a single bag
                   </h3>
                   <div class="rounded-md border border-line bg-sunken px-4 py-4 sm:px-5">
@@ -1150,7 +1150,7 @@
                       {@const dim = activeFamily !== null && !isActive}
                       <button
                         type="button"
-                        class={`tone-${FAMILY_TONE[fam.family]} inline-flex items-center gap-1.5 rounded bg-tone-bg px-2 py-0.5 text-[0.78rem] text-tone-fg transition-all duration-150 motion-reduce:transition-none`}
+                        class={`tone-${FAMILY_TONE[fam.family]} inline-flex items-center gap-1.5 rounded bg-tone-bg px-2 py-0.5 text-[0.82rem] text-tone-fg transition-all duration-150 motion-reduce:transition-none`}
                         style={`opacity: ${dim ? 0.45 : 1}; outline: ${isActive ? "1.5px solid var(--tone-bar)" : "1px solid transparent"}`}
                         aria-pressed={pinnedFamily === fam.family}
                         onpointerenter={() => (hoveredFamily = fam.family)}
@@ -1200,11 +1200,11 @@
           </a>
         </div>
 
-        <p role="status" aria-live="polite" class="note mt-2 min-h-[1.35rem] text-[0.86rem] text-muted">
+        <p role="status" aria-live="polite" class="note mt-2 min-h-[1.35rem] text-[0.9rem] text-muted">
           {statusMessage}
         </p>
         {#if actionError}
-          <p role="alert" class="note note-error mt-1 text-[0.86rem]">
+          <p role="alert" class="note note-error mt-1 text-[0.9rem]">
             {actionError}
           </p>
         {/if}
@@ -1239,7 +1239,7 @@
           Previous
         </button>
 
-        <span class="inline-flex items-center justify-center gap-2 text-[0.86rem] whitespace-nowrap tabular-nums text-muted" aria-live="polite">
+        <span class="inline-flex items-center justify-center gap-2 text-[0.9rem] whitespace-nowrap tabular-nums text-muted" aria-live="polite">
           <span>{index + 1} / {slides.length}</span>
           {#if activeSlide}
             <span class="sr-only sm:not-sr-only text-ink/80">{activeSlide.label}</span>

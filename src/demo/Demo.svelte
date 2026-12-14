@@ -265,7 +265,7 @@
 
     .demo-bar strong {
       grid-area: 1 / 1;
-      font-size: 0.9375rem;
+      font-size: 0.9rem;
     }
 
     .signup {

@@ -20,7 +20,7 @@
             <a
               href={route(p.href)}
               aria-current={p.key === page ? "page" : undefined}
-              class="flex min-h-11 items-center border-b-2 border-transparent px-3 text-[0.95rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:min-h-9 lg:rounded-md lg:border-b-0 lg:hover:bg-sunken lg:aria-[current=page]:bg-sunken"
+              class="flex min-h-11 items-center border-b-2 border-transparent px-3 text-base whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:min-h-9 lg:rounded-md lg:border-b-0 lg:hover:bg-sunken lg:aria-[current=page]:bg-sunken"
             >
               {p.label}
             </a>

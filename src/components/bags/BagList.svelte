@@ -147,7 +147,7 @@
             <div class="grid gap-0.5 leading-snug">
               <span>{formatDate(bag.roast_date)}</span>
               {#if (roastLevel && roast(bag)) || showAmount}<span
-                  class="text-[0.78rem] tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
+                  class="text-[0.82rem] tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
                 >
                   {#if roastLevel && roast(bag)}{#if bag.roast_level}<a
                         class={levelLink}
