@@ -207,10 +207,3 @@ export function parseRestConfig(
 export function validWindow(w: LevelWindow): boolean {
   return w.ready <= w.peak_start && w.peak_start <= w.peak_end;
 }
-
-export const STAGE_LABEL: Record<RestStage, string> = {
-  resting: "Resting",
-  ready: "Ready",
-  peak: "Peak",
-  fading: "Fading",
-};
