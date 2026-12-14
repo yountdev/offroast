@@ -2,7 +2,7 @@
   import Icon from "./Icon.svelte";
   import { addDays } from "../shared/dates";
   import { BAG_STATES } from "../shared/schemas";
-  import { STATE_LABEL, STATE_TONE } from "../lib/ui";
+  import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
 
   type BagState = (typeof BAG_STATES)[number];
   type Section = "bags" | "places" | "tags" | "settings" | "prices";
@@ -22,8 +22,6 @@
     orders?: number;
     today: string;
   } = $props();
-
-  const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
   const sectionDefs: { key: Section; label: string; detail: () => string }[] = [
     { key: "bags", label: "Bags", detail: () => `${plural(bags.length, "bag")}, with tags and freezes` },
