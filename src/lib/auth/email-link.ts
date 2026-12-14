@@ -126,3 +126,27 @@ export async function sendLoginEmail(env: Env, link: string) {
     ].join("\n"),
   });
 }
+
+/**
+ * Sign-in for apps that can't hold a cookie: the app keeps `request` (in place of the browser cookie)
+ * and the email carries a code to type in, so no link has to open in the app.
+ */
+export async function issueAppLoginCode(db: D1Database, request: string, now = Date.now()): Promise<string | null> {
+  const token = await issueLoginToken(db, request, now);
+  return token ? issueLoginCode(db, token, now) : null;
+}
+
+export async function sendLoginCodeEmail(env: Env, code: string) {
+  await env.EMAIL.send({
+    from: { email: env.MAIL_FROM, name: "Off Roast" },
+    to: env.OWNER_EMAIL,
+    subject: `Off Roast sign-in code: ${code}`,
+    text: [
+      `Type this code in the Off Roast app to sign in: ${code}`,
+      "",
+      "It works once and expires in 10 minutes.",
+      "",
+      "If you didn't ask for this, you can ignore it.",
+    ].join("\n"),
+  });
+}
