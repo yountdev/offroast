@@ -4,6 +4,7 @@ import { findRoaster } from "../../shared/roaster-catalog";
 import { REST_KEYS } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
+import { prepareOrder } from "./pricing";
 
 export interface Named {
   id: number;
@@ -57,6 +58,10 @@ export interface Bag {
   /** Days in use from opening to emptying (or today), minus whole-bag freezes. */
   days_open: number | null;
   notion_page_id: string | null;
+  /** The order this bag was paid through; its cost is a share of the order (src/lib/db/pricing.ts). */
+  order_id: number | null;
+  /** The bag's own line price within its order, if it had one. */
+  item_cents: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -81,6 +86,8 @@ interface BagRow {
   opened_on: string | null;
   emptied_on: string | null;
   notion_page_id: string | null;
+  order_id: number | null;
+  item_cents: number | null;
   created_at: string;
   updated_at: string;
   roaster_id: number | null;
@@ -142,7 +149,7 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
       .prepare(
-        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.notion_page_id, b.created_at, b.updated_at,
+        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.notion_page_id, b.order_id, b.item_cents, b.created_at, b.updated_at,
                 b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -215,6 +222,8 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       rest_at_open: restAtOpen({ ...row, freezes }, today),
       days_open: daysOpen({ ...row, freezes }, today),
       notion_page_id: row.notion_page_id,
+      order_id: row.order_id,
+      item_cents: row.item_cents,
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
@@ -277,12 +286,14 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
   const lookups = upsertLookups(db, input);
   const decafMethod = input.caffeine === "regular" ? null : input.decaf_method;
   const lowCafReason = input.caffeine === "low_caf" ? input.low_caf_reason : null;
+  const order = (await prepareOrder(db, input.order)) ?? { statements: [], idSql: "?", params: [null] };
+  const before = [...lookups, ...order.statements];
   const statements = [
-    ...lookups,
+    ...before,
     db
       .prepare(
-        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on)
-         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO bags (name, state, caffeine, decaf_method, low_caf_reason, product_url, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on, item_cents, order_id)
+         VALUES (?, ?, ?, ?, ?, ?, ${lookupId("roaster")}, ${lookupId("origin")}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${order.idSql})`,
       )
       .bind(
         input.name,
@@ -303,13 +314,15 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
         input.rest_days,
         // A bag added as Open was opened today. One added as Empty is a record of the past, so its dates are unknown.
         input.state === "open" ? today : null,
+        input.item_cents ?? null,
+        ...order.params,
       ),
     ...(Object.keys(TAG_FIELDS) as TagKind[]).flatMap((kind) =>
       linkTags(db, newestBag, [], kind, input[TAG_FIELDS[kind]]),
     ),
   ];
   const results = await db.batch(statements);
-  const id = results[lookups.length].meta.last_row_id;
+  const id = results[before.length].meta.last_row_id;
   return getBag(db, id, today);
 }
 
@@ -415,6 +428,12 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
   if (input.roast_level !== undefined) set("roast_level", input.roast_level);
   if (input.agtron !== undefined) set("agtron", input.agtron);
   if (input.rest_days !== undefined) set("rest_days", input.rest_days);
+  if (input.item_cents !== undefined) set("item_cents", input.item_cents);
+  const order = await prepareOrder(db, input.order);
+  if (order) {
+    sets.push(`order_id = ${order.idSql}`);
+    params.push(...order.params);
+  }
   if (dates.opened_on !== before.opened_on) set("opened_on", dates.opened_on);
   if (dates.emptied_on !== before.emptied_on) set("emptied_on", dates.emptied_on);
   for (const field of Object.keys(LOOKUPS) as LookupField[]) {
@@ -423,6 +442,7 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
 
   const statements = [
     ...upsertLookups(db, input),
+    ...(order?.statements ?? []),
     db.prepare(`UPDATE bags SET ${sets.join(", ")} WHERE id = ?`).bind(...params, input.id),
   ];
   if (before.doses_since) {

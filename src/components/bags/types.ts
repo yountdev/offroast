@@ -2,7 +2,7 @@ import type { Bag } from "../../lib/db/bags";
 import type { Options } from "../../lib/db/options";
 import { FAMILY_TONE } from "../../lib/ui";
 import type { RoastLevel } from "../../shared/rest-window";
-import type { CaffeineLevel } from "../../shared/schemas";
+import type { CaffeineLevel, OrderChoice } from "../../shared/schemas";
 
 export interface PickerOption {
   name: string;
@@ -42,6 +42,14 @@ export interface BagValues {
   processing: string[];
   varietals: string[];
   tasting_notes: string[];
+}
+
+/** What the form sends: the bag, plus its order and item price when price tracking is on. */
+export type BagSubmit = BagValues & { order?: OrderChoice; item_cents?: number | null };
+
+export interface InitialOrder {
+  order_id: number | null;
+  item_cents: number | null;
 }
 
 export function pickerLists(options: Options): PickerLists {

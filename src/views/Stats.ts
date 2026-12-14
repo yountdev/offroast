@@ -1,18 +1,21 @@
 import { listBags } from "../lib/db/bags";
 import { getSettings, getTagStats } from "../lib/db/stats";
+import { loadSpend } from "../lib/db/pricing";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 
 export async function loadStats(db: D1Database, today: string) {
-  const rewindOn = (await getSettings(db)).rewind_enabled;
+  const settings = await getSettings(db);
+  const rewindOn = settings.rewind_enabled;
   const showRewind = rewindOn && isRewindSeason(today);
   const rewindYear = rewindYearFor(today);
-  const [stats, allBags, dateRows] = await Promise.all([
+  const [stats, allBags, dateRows, spend] = await Promise.all([
     getTagStats(db),
     listBags(db, {}, today),
     !rewindOn || showRewind
       ? Promise.resolve(null)
       : db.prepare("SELECT roast_date, created_at FROM bags").all<{ roast_date: string | null; created_at: string }>(),
+    settings.price_tracking ? loadSpend(db, today) : Promise.resolve(null),
   ]);
 
-  return { today, showRewind, rewindYear, stats, allBags, dateRows };
+  return { today, showRewind, rewindYear, stats, allBags, dateRows, spend };
 }

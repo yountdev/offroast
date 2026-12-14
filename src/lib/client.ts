@@ -12,7 +12,7 @@ export function navigate(path: string) {
   else location.assign(target);
 }
 
-type Actions = Pick<typeof live, "bags" | "settings" | "options" | "stats">;
+type Actions = Pick<typeof live, "bags" | "settings" | "options" | "stats" | "pricing">;
 export let actions: Actions = demo ? ({} as Actions) : live;
 export let upload: (id: number, file: File) => Promise<Response>;
 export function installDemo(local: Actions, savePhoto: typeof upload) {

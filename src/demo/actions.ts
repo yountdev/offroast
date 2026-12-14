@@ -35,7 +35,7 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
                 };
                 return def.handler(parsed?.data as never, ctx);
               };
-              const data = ["get", "list", "rest"].includes(key) ? await run(store.db) : await store.write<unknown>(run);
+              const data = ["get", "list", "rest", "orders", "getOrder", "subscriptions"].includes(key) ? await run(store.db) : await store.write<unknown>(run);
               return { data };
             } catch (error) {
               return { error: { message: error instanceof Error ? error.message : "Unable to save changes." } };

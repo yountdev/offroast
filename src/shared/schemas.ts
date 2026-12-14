@@ -54,6 +54,26 @@ const tagList = z
   .max(200)
   .transform((names) => names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i));
 
+const cents = z.number().int().min(0).max(10_000_000);
+const sellerName = z.string().trim().min(1).max(120);
+
+/** Which order a bag belongs to: none, one that exists, or a new one created with the bag. */
+export const orderChoice = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("existing"), id }),
+  z.object({
+    kind: z.literal("new"),
+    seller: sellerName.nullable().default(null),
+    subscription_id: id.nullable().default(null),
+    ordered_on: isoDate,
+    total_cents: cents,
+    shipping_cents: cents.default(0),
+    tax_cents: cents.default(0),
+    discount_cents: cents.default(0),
+  }),
+]);
+export type OrderChoice = z.output<typeof orderChoice>;
+
 export const bagFields = z.object({
   name,
   state: settableState.default("sealed"),
@@ -74,6 +94,8 @@ export const bagFields = z.object({
   processing: tagList.default([]),
   varietals: tagList.default([]),
   tasting_notes: tagList.default([]),
+  order: orderChoice.optional(),
+  item_cents: cents.nullable().optional(),
 });
 
 export const bagCreate = bagFields.extend({ today: isoDate.optional() });
@@ -101,6 +123,8 @@ export const bagUpdate = z.object({
   processing: tagList.optional(),
   varietals: tagList.optional(),
   tasting_notes: tagList.optional(),
+  order: orderChoice.optional(),
+  item_cents: cents.nullable().optional(),
   today: isoDate.optional(),
 });
 
@@ -131,6 +155,7 @@ export const settingsUpdate = z.object({
   show_roast_level: z.boolean().optional(),
   rewind_dismissed: z.number().int().min(0).max(9999).optional(),
   rewind_enabled: z.boolean().optional(),
+  price_tracking: z.boolean().optional(),
 });
 export type SettingsUpdate = z.output<typeof settingsUpdate>;
 
@@ -164,3 +189,30 @@ export const mergeUndo = z.object({
   added: idList,
 });
 export type MergeUndo = z.output<typeof mergeUndo>;
+
+const note = z.string().trim().max(500).nullable().optional().transform((v) => (v === undefined ? undefined : v || null));
+
+export const orderUpdate = z.object({
+  id,
+  seller: sellerName.nullable().optional(),
+  ordered_on: isoDate.optional(),
+  items_cents: cents.nullable().optional(),
+  shipping_cents: cents.optional(),
+  tax_cents: cents.optional(),
+  discount_cents: cents.optional(),
+  total_cents: cents.optional(),
+  note,
+});
+export type OrderUpdate = z.output<typeof orderUpdate>;
+
+export const subscriptionFields = z.object({
+  seller: sellerName,
+  bags_per_box: z.number().int().min(1).max(50),
+  price_cents: cents,
+  shipping_cents: cents.default(0),
+  tax_cents: cents.default(0),
+  active: z.boolean().default(true),
+});
+export const subscriptionUpdate = subscriptionFields.partial().extend({ id });
+export type SubscriptionFields = z.output<typeof subscriptionFields>;
+export type SubscriptionUpdate = z.output<typeof subscriptionUpdate>;

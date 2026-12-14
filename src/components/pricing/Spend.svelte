@@ -2,7 +2,7 @@
   import { route } from "../../lib/client";
   import { plural } from "../../lib/ui";
   import { formatMoney } from "../../shared/cost";
-  import type { SpendView } from "../../demo/pricing";
+  import type { SpendView } from "../../lib/db/pricing";
   let { spend }: { spend: SpendView } = $props();
   const maxMonth = $derived(Math.max(1, ...spend.months.map((m) => m.cents)));
   const maxSeller = $derived(Math.max(1, ...spend.sellers.map((s) => s.cents)));
@@ -14,10 +14,17 @@
 <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui" aria-labelledby="spend-title">
   <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
     <h2 id="spend-title" class="m-0 text-[1.05rem] font-semibold">Spending in {spend.year}</h2>
-    {#if spend.unpriced > 0}<a href={route("/all")} class="muted text-[0.82rem] no-underline hover:underline">
-        {plural(spend.unpriced, "bag")} without a price left out
-      </a>{/if}
+    {#if spend.unpriced > 0}<span class="muted text-[0.82rem]">
+        {plural(spend.unpriced, "bag")} from {spend.year} without a price left out
+      </span>{/if}
   </div>
+
+  {#if spend.orders === 0}
+    <p class="muted m-0 text-[0.9rem]">
+      No orders in {spend.year} yet. Choose an order when you add a bag, or set up a subscription in
+      <a href={route("/settings/prices")}>Settings</a>.
+    </p>
+  {:else}
 
   <dl class="m-0 mb-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
     <div>
@@ -105,4 +112,5 @@
         </tr>{/each}
     </tbody>
   </table>
+  {/if}
 </section>

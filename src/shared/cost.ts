@@ -43,3 +43,13 @@ const wholeDollars = new Intl.NumberFormat("en-US", { style: "currency", currenc
 export function formatMoney(cents: number, { whole = false } = {}): string {
   return whole && cents % 100 === 0 ? wholeDollars.format(cents / 100) : dollars.format(cents / 100);
 }
+
+/** Dollars typed into a field, as cents: null when empty, undefined when it isn't an amount. */
+export function parseMoney(text: string): number | null | undefined {
+  const t = text.trim().replace(/^\$/, "").replace(/,/g, "");
+  if (!t) return null;
+  if (!/^\d+(\.\d{0,2})?$|^\.\d{1,2}$/.test(t)) return undefined;
+  return Math.round(Number(t) * 100);
+}
+
+export const moneyInput = (cents: number | null | undefined) => (cents == null ? "" : (cents / 100).toFixed(2).replace(/\.00$/, ""));

@@ -5,11 +5,9 @@
   import { pastRewindYears } from "../lib/rewind";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import Spend from "../components/pricing/Spend.svelte";
-  import type { SpendView } from "../demo/pricing";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
-  export let spend: SpendView | null = null;
-  const { today, showRewind, rewindYear, stats, allBags, dateRows } = data;
+  const { today, showRewind, rewindYear, stats, allBags, dateRows, spend } = data;
   const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
   const showOpening = opening.rest !== null || opening.finish !== null;

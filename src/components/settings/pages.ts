@@ -1,5 +1,5 @@
 export type ListKey = "roasters" | "origins" | "processing" | "varietal" | "tasting_note";
-export type SettingsPage = "tracking" | "rest" | ListKey | "account";
+export type SettingsPage = "tracking" | "rest" | "prices" | ListKey | "account";
 
 export const LIST_PAGES: Record<ListKey, { href: string; label: string; singular: string; intro: string }> = {
   roasters: {
@@ -25,6 +25,7 @@ export const SETTINGS_GROUPS: { label: string | null; pages: { key: SettingsPage
     pages: [
       { key: "tracking", href: "/settings", label: "Tracking" },
       { key: "rest", href: "/settings/rest", label: "Rest" },
+      { key: "prices", href: "/settings/prices", label: "Prices" },
     ],
   },
   {

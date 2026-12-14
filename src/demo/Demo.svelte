@@ -18,8 +18,8 @@
   import Detail from "../views/Detail.svelte";
   import Stats from "../views/Stats.svelte";
   import Roasters from "../views/Roasters.svelte";
-  import Order from "./Order.svelte";
-  import Subscriptions from "./Subscriptions.svelte";
+  import OrderPage from "../components/pricing/OrderPage.svelte";
+  import PricesSettings from "../components/pricing/PricesSettings.svelte";
   import AddBag from "../components/bags/AddBag.svelte";
   import RewindDeck from "../components/RewindDeck.svelte";
   import Tracking from "../components/settings/Tracking.svelte";
@@ -166,16 +166,16 @@
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
       {:else if page.view === "Board"}<Board data={page.data} />
       {:else if page.view === "History"}<History data={page.data} search={screenData.search} />
-      {:else if page.view === "Stats"}<Stats data={page.data} spend={page.spend} />
+      {:else if page.view === "Stats"}<Stats data={page.data} />
       {:else if page.view === "Roasters"}<Roasters data={page.data} />
-      {:else if page.view === "Bag"}<Detail data={page.data} price={page.price} />
-      {:else if page.view === "Order"}<Order order={page.order} />
+      {:else if page.view === "Bag"}<Detail data={page.data} />
+      {:else if page.view === "Order"}<OrderPage {...page.data} today={screenData.today} />
       {:else if page.view === "Add a bag"}<div class="max-w-3xl">
           <div class="page-head"><h1 class="page-title">Add a bag</h1></div>
-          <AddBag lists={page.lists} today={screenData.today} />
+          <AddBag lists={page.lists} today={screenData.today} pricing={page.pricing} fromOrder={page.fromOrder} roaster={page.roaster} />
         </div>
       {:else if page.view === "Rewind"}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
-        <RewindDeck report={page.report} />
+        <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
         <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:gap-14">
@@ -183,18 +183,14 @@
             {#each SETTINGS_GROUPS as group}{#each group.pages as p}{#if p.key !== "account"}
                   <a
                     href={route(p.href)}
+                    data-prices-nav={p.key === "prices" ? true : undefined}
+                    style:display={p.key === "prices" && !screenData.settings.price_tracking ? "none" : undefined}
                     aria-current={screenData.path === p.href ? "page" : undefined}
                     class="block py-2 text-muted no-underline hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-ink"
                   >
                     {p.label}
                   </a>
-                {/if}{/each}{#if group.label === "Preferences"}<a
-                    href={route("/settings/subscriptions")}
-                    aria-current={screenData.path === "/settings/subscriptions" ? "page" : undefined}
-                    class="block py-2 text-muted no-underline hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-ink"
-                  >
-                    Subscriptions
-                  </a>{/if}{/each}
+                {/if}{/each}{/each}
           </nav>
           <div class="min-w-0">
             {#if page.list}
@@ -204,7 +200,7 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.subscriptions}<Subscriptions subscriptions={page.subscriptions} />
+            {:else if page.prices}<PricesSettings {...page.prices} />
             {:else if screenData.path === "/settings/rest"}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else}<Tracking settings={screenData.settings} />{/if}
           </div>
