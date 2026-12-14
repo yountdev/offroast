@@ -27,13 +27,13 @@
     tabindex="0"
     role="img"
     data-row
-    class="grid grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
+    class="grid grid-cols-[clamp(5.5rem,30%,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
     data-tip={tip(bar)}
     aria-label={tip(bar)}
   >
     <span class="truncate">{bar.name}</span>
-    <span class="flex items-center gap-[0.45rem]">
-      <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
+    <span class="flex items-center gap-[0.45rem] pr-[3ch]">
+      <span class="flex h-[0.9rem] shrink-0 gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
         {#each order.filter((s) => bar.counts[s]) as s}
           <span class="min-w-[3px] last:rounded-r-[4px]" style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}
           ></span>{/each}
@@ -58,13 +58,13 @@
     {#each shown as bar}{#if bar.id !== null}<a
           href={route(`/all?roaster=${bar.id}`)}
           data-row
-          class="grid grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
+          class="grid grid-cols-[clamp(5.5rem,30%,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
           data-tip={tip(bar)}
           aria-label={tip(bar)}
         >
           <span class="truncate">{bar.name}</span>
-          <span class="flex items-center gap-[0.45rem]">
-            <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
+          <span class="flex items-center gap-[0.45rem] pr-[3ch]">
+            <span class="flex h-[0.9rem] shrink-0 gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
               {#each order.filter((s) => bar.counts[s]) as s}
                 <span class="min-w-[3px] last:rounded-r-[4px]" style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}
                 ></span>{/each}
@@ -85,13 +85,13 @@
           {#each hidden as bar}{#if bar.id !== null}<a
                 href={route(`/all?roaster=${bar.id}`)}
                 data-row
-                class="grid grid-cols-[minmax(5.5rem,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
+                class="grid grid-cols-[clamp(5.5rem,30%,9rem)_1fr] items-center gap-3 rounded-md px-[0.35rem] py-[0.3rem] text-left text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken"
                 data-tip={tip(bar)}
                 aria-label={tip(bar)}
               >
                 <span class="truncate">{bar.name}</span>
-                <span class="flex items-center gap-[0.45rem]">
-                  <span class="flex h-[0.9rem] gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
+                <span class="flex items-center gap-[0.45rem] pr-[3ch]">
+                  <span class="flex h-[0.9rem] shrink-0 gap-[2px]" style={`width: ${(bar.total / max) * 100}%`}>
                     {#each order.filter((s) => bar.counts[s]) as s}
                       <span
                         class="min-w-[3px] last:rounded-r-[4px]"
