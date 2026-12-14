@@ -3,6 +3,11 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify("0.0.0-test"),
+    __APP_COMMIT__: JSON.stringify("0000000"),
+    __APP_BUILT_AT__: JSON.stringify("2026-01-01T00:00:00.000Z"),
+  },
   test: {
     projects: [
       { test: { name: "server", include: ["test/*.test.ts"], environment: "node" } },
