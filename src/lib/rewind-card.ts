@@ -1,5 +1,5 @@
 import type { Family } from "../shared/schemas";
-import type { RewindReport } from "./rewind";
+import { houseLotHeadline, type RewindReport } from "./rewind";
 import { compareFamilies, formatWeight, plural } from "./ui";
 
 const FAMILY_HEX: Record<Family, { fg: string; bg: string; bar: string }> = {
@@ -97,19 +97,15 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const innerW = cardW - 128;
   const font = '"Schibsted Grotesk Variable", system-ui, -apple-system, sans-serif';
 
-  // Offscreen measurement pass for exact dynamic legend height
   const measureCanvas = document.createElement("canvas");
   const mctx = measureCanvas.getContext("2d");
   if (!mctx) throw new Error("Could not initialize canvas for PNG export.");
 
   const hasHouseLot = Boolean(report.topRoasters[0] || report.topOrigins[0]);
   const lotRoaster = report.topRoasters[0]?.name ?? "";
-  const lotOrigin = report.topOrigins[0]?.name ?? "";
-  const lotSub = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
-  const headline = [lotOrigin, lotSub].filter(Boolean).join(" / ") || lotRoaster;
+  const headline = houseLotHeadline(report);
   const showRoasterLine = Boolean(lotRoaster && lotRoaster !== headline);
 
-  // Pre-measure tasting note chips that fit on one row
   mctx.font = `500 22px ${font}`;
   const fittingNotes: { name: string; family: Family | null; boxW: number }[] = [];
   let chipMeasureX = 0;
@@ -129,9 +125,8 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const legend = hasSpectrum ? measureLegend(mctx, orderedFamilies, innerX, innerW, font) : { rows: 0, items: [] };
   const legendH = legend.rows > 0 ? 18 + legend.rows * 34 + (legend.rows - 1) * 10 + 8 : 0;
 
-  // Exact vertical layout
   let contentH = 76 + 44 + 34; // header + persona + rule
-  if (hasHouseLot) contentH += 44 + 18 + lotH + 40; // section lead + gap + Hero House Lot + spacing
+  if (hasHouseLot) contentH += 44 + 18 + lotH + 40; // section lead + gap + house lot + spacing
   else contentH += 36;
   contentH += 92 + 34 + 90 + 36; // 3-col top row + gap + 4-col second row + spacing
   if (hasSpectrum) contentH += 34 + 22 + 22 + legendH + 36; // rule + label + bar + legend + spacing
@@ -154,7 +149,6 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const muted = "#56514a";
   const line = "#dedcd7";
 
-  // Warm stone mat + crisp paper card
   ctx.fillStyle = sunken;
   ctx.fillRect(0, 0, width, height);
 
@@ -169,7 +163,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   let y = cardY + 76;
 
-  // Header: Title + Persona pill
+  // Header
   ctx.fillStyle = ink;
   ctx.font = `700 46px ${font}`;
   ctx.fillText(`${report.year} Tasting Card`, innerX, y);
@@ -187,7 +181,6 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   ctx.fillStyle = personaColors.fg;
   ctx.fillText(fitText(ctx, personaText, innerW - 28), innerX + 14, y);
 
-  // Rule
   y += 36;
   ctx.strokeStyle = line;
   ctx.lineWidth = 2;
@@ -196,7 +189,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   ctx.lineTo(innerX + innerW, y);
   ctx.stroke();
 
-  // Hero: "If YYYY were a single bag"
+  // House lot
   if (hasHouseLot) {
     y += 44;
     ctx.fillStyle = ink;
@@ -246,7 +239,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
     y += 36;
   }
 
-  // Unified Ledger Block: Row 1 (3 headline metrics)
+  // Metrics
   const cols = [
     { label: "Bags logged", value: report.totalBags.toLocaleString("en-US") },
     { label: "Total coffee", value: formatWeight(report.totalGrams) },
@@ -265,7 +258,6 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   y += 92 + 34;
 
-  // Row 2 (4 compact milestones)
   const milestones = [
     { label: "Roasters", value: report.uniqueRoasters.toLocaleString("en-US") },
     { label: "Origins", value: report.uniqueOrigins.toLocaleString("en-US") },
@@ -288,7 +280,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   y += 90 + 36;
 
-  // Flavor spectrum + pre-measured legend
+  // Flavor spectrum
   if (hasSpectrum) {
     ctx.strokeStyle = line;
     ctx.lineWidth = 2;
@@ -350,7 +342,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
     }
   }
 
-  // Footer (single Off Roast mark — no duplicate top-right logo)
+  // Footer
   ctx.strokeStyle = line;
   ctx.lineWidth = 2;
   ctx.beginPath();

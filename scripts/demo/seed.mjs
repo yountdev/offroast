@@ -1,5 +1,6 @@
 // Builds the demo collection: scripts/data/demo/seed.sql plus one bag image per bag.
-// Usage: node scripts/demo/seed.mjs
+// Usage: npm install --no-save sharp && node scripts/demo/seed.mjs
+// Then replace src/demo/seed.sql with the new seed.sql, and public/demo-bags/ with the images folder.
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

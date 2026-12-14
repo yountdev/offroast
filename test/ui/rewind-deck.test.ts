@@ -179,7 +179,6 @@ describe("RewindDeck", () => {
     expect(screen.getByText("Your year on the counter")).toBeTruthy();
     expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
 
-    // Chapter 2: Calendar + clickable month drill-down + Close button
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText(/2 \/ 8/)).toBeTruthy();
     expect(screen.getByText(/January was your biggest month/)).toBeTruthy();
@@ -190,7 +189,6 @@ describe("RewindDeck", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("link", { name: "Benti Nenka" })).toBeNull();
 
-    // Chapter 3: Roaster trivia → pick winner → reveal ranking
     await user.keyboard("{ArrowRight}");
     expect(screen.getByText(/3 \/ 8/)).toBeTruthy();
     expect(screen.getByText("Who showed up most in 2026?")).toBeTruthy();
@@ -199,7 +197,6 @@ describe("RewindDeck", () => {
     expect(screen.getByText(/Nailed it. Sey led/)).toBeTruthy();
     expect(screen.getByText(/Sey led your rotation/)).toBeTruthy();
 
-    // Toggle View all cards to verify Keepsake + House Lot + PNG button
     await user.click(screen.getByRole("button", { name: "View all cards" }));
     expect(screen.getByText("2026 Tasting Card")).toBeTruthy();
     expect(screen.getByText("If 2026 were a single bag")).toBeTruthy();

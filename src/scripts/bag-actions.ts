@@ -1,8 +1,17 @@
 import { actions } from "../lib/client";
-import { reloadWithToast, showToast, undoState, type ToastAction, type ToastSpec, type UndoSpec } from "../lib/toast";
+import { reloadWithToast, showToast, undoState, type ToastSpec, type UndoSpec } from "../lib/toast";
+import { upperFirst } from "../lib/ui";
 import { localToday } from "../shared/dates";
 
-export { reloadWithToast, showToast, type ToastAction, type ToastSpec, type UndoSpec };
+const ACTION_VERB: Record<string, string> = {
+  thaw: "thawed",
+  "thaw-open": "thawed and opened",
+  "thaw-seal": "thawed and marked sealed",
+  "thaw-empty": "thawed and marked empty",
+  freeze: "frozen",
+  seal: "marked sealed",
+  open: "opened",
+};
 
 async function run(
   control: HTMLButtonElement | HTMLSelectElement,
@@ -53,22 +62,8 @@ document.addEventListener("click", (event) => {
     return;
   }
 
-  const message =
-    action === "thaw"
-      ? `${subject}thawed.`.replace(/^./, (c) => c.toUpperCase())
-      : action === "thaw-open"
-        ? `${subject}thawed and opened.`.replace(/^./, (c) => c.toUpperCase())
-        : action === "thaw-seal"
-          ? `${subject}thawed and marked sealed.`.replace(/^./, (c) => c.toUpperCase())
-          : action === "thaw-empty"
-            ? `${subject}thawed and marked empty.`.replace(/^./, (c) => c.toUpperCase())
-            : action === "freeze"
-              ? `${subject}frozen.`.replace(/^./, (c) => c.toUpperCase())
-              : action === "seal"
-                ? `${subject}marked sealed.`.replace(/^./, (c) => c.toUpperCase())
-                : action === "open"
-                  ? `${subject}${prevState === "empty" ? "reopened" : "opened"}.`.replace(/^./, (c) => c.toUpperCase())
-                  : `${subject}marked empty.`.replace(/^./, (c) => c.toUpperCase());
+  const verb = action === "open" && prevState === "empty" ? "reopened" : (ACTION_VERB[action ?? ""] ?? "marked empty");
+  const message = upperFirst(`${subject}${verb}.`);
 
   let undo: UndoSpec | undefined;
   if (action === "freeze") {
@@ -153,11 +148,3 @@ window.addEventListener("scroll", () => {
     if (!menu.querySelector("button:disabled")) menu.hidePopover();
   }
 }, { passive: true });
-
-document.addEventListener("change", async (event) => {
-  const select = event.target as HTMLSelectElement;
-  if (!select.matches?.("select[data-bag-state]")) return;
-  const state = select.value as "sealed" | "open" | "empty";
-  const ok = await run(select, actions.bags.update({ id: Number(select.dataset.id), state, today: localToday() }));
-  if (!ok) select.value = select.dataset.bagState!;
-});

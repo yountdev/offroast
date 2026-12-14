@@ -71,8 +71,6 @@ class Created {
 }
 class NoContent {}
 
-// ---------- input ----------
-
 const NUMERIC = /^-?\d+$/;
 
 /** Query values as JSON-ish input: numbers stay numbers, true/false become booleans, repeated keys become arrays. */
@@ -116,8 +114,6 @@ function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
 const run = async <S extends z.ZodType, R>(def: ActionDef<S, R>, call: Call, extra: Record<string, unknown> = {}) =>
   def.handler(parse(def.input, await input(call, extra)), call.data);
 const query = <R>(def: QueryDef<R>, call: Call) => def.handler(undefined, call.data);
-
-// ---------- auth ----------
 
 const webauthn = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
 const deviceLabel = z.string().trim().max(80).optional();
@@ -212,8 +208,6 @@ on("POST", "auth/passkeys", async (call) => {
   return new Created(passkey);
 });
 
-// ---------- devices ----------
-
 on("POST", "devices", async ({ request, env, session }) => {
   const { token, environment } = parse(
     z.object({ token: z.string().regex(/^[0-9a-fA-F]{64,200}$/, "Send the APNs device token as hex."), environment: z.enum(["sandbox", "production"]) }),
@@ -234,8 +228,6 @@ on("DELETE", "devices/:token", async ({ env, params }) => {
   return new NoContent();
 });
 
-// ---------- bags ----------
-
 const { bags, options, stats, settings, pricing } = definitions;
 
 on("GET", "bags", (call) => run(bags.list, call));
@@ -250,8 +242,6 @@ on("POST", "bags/:id/freeze", (call) => run(bags.freeze, call, { id: idParam(cal
 on("POST", "bags/:id/thaw", (call) => run(bags.thaw, call, { id: idParam(call) }));
 on("PATCH", "freezes/:id", (call) => run(bags.editFreeze, call, { id: idParam(call) }));
 on("DELETE", "freezes/:id", (call) => run(bags.deleteFreeze, call, { id: idParam(call) }));
-
-// ---------- bag images ----------
 
 on("GET", "bags/:id/image", async (call) => {
   const obj = await readBagImage(call.env.BACKUPS, call.env.DB, idParam(call));
@@ -304,8 +294,6 @@ on("GET", "bags/:id/image/candidates", (call) => run(bags.listImages, call, { id
 on("POST", "bags/:id/image/url", (call) => run(bags.setImageFromUrl, call, { id: idParam(call) }));
 on("POST", "bags/:id/image/refresh", (call) => run(bags.refreshImage, call, { id: idParam(call) }));
 
-// ---------- options, stats, settings ----------
-
 on("GET", "options", (call) => query(options.list, call));
 on("PATCH", "options/:table/:id", (call) => run(options.update, call, { table: call.params.table, id: idParam(call) }));
 on("POST", "options/:table/:id/merge", (call) => run(options.merge, call, { table: call.params.table, id: idParam(call) }));
@@ -331,8 +319,6 @@ on("PUT", "roasters/:id/rest", async (call) => {
   return new NoContent();
 });
 
-// ---------- pricing ----------
-
 on("GET", "orders", (call) => query(pricing.orders, call));
 on("GET", "orders/:id", (call) => run(pricing.getOrder, call, { id: idParam(call) }));
 on("PATCH", "orders/:id", async (call) => {
@@ -354,11 +340,7 @@ on("DELETE", "subscriptions/:id", async (call) => {
   return new NoContent();
 });
 
-// ---------- sync ----------
-
 on("GET", "changes", ({ env, url }) => changesSince(env.DB, url.searchParams.get("since")));
-
-// ---------- dispatch ----------
 
 function match(method: string, path: string) {
   const parts = path.split("/").filter(Boolean);

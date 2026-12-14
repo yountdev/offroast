@@ -1,5 +1,5 @@
 import { actions, demo, refresh } from "../lib/client";
-import { reloadWithToast, showToast } from "./bag-actions";
+import { reloadWithToast, showToast } from "../lib/toast";
 import { initBoardDrag } from "./board-drag";
 import { localToday } from "../shared/dates";
 const TAB_KEY = "board:column";

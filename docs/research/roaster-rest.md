@@ -1,6 +1,6 @@
 # Ultralight specialty roasters and their recommended rest
 
-Dec 13, 2026 · @Matt Yount
+Dec 13, 2026, Matt Yount
 
 ## Method
 

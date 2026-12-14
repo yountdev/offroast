@@ -85,17 +85,13 @@ export interface RewindReport {
   totalBags: number;
   totalGrams: number;
   estimatedCups: number;
-  weeksWorth: number;
   weeklyGrams: number;
   avgBagGrams: number;
   uniqueRoasters: number;
   uniqueOrigins: number;
-  uniqueProcesses: number;
-  uniqueVarietals: number;
   uniqueTastingNotes: number;
   months: MonthBucket[];
   peakMonth: MonthBucket | null;
-  longestMonthStreak: number;
   activeMonths: number;
   avgBagsPerActiveMonth: number;
   busiestRoastDay: BusiestRoastDay | null;
@@ -346,10 +342,8 @@ export function buildRewind(
   const totalGrams = bags.reduce((sum, b) => sum + b.amount_g, 0);
   const estimatedCups = Math.round(totalGrams / GRAMS_PER_CUP);
   const safeWeekly = Math.max(1, weeklyGrams);
-  const weeksWorth = Math.round((totalGrams / safeWeekly) * 10) / 10;
   const avgBagGrams = totalBags ? Math.round(totalGrams / totalBags) : 0;
 
-  // Monthly distribution
   const months: MonthBucket[] = MONTH_SHORT.map((label, idx) => ({
     month: idx + 1,
     label,
@@ -380,7 +374,6 @@ export function buildRewind(
   const activeMonths = months.filter((m) => m.bags > 0).length;
   const avgBagsPerActiveMonth = activeMonths > 0 ? Math.round((totalBags / activeMonths) * 10) / 10 : 0;
 
-  // Busiest single roast date (only when >= 2 bags share the same explicit roast_date)
   const byRoastDate = new Map<string, { date: string; bags: number; grams: number }>();
   for (const bag of bags) {
     if (!bag.roast_date || !ISO_PREFIX.test(bag.roast_date)) continue;
@@ -393,22 +386,11 @@ export function buildRewind(
     [...byRoastDate.values()]
       .filter((d) => d.bags >= 2)
       .sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.date.localeCompare(b.date))[0] ?? null;
-  let longestMonthStreak = 0;
-  let currentStreak = 0;
-  for (const m of months) {
-    if (m.bags > 0) {
-      currentStreak += 1;
-      if (currentStreak > longestMonthStreak) longestMonthStreak = currentStreak;
-    } else {
-      currentStreak = 0;
-    }
-  }
   const peakMonth =
     totalBags > 0
       ? [...months].sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.month - b.month)[0]
       : null;
 
-  // Entities & Tags
   const roasters = rankEntities(bags, (b) => b.roaster, 5);
   const roasterBagCounts = new Map<number, number>();
   for (const bag of bags) {
@@ -419,7 +401,7 @@ export function buildRewind(
   const processes = rankTags(bags, (b) => b.processing, 5);
   const varietals = rankTags(bags, (b) => b.varietals, 5);
 
-  // Deterministic trivia choices (top 4 roasters, shuffled by year + totalBags so #1 isn't always first)
+  // A seeded shuffle, so the top roaster isn't always the first choice.
   const roasterTrivia: RoasterTriviaOption[] =
     roasters.top.length >= 3 && roasters.top[0].bags > roasters.top[1].bags
       ? (() => {
@@ -434,7 +416,6 @@ export function buildRewind(
         })()
       : [];
 
-  // Seasonal palate shift (Winter: Dec/Jan/Feb, Spring: Mar/Apr/May, Summer: Jun/Jul/Aug, Fall: Sep/Oct/Nov)
   const seasonDefs: { season: SeasonPalate["season"]; months: Set<number> }[] = [
     { season: "Winter", months: new Set([12, 1, 2]) },
     { season: "Spring", months: new Set([3, 4, 5]) },
@@ -470,7 +451,6 @@ export function buildRewind(
     };
   });
 
-  // Tasting notes & flavor families
   const noteMap = new Map<number, RankedNote>();
   const familyBagSets = new Map<Family, Set<number>>();
   for (const bag of bags) {
@@ -506,7 +486,6 @@ export function buildRewind(
     share: totalFamilyHits > 0 ? Math.round((f.bags / totalFamilyHits) * 100) : 0,
   }));
 
-  // States, Caffeine, Freezes & Rest
   const states: Record<BagState, number> = { empty: 0, open: 0, sealed: 0, frozen: 0 };
   let regular = 0;
   let low_caf = 0;
@@ -542,7 +521,6 @@ export function buildRewind(
       ? Math.round(restedValues.reduce((sum, v) => sum + v, 0) / restedValues.length)
       : null;
 
-  // Superlatives / Highlights
   const byDate = [...bags]
     .map((bag) => ({ bag, date: bagAnchorDate(bag) ?? "" }))
     .filter((x) => x.date)
@@ -590,17 +568,13 @@ export function buildRewind(
     totalBags,
     totalGrams,
     estimatedCups,
-    weeksWorth,
     weeklyGrams: safeWeekly,
     avgBagGrams,
     uniqueRoasters: roasters.unique,
     uniqueOrigins: origins.unique,
-    uniqueProcesses: processes.unique,
-    uniqueVarietals: varietals.unique,
     uniqueTastingNotes: allNotesSorted.length,
     months,
     peakMonth,
-    longestMonthStreak,
     activeMonths,
     avgBagsPerActiveMonth,
     busiestRoastDay,
@@ -707,6 +681,11 @@ export function buildRewind(
         : null,
     },
   };
+}
+
+export function houseLotHeadline(report: Pick<RewindReport, "topRoasters" | "topOrigins" | "topProcesses" | "topVarietals">): string {
+  const detail = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
+  return [report.topOrigins[0]?.name, detail].filter(Boolean).join(" / ") || report.topRoasters[0]?.name || "";
 }
 
 export function formatRewindText(report: RewindReport): string {
