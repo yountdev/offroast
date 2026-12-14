@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import ToastHost from "../components/ToastHost.svelte";
 import AppHeader from "../components/nav/AppHeader.svelte";
 import TabBar from "../components/nav/TabBar.svelte";
+import VersionFooter from "../components/nav/VersionFooter.svelte";
 import { MAIN_CLASS, normalizePath } from "../components/nav/links";
 import { getSettings } from "../lib/db/stats";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
@@ -35,6 +36,7 @@ const path = normalizePath(Astro.url.pathname);
 
   <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
     <slot />
+    <VersionFooter />
   </main>
 
   <TabBar {path} />

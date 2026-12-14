@@ -28,6 +28,7 @@
   import ToastHost from "../components/ToastHost.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
+  import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { MAIN_CLASS } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
@@ -186,6 +187,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
+  <VersionFooter />
 </main>
 <TabBar path={navPath} />
 <ToastHost />
