@@ -8,6 +8,8 @@ import { localD1 } from "./helpers/d1";
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
 let token: string;
+let deferred: Promise<unknown>[] = [];
+const settle = () => Promise.all(deferred.splice(0));
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 const HEIC = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypheic"), 0, 0, 0, 0]);
@@ -37,7 +39,7 @@ function api(path: string, init: RequestInit & { json?: unknown; auth?: string |
   if (auth) headers.set("Authorization", `Bearer ${auth}`);
   if (json !== undefined) headers.set("Content-Type", "application/json");
   const request = new Request(`https://offroast.example/api/v1${path}`, { ...rest, headers, body: json !== undefined ? JSON.stringify(json) : rest.body });
-  return handleApi(request, env, dataContext(env));
+  return handleApi(request, env, dataContext(env), (work) => deferred.push(work));
 }
 
 describe("api v1 auth", () => {
@@ -65,6 +67,7 @@ describe("api v1 auth", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const asked = await api("/auth/email", { method: "POST", auth: null, json: { email: "Owner@Example.com" } });
     const { request } = (await asked.json()) as { request: string };
+    await settle();
     const code = String(log.mock.calls.at(-1)?.[0]).replace("Sign-in code: ", "");
     log.mockRestore();
     expect(request.length).toBeGreaterThan(20);
@@ -86,6 +89,7 @@ describe("api v1 auth", () => {
     const res = await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com" } });
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveProperty("request");
+    await settle();
     const { n } = (await d1.db.prepare("SELECT COUNT(*) AS n FROM login_tokens").first<{ n: number }>())!;
     expect(n).toBe(0);
   });
@@ -120,6 +124,10 @@ describe("api v1 bags", () => {
     expect((await api("/nothing")).status).toBe(404);
     expect((await api("/bags/abc")).status).toBe(404);
     expect((await api("/stats", { method: "POST" })).status).toBe(405);
+    const malformed = await api("/devices/%E0%A4", { method: "DELETE" });
+    expect(malformed.status).toBe(404);
+    expect(((await malformed.json()) as { error: { code: string } }).error.code).toBe("NOT_FOUND");
+    expect((await api("/bags?state=bad", { method: "HEAD" })).status).toBe(400);
   });
 
   it("freezes and thaws through the API", async () => {
@@ -141,6 +149,21 @@ describe("api v1 bags", () => {
     const got = await api(`/bags/${bag.id}/image`);
     expect(got.headers.get("Content-Type")).toBe("image/jpeg");
     expect(new Uint8Array(await got.arrayBuffer())).toEqual(JPEG);
+    expect(got.headers.get("Cache-Control")).toBe("private, no-cache");
+    const etag = got.headers.get("ETag")!;
+    expect((await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } })).status).toBe(304);
+
+    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    const tooBig = await api(`/bags/${bag.id}/image`, { method: "PUT", body: big, headers: { "Content-Type": "image/jpeg" } });
+    expect(tooBig.status).toBe(400);
+    const streamed = new ReadableStream({
+      start(c) {
+        c.enqueue(big);
+        c.close();
+      },
+    });
+    const noLength = await api(`/bags/${bag.id}/image`, { method: "PUT", body: streamed, headers: { "Content-Type": "image/jpeg" }, duplex: "half" } as RequestInit);
+    expect(noLength.status).toBe(400);
     expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
   });
 

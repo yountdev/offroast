@@ -33,7 +33,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the phone's local date. It fills in `today
 | POST | `/bags/:id/freeze` | `{ mode?: "bag" \| "doses" }` |
 | POST | `/bags/:id/thaw` | |
 | PATCH, DELETE | `/freezes/:id` | |
-| GET, PUT, DELETE | `/bags/:id/image` | PUT takes raw bytes with the image's `Content-Type`, up to 5 MB |
+| GET, PUT, DELETE | `/bags/:id/image` | PUT takes raw bytes with the image's `Content-Type`, up to 5 MB. GET is `no-cache` with an `ETag`; send `If-None-Match` for a `304` |
 | GET | `/bags/:id/image/candidates` | Photos found on the product page |
 | POST | `/bags/:id/image/url` | `{ imageUrl }` |
 | POST | `/bags/:id/image/refresh` | Re-scrape the product page |
@@ -69,7 +69,7 @@ Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `
 { "cursor": "2026-12-14T16:03:26.074Z", "full": true, "changes": { "bags": [], "freezes": [], "bag_tags": [], "tags": [], "roasters": [], "origins": [], "sellers": [], "subscriptions": [], "orders": [], "settings": [] }, "deleted": [{ "table": "bags", "key": "12", "deleted_at": "..." }] }
 ```
 
-Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so the app needs a connection to change anything.
+Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so the app needs a connection to change anything.
 
 ## Push
 
