@@ -1,15 +1,12 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
-import { storeBagImageBytes } from "../../../../lib/scrape-image";
+import { readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
 
 export const GET: APIRoute = async ({ params }) => {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) return new Response("Not found", { status: 404 });
 
-  const row = await env.DB.prepare("SELECT image_key FROM bags WHERE id = ?").bind(id).first<{ image_key: string | null }>();
-  if (!row?.image_key) return new Response("Not found", { status: 404 });
-
-  const obj = await env.BACKUPS.get(row.image_key);
+  const obj = await readBagImage(env.BACKUPS, env.DB, id);
   if (!obj) return new Response("Not found", { status: 404 });
 
   return new Response(obj.body, {
