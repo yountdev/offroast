@@ -13,9 +13,9 @@
     invalid: string;
   }
 
-  let { initial }: { initial: Record<Key, number> } = $props();
+  let { initial }: { initial: Partial<Record<Key, number>> } = $props();
 
-  const fields: Field[] = [
+  const allFields: Field[] = [
     {
       key: "weekly_grams",
       label: "Grams per week",
@@ -33,9 +33,10 @@
       invalid: "Enter a whole number, 0 or more.",
     },
   ];
+  const fields = allFields.filter((f) => untrack(() => f.key in initial));
 
-  const values = $state(untrack(() => ({ ...initial })));
-  const saved = $state(untrack(() => ({ ...initial })));
+  const values = $state(untrack(() => ({ ...initial }) as Record<Key, number>));
+  const saved = $state(untrack(() => ({ ...initial }) as Record<Key, number>));
   const status = $state<Record<Key, "idle" | "saving" | "saved" | "error">>({ weekly_grams: "idle", other_threshold: "idle" });
   const errors = $state<Record<Key, string>>({ weekly_grams: "", other_threshold: "" });
   const timers = new Map<Key, ReturnType<typeof setTimeout>>();

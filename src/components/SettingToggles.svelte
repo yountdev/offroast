@@ -5,7 +5,7 @@
   type Key = "show_roast_level" | "rewind_enabled" | "price_tracking";
   type Item = { key: Key; title: string; hint: string; on: boolean };
 
-  let { items }: { items: Item[] } = $props();
+  let { items, onchange }: { items: Item[]; onchange?: (key: Key, on: boolean) => void } = $props();
 
   let values = $state(untrack(() => Object.fromEntries(items.map((i) => [i.key, i.on])) as Partial<Record<Key, boolean>>));
   let busy = $state<Key | null>(null);
@@ -23,9 +23,7 @@
       if (key === "rewind_enabled") {
         document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
       }
-      if (key === "price_tracking") {
-        document.querySelectorAll<HTMLElement>("[data-prices-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
-      }
+      onchange?.(key, next);
     } catch (err) {
       error = err instanceof Error ? err.message : "Couldn’t save.";
     } finally {
