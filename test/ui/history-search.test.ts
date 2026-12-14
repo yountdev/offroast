@@ -1,0 +1,71 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { initHistory, SEARCH_DELAY } from "../../src/scripts/history";
+
+const FORM = `<form data-autosubmit>
+  <input type="search" name="q" />
+  <select name="state"><option value=""></option><option value="open">Open</option></select>
+</form>`;
+
+describe("History search", () => {
+  let go: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    go = vi.fn();
+    vi.stubGlobal("location", { pathname: "/all", search: "", hash: "", replace: go, assign: go });
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+  });
+
+  const mount = (search = "") => {
+    (location as { search: string }).search = search;
+    document.body.innerHTML = FORM;
+    initHistory();
+    return document.querySelector<HTMLInputElement>("input")!;
+  };
+
+  it("submits after typing pauses, replacing the history entry", () => {
+    const input = mount();
+    input.focus();
+    input.value = "eth";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    vi.advanceTimersByTime(SEARCH_DELAY - 1);
+    expect(go).not.toHaveBeenCalled();
+    input.value = "ethi";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    vi.advanceTimersByTime(SEARCH_DELAY);
+    expect(go).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledWith("/all?q=ethi");
+    expect(location.replace).toBe(go);
+  });
+
+  it("restores focus, caret and typed-ahead text after the reload", () => {
+    const first = mount();
+    first.focus();
+    first.value = "eth";
+    first.setSelectionRange(3, 3);
+    first.dispatchEvent(new Event("input", { bubbles: true }));
+    vi.advanceTimersByTime(SEARCH_DELAY);
+    first.value = "ethio";
+    first.setSelectionRange(5, 5);
+    first.dispatchEvent(new Event("input", { bubbles: true }));
+    go.mockClear();
+
+    const input = mount("?q=eth");
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("ethio");
+    expect(input.selectionStart).toBe(5);
+    vi.advanceTimersByTime(SEARCH_DELAY);
+    expect(go).toHaveBeenCalledWith("/all?q=ethio");
+  });
+
+  it("does not steal focus when the page came from another filter", () => {
+    sessionStorage.setItem("history:search-focus", JSON.stringify({ sent: "eth", value: "eth", start: 3, end: 3 }));
+    const input = mount("?state=open");
+    expect(document.activeElement).not.toBe(input);
+    expect(sessionStorage.length).toBe(0);
+  });
+});
