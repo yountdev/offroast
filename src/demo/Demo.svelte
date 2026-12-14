@@ -28,18 +28,17 @@
   import TabBar from "../components/nav/TabBar.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { MAIN_CLASS } from "../components/nav/links";
-  import { initAppNav, initSettingsNav } from "../scripts/app-nav";
+  import { currentPath, initAppNav, initSettingsNav } from "../scripts/app-nav";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "tracking";
-  const rewindYear = $derived.by(() => {
-    if (!screenData) return null;
-    const { today, settings } = screenData;
-    const year = rewindYearFor(today);
-    return isRewindSeason(today) && settings.rewind_enabled && settings.rewind_dismissed !== year ? year : null;
-  });
+  const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
+  const rewindHidden = $derived(
+    !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
+  );
+  const navPath = $derived(screenData?.path ?? currentPath());
   let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
   let error = $state("");
   let store: Awaited<ReturnType<typeof open>>;
@@ -148,7 +147,7 @@
     </div>
   </aside>
 </header>
-<AppHeader path={screenData?.path ?? "/"} back={screenData?.page.view === "Bag"} {rewindYear} />
+<AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
@@ -186,7 +185,7 @@
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
 </main>
-<TabBar path={screenData?.path ?? "/"} />
+<TabBar path={navPath} />
 <ToastHost />
 
 <style>

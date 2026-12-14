@@ -1,7 +1,7 @@
 import { actions, demo, navigate } from "../lib/client";
 import { showToast } from "../lib/toast";
 
-const currentPath = () => (demo ? new URL(location.hash.slice(1) || "/", location.origin).pathname : location.pathname);
+export const currentPath = () => (demo ? new URL(location.hash.slice(1) || "/", location.origin).pathname : location.pathname);
 
 const setRewindNav = (hidden: boolean) =>
   document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", hidden ? "none" : ""));
@@ -16,8 +16,25 @@ async function saveRewindDismissed(year: number) {
 export function initAppNav() {
   const ac = new AbortController();
   const { signal } = ac;
-  let movedInDemo = false;
-  if (demo) window.addEventListener("hashchange", () => (movedInDemo = true), { signal });
+  // Hash routes in the demo share one document, so each history entry records how deep it is in the demo.
+  let depth = -1;
+  const trackDepth = () => {
+    const saved = history.state?.demoDepth;
+    depth = typeof saved === "number" ? saved : depth + 1;
+    if (saved !== depth) history.replaceState({ ...history.state, demoDepth: depth }, "");
+  };
+  const closeMore = () => document.querySelector<HTMLElement>("[data-more-menu]:popover-open")?.hidePopover();
+  if (demo) {
+    trackDepth();
+    window.addEventListener(
+      "hashchange",
+      () => {
+        trackDepth();
+        closeMore();
+      },
+      { signal },
+    );
+  }
 
   document.addEventListener(
     "click",
@@ -41,9 +58,10 @@ export function initAppNav() {
         });
         return;
       }
+      if (target?.closest("[data-more-menu] a")) closeMore();
       if (target?.closest("a[data-back]")) {
         const canGoBack = demo
-          ? movedInDemo
+          ? depth > 0
           : Boolean(document.referrer) && new URL(document.referrer).origin === location.origin && history.length > 1;
         if (canGoBack) {
           event.preventDefault();

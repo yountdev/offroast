@@ -7,9 +7,10 @@
     path: string;
     back?: boolean;
     rewindYear?: number | null;
+    rewindHidden?: boolean;
   }
 
-  let { path, back = false, rewindYear = null }: Props = $props();
+  let { path, back = false, rewindYear = null, rewindHidden = false }: Props = $props();
   const current = (href: string) => currentFor(path, href);
 </script>
 
@@ -46,7 +47,7 @@
         </a>
       {/each}
       {#if rewindYear}
-        <div class="flex items-stretch" data-rewind-nav>
+        <div class="flex items-stretch" data-rewind-nav style:display={rewindHidden ? "none" : undefined}>
           <span aria-hidden="true" class="mx-1 my-auto h-4 w-px bg-line lg:mx-2"></span>
           <div class="group flex">
             <a
@@ -78,6 +79,7 @@
           href={route("/rewind")}
           aria-current={current("/rewind")}
           data-rewind-nav
+          style:display={rewindHidden ? "none" : undefined}
           class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-[0.88rem] font-medium whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
         >
           <span class="inline-flex text-accent">
