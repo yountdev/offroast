@@ -275,13 +275,13 @@
       }}
     >
       <div class="px-4 pt-2 sm:px-5">
-        <div aria-hidden="true" class="grid grid-cols-[minmax(0,1fr)_repeat(3,4.5rem)] gap-2 py-2 text-[0.8rem] text-muted sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
-          <span>Level</span>
+        <div aria-hidden="true" class="grid grid-cols-3 gap-2 py-2 text-[0.8rem] text-muted sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
+          <span class="hidden sm:block">Level</span>
           {#each columns as c (c.key)}<span class="text-right">{c.label}</span>{/each}
         </div>
         {#each ROAST_LEVELS as level (level)}
-          <div class="grid grid-cols-[minmax(0,1fr)_repeat(3,4.5rem)] items-center gap-2 border-t border-line py-1.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
-            <span class="truncate text-base">{ROAST_LEVEL_LABEL[level]}</span>
+          <div class="grid grid-cols-3 items-center gap-x-2 gap-y-1 border-t border-line pt-2 pb-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)] sm:gap-y-2 sm:py-1.5">
+            <span class="col-span-full truncate text-base sm:col-span-1">{ROAST_LEVEL_LABEL[level]}</span>
             {#each columns as c (c.key)}
               {@const name = `${level}-${c.key}`}
               <input
