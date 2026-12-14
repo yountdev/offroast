@@ -3,7 +3,8 @@ import { IDBFactory } from "fake-indexeddb";
 import init from "sql.js";
 import { describe, expect, it, vi } from "vitest";
 import { adapter, open, populate } from "../src/demo/database";
-import { freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
+import { bagCreate } from "../src/shared/schemas";
 import { daysBetween } from "../src/shared/dates";
 import { listOrders, listSubscriptions, loadSpend } from "../src/lib/db/pricing";
 
@@ -29,6 +30,16 @@ describe("browser demo", () => {
     first.close();
     second.close();
     restored.close();
+  });
+
+  it("adds a bag as frozen", async () => {
+    const SQL = await init();
+    const sql = new SQL.Database();
+    populate(sql, "2026-12-13");
+    const { today: _today, ...input } = bagCreate.parse({ name: "Frozen on arrival", state: "sealed", frozen: true });
+    const bag = await createBag(adapter(sql), input, "2026-12-13");
+    expect(bag).toMatchObject({ state: "frozen", freezes: [expect.objectContaining({ started_on: "2026-12-13", state_before: "sealed" })] });
+    sql.close();
   });
 
   it("prevents stale tabs from overwriting edits or restoring reset photos", async () => {

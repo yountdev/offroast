@@ -282,6 +282,7 @@ function linkTags(db: D1Database, bagIdSql: string, bagIdParams: unknown[], kind
 }
 
 export async function createBag(db: D1Database, input: Omit<BagCreate, "today">, today: string): Promise<Bag> {
+  if (input.frozen && input.state === "empty") throw badRequest("Empty bags can't be frozen.");
   const newestBag = "(SELECT max(id) FROM bags)";
   const lookups = upsertLookups(db, input);
   const decafMethod = input.caffeine === "regular" ? null : input.decaf_method;
@@ -297,7 +298,7 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
       )
       .bind(
         input.name,
-        input.state,
+        input.frozen ? "frozen" : input.state,
         input.caffeine,
         decafMethod,
         lowCafReason,
@@ -317,6 +318,9 @@ export async function createBag(db: D1Database, input: Omit<BagCreate, "today">,
         input.item_cents ?? null,
         ...order.params,
       ),
+    ...(input.frozen
+      ? [db.prepare(`INSERT INTO freezes (bag_id, started_on, state_before) VALUES (${newestBag}, ?, ?)`).bind(today, input.state)]
+      : []),
     ...(Object.keys(TAG_FIELDS) as TagKind[]).flatMap((kind) =>
       linkTags(db, newestBag, [], kind, input[TAG_FIELDS[kind]]),
     ),
