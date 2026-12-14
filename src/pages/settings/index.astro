@@ -1,19 +1,20 @@
 ---
 import { env } from "cloudflare:workers";
-import Tracking from "../../components/settings/Tracking.svelte";
+import General from "../../components/settings/General.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { getSettings } from "../../lib/db/stats";
 
 const settings = await getSettings(env.DB);
 ---
 
-<SettingsShell page="tracking" title="Settings">
-  <Tracking client:load {settings} />
+<SettingsShell page="general" title="Settings">
+  <General client:load {settings} />
 </SettingsShell>
 
 <script>
   const moved: Record<string, string> = {
     rest: "/settings/rest",
+    prices: "/settings/prices",
     "rest-roasters": "/settings/roasters",
     tags: "/settings/tags",
     export: "/settings/account#export",

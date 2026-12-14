@@ -2,7 +2,7 @@
   import { route } from "../../lib/client";
   import { SETTINGS_GROUPS, type SettingsPage } from "../settings/pages";
 
-  let { page, hide = [], priceTracking = true }: { page: SettingsPage; hide?: SettingsPage[]; priceTracking?: boolean } = $props();
+  let { page, hide = [] }: { page: SettingsPage; hide?: SettingsPage[] } = $props();
   const groups = $derived(
     SETTINGS_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => !hide.includes(p.key)) })).filter((g) => g.pages.length),
   );
@@ -19,8 +19,6 @@
           {#each group.pages as p}
             <a
               href={route(p.href)}
-              data-prices-nav={p.key === "prices" ? true : undefined}
-              style:display={p.key === "prices" && !priceTracking ? "none" : undefined}
               aria-current={p.key === page ? "page" : undefined}
               class="flex min-h-11 items-center border-b-2 border-transparent px-3 text-[0.95rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:min-h-9 lg:rounded-md lg:border-b-0 lg:hover:bg-sunken lg:aria-[current=page]:bg-sunken"
             >

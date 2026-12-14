@@ -6,7 +6,7 @@ import { loadOrderPage } from "../../views/Prices";
 import { getSettings } from "../../lib/db/stats";
 import { todayIn } from "../../shared/dates";
 
-if (!(await getSettings(env.DB)).price_tracking) return Astro.redirect("/settings#prices");
+if (!(await getSettings(env.DB)).price_tracking) return Astro.redirect("/settings/prices");
 const data = await loadOrderPage(env.DB, Astro.params.id ?? "");
 if (!data.order) Astro.response.status = 404;
 ---

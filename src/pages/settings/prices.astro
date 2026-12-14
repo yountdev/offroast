@@ -5,10 +5,9 @@ import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { loadPrices } from "../../views/Prices";
 import { getSettings } from "../../lib/db/stats";
 
-if (!(await getSettings(env.DB)).price_tracking) return Astro.redirect("/settings#prices");
-const data = await loadPrices(env.DB);
+const [{ price_tracking }, data] = await Promise.all([getSettings(env.DB), loadPrices(env.DB)]);
 ---
 
 <SettingsShell page="prices" title="Prices">
-  <PricesSettings client:load {...data} />
+  <PricesSettings client:load {...data} tracking={price_tracking} />
 </SettingsShell>

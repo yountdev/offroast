@@ -4,12 +4,16 @@
   import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
   import type { OrderListItem, SubscriptionView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
+  import SettingToggles from "../SettingToggles.svelte";
+  import { untrack } from "svelte";
 
   let {
     subscriptions,
     orders,
     sellers,
-  }: { subscriptions: SubscriptionView[]; orders: OrderListItem[]; sellers: string[] } = $props();
+    tracking: trackingInitial,
+  }: { subscriptions: SubscriptionView[]; orders: OrderListItem[]; sellers: string[]; tracking: boolean } = $props();
+  let tracking = $state(untrack(() => trackingInitial));
 
   type Draft = { seller: string | null; bags: string; price: string; shipping: string; tax: string };
   const blank: Draft = { seller: null, bags: "2", price: "", shipping: "", tax: "" };
@@ -88,6 +92,21 @@
 </script>
 
 <section class="settings-section">
+  <h2>Price tracking</h2>
+  <SettingToggles
+    items={[
+      {
+        key: "price_tracking",
+        title: "Track prices",
+        hint: "Each bag’s cost per 100 g, plus spending in Stats and Rewind. Turning it off keeps what you entered.",
+        on: tracking,
+      },
+    ]}
+    onchange={(_, on) => (tracking = on)}
+  />
+</section>
+
+{#if tracking}<section class="settings-section">
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
   <ul class="settings-panel">
@@ -164,7 +183,7 @@
         {showAllOrders ? "Show fewer" : `Show all ${orders.length}`}
       </button>{/if}
   {/if}
-</section>
+</section>{/if}
 
 {#snippet form()}
   <form bind:this={formEl} class="grid w-full gap-3" onsubmit={save} novalidate>

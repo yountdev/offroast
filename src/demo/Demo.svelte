@@ -21,7 +21,7 @@
   import PricesSettings from "../components/pricing/PricesSettings.svelte";
   import AddBag from "../components/bags/AddBag.svelte";
   import RewindDeck from "../components/RewindDeck.svelte";
-  import Tracking from "../components/settings/Tracking.svelte";
+  import General from "../components/settings/General.svelte";
   import RestWindowSettings from "../components/rest/RestWindowSettings.svelte";
   import TagManager from "../components/TagManager.svelte";
   import Icon from "../components/Icon.svelte";
@@ -35,7 +35,7 @@
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
   const settingsPage = (path: string): SettingsPage =>
-    SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "tracking";
+    SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
   let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
   const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
   const rewindHidden = $derived(
@@ -171,7 +171,7 @@
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
         <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
-          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} priceTracking={screenData.settings.price_tracking} />
+          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
           <div class="min-w-0">
             {#if page.list}
               {@const meta = LIST_PAGES[page.list]}
@@ -180,9 +180,9 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}<PricesSettings {...page.prices} />
+            {:else if page.prices}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
             {:else if screenData.path === "/settings/rest"}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}<Tracking settings={screenData.settings} />{/if}
+            {:else}<General settings={screenData.settings} />{/if}
           </div>
         </div>
       {/if}
