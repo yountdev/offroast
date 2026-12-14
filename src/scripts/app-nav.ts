@@ -1,4 +1,4 @@
-import { actions, demo, navigate } from "../lib/client";
+import { NAV_FROM_KEY, actions, demo, markInAppNav, navigate } from "../lib/client";
 import { showToast } from "../lib/toast";
 
 export const currentPath = () => (demo ? new URL(location.hash.slice(1) || "/", location.origin).pathname : location.pathname);
@@ -16,20 +16,36 @@ async function saveRewindDismissed(year: number) {
 export function initAppNav() {
   const ac = new AbortController();
   const { signal } = ac;
-  // Hash routes in the demo share one document, so each history entry records how deep it is in the demo.
-  let depth = -1;
-  const trackDepth = () => {
-    const saved = history.state?.demoDepth;
-    depth = typeof saved === "number" ? saved : depth + 1;
-    if (saved !== depth) history.replaceState({ ...history.state, demoDepth: depth }, "");
+  // Each history entry records how many in-app steps lead to it, so Back only goes back within the app.
+  let depth = 0;
+  const trackDepth = (fresh: () => number) => {
+    const saved = history.state?.navDepth;
+    depth = typeof saved === "number" ? saved : fresh();
+    if (saved !== depth) history.replaceState({ ...history.state, navDepth: depth }, "");
   };
   const closeMore = () => document.querySelector<HTMLElement>("[data-more-menu]:popover-open")?.hidePopover();
-  if (demo) {
-    trackDepth();
+  if (!demo) {
+    const from = sessionStorage.getItem(NAV_FROM_KEY);
+    sessionStorage.removeItem(NAV_FROM_KEY);
+    trackDepth(() => (from !== null && Number.isInteger(Number(from)) ? Number(from) + 1 : 0));
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = (event.target as Element | null)?.closest<HTMLAnchorElement>("a[href]");
+        if (!link || link.target || link.hasAttribute("download") || link.origin !== location.origin || link.matches("[data-back]")) return;
+        if (link.pathname === location.pathname && link.search === location.search && link.hash) return;
+        markInAppNav();
+      },
+      { signal },
+    );
+    document.addEventListener("submit", () => markInAppNav(), { signal });
+  } else {
+    trackDepth(() => 0);
     window.addEventListener(
       "hashchange",
       () => {
-        trackDepth();
+        trackDepth(() => depth + 1);
         closeMore();
       },
       { signal },
@@ -60,10 +76,7 @@ export function initAppNav() {
       }
       if (target?.closest("[data-more-menu] a")) closeMore();
       if (target?.closest("a[data-back]")) {
-        const canGoBack = demo
-          ? depth > 0
-          : Boolean(document.referrer) && new URL(document.referrer).origin === location.origin && history.length > 1;
-        if (canGoBack) {
+        if (depth > 0) {
           event.preventDefault();
           history.back();
         }
