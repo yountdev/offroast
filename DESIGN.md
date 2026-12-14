@@ -207,13 +207,14 @@ The layout switches once, at the `wide` breakpoint (`64rem` / 1024px):
 - **Desktop (`>= 64rem`):** a top navigation bar (`min-height: 3.5rem`) with an active underline, a Settings link and a compact Add Bag button. The bottom tab bar is hidden, and bag lists become full-width bordered tables with sticky headers.
 - **Board Grid:** auto-fit columns (`repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`) with `1rem` gaps and `items-start`, so each column grows on its own.
 - **Stats Strip:** one line with the runway and grams on hand, directly below the header on every screen.
+- **Stats page:** Opening and finishing leads, Spending follows, then three headed sections (Roasters, Coffees, Flavors) with small jump links under the page title. Bar rows put the label and count on one line with the bar below it, so long names wrap instead of truncating; the roasters chart switches to label, bar and count side by side once its container is `36rem` wide, and its table stacks each roaster over labeled counts below `30rem`.
 
 ## Elevation & Depth
 
 Surfaces are flat. 1px `hairline-stone` (or `hairline-dark`) borders contain and separate them. Cards, tables and buttons have no shadow at rest.
 
 ### Shadow Vocabulary
-- **Float** (`box-shadow: 0 8px 24px rgb(0 0 0 / 0.14)`): only for floating overlays: action popovers (`.bag-menu`), the mobile More menu (`.more-menu`) and toasts (`.toast`).
+- **Float** (`box-shadow: 0 8px 24px rgb(0 0 0 / 0.14)`): only for floating overlays: action popovers (`.bag-menu`) and toasts (`.toast`).
 
 ### Named Rules
 **The Flat-By-Default Rule.** Resting surfaces never cast shadows. `--shadow-float` is only for overlays above the page flow.
@@ -265,7 +266,7 @@ Two sizes, and every control in a row uses the same one:
 
 ### Navigation
 - **Desktop:** header with a 1px bottom hairline, the bold wordmark on the left, text links with a 2px `espresso-ink` underline for the active page, and Settings plus a compact Add Bag button on the right.
-- **Mobile:** a fixed bottom tab bar (`95%` surface with backdrop blur) with five equal columns, a 3px `espresso-ink` indicator on top of the active tab, the round terracotta Add Bag button in the middle, and a floating More menu.
+- **Mobile:** a fixed bottom tab bar (`95%` surface with backdrop blur) with five equal columns, a 3px `espresso-ink` indicator on top of the active tab, and the round terracotta Add Bag button in the middle. The tabs are Queue, Stats, Add, History and Settings.
 - **Settings:** one `Settings` heading over sub-pages grouped as Preferences (General, Rest, Prices), Lists (Roasters, Origins, Processes, Varieties, Tasting notes) and Account. From `lg` up they sit in a sticky left rail with small muted group labels, the current page in semibold ink on a `warm-parchment-stone` fill, beside a content column capped at `46rem`. Below `lg` the same links form a horizontally scrolling row of tabs with a 2px `espresso-ink` underline on the current page and an edge fade on any side with more tabs.
 - **Settings panels:** each section is an `h2` with a muted intro line over a bordered `paper-white` panel (`.settings-panel`) of hairline-separated rows (`.settings-row`): title and hint on the left, the control on the right, wrapping under the text on narrow screens. Numeric fields carry a muted unit (`g`, `bags`, `%`, `days`). A single field saves itself on blur or Enter and shows "Saving…" or "Saved" beside it; a group of fields (the roast-level table) has its own Save. Lists (roasters, origins, notes and so on) show one quiet row per item: the name, its bag count, and at most one muted summary on the right (a roaster's minimum rest, a note's family). Selecting a row opens one editor at a time beneath it, on a sunken panel with labeled fields (`.editor-field`): name, the item's own setting, merge, a link to its bags, and Delete when unused. Intros and hints stay to one short line, or go when the control explains itself.
 
