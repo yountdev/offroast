@@ -1,3 +1,4 @@
+import { STATE_LABEL, upperFirst } from "../lib/ui";
 import type { BagState } from "../shared/rest";
 import type { ToastAction, ToastSpec, UndoSpec } from "../lib/toast";
 
@@ -31,13 +32,6 @@ const EMPTY_COPY: Record<BagState, string> = {
   empty: "No empty bags",
 };
 
-const STATE_NAME: Record<BagState, string> = {
-  sealed: "Sealed",
-  open: "Open",
-  frozen: "Frozen",
-  empty: "Empty",
-};
-
 export function canDrop(from: BagState, to: BagState): boolean {
   if (from === to) return false;
   if (from === "empty" && to === "frozen") return false;
@@ -53,8 +47,6 @@ export function dropWhisper(from: BagState, to: BagState): string {
   return to === "open" ? "Open bag" : "Mark sealed";
 }
 
-const cap = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
-
 export async function performBagTransition(
   id: number,
   from: BagState,
@@ -68,7 +60,7 @@ export async function performBagTransition(
   if (to === "frozen") {
     const { error } = await deps.freeze({ id, today });
     if (error) return { error };
-    return { toast: { message: cap(`${subject}frozen.`), undo: { type: "thaw", id } } };
+    return { toast: { message: upperFirst(`${subject}frozen.`), undo: { type: "thaw", id } } };
   }
 
   if (from === "frozen") {
@@ -80,7 +72,7 @@ export async function performBagTransition(
       const verb = to === "empty" ? "marked empty" : to === "open" ? "opened" : "marked sealed";
       return {
         toast: {
-          message: cap(`${subject}thawed and ${verb}.`),
+          message: upperFirst(`${subject}thawed and ${verb}.`),
           undo: {
             type: "freeze",
             id,
@@ -93,7 +85,7 @@ export async function performBagTransition(
         },
       };
     }
-    return { toast: { message: cap(`${subject}thawed.`), undo: { type: "freeze", id } } };
+    return { toast: { message: upperFirst(`${subject}thawed.`), undo: { type: "freeze", id } } };
   }
 
   const { data, error } = await deps.update({ id, state: to, today });
@@ -103,7 +95,7 @@ export async function performBagTransition(
     to === "empty" ? "marked empty" : to === "open" ? (from === "empty" ? "reopened" : "opened") : "marked sealed";
   return {
     toast: {
-      message: cap(`${subject}${verb}.`),
+      message: upperFirst(`${subject}${verb}.`),
       undo: { type: "state", id, state: from, ...(previous?.doses && { doses: true }), ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
     },
   };
@@ -444,7 +436,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       const to = activeCol.dataset.boardColumn as BagState | undefined;
       if (to) {
         placeDropSlot(activeCol, to);
-        announce(`Over ${STATE_NAME[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
+        announce(`Over ${STATE_LABEL[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
       }
     } else {
       removeDropSlot();
@@ -499,7 +491,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       target.dataset.dockTarget = to;
       const name = document.createElement("span");
       name.className = "board-dock-name";
-      name.textContent = STATE_NAME[to];
+      name.textContent = STATE_LABEL[to];
       const count = document.createElement("span");
       count.className = "board-dock-count";
       count.textContent = col.querySelector("[data-count]")?.textContent ?? "";
@@ -535,7 +527,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     if (!target || !fromState) return;
     target.dataset.dockActive = "true";
     const to = target.dataset.dockTarget as BagState;
-    announce(`Over ${STATE_NAME[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
+    announce(`Over ${STATE_LABEL[to]}: ${dropWhisper(fromState, to).toLowerCase()}`);
   }
 
   function columnAtPoint(x: number, y: number): HTMLElement | null {

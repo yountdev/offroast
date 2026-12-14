@@ -1,5 +1,5 @@
 import type { Family } from "../shared/schemas";
-import type { RewindReport } from "./rewind";
+import { houseLotHeadline, type RewindReport } from "./rewind";
 import { compareFamilies, formatWeight, plural } from "./ui";
 
 const FAMILY_HEX: Record<Family, { fg: string; bg: string; bar: string }> = {
@@ -104,9 +104,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   const hasHouseLot = Boolean(report.topRoasters[0] || report.topOrigins[0]);
   const lotRoaster = report.topRoasters[0]?.name ?? "";
-  const lotOrigin = report.topOrigins[0]?.name ?? "";
-  const lotSub = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
-  const headline = [lotOrigin, lotSub].filter(Boolean).join(" / ") || lotRoaster;
+  const headline = houseLotHeadline(report);
   const showRoasterLine = Boolean(lotRoaster && lotRoaster !== headline);
 
   // Pre-measure tasting note chips that fit on one row

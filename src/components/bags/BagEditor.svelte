@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
-  import { plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
+  import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import Icon from "../Icon.svelte";
   import { hasFrozenDoses } from "../../shared/rest";
@@ -38,8 +38,6 @@
 
   const doses = $derived(hasFrozenDoses(bag));
   const frozen = $derived(bag.state === "frozen");
-  const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-  const show = (iso: string) => dateFormat.format(new Date(`${iso}T00:00:00Z`));
   const metaLinks = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
@@ -327,7 +325,7 @@
               {:else}
                 <span>
                   <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Froze doses" : "Froze"}</span>
-                  <span class="ml-1.5">{show(f.started_on)} to {f.ended_on ? show(f.ended_on) : "now"}</span>
+                  <span class="ml-1.5">{formatDate(f.started_on)} to {f.ended_on ? formatDate(f.ended_on) : "now"}</span>
                   <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
                 </span>
                 <span class="flex items-center gap-3 text-[0.85rem]">
@@ -386,7 +384,7 @@
               <span>
                 <span class="chip tone-{entry.tone} min-w-[4.5rem] justify-center">{entry.label}</span>
                 {#if entry.value}
-                  <span class="ml-1.5">{show(entry.value)}</span>
+                  <span class="ml-1.5">{formatDate(entry.value)}</span>
                   {#if entry.detail}<span class="muted"> ({entry.detail})</span>{/if}
                 {:else}
                   <span class="muted ml-1.5">Not recorded</span>
