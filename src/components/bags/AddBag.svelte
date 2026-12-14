@@ -38,6 +38,7 @@
   {lists}
   {today}
   submitLabel="Add bag"
+  adding
   cancelHref="/"
   {submit}
 />
