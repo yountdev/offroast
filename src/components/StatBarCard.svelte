@@ -1,15 +1,18 @@
 <script lang="ts">
   import { route } from "../lib/client";
+  import { plural } from "../lib/ui";
   import type { NamedCount, RegionCount, TextCount } from "../lib/db/stats";
 
   interface Props {
     title: string;
+    unit: [one: string, many?: string];
     items: (NamedCount | TextCount | RegionCount)[];
     filterKey: "origin" | "processing" | "varietal" | "region" | "producer";
     limit?: number;
+    class?: string;
   }
 
-  let { title, items, filterKey, limit = 8 }: Props = $props();
+  let { title, unit, items, filterKey, limit = 8, class: className = "" }: Props = $props();
   const max = $derived(Math.max(1, ...items.map((i) => i.bags)));
   const shown = $derived(items.slice(0, limit));
   const hidden = $derived(items.slice(limit));
@@ -21,10 +24,10 @@
   const label = (item: NamedCount | TextCount | RegionCount) => ("label" in item ? item.label : item.name);
 </script>
 
-<section class="rounded-md border border-line bg-surface px-5 py-4 font-ui">
+<section class={`${className} rounded-md border border-line bg-surface px-5 py-4 font-ui`}>
   <div class="mb-3 flex items-baseline justify-between gap-2">
     <h2 class="m-0 text-[1.05rem] font-semibold">{title}</h2>
-    <span class="muted text-[0.82rem] tabular-nums">{items.length}</span>
+    <span class="muted text-[0.82rem]">{plural(items.length, ...unit)}</span>
   </div>
   {#if items.length === 0}<p class="muted m-0 text-[0.9rem]">No data yet.</p>{:else}<div class="grid gap-[0.15rem]">
       {#each shown as item}<a
@@ -35,7 +38,7 @@
           <span class="flex items-center gap-2">
             <span
               class="h-[0.7rem] min-w-[4px] rounded-r-[3px]"
-              style={`width: ${(item.bags / max) * 100}%; background: var(--color-accent)`}
+              style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
             ></span>
             <span class="text-[0.82rem] tabular-nums text-muted">{item.bags}</span>
           </span>
@@ -56,7 +59,7 @@
                 <span class="flex items-center gap-2">
                   <span
                     class="h-[0.7rem] min-w-[4px] rounded-r-[3px]"
-                    style={`width: ${(item.bags / max) * 100}%; background: var(--color-accent)`}
+                    style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
                   ></span>
                   <span class="text-[0.82rem] tabular-nums text-muted">{item.bags}</span>
                 </span>
