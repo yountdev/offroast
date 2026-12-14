@@ -43,7 +43,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);
-      const prices = path === "/settings/prices" && settings.price_tracking ? await loadPrices(db) : null;
+      const prices = path === "/settings/prices" ? await loadPrices(db) : null;
       return { view: "Settings", list, prices, rest: await getRestConfig(db), options: await listOptions(db) } as const;
     }
     if (path === "/rewind" && settings.rewind_enabled) {

@@ -5,9 +5,9 @@
   let { settings }: { settings: Settings } = $props();
 </script>
 
-<section id="tracking" class="settings-section">
-  <h2>Tracking</h2>
-  <SettingsForm initial={{ weekly_grams: settings.weekly_grams, other_threshold: settings.other_threshold }} />
+<section id="brewing" class="settings-section">
+  <h2>Brewing</h2>
+  <SettingsForm initial={{ weekly_grams: settings.weekly_grams }} />
 </section>
 <section id="display" class="settings-section">
   <h2>Display</h2>
@@ -22,6 +22,10 @@
     ]}
   />
 </section>
+<section id="charts" class="settings-section">
+  <h2>Charts</h2>
+  <SettingsForm initial={{ other_threshold: settings.other_threshold }} />
+</section>
 <section id="rewind" class="settings-section">
   <h2>Rewind</h2>
   <SettingToggles
@@ -31,19 +35,6 @@
         title: "Yearly Rewind",
         hint: "Your year-in-coffee recap, in the menu each December and on Stats. Turn it off to hide Rewind everywhere.",
         on: settings.rewind_enabled,
-      },
-    ]}
-  />
-</section>
-<section id="prices" class="settings-section">
-  <h2>Prices</h2>
-  <SettingToggles
-    items={[
-      {
-        key: "price_tracking",
-        title: "Track prices",
-        hint: "Each bag’s cost per 100 g, plus spending in Stats and Rewind. Turning it off keeps what you entered.",
-        on: settings.price_tracking,
       },
     ]}
   />

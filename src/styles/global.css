@@ -321,7 +321,7 @@
     @apply mt-0 mb-1 text-[1.15rem];
   }
   .settings-intro {
-    @apply mt-0 mb-4 max-w-[62ch] font-ui text-[0.9rem] text-muted;
+    @apply mt-0 mb-4 max-w-[62ch] font-ui text-[0.9rem] text-pretty text-muted;
   }
   .settings-panel {
     @apply m-0 list-none rounded-md border border-line bg-surface p-0 font-ui;
