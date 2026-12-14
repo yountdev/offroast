@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { actionRank, approxMark, approxRange, compareSealedByReadiness, rulerView, type RulerBag } from "../src/lib/rest-ui";
+import { actionRank, approxMark, approxRange, compareQueue, compareSealedByReadiness, rulerView, type RulerBag } from "../src/lib/rest-ui";
+import { formatRunway } from "../src/lib/ui";
 import { restStatus } from "../src/shared/rest-window";
 
 function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number; agtron?: number; rest_days?: number } = {}): RulerBag {
@@ -165,5 +166,28 @@ describe("Queue triage helpers", () => {
 
     const sorted = [extralightRestingFar, ultralightResting, lightReady, lightPeak, lightFading].sort(compareSealedByReadiness);
     expect(sorted).toEqual([lightFading, lightPeak, lightReady, ultralightResting, extralightRestingFar]);
+  });
+
+  it("orders the All view open, then sealed by readiness, then frozen", () => {
+    const frozenOld = bag({ days_rested: 90, state: "frozen" });
+    const frozenNew = bag({ days_rested: 40, state: "frozen" });
+    const openPeak = bag({ days_rested: 55, state: "open" });
+    const openFading = bag({ days_rested: 90, state: "open" });
+    const sealedResting = bag({ days_rested: 10 });
+    const sealedPeak = bag({ days_rested: 55 });
+    const noDate = { ...bag({ days_rested: 0 }), days_rested: null, rest: null };
+
+    const sorted = [frozenNew, sealedResting, noDate, frozenOld, openPeak, sealedPeak, openFading].sort(compareQueue);
+    expect(sorted).toEqual([openFading, openPeak, sealedPeak, sealedResting, noDate, frozenOld, frozenNew]);
+  });
+});
+
+describe("formatRunway", () => {
+  it("speaks in approximate weeks", () => {
+    expect(formatRunway(0)).toBe("0 wk of coffee");
+    expect(formatRunway(0.4)).toBe("<1 wk of coffee");
+    expect(formatRunway(3.6)).toBe("~4 wk of coffee");
+    expect(formatRunway(24.9)).toBe("~25 wk of coffee");
+    expect(formatRunway(120)).toBe("~120 wk of coffee");
   });
 });

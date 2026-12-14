@@ -2,12 +2,12 @@
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import RestToggle from "../components/bags/RestToggle.svelte";
-  import { actionRank, compareSealedByReadiness } from "../lib/rest-ui";
+  import { actionRank, compareQueue, compareSealedByReadiness } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
   import type { loadQueue } from "./Queue";
   export let data: Awaited<ReturnType<typeof loadQueue>>;
   const { all, stats } = data;
-  const onHand = all.filter((b) => b.state !== "empty");
+  const onHand = all.filter((b) => b.state !== "empty").sort(compareQueue);
   const actionBags = onHand
     .filter((b) => actionRank(b) !== null)
     .sort((a, b) => actionRank(a)! - actionRank(b)! || (b.days_rested ?? -1) - (a.days_rested ?? -1));
@@ -20,6 +20,7 @@
   const view: QueueView = views.find((v) => v === viewParam) ?? "all";
   const bags =
     view === "all" ? onHand : view === "action" ? actionBags : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view);
+  const frozenAt = view === "all" ? bags.findIndex((b) => b.state === "frozen") : -1;
 
   const counts: Record<QueueView, number> = {
     all: onHand.length,
@@ -30,21 +31,19 @@
   };
   const pills: { key: QueueView; label: string; href: string }[] = [
     { key: "all", label: "All", href: "/" },
-    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Action", href: "/?view=action" }] : []),
+    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Up next", href: "/?view=action" }] : []),
     { key: "open", label: "Open", href: "/?view=open" },
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
   ];
-  const fadingCount = actionBags.filter((b) => b.rest?.stage === "fading").length;
-  const freezeSoonCount = actionBags.filter((b) => b.state === "sealed" && actionRank(b) === 3).length;
-  const peakSealedCount = actionBags.filter((b) => b.state === "sealed" && actionRank(b) === 5).length;
-  const peakOpenSoonCount = actionBags.filter((b) => b.state === "open" && actionRank(b) === 4).length;
-  const summaryParts = [
-    fadingCount > 0 ? `${fadingCount} fading` : null,
-    freezeSoonCount > 0 ? `${freezeSoonCount} to freeze this week` : null,
-    peakOpenSoonCount > 0 ? `${peakOpenSoonCount} peak ending soon` : null,
-    peakSealedCount > 0 ? `${peakSealedCount} at peak` : null,
-  ].filter(Boolean);
+  const REASON: Record<number, string> = {
+    1: "fading, finish soon",
+    2: "fading, open soon",
+    3: "freeze or open this week",
+    4: "peak ending soon",
+    5: "at peak",
+  };
+  const upNext = actionBags.slice(0, actionBags.length > 3 ? 2 : 3);
   const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
   const tooltip = `${formatGrams(stats.grams_on_hand)} on hand, ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
 </script>
@@ -68,16 +67,17 @@
         <span class="tabular-nums opacity-80">{counts[p.key]}</span>
       </a>{/each}
   </nav>{/if}
-{#if view === "all" && actionBags.length > 0}<div
+{#if view === "all" && actionBags.length > 0}<p
     data-rest-slot
-    class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem]"
+    class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted"
   >
-    <span class="text-ink">
-      <strong class="font-semibold">Up next:</strong>{" "}
-      <span class="text-muted">{summaryParts.join(", ")}</span>
-    </span>
-    <a class="inline-flex items-center font-medium pointer-coarse:min-h-11" href={route("/?view=action")}> View action list </a>
-  </div>{/if}
+    <strong class="font-semibold text-ink">Up next:</strong>
+    {#each upNext as b, i}<a class="font-medium" href={route(`/bags/${b.id}`)}>{b.name}</a>
+      ({REASON[actionRank(b) ?? 0]}){i < upNext.length - 1 ? ", " : ""}{/each}{#if actionBags.length > upNext.length},
+      <a class="font-medium whitespace-nowrap" href={route("/?view=action")}
+        >and {actionBags.length - upNext.length} more</a
+      >{/if}
+  </p>{/if}
 {#if view === "sealed" && sealedBags.some((b) => b.rest)}<p data-rest-slot class="muted mt-0 mb-3 text-[0.82rem]">
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
@@ -85,7 +85,7 @@
     Bags to finish, open, or freeze, ordered by urgency.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={stats.settings.show_roast_level} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={stats.settings.show_roast_level} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<p class="muted my-4">
       Nothing in the queue. <a href={route("/add")}>Add a bag</a>.
