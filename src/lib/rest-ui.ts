@@ -21,6 +21,13 @@ export function approxRange(start: number, end: number): string {
 
 const approxWeeks = (days: number) => Math.max(1, Math.round(days / 7));
 
+const STAGE_TEXT: Record<RestStage, string> = {
+  resting: "Resting",
+  ready: "Ready",
+  peak: "At peak",
+  fading: "Fading",
+};
+
 const FROZEN_LABEL: Record<RestStage, string> = {
   resting: "Frozen while resting",
   ready: "Frozen while ready",
@@ -105,7 +112,7 @@ export function rulerView(bag: RulerBag): RulerView | null {
   const peakWidth = peakEndLeft - peakLeft;
   const peakStyle = `left:${peakLeft}%;width:max(2px, ${peakWidth}%)`;
   const nowDesc = frozen ? `Paused at ${now} days in freezer.` : `Rested ${now} days.`;
-  const label = `Ready ${approxMark(w.ready)}, peak ${approxRange(w.peak_start, w.peak_end)}. ${nowDesc}`;
+  const label = `${STAGE_TEXT[stage]}. Ready ${approxMark(w.ready)}, peak ${approxRange(w.peak_start, w.peak_end)}. ${nowDesc}`;
   const level = bag.roast_level ? ROAST_LEVEL_LABEL[bag.roast_level].toLowerCase() : "";
 
   const roasterName = bag.roaster?.name ?? "the roaster";
