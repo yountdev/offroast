@@ -77,7 +77,7 @@
   <label class="flex items-center gap-1.5">
     {#if !bare}<span>Min rest</span>{/if}
     <input
-      class="field field-small w-16 px-2 text-right text-[0.95rem] tabular-nums"
+      class="field field-small w-16 px-2 text-right text-base tabular-nums"
       inputmode="numeric"
       pattern="[0-9]*"
       placeholder="Level"

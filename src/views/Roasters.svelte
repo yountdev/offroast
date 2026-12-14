@@ -22,12 +22,12 @@
 
 <RoasterChart bars={stats.roasters} threshold={stats.settings.other_threshold} />
 
-<h2 class="mt-8 mb-4 text-[1.3rem]">On hand by roaster</h2>
+<h2 class="mt-8 mb-4 text-[1.25rem]">On hand by roaster</h2>
 {#if groups.length === 0}<p class="muted m-0">No bags on hand.</p>{:else}<div
     class="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] items-start gap-4"
   >
     {#each groups as [name, list]}<section data-group class="rounded-md border border-line bg-surface px-[1.1rem] py-4">
-        <h3 class="mb-[0.6rem] flex items-baseline justify-between text-[1.2rem]">
+        <h3 class="mb-[0.6rem] flex items-baseline justify-between text-[1.15rem]">
           {#if list[0]?.roaster}<a class="text-ink no-underline hover:underline" href={route(`/all?roaster=${list[0].roaster.id}`)}>
               {name}
             </a>{:else}{name}{/if}{" "}

@@ -31,6 +31,11 @@ typography:
     fontSize: "1.4rem"
     fontWeight: 700
     lineHeight: 1.25
+  hero-numeral:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "2rem"
+    fontWeight: 700
+    lineHeight: 1
   section-heading:
     fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
     fontSize: "1.25rem"
@@ -181,6 +186,7 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 ### Hierarchy
 - **Page Title** (700 bold, `clamp(1.7rem, 5vw, 2.3rem)`, line-height 1.15): screen headers inside `.page-head`.
 - **Stat Numeral** (700 bold, `1.4rem`, line-height 1.25): the headline figure in a Stats panel, such as rest at opening or money spent. Money always uses proportional figures, because tabular figures space out the decimal point.
+- **Hero Numeral** (700 bold, `2rem`, line-height 1): the days-rested figure on the bag page, and the one-time sign-in code. Nowhere else.
 - **Section Heading / Wordmark** (700 bold, `1.25rem`, line-height 1.25): the top-left wordmark and major subheadings.
 - **Card Title** (600 semibold, `1.15rem`, line-height 1.3): bag names on mobile cards and the rest-day numerals (`1.15rem` bold).
 - **Panel Heading** (600 semibold, `1.05rem`, line-height 1.3): the `h2` of a bordered panel on Stats, the order page and the bag page.

@@ -40,7 +40,7 @@
       {rewindYear} Rewind
     </a>{:else}{#if pastYears.length > 0}<a
         href={route(`/rewind?year=${pastYears[0]}`)}
-        class="font-ui text-[0.86rem] text-muted no-underline hover:text-ink hover:underline"
+        class="font-ui text-[0.9rem] text-muted no-underline hover:text-ink hover:underline"
       >
         {pastYears.length === 1 ? `${pastYears[0]} Rewind` : "Past rewinds"}
       </a>{:else}{null}{/if}{/if}
