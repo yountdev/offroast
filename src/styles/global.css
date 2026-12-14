@@ -497,7 +497,7 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
   padding: 0.4rem;
   transform: translateX(-50%);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: 6px;
   background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   backdrop-filter: blur(8px);
   box-shadow: var(--shadow-float);
@@ -513,7 +513,7 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
   gap: 0.1rem 0.5rem;
   padding: 0.55rem 0.75rem;
   border: 1.5px dashed var(--tone-bar);
-  border-radius: 7px;
+  border-radius: 4px;
   background: color-mix(in srgb, var(--tone-bg) 45%, var(--color-surface));
   font-family: var(--font-ui);
   color: var(--tone-fg);
