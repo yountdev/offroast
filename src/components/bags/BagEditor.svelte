@@ -17,7 +17,7 @@
     today,
     pricing = null,
     children,
-  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; children?: Snippet } = $props();
+  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; children?: Snippet<[Snippet]> } = $props();
 
   let editingBag = $state(false);
   let busy = $state(false);
@@ -281,13 +281,9 @@
   {#if error && !errorAt}<p class="note note-error" role="alert">{error}</p>{/if}
 </div>
 
-{#if !editingBag}
-  {#if children}
-    {@render children()}
-  {/if}
-
+{#snippet historySection()}
   {#if history.length}
-    <section class="mt-5 rounded-md border border-line bg-surface px-5 py-4">
+    <section class="rounded-md border border-line bg-surface px-5 py-4">
       <h2 class="mt-0 mb-3 text-[1rem] font-semibold">History</h2>
       <ul class="m-0 grid list-none divide-y divide-line p-0 font-ui text-[0.9rem]">
         {#each history as entry (entry.key)}
@@ -405,6 +401,10 @@
       </ul>
     </section>
   {/if}
+{/snippet}
+
+{#if !editingBag}
+  {#if children}{@render children(historySection)}{:else}{@render historySection()}{/if}
 {:else}
   <section class="rounded-md border border-line bg-surface p-5">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
