@@ -92,7 +92,7 @@ describe("rulerView", () => {
     expect(peak.line).toBe("Frozen at peak");
     expect(peak.paused).toBe(true);
     expect(peak.urgent).toBe(false);
-    expect(peak.label).toContain("Paused at 58 days in freezer.");
+    expect(peak.label).toMatch(/^At peak\. Ready ~\d+ wk, peak .*\. Paused at 58 days in freezer\.$/);
     expect(rulerView(bag({ days_rested: 90, state: "frozen" }))?.line).toBe("Frozen while fading");
   });
 
