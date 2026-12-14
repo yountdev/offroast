@@ -7,7 +7,10 @@ const TABLES = [
   ["roasters", ["id", "name", "rest_min_days"]],
   ["origins", ["id", "name"]],
   ["tags", ["id", "kind", "name", "family"]],
-  ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "notion_page_id", "created_at", "updated_at"]],
+  ["sellers", ["id", "name"]],
+  ["subscriptions", ["id", "seller_id", "bags_per_box", "price_cents", "shipping_cents", "tax_cents", "active"]],
+  ["orders", ["id", "seller_id", "subscription_id", "ordered_on", "items_cents", "shipping_cents", "tax_cents", "discount_cents", "total_cents", "note"]],
+  ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "notion_page_id", "order_id", "item_cents", "created_at", "updated_at"]],
   ["bag_tags", ["bag_id", "tag_id"]],
   ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before", "mode"]],
 ];
