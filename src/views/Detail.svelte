@@ -11,8 +11,11 @@
   import { type Bag } from "../lib/db/bags";
   import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
+  import { formatMoney } from "../shared/cost";
+  import type { BagPrice } from "../demo/pricing";
   import type { loadDetail } from "./Detail";
   export let data: Awaited<ReturnType<typeof loadDetail>>;
+  export let price: BagPrice | null = null;
   const { bag, lists, restConfig, today, imgSrc } = data;
   const since = bag ? dosesSince(bag) : null;
   const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
@@ -24,7 +27,8 @@
   );
   const hasProfile = Boolean(
     bag &&
-    (bag.region ||
+    (price ||
+      bag.region ||
       bag.producer ||
       bag.farm ||
       bag.roast_level ||
@@ -90,6 +94,15 @@
                 <dt class="text-[0.82rem] text-muted">Weight</dt>
                 <dd class="m-0 font-medium tabular-nums text-ink">{formatGrams(bag.amount_g)}</dd>
               </div>
+              {#if price}<div>
+                  <dt class="text-[0.82rem] text-muted">Cost</dt>
+                  <dd class="m-0 font-medium tabular-nums text-ink">
+                    {formatMoney(price.cost_cents)}
+                    {#if price.per100_cents !== null}<span class="font-normal text-muted">
+                        ({formatMoney(price.per100_cents)} / 100&nbsp;g)
+                      </span>{/if}
+                  </dd>
+                </div>{/if}
               {#if bag.days_frozen > 0 && (!since || otherFrozenDays > 0)}<div>
                   <dt class="text-[0.82rem] text-muted">Frozen</dt>
                   <dd class="m-0 font-medium tabular-nums text-ink">
@@ -106,6 +119,13 @@
             </p>{/if}
 
           {#if hasProfile}<dl class="m-0 grid gap-3.5 border-t border-line px-5 py-4 font-ui">
+              {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+                  <dt class="text-[0.85rem] text-muted">Order</dt>
+                  <dd class="m-0 text-[0.9rem] text-ink">
+                    <a href={route(`/orders/${price.order.id}`)} class="text-ink">{price.order.label}</a>
+                    <span class="text-muted">: {price.order.summary}</span>
+                  </dd>
+                </div>{/if}
               {#each provenance as row}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">{row.label}</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
