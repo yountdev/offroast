@@ -148,6 +148,19 @@ async function fetchWithTimeout(url: string, headers: Record<string, string>): P
   }
 }
 
+const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis"]);
+
+/** iPhone photos are HEIC, which most browsers can't show, so they are turned away with a clear reason. */
+export function isHeif(bytes: ArrayBuffer, contentType = ""): boolean {
+  if (/^image\/hei[cf](-sequence)?$/i.test(contentType.split(";")[0].trim())) return true;
+  if (bytes.byteLength < 12) return false;
+  const head = new Uint8Array(bytes, 0, 12);
+  const ascii = (from: number, to: number) => String.fromCharCode(...head.subarray(from, to));
+  return ascii(4, 8) === "ftyp" && HEIF_BRANDS.has(ascii(8, 12));
+}
+
+export const HEIF_REASON = "HEIC photos aren't supported. Send the photo as JPEG.";
+
 export type ScrapeResult = { ok: true; key: string } | { ok: false; reason: string };
 
 export async function storeBagImageBytes(
@@ -159,6 +172,7 @@ export async function storeBagImageBytes(
   oldKey?: string | null,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
+  if (isHeif(bytes, rawType)) return { ok: false, reason: HEIF_REASON };
   const ext = EXT_BY_TYPE[rawType];
   if (!ext) return { ok: false, reason: `Unsupported image type (${rawType || "unknown"}).` };
   if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) {
