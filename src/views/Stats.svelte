@@ -7,17 +7,36 @@
   import Spend from "../components/pricing/Spend.svelte";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
-  const { today, showRewind, rewindYear, stats, allBags, dateRows, spend } = data;
+  const { today, showRewind, rewindYear, rewindInNav, stats, allBags, dateRows, spend } = data;
   const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
   const showOpening = opening.rest !== null || opening.finish !== null;
   const families = [...stats.families].sort((a, b) => compareFamilies(a.family, b.family));
   const maxFamily = Math.max(1, ...families.map((f) => f.bags));
+  // The header shows Rewind on desktop all season and on phones only in December.
+  const rewindButton = !rewindInNav ? "" : today.slice(5, 7) === "12" ? "hidden" : "md:hidden";
+  const barCards = [
+    { title: "Origins", unit: ["origin"], items: stats.origins, filterKey: "origin" },
+    { title: "Processes", unit: ["process", "processes"], items: stats.processes, filterKey: "processing" },
+    { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties, filterKey: "varietal" },
+    { title: "Regions", unit: ["region"], items: stats.regions, filterKey: "region" },
+    { title: "Producers", unit: ["producer"], items: stats.producers, filterKey: "producer" },
+  ] as const;
+  const shownCards = barCards.filter((c, i) => i < 3 || c.items.length > 0);
+  // Six-column grid on wide screens: rows of two or three cards with no empty slots.
+  const span = (i: number) => {
+    const n = shownCards.length;
+    const wide = n === 4 || (n === 5 && i < 2) ? "lg:col-span-3" : "lg:col-span-2";
+    return `${wide} ${n % 2 === 1 && i === n - 1 ? "md:col-span-2" : ""}`;
+  };
 </script>
 
 <div class="page-head">
-  <h1 class="page-title">Stats</h1>
-  {#if showRewind}<a href={route("/rewind")} class="btn btn-quiet btn-small">
+  <div>
+    <h1 class="page-title">Stats</h1>
+    <p class="muted m-0 mt-1 font-ui text-[0.9rem]">All {plural(allBags.length, "bag")}, all time</p>
+  </div>
+  {#if showRewind}<a href={route("/rewind")} class={`btn btn-quiet btn-small ${rewindButton}`}>
       {rewindYear} Rewind
     </a>{:else}{#if pastYears.length > 0}<a
         href={route(`/rewind?year=${pastYears[0]}`)}
@@ -27,14 +46,10 @@
       </a>{:else}{null}{/if}{/if}
 </div>
 
-<div class="mb-8 grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] items-start gap-4">
-  <StatBarCard title="Origins" items={stats.origins} filterKey="origin" />
-  <StatBarCard title="Processes" items={stats.processes} filterKey="processing" />
-  <StatBarCard title="Varieties" items={stats.varieties} filterKey="varietal" />
-  {#if stats.regions.length > 0}
-    <StatBarCard title="Regions" items={stats.regions} filterKey="region" />{/if}
-  {#if stats.producers.length > 0}
-    <StatBarCard title="Producers" items={stats.producers} filterKey="producer" />{/if}
+<div class="mb-8 grid items-start gap-4 md:grid-cols-2 lg:grid-cols-6">
+  {#each shownCards as card, i}
+    <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} filterKey={card.filterKey} />
+  {/each}
 </div>
 
 {#if showOpening}<section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
@@ -43,14 +58,14 @@
       {#if opening.rest}<div>
           <dt class="text-[0.82rem] text-muted">Rest at opening</dt>
           <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink tabular-nums">{plural(opening.rest.median, "day")}</dd>
-          <dd class="m-0 mt-0.5 text-[0.8rem] text-muted tabular-nums">
+          <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
             Median across {plural(opening.rest.count, "bag")}, average {plural(opening.rest.average, "day")}
           </dd>
         </div>{/if}
       {#if opening.finish}<div>
           <dt class="text-[0.82rem] text-muted">Days to finish</dt>
           <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink tabular-nums">{plural(opening.finish.median, "day")}</dd>
-          <dd class="m-0 mt-0.5 text-[0.8rem] text-muted tabular-nums">
+          <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
             Median across {plural(opening.finish.count, "bag")}, average {plural(opening.finish.average, "day")}
           </dd>
         </div>{/if}
@@ -83,9 +98,9 @@
 
 {#if families.length > 0}
   <h2 class="mt-2 mb-4 text-[1.25rem]">Tasting notes by family</h2>
-  <div class="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] items-start gap-4">
+  <div class="columns-[18rem] gap-4">
     {#each families as f}{@const top = f.notes.slice(0, 12)}{@const rest = f.notes.slice(12)}
-      <section class={`tone-${FAMILY_TONE[f.family]} rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
+      <section class={`tone-${FAMILY_TONE[f.family]} mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
         <div class="mb-2.5 flex items-baseline justify-between gap-2">
           <a href={route(`/all?family=${f.family}`)} class="text-[1rem] font-semibold text-ink no-underline hover:underline">
             {FAMILY_LABEL[f.family]}
@@ -111,7 +126,7 @@
             </div>
           </details>{/if}
       </section>{/each}
-    {#if stats.unclassifiedNotes.length > 0}<section class="rounded-md border border-line bg-surface px-4 py-3.5 font-ui">
+    {#if stats.unclassifiedNotes.length > 0}<section class="mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui">
         <div class="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
           <h3 class="m-0 text-[1rem] font-semibold">Unassigned</h3>
           <span class="flex items-baseline gap-2.5 text-[0.82rem]">

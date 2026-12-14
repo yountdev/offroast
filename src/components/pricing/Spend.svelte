@@ -21,7 +21,7 @@
   </div>
 
   {#if spend.orders === 0}
-    <p class="muted m-0 text-[0.9rem]">
+    <p class="muted m-0 text-[0.9rem] text-pretty">
       No orders in {spend.year} yet. Choose an order when you add a bag, or set up a subscription in
       <a href={route("/settings/prices")}>Settings</a>.
     </p>

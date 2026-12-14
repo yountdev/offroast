@@ -8,6 +8,7 @@ export async function loadStats(db: D1Database, today: string) {
   const rewindOn = settings.rewind_enabled;
   const showRewind = rewindOn && isRewindSeason(today);
   const rewindYear = rewindYearFor(today);
+  const rewindInNav = showRewind && settings.rewind_dismissed !== rewindYear;
   const [stats, allBags, dateRows, spend] = await Promise.all([
     getTagStats(db),
     listBags(db, {}, today),
@@ -17,5 +18,5 @@ export async function loadStats(db: D1Database, today: string) {
     settings.price_tracking ? loadSpend(db, today) : Promise.resolve(null),
   ]);
 
-  return { today, showRewind, rewindYear, stats, allBags, dateRows, spend };
+  return { today, showRewind, rewindYear, rewindInNav, stats, allBags, dateRows, spend };
 }
