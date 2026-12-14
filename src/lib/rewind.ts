@@ -344,7 +344,6 @@ export function buildRewind(
   const safeWeekly = Math.max(1, weeklyGrams);
   const avgBagGrams = totalBags ? Math.round(totalGrams / totalBags) : 0;
 
-  // Monthly distribution
   const months: MonthBucket[] = MONTH_SHORT.map((label, idx) => ({
     month: idx + 1,
     label,
@@ -375,7 +374,6 @@ export function buildRewind(
   const activeMonths = months.filter((m) => m.bags > 0).length;
   const avgBagsPerActiveMonth = activeMonths > 0 ? Math.round((totalBags / activeMonths) * 10) / 10 : 0;
 
-  // Busiest single roast date (only when >= 2 bags share the same explicit roast_date)
   const byRoastDate = new Map<string, { date: string; bags: number; grams: number }>();
   for (const bag of bags) {
     if (!bag.roast_date || !ISO_PREFIX.test(bag.roast_date)) continue;
@@ -393,7 +391,6 @@ export function buildRewind(
       ? [...months].sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.month - b.month)[0]
       : null;
 
-  // Entities & Tags
   const roasters = rankEntities(bags, (b) => b.roaster, 5);
   const roasterBagCounts = new Map<number, number>();
   for (const bag of bags) {
@@ -404,7 +401,7 @@ export function buildRewind(
   const processes = rankTags(bags, (b) => b.processing, 5);
   const varietals = rankTags(bags, (b) => b.varietals, 5);
 
-  // Deterministic trivia choices (top 4 roasters, shuffled by year + totalBags so #1 isn't always first)
+  // A seeded shuffle, so the top roaster isn't always the first choice.
   const roasterTrivia: RoasterTriviaOption[] =
     roasters.top.length >= 3 && roasters.top[0].bags > roasters.top[1].bags
       ? (() => {
@@ -419,7 +416,6 @@ export function buildRewind(
         })()
       : [];
 
-  // Seasonal palate shift (Winter: Dec/Jan/Feb, Spring: Mar/Apr/May, Summer: Jun/Jul/Aug, Fall: Sep/Oct/Nov)
   const seasonDefs: { season: SeasonPalate["season"]; months: Set<number> }[] = [
     { season: "Winter", months: new Set([12, 1, 2]) },
     { season: "Spring", months: new Set([3, 4, 5]) },
@@ -455,7 +451,6 @@ export function buildRewind(
     };
   });
 
-  // Tasting notes & flavor families
   const noteMap = new Map<number, RankedNote>();
   const familyBagSets = new Map<Family, Set<number>>();
   for (const bag of bags) {
@@ -491,7 +486,6 @@ export function buildRewind(
     share: totalFamilyHits > 0 ? Math.round((f.bags / totalFamilyHits) * 100) : 0,
   }));
 
-  // States, Caffeine, Freezes & Rest
   const states: Record<BagState, number> = { empty: 0, open: 0, sealed: 0, frozen: 0 };
   let regular = 0;
   let low_caf = 0;
@@ -527,7 +521,6 @@ export function buildRewind(
       ? Math.round(restedValues.reduce((sum, v) => sum + v, 0) / restedValues.length)
       : null;
 
-  // Superlatives / Highlights
   const byDate = [...bags]
     .map((bag) => ({ bag, date: bagAnchorDate(bag) ?? "" }))
     .filter((x) => x.date)
