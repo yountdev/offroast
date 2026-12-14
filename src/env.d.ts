@@ -10,3 +10,17 @@ declare module "*?inline-script" {
   const code: string;
   export default code;
 }
+
+interface NativeAppEnv {
+  /** "TEAMID.bundle.id" entries for the apple-app-site-association file, comma-separated. */
+  APPLE_APP_IDS?: string;
+  /** APNs auth key (.p8 PEM), its key id, the Apple team id and the app's bundle id. Push is off without all four. */
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  APNS_TOPIC?: string;
+}
+interface Env extends NativeAppEnv {}
+declare namespace Cloudflare {
+  interface Env extends NativeAppEnv {}
+}

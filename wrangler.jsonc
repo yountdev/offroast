@@ -18,7 +18,7 @@
   ],
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "coffee-tracker-backups" }],
   "send_email": [{ "name": "EMAIL", "destination_address": "owner@example.com" }],
-  "triggers": { "crons": ["0 8 * * *"] },
+  "triggers": { "crons": ["0 8 * * *", "0 14 * * *"] },
   "vars": {
     "ORIGIN": "https://coffee.example.com",
     "RP_ID": "coffee.example.com",
