@@ -98,7 +98,7 @@ export const bagFields = z.object({
   item_cents: cents.nullable().optional(),
 });
 
-export const bagCreate = bagFields.extend({ today: isoDate.optional() });
+export const bagCreate = bagFields.extend({ frozen: z.boolean().optional(), today: isoDate.optional() });
 
 export const bagUpdate = z.object({
   id,
