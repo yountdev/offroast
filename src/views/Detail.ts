@@ -27,5 +27,5 @@ export async function loadDetail(db: D1Database, today: string, idParam: string,
     : [null, null];
 
   const imgSrc = bag ? image(bag) : null;
-  return { bag, lists, restConfig, today, imgSrc, price, pricing };
+  return { bag, lists, restConfig, today, imgSrc, price, pricing, agtron: Boolean(settings?.agtron_enabled) };
 }

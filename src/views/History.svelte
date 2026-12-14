@@ -138,7 +138,7 @@
 </form>
 
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} />{:else}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} />{:else}<p class="muted my-4">
     No bags match these filters.
   </p>{/if}
 

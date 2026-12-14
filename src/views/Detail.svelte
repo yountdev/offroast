@@ -14,7 +14,7 @@
   import { formatMoney } from "../shared/cost";
   import type { loadDetail } from "./Detail";
   export let data: Awaited<ReturnType<typeof loadDetail>>;
-  const { bag, lists, restConfig, today, imgSrc, price, pricing } = data;
+  const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron } = data;
   const since = bag ? dosesSince(bag) : null;
   const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
   const restedDays = bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null;
@@ -30,7 +30,7 @@
       bag.producer ||
       bag.farm ||
       bag.roast_level ||
-      bag.agtron !== null ||
+      (agtron && bag.agtron !== null) ||
       bag.rest_days !== null ||
       bag.processing.length ||
       bag.varietals.length ||
@@ -65,7 +65,7 @@
 </script>
 
 {#if bag && lists}<div class="max-w-3xl lg:max-w-none">
-    <BagEditor {bag} {lists} {today} {pricing}>
+    <BagEditor {bag} {lists} {today} {pricing} {agtron}>
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
         {#if imgSrc && imgStatus !== "failed"}<figure
@@ -171,10 +171,10 @@
                     <TagChips tags={bag.tasting_notes} colored filterKey="note" />
                   </dd>
                 </div>{/if}
-              {#if bag.roast_level || bag.agtron !== null}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+              {#if bag.roast_level || (agtron && bag.agtron !== null)}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Roast</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    {[bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], bag.agtron !== null && `Agtron ${bag.agtron}`]
+                    {[bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
                       .filter(Boolean)
                       .join(", ")}
                   </dd>
