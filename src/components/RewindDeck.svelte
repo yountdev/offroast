@@ -771,8 +771,7 @@
                     {@const dim = activeFamily !== null && !isActive}
                     <a
                       href={route(`/all?family=${fam.family}`)}
-                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1.5 text-[0.88rem] text-ink no-underline transition-[background-color,opacity] duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
-                      style={`opacity: ${dim ? 0.48 : 1}`}
+                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1.5 text-[0.88rem] text-ink no-underline transition-colors duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
                       onpointerenter={() => (hoveredFamily = fam.family)}
                       onfocus={() => (hoveredFamily = fam.family)}
                       onblur={() => (hoveredFamily = null)}
@@ -780,8 +779,8 @@
                       <span class="chip justify-self-start font-medium">{fam.label}</span>
                       <span class="flex items-center gap-2.5">
                         <span
-                          class="rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px]"
-                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar)`}
+                          class="rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px] transition-opacity duration-150 motion-reduce:transition-none"
+                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
                         ></span>
                         <span class="text-[0.82rem] tabular-nums text-muted">{fam.bags}</span>
                       </span>
