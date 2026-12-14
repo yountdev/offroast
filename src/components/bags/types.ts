@@ -45,7 +45,7 @@ export interface BagValues {
 }
 
 /** What the form sends: the bag, plus its order and item price when price tracking is on. */
-export type BagSubmit = BagValues & { order?: OrderChoice; item_cents?: number | null };
+export type BagSubmit = BagValues & { order?: OrderChoice; item_cents?: number | null; frozen?: boolean };
 
 export interface InitialOrder {
   order_id: number | null;
