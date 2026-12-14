@@ -664,7 +664,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       return Promise.resolve();
     }
     const duration = opts.duration ?? 190;
-    const easing = opts.easing ?? "cubic-bezier(0.22, 1.15, 0.36, 1)";
+    const easing = opts.easing ?? "cubic-bezier(0.22, 1, 0.36, 1)";
     return new Promise((resolve) => {
       let done = false;
       const finish = () => {
@@ -878,7 +878,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
         flyPromise = animateGhostTo(
           ghostEl,
           `translate3d(${dest.left}px, ${dest.top}px, 0) rotate(0deg) scale(1)`,
-          { duration: 190, easing: "cubic-bezier(0.22, 1.15, 0.36, 1)" },
+          { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
         ).then(() => {
           draggedCard.style.visibility = "";
         });

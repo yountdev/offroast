@@ -590,7 +590,7 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
 }
 [data-count][data-bumped="true"] {
   display: inline-block;
-  animation: board-count-bump 340ms cubic-bezier(0.22, 1.4, 0.36, 1);
+  animation: board-count-bump 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes board-slot-in {
   from {
