@@ -1,0 +1,204 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { handleApi, type ApiEnv } from "../src/lib/api/v1";
+import { createBearerSession } from "../src/lib/auth/sessions";
+import { sha256 } from "../src/lib/auth/crypto";
+import { dataContext } from "../src/lib/data-context";
+import { localD1 } from "./helpers/d1";
+
+let d1: Awaited<ReturnType<typeof localD1>>;
+let env: ApiEnv;
+let token: string;
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+const HEIC = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypheic"), 0, 0, 0, 0]);
+
+beforeAll(async () => {
+  d1 = await localD1();
+  env = {
+    DB: d1.db,
+    BACKUPS: d1.bucket,
+    EMAIL: { send: vi.fn() } as unknown as SendEmail,
+    ORIGIN: "https://offroast.example",
+    RP_ID: "localhost",
+    OWNER_EMAIL: "owner@example.com",
+    MAIL_FROM: "app@example.com",
+  };
+}, 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(async () => {
+  await d1.reset();
+  await d1.db.batch([d1.db.prepare("DELETE FROM devices"), d1.db.prepare("DELETE FROM sessions"), d1.db.prepare("DELETE FROM login_tokens")]);
+  token = (await createBearerSession(d1.db, "passkey", "Test iPhone")).token;
+});
+
+function api(path: string, init: RequestInit & { json?: unknown; auth?: string | null } = {}) {
+  const { json, auth = token, ...rest } = init;
+  const headers = new Headers(rest.headers);
+  if (auth) headers.set("Authorization", `Bearer ${auth}`);
+  if (json !== undefined) headers.set("Content-Type", "application/json");
+  const request = new Request(`https://offroast.example/api/v1${path}`, { ...rest, headers, body: json !== undefined ? JSON.stringify(json) : rest.body });
+  return handleApi(request, env, dataContext(env));
+}
+
+describe("api v1 auth", () => {
+  it("says its version without a token", async () => {
+    const res = await api("", { auth: null });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ version: 1 });
+  });
+
+  it("refuses data without a bearer token, and refuses a cookie session's id", async () => {
+    const none = await api("/bags", { auth: null });
+    expect(none.status).toBe(401);
+    expect(none.headers.get("WWW-Authenticate")).toContain("Bearer");
+    expect(await none.json()).toEqual({ error: { code: "UNAUTHORIZED", message: "Sign in again." } });
+
+    const cookieId = "c".repeat(43);
+    await d1.db
+      .prepare("INSERT INTO sessions (id_hash, method, created_at, expires_at, kind) VALUES (?, 'passkey', ?, ?, 'cookie')")
+      .bind(await sha256(cookieId), new Date().toISOString(), new Date(Date.now() + 86_400_000).toISOString())
+      .run();
+    expect((await api("/bags", { auth: cookieId })).status).toBe(401);
+  });
+
+  it("signs in by emailed code with no cookie, then signs out", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const asked = await api("/auth/email", { method: "POST", auth: null, json: { email: "Owner@Example.com" } });
+    const { request } = (await asked.json()) as { request: string };
+    const code = String(log.mock.calls.at(-1)?.[0]).replace("Sign-in code: ", "");
+    log.mockRestore();
+    expect(request.length).toBeGreaterThan(20);
+    expect(code).toMatch(/^[0-9A-Z]{8}$/);
+
+    const wrong = await api("/auth/email/verify", { method: "POST", auth: null, json: { request, code: "AAAAAAAA" } });
+    expect(wrong.status).toBe(401);
+
+    const ok = await api("/auth/email/verify", { method: "POST", auth: null, json: { request, code, device: "iPhone" } });
+    expect(ok.status).toBe(201);
+    const session = (await ok.json()) as { token: string; expires_at: string };
+    expect((await api("/auth/session", { auth: session.token })).status).toBe(200);
+
+    expect((await api("/auth/signout", { method: "POST", auth: session.token })).status).toBe(204);
+    expect((await api("/auth/session", { auth: session.token })).status).toBe(401);
+  });
+
+  it("answers any email the same way and only mails the owner", async () => {
+    const res = await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com" } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toHaveProperty("request");
+    const { n } = (await d1.db.prepare("SELECT COUNT(*) AS n FROM login_tokens").first<{ n: number }>())!;
+    expect(n).toBe(0);
+  });
+});
+
+describe("api v1 bags", () => {
+  it("creates, reads, updates and deletes a bag as plain JSON", async () => {
+    const created = await api("/bags", { method: "POST", json: { name: "Kamwangi", roaster: "Onyx", roast_date: "2026-12-01" } });
+    expect(created.status).toBe(201);
+    const bag = (await created.json()) as { id: number; name: string; roaster: { name: string } };
+    expect(bag.roaster.name).toBe("Onyx");
+
+    const got = await api(`/bags/${bag.id}`, { headers: { "X-Client-Date": "2026-12-11" } });
+    expect(((await got.json()) as { days_rested: number }).days_rested).toBe(10);
+
+    const patched = await api(`/bags/${bag.id}`, { method: "PATCH", json: { name: "Kamwangi AA" } });
+    expect(((await patched.json()) as { name: string }).name).toBe("Kamwangi AA");
+
+    expect((await api(`/bags?state=sealed`).then((r) => r.json())) as unknown[]).toHaveLength(1);
+    expect((await api(`/bags/${bag.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await api(`/bags/${bag.id}`)).status).toBe(404);
+  });
+
+  it("explains bad input, unknown routes and wrong methods", async () => {
+    const bad = await api("/bags", { method: "POST", json: { name: "" } });
+    expect(bad.status).toBe(400);
+    const body = (await bad.json()) as { error: { code: string; issues: unknown[] } };
+    expect(body.error.code).toBe("BAD_REQUEST");
+    expect(body.error.issues.length).toBeGreaterThan(0);
+
+    expect((await api("/bags", { method: "POST", body: "{nope", headers: { "Content-Type": "application/json" } })).status).toBe(400);
+    expect((await api("/nothing")).status).toBe(404);
+    expect((await api("/bags/abc")).status).toBe(404);
+    expect((await api("/stats", { method: "POST" })).status).toBe(405);
+  });
+
+  it("freezes and thaws through the API", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Lot 7", roast_date: "2026-12-01" } })).json()) as { id: number };
+    const frozen = await api(`/bags/${bag.id}/freeze`, { method: "POST", json: { today: "2026-12-05" } });
+    expect(((await frozen.json()) as { state: string }).state).toBe("frozen");
+    const thawed = await api(`/bags/${bag.id}/thaw`, { method: "POST", json: { today: "2026-12-09" } });
+    expect(((await thawed.json()) as { state: string }).state).toBe("sealed");
+  });
+
+  it("takes a raw JPEG upload, serves it back, and turns HEIC away", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Photo bag" } })).json()) as { id: number };
+    const heic = await api(`/bags/${bag.id}/image`, { method: "PUT", body: HEIC, headers: { "Content-Type": "application/octet-stream" } });
+    expect(heic.status).toBe(415);
+    expect(((await heic.json()) as { error: { message: string } }).error.message).toContain("JPEG");
+
+    const put = await api(`/bags/${bag.id}/image`, { method: "PUT", body: JPEG, headers: { "Content-Type": "image/jpeg" } });
+    expect(put.status).toBe(200);
+    const got = await api(`/bags/${bag.id}/image`);
+    expect(got.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(JPEG);
+    expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
+  });
+
+  it("serves settings and stats", async () => {
+    expect((await api("/settings")).status).toBe(200);
+    const patched = await api("/settings", { method: "PATCH", json: { weekly_grams: 250 } });
+    expect(((await patched.json()) as { weekly_grams: number }).weekly_grams).toBe(250);
+    expect((await api("/stats")).status).toBe(200);
+    expect((await api("/settings/rest")).status).toBe(200);
+  });
+});
+
+describe("api v1 devices", () => {
+  it("registers a device to the session and drops it on sign-out", async () => {
+    const hex = "ab".repeat(32);
+    expect((await api("/devices", { method: "POST", json: { token: "nope", environment: "sandbox" } })).status).toBe(400);
+    expect((await api("/devices", { method: "POST", json: { token: hex, environment: "sandbox" } })).status).toBe(204);
+    expect((await api("/devices", { method: "POST", json: { token: hex.toUpperCase(), environment: "production" } })).status).toBe(204);
+    const rows = await d1.db.prepare("SELECT token, environment FROM devices").all();
+    expect(rows.results).toEqual([{ token: hex, environment: "production" }]);
+
+    await api("/auth/signout", { method: "POST" });
+    expect((await d1.db.prepare("SELECT COUNT(*) AS n FROM devices").first<{ n: number }>())!.n).toBe(0);
+  });
+});
+
+describe("api v1 changes", () => {
+  it("sends everything first, then only what changed, with deletions as tombstones", async () => {
+    const a = (await (await api("/bags", { method: "POST", json: { name: "A", processing: ["Washed"] } })).json()) as { id: number };
+    const b = (await (await api("/bags", { method: "POST", json: { name: "B" } })).json()) as { id: number };
+
+    const first = (await (await api("/changes")).json()) as {
+      cursor: string;
+      full: boolean;
+      changes: Record<string, { id?: number }[]>;
+    };
+    expect(first.full).toBe(true);
+    expect(first.changes.bags.map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
+    expect(first.changes.bag_tags).toHaveLength(1);
+
+    await new Promise((r) => setTimeout(r, 5));
+    await api(`/bags/${a.id}`, { method: "PATCH", json: { name: "A2" } });
+    await api(`/bags/${b.id}`, { method: "DELETE" });
+
+    const next = (await (await api(`/changes?since=${first.cursor}`)).json()) as {
+      full: boolean;
+      changes: Record<string, { id?: number; name?: string }[]>;
+      deleted: { table: string; key: string }[];
+    };
+    expect(next.full).toBe(false);
+    expect(next.changes.bags.map((r) => r.name)).toEqual(["A2"]);
+    expect(next.deleted).toContainEqual(expect.objectContaining({ table: "bags", key: String(b.id) }));
+    expect(next.changes.roasters).toEqual([]);
+  });
+
+  it("starts over when the cursor is older than the tombstones kept", async () => {
+    const res = (await (await api("/changes?since=2020-01-01T00:00:00.000Z")).json()) as { full: boolean };
+    expect(res.full).toBe(true);
+    expect((await api("/changes?since=yesterday")).status).toBe(400);
+  });
+});

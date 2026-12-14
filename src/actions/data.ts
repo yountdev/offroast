@@ -2,23 +2,10 @@ import { ActionError, defineAction } from "astro:actions";
 import type { z } from "astro/zod";
 import { env } from "cloudflare:workers";
 import { DbError } from "../lib/db/errors";
-import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "../lib/scrape-image";
-import { todayIn } from "../shared/dates";
-import { definitions, type ActionDef, type QueryDef, type DataContext } from "./definitions";
+import { dataContext } from "../lib/data-context";
+import { definitions, type ActionDef, type QueryDef } from "./definitions";
 
-const context: DataContext = {
-  get db() {
-    return env.DB;
-  },
-  today: todayIn,
-  images: {
-    scrape: (...args) => scrapeAndStoreBagImage(env.BACKUPS, ...args),
-    listUrls: listProductImageUrls,
-    storeFromUrl: (...args) => storeBagImageFromUrl(env.BACKUPS, ...args),
-    remove: (...args) => removeBagImage(env.BACKUPS, ...args),
-    delete: (key) => env.BACKUPS.delete(key),
-  },
-};
+const context = dataContext(env);
 
 async function run<T>(work: () => Promise<T>) {
   try {
