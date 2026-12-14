@@ -143,7 +143,6 @@ export async function bagPrice(db: D1Database, bagId: number) {
     order: { id: order.id, label: orderLabel(order), summary: orderSummary(order, bags.length) },
   };
 }
-export type BagPrice = NonNullable<Awaited<ReturnType<typeof bagPrice>>>;
 
 export async function getOrder(db: D1Database, id: number) {
   const { orders, byOrder } = await readAll(db);

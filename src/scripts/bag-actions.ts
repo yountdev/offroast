@@ -153,11 +153,3 @@ window.addEventListener("scroll", () => {
     if (!menu.querySelector("button:disabled")) menu.hidePopover();
   }
 }, { passive: true });
-
-document.addEventListener("change", async (event) => {
-  const select = event.target as HTMLSelectElement;
-  if (!select.matches?.("select[data-bag-state]")) return;
-  const state = select.value as "sealed" | "open" | "empty";
-  const ok = await run(select, actions.bags.update({ id: Number(select.dataset.id), state, today: localToday() }));
-  if (!ok) select.value = select.dataset.bagState!;
-});

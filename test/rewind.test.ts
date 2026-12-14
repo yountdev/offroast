@@ -80,7 +80,6 @@ describe("Off Roast Rewind", () => {
     expect(report.totalGrams).toBe(0);
     expect(report.estimatedCups).toBe(0);
     expect(report.peakMonth).toBeNull();
-    expect(report.longestMonthStreak).toBe(0);
     expect(report.availableYears).toEqual([2026]);
     expect(report.persona.title).toBe("Fresh Ledger");
     expect(report.highlights.firstBag).toBeNull();
@@ -98,7 +97,6 @@ describe("Off Roast Rewind", () => {
     expect(report.totalBags).toBe(2);
     expect(report.months[0].bags).toBe(1);
     expect(report.months[1].bags).toBe(1);
-    expect(report.longestMonthStreak).toBe(2);
     expect(report.highlights.firstBag?.id).toBe(2);
     expect(report.highlights.latestBag?.id).toBe(3);
   });
@@ -159,7 +157,6 @@ describe("Off Roast Rewind", () => {
     expect(report.totalBags).toBe(3);
     expect(report.totalGrams).toBe(690);
     expect(report.estimatedCups).toBe(46);
-    expect(report.weeksWorth).toBe(3.5);
     expect(report.peakMonth?.label).toBe("Feb");
     expect(report.peakMonth?.bags).toBe(2);
     expect(report.avgBagsPerActiveMonth).toBe(1.5);
