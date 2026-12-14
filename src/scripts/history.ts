@@ -1,9 +1,22 @@
-import { demo, navigate } from "../lib/client";
+import { demo, route } from "../lib/client";
+
+export const SEARCH_DELAY = 300;
+const FOCUS_KEY = "history:search-focus";
+type Focus = { sent: string; value: string; start: number | null; end: number | null };
+
 export function initHistory() {
   const currentSearch = demo ? (location.hash.split("?")[1] ?? "") : location.search.slice(1);
 
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
-    const submit = () => {
+    const search = form.querySelector<HTMLInputElement>("input[type='search']");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const remember = (sent: string) => {
+      if (!search || document.activeElement !== search) return;
+      const focus: Focus = { sent, value: search.value, start: search.selectionStart, end: search.selectionEnd };
+      sessionStorage.setItem(FOCUS_KEY, JSON.stringify(focus));
+    };
+    const submit = (typed = false) => {
+      clearTimeout(timer);
       const params = new URLSearchParams();
       for (const [key, value] of new FormData(form)) {
         const trimmed = String(value).trim();
@@ -11,8 +24,12 @@ export function initHistory() {
       }
       const next = params.toString();
       if (next === currentSearch) return;
-      if (demo) navigate("/all?" + next);
-      else location.search = next;
+      if (typed) remember(params.get("q") ?? "");
+      else sessionStorage.removeItem(FOCUS_KEY);
+      const target = route("/all" + (next ? "?" + next : ""));
+      // Typing replaces the entry so Back skips each partial query
+      if (typed) location.replace(target);
+      else location.assign(target);
     };
     form.addEventListener("change", (event) => {
       if ((event.target as HTMLElement).tagName === "SELECT") submit();
@@ -21,9 +38,28 @@ export function initHistory() {
       event.preventDefault();
       submit();
     });
-    const search = form.querySelector<HTMLInputElement>("input[type='search']");
-    search?.addEventListener("search", () => {
-      if (!search.value.trim()) submit();
+    if (!search) return;
+    search.addEventListener("input", () => {
+      clearTimeout(timer);
+      const pending = sessionStorage.getItem(FOCUS_KEY);
+      if (pending) remember((JSON.parse(pending) as Focus).sent);
+      timer = setTimeout(() => submit(true), SEARCH_DELAY);
     });
+    search.addEventListener("search", () => {
+      if (!search.value.trim()) submit(document.activeElement === search);
+    });
+
+    const saved = sessionStorage.getItem(FOCUS_KEY);
+    sessionStorage.removeItem(FOCUS_KEY);
+    if (!saved) return;
+    try {
+      const { sent, value, start, end } = JSON.parse(saved) as Focus;
+      if (sent !== (new URLSearchParams(currentSearch).get("q") ?? "")) return;
+      const typedAhead = value !== search.value;
+      search.value = value;
+      search.focus({ preventScroll: true });
+      if (start !== null && end !== null) search.setSelectionRange(start, end);
+      if (typedAhead) timer = setTimeout(() => submit(true), SEARCH_DELAY);
+    } catch {}
   });
 }
