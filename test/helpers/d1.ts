@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { getPlatformProxy } from "wrangler";
 
-const DATA_TABLES = ["notifications_sent", "tombstones", "bag_tags", "freezes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins"];
+const DATA_TABLES = ["notifications_sent", "bag_tags", "freezes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins"];
 
 export async function localD1() {
   const proxy = await getPlatformProxy<Env>({ configPath: "wrangler.jsonc", persist: false, remoteBindings: false });
@@ -22,6 +22,8 @@ export async function localD1() {
       db.batch([
         ...DATA_TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)),
         db.prepare("UPDATE settings SET value = CASE key WHEN 'weekly_grams' THEN '200' ELSE '2' END"),
+        // Last, since the deletes above leave tombstones behind.
+        db.prepare("DELETE FROM tombstones"),
       ]),
     dispose: proxy.dispose,
   };
