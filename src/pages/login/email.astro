@@ -7,7 +7,7 @@ import { createSession } from "../../lib/auth/sessions";
 
 let token = Astro.url.searchParams.get("t") ?? "";
 const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
-let view: "sign-in" | "code" | "expired" = "expired";
+let view: "sign-in" | "code" | "expired" | "missing" = "expired";
 let code = "";
 
 if (Astro.request.method === "POST") {
@@ -26,6 +26,7 @@ if (Astro.request.method === "POST") {
     if (code) view = "code";
   }
 }
+if (!token) view = "missing";
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
@@ -51,6 +52,12 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
               {code.slice(0, 4)} {code.slice(4)}
             </p>
             <p class="muted text-sm">It works once and expires in 10 minutes. Never give it to anyone else.</p>
+          </>
+        ) : view === "missing" ? (
+          <>
+            <h1 class="mb-4 text-2xl font-semibold tracking-tight">Open the link from your email</h1>
+            <p class="muted mb-5">This page needs the sign-in link from your email. If you don’t have one, request a new link.</p>
+            <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
           </>
         ) : (
           <>
