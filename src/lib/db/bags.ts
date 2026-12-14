@@ -507,7 +507,8 @@ export async function freezeBag(db: D1Database, id: number, today: string, mode:
     db.prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE id = ? AND state = ?")
       .bind(mode === "doses" ? "open" : "frozen", id, state),
   ]);
-  if (updated.meta.changes !== 1) throw conflict("This bag changed while freezing. Reload and try again.");
+  // Sync triggers add to the change count (migrations/0016_sync.sql), so only zero means no match.
+  if (updated.meta.changes === 0) throw conflict("This bag changed while freezing. Reload and try again.");
   return getBag(db, id, today);
 }
 
@@ -533,7 +534,7 @@ export async function thawBag(db: D1Database, id: number, today: string): Promis
       .bind(open.state_before, id, state),
     endFreeze(db, id, open.started_on, today),
   ]);
-  if (updated.meta.changes !== 1) throw conflict("This bag changed while thawing. Reload and try again.");
+  if (updated.meta.changes === 0) throw conflict("This bag changed while thawing. Reload and try again.");
   return getBag(db, id, today);
 }
 
