@@ -85,7 +85,7 @@
     Bags to finish, open, or freeze, ordered by urgency.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={stats.settings.show_roast_level} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={stats.settings.show_roast_level} agtron={stats.settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<p class="muted my-4">
       Nothing in the queue. <a href={route("/add")}>Add a bag</a>.

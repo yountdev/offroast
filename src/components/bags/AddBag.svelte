@@ -12,7 +12,15 @@
     pricing = null,
     fromOrder = null,
     roaster = null,
-  }: { lists: PickerLists; today: string; pricing?: OrderChoices | null; fromOrder?: number | null; roaster?: string | null } = $props();
+    agtron = false,
+  }: {
+    lists: PickerLists;
+    today: string;
+    pricing?: OrderChoices | null;
+    fromOrder?: number | null;
+    roaster?: string | null;
+    agtron?: boolean;
+  } = $props();
 
   async function submit(values: BagSubmit) {
     const { data, error } = await actions.bags.create({ ...values, today: localToday() });
@@ -35,6 +43,7 @@
   initial={{ ...NEW_BAG, roaster }}
   initialOrder={{ order_id: fromOrder, item_cents: null }}
   {pricing}
+  {agtron}
   {lists}
   {today}
   submitLabel="Add bag"

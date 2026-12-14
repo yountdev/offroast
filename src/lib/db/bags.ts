@@ -171,9 +171,10 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...where.params),
-    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}')`),
+    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled')`),
   ]);
   const setting = new Map((settingRows.results as unknown as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  const agtronOn = setting.get("agtron_enabled") === "1";
   const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
 
   const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
@@ -211,7 +212,7 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       agtron: row.agtron,
       rest_days: row.rest_days,
       roaster_rest_days: row.roaster_rest_days,
-      rest: restStatus({ ...row, state: row.state, days_rested: rest.days_rested }, restConfig),
+      rest: restStatus({ ...row, agtron: agtronOn ? row.agtron : null, state: row.state, days_rested: rest.days_rested }, restConfig),
       opened_on: row.opened_on,
       emptied_on: row.emptied_on,
       processing: byKind("processing"),

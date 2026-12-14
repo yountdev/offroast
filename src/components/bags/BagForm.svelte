@@ -24,6 +24,8 @@
     /** The Order field's choices; null hides it (price tracking off). */
     pricing?: OrderChoices | null;
     initialOrder?: InitialOrder;
+    /** Shows the Agtron field; the stored value is kept either way. */
+    agtron?: boolean;
     onCancel?: () => void;
     cancelHref?: string;
     suppressUnload?: boolean;
@@ -46,6 +48,7 @@
     footerRight,
     pricing = null,
     initialOrder = { order_id: null, item_cents: null },
+    agtron: showAgtron = false,
   }: Props = $props();
 
   const formId = $props.id();
@@ -638,7 +641,7 @@
       </div>
 
       <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-        <div class="stack content-start">
+        {#if showAgtron}<div class="stack content-start">
           <label for={`${formId}-agtron`}>Agtron (ground)</label>
           <input
             id={`${formId}-agtron`}
@@ -671,7 +674,7 @@
           {:else}
             <small class="muted">Optional. Ground Agtron (25–135, higher is lighter) nudges the window.</small>
           {/if}
-        </div>
+        </div>{/if}
         <div class="stack content-start">
           <label for={`${formId}-rest`}>Rest (days)</label>
           <input
