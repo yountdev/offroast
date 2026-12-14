@@ -618,6 +618,14 @@ describe("rest windows", () => {
     expect((await getBag(db(), bag.id, TODAY)).rest).toBeNull();
   });
 
+  it("nudges the window by Agtron only when Agtron is turned on", async () => {
+    const bag = await add({ roast_date: "2026-11-01", roast_level: "light", agtron: 112 });
+    expect(bag.rest).toMatchObject({ agtronAdjustment: null });
+    await updateSettings(db(), { agtron_enabled: true });
+    expect((await getBag(db(), bag.id, TODAY)).rest).toMatchObject({ agtronAdjustment: 112 });
+    await updateSettings(db(), { agtron_enabled: false });
+  });
+
   it("saves, applies and resets custom level windows", async () => {
     const windows = { ...DEFAULT_REST_CONFIG.windows, light: { ready: 50, peak_start: 60, peak_end: 80 } };
     await saveRestConfig(db(), { windows, decaf: { start: 10 } });

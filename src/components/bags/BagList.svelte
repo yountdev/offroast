@@ -17,21 +17,23 @@
     menu?: boolean;
     showAmount?: boolean;
     roastLevel?: boolean;
+    agtron?: boolean;
     group?: { at: number; label: string };
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, group }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
+  const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const roast = (bag: Bag) =>
     bag.roast_level
-      ? `${ROAST_LEVEL_SHORT[bag.roast_level]}${bag.agtron !== null ? ` (${bag.agtron})` : ""}`
-      : bag.agtron !== null
-        ? `Agtron ${bag.agtron}`
+      ? `${ROAST_LEVEL_SHORT[bag.roast_level]}${agtronOf(bag) !== null ? ` (${agtronOf(bag)})` : ""}`
+      : agtronOf(bag) !== null
+        ? `Agtron ${agtronOf(bag)}`
         : null;
   const levelLink = "text-inherit no-underline hover:text-ink hover:underline";
   const levelHref = (bag: Bag) => `/all?level=${bag.roast_level}`;
   const levelTitle = (bag: Bag) =>
-    `${ROAST_LEVEL_LABEL[bag.roast_level!]} roast${bag.agtron !== null ? `, Agtron ${bag.agtron}` : ""}. Filter History by ${ROAST_LEVEL_LABEL[bag.roast_level!].toLowerCase()} roasts`;
+    `${ROAST_LEVEL_LABEL[bag.roast_level!]} roast${agtronOf(bag) !== null ? `, Agtron ${agtronOf(bag)}` : ""}. Filter History by ${ROAST_LEVEL_LABEL[bag.roast_level!].toLowerCase()} roasts`;
   const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
