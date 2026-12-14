@@ -387,7 +387,7 @@
                 <span class="chip tone-{entry.tone} min-w-[4.5rem] justify-center">{entry.label}</span>
                 {#if entry.value}
                   <span class="ml-1.5">{show(entry.value)}</span>
-                  {#if entry.detail}<span class="muted tabular-nums"> ({entry.detail})</span>{/if}
+                  {#if entry.detail}<span class="muted"> ({entry.detail})</span>{/if}
                 {:else}
                   <span class="muted ml-1.5">Not recorded</span>
                 {/if}

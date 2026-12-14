@@ -8,25 +8,23 @@
   );
 </script>
 
-<nav aria-label="Settings" data-settings-nav class="relative mb-7 border-b border-line font-ui lg:sticky lg:top-6 lg:mb-0 lg:border-b-0">
-  <div data-settings-scroller class="overflow-x-auto overflow-y-hidden overscroll-x-none [scrollbar-width:none] lg:overflow-visible">
-    <div class="flex lg:grid lg:gap-5">
-      {#each groups as group}
-        <div class="flex shrink-0 lg:grid lg:gap-0.5">
-          {#if group.label}
-            <p class="m-0 hidden px-3 pb-1 text-[0.8rem] text-muted lg:block">{group.label}</p>
-          {/if}
-          {#each group.pages as p}
-            <a
-              href={route(p.href)}
-              aria-current={p.key === page ? "page" : undefined}
-              class="flex min-h-11 items-center border-b-2 border-transparent px-3 text-base whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:min-h-9 lg:rounded-md lg:border-b-0 lg:hover:bg-sunken lg:aria-[current=page]:bg-sunken"
-            >
-              {p.label}
-            </a>
-          {/each}
-        </div>
-      {/each}
-    </div>
+<nav aria-label="Settings" class="mb-7 font-ui lg:sticky lg:top-6 lg:mb-0">
+  <div class="flex flex-wrap gap-1.5 lg:grid lg:gap-5">
+    {#each groups as group}
+      <div class="contents lg:grid lg:gap-0.5">
+        {#if group.label}
+          <p class="m-0 hidden px-3 pb-1 text-[0.8rem] text-muted lg:block">{group.label}</p>
+        {/if}
+        {#each group.pages as p}
+          <a
+            href={route(p.href)}
+            aria-current={p.key === page ? "page" : undefined}
+            class="flex min-h-10 items-center rounded-md border border-line px-3 text-[0.9rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11 lg:min-h-9 lg:border-transparent lg:text-base lg:hover:bg-sunken lg:aria-[current=page]:border-transparent"
+          >
+            {p.label}
+          </a>
+        {/each}
+      </div>
+    {/each}
   </div>
 </nav>

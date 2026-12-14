@@ -30,7 +30,7 @@
   import TabBar from "../components/nav/TabBar.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { MAIN_CLASS } from "../components/nav/links";
-  import { currentPath, initAppNav, initSettingsNav } from "../scripts/app-nav";
+  import { currentPath, initAppNav } from "../scripts/app-nav";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
@@ -51,11 +51,9 @@
     const cleanup = view === "Board" ? initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     if (view === "History") initHistory();
     if (view === "Roasters") initChart();
-    const settingsNav = view === "Settings" ? initSettingsNav() : undefined;
     return () => {
       toggle();
       cleanup?.();
-      settingsNav?.();
     };
   }
   async function render(scroll = false) {
@@ -141,11 +139,11 @@
     <div class="demo-bar">
       <strong>Demo mode</strong>
       <span class="privacy">Edits stay in this browser.</span>
-      <button type="button" onclick={restart}>
+      <button type="button" onclick={restart} aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
-        Reset demo
+        Reset<span class="long"> demo</span>
       </button>
-      <a class="signup" href="/">About Off Roast</a>
+      <a class="signup" href="/" aria-label="About Off Roast">About<span class="long"> Off Roast</span></a>
     </div>
   </aside>
 </header>
@@ -257,28 +255,25 @@
 
   @media (max-width: 44rem) {
     .demo-bar {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 0 0.5rem;
+      gap: 0.75rem;
       font-size: 0.8125rem;
     }
 
-    .demo-bar strong {
-      grid-area: 1 / 1;
-      font-size: 0.9rem;
+    .privacy {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
 
     .signup {
-      grid-area: 1 / 1 / 2 / -1;
-      justify-self: end;
-      max-width: 55%;
-      border: 0;
-      padding: 0;
-      text-align: right;
+      padding-inline-start: 0.75rem;
     }
 
-    .demo-bar button {
-      margin-inline-end: -0.25rem;
+    .long {
+      display: none;
     }
   }
 </style>
