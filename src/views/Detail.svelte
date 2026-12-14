@@ -12,11 +12,9 @@
   import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
-  import type { BagPrice } from "../demo/pricing";
   import type { loadDetail } from "./Detail";
   export let data: Awaited<ReturnType<typeof loadDetail>>;
-  export let price: BagPrice | null = null;
-  const { bag, lists, restConfig, today, imgSrc } = data;
+  const { bag, lists, restConfig, today, imgSrc, price, pricing } = data;
   const since = bag ? dosesSince(bag) : null;
   const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
   const restedDays = bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null;
@@ -51,7 +49,7 @@
 </script>
 
 {#if bag && lists}<div class={imgSrc ? "max-w-4xl" : "max-w-3xl"}>
-    <BagEditor {bag} {lists} {today}>
+    <BagEditor {bag} {lists} {today} {pricing}>
       <div class={imgSrc ? "grid items-start gap-5 sm:grid-cols-[14rem_1fr]" : ""}>
         {#if imgSrc}<figure class="m-0 max-w-[16rem] overflow-hidden rounded-md border border-line bg-sunken sm:max-w-none">
             {#if bag.product_url}<a
@@ -122,8 +120,9 @@
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Order</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="text-ink">{price.order.label}</a>
-                    <span class="text-muted">: {price.order.summary}</span>
+                    <a href={route(`/orders/${price.order.id}`)} class="text-ink">{price.order.label}</a><span class="text-muted"
+                      >: {price.order.summary}</span
+                    >
                   </dd>
                 </div>{/if}
               {#each provenance as row}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">

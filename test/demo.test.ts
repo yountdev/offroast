@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adapter, open, populate } from "../src/demo/database";
 import { freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
 import { daysBetween } from "../src/shared/dates";
-import { bagPrice, loadOrder, loadSpend } from "../src/demo/pricing";
+import { bagPrice, getOrder, loadSpend } from "../src/lib/db/pricing";
 
 describe("browser demo", () => {
   it("shifts the collection without changing ages or sharing edits", async () => {
@@ -60,13 +60,14 @@ describe("browser demo", () => {
     populate(sql, "2026-12-13");
     const db = adapter(sql);
     for (let id = 1; id <= 20; id++) {
-      const order = (await loadOrder(db, id))!;
+      const order = (await getOrder(db, id))!;
       expect(order.bags.reduce((a, b) => a + b.cost_cents, 0) + order.missing_cents).toBe(order.total_cents);
     }
-    expect(await bagPrice(db, 53)).toMatchObject({ cost_cents: 2100, order: { summary: "4 bags, $84 incl. $6 shipping" } });
-    expect((await loadOrder(db, 2))!.missing).toBe(2);
+    expect(await bagPrice(db, 53)).toMatchObject({ cost_cents: 2000, order: { summary: "4 bags, $68" } });
+    expect(await bagPrice(db, 63)).toMatchObject({ cost_cents: 1600, per100_cents: 1600 });
+    expect((await getOrder(db, 2))!.missing).toBe(2);
     const spend = await loadSpend(db, "2026-12-13");
-    expect(spend.unpriced).toBe(88 - 30);
+    expect(spend.pricedBags).toBe(28);
     expect(spend.months).toHaveLength(12);
     sql.close();
   });

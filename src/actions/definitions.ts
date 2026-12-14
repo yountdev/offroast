@@ -7,6 +7,16 @@ import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from 
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import {
+  createSubscription,
+  deleteOrder,
+  deleteSubscription,
+  getOrder,
+  listOrders,
+  listSubscriptions,
+  updateOrder,
+  updateSubscription,
+} from "../lib/db/pricing";
+import {
   bagCreate,
   bagFilters,
   bagUpdate,
@@ -16,6 +26,9 @@ import {
   isoDate,
   mergeUndo,
   optionTable,
+  orderUpdate,
+  subscriptionFields,
+  subscriptionUpdate,
   restSettingsUpdate,
   roasterRestUpdate,
   settingsUpdate,
@@ -169,4 +182,31 @@ export const settings = {
   }),
 };
 
-export const definitions = { bags, options, stats, settings };
+export const pricing = {
+  orders: query((ctx) => listOrders(ctx.db)),
+  getOrder: action(byId, async ({ id }, ctx) => {
+    const order = await getOrder(ctx.db, id);
+    if (!order) throw notFound("Order");
+    return order;
+  }),
+  updateOrder: action(orderUpdate, async (patch, ctx) => {
+    await updateOrder(ctx.db, patch);
+    return { ok: true };
+  }),
+  deleteOrder: action(byId, async ({ id }, ctx) => {
+    await deleteOrder(ctx.db, id);
+    return { ok: true };
+  }),
+  subscriptions: query((ctx) => listSubscriptions(ctx.db)),
+  createSubscription: action(subscriptionFields, (input, ctx) => createSubscription(ctx.db, input)),
+  updateSubscription: action(subscriptionUpdate, async (patch, ctx) => {
+    await updateSubscription(ctx.db, patch);
+    return { ok: true };
+  }),
+  deleteSubscription: action(byId, async ({ id }, ctx) => {
+    await deleteSubscription(ctx.db, id);
+    return { ok: true };
+  }),
+};
+
+export const definitions = { bags, options, stats, settings, pricing };

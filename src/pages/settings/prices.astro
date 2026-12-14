@@ -1,0 +1,14 @@
+---
+import { env } from "cloudflare:workers";
+import PricesSettings from "../../components/pricing/PricesSettings.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { loadPrices } from "../../views/Prices";
+import { getSettings } from "../../lib/db/stats";
+
+if (!(await getSettings(env.DB)).price_tracking) return Astro.redirect("/settings#prices");
+const data = await loadPrices(env.DB);
+---
+
+<SettingsShell page="prices" title="Prices">
+  <PricesSettings client:load {...data} />
+</SettingsShell>

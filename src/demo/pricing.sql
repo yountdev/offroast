@@ -1,51 +1,21 @@
--- Demo-only preview of plans/07-pricing.md. Not a migration: the real schema lands as 0014_pricing.sql.
-CREATE TABLE sellers (
-  id   INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE
-);
-
-CREATE TABLE subscriptions (
-  id             INTEGER PRIMARY KEY,
-  seller_id      INTEGER NOT NULL REFERENCES sellers(id),
-  bags_per_box   INTEGER NOT NULL CHECK (bags_per_box > 0),
-  price_cents    INTEGER NOT NULL CHECK (price_cents >= 0),
-  shipping_cents INTEGER NOT NULL DEFAULT 0,
-  tax_cents      INTEGER NOT NULL DEFAULT 0,
-  active         INTEGER NOT NULL DEFAULT 1
-);
-
-CREATE TABLE orders (
-  id              INTEGER PRIMARY KEY,
-  seller_id       INTEGER REFERENCES sellers(id),
-  subscription_id INTEGER REFERENCES subscriptions(id),
-  ordered_on      TEXT NOT NULL,
-  items_cents     INTEGER,
-  shipping_cents  INTEGER NOT NULL DEFAULT 0,
-  tax_cents       INTEGER NOT NULL DEFAULT 0,
-  discount_cents  INTEGER NOT NULL DEFAULT 0,
-  total_cents     INTEGER NOT NULL CHECK (total_cents >= 0),
-  note            TEXT
-);
-
-ALTER TABLE bags ADD COLUMN order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL;
-ALTER TABLE bags ADD COLUMN item_cents INTEGER CHECK (item_cents >= 0);
-CREATE INDEX bags_order ON bags(order_id);
+-- Sample orders and subscriptions for the demo (schema: migrations/0014_pricing.sql).
+INSERT INTO settings (key, value) VALUES ('price_tracking', '1');
 
 INSERT INTO sellers (id, name) VALUES
   (1, 'Shoebox'), (2, 'H&S'), (3, 'Airworks'), (4, 'Hydrangea'), (5, 'Sey'), (6, 'Onyx'), (7, 'Moonwake'),
   (8, 'Rogue Wave'), (9, 'Black & White'), (10, 'Flower Child'), (11, 'Tim Wendelboe'), (12, 'La Cabra'), (13, 'Heart');
 
 INSERT INTO subscriptions (id, seller_id, bags_per_box, price_cents, shipping_cents, tax_cents, active) VALUES
-  (1, 1, 3, 6600, 0, 0, 1),
-  (2, 2, 3, 7200, 800, 0, 1),
-  (3, 3, 4, 8400, 600, 0, 1);
+  (1, 1, 2, 3200, 0, 0, 1),
+  (2, 2, 2, 3200, 0, 0, 1),
+  (3, 3, 4, 6800, 0, 0, 1);
 
 INSERT INTO orders (id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note) VALUES
-  (1, 3, 3, '2026-11-01', NULL, 600, 0, 0, 8400, NULL),
-  (2, 3, 3, '2026-12-01', NULL, 600, 0, 0, 9000, 'Box price went up this month.'),
-  (3, 2, 2, '2026-09-14', NULL, 800, 0, 0, 8000, NULL),
-  (4, 1, 1, '2026-12-01', NULL, 0, 0, 0, 6600, NULL),
-  (5, 1, 1, '2026-05-11', NULL, 0, 0, 0, 6600, NULL),
+  (1, 3, 3, '2026-11-01', 6800, 0, 0, 0, 6800, 'Three-bag plan at $48 plus a $20 decaf add-on.'),
+  (2, 3, 3, '2026-12-01', NULL, 0, 0, 0, 6800, NULL),
+  (3, 2, 2, '2026-09-14', NULL, 0, 0, 0, 3200, NULL),
+  (4, 1, 1, '2026-12-01', NULL, 0, 0, 0, 3200, NULL),
+  (5, 2, 2, '2026-05-25', NULL, 0, 0, 0, 3200, NULL),
   (6, 4, NULL, '2026-10-12', 6900, 900, 0, 0, 7800, NULL),
   (7, 5, NULL, '2026-11-30', 3200, 1000, 0, 0, 4200, NULL),
   (8, 6, NULL, '2026-09-28', 4800, 0, 290, 0, 5090, NULL),
@@ -62,11 +32,12 @@ INSERT INTO orders (id, seller_id, subscription_id, ordered_on, items_cents, shi
   (19, 12, NULL, '2026-01-08', 2900, 1600, 0, 0, 4500, NULL),
   (20, 6, NULL, '2026-01-23', 2600, 0, 160, 0, 2760, NULL);
 
-UPDATE bags SET order_id = 1 WHERE id IN (53, 63, 64, 82);
+UPDATE bags SET order_id = 1, item_cents = 1600 WHERE id IN (63, 64, 82);
+UPDATE bags SET order_id = 1, item_cents = 2000 WHERE id = 53;
 UPDATE bags SET order_id = 2 WHERE id IN (65, 20);
-UPDATE bags SET order_id = 3 WHERE id IN (18, 19, 62);
+UPDATE bags SET order_id = 3 WHERE id IN (18, 19);
 UPDATE bags SET order_id = 4 WHERE id = 61;
-UPDATE bags SET order_id = 5 WHERE id IN (60, 16, 17);
+UPDATE bags SET order_id = 5 WHERE id IN (16, 17);
 UPDATE bags SET order_id = 6, item_cents = 4500 WHERE id = 4;
 UPDATE bags SET order_id = 6, item_cents = 2400 WHERE id = 8;
 UPDATE bags SET order_id = 7, item_cents = 3200 WHERE id = 14;

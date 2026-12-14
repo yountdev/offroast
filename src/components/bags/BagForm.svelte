@@ -6,7 +6,10 @@
   import { findRoaster } from "../../shared/roaster-catalog";
   import { foldText, sameText } from "../../shared/text-values";
   import Picker from "./Picker.svelte";
-  import type { BagValues, PickerLists } from "./types";
+  import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
+  import type { OrderChoices } from "../../lib/db/pricing";
+  import type { OrderChoice } from "../../shared/schemas";
+  import type { BagSubmit, BagValues, InitialOrder, PickerLists } from "./types";
 
   interface Props {
     initial: BagValues;
@@ -14,7 +17,10 @@
     today: string;
     frozen?: boolean;
     submitLabel: string;
-    submit: (values: BagValues) => Promise<string | null>;
+    submit: (values: BagSubmit) => Promise<string | null>;
+    /** The Order field's choices; null hides it (price tracking off). */
+    pricing?: OrderChoices | null;
+    initialOrder?: InitialOrder;
     onCancel?: () => void;
     cancelHref?: string;
     suppressUnload?: boolean;
@@ -34,6 +40,8 @@
     suppressUnload = false,
     onDirtyChange,
     footerRight,
+    pricing = null,
+    initialOrder = { order_id: null, item_cents: null },
   }: Props = $props();
 
   const formId = $props.id();
@@ -42,7 +50,9 @@
   let busy = $state(false);
   let allowUnload = false;
   let error = $state("");
-  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | null>(null);
+  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | "order_total" | "order_extra" | "item_price" | null>(
+    null,
+  );
   let confirmDiscard = $state(false);
 
   let nameInput: HTMLInputElement;
@@ -50,6 +60,49 @@
   let urlInput: HTMLInputElement;
   let agtronInput: HTMLInputElement;
   let restInput: HTMLInputElement;
+  let totalInput = $state<HTMLInputElement>();
+  let itemInput = $state<HTMLInputElement>();
+
+  const initialOrderKey = untrack(() => (initialOrder.order_id ? `order:${initialOrder.order_id}` : "none"));
+  let orderKey = $state(initialOrderKey);
+  let orderSeller = $state<string | null>(null);
+  let orderDate = $state(untrack(() => today));
+  let orderTotal = $state("");
+  let orderShipping = $state("");
+  let orderTax = $state("");
+  let orderDiscount = $state("");
+  let itemPrice = $state(untrack(() => moneyInput(initialOrder.item_cents)));
+  const sellerOptions = $derived((pricing?.sellers ?? []).map((name) => ({ name })));
+  const pickedSubscription = $derived(
+    orderKey.startsWith("sub:") ? pricing?.subscriptions.find((s) => `sub:${s.id}` === orderKey) : undefined,
+  );
+  const creatingOrder = $derived(orderKey === "new" || orderKey.startsWith("sub:"));
+
+  function chooseOrder(key: string) {
+    orderKey = key;
+    if (fieldError?.startsWith("order") || fieldError === "item_price") clearFieldError(fieldError);
+    const sub = pricing?.subscriptions.find((s) => `sub:${s.id}` === key);
+    if (sub) {
+      orderTotal = moneyInput(sub.box_cents);
+      orderShipping = moneyInput(sub.shipping_cents || null);
+      orderTax = moneyInput(sub.tax_cents || null);
+      orderDiscount = "";
+      orderDate = today;
+    } else if (key === "new") {
+      orderTotal = orderShipping = orderTax = orderDiscount = "";
+      orderDate = today;
+    }
+  }
+
+  const pricingSnapshot = () =>
+    pricing
+      ? JSON.stringify(
+          creatingOrder
+            ? [orderKey, itemPrice, orderSeller, orderDate, orderTotal, orderShipping, orderTax, orderDiscount]
+            : [orderKey, itemPrice],
+        )
+      : "";
+  const initialPricing = untrack(() => (pricing ? JSON.stringify([initialOrderKey, moneyInput(initialOrder.item_cents)]) : ""));
 
   const states = [
     { value: "sealed", label: "Sealed", tone: "blue" },
@@ -150,7 +203,7 @@
       product_url: productUrl,
       agtron,
       rest_days: restDays,
-    }) !== initialSnapshot,
+    }) !== initialSnapshot || pricingSnapshot() !== initialPricing,
   );
 
   $effect(() => {
@@ -216,12 +269,52 @@
       restInput?.focus();
       return;
     }
+    let order: OrderChoice | undefined;
+    let itemCents: number | null | undefined;
+    if (pricing) {
+      itemCents = orderKey === "none" ? null : parseMoney(itemPrice);
+      if (itemCents === undefined) {
+        fieldError = "item_price";
+        error = "Item price needs to be an amount like 22 or 22.50.";
+        itemInput?.focus();
+        return;
+      }
+      if (orderKey === "none") order = { kind: "none" };
+      else if (orderKey.startsWith("order:")) order = { kind: "existing", id: Number(orderKey.slice(6)) };
+      else {
+        const total = parseMoney(orderTotal);
+        if (total == null) {
+          fieldError = "order_total";
+          error = "Enter what the order cost in total, like 64 or 64.50.";
+          totalInput?.focus();
+          return;
+        }
+        const extras = [orderShipping, orderTax, orderDiscount].map(parseMoney);
+        if (extras.some((v) => v === undefined)) {
+          fieldError = "order_extra";
+          error = "Shipping, tax and discount need to be amounts like 6 or 6.50.";
+          return;
+        }
+        const [shipping, tax, discount] = extras as (number | null)[];
+        order = {
+          kind: "new",
+          seller: pickedSubscription ? null : orderSeller?.trim() || null,
+          subscription_id: pickedSubscription?.id ?? null,
+          ordered_on: orderDate || today,
+          total_cents: total,
+          shipping_cents: shipping ?? 0,
+          tax_cents: tax ?? 0,
+          discount_cents: discount ?? 0,
+        };
+      }
+    }
     busy = true;
     allowUnload = true;
     error = "";
     fieldError = null;
     try {
       const message = await submit({
+        ...(order && { order, item_cents: itemCents }),
         ...$state.snapshot(values),
         name: values.name.trim(),
         decaf_method: values.caffeine === "regular" ? null : decafMethod.trim() || null,
@@ -493,6 +586,108 @@
   </div>
 
   <hr class="col-span-full my-1 border-0 border-t border-line" />
+
+  {#if pricing}
+    <div class="col-span-full grid gap-3">
+      <div class="stack">
+        <label for={`${formId}-order`}>Order</label>
+        <select id={`${formId}-order`} class="field" value={orderKey} onchange={(e) => chooseOrder(e.currentTarget.value)}>
+          <option value="none">None (no price)</option>
+          {#if pricing.orders.length > 0}
+            <optgroup label="Open boxes and recent orders">
+              {#each pricing.orders as o (o.id)}<option value={`order:${o.id}`}>{o.label}: {o.summary}</option>{/each}
+            </optgroup>
+          {/if}
+          {#if pricing.subscriptions.length > 0}
+            <optgroup label="New box from a subscription">
+              {#each pricing.subscriptions as s (s.id)}<option value={`sub:${s.id}`}>
+                  {s.seller} box ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true })})
+                </option>{/each}
+            </optgroup>
+          {/if}
+          <option value="new">New order…</option>
+        </select>
+        <small class="muted">
+          {orderKey === "none"
+            ? "Optional. A bag’s cost is its share of what the order charged."
+            : pickedSubscription
+              ? "Starts this month’s box. Change the total if this month’s charge was different."
+              : orderKey === "new"
+                ? "One bag or several: add the rest with “Add another from this order” after saving."
+                : "This bag shares the order’s total with the other bags in it."}
+        </small>
+      </div>
+
+      {#if creatingOrder}
+        <div class="grid grid-cols-1 gap-3 rounded-md border border-line bg-sunken/50 p-3 min-[420px]:grid-cols-2">
+          {#if !pickedSubscription}
+            <Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={orderSeller} />
+          {/if}
+          <label class="stack">
+            {pickedSubscription ? "Box month" : "Order date"}
+            <input class="field pr-2" type="date" max={today} bind:value={orderDate} />
+          </label>
+          <div class="stack">
+            <label for={`${formId}-order-total`}>Total charged ($)</label>
+            <input
+              id={`${formId}-order-total`}
+              bind:this={totalInput}
+              class="field tabular-nums"
+              inputmode="decimal"
+              bind:value={orderTotal}
+              placeholder="64.00"
+              aria-invalid={fieldError === "order_total" ? "true" : undefined}
+              aria-describedby={fieldError === "order_total" ? `${formId}-order-total-error` : undefined}
+              oninput={() => clearFieldError("order_total")}
+            />
+            {#if fieldError === "order_total" && error}
+              <p id={`${formId}-order-total-error`} class="note note-error" role="alert">{error}</p>
+            {:else}
+              <small class="muted">What your card was charged, everything included.</small>
+            {/if}
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            {#each [["Shipping", "shipping"], ["Tax", "tax"], ["Discount", "discount"]] as const as [label, key] (key)}
+              <label class="stack">
+                {label}
+                {#if key === "shipping"}<input class="field tabular-nums" inputmode="decimal" bind:value={orderShipping} placeholder="0" oninput={() => clearFieldError("order_extra")} />
+                {:else if key === "tax"}<input class="field tabular-nums" inputmode="decimal" bind:value={orderTax} placeholder="0" oninput={() => clearFieldError("order_extra")} />
+                {:else}<input class="field tabular-nums" inputmode="decimal" bind:value={orderDiscount} placeholder="0" oninput={() => clearFieldError("order_extra")} />{/if}
+              </label>
+            {/each}
+            {#if fieldError === "order_extra" && error}
+              <p class="note note-error col-span-full" role="alert">{error}</p>
+            {:else}
+              <small class="muted col-span-full">Optional. Shown on the order and in Stats.</small>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
+      {#if orderKey !== "none"}
+        <div class="stack max-w-[14rem]">
+          <label for={`${formId}-item-price`}>Item price ($)</label>
+          <input
+            id={`${formId}-item-price`}
+            bind:this={itemInput}
+            class="field tabular-nums"
+            inputmode="decimal"
+            bind:value={itemPrice}
+            placeholder="Optional"
+            aria-invalid={fieldError === "item_price" ? "true" : undefined}
+            oninput={() => clearFieldError("item_price")}
+          />
+          {#if fieldError === "item_price" && error}
+            <p class="note note-error" role="alert">{error}</p>
+          {:else}
+            <small class="muted">The bag’s own line on the receipt. When every bag in an order has one, the total is split by these.</small>
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    <hr class="col-span-full my-1 border-0 border-t border-line" />
+  {/if}
 
   <div class="col-span-full">
     <Picker label="Process" options={lists.processing} multiple casing="title" bind:value={values.processing} />

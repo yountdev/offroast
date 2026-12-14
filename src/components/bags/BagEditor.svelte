@@ -8,9 +8,16 @@
   import Icon from "../Icon.svelte";
   import { hasFrozenDoses } from "../../shared/rest";
   import BagForm from "./BagForm.svelte";
-  import { bagValues, type BagValues, type PickerLists } from "./types";
+  import { bagValues, type BagSubmit, type PickerLists } from "./types";
+  import type { OrderChoices } from "../../lib/db/pricing";
 
-  let { bag, lists, today, children }: { bag: Bag; lists: PickerLists; today: string; children?: Snippet } = $props();
+  let {
+    bag,
+    lists,
+    today,
+    pricing = null,
+    children,
+  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; children?: Snippet } = $props();
 
   let editingBag = $state(false);
   let busy = $state(false);
@@ -64,7 +71,7 @@
     }
   }
 
-  async function save(values: BagValues) {
+  async function save(values: BagSubmit) {
     const { state, ...rest } = values;
     const { error: err } = await actions.bags.update({ id: bag.id, ...rest, ...(frozen ? {} : { state }), today });
     if (err) return err.message;
@@ -488,6 +495,8 @@
 
     <BagForm
       initial={bagValues(bag)}
+      initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
+      {pricing}
       {lists}
       {today}
       {frozen}
