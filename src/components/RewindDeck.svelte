@@ -18,6 +18,7 @@
   }
 
   let { report, spend = null }: { report: RewindReport; spend?: SpendView | null } = $props();
+  const topSpend = $derived(spend?.roasterSpend.find((r) => r.name !== "No roaster"));
 
   const stateOrder: BagState[] = ["empty", "open", "sealed", "frozen"];
   const triviaStorageKey = $derived(`${demo ? "demo:" : ""}offroast-rewind-trivia-${report.year}`);
@@ -935,12 +936,12 @@
           {:else if slide.id === "spend" && spend}
             <div>
               <h2 tabindex="-1" class="m-0 text-[clamp(1.45rem,4vw,1.85rem)] leading-[1.15] tracking-[-0.02em] outline-none">
-                {formatMoney(Math.round(spend.total / 100) * 100, { whole: true })} on coffee in {report.year}
+                {formatMoney(Math.round(spend.total / 100) * 100, { whole: true })}{spend.pricedBags < report.totalBags
+                  ? ` across ${plural(spend.pricedBags, "priced bag")}`
+                  : ` on coffee in ${report.year}`}
               </h2>
               <p class="mt-2 mb-6 font-ui text-[0.95rem] text-muted">
-                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100 g on average.{spend.unpriced > 0
-                  ? ` ${plural(spend.unpriced, "bag")} without a price aren’t counted.`
-                  : ""}
+                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100 g on average.
               </p>
               <dl class="m-0 divide-y divide-line border-t border-line font-ui">
                 {#each [["Best value", spend.best], ["Priciest per 100 g", spend.priciest]] as const as [label, bag] (label)}
@@ -954,18 +955,18 @@
                         </dd>
                       </div>
                       <dd class="m-0 shrink-0 text-left sm:text-right">
-                        <span class="font-semibold tabular-nums text-ink">{formatMoney(bag.cost_per_100g_cents ?? 0)} / 100 g</span>
-                        <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.78rem]">{formatMoney(bag.cost_cents)} for {formatGrams(bag.amount_g)}</span>
+                        <span class="font-semibold text-ink">{formatMoney(bag.cost_per_100g_cents ?? 0)} / 100 g</span>
+                        <span class="ml-2 text-[0.82rem] text-muted sm:ml-0 sm:block">{formatMoney(bag.cost_cents, { whole: true })} for {formatGrams(bag.amount_g)}</span>
                       </dd>
                     </div>
                   {/if}
                 {/each}
-                {#if spend.roasterSpend[0]}
+                {#if topSpend}
                   <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                     <dt class="text-[0.8rem] text-muted">Most spent with</dt>
                     <dd class="m-0 font-semibold text-ink">
-                      {spend.roasterSpend[0].name}
-                      <span class="ml-2 font-normal tabular-nums text-muted">{formatMoney(spend.roasterSpend[0].cents)}</span>
+                      {topSpend.name}
+                      <span class="ml-2 font-normal text-muted">{formatMoney(topSpend.cents, { whole: true })}</span>
                     </dd>
                   </div>
                 {/if}

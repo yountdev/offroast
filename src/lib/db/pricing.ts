@@ -38,9 +38,12 @@ const isBox = (o: OrderRow) => o.subscription_id !== null;
 const expectedBags = (o: OrderRow, added: number) => Math.max(added, o.bags_per_box ?? 0);
 
 function orderLabel(o: OrderRow, long = false) {
-  const seller = o.seller ?? "Unknown seller";
-  if (isBox(o)) return `${seller} box, ${(long ? longMonthYear : monthYear).format(utc(o.ordered_on))}`;
-  return long ? `${seller} order` : `${seller} order, ${dayMonthYear.format(utc(o.ordered_on))}`;
+  if (isBox(o)) {
+    const seller = o.seller ?? "Subscription";
+    return `${/box$/i.test(seller) ? seller : `${seller} box`}, ${(long ? longMonthYear : monthYear).format(utc(o.ordered_on))}`;
+  }
+  if (!o.seller) return `Order, ${dayMonthYear.format(utc(o.ordered_on))}`;
+  return long ? `${o.seller} order` : `${o.seller} order, ${dayMonthYear.format(utc(o.ordered_on))}`;
 }
 
 function orderSummary(o: OrderRow, added: number) {
@@ -305,8 +308,9 @@ export async function orderChoices(db: D1Database, today: string, currentOrderId
     .sort((a, b) => Number(b.open) - Number(a.open) || b.ordered_on.localeCompare(a.ordered_on));
   return {
     orders: recent.map(({ id, label, summary, open }) => ({ id, label, summary, open })),
+    // A subscription whose box for this month is already open is offered through that box instead, so it isn't started twice.
     subscriptions: subscriptions
-      .filter((s) => s.active)
+      .filter((s) => s.active && !s.boxes.some((b) => b.open && b.ordered_on.slice(0, 7) === today.slice(0, 7)))
       .map((s) => ({ id: s.id, seller: s.seller, bags_per_box: s.bags_per_box, box_cents: s.box_cents, shipping_cents: s.shipping_cents, tax_cents: s.tax_cents })),
     sellers: sellers.results.map((s) => s.name),
   };
@@ -330,7 +334,7 @@ export async function loadSpend(db: D1Database, today: string, year = today.slic
   });
 
   const sellers = new Map<string, number>();
-  for (const o of inYear) sellers.set(o.seller ?? "Unknown", (sellers.get(o.seller ?? "Unknown") ?? 0) + o.total_cents);
+  for (const o of inYear) sellers.set(o.seller ?? "No seller", (sellers.get(o.seller ?? "No seller") ?? 0) + o.total_cents);
 
   const priced = inYear.flatMap((o) => (byOrder.get(o.id) ?? []).map((b) => ({ ...b, box: isBox(o) })));
   const roasters = new Map<string, { cents: number; grams: number; bags: number }>();
@@ -361,10 +365,6 @@ export async function loadSpend(db: D1Database, today: string, year = today.slic
   const byValue = priced
     .filter((b) => b.cost_per_100g_cents !== null && b.cost_cents > 0)
     .sort((a, b) => a.cost_per_100g_cents! - b.cost_per_100g_cents!);
-  const unpriced = await db
-    .prepare("SELECT count(*) AS n FROM bags WHERE order_id IS NULL AND substr(coalesce(roast_date, created_at), 1, 4) = ?")
-    .bind(year)
-    .first<{ n: number }>();
   const extras = inYear.reduce((a, o) => a + o.shipping_cents + o.tax_cents, 0);
 
   return {
@@ -385,7 +385,6 @@ export async function loadSpend(db: D1Database, today: string, year = today.slic
     oneOff: kind(false),
     best: byValue[0] ?? null,
     priciest: byValue.at(-1) ?? null,
-    unpriced: unpriced?.n ?? 0,
   };
 }
 export type SpendView = Awaited<ReturnType<typeof loadSpend>>;

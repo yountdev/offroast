@@ -26,6 +26,11 @@ typography:
     fontSize: "clamp(1.7rem, 5vw, 2.3rem)"
     fontWeight: 700
     lineHeight: 1.15
+  stat-numeral:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "1.4rem"
+    fontWeight: 700
+    lineHeight: 1.25
   section-heading:
     fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
     fontSize: "1.25rem"
@@ -34,6 +39,11 @@ typography:
   card-title:
     fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
     fontSize: "1.15rem"
+    fontWeight: 600
+    lineHeight: 1.3
+  panel-heading:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "1.05rem"
     fontWeight: 600
     lineHeight: 1.3
   body:
@@ -170,15 +180,17 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 
 ### Hierarchy
 - **Page Title** (700 bold, `clamp(1.7rem, 5vw, 2.3rem)`, line-height 1.15): screen headers inside `.page-head`.
+- **Stat Numeral** (700 bold, `1.4rem`, line-height 1.25): the headline figure in a Stats panel, such as rest at opening or money spent. Money always uses proportional figures, because tabular figures space out the decimal point.
 - **Section Heading / Wordmark** (700 bold, `1.25rem`, line-height 1.25): the top-left wordmark and major subheadings.
 - **Card Title** (600 semibold, `1.15rem`, line-height 1.3): bag names on mobile cards and the rest-day numerals (`1.15rem` bold).
+- **Panel Heading** (600 semibold, `1.05rem`, line-height 1.3): the `h2` of a bordered panel on Stats, the order page and the bag page.
 - **Body** (400 regular, `1rem`, line-height 1.5): default text, form inputs, and bag names in desktop tables (600 semibold).
 - **UI / Table** (400 regular, `0.9rem`, line-height 1.4): the stats line, table cells, secondary card metadata (`0.88rem` to `0.92rem`) and stacked form labels.
 - **Label / Chip** (400 regular, `0.82rem`, line-height 1.5): state chips, processing and varietal tags, and colored tasting-note chips.
 - **Tab Label** (400 regular / 600 active, `0.72rem`, line-height 1.2): mobile bottom navigation labels.
 
 ### Named Rules
-**The Tabular Rest Rule.** Numbers compared across rows or columns, such as rest days and board column counts, always use `font-variant-numeric: tabular-nums`.
+**The Tabular Rest Rule.** Numbers compared across rows or columns, such as rest days and board column counts, always use `font-variant-numeric: tabular-nums`. Money is the exception: tabular figures space out its decimal point, so prices stay proportional and right-aligned.
 
 ## Layout
 

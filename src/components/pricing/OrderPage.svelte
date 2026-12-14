@@ -2,7 +2,7 @@
   import { actions, navigate, route } from "../../lib/client";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
-  import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
+  import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
 
@@ -11,6 +11,7 @@
   let editing = $state(false);
   let busy = $state(false);
   let error = $state("");
+  let invalid = $state<string | null>(null);
   let confirmDelete = $state(false);
   let draft = $state({ seller: null as string | null, date: "", total: "", items: "", shipping: "", tax: "", discount: "", note: "" });
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
@@ -28,18 +29,30 @@
       note: order.note ?? "",
     };
     error = "";
+    invalid = null;
     editing = true;
   }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (!order) return;
+    const fail = (field: string, message: string) => {
+      invalid = field;
+      error = message;
+      document.getElementById(`order-${field}`)?.focus();
+    };
     const total = parseMoney(draft.total);
-    const [items, shipping, tax, discount] = [draft.items, draft.shipping, draft.tax, draft.discount].map(parseMoney);
-    if (total == null) return void (error = "Enter what the order cost in total.");
-    if ([items, shipping, tax, discount].includes(undefined)) return void (error = "Amounts need to look like 6 or 6.50.");
+    if (total === null) return fail("total", "Enter what the order cost in total.");
+    if (total === undefined) return fail("total", "Total needs to be an amount like 64 or 64.50, with no minus sign.");
+    const fields = ["items", "shipping", "tax", "discount"] as const;
+    const [items, shipping, tax, discount] = fields.map((f) => parseMoney(draft[f]));
+    const bad = [items, shipping, tax, discount].findIndex((v) => v === undefined);
+    if (bad >= 0) return fail(fields[bad], `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`);
+    const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
+    if (parts) return fail("shipping", parts);
     busy = true;
     error = "";
+    invalid = null;
     const res = await actions.pricing.updateOrder({
       id: order.id,
       seller: order.box ? undefined : draft.seller?.trim() || null,
@@ -104,15 +117,15 @@
           <tbody>
             {#each order.bags as bag (bag.id)}<tr class="border-t border-line">
                 <td class="px-5 py-2.5">
-                  <a href={route(`/bags/${bag.id}`)} class="font-medium text-ink">{bag.name}</a>
+                  <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
                   {#if bag.roaster}<span class="block text-[0.82rem] text-muted">{bag.roaster}</span>{/if}
                 </td>
-                <td class="hidden px-2 py-2.5 text-right tabular-nums text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
-                {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right tabular-nums text-muted sm:table-cell">
+                <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
+                {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
                     {formatMoney(bag.item_cents ?? 0)}
                   </td>{/if}
-                <td class="px-2 py-2.5 text-right font-medium tabular-nums">{formatMoney(bag.cost_cents)}</td>
-                <td class="px-5 py-2.5 text-right tabular-nums text-muted">
+                <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents)}</td>
+                <td class="px-5 py-2.5 text-right text-muted">
                   {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents)}
                 </td>
               </tr>{/each}
@@ -121,14 +134,14 @@
                   {plural(order.missing, "bag")} not added yet
                   <span class="block text-[0.82rem]">Held back so the bags already added don’t look expensive.</span>
                 </td>
-                <td class="px-2 py-2.5 text-right tabular-nums">{formatMoney(order.missing_cents)}</td>
+                <td class="px-2 py-2.5 text-right">{formatMoney(order.missing_cents)}</td>
                 <td class="px-5 py-2.5"></td>
               </tr>{/if}
           </tbody>
         </table>
       {/if}
       {#if order.missing > 0 || !order.box}<div class="border-t border-line px-5 py-3">
-          <a href={route(`/add?order=${order.id}`)} class="text-[0.88rem]">Add a bag to this order</a>
+          <a href={route(`/add?order=${order.id}`)} class="inline-flex min-h-7 items-center text-[0.88rem] pointer-coarse:min-h-11">Add a bag to this order</a>
         </div>{/if}
     </section>
 
@@ -139,32 +152,32 @@
           {#if !order.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
           <label class="stack">
             {order.box ? "Box month" : "Order date"}
-            <input class="field pr-2" type="date" max={today} bind:value={draft.date} />
+            <input class="field h-11 pr-2" type="date" max={today} bind:value={draft.date} />
           </label>
         </div>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <label class="stack">
             Total ($)
-            <input class="field tabular-nums" inputmode="decimal" bind:value={draft.total} />
+            <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} aria-invalid={invalid === "total" ? "true" : undefined} />
           </label>
           <label class="stack">
             Items ($)
-            <input class="field tabular-nums" inputmode="decimal" bind:value={draft.items} placeholder="Optional" />
+            <input id="order-items" class="field" inputmode="decimal" bind:value={draft.items} placeholder="Optional" aria-invalid={invalid === "items" ? "true" : undefined} />
           </label>
           <label class="stack">
             Shipping ($)
-            <input class="field tabular-nums" inputmode="decimal" bind:value={draft.shipping} placeholder="0" />
+            <input id="order-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" aria-invalid={invalid === "shipping" ? "true" : undefined} />
           </label>
           <label class="stack">
             Tax ($)
-            <input class="field tabular-nums" inputmode="decimal" bind:value={draft.tax} placeholder="0" />
+            <input id="order-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" aria-invalid={invalid === "tax" ? "true" : undefined} />
           </label>
           <label class="stack">
             Discount ($)
-            <input class="field tabular-nums" inputmode="decimal" bind:value={draft.discount} placeholder="0" />
+            <input id="order-discount" class="field" inputmode="decimal" bind:value={draft.discount} placeholder="Optional" aria-invalid={invalid === "discount" ? "true" : undefined} />
           </label>
         </div>
-        <small class="muted">The total is what your card was charged. If the lines don’t add up to it, the gap shows as other fees.</small>
+        <small class="muted">The total is what your card was charged. Any gap shows as other fees.</small>
         <label class="stack">
           Note
           <input class="field" bind:value={draft.note} placeholder="Optional" />
@@ -192,11 +205,11 @@
         <dl class="m-0 grid gap-1.5 text-[0.9rem]">
           {#each order.lines as line (line.label)}<div class="flex justify-between gap-4" class:text-muted={line.muted}>
               <dt>{line.label}</dt>
-              <dd class="m-0 tabular-nums">{line.cents < 0 ? "−" + formatMoney(-line.cents) : formatMoney(line.cents)}</dd>
+              <dd class="m-0">{line.cents < 0 ? "−" + formatMoney(-line.cents) : formatMoney(line.cents)}</dd>
             </div>{/each}
           <div class="mt-1 flex justify-between gap-4 border-t border-line pt-2 font-semibold">
             <dt>Total charged</dt>
-            <dd class="m-0 tabular-nums">{formatMoney(order.total_cents)}</dd>
+            <dd class="m-0">{formatMoney(order.total_cents)}</dd>
           </div>
         </dl>
         {#if order.note}<p class="muted m-0 mt-3 text-[0.85rem]">{order.note}</p>{/if}

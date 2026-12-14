@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, moneyInput, parseMoney, splitOrder } from "../src/shared/cost";
+import { formatMoney, moneyInput, orderPartsError, parseMoney, splitOrder } from "../src/shared/cost";
 
 const bag = (id: number, amount_g: number, item_cents: number | null = null) => ({ id, amount_g, item_cents });
 const sum = (costs: { cost_cents: number }[]) => costs.reduce((a, c) => a + c.cost_cents, 0);
@@ -53,7 +53,19 @@ describe("parseMoney", () => {
     expect(parseMoney(" ")).toBeNull();
     expect(parseMoney("12.345")).toBeUndefined();
     expect(parseMoney("-3")).toBeUndefined();
+    expect(parseMoney("6,5")).toBe(650);
+    expect(parseMoney("6,50")).toBe(650);
+    expect(parseMoney("1,250")).toBe(125000);
+    expect(parseMoney("1,2,3")).toBeUndefined();
     expect(moneyInput(8400)).toBe("84");
     expect(moneyInput(8450)).toBe("84.50");
+  });
+});
+
+describe("orderPartsError", () => {
+  it("rejects shipping and tax above the total", () => {
+    expect(orderPartsError(4000, 6500, 0, 0)).toMatch(/more than the total/);
+    expect(orderPartsError(4000, 3000, 500, 0)).toBeNull();
+    expect(orderPartsError(4000, 4500, 0, 1000)).toBeNull();
   });
 });
