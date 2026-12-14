@@ -85,17 +85,13 @@ export interface RewindReport {
   totalBags: number;
   totalGrams: number;
   estimatedCups: number;
-  weeksWorth: number;
   weeklyGrams: number;
   avgBagGrams: number;
   uniqueRoasters: number;
   uniqueOrigins: number;
-  uniqueProcesses: number;
-  uniqueVarietals: number;
   uniqueTastingNotes: number;
   months: MonthBucket[];
   peakMonth: MonthBucket | null;
-  longestMonthStreak: number;
   activeMonths: number;
   avgBagsPerActiveMonth: number;
   busiestRoastDay: BusiestRoastDay | null;
@@ -346,7 +342,6 @@ export function buildRewind(
   const totalGrams = bags.reduce((sum, b) => sum + b.amount_g, 0);
   const estimatedCups = Math.round(totalGrams / GRAMS_PER_CUP);
   const safeWeekly = Math.max(1, weeklyGrams);
-  const weeksWorth = Math.round((totalGrams / safeWeekly) * 10) / 10;
   const avgBagGrams = totalBags ? Math.round(totalGrams / totalBags) : 0;
 
   // Monthly distribution
@@ -393,16 +388,6 @@ export function buildRewind(
     [...byRoastDate.values()]
       .filter((d) => d.bags >= 2)
       .sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.date.localeCompare(b.date))[0] ?? null;
-  let longestMonthStreak = 0;
-  let currentStreak = 0;
-  for (const m of months) {
-    if (m.bags > 0) {
-      currentStreak += 1;
-      if (currentStreak > longestMonthStreak) longestMonthStreak = currentStreak;
-    } else {
-      currentStreak = 0;
-    }
-  }
   const peakMonth =
     totalBags > 0
       ? [...months].sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.month - b.month)[0]
@@ -590,17 +575,13 @@ export function buildRewind(
     totalBags,
     totalGrams,
     estimatedCups,
-    weeksWorth,
     weeklyGrams: safeWeekly,
     avgBagGrams,
     uniqueRoasters: roasters.unique,
     uniqueOrigins: origins.unique,
-    uniqueProcesses: processes.unique,
-    uniqueVarietals: varietals.unique,
     uniqueTastingNotes: allNotesSorted.length,
     months,
     peakMonth,
-    longestMonthStreak,
     activeMonths,
     avgBagsPerActiveMonth,
     busiestRoastDay,
