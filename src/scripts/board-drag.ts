@@ -1,5 +1,5 @@
 import type { BagState } from "../shared/rest";
-import type { ToastAction, ToastSpec, UndoSpec } from "./bag-actions";
+import type { ToastAction, ToastSpec, UndoSpec } from "../lib/toast";
 
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
 type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | null };
