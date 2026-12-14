@@ -145,7 +145,7 @@
         <Icon name="arrow-counter-clockwise" size={16} />
         Reset demo
       </button>
-      <span class="signup">Signups coming soon</span>
+      <a class="signup" href="/">About Off Roast</a>
     </div>
   </aside>
 </header>
@@ -236,11 +236,20 @@
     text-underline-offset: 0.2em;
   }
 
-  .demo-bar button:hover {
+  .signup {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    text-underline-offset: 0.2em;
+  }
+
+  .demo-bar button:hover,
+  .signup:hover {
     text-decoration: underline;
   }
 
-  .demo-bar button:focus-visible {
+  .demo-bar button:focus-visible,
+  .signup:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -3px;
     border-radius: 0.375rem;
@@ -251,7 +260,6 @@
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 0 0.5rem;
-      padding-block-start: 0.625rem;
       font-size: 0.8125rem;
     }
 
