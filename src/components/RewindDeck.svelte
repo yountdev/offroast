@@ -463,8 +463,8 @@
                 </p>
               {/if}
 
-              <div class="-mx-2 overflow-x-auto px-2 pb-1">
-                <div class="grid min-w-[33rem] grid-cols-12 items-end gap-1.5 sm:min-w-0 sm:gap-2" role="group" aria-label="Monthly bag count chart from January to December">
+              <div class="pb-1">
+                <div class="grid grid-cols-12 items-end gap-1 sm:gap-2" role="group" aria-label="Monthly bag count chart from January to December">
                   {#each report.months as m (m.month)}
                     {@const isPeak = report.peakMonth?.month === m.month && m.bags > 0}
                     {@const isSelected = selectedMonth === m.month}
@@ -472,7 +472,7 @@
                     {#if m.bags > 0}
                       <button
                         type="button"
-                        class="group flex min-w-11 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui sm:min-w-0"
+                        class="group flex min-w-0 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
                         aria-expanded={isSelected}
                         aria-controls={isSelected ? "rewind-month-panel" : undefined}
                         aria-label={`${m.fullLabel}: ${plural(m.bags, "bag")}`}
@@ -490,14 +490,14 @@
                           ></span>
                         </span>
                         <span class={`text-[0.75rem] ${isSelected || isPeak ? "font-semibold text-ink" : "text-muted"}`}>
-                          {m.label}
+                          <span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span>
                         </span>
                       </button>
                     {:else}
-                      <div class="flex min-w-11 flex-col items-center gap-1.5 font-ui sm:min-w-0">
+                      <div class="flex min-w-0 flex-col items-center gap-1.5 font-ui">
                         <span class="text-[0.75rem] text-muted" aria-hidden="true">&nbsp;</span>
                         <div class="flex h-36 w-full items-end rounded-t-[4px] bg-sunken/50"></div>
-                        <span class="text-[0.75rem] text-muted">{m.label}</span>
+                        <span class="text-[0.75rem] text-muted"><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span>
                       </div>
                     {/if}
                   {/each}
@@ -511,7 +511,7 @@
                       <h3 class="m-0 text-base font-semibold text-ink">
                         {selectedMonthBucket.fullLabel} {report.year}
                       </h3>
-                      <span class="text-[0.82rem] tabular-nums text-muted">
+                      <span class="text-[0.82rem] text-muted">
                         {plural(selectedMonthBucket.bags, "bag")} / {formatWeight(selectedMonthBucket.grams)}
                       </span>
                     </div>
@@ -544,19 +544,19 @@
               <dl class="m-0 mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5 font-ui sm:gap-4">
                 <div>
                   <dt class="text-[0.82rem] text-muted">Average bag</dt>
-                  <dd class="m-0 mt-0.5 text-[1rem] font-bold whitespace-nowrap tabular-nums text-ink sm:text-[1.15rem]">
+                  <dd class="m-0 mt-0.5 text-[1rem] font-bold whitespace-nowrap text-ink sm:text-[1.15rem]">
                     {formatGrams(report.avgBagGrams)}
                   </dd>
                 </div>
                 <div>
                   <dt class="text-[0.82rem] text-muted">Active pace</dt>
-                  <dd class="m-0 mt-0.5 text-[1rem] font-bold whitespace-nowrap tabular-nums text-ink sm:text-[1.15rem]">
+                  <dd class="m-0 mt-0.5 text-[1rem] font-bold whitespace-nowrap text-ink sm:text-[1.15rem]">
                     {report.avgBagsPerActiveMonth.toLocaleString("en-US", { maximumFractionDigits: 1 })} / mo
                   </dd>
                 </div>
                 <div>
                   <dt class="text-[0.82rem] text-muted">Active months</dt>
-                  <dd class="m-0 mt-0.5 text-[1rem] font-bold whitespace-nowrap tabular-nums text-ink sm:text-[1.15rem]">
+                  <dd class="m-0 mt-0.5 text-[1rem] font-bold whitespace-nowrap text-ink sm:text-[1.15rem]">
                     {report.activeMonths} / 12
                   </dd>
                 </div>
@@ -621,7 +621,7 @@
                               {r.name}
                             </span>
                           </span>
-                          <span class="shrink-0 text-[0.84rem] tabular-nums text-muted">
+                          <span class="shrink-0 text-[0.84rem] text-muted">
                             {plural(r.bags, "bag")} / {formatWeight(r.grams)}
                           </span>
                         </div>

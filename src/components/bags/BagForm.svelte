@@ -830,24 +830,26 @@
     </div>
   {/if}
 
-  <div class="col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4">
+  <div class="col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:bg-surface max-md:pb-3">
     {#if error && !fieldError}<p id={`${formId}-error`} class="note note-error" role="alert">{error}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <button class="btn" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>
+      <div class="flex flex-wrap items-center gap-2 max-sm:w-full">
+        <button class="btn max-sm:flex-1" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>
         {#if onCancel || cancelHref}
           {#if confirmDiscard}
             <span class="font-ui text-[0.88rem] text-muted">Discard unsaved changes?</span>
             <button class="btn btn-small btn-danger" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
             <button class="btn btn-small btn-quiet" type="button" disabled={busy} onclick={() => (confirmDiscard = false)}>Keep editing</button>
           {:else}
-            <button class="btn btn-quiet" type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
+            <button class="btn btn-quiet max-sm:flex-1" type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
           {/if}
         {/if}
       </div>
-      {#if footerRight}
-        {@render footerRight()}
-      {/if}
     </div>
   </div>
+  {#if footerRight}
+    <div class="col-span-full flex justify-start md:justify-end">
+      {@render footerRight()}
+    </div>
+  {/if}
 </form>

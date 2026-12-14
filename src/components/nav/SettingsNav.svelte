@@ -9,7 +9,7 @@
 </script>
 
 <nav aria-label="Settings" class="mb-7 font-ui lg:sticky lg:top-6 lg:mb-0">
-  <div class="flex flex-wrap gap-1.5 lg:grid lg:gap-5">
+  <div class="flex flex-wrap gap-1 lg:grid lg:gap-5">
     {#each groups as group}
       <div class="contents lg:grid lg:gap-0.5">
         {#if group.label}
@@ -19,7 +19,7 @@
           <a
             href={route(p.href)}
             aria-current={p.key === page ? "page" : undefined}
-            class="flex min-h-10 items-center rounded-md border border-line px-3 text-[0.9rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11 lg:min-h-9 lg:border-transparent lg:text-base lg:hover:bg-sunken lg:aria-[current=page]:border-transparent"
+            class="flex min-h-10 items-center rounded-md border border-line px-2.5 text-[0.88rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11 lg:min-h-9 lg:border-transparent lg:text-base lg:hover:bg-sunken lg:aria-[current=page]:border-transparent"
           >
             {p.label}
           </a>

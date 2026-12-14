@@ -234,7 +234,7 @@
     </div>
 
     {#if !editingBag}
-      <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:[&>button]:gap-1.5 max-sm:[&>button]:px-2">
+      <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:min-h-11 max-sm:[&>button]:justify-center max-sm:[&>button]:gap-1.5 max-sm:[&>button]:px-2 max-sm:[&>button]:leading-tight max-sm:[&>button:last-child:nth-child(odd)]:col-span-2">
         {#if bag.state === "sealed"}
           <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${bag.name} opened.`, undo: { type: "state", id: bag.id, state: "sealed", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
             <Icon name="coffee" size={16} /> Open bag

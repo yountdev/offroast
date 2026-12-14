@@ -212,11 +212,11 @@
       aria-controls={`edit-${row.id}`}
       onclick={() => toggle(row)}
     >
-      <span class="flex min-w-0 flex-1 items-baseline gap-2.5">
+      <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 sm:flex-nowrap">
         {#if list === "tasting_note"}
-          <span class={`${row.family ? `chip tone-${FAMILY_TONE[row.family]}` : "chip chip-plain"} truncate`}>{row.name}</span>
+          <span class={`${row.family ? `chip tone-${FAMILY_TONE[row.family]}` : "chip chip-plain"} max-w-full max-sm:whitespace-normal sm:truncate`}>{row.name}</span>
         {:else}
-          <span class="truncate text-base">{row.name}</span>
+          <span class="min-w-0 text-base wrap-break-word sm:truncate">{row.name}</span>
         {/if}
         <span class="shrink-0 text-[0.82rem] text-muted tabular-nums">{row.bags ? plural(row.bags, "bag") : "Unused"}</span>
       </span>
