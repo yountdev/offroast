@@ -15,9 +15,9 @@
       timeZoneName: "short",
     });
 
-  let deployed = $state(formatTime("en-US", "UTC"));
+  let buildTime = $state(formatTime("en-US", "UTC"));
   onMount(() => {
-    deployed = formatTime();
+    buildTime = formatTime();
   });
 </script>
 
@@ -29,7 +29,7 @@
 >
   <div class="flex items-baseline gap-2 font-mono">
     <span class="font-semibold text-ink">v{__APP_VERSION__}</span>
-    <code title="Commit">{__APP_COMMIT__}</code>
+    <code title="Commit">({__APP_COMMIT__})</code>
   </div>
-  <span>Deployed <time datetime={__APP_BUILT_AT__}>{deployed}</time></span>
+  <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
 </footer>
