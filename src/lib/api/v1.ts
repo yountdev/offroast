@@ -11,7 +11,7 @@ import { createBearerSession, endSessionByHash, readBearerSession, type Session 
 import { iso } from "../auth/time";
 import { changesSince } from "../db/changes";
 import { DbError } from "../db/errors";
-import { HEIF_REASON, isHeif, readBagImage, storeBagImageBytes } from "../scrape-image";
+import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
 export const API_PREFIX = "/api/v1";
@@ -48,7 +48,11 @@ interface Call {
   env: ApiEnv;
   data: DataContext;
   session: Session | null;
+  defer: Defer;
 }
+
+/** Runs work after the response is sent (the Worker's waitUntil). */
+export type Defer = (work: Promise<unknown>) => void;
 
 type Handler = (call: Call) => Promise<unknown>;
 interface Route {
@@ -94,7 +98,7 @@ async function bodyInput(request: Request): Promise<Record<string, unknown>> {
 }
 
 async function input(call: Call, extra: Record<string, unknown> = {}) {
-  const base = call.request.method === "GET" || call.request.method === "DELETE" ? queryInput(call.url) : await bodyInput(call.request);
+  const base = ["GET", "HEAD", "DELETE"].includes(call.request.method) ? queryInput(call.url) : await bodyInput(call.request);
   const today = call.request.headers.get(CLIENT_DATE_HEADER);
   return { ...(today && isIsoDate(today) ? { today } : {}), ...base, ...extra };
 }
@@ -149,21 +153,21 @@ on(
   async (call) => {
     const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
     // Every caller gets a request id, so the answer doesn't reveal which address is the owner's.
+    // The owner's code is issued and mailed after the response, so timing doesn't reveal it either.
     const request = randomToken();
     if (email.toLowerCase() !== call.env.OWNER_EMAIL.toLowerCase()) return { request };
-    const code = await issueAppLoginCode(call.env.DB, request);
-    if (!code) return { request };
-    if (relyingParty(call.env as Env, call.request).local) {
-      console.log(`Sign-in code: ${code}`);
-    } else {
-      try {
-        await sendLoginCodeEmail(call.env as Env, code);
-      } catch (err) {
-        const { code: errCode, message } = (err ?? {}) as { code?: string; message?: string };
-        console.error("Sign-in email failed", errCode, message);
-        throw new ApiError("INTERNAL_SERVER_ERROR", "The email couldn't be sent. Try again in a minute.");
-      }
-    }
+    const local = relyingParty(call.env as Env, call.request).local;
+    call.defer(
+      (async () => {
+        const code = await issueAppLoginCode(call.env.DB, request);
+        if (!code) return;
+        if (local) console.log(`Sign-in code: ${code}`);
+        else await sendLoginCodeEmail(call.env as Env, code);
+      })().catch((err) => {
+        const { code, message } = (err ?? {}) as { code?: string; message?: string };
+        console.error("Sign-in email failed", code, message);
+      }),
+    );
     return { request };
   },
   false,
@@ -252,14 +256,33 @@ on("DELETE", "freezes/:id", (call) => run(bags.deleteFreeze, call, { id: idParam
 on("GET", "bags/:id/image", async (call) => {
   const obj = await readBagImage(call.env.BACKUPS, call.env.DB, idParam(call));
   if (!obj) throw new ApiError("NOT_FOUND", "This bag has no photo.");
-  return new Response(obj.body, {
-    headers: {
-      "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg",
-      "Cache-Control": "private, max-age=31536000, immutable",
-      ETag: obj.httpEtag,
-    },
-  });
+  // The URL stays the same when the photo changes, so clients revalidate with the ETag every time.
+  const headers = { "Cache-Control": "private, no-cache", ETag: obj.httpEtag };
+  if (call.request.headers.get("if-none-match") === obj.httpEtag) return new Response(null, { status: 304, headers });
+  return new Response(obj.body, { headers: { ...headers, "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg" } });
 });
+
+const TOO_BIG = "Image must be under 5 MB.";
+
+/** The body, refused once it passes `max` bytes instead of buffering all of it. */
+async function readCapped(request: Request, max: number): Promise<ArrayBuffer> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) throw new ApiError("BAD_REQUEST", TOO_BIG);
+  if (!request.body) return new ArrayBuffer(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > max) throw new ApiError("BAD_REQUEST", TOO_BIG);
+    chunks.push(chunk);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
 
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
@@ -267,7 +290,7 @@ on("PUT", "bags/:id/image", async (call) => {
   const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE id = ?").bind(id).first<{ image_key: string | null }>();
   if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
   const type = call.request.headers.get("content-type") ?? "";
-  const bytes = await call.request.arrayBuffer();
+  const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
   const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, id, bytes, type, row.image_key);
   if (!res.ok) throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
@@ -344,8 +367,13 @@ function match(method: string, path: string) {
     if (route.parts.length !== parts.length) continue;
     const params: Record<string, string> = {};
     const ok = route.parts.every((p, i) => {
-      if (p.startsWith(":")) return (params[p.slice(1)] = decodeURIComponent(parts[i])), true;
-      return p === parts[i];
+      if (!p.startsWith(":")) return p === parts[i];
+      try {
+        params[p.slice(1)] = decodeURIComponent(parts[i]);
+        return true;
+      } catch {
+        return false;
+      }
     });
     if (!ok) continue;
     if (route.method !== method && !(method === "HEAD" && route.method === "GET")) {
@@ -361,7 +389,7 @@ function errorResponse(code: ErrorCode, message: string, issues?: unknown, heade
   return Response.json({ error: { code, message, ...(issues ? { issues } : {}) } }, { status: STATUS[code], headers });
 }
 
-export async function handleApi(request: Request, env: ApiEnv, data: DataContext): Promise<Response> {
+export async function handleApi(request: Request, env: ApiEnv, data: DataContext, defer: Defer = () => {}): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== API_PREFIX && !url.pathname.startsWith(API_PREFIX + "/")) return errorResponse("NOT_FOUND", "Not found.");
   const found = match(request.method, url.pathname.slice(API_PREFIX.length));
@@ -373,7 +401,7 @@ export async function handleApi(request: Request, env: ApiEnv, data: DataContext
     if (found.route.auth && !session) {
       return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, { "WWW-Authenticate": 'Bearer realm="offroast"' });
     }
-    const result = await found.route.handler({ request, url, params: found.params, env, data, session });
+    const result = await found.route.handler({ request, url, params: found.params, env, data, session, defer });
     if (result instanceof Response) return result;
     if (result instanceof NoContent) return new Response(null, { status: 204 });
     if (result instanceof Created) return Response.json(result.body, { status: 201 });
