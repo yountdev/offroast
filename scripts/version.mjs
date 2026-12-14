@@ -1,0 +1,54 @@
+import { execFileSync } from "node:child_process";
+
+const BASE = [1, 0, 0];
+export const TYPES = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"];
+const SUBJECT = /^(\w+)(?:\([\w./-]+\))?(!)?: \S/;
+const BREAKING_FOOTER = /^BREAKING[ -]CHANGE:/m;
+
+/** @param {string} subject */
+export function isConventional(subject) {
+  const match = SUBJECT.exec(subject);
+  return Boolean(match && TYPES.includes(match[1]));
+}
+
+/** @param {{ subject: string; body: string }[]} commits oldest first */
+export function versionFrom(commits) {
+  let [major, minor, patch] = BASE;
+  for (const { subject, body } of commits) {
+    const match = SUBJECT.exec(subject);
+    if (!match || !TYPES.includes(match[1])) continue;
+    if (match[2] || BREAKING_FOOTER.test(body)) [major, minor, patch] = [major + 1, 0, 0];
+    else if (match[1] === "feat") [minor, patch] = [minor + 1, 0];
+    else if (match[1] === "fix") patch += 1;
+  }
+  return `${major}.${minor}.${patch}`;
+}
+
+function git(...args) {
+  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+}
+
+export function buildInfo() {
+  let version = "0.0.0";
+  let commit = "unknown";
+  try {
+    if (git("rev-parse", "--is-shallow-repository") === "true") {
+      throw new Error("Shallow clone: fetch full history to compute the version");
+    }
+    const log = git("log", "--reverse", "--topo-order", "--no-merges", "--format=%s%x1f%b%x1e");
+    const commits = log
+      .split("\x1e")
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .map((entry) => {
+        const [subject, body = ""] = entry.split("\x1f");
+        return { subject, body };
+      });
+    version = versionFrom(commits);
+    commit = git("rev-parse", "--short=7", "HEAD");
+  } catch (error) {
+    if (process.env.CI === "true") throw error;
+  }
+  if (process.env.CI !== "true") version += "-dev";
+  return { version, commit, builtAt: new Date().toISOString() };
+}
