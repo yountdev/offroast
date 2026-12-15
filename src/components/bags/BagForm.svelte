@@ -58,7 +58,7 @@
   let busy = $state(false);
   let allowUnload = false;
   let error = $state("");
-  let fieldError = $state<"name" | "amount" | "product_url" | "agtron" | "rest_days" | "order_seller" | "order_total" | "order_extra" | "item_price" | null>(
+  let fieldError = $state<"name" | "amount" | "roast_date" | "product_url" | "agtron" | "rest_days" | "order_seller" | "order_total" | "order_extra" | "item_price" | null>(
     null,
   );
   let confirmDiscard = $state(false);
@@ -299,6 +299,12 @@
       amountInput?.focus();
       return;
     }
+    if (values.roast_date && values.roast_date > today) {
+      fieldError = "roast_date";
+      error = "The roast date can’t be in the future.";
+      roastDateInput?.focus();
+      return;
+    }
     const trimmedUrl = productUrl.trim();
     if (trimmedUrl && !/^https?:\/\/.+/i.test(trimmedUrl)) {
       fieldError = "product_url";
@@ -467,9 +473,14 @@
           class="field pr-2"
           max={today}
           bind:value={values.roast_date}
-          aria-describedby={askRoastDate && !values.roast_date ? `${formId}-roast-date-ask` : undefined}
+          aria-invalid={fieldError === "roast_date" ? "true" : undefined}
+          aria-describedby={fieldError === "roast_date" ? `${formId}-roast-date-error` : askRoastDate && !values.roast_date ? `${formId}-roast-date-ask` : undefined}
+          oninput={() => clearFieldError("roast_date")}
         />
       </div>
+      {#if fieldError === "roast_date" && error}
+        <p id={`${formId}-roast-date-error`} class="note note-error" role="alert">{error}</p>
+      {/if}
       {#if values.roast_date !== today}
         <div>
           <button

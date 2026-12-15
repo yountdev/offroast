@@ -355,6 +355,13 @@ describe("opened and emptied dates", () => {
     await rejects(updateBag(db(), { id: bag.id, roast_date: "2026-11-25" }, TODAY), "BAD_REQUEST");
     await rejects(updateBag(db(), { id: bag.id, state: "empty", emptied_on: "2026-11-19" }, TODAY), "BAD_REQUEST");
   });
+
+  it("refuses roast dates in the future", async () => {
+    await rejects(add({ roast_date: "2026-12-11" }), "BAD_REQUEST");
+    const bag = await add({ roast_date: TODAY });
+    await rejects(updateBag(db(), { id: bag.id, roast_date: "2027-12-10" }, TODAY), "BAD_REQUEST");
+    expect((await updateBag(db(), { id: bag.id, name: "Renamed" }, TODAY)).roast_date).toBe(TODAY);
+  });
 });
 
 describe("lifecycle date undo", () => {
