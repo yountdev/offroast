@@ -62,7 +62,7 @@ export interface RulerView {
   source: string;
 }
 
-export function rulerView(bag: RulerBag): RulerView | null {
+export function rulerView(bag: RulerBag, showLevel = true): RulerView | null {
   const status = bag.rest;
   if (!status || bag.days_rested === null || bag.state === "empty") return null;
   const { window: w, stage, days_to_next } = status;
@@ -123,7 +123,9 @@ export function rulerView(bag: RulerBag): RulerView | null {
         ? bag.roaster_rest_days != null
           ? `From ${possessive(roasterName)} ${bag.roaster_rest_days}-day rest`
           : `From ${possessive(roasterName)} minimum rest`
-        : `From the ${level} window`;
+        : showLevel
+          ? `From the ${level} window`
+          : "From your rest window settings";
 
   if (status.agtronAdjustment !== null) source += `, adjusted for Agtron ${status.agtronAdjustment}`;
   if (status.decafAdjustment) source += ", shortened for decaf";

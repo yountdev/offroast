@@ -45,6 +45,11 @@ describe("rulerView", () => {
     expect(rulerView(bag({ days_rested: 10, state: "empty" }))).toBeNull();
   });
 
+  it("names the level window only while roast level is shown", () => {
+    expect(rulerView(bag({ days_rested: 12 }))?.source).toMatch(/^From the .+ window$/);
+    expect(rulerView(bag({ days_rested: 12 }), false)?.source).toBe("From your rest window settings");
+  });
+
   it("gives state-aware waiting cues for resting bags", () => {
     expect(rulerView(bag({ days_rested: 12 }))?.line).toBe("Wait ~3 wk");
     expect(rulerView(bag({ days_rested: 25 }))?.line).toBe("Ready this week");
