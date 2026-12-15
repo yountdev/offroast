@@ -27,7 +27,10 @@
   };
   const label = (item: NamedCount | TextCount | RegionCount) => ("label" in item ? item.label : item.name);
   const TOP = 5;
-  const tone = (i: number) => `color-mix(in srgb, var(--color-ink) ${[78, 62, 48, 36, 26][i] ?? 14}%, var(--color-surface))`;
+  const tone = (i: number) =>
+    i < TOP
+      ? `color-mix(in oklab, var(--color-accent) ${[100, 82, 66, 52, 40][i]}%, var(--color-rank-fade))`
+      : "color-mix(in srgb, var(--color-muted) 30%, var(--color-surface))";
   const slices = $derived.by(() => {
     const top = items.slice(0, items.length > TOP + 1 ? TOP : TOP + 1);
     const rest = items.slice(top.length);

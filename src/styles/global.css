@@ -27,6 +27,7 @@
   --color-mark-open: #47a36b;
   --color-mark-frozen: #9b6fd6;
   --color-mark-empty: #8c8279;
+  --color-rank-fade: #ffffff;
   --color-roast-1: #d4c3a9;
   --color-roast-2: #bca17c;
   --color-roast-3: #a58259;
@@ -73,6 +74,7 @@
     --color-mark-open: #4fb07a;
     --color-mark-frozen: #9d7bdc;
     --color-mark-empty: #8a8077;
+    --color-rank-fade: #5c554e;
     --color-roast-1: #f6e5ca;
     --color-roast-2: #e2c59f;
     --color-roast-3: #cda87e;
@@ -383,6 +385,25 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
 [data-hide-rest] [data-rest-ruler],
 [data-hide-rest] [data-rest-slot] {
   display: none;
+}
+
+[data-donut] svg path {
+  transition: opacity 120ms ease-out;
+}
+
+[data-donut][data-active] svg path {
+  opacity: 0.3;
+}
+
+[data-donut][data-active] svg [data-on] path,
+[data-donut][data-active] svg path[data-on] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-donut] svg path {
+    transition: none;
+  }
 }
 
 [data-view="donut"] > [data-view-pane="bars"],

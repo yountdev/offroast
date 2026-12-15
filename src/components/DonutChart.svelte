@@ -11,7 +11,6 @@
 </script>
 
 <script lang="ts">
-  import { plural } from "../lib/ui";
 
   interface Props {
     title: string;
@@ -56,7 +55,7 @@
     });
   });
   const row =
-    "col-span-4 -mx-1.5 grid min-h-8 grid-cols-subgrid items-center rounded-md border-0 bg-transparent px-1.5 text-left font-ui text-[0.9rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11";
+    "col-span-4 -mx-1.5 grid min-h-8 grid-cols-subgrid items-center rounded-md border-0 bg-transparent px-1.5 text-left font-ui text-[0.9rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken data-on:bg-sunken pointer-coarse:min-h-11";
 </script>
 
 {#snippet cells(s: Slice)}
@@ -66,22 +65,28 @@
   <span class="min-w-[2.4rem] text-right text-[0.82rem] tabular-nums text-muted">{pct(s.count)}%</span>
 {/snippet}
 
-<div class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[21rem]:flex-row @[21rem]:justify-start">
+<div data-donut class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[21rem]:flex-row @[21rem]:justify-start">
   <div class="relative size-[8.5rem] shrink-0 @[30rem]:size-[9.5rem]">
-    <svg viewBox="0 0 100 100" class="block size-full" role="img" aria-label={`${title}: ${shown.map((s) => `${s.label} ${s.count}`).join(", ")}`}>
-      {#each arcs as a (a.key)}<path d={a.d} fill={a.color} fill-rule="evenodd"
-          ><title>{`${a.label}: ${plural(a.count, unit[0], unit[1])}, ${pct(a.count)}%`}</title></path
-        >{/each}
+    <svg viewBox="0 0 100 100" class="block size-full overflow-visible" aria-hidden="true">
+      {#each arcs as a (a.key)}{@const attrs = { "data-slice": a.key, "data-label": a.label, "data-pct": `${pct(a.count)}%` }}{#if a.href}<a
+            href={a.href}
+            tabindex="-1"
+            {...attrs}><path d={a.d} fill={a.color} fill-rule="evenodd" /></a
+          >{:else}<path d={a.d} fill={a.color} fill-rule="evenodd" class={a.showsBars ? "cursor-pointer" : ""} data-view-set={a.showsBars ? "bars" : undefined} {...attrs} />{/if}{/each}
     </svg>
-    <div class="pointer-events-none absolute inset-0 grid place-content-center text-center" aria-hidden="true">
-      <span class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{total}</span>
-      <span class="mt-1 text-[0.78rem] leading-none text-muted">{total === 1 ? unit[0] : unit[1]}</span>
+    <div class="pointer-events-none absolute inset-0 grid place-content-center justify-items-center text-center" aria-hidden="true">
+      <span data-center-value data-default={total} class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{total}</span>
+      <span
+        data-center-label
+        data-default={total === 1 ? unit[0] : unit[1]}
+        class="mt-1 line-clamp-2 max-w-[5.25rem] text-[0.78rem] leading-tight text-muted">{total === 1 ? unit[0] : unit[1]}</span
+      >
     </div>
   </div>
   <ul class="m-0 grid w-fit max-w-full list-none grid-cols-[0.7rem_minmax(0,max-content)_auto_auto] gap-x-2 p-0">
     {#each shown as s (s.key)}<li class="col-span-4 grid grid-cols-subgrid">
-        {#if s.showsBars}<button type="button" data-view-set="bars" class={`${row} cursor-pointer`}>{@render cells(s)}</button
-          >{:else if s.href}<a href={s.href} class={row}>{@render cells(s)}</a>{:else}<div class={row}>{@render cells(s)}</div>{/if}
+        {#if s.showsBars}<button type="button" data-view-set="bars" data-slice={s.key} class={`${row} cursor-pointer`}>{@render cells(s)}</button
+          >{:else if s.href}<a href={s.href} data-slice={s.key} class={row}>{@render cells(s)}</a>{:else}<div data-slice={s.key} class={row}>{@render cells(s)}</div>{/if}
       </li>{/each}
   </ul>
 </div>

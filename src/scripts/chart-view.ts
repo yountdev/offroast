@@ -25,3 +25,32 @@ export function initChartViews() {
     });
   });
 }
+
+/** Hovering or focusing a slice or its legend row highlights it and shows it in the middle of the donut. */
+export function initDonuts() {
+  document.querySelectorAll<HTMLElement>("[data-donut]").forEach((donut) => {
+    const value = donut.querySelector<HTMLElement>("[data-center-value]")!;
+    const label = donut.querySelector<HTMLElement>("[data-center-label]")!;
+    const show = (key: string | null) => {
+      donut.querySelectorAll("[data-on]").forEach((el) => el.removeAttribute("data-on"));
+      const slice = key ? donut.querySelector<SVGElement>(`svg [data-slice="${CSS.escape(key)}"]`) : null;
+      if (!key || !slice) {
+        delete donut.dataset.active;
+        value.textContent = value.dataset.default ?? "";
+        label.textContent = label.dataset.default ?? "";
+        return;
+      }
+      donut.dataset.active = "";
+      donut.querySelectorAll(`[data-slice="${CSS.escape(key)}"]`).forEach((el) => el.setAttribute("data-on", ""));
+      value.textContent = slice.dataset.pct ?? "";
+      label.textContent = slice.dataset.label ?? "";
+    };
+    const from = (e: Event) => (e.target as Element).closest<Element>("[data-slice]")?.getAttribute("data-slice") ?? null;
+    donut.addEventListener("pointerover", (e) => show(from(e)));
+    donut.addEventListener("pointerleave", () => show(null));
+    donut.addEventListener("focusin", (e) => show(from(e)));
+    donut.addEventListener("focusout", (e) => {
+      if (!donut.contains(e.relatedTarget as Node | null)) show(null);
+    });
+  });
+}
