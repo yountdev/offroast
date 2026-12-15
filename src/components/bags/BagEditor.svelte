@@ -6,6 +6,7 @@
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import Icon from "../Icon.svelte";
+  import DateInput from "../DateInput.svelte";
   import { hasFrozenDoses } from "../../shared/rest";
   import BagForm from "./BagForm.svelte";
   import { bagValues, type BagSubmit, type PickerLists } from "./types";
@@ -293,9 +294,8 @@
                 <div class="flex flex-wrap items-end gap-[0.6rem]">
                   <label class="stack">
                     Froze
-                    <input
-                      class="field field-small"
-                      type="date"
+                    <DateInput
+                      class="field field-small w-40"
                       min={bag.roast_date ?? undefined}
                       max={f.ended_on !== null && draft.ended_on ? draft.ended_on : today}
                       aria-invalid={rowError === entry.key || undefined}
@@ -306,9 +306,8 @@
                   {#if f.ended_on !== null}
                     <label class="stack">
                       Thawed
-                      <input
-                        class="field field-small"
-                        type="date"
+                      <DateInput
+                        class="field field-small w-40"
                         min={draft.started_on || undefined}
                         max={today}
                         aria-invalid={rowError === entry.key || undefined}
@@ -362,9 +361,8 @@
               <div class="flex flex-wrap items-end gap-[0.6rem]">
                 <label class="stack">
                   {entry.label}
-                  <input
-                    class="field field-small"
-                    type="date"
+                  <DateInput
+                    class="field field-small w-40"
                     min={entry.kind === "opened" ? (bag.roast_date ?? undefined) : (bag.opened_on ?? undefined)}
                     max={entry.kind === "opened" ? (bag.emptied_on ?? today) : today}
                     aria-invalid={rowError === entry.key || undefined}
