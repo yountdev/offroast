@@ -13,4 +13,4 @@
 {#if level}<abbr class="tag-mini" title={full}>
     <span aria-hidden="true">{ROAST_LEVEL_SHORT[level]}</span>
     <span class="sr-only">{full}</span>
-  </abbr>{/if}
+  </abbr>{:else if agtron !== null}<span class="tag-mini tabular-nums">Agtron {agtron}</span>{/if}
