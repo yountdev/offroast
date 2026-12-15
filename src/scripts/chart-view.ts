@@ -34,19 +34,24 @@ export function initDonuts() {
     const show = (key: string | null) => {
       donut.querySelectorAll("[data-on]").forEach((el) => el.removeAttribute("data-on"));
       const slice = key ? donut.querySelector<SVGElement>(`svg [data-slice="${CSS.escape(key)}"]`) : null;
+      if (key && key === donut.dataset.active) return;
       if (!key || !slice) {
         delete donut.dataset.active;
         value.textContent = value.dataset.default ?? "";
         label.textContent = label.dataset.default ?? "";
         return;
       }
-      donut.dataset.active = "";
+      donut.dataset.active = key;
       donut.querySelectorAll(`[data-slice="${CSS.escape(key)}"]`).forEach((el) => el.setAttribute("data-on", ""));
       value.textContent = slice.dataset.pct ?? "";
       label.textContent = slice.dataset.label ?? "";
     };
     const from = (e: Event) => (e.target as Element).closest<Element>("[data-slice]")?.getAttribute("data-slice") ?? null;
-    donut.addEventListener("pointerover", (e) => show(from(e)));
+    // Gaps and the hole keep the current slice; leaving the whole donut clears it.
+    donut.addEventListener("pointerover", (e) => {
+      const key = from(e);
+      if (key) show(key);
+    });
     donut.addEventListener("pointerleave", () => show(null));
     donut.addEventListener("focusin", (e) => show(from(e)));
     donut.addEventListener("focusout", (e) => {
