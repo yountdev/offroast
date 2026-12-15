@@ -1,6 +1,7 @@
 <script lang="ts">
   import { actions, demo, navigate, route, upload } from "../../lib/client";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
+  import { deviceToday } from "../../lib/device-today.svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
@@ -15,12 +16,14 @@
   let {
     bag,
     lists,
-    today,
+    today: serverToday,
     pricing = null,
     agtron = false,
     rest = false,
     children,
   }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; agtron?: boolean; rest?: boolean; children?: Snippet<[Snippet]> } = $props();
+  const day = deviceToday(untrack(() => serverToday));
+  const today = $derived(day.value);
 
   let editingBag = $state(false);
   let busy = $state(false);
