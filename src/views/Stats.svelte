@@ -97,7 +97,7 @@
 
 {#if allBags.length > 0}<div class="mb-10 grid gap-4 md:grid-cols-2">
     <Donut title="Bags by state" slices={stateSlices} />
-    <Donut title="Roast level" slices={levelSlices} note={unleveled > 0 ? `${plural(unleveled, "bag")} without a level` : ""} />
+    <Donut title="Roast level" slices={levelSlices} note={unleveled > 0 ? `${plural(unleveled, "bag")} without a level` : ""} empty="No roast levels set yet." />
   </div>{/if}
 
 <section id="roasters" tabindex="-1" class={section} aria-labelledby="roasters-title">

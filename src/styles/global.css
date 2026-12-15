@@ -27,7 +27,7 @@
   --color-mark-open: #47a36b;
   --color-mark-frozen: #9b6fd6;
   --color-mark-empty: #8c8279;
-  --color-roast-1: #d9c8b4;
+  --color-roast-1: #d3bea4;
   --color-roast-2: #c2a78a;
   --color-roast-3: #a6876a;
   --color-roast-4: #8a6b50;
@@ -74,12 +74,12 @@
     --color-mark-frozen: #9d7bdc;
     --color-mark-empty: #8a8077;
     --color-roast-1: #eadbc8;
-    --color-roast-2: #d3b89a;
-    --color-roast-3: #b8977a;
-    --color-roast-4: #9c7b5e;
-    --color-roast-5: #806248;
-    --color-roast-6: #664c38;
-    --color-roast-7: #503b2c;
+    --color-roast-2: #d6bc9f;
+    --color-roast-3: #c09f80;
+    --color-roast-4: #a98565;
+    --color-roast-5: #916e51;
+    --color-roast-6: #7b5b42;
+    --color-roast-7: #674b37;
 
     --shadow-float: 0 10px 28px rgb(0 0 0 / 0.48);
   }
