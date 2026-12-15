@@ -1,9 +1,15 @@
 ---
 import Base from "../layouts/Base.astro";
 import Demo from "../demo/Demo.svelte";
+import { env } from "cloudflare:workers";
+
+const preview =
+  "PREVIEW_PR" in env && env.PREVIEW_PR
+    ? { pr: String(env.PREVIEW_PR), sha: "PREVIEW_SHA" in env ? String(env.PREVIEW_SHA) : "" }
+    : null;
 ---
-<Base title="Demo">
-  <Demo client:only="svelte">
+<Base title={preview ? `PR #${preview.pr} preview` : "Demo"}>
+  <Demo client:only="svelte" {preview}>
     <p slot="fallback" class="mx-auto max-w-5xl p-6">Opening the demo…</p>
   </Demo>
 </Base>
