@@ -142,22 +142,26 @@
 <header class="font-ui">
   {#if preview}<aside aria-label="Development preview" class="preview-banner">
       <div class="demo-bar">
-        <strong>Development preview of PR #{preview.pr}</strong>
+        <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
         <span class="privacy">{preview.sha ? `Build ${preview.sha}. ` : ""}Not the live app.</span>
-        <a class="pr-link" href={`https://github.com/yountdev/offroast/pull/${preview.pr}`}><span>View<span class="long"> pull request</span></span></a>
+        <button type="button" onclick={restart} aria-label="Reset demo">
+          <Icon name="arrow-counter-clockwise" size={16} />
+          Reset<span class="long"> demo</span>
+        </button>
+        <a class="pr-link" href={`https://github.com/yountdev/offroast/pull/${preview.pr}`}><span>View <span class="long">pull request</span></span></a>
+      </div>
+    </aside>
+  {:else}<aside aria-label="Demo mode" class="demo-banner">
+      <div class="demo-bar">
+        <strong>Demo mode</strong>
+        <span class="privacy">Edits stay in this browser.</span>
+        <button type="button" onclick={restart} aria-label="Reset demo">
+          <Icon name="arrow-counter-clockwise" size={16} />
+          Reset<span class="long"> demo</span>
+        </button>
+        <a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
       </div>
     </aside>{/if}
-  <aside aria-label="Demo mode" class="demo-banner">
-    <div class="demo-bar">
-      <strong>Demo mode</strong>
-      <span class="privacy">Edits stay in this browser.</span>
-      <button type="button" onclick={restart} aria-label="Reset demo">
-        <Icon name="arrow-counter-clockwise" size={16} />
-        Reset<span class="long"> demo</span>
-      </button>
-      {#if !preview}<a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>{/if}
-    </div>
-  </aside>
 </header>
 <AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
@@ -222,7 +226,6 @@
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
-    margin-inline-start: auto;
     font-weight: 550;
     color: inherit;
     text-decoration: underline;
