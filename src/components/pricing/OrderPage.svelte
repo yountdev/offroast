@@ -5,6 +5,7 @@
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
+  import DateInput from "../DateInput.svelte";
 
   let { order, sellers = [], today }: { order: OrderView | null; sellers?: string[]; today: string } = $props();
 
@@ -148,14 +149,14 @@
     {#if editing}
       <form class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
         <h2 class="m-0 font-ui text-[1.05rem] font-semibold">Edit order</h2>
-        <div class="grid gap-3 min-[420px]:grid-cols-2">
+        <div class="grid gap-3 *:min-w-0 sm:grid-cols-2">
           {#if !order.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
           <label class="stack">
             {order.box ? "Box month" : "Order date"}
-            <input class="field h-11 pr-2" type="date" max={today} bind:value={draft.date} />
+            <DateInput class="field pr-2" max={today} bind:value={draft.date} />
           </label>
         </div>
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-5">
           <label class="stack">
             Total ($)
             <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} aria-invalid={invalid === "total" ? "true" : undefined} />

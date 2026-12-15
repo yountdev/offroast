@@ -17,7 +17,10 @@ import Icon from "../Icon.svelte";
     <p class="muted mt-2 mb-5 text-pretty">Use the date on the bag. Leave days frozen at zero if it stayed on the shelf.</p>
     <label class="stack gap-2 text-sm mb-4">
       Roast date
-      <input type="date" id="roast-date" class="field min-w-0 px-3 text-base tabular-nums" required />
+      <span class="date-field">
+        <input type="date" id="roast-date" class="field px-3 text-base" required />
+        <span class="date-field-placeholder left-3" aria-hidden="true">Pick a date</span>
+      </span>
     </label>
     <label class="stack gap-2 text-sm mb-5">
       Days frozen
@@ -36,11 +39,13 @@ import Icon from "../Icon.svelte";
   const roast = dialog.querySelector<HTMLInputElement>("#roast-date")!;
   const frozen = dialog.querySelector<HTMLInputElement>("#days-frozen")!;
   const output = dialog.querySelector("output")!;
+  const placeholder = dialog.querySelector(".date-field-placeholder")!;
   const open = document.querySelector<HTMLButtonElement>("#try-calculator")!;
 
   function calculate() {
     const today = localToday();
     roast.max = today;
+    placeholder.classList.toggle("invisible", roast.value !== "");
     if (!isIsoDate(roast.value)) {
       output.value = "Choose a roast date";
       return;
@@ -65,6 +70,7 @@ import Icon from "../Icon.svelte";
     roast.focus();
   });
   dialog.addEventListener("input", calculate);
+  dialog.addEventListener("change", calculate);
   dialog.querySelector("button")!.addEventListener("click", () => dialog.close());
 </script>
 

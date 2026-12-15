@@ -3,6 +3,7 @@
   import { navigate } from "../../lib/client";
   import { tick, untrack, type Snippet } from "svelte";
   import Icon from "../Icon.svelte";
+  import DateInput from "../DateInput.svelte";
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
   import { findRoaster } from "../../shared/roaster-catalog";
   import { foldText, sameText } from "../../shared/text-values";
@@ -67,7 +68,7 @@
 
   let formEl: HTMLFormElement;
   let nameInput: HTMLInputElement;
-  let roastDateInput: HTMLInputElement;
+  let roastDateInput = $state<HTMLInputElement>();
   let amountInput: HTMLInputElement;
   let urlInput: HTMLInputElement;
   let agtronInput: HTMLInputElement;
@@ -426,9 +427,9 @@
 
   function addRoastDate() {
     askRoastDate = false;
-    roastDateInput.focus();
+    roastDateInput?.focus();
     try {
-      roastDateInput.showPicker();
+      roastDateInput?.showPicker();
     } catch {}
   }
 </script>
@@ -453,18 +454,17 @@
     {/if}
   </div>
 
-  <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-    <div class="grid content-start gap-1.5">
+  <div class="col-span-full grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
+    <div class="grid min-w-0 content-start gap-1.5">
       <div class="stack">
         <div class="flex items-baseline justify-between gap-2">
           <label for={`${formId}-roast-date`}>Roast date</label>
-          <span class="text-[0.82rem]">Recommended</span>
+          <span class="text-[0.82rem] text-muted">Recommended</span>
         </div>
-        <input
+        <DateInput
           id={`${formId}-roast-date`}
-          bind:this={roastDateInput}
+          bind:ref={roastDateInput}
           class="field pr-2"
-          type="date"
           max={today}
           bind:value={values.roast_date}
           aria-describedby={askRoastDate && !values.roast_date ? `${formId}-roast-date-ask` : undefined}
@@ -491,7 +491,7 @@
         </div>
       {/if}
     </div>
-    <div class="grid content-start gap-1.5">
+    <div class="grid min-w-0 content-start gap-1.5">
       <div class="stack">
         <label for={`${formId}-amount`}>Weight (g)</label>
         <input
@@ -509,11 +509,11 @@
           <p id={`${formId}-amount-error`} class="note note-error" role="alert">{error}</p>
         {/if}
       </div>
-      <div class="flex flex-wrap gap-1 font-ui">
+      <div class="grid grid-cols-4 gap-1 font-ui">
         {#each [100, 200, 250, 300] as preset (preset)}
           <button
             type="button"
-            class={`cursor-pointer rounded border px-2 py-0.5 text-[0.82rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-3 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+            class={`cursor-pointer rounded border px-1 py-0.5 text-[0.82rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-3 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
             onclick={() => {
               amount = String(preset);
               clearFieldError("amount");
@@ -553,7 +553,7 @@
     {/if}
   </fieldset>
 
-  <hr class="col-span-full my-1 border-0 border-t border-line" />
+  <hr class="col-span-full my-1 border-0 border-t border-line max-md:hidden" />
 
   <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
   <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
@@ -640,7 +640,7 @@
         <Picker label="Farm or station" options={lists.farms} placeholder="e.g. Kamwangi Factory" bind:value={values.farm} />
       </div>
 
-      <div class="col-span-full grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+      <div class="col-span-full grid grid-cols-1 gap-3 *:min-w-0 sm:grid-cols-2">
         {#if showAgtron}<div class="stack content-start">
           <label for={`${formId}-agtron`}>Agtron (ground)</label>
           <input
@@ -733,7 +733,7 @@
   </details>
 
   {#if pricing}
-    <hr class="col-span-full my-1 border-0 border-t border-line" />
+    <hr class="col-span-full my-1 border-0 border-t border-line max-md:hidden" />
     <div class="col-span-full grid gap-3">
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
@@ -765,7 +765,7 @@
       </div>
 
       {#if creatingOrder}
-        <div class="grid grid-cols-1 gap-3 rounded-md border border-line bg-sunken/50 p-3 min-[420px]:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 rounded-md border border-line bg-sunken/50 p-3 *:min-w-0 sm:grid-cols-2">
           {#if !pickedSubscription}
             <div class="col-span-full grid gap-[0.35rem]" bind:this={sellerBox}>
               <Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={orderSeller} />
@@ -774,7 +774,7 @@
           {/if}
           <label class="stack content-start">
             {pickedSubscription ? "Box month" : "Order date"}
-            <input class="field h-11 pr-2" type="date" max={today} bind:value={orderDate} />
+            <DateInput class="field pr-2" max={today} bind:value={orderDate} />
           </label>
           <div class="stack content-start">
             <label for={`${formId}-order-total`}>Total charged ($)</label>

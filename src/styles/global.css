@@ -278,6 +278,31 @@
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m216.49 104.49l-80 80a12 12 0 0 1-17 0l-80-80a12 12 0 0 1 17-17L128 159l71.51-71.52a12 12 0 0 1 17 17Z' fill='%23b6b0a6'/%3E%3C/svg%3E");
     }
   }
+  /* iOS Safari gives native date inputs an intrinsic min-width, centered text and no height when empty. */
+  input.field:is([type="date"], [type="month"], [type="time"], [type="datetime-local"]) {
+    @apply block h-11 min-w-0 appearance-none text-left tabular-nums;
+  }
+  input.field-small:is([type="date"], [type="month"], [type="time"], [type="datetime-local"]) {
+    @apply h-auto min-h-[2.1rem] pointer-coarse:min-h-11;
+  }
+  input.field::-webkit-date-and-time-value {
+    @apply m-0 min-h-[1.5em] text-left;
+  }
+  input.field::-webkit-datetime-edit {
+    @apply p-0;
+  }
+  .date-field {
+    @apply relative grid;
+  }
+  .date-field-placeholder {
+    @apply pointer-events-none absolute inset-y-0 left-[0.85rem] hidden items-center font-ui text-base text-[color-mix(in_srgb,var(--color-muted)_65%,var(--color-surface))];
+  }
+  /* Only iOS shows an empty date input as blank; other browsers draw their own mm/dd/yyyy. */
+  @supports (-webkit-touch-callout: none) {
+    .date-field-placeholder {
+      @apply flex;
+    }
+  }
   .card {
     @apply w-full max-w-[26rem] rounded-md border border-line bg-surface p-7;
   }
