@@ -1,13 +1,15 @@
 <script lang="ts">
   import { route } from "../lib/client";
   import StatBarCard from "../components/StatBarCard.svelte";
+  import RoasterChart from "../components/RoasterChart.svelte";
   import { summarizeOpening } from "../lib/opening";
   import { pastRewindYears } from "../lib/rewind";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import Spend from "../components/pricing/Spend.svelte";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
-  const { today, showRewind, rewindYear, rewindInNav, stats, allBags, dateRows, spend } = data;
+  const { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff, allBags, dateRows, spend } = data;
+  const roasterCount = roasters.filter((r) => r.id !== null).length;
   const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
   const showOpening = opening.rest !== null || opening.finish !== null;
@@ -15,6 +17,8 @@
   const maxFamily = Math.max(1, ...families.map((f) => f.bags));
   // The header shows Rewind on desktop all season and on phones only in December.
   const rewindButton = !rewindInNav ? "" : today.slice(5, 7) === "12" ? "hidden" : "md:hidden";
+  const section = "mb-10 scroll-mt-4 outline-none";
+  const sectionHead = "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1";
   const barCards = [
     { title: "Origins", unit: ["origin"], items: stats.origins, filterKey: "origin" },
     { title: "Processes", unit: ["process", "processes"], items: stats.processes, filterKey: "processing" },
@@ -46,11 +50,13 @@
       </a>{:else}{null}{/if}{/if}
 </div>
 
-<div class="mb-8 grid items-start gap-4 md:grid-cols-2 lg:grid-cols-6">
-  {#each shownCards as card, i}
-    <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} filterKey={card.filterKey} />
-  {/each}
-</div>
+<nav aria-label="Sections" class="-mt-2 mb-6 flex flex-wrap gap-2 font-ui">
+  {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(families.length > 0 ? [["flavors", "Flavors"]] : [])] as [id, label]}<a
+      href={`#${id}`}
+      data-jump
+      class="btn btn-quiet btn-small no-underline">{label}</a
+    >{/each}
+</nav>
 
 {#if showOpening}<section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
     <h2 class="mt-0 mb-3 text-[1.05rem] font-semibold">Opening and finishing</h2>
@@ -74,15 +80,40 @@
 
 {#if spend}<Spend {spend} />{/if}
 
-{#if families.length > 0}<section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
+
+<section id="roasters" tabindex="-1" class={section} aria-labelledby="roasters-title">
+  <div class={sectionHead}>
+    <h2 id="roasters-title" class="m-0 text-[1.25rem]">Roasters</h2>
+    {#if roasterCount > 0}<span class="muted text-[0.85rem]">{plural(roasterCount, "roaster")}</span>{/if}
+  </div>
+  <RoasterChart bars={roasters} threshold={roasterCutoff} />
+</section>
+
+<section id="coffees" tabindex="-1" class={section} aria-labelledby="coffees-title">
+  <div class={sectionHead}>
+    <h2 id="coffees-title" class="m-0 text-[1.25rem]">Coffees</h2>
+  </div>
+  <div class="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-6">
+    {#each shownCards as card, i}
+      <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} filterKey={card.filterKey} />
+    {/each}
+  </div>
+</section>
+
+{#if families.length > 0}<section id="flavors" tabindex="-1" class={section} aria-labelledby="flavors-title">
+  <div class={sectionHead}>
+    <h2 id="flavors-title" class="m-0 text-[1.25rem]">Flavors</h2>
+    <span class="muted text-[0.85rem]">{plural(stats.families.reduce((n, f) => n + f.notes.length, 0) + stats.unclassifiedNotes.length, "tasting note")}</span>
+  </div>
+  <div class="mb-4 rounded-md border border-line bg-surface px-5 py-4 font-ui">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="m-0 text-[1.05rem] font-semibold">Flavor families</h2>
+      <h3 class="m-0 text-[1.05rem] font-semibold">Flavor families</h3>
       <span class="muted text-[0.82rem]">Bags with at least one note in each family</span>
     </div>
-    <div class="grid gap-[0.2rem]">
+    <div class="-mx-1.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-y-[0.2rem]">
       {#each families as f}<a
           href={route(`/all?family=${f.family}`)}
-          class={`tone-${FAMILY_TONE[f.family]} grid grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken`}
+          class={`tone-${FAMILY_TONE[f.family]} col-span-2 grid grid-cols-subgrid items-center gap-x-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken`}
         >
           <span class="justify-self-start chip font-medium">{FAMILY_LABEL[f.family]}</span>
           <span class="flex items-center gap-2.5">
@@ -94,17 +125,16 @@
           </span>
         </a>{/each}
     </div>
-  </section>{/if}
+  </div>
 
-{#if families.length > 0}
-  <h2 class="mt-2 mb-4 text-[1.25rem]">Tasting notes by family</h2>
+  <h3 class="mt-6 mb-3 text-[1.05rem] font-semibold">Tasting notes by family</h3>
   <div class="columns-[18rem] gap-4">
     {#each families as f}{@const top = f.notes.slice(0, 12)}{@const rest = f.notes.slice(12)}
       <section class={`tone-${FAMILY_TONE[f.family]} mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
         <div class="mb-2.5 flex items-baseline justify-between gap-2">
-          <a href={route(`/all?family=${f.family}`)} class="text-[1rem] font-semibold text-ink no-underline hover:underline">
-            {FAMILY_LABEL[f.family]}
-          </a>
+          <h4 class="m-0 text-[1rem] font-semibold">
+            <a href={route(`/all?family=${f.family}`)} class="text-ink no-underline hover:underline">{FAMILY_LABEL[f.family]}</a>
+          </h4>
           <span class="muted text-[0.82rem] tabular-nums">{plural(f.notes.length, "note")}</span>
         </div>
         <div class="chips">
@@ -128,7 +158,7 @@
       </section>{/each}
     {#if stats.unclassifiedNotes.length > 0}<section class="mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui">
         <div class="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 class="m-0 text-[1rem] font-semibold">Unassigned</h3>
+          <h4 class="m-0 text-[1rem] font-semibold">Unassigned</h4>
           <span class="flex items-baseline gap-2.5 text-[0.82rem]">
             <span class="muted tabular-nums">{plural(stats.unclassifiedNotes.length, "note")}</span>
             <a href={route("/settings/notes")} class="no-underline hover:underline">Assign in Settings</a>
@@ -145,4 +175,4 @@
         </div>
       </section>{/if}
   </div>
-{/if}
+</section>{/if}
