@@ -16,7 +16,7 @@
       {
         key: "show_roast_level",
         title: "Show roast level",
-        hint: "Shown as UL to D under the roast date on Queue and History, and as a tag on Board cards. Turn it off if your coffees are all roasted to about the same level.",
+        hint: "Adds a roast level field to bags and shows it as UL to D on Queue, History and Board, and as a chart in Stats. Turn it off if your coffees are all roasted to about the same level.",
         on: settings.show_roast_level,
       },
       {

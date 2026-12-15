@@ -19,5 +19,5 @@ export async function loadStats(db: D1Database, today: string) {
     settings.price_tracking ? loadSpend(db, today) : Promise.resolve(null),
   ]);
 
-  return { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff: settings.other_threshold, allBags, dateRows, spend };
+  return { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff: settings.other_threshold, showRoastLevel: settings.show_roast_level, allBags, dateRows, spend };
 }

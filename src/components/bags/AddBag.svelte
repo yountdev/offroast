@@ -13,6 +13,7 @@
     fromOrder = null,
     roaster = null,
     agtron = false,
+    roastLevel = true,
   }: {
     lists: PickerLists;
     today: string;
@@ -20,6 +21,7 @@
     fromOrder?: number | null;
     roaster?: string | null;
     agtron?: boolean;
+    roastLevel?: boolean;
   } = $props();
 
   async function submit(values: BagSubmit) {
@@ -44,6 +46,7 @@
   initialOrder={{ order_id: fromOrder, item_cents: null }}
   {pricing}
   {agtron}
+  {roastLevel}
   {lists}
   {today}
   submitLabel="Add bag"

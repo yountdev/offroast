@@ -18,8 +18,9 @@
     today,
     pricing = null,
     agtron = false,
+    roastLevel = true,
     children,
-  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; agtron?: boolean; children?: Snippet<[Snippet]> } = $props();
+  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; agtron?: boolean; roastLevel?: boolean; children?: Snippet<[Snippet]> } = $props();
 
   let editingBag = $state(false);
   let busy = $state(false);
@@ -495,6 +496,7 @@
       initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
       {pricing}
       {agtron}
+      {roastLevel}
       {lists}
       {today}
       {frozen}
