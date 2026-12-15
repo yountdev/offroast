@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionRank, approxMark, approxRange, compareQueue, compareSealedByReadiness, rulerView, type RulerBag } from "../src/lib/rest-ui";
+import { actionRank, approxMark, approxRange, compareQueue, compareSealedByReadiness, nextToOpen, rulerView, type RulerBag } from "../src/lib/rest-ui";
 import { formatRunway } from "../src/lib/ui";
 import { restStatus } from "../src/shared/rest-window";
 
@@ -194,5 +194,36 @@ describe("formatRunway", () => {
     expect(formatRunway(3.6)).toBe("~4 wk of coffee");
     expect(formatRunway(24.9)).toBe("~25 wk of coffee");
     expect(formatRunway(120)).toBe("~120 wk of coffee");
+  });
+});
+
+describe("nextToOpen", () => {
+  it("skips open bags and prefers sealed bags past or at peak", () => {
+    const open = bag({ days_rested: 90, state: "open" });
+    const resting = bag({ days_rested: 10 });
+    const peakSoon = bag({ days_rested: 70 });
+    const peakLater = bag({ days_rested: 50 });
+    const fading = bag({ days_rested: 90 });
+    expect(nextToOpen([open, resting, peakLater, peakSoon])).toEqual({ bag: peakSoon, reason: "peak ends this week" });
+    expect(nextToOpen([open, peakSoon, fading])).toEqual({ bag: fading, reason: "past peak, open it soon" });
+    expect(nextToOpen([open])).toBeNull();
+  });
+
+  it("puts frozen bags at peak ahead of sealed bags that are only ready", () => {
+    const frozenPeak = bag({ days_rested: 50, state: "frozen" });
+    const ready = bag({ days_rested: 35 });
+    expect(nextToOpen([ready, frozenPeak])).toEqual({ bag: frozenPeak, reason: "frozen at peak, thaw it" });
+  });
+
+  it("picks the bag closest to ready when everything is resting", () => {
+    const soon = bag({ days_rested: 25 });
+    const later = bag({ days_rested: 5 });
+    expect(nextToOpen([later, soon])).toEqual({ bag: soon, reason: "ready in ~5 d" });
+  });
+
+  it("falls back to the most rested bag without rest windows", () => {
+    const older = bag({ days_rested: 40, roast_level: null });
+    const newer = bag({ days_rested: 10, roast_level: null });
+    expect(nextToOpen([newer, older])).toEqual({ bag: older, reason: null });
   });
 });
