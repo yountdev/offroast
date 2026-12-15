@@ -112,7 +112,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' preview.json | head -1)
-          if [ -z "$url" ]; then echo "No preview URL in the wrangler output"; exit 1; fi
+          if [ -z "$url" ]; then
+            echo "::warning::The preview was uploaded without a URL. Preview URLs turn on with the next deploy from main."
+            exit 0
+          fi
           body="<!-- pr-preview -->
           Demo preview: $url/demo
 
