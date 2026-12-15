@@ -74,13 +74,13 @@
               class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0"
             >
               {#each col.bags as bag}
-                <BoardCard {bag} roastLevel={settings.show_roast_level} />{/each}
+                <BoardCard {bag} roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} />{/each}
             </ul>
           </details>{/if}{:else}{#if col.bags.length === 0}<p data-empty-placeholder class="muted m-0 text-[0.88rem]">
             {EMPTY_COPY[col.state]}
           </p>{:else}<ul data-column-list class="m-0 grid list-none gap-2 p-0">
             {#each col.bags as bag}
-              <BoardCard {bag} roastLevel={settings.show_roast_level} />{/each}
+              <BoardCard {bag} roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} />{/each}
           </ul>{/if}{/if}
     </section>{/each}
 </div>

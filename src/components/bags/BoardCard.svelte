@@ -12,9 +12,10 @@
   interface Props {
     bag: Bag;
     roastLevel?: boolean;
+    agtron?: boolean;
   }
 
-  let { bag, roastLevel = false }: Props = $props();
+  let { bag, roastLevel = false, agtron = false }: Props = $props();
   const place = $derived([bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / "));
   const active = $derived(bag.state !== "empty");
   const notes = $derived(active ? bag.tasting_notes.slice(0, 3) : []);
@@ -69,7 +70,7 @@
     {#if hasTags}<span class="flex shrink-0 items-center gap-[0.3rem]">
         {#if bag.caffeine !== "regular"}<span class="tag-mini" title={caffeineTitle}>{CAFFEINE_LABEL[bag.caffeine]}</span>{/if}
         {#if showRoast}
-          <RoastLevelTag level={bag.roast_level} agtron={bag.agtron} />{/if}
+          <RoastLevelTag level={bag.roast_level} agtron={agtron ? bag.agtron : null} />{/if}
       </span>{/if}
     <div
       class="relative z-10 ml-auto shrink-0 -my-1 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100"
