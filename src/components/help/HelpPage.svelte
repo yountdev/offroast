@@ -2,7 +2,6 @@
   import { route } from "../../lib/client";
   import HelpNav from "./HelpNav.svelte";
   import { HELP_GROUPS, HELP_TOPICS, helpTopic } from "./topics";
-  import AddingBags from "./topics/AddingBags.svelte";
   import Bags from "./topics/Bags.svelte";
   import BoardHistory from "./topics/BoardHistory.svelte";
   import Freezing from "./topics/Freezing.svelte";
@@ -10,14 +9,12 @@
   import Queue from "./topics/Queue.svelte";
   import RestWindows from "./topics/RestWindows.svelte";
   import Rewind from "./topics/Rewind.svelte";
-  import Settings from "./topics/Settings.svelte";
   import Stats from "./topics/Stats.svelte";
 
   let { slug = null }: { slug?: string | null } = $props();
 
   const BODIES = {
     bags: Bags,
-    "adding-bags": AddingBags,
     queue: Queue,
     "rest-windows": RestWindows,
     freezing: Freezing,
@@ -25,7 +22,6 @@
     stats: Stats,
     prices: Prices,
     rewind: Rewind,
-    settings: Settings,
   } as const;
 
   const topic = $derived(helpTopic(slug ?? undefined));
@@ -57,7 +53,7 @@
 {:else}
   <div class="page-head"><h1 class="page-title">Help</h1></div>
   <p class="mt-0 mb-8 max-w-[62ch] font-ui text-pretty text-muted">
-    How Off Roast counts, sorts and estimates things. Start with Bags and states if you’re new, or jump to the page you have a question about.
+    The parts of Off Roast that work in ways the screens don’t show: how things are counted, sorted and estimated.
   </p>
   <div class="grid gap-8 md:grid-cols-2 md:gap-x-10">
     {#each HELP_GROUPS as group, g}

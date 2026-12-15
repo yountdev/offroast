@@ -480,15 +480,6 @@
   .help-table-numbers td {
     @apply whitespace-nowrap;
   }
-  .help-table tbody + tbody {
-    @apply border-t border-line;
-  }
-  .help-table .help-table-group th {
-    @apply pt-3 pb-1 text-[0.82rem] font-normal text-muted;
-  }
-  .help-table .help-table-group + tr {
-    @apply border-t-0;
-  }
   .help-table-numbers td {
     @apply tabular-nums;
   }

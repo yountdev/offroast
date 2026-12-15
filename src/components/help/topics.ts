@@ -6,32 +6,22 @@ export interface HelpTopic {
 
 export const HELP_GROUPS: { label: string; topics: HelpTopic[] }[] = [
   {
-    label: "Basics",
+    label: "Bags and rest",
     topics: [
-      { slug: "bags", title: "Bags and states", summary: "Sealed, Open, Frozen and Empty, and how days rested are counted." },
-      { slug: "adding-bags", title: "Adding a bag", summary: "Which fields matter, and what the roast level and rest days do." },
-    ],
-  },
-  {
-    label: "Day to day",
-    topics: [
-      { slug: "queue", title: "Queue", summary: "Up next, the weeks of coffee left, and how bags are sorted." },
-      { slug: "rest-windows", title: "Rest windows", summary: "Rough estimates of Ready and Peak, and where they come from." },
-      { slug: "freezing", title: "Freezing", summary: "Freezing a bag or single doses, and what Thaw does." },
-      { slug: "board-history", title: "Board and History", summary: "Moving bags between states, and finding finished ones." },
+      { slug: "bags", title: "Bags and dates", summary: "Which dates a state change sets or clears, and how days rested are counted." },
+      { slug: "queue", title: "Queue", summary: "How Up next picks a bag, where the weeks of coffee come from, and the sort order." },
+      { slug: "rest-windows", title: "Rest windows", summary: "Where Ready and Peak come from, and how roaster, bag and decaf change them." },
+      { slug: "freezing", title: "Freezing", summary: "Freezing a whole bag versus single doses, and what each Thaw does." },
+      { slug: "board-history", title: "Board and History", summary: "What dragging a card changes, and what the card and table numbers mean." },
     ],
   },
   {
     label: "Numbers",
     topics: [
-      { slug: "stats", title: "Stats", summary: "What each chart counts, and what it leaves out." },
+      { slug: "stats", title: "Stats", summary: "What the opening and spending numbers count, and what the charts leave out." },
       { slug: "prices", title: "Prices and orders", summary: "How an order’s total is split into a cost per bag." },
-      { slug: "rewind", title: "Rewind", summary: "Your year in coffee, and which year a bag counts in." },
+      { slug: "rewind", title: "Rewind", summary: "Which year a bag counts in, and what the recap numbers assume." },
     ],
-  },
-  {
-    label: "Settings",
-    topics: [{ slug: "settings", title: "Settings", summary: "What each switch turns on or off, and where it shows." }],
   },
 ];
 
