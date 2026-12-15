@@ -207,7 +207,7 @@ The layout switches once, at the `wide` breakpoint (`64rem` / 1024px):
 - **Desktop (`>= 64rem`):** a top navigation bar (`min-height: 3.5rem`) with an active underline, a Settings link and a compact Add Bag button. The bottom tab bar is hidden, and bag lists become full-width bordered tables with sticky headers.
 - **Board Grid:** auto-fit columns (`repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`) with `1rem` gaps and `items-start`, so each column grows on its own.
 - **Stats Strip:** one line with the runway and grams on hand, directly below the header on every screen.
-- **Stats page:** Opening and finishing leads, Spending follows, then three headed sections (Roasters, Coffees, Flavors) with small jump links under the page title. Bar rows put the label and count on one line with the bar below it, so long names wrap instead of truncating; the roasters chart switches to label, bar and count side by side once its container is `36rem` wide, and its table stacks each roaster over labeled counts below `30rem`.
+- **Stats page:** Opening and finishing leads, then three headed sections (Roasters, Coffees, Flavors), with Spending last as the least important. Small jump links under the page title reach each one. Bar rows put the label and count on one line with the bar below it, so long names wrap instead of truncating; the roasters chart switches to label, bar and count side by side once its container is `36rem` wide, and its table stacks each roaster over labeled counts below `30rem`.
 
 ## Elevation & Depth
 
