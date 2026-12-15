@@ -26,7 +26,9 @@
     `${bag.days_rested} days rested${since ? `, doses frozen since ${formatDate(since)}` : bag.state === "frozen" ? ", paused while frozen" : ""}`,
   );
   const caffeineTitle = $derived(bag.decaf_method || bag.low_caf_reason ? (caffeineSummary(bag) ?? undefined) : undefined);
-  const showRoast = $derived(roastLevel && bag.roast_level !== null);
+  const level = $derived(roastLevel ? bag.roast_level : null);
+  const reading = $derived(agtron ? bag.agtron : null);
+  const showRoast = $derived(level !== null || reading !== null);
   const hasTags = $derived(bag.caffeine !== "regular" || showRoast);
   const extraNotes = $derived(active ? Math.max(0, bag.tasting_notes.length - notes.length) : 0);
 </script>
@@ -70,7 +72,7 @@
     {#if hasTags}<span class="flex shrink-0 items-center gap-[0.3rem]">
         {#if bag.caffeine !== "regular"}<span class="tag-mini" title={caffeineTitle}>{CAFFEINE_LABEL[bag.caffeine]}</span>{/if}
         {#if showRoast}
-          <RoastLevelTag level={bag.roast_level} agtron={agtron ? bag.agtron : null} />{/if}
+          <RoastLevelTag {level} agtron={reading} />{/if}
       </span>{/if}
     <div
       class="relative z-10 ml-auto shrink-0 -my-1 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100"

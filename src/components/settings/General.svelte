@@ -22,7 +22,7 @@
       {
         key: "agtron_enabled",
         title: "Agtron",
-        hint: "Adds a ground Agtron field to bags, shows the number next to the roast level, and uses it to nudge the rest window. Turning it off keeps what you entered.",
+        hint: "Adds a ground Agtron field to bags, shows the reading on Queue, History and Board, and uses it to nudge the rest window. Turning it off keeps what you entered.",
         on: settings.agtron_enabled,
       },
     ]}
