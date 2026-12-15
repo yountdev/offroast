@@ -51,7 +51,7 @@
 </div>
 
 <nav aria-label="Sections" class="-mt-2 mb-6 flex flex-wrap gap-2 font-ui">
-  {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(families.length > 0 ? [["flavors", "Flavors"]] : [])] as [id, label]}<a
+  {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(families.length > 0 ? [["flavors", "Flavors"]] : []), ...(spend ? [["spending", "Spending"]] : [])] as [id, label]}<a
       href={`#${id}`}
       data-jump
       class="btn btn-quiet btn-small no-underline">{label}</a
@@ -77,9 +77,6 @@
         </div>{/if}
     </dl>
   </section>{/if}
-
-{#if spend}<Spend {spend} />{/if}
-
 
 <section id="roasters" tabindex="-1" class={section} aria-labelledby="roasters-title">
   <div class={sectionHead}>
@@ -176,3 +173,7 @@
       </section>{/if}
   </div>
 </section>{/if}
+
+{#if spend}<section id="spending" tabindex="-1" class="scroll-mt-4 outline-none">
+    <Spend {spend} />
+  </section>{/if}
