@@ -37,6 +37,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       return {
         view: "Add a bag",
         lists: pickerLists(await listOptions(db)),
+        rest: (await getRestConfig(db)).enabled,
         pricing,
         fromOrder: known,
         roaster: known ? url.searchParams.get("roaster") : null,
