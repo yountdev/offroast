@@ -70,7 +70,7 @@
       if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
         URL.revokeObjectURL(screenData.page.data.imgSrc);
       screenData = next;
-      document.title = screenData.page.view + (preview ? ` / PR #${preview.pr} preview` : " / Off Roast demo");
+      document.title = screenData.page.view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
       await tick();
       dispose = attach(next.page.view);
       if (scroll) window.scrollTo(0, 0);
@@ -146,7 +146,7 @@
         <span class="privacy">{preview.sha ? `Build ${preview.sha}. ` : ""}Not the live app.</span>
         <button type="button" onclick={restart} aria-label="Reset demo">
           <Icon name="arrow-counter-clockwise" size={16} />
-          Reset<span class="long"> demo</span>
+          <span>Reset <span class="long">demo</span></span>
         </button>
         <a class="pr-link" href={`https://github.com/yountdev/offroast/pull/${preview.pr}`}><span>View <span class="long">pull request</span></span></a>
       </div>
@@ -157,7 +157,7 @@
         <span class="privacy">Edits stay in this browser.</span>
         <button type="button" onclick={restart} aria-label="Reset demo">
           <Icon name="arrow-counter-clockwise" size={16} />
-          Reset<span class="long"> demo</span>
+          <span>Reset <span class="long">demo</span></span>
         </button>
         <a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
       </div>
