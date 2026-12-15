@@ -509,7 +509,8 @@ export function buildRewind(
       totalFreezeCycles += bag.freezes.length;
       totalDaysFrozen += bag.days_frozen;
     }
-    if (bag.days_rested !== null && bag.days_rested >= 0) {
+    // Rest on hand only means something for this year's Rewind; past years would be measured from today.
+    if (year === currentYear && bag.days_rested !== null && bag.days_rested >= 0) {
       restedValues.push(bag.days_rested);
     }
   }
@@ -541,10 +542,13 @@ export function buildRewind(
       .filter((b) => b.tasting_notes.length >= 2)
       .sort((a, b) => b.tasting_notes.length - a.tasting_notes.length || a.id - b.id)[0] ?? null;
 
+  // Rest before opening; bags not opened yet count their rest so far, but only in this year's Rewind.
+  const patience = (b: Bag) => b.rest_at_open ?? (year === currentYear && b.state !== "empty" ? b.days_rested : null);
   const longestRested =
-    [...bags]
-      .filter((b) => b.days_rested !== null && b.days_rested > 0)
-      .sort((a, b) => (b.days_rested ?? 0) - (a.days_rested ?? 0) || a.id - b.id)[0] ?? null;
+    bags
+      .map((bag) => ({ bag, days: patience(bag) }))
+      .filter((x): x is { bag: Bag; days: number } => x.days !== null && x.days > 0)
+      .sort((a, b) => b.days - a.days || a.bag.id - b.bag.id)[0] ?? null;
 
   const deepestFreeze =
     [...bags]
@@ -651,10 +655,10 @@ export function buildRewind(
         : null,
       longestRestedBag: longestRested
         ? {
-            id: longestRested.id,
-            name: longestRested.name,
-            roaster: longestRested.roaster?.name ?? null,
-            metric: plural(longestRested.days_rested ?? 0, "day"),
+            id: longestRested.bag.id,
+            name: longestRested.bag.name,
+            roaster: longestRested.bag.roaster?.name ?? null,
+            metric: plural(longestRested.days, "day"),
             detail: "Most patient rest",
           }
         : null,
