@@ -26,11 +26,18 @@ export function initChartViews() {
   });
 }
 
-/** Hovering or focusing a slice or its legend row highlights it and shows it in the middle of the donut. */
+/**
+ * Hovering or focusing a slice or its legend row highlights it and shows it in the middle of the donut.
+ * On touch, the first tap on a slice selects it and a second tap follows its link.
+ */
 export function initDonuts() {
+  const controller = new AbortController();
+  const { signal } = controller;
   document.querySelectorAll<HTMLElement>("[data-donut]").forEach((donut) => {
     const value = donut.querySelector<HTMLElement>("[data-center-value]")!;
     const label = donut.querySelector<HTMLElement>("[data-center-label]")!;
+    let touch = false;
+    let selectedAtDown: string | undefined;
     const show = (key: string | null) => {
       if (key && key === donut.dataset.active) return;
       donut.querySelectorAll("[data-on]").forEach((el) => el.removeAttribute("data-on"));
@@ -47,15 +54,39 @@ export function initDonuts() {
       label.textContent = slice.dataset.label ?? "";
     };
     const from = (e: Event) => (e.target as Element).closest<Element>("[data-slice]")?.getAttribute("data-slice") ?? null;
+    donut.addEventListener("pointerdown", (e) => {
+      touch = e.pointerType !== "mouse";
+      selectedAtDown = donut.dataset.active;
+    });
     // Gaps and the hole keep the current slice; leaving the whole donut clears it.
     donut.addEventListener("pointerover", (e) => {
       const key = from(e);
-      if (key) show(key);
+      if (key && e.pointerType === "mouse") show(key);
     });
-    donut.addEventListener("pointerleave", () => show(null));
+    // Touch fires pointerleave on every lift, so a tap outside clears instead.
+    donut.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "mouse") show(null);
+    });
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.pointerType !== "mouse" && !donut.contains(e.target as Node)) show(null);
+      },
+      { signal },
+    );
+    donut.addEventListener("click", (e) => {
+      const slice = (e.target as Element).closest<Element>("svg [data-slice]");
+      if (!slice || !touch) return;
+      const key = slice.getAttribute("data-slice")!;
+      if (selectedAtDown === key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      show(key);
+    });
     donut.addEventListener("focusin", (e) => show(from(e)));
     donut.addEventListener("focusout", (e) => {
       if (!donut.contains(e.relatedTarget as Node | null)) show(null);
     });
   });
+  return () => controller.abort();
 }
