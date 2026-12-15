@@ -156,6 +156,7 @@ export const settingsUpdate = z.object({
   rewind_dismissed: z.number().int().min(0).max(9999).optional(),
   rewind_enabled: z.boolean().optional(),
   price_tracking: z.boolean().optional(),
+  agtron_enabled: z.boolean().optional(),
 });
 export type SettingsUpdate = z.output<typeof settingsUpdate>;
 

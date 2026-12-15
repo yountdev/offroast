@@ -16,8 +16,9 @@
     lists,
     today,
     pricing = null,
+    agtron = false,
     children,
-  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; children?: Snippet<[Snippet]> } = $props();
+  }: { bag: Bag; lists: PickerLists; today: string; pricing?: OrderChoices | null; agtron?: boolean; children?: Snippet<[Snippet]> } = $props();
 
   let editingBag = $state(false);
   let busy = $state(false);
@@ -495,6 +496,7 @@
       initial={bagValues(bag)}
       initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
       {pricing}
+      {agtron}
       {lists}
       {today}
       {frozen}

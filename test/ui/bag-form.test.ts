@@ -23,9 +23,9 @@ const lists: PickerLists = {
   tasting_notes: [{ name: "Blackcurrant", tone: "purple" }],
 };
 
-const setup = (frozen = false) => {
+const setup = (frozen = false, agtron = false) => {
   const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, submitLabel: "Add bag", submit } });
+  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, submitLabel: "Add bag", submit } });
   return { user: userEvent.setup(), submit };
 };
 
@@ -140,8 +140,18 @@ it("sets aria-invalid and focuses offending field on validation error, clearing 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("hides Agtron unless it is turned on, keeping the stored value", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, {
+    props: { initial: { ...NEW_BAG, name: "Gesha", agtron: 98 }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+  });
+  expect(screen.queryByLabelText("Agtron (ground)")).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ agtron: 98 }));
+});
+
 it("prompts for a roast level when Rest (days) is entered without one and applies Agtron suggestion", async () => {
-  const { user, submit } = setup();
+  const { user, submit } = setup(false, true);
   await user.type(screen.getByLabelText("Name"), "Gesha");
   await user.type(screen.getByLabelText("Rest (days)"), "30");
   expect(screen.getByText(/Choose a roast level above/i)).toBeTruthy();
