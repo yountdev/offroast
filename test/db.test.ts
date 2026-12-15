@@ -245,6 +245,16 @@ describe("freeze and thaw", () => {
     await rejects(editFreeze(db(), { id: 9999, started_on: TODAY }, TODAY), "NOT_FOUND");
   });
 
+  it("keeps freezes after the roast date", async () => {
+    const bag = await add({ roast_date: "2026-11-01" });
+    await freezeBag(db(), bag.id, "2026-11-10");
+    await thawBag(db(), bag.id, "2026-11-20");
+    const [freeze] = (await getBag(db(), bag.id, TODAY)).freezes;
+    await rejects(editFreeze(db(), { id: freeze.id, started_on: "2026-10-30", ended_on: "2026-11-20" }, TODAY), "BAD_REQUEST");
+    await rejects(updateBag(db(), { id: bag.id, roast_date: "2026-11-12" }, TODAY), "BAD_REQUEST");
+    expect((await updateBag(db(), { id: bag.id, roast_date: "2026-11-10" }, TODAY)).roast_date).toBe("2026-11-10");
+  });
+
   it("keeps no freeze when thawed on the day it started", async () => {
     const bag = await add({ state: "open", roast_date: "2026-11-01" });
     await freezeBag(db(), bag.id, TODAY);
@@ -323,6 +333,11 @@ describe("opened and emptied dates", () => {
   it("stamps opened_on for bags added as Open but not for bags added as Empty", async () => {
     expect(await add({ state: "open" })).toMatchObject({ opened_on: TODAY, emptied_on: null });
     expect(await add({ state: "empty" })).toMatchObject({ opened_on: null, emptied_on: null });
+  });
+
+  it("stamps opened_on when reopening a bag that was added as Empty", async () => {
+    const bag = await add({ state: "empty" });
+    expect(await updateBag(db(), { id: bag.id, state: "open" }, TODAY)).toMatchObject({ state: "open", opened_on: TODAY, emptied_on: null });
   });
 
   it("keeps the opened date through a freeze and leaves frozen days out of days open", async () => {
