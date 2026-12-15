@@ -42,6 +42,7 @@ export default defineConfig({
       __APP_BUILT_AT__: JSON.stringify(info.builtAt),
     },
   },
+  devToolbar: { enabled: false },
   session: false,
   security: { checkOrigin: true },
 });
