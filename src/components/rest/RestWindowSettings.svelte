@@ -188,6 +188,12 @@
   <p class="settings-intro">
     When each roast level is ready, at its best, and starting to fade.
   </p>
+  <div class="mb-4 rounded-md border border-ink/25 bg-sunken px-4 py-3.5 font-ui text-[0.95rem] text-ink sm:px-5">
+    <p class="m-0 font-semibold">Rest windows are rough estimates, not a measure of your coffee.</p>
+    <p class="mt-1.5 mb-0 max-w-[62ch] text-pretty">
+      They come from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. The only way to know when a coffee is at its best is to taste it. Rest windows start off, and you can turn them on below.
+    </p>
+  </div>
   <div class="settings-panel">
     <div class="settings-row">
       <div class="settings-row-text">
