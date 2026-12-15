@@ -204,4 +204,19 @@ describe("Off Roast Rewind", () => {
     expect(sparse.restAtOpen).toBeNull();
     expect(sparse.highlights.fastestFinishBag).toBeNull();
   });
+
+  it("counts finished bags for the most patient rest, and leaves today's rest out of past years", () => {
+    const bags = [
+      makeBag({ id: 1, state: "empty", roast_date: "2025-03-01", opened_on: "2025-04-15", rest_at_open: 45 }),
+      makeBag({ id: 2, state: "sealed", roast_date: "2025-11-01", days_rested: 400 }),
+      makeBag({ id: 3, state: "sealed", roast_date: "2025-12-01", days_rested: 380 }),
+    ];
+    const past = buildRewind(bags, 2025, 200, 2026);
+    expect(past.highlights.longestRestedBag).toMatchObject({ id: 1, metric: "45 days" });
+    expect(past.avgDaysRested).toBeNull();
+
+    const current = buildRewind(bags, 2025, 200, 2025);
+    expect(current.highlights.longestRestedBag).toMatchObject({ id: 2, metric: "400 days" });
+    expect(current.avgDaysRested).toBe(390);
+  });
 });
