@@ -123,7 +123,7 @@ describe("restStatus", () => {
     expect(restStatus({ ...input(), state: "sealed", days_rested: null })).toBeNull();
   });
   it("combines window, stage and alert", () => {
-    const s = restStatus({ ...input({ roast_level: "extralight", roaster_rest_days: 30 }), state: "sealed", days_rested: 58 })!;
+    const s = restStatus({ ...input({ roast_level: "extralight", roaster_rest_days: 30 }), state: "sealed", days_rested: 58 }, { ...DEFAULT_REST_CONFIG, enabled: true })!;
     expect(s.stage).toBe("peak");
     expect(s.alert).toBe("freeze");
     expect(s.days_to_next).toBe(18);

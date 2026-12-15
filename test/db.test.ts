@@ -598,6 +598,13 @@ describe("export", () => {
 });
 
 describe("rest windows", () => {
+  beforeEach(() => setRestEnabled(db(), true));
+
+  it("is off until turned on", async () => {
+    await d1.reset();
+    expect((await getRestConfig(db())).enabled).toBe(false);
+  });
+
   it("shows no window without a roast level", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
     expect(bag.rest).toBeNull();
@@ -633,7 +640,7 @@ describe("rest windows", () => {
     expect(bag.rest).toMatchObject({ stage: "resting", window: { ready: 50 } });
     expect((await getRestConfig(db())).decaf).toEqual({ start: 10 });
     await resetRestConfig(db());
-    expect(await getRestConfig(db())).toEqual(DEFAULT_REST_CONFIG);
+    expect(await getRestConfig(db())).toEqual({ ...DEFAULT_REST_CONFIG, enabled: true });
   });
 
   it("hides every window while the timeline is off", async () => {

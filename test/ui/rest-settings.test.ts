@@ -4,6 +4,8 @@ import RestWindowSettings from "../../src/components/rest/RestWindowSettings.sve
 import { DEFAULT_REST_CONFIG } from "../../src/shared/rest-window";
 import { actions } from "../helpers/astro-actions";
 
+const ENABLED = { ...DEFAULT_REST_CONFIG, enabled: true };
+
 afterEach(() => {
   cleanup();
   delete actions.settings;
@@ -30,7 +32,7 @@ it("shows and hides the level table and decaf setting immediately after saving t
 it("stages defaults, restores pending edits on cancel or discard, guards unload and only writes on Save", async () => {
   const updateRest = vi.fn().mockResolvedValue({ data: DEFAULT_REST_CONFIG });
   actions.settings = { updateRest };
-  const initial = structuredClone(DEFAULT_REST_CONFIG);
+  const initial = structuredClone(ENABLED);
   initial.windows.ultralight.peak_end = 110;
   render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG });
 
@@ -60,7 +62,7 @@ it("stages defaults, restores pending edits on cancel or discard, guards unload 
 it("shows toggle errors directly below the master switch even when disabling fails", async () => {
   const setRestEnabled = vi.fn().mockResolvedValue({ error: { message: "Could not disable." } });
   actions.settings = { setRestEnabled };
-  render(RestWindowSettings, { initial: DEFAULT_REST_CONFIG, defaults: DEFAULT_REST_CONFIG });
+  render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
   await fireEvent.click(screen.getByRole("switch"));
   expect((await screen.findByRole("alert")).textContent).toBe("Could not disable.");
 });
@@ -69,7 +71,7 @@ it("clears the reset banner on manual edit and prevents concurrent master-switch
   const pending = Promise.withResolvers<{ data: { ok: boolean } }>();
   const setRestEnabled = vi.fn().mockReturnValue(pending.promise);
   actions.settings = { setRestEnabled };
-  const initial = structuredClone(DEFAULT_REST_CONFIG);
+  const initial = structuredClone(ENABLED);
   initial.windows.ultralight.peak_end = 110;
   render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG });
 
@@ -91,7 +93,7 @@ it("clears the reset banner on manual edit and prevents concurrent master-switch
 it("focuses the first invalid milestone on save and never writes invalid windows", async () => {
   const updateRest = vi.fn();
   actions.settings = { updateRest };
-  render(RestWindowSettings, { initial: DEFAULT_REST_CONFIG, defaults: DEFAULT_REST_CONFIG });
+  render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
   const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
   const save = screen.getByRole("button", { name: "Save" });
   for (const [value, message] of [["", "0 to 730"], ["50", "on or after day 56"]]) {
@@ -106,7 +108,7 @@ it("focuses the first invalid milestone on save and never writes invalid windows
 it("saves decaf on its own with the saved windows", async () => {
   const updateRest = vi.fn().mockResolvedValue({ data: {} });
   actions.settings = { updateRest };
-  render(RestWindowSettings, { initial: DEFAULT_REST_CONFIG, defaults: DEFAULT_REST_CONFIG });
+  render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
   await fireEvent.input(screen.getByLabelText("Ultralight peak to (days)"), { target: { value: "120" } });
   const decaf = screen.getByLabelText(/Decaf rests sooner/);
   await fireEvent.input(decaf, { target: { value: "30" } });

@@ -3,6 +3,7 @@ import { appleAppSiteAssociation } from "../src/lib/apple-app-site-association";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
 import { createBag, getBag } from "../src/lib/db/bags";
+import { setRestEnabled } from "../src/lib/db/rest";
 import { apnsConfig, providerToken, resetProviderTokenCache, sendAlert, type ApnsConfig } from "../src/lib/push/apns";
 import { alertsFor, planReminders, sendRestReminders, SUMMARY_AFTER, type Reminder } from "../src/lib/push/reminders";
 import { isHeif } from "../src/lib/scrape-image";
@@ -99,6 +100,7 @@ describe("sending rest reminders", () => {
   it("pushes once per bag to signed-in devices and forgets dead tokens", async () => {
     const db = d1.db;
     await d1.reset();
+    await setRestEnabled(db, true);
     const { today: _t, ...input } = bagCreate.parse({ name: "Lot 9", roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
     const created = await createBag(db, input, TODAY);
     expect((await getBag(db, created.id, TODAY)).rest?.stage).toBe("ready");
@@ -123,6 +125,7 @@ describe("sending rest reminders", () => {
   it("records only the reminders that reached a device, so failed ones go out again", async () => {
     const db = d1.db;
     await d1.reset();
+    await setRestEnabled(db, true);
     await db.prepare("DELETE FROM devices").run();
     const ids: number[] = [];
     for (const name of ["Lot 1", "Lot 2"]) {

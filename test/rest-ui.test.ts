@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { actionRank, approxMark, approxRange, compareQueue, compareSealedByReadiness, nextToOpen, rulerView, type RulerBag } from "../src/lib/rest-ui";
 import { formatRunway } from "../src/lib/ui";
-import { restStatus } from "../src/shared/rest-window";
+import { DEFAULT_REST_CONFIG, restStatus } from "../src/shared/rest-window";
+
+const ENABLED = { ...DEFAULT_REST_CONFIG, enabled: true };
 
 function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number; agtron?: number; rest_days?: number } = {}): RulerBag {
   const base = {
@@ -22,7 +24,7 @@ function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaste
       roaster_rest_days: rest.roaster_rest_days ?? null,
       state: base.state,
       days_rested: base.days_rested,
-    }),
+    }, ENABLED),
   };
 }
 
