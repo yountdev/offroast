@@ -2,7 +2,7 @@
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import RestToggle from "../components/bags/RestToggle.svelte";
-  import { actionRank, compareQueue, compareSealedByReadiness } from "../lib/rest-ui";
+  import { actionRank, compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
   import type { loadQueue } from "./Queue";
   export let data: Awaited<ReturnType<typeof loadQueue>>;
@@ -11,6 +11,7 @@
   const actionBags = onHand
     .filter((b) => actionRank(b) !== null)
     .sort((a, b) => actionRank(a)! - actionRank(b)! || (b.days_rested ?? -1) - (a.days_rested ?? -1));
+  const next = nextToOpen(onHand);
   const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
 
   export let search: string;
@@ -31,19 +32,11 @@
   };
   const pills: { key: QueueView; label: string; href: string }[] = [
     { key: "all", label: "All", href: "/" },
-    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Up next", href: "/?view=action" }] : []),
+    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Act soon", href: "/?view=action" }] : []),
     { key: "open", label: "Open", href: "/?view=open" },
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
   ];
-  const REASON: Record<number, string> = {
-    1: "fading, finish soon",
-    2: "fading, open soon",
-    3: "freeze or open this week",
-    4: "peak ending soon",
-    5: "at peak",
-  };
-  const upNext = actionBags.slice(0, actionBags.length > 3 ? 2 : 3);
   const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
   const tooltip = `${formatGrams(stats.grams_on_hand)} on hand, ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
 </script>
@@ -67,16 +60,11 @@
         <span class="tabular-nums opacity-80">{counts[p.key]}</span>
       </a>{/each}
   </nav>{/if}
-{#if view === "all" && actionBags.length > 0}<p
-    data-rest-slot
-    class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted"
-  >
+{#if view === "all" && next}<p class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted">
     <strong class="font-semibold text-ink">Up next:</strong>
-    {#each upNext as b, i}<a class="font-medium" href={route(`/bags/${b.id}`)}>{b.name}</a>
-      ({REASON[actionRank(b) ?? 0]}){i < upNext.length - 1 ? ", " : ""}{/each}{#if actionBags.length > upNext.length},
-      <a class="font-medium whitespace-nowrap" href={route("/?view=action")}
-        >and {actionBags.length - upNext.length} more</a
-      >{/if}
+    <a class="font-medium" href={route(`/bags/${next.bag.id}`)}
+      >{next.bag.name}</a
+    >{#if next.bag.roaster}{" "}from {next.bag.roaster.name}{/if}{#if next.reason}<span data-rest-slot>{" "}({next.reason})</span>{/if}
   </p>{/if}
 {#if view === "sealed" && sealedBags.some((b) => b.rest)}<p data-rest-slot class="muted mt-0 mb-3 text-[0.82rem]">
     Sorted by readiness: fading and peak bags first, then closest to ready.

@@ -195,3 +195,39 @@ export function compareQueue(a: RulerBag, b: RulerBag): number {
   }
   return (b.days_rested ?? -1) - (a.days_rested ?? -1);
 }
+
+export type NextBag<T extends RulerBag> = { bag: T; reason: string | null };
+
+function openRank(bag: RulerBag): number {
+  const stage = bag.rest?.stage;
+  if (!stage) return 6;
+  const sealed = bag.state === "sealed";
+  if (stage === "fading") return sealed ? 0 : 2;
+  if (stage === "peak") return sealed ? 1 : 2;
+  if (stage === "ready") return sealed ? 3 : 4;
+  return 5;
+}
+
+function openReason(bag: RulerBag): string | null {
+  const status = bag.rest;
+  if (!status) return null;
+  const left = status.days_to_next;
+  if (bag.state === "frozen") return `${FROZEN_LABEL[status.stage].toLowerCase()}, thaw it`;
+  if (status.stage === "fading") return "past peak, open it soon";
+  if (status.stage === "peak") return left !== null && left <= 7 ? "peak ends this week" : "at peak";
+  if (status.stage === "ready") return left !== null ? `ready, peak in ${approxMark(left)}` : "ready";
+  return left !== null ? `ready in ${approxMark(left)}` : "resting";
+}
+
+/** The one sealed or frozen bag to open next: past peak, then at peak, then ready, then closest to ready. */
+export function nextToOpen<T extends RulerBag>(bags: readonly T[]): NextBag<T> | null {
+  const candidates = bags.filter((b) => b.state === "sealed" || b.state === "frozen");
+  if (!candidates.length) return null;
+  const [bag] = [...candidates].sort((a, b) => {
+    const rankDiff = openRank(a) - openRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    if (openRank(a) === 1 || openRank(a) === 5) return (a.rest?.days_to_next ?? Infinity) - (b.rest?.days_to_next ?? Infinity);
+    return (b.days_rested ?? -1) - (a.days_rested ?? -1);
+  });
+  return { bag, reason: openReason(bag) };
+}
