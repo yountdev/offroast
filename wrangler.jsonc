@@ -6,7 +6,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "coffee.example.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "coffee.example.com", "custom_domain": true },
+    { "pattern": "beta.coffee.example.com", "custom_domain": true, "enabled": false, "previews_enabled": true }
+  ],
   "assets": { "binding": "ASSETS" },
   "d1_databases": [
     {
@@ -25,5 +28,8 @@
     "OWNER_EMAIL": "owner@example.com",
     "MAIL_FROM": "coffee@example.com"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "previews": {
+    "vars": { "PREVIEW": "1" }
+  }
 }
