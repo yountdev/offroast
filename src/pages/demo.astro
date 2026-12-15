@@ -8,7 +8,7 @@ const preview =
     ? { pr: String(env.PREVIEW_PR), sha: "PREVIEW_SHA" in env ? String(env.PREVIEW_SHA) : "" }
     : null;
 ---
-<Base title={preview ? `PR #${preview.pr} preview` : "Demo"}>
+<Base title={preview ? `PR #${preview.pr}` : "Demo"}>
   <Demo client:only="svelte" {preview}>
     <p slot="fallback" class="mx-auto max-w-5xl p-6">Opening the demo…</p>
   </Demo>
