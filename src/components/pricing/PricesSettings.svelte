@@ -33,7 +33,7 @@
       sub.shipping_cents && `${formatMoney(sub.shipping_cents, { whole: true })} shipping`,
       sub.tax_cents && `${formatMoney(sub.tax_cents, { whole: true })} tax`,
     ].filter(Boolean);
-    return `${sub.bags_per_box} bags per box, ${formatMoney(sub.price_cents, { whole: true })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
+    return `${sub.bags_per_box} ${sub.bags_per_box === 1 ? "bag" : "bags"} per box, ${formatMoney(sub.price_cents, { whole: true })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
   }
 
   function edit(sub: SubscriptionView | null) {

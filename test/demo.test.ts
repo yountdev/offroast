@@ -16,7 +16,7 @@ describe("browser demo", () => {
     populate(first, today);
     const db = adapter(first);
     const bags = await listBags(db, {}, today);
-    expect(bags).toHaveLength(88);
+    expect(bags).toHaveLength(96);
     expect(bags.every((b) => b.image_key && existsSync("public/demo-bags/" + b.image_key.split("/").pop()))).toBe(true);
     expect(daysBetween(bags.find((b) => b.id === 1)!.roast_date!, today)).toBe(daysBetween("2026-01-12", "2026-12-13"));
     const sealed = bags.find((b) => b.state === "sealed")!;
@@ -65,18 +65,24 @@ describe("browser demo", () => {
     }
   });
 
-  it("turns price tracking on with subscriptions and no made-up orders", async () => {
+  it("prices every bag but one gift, with full boxes", async () => {
     const SQL = await init();
     const sql = new SQL.Database();
     populate(sql, "2026-12-13");
     const db = adapter(sql);
-    expect((await listSubscriptions(db)).map((s) => [s.seller, s.bags_per_box, s.box_cents])).toEqual([
-      ["Airworks", 4, 6800],
-      ["H&S", 2, 3200],
-      ["Shoebox", 2, 3200],
+    expect((await listSubscriptions(db)).map((s) => [s.seller, s.bags_per_box, s.box_cents, s.active])).toEqual([
+      ["H&S", 2, 3200, true],
+      ["Sey", 1, 2700, true],
+      ["Shoebox", 2, 3200, true],
+      ["Hydrangea", 1, 3100, false],
     ]);
-    expect(await listOrders(db)).toEqual([]);
-    expect((await loadSpend(db, "2026-12-13")).orders).toBe(0);
+    const orders = await listOrders(db);
+    expect(orders.every((o) => !o.summary.startsWith("No bags") && !o.summary.includes(" of "))).toBe(true);
+    expect(await db.prepare("SELECT count(*) AS n FROM bags WHERE order_id IS NULL").first()).toEqual({ n: 1 });
+    const spend = await loadSpend(db, "2026-12-13");
+    expect(spend.orders).toBe(orders.length);
+    expect(spend.box.orders).toBeGreaterThan(0);
+    expect(spend.oneOff.orders).toBeGreaterThan(0);
     sql.close();
   });
 
