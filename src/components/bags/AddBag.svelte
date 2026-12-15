@@ -1,14 +1,16 @@
 <script lang="ts">
   import { actions, navigate } from "../../lib/client";
   import { queueToast } from "../../lib/toast";
+  import { untrack } from "svelte";
   import { localToday } from "../../shared/dates";
+  import { deviceToday } from "../../lib/device-today.svelte";
   import type { OrderChoices } from "../../lib/db/pricing";
   import BagForm from "./BagForm.svelte";
   import { NEW_BAG, type BagSubmit, type PickerLists } from "./types";
 
   let {
     lists,
-    today,
+    today: serverToday,
     pricing = null,
     fromOrder = null,
     roaster = null,
@@ -23,6 +25,7 @@
     agtron?: boolean;
     rest?: boolean;
   } = $props();
+  const day = deviceToday(untrack(() => serverToday));
 
   async function submit(values: BagSubmit) {
     const { data, error } = await actions.bags.create({ ...values, today: localToday() });
@@ -48,7 +51,7 @@
   {agtron}
   {rest}
   {lists}
-  {today}
+  today={day.value}
   submitLabel="Add bag"
   adding
   cancelHref="/"
