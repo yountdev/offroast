@@ -25,5 +25,8 @@
     "OWNER_EMAIL": "owner@example.com",
     "MAIL_FROM": "coffee@example.com"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "previews": {
+    "vars": { "PREVIEW": "1" }
+  }
 }
