@@ -10,7 +10,7 @@
   import Spend from "../components/pricing/Spend.svelte";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
-  const { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff, allBags, dateRows, spend } = data;
+  const { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff, showRoastLevel, allBags, dateRows, spend } = data;
   const stateSlices = (["sealed", "open", "frozen"] as const).map((state) => ({
     key: state,
     label: STATE_LABEL[state],
@@ -29,6 +29,8 @@
   const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
   const showOpening = opening.rest !== null || opening.finish !== null;
+  // With roast level off, the opening card sits beside the one donut instead of above both.
+  const pair = showOpening && !showRoastLevel;
   const families = [...stats.families].sort((a, b) => compareFamilies(a.family, b.family));
   const maxFamily = Math.max(1, ...families.map((f) => f.bags));
   // The header shows Rewind on desktop all season and on phones only in December.
@@ -74,10 +76,10 @@
     >{/each}
 </nav>
 
-{#if showOpening || allBags.length > 0}<div class={`mb-10 grid gap-4 md:grid-cols-2 ${showOpening ? "xl:grid-cols-[minmax(15rem,0.75fr)_1fr_1fr]" : ""}`}>
-  {#if showOpening}<section class="rounded-md border border-line bg-surface px-5 py-4 font-ui md:col-span-2 xl:col-span-1">
+{#if showOpening || allBags.length > 0}<div class={`mb-10 grid gap-4 ${showOpening || showRoastLevel ? "md:grid-cols-2" : ""} ${showOpening && !pair ? "xl:grid-cols-[minmax(15rem,0.75fr)_1fr_1fr]" : ""}`}>
+  {#if showOpening}<section class={`rounded-md border border-line bg-surface px-5 py-4 font-ui ${pair ? "" : "md:col-span-2 xl:col-span-1"}`}>
     <h2 class="mt-0 mb-3 text-[1.05rem] font-semibold">Opening and finishing</h2>
-    <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-1 xl:gap-y-5">
+    <dl class={`m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 ${pair ? "md:grid-cols-1 md:gap-y-5" : "xl:grid-cols-1 xl:gap-y-5"}`}>
       {#if opening.rest}<div>
           <dt class="text-[0.82rem] text-muted">Rest at opening</dt>
           <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink tabular-nums">{plural(opening.rest.median, "day")}</dd>
@@ -102,7 +104,7 @@
       note={emptyCount > 0 ? `Not counting ${plural(emptyCount, "empty bag")}` : ""}
       empty="Nothing on hand right now."
     />
-    <Donut id="roast" title="Roast level" slices={levelSlices} note={unleveled > 0 ? `${plural(unleveled, "bag")} without a level` : ""} empty="No roast levels set yet." />{/if}
+    {#if showRoastLevel}<Donut id="roast" title="Roast level" slices={levelSlices} note={unleveled > 0 ? `${plural(unleveled, "bag")} without a level` : ""} empty="No roast levels set yet." />{/if}{/if}
 </div>{/if}
 
 <section id="roasters" tabindex="-1" class={section} aria-labelledby="roasters-title">
