@@ -882,7 +882,7 @@
                     {report.avgDaysRested !== null ? plural(report.avgDaysRested, "day") : "—"}
                   </dd>
                   <dd class="m-0 mt-0.5 text-[0.8rem] text-muted">
-                    {report.avgDaysRested !== null ? "Across current active bags" : "Too few active bags"}
+                    {report.avgDaysRested !== null ? "Across current active bags" : "Not enough bags on hand"}
                   </dd>
                 </div>
 
