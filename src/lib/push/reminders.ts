@@ -27,11 +27,11 @@ export function planReminders(bags: readonly ReminderBag[], alreadySent: Readonl
     const days = bag.days_rested ?? 0;
     let reminder: Omit<Reminder, "bag_id"> | null = null;
     if (rest.alert === "fading") {
-      reminder = { kind: "fading", title: `Past its peak: ${label(bag)}`, body: `Day ${days}, past the ${rest.window.peak_end}-day window.` };
+      reminder = { kind: "fading", title: `Past peak window: ${label(bag)}`, body: `Day ${days}. The estimated window ended at day ${rest.window.peak_end}.` };
     } else if (rest.alert === "freeze") {
-      reminder = { kind: "freeze", title: `At its peak: ${label(bag)}`, body: "Open it or freeze it to hold it here." };
+      reminder = { kind: "freeze", title: `In peak window: ${label(bag)}`, body: `Estimated to run until about day ${rest.window.peak_end}.` };
     } else if (rest.stage === "ready" && bag.state === "sealed") {
-      reminder = { kind: "ready", title: `Ready to open: ${label(bag)}`, body: `Rested ${days} days. Peak starts around day ${rest.window.peak_start}.` };
+      reminder = { kind: "ready", title: `Ready: ${label(bag)}`, body: `Rested ${days} days. The estimated peak window starts around day ${rest.window.peak_start}.` };
     }
     if (reminder && !alreadySent.has(`${bag.id}:${reminder.kind}`)) out.push({ bag_id: bag.id, ...reminder });
   }
@@ -45,7 +45,7 @@ export function alertsFor(reminders: readonly Reminder[]): ApnsAlert[] {
 /** Each alert with the reminders it carries, so only delivered ones are recorded. */
 function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; covers: readonly Reminder[] }[] {
   if (reminders.length > SUMMARY_AFTER) {
-    const alert = { title: `${reminders.length} bags need a look`, body: reminders.map((r) => r.title).join("\n"), collapseId: "rest-summary" };
+    const alert = { title: `Rest updates for ${reminders.length} bags`, body: reminders.map((r) => r.title).join("\n"), collapseId: "rest-summary" };
     return [{ alert, covers: reminders }];
   }
   return reminders.map((r) => ({
