@@ -42,7 +42,7 @@ export interface RestConfig {
 }
 
 export const DEFAULT_REST_CONFIG: RestConfig = {
-  enabled: true,
+  enabled: false,
   windows: {
     ultralight: { ready: 42, peak_start: 56, peak_end: 98 },
     extralight: { ready: 30, peak_start: 42, peak_end: 75 },
@@ -173,7 +173,7 @@ export function parseRestConfig(
   enabled?: string | null,
 ): RestConfig {
   const config = structuredClone(DEFAULT_REST_CONFIG);
-  config.enabled = enabled !== "0";
+  config.enabled = enabled === "1";
   const parse = (s: string | null | undefined): unknown => {
     try {
       return s ? JSON.parse(s) : null;
