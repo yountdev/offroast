@@ -80,7 +80,7 @@ describe("planning rest reminders", () => {
       [1, "ready"],
       [2, "freeze"],
     ]);
-    expect(plan[0].title).toBe("Ready to open: Shoebox Bag 1");
+    expect(plan[0].title).toBe("Ready: Shoebox Bag 1");
   });
 
   it("rolls a busy day into one summary", () => {

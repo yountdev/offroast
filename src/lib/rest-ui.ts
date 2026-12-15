@@ -24,15 +24,15 @@ const approxWeeks = (days: number) => Math.max(1, Math.round(days / 7));
 const STAGE_TEXT: Record<RestStage, string> = {
   resting: "Resting",
   ready: "Ready",
-  peak: "At peak",
-  fading: "Fading",
+  peak: "In peak window",
+  fading: "Past peak window",
 };
 
 const FROZEN_LABEL: Record<RestStage, string> = {
   resting: "Frozen while resting",
   ready: "Frozen while ready",
-  peak: "Frozen at peak",
-  fading: "Frozen while fading",
+  peak: "Frozen in peak window",
+  fading: "Frozen past peak window",
 };
 
 export interface RulerBag {
@@ -79,13 +79,13 @@ export function rulerView(bag: RulerBag, showLevel = true): RulerView | null {
     line = bag.state === "frozen" ? FROZEN_LABEL[stage] : `Doses ${FROZEN_LABEL[stage].toLowerCase()}`;
   } else if (sealed) {
     if (stage === "resting") {
-      line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Wait ~${approxWeeks(days_to_next ?? 0)} wk`;
+      line = (days_to_next ?? 0) <= 7 ? "Resting, ready this week" : `Resting, ready in ~${approxWeeks(days_to_next ?? 0)} wk`;
     } else if (stage === "ready") {
       line = (days_to_next ?? 0) <= 7 ? "Ready, peak this week" : `Ready, peak in ~${approxWeeks(days_to_next ?? 0)} wk`;
     } else if (stage === "peak") {
-      line = peakEndingSoon ? "Freeze or open this week" : "At peak, open or freeze";
+      line = peakEndingSoon ? "Peak window ends this week" : "In peak window";
     } else {
-      line = "Fading, open soon";
+      line = "Past peak window";
     }
   } else if (open) {
     if (stage === "resting") {
@@ -93,9 +93,9 @@ export function rulerView(bag: RulerBag, showLevel = true): RulerView | null {
     } else if (stage === "ready") {
       line = (days_to_next ?? 0) <= 7 ? "Ready, peak this week" : `Ready, peak in ~${approxWeeks(days_to_next ?? 0)} wk`;
     } else if (stage === "peak") {
-      line = peakEndingSoon ? "Peak ending soon" : "At peak";
+      line = peakEndingSoon ? "Peak window ends this week" : "In peak window";
     } else {
-      line = "Fading, finish soon";
+      line = "Past peak window";
     }
   } else {
     line = "";
@@ -214,9 +214,9 @@ function openReason(bag: RulerBag): string | null {
   const status = bag.rest;
   if (!status) return null;
   const left = status.days_to_next;
-  if (bag.state === "frozen") return `${FROZEN_LABEL[status.stage].toLowerCase()}, thaw it`;
-  if (status.stage === "fading") return "past peak, open it soon";
-  if (status.stage === "peak") return left !== null && left <= 7 ? "peak ends this week" : "at peak";
+  if (bag.state === "frozen") return FROZEN_LABEL[status.stage].toLowerCase();
+  if (status.stage === "fading") return "past peak window";
+  if (status.stage === "peak") return left !== null && left <= 7 ? "peak window ends this week" : "in peak window";
   if (status.stage === "ready") return left !== null ? `ready, peak in ${approxMark(left)}` : "ready";
   return left !== null ? `ready in ${approxMark(left)}` : "resting";
 }
