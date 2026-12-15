@@ -16,8 +16,14 @@
       {
         key: "show_roast_level",
         title: "Show roast level",
-        hint: "Shown as UL to D under the roast date on Queue and History, with the Agtron number when there is one, and as a tag on Board cards. Turn it off if your coffees are all roasted to about the same level.",
+        hint: "Shown as UL to D under the roast date on Queue and History, and as a tag on Board cards. Turn it off if your coffees are all roasted to about the same level.",
         on: settings.show_roast_level,
+      },
+      {
+        key: "agtron_enabled",
+        title: "Agtron",
+        hint: "Adds a ground Agtron field to bags, shows the number next to the roast level, and uses it to nudge the rest window. Turning it off keeps what you entered.",
+        on: settings.agtron_enabled,
       },
     ]}
   />
