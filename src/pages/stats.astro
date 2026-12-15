@@ -13,6 +13,9 @@ const data = await loadStats(env.DB, todayIn());
 
 <script>
   import { initChart, initSectionJumps } from "../scripts/chart";
+  import { initChartViews, initDonuts } from "../scripts/chart-view";
   initChart();
+  initChartViews();
+  initDonuts();
   initSectionJumps();
 </script>
