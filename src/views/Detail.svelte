@@ -68,9 +68,9 @@
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
         {#if imgSrc && imgStatus !== "failed"}<figure
-            class={`m-0 max-w-[16rem] overflow-hidden rounded-md lg:max-w-none ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
+            class={`m-0 w-fit max-w-[16rem] overflow-hidden rounded-md lg:max-w-full ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" use:watchImage />
+            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-auto max-w-full" use:watchImage />
           </figure>{/if}
 
         <section class="overflow-hidden rounded-md border border-line bg-surface lg:order-first">

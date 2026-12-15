@@ -719,7 +719,7 @@
               </div>
 
               {#if orderedFlavorFamilies.length > 0}
-                <div class="mb-2 flex min-h-5 items-center justify-between gap-2 font-ui text-[0.8rem] leading-5">
+                <div class="mb-2 flex min-h-5 items-center flex-wrap justify-between gap-x-2 font-ui text-[0.8rem] leading-5">
                   <span class="shrink-0 text-muted">Flavor spectrum</span>
                   {#if activeFamilyEntry}
                     <span
@@ -728,7 +728,7 @@
                       aria-live="polite"
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                      <span class="truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
+                      <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
                     </span>
                   {:else}
                     <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
@@ -990,7 +990,7 @@
                       </dd>
                     </div>
                     <dd class="m-0 shrink-0 text-left sm:text-right">
-                      <span class="font-semibold tabular-nums text-ink">{row.item.metric}</span>
+                      <span class="font-semibold text-ink">{row.item.metric}</span>
                       <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.82rem]">{row.item.detail}</span>
                     </dd>
                   </div>
@@ -1102,7 +1102,7 @@
 
               {#if orderedFlavorFamilies.length > 0}
                 <div class="mt-6 border-t border-line pt-5 font-ui">
-                  <div class="mb-2 flex min-h-5 items-center justify-between gap-2 text-[0.8rem] leading-5">
+                  <div class="mb-2 flex min-h-5 items-center flex-wrap justify-between gap-x-2 text-[0.8rem] leading-5">
                     <span class="shrink-0 text-muted">Flavor spectrum</span>
                     {#if activeFamilyEntry}
                       <span
@@ -1111,7 +1111,7 @@
                         aria-live="polite"
                       >
                         <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                        <span class="truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
+                        <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
                       </span>
                     {:else}
                       <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
