@@ -32,9 +32,9 @@ export function initDonuts() {
     const value = donut.querySelector<HTMLElement>("[data-center-value]")!;
     const label = donut.querySelector<HTMLElement>("[data-center-label]")!;
     const show = (key: string | null) => {
+      if (key && key === donut.dataset.active) return;
       donut.querySelectorAll("[data-on]").forEach((el) => el.removeAttribute("data-on"));
       const slice = key ? donut.querySelector<SVGElement>(`svg [data-slice="${CSS.escape(key)}"]`) : null;
-      if (key && key === donut.dataset.active) return;
       if (!key || !slice) {
         delete donut.dataset.active;
         value.textContent = value.dataset.default ?? "";
