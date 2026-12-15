@@ -23,9 +23,9 @@ const lists: PickerLists = {
   tasting_notes: [{ name: "Blackcurrant", tone: "purple" }],
 };
 
-const setup = (frozen = false, agtron = false) => {
+const setup = (frozen = false, agtron = false, rest = true) => {
   const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, submitLabel: "Add bag", submit } });
+  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, rest, submitLabel: "Add bag", submit } });
   return { user: userEvent.setup(), submit };
 };
 
@@ -148,6 +148,17 @@ it("hides Agtron unless it is turned on, keeping the stored value", async () => 
   expect(screen.queryByLabelText("Agtron (ground)")).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({ agtron: 98 }));
+});
+
+it("hides Rest (days) and rest window wording while rest windows are off, keeping the stored value", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, {
+    props: { initial: { ...NEW_BAG, name: "Gesha", rest_days: 30 }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+  });
+  expect(screen.queryByLabelText("Rest (days)")).toBeNull();
+  expect(screen.queryByText(/rest window/i)).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ rest_days: 30 }));
 });
 
 it("prompts for a roast level when Rest (days) is entered without one and applies Agtron suggestion", async () => {
