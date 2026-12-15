@@ -2,37 +2,32 @@
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import RestToggle from "../components/bags/RestToggle.svelte";
-  import { actionRank, compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
+  import { compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
   import type { loadQueue } from "./Queue";
   export let data: Awaited<ReturnType<typeof loadQueue>>;
   const { all, stats } = data;
   const onHand = all.filter((b) => b.state !== "empty").sort(compareQueue);
-  const actionBags = onHand
-    .filter((b) => actionRank(b) !== null)
-    .sort((a, b) => actionRank(a)! - actionRank(b)! || (b.days_rested ?? -1) - (a.days_rested ?? -1));
   const next = nextToOpen(onHand);
   const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
 
   export let search: string;
   const viewParam = new URLSearchParams(search).get("view");
-  const views = ["all", "action", "open", "sealed", "frozen"] as const;
+  const views = ["all", "open", "sealed", "frozen"] as const;
   type QueueView = (typeof views)[number];
   const view: QueueView = views.find((v) => v === viewParam) ?? "all";
   const bags =
-    view === "all" ? onHand : view === "action" ? actionBags : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view);
+    view === "all" ? onHand : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view);
   const frozenAt = view === "all" ? bags.findIndex((b) => b.state === "frozen") : -1;
 
   const counts: Record<QueueView, number> = {
     all: onHand.length,
-    action: actionBags.length,
     open: onHand.filter((b) => b.state === "open").length,
     sealed: sealedBags.length,
     frozen: onHand.filter((b) => b.state === "frozen").length,
   };
   const pills: { key: QueueView; label: string; href: string }[] = [
     { key: "all", label: "All", href: "/" },
-    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Peak & fading", href: "/?view=action" }] : []),
     { key: "open", label: "Open", href: "/?view=open" },
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
@@ -68,9 +63,6 @@
   </p>{/if}
 {#if view === "sealed" && sealedBags.some((b) => b.rest)}<p data-rest-slot class="muted mt-0 mb-3 text-[0.82rem]">
     Sorted by readiness: fading and peak bags first, then closest to ready.
-  </p>{/if}
-{#if view === "action" && actionBags.length > 0}<p class="muted mt-0 mb-3 text-[0.82rem]">
-    Bags to finish, open, or freeze, ordered by urgency.
   </p>{/if}
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={stats.settings.show_roast_level} agtron={stats.settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
