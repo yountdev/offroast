@@ -37,6 +37,7 @@
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
+  let { preview = null }: { preview?: { pr: string; sha: string } | null } = $props();
   let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
   const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
   const rewindHidden = $derived(
@@ -69,7 +70,7 @@
       if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
         URL.revokeObjectURL(screenData.page.data.imgSrc);
       screenData = next;
-      document.title = screenData.page.view + " / Off Roast demo";
+      document.title = screenData.page.view + (preview ? ` / PR #${preview.pr} preview` : " / Off Roast demo");
       await tick();
       dispose = attach(next.page.view);
       if (scroll) window.scrollTo(0, 0);
@@ -139,6 +140,13 @@
   Skip to content
 </a>
 <header class="font-ui">
+  {#if preview}<aside aria-label="Development preview" class="preview-banner">
+      <div class="demo-bar">
+        <strong>Development preview of PR #{preview.pr}</strong>
+        <span class="privacy">{preview.sha ? `Build ${preview.sha}. ` : ""}Not the live app.</span>
+        <a class="pr-link" href={`https://github.com/yountdev/offroast/pull/${preview.pr}`}><span>View<span class="long"> pull request</span></span></a>
+      </div>
+    </aside>{/if}
   <aside aria-label="Demo mode" class="demo-banner">
     <div class="demo-bar">
       <strong>Demo mode</strong>
@@ -147,7 +155,7 @@
         <Icon name="arrow-counter-clockwise" size={16} />
         Reset<span class="long"> demo</span>
       </button>
-      <a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
+      {#if !preview}<a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>{/if}
     </div>
   </aside>
 </header>
@@ -198,6 +206,33 @@
   .demo-banner {
     background: var(--color-ink);
     color: var(--color-bg);
+  }
+
+  .preview-banner {
+    background: var(--color-accent);
+    color: var(--color-surface);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-bg) 25%, transparent);
+  }
+
+  .preview-banner .demo-bar {
+    min-height: 2.75rem;
+  }
+
+  .pr-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin-inline-start: auto;
+    font-weight: 550;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .pr-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+    border-radius: 0.375rem;
   }
 
   .demo-bar {
