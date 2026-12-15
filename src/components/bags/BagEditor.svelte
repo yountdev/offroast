@@ -39,11 +39,11 @@
 
   const doses = $derived(hasFrozenDoses(bag));
   const frozen = $derived(bag.state === "frozen");
-  const metaLinks = $derived(
+  const meta = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
-      bag.origin && { label: bag.origin.name, href: `/all?origin=${bag.origin.id}` },
-    ].filter((x): x is { label: string; href: string } => Boolean(x)),
+      bag.origin && { label: bag.origin.name, href: null },
+    ].filter((x): x is { label: string; href: string | null } => Boolean(x)),
   );
 
   async function act(
@@ -219,13 +219,13 @@
     <div class="grid min-w-0 gap-2">
       <h1 class="m-0 text-[clamp(1.75rem,5vw,2.35rem)] leading-[1.12]">{bag.name}</h1>
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-ui text-base">
-        <a class={`chip tone-${STATE_TONE[bag.state]} no-underline hover:underline`} href={route(`/all?state=${bag.state}`)}>
+        <span class={`chip tone-${STATE_TONE[bag.state]}`}>
           {STATE_LABEL[bag.state]}
-        </a>
-        {#if metaLinks.length > 0}
+        </span>
+        {#if meta.length > 0}
           <span class="inline-flex flex-wrap items-center text-muted">
-            {#each metaLinks as m, i (m.href)}
-              {#if i > 0}<span class="mx-2 text-muted/45 select-none" aria-hidden="true">/</span>{/if}<a class="text-muted no-underline hover:text-ink hover:underline" href={route(m.href)}>{m.label}</a>
+            {#each meta as m, i (m.label)}
+              {#if i > 0}<span class="mx-2 text-muted/45 select-none" aria-hidden="true">/</span>{/if}{#if m.href}<a class="text-muted no-underline hover:text-ink hover:underline" href={route(m.href)}>{m.label}</a>{:else}<span>{m.label}</span>{/if}
             {/each}
           </span>
         {/if}

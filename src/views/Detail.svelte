@@ -38,13 +38,12 @@
       cafInfo ||
       bag.product_url),
   );
-  const filterHref = (key: string, value: string) => `/all?${new URLSearchParams({ [key]: value })}`;
   const provenance = bag
     ? [
-        bag.region && { label: "Region", value: bag.region, href: filterHref("region", bag.region) },
-        bag.producer && { label: "Producer", value: bag.producer, href: filterHref("producer", bag.producer) },
-        bag.farm && { label: "Farm or station", value: bag.farm, href: null },
-      ].filter((row): row is { label: string; value: string; href: string | null } => Boolean(row))
+        bag.region && { label: "Region", value: bag.region },
+        bag.producer && { label: "Producer", value: bag.producer },
+        bag.farm && { label: "Farm or station", value: bag.farm },
+      ].filter((row): row is { label: string; value: string } => Boolean(row))
     : [];
 
   let imgStatus: "loading" | "loaded" | "failed" = "loading";
@@ -71,16 +70,7 @@
         {#if imgSrc && imgStatus !== "failed"}<figure
             class={`m-0 max-w-[16rem] overflow-hidden rounded-md lg:max-w-none ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
           >
-            {#if bag.product_url}<a
-                class="block no-underline"
-                href={route(bag.product_url)}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open product page for ${bag.name}`}
-              >
-                <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" use:watchImage />
-              </a>{:else}
-              <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" use:watchImage />{/if}
+            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-full object-contain" use:watchImage />
           </figure>{/if}
 
         <section class="overflow-hidden rounded-md border border-line bg-surface lg:order-first">
@@ -150,25 +140,25 @@
               {#each provenance as row}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">{row.label}</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    {#if row.href}<a href={route(row.href)} class="text-ink">{row.value}</a>{:else}{row.value}{/if}
+                    {row.value}
                   </dd>
                 </div>{/each}
               {#if bag.processing.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Process</dt>
                   <dd class="m-0">
-                    <TagChips tags={bag.processing} filterKey="processing" />
+                    <TagChips tags={bag.processing} />
                   </dd>
                 </div>{/if}
               {#if bag.varietals.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Variety</dt>
                   <dd class="m-0">
-                    <TagChips tags={bag.varietals} filterKey="varietal" />
+                    <TagChips tags={bag.varietals} />
                   </dd>
                 </div>{/if}
               {#if bag.tasting_notes.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Tasting notes</dt>
                   <dd class="m-0">
-                    <TagChips tags={bag.tasting_notes} colored filterKey="note" />
+                    <TagChips tags={bag.tasting_notes} colored />
                   </dd>
                 </div>{/if}
               {#if bag.roast_level || (agtron && bag.agtron !== null)}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
@@ -186,12 +176,7 @@
               {#if cafInfo}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Caffeine</dt>
                   <dd class="m-0">
-                    <CaffeineChip
-                      caffeine={bag.caffeine}
-                      decafMethod={bag.decaf_method}
-                      lowCafReason={bag.low_caf_reason}
-                      href={route(`/all?caffeine=${bag.caffeine}`)}
-                    />
+                    <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
                   </dd>
                 </div>{/if}
               {#if bag.product_url}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">

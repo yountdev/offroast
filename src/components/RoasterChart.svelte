@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { route } from "../lib/client";
   import type { RoasterBar } from "../lib/db/stats";
   import { STATE_LABEL, plural } from "../lib/ui";
 
@@ -20,7 +19,7 @@
       .map((s) => `${bar.counts[s]} ${STATE_LABEL[s].toLowerCase()}`)
       .join(", ")})`;
   const rowClass =
-    "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-left text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken @xl:grid-cols-[clamp(7rem,22%,11rem)_minmax(0,1fr)_2.5rem] @xl:items-center @xl:py-[0.3rem]";
+    "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-left text-[0.88rem] text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken @xl:grid-cols-[clamp(7rem,22%,11rem)_minmax(0,1fr)_2.5rem] @xl:items-center @xl:py-[0.3rem]";
 </script>
 
 {#snippet rowBody(bar: RoasterBar)}
@@ -33,13 +32,10 @@
 {/snippet}
 
 {#snippet row(bar: RoasterBar)}
-  {#if bar.id !== null}<a href={route(`/all?roaster=${bar.id}`)} data-row class={rowClass} data-tip={tip(bar)} aria-label={tip(bar)}>
-      {@render rowBody(bar)}
-    </a>{:else}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus reveals the same breakdown as hover.) -->
-    <div tabindex="0" role="img" data-row class={rowClass} data-tip={tip(bar)} aria-label={tip(bar)}>
-      {@render rowBody(bar)}
-    </div>{/if}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus and taps reveal the same breakdown as hover.) -->
+  <div tabindex="0" role="img" data-row class={rowClass} data-tip={tip(bar)} aria-label={tip(bar)}>
+    {@render rowBody(bar)}
+  </div>
 {/snippet}
 
 <figure data-chart class="@container m-0 rounded-md border border-line bg-surface px-5 py-4 font-ui">
@@ -52,7 +48,7 @@
         </span>{/each}
     </span>
   </figcaption>
-  <p data-tip-out class="invisible mt-0 mb-1 hidden min-h-[1.3rem] text-[0.85rem] text-muted pointer-fine:block" role="status" aria-live="polite"></p>
+  <p data-tip-out class="invisible mt-0 mb-1 min-h-[1.3rem] text-[0.85rem] text-muted" role="status" aria-live="polite"></p>
   {#if bars.length === 0}<p class="muted m-0 text-[0.9rem]">No bags yet.</p>{/if}
   <div data-rows class="-mx-1.5 grid">
     {#each shown as bar}{@render row(bar)}{/each}

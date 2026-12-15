@@ -63,7 +63,7 @@
             </a>
             <button
               type="button"
-              class="pointer-events-none my-auto grid size-6 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-sunken hover:text-ink focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none lg:mr-1"
+              class="pointer-events-none my-auto grid size-6 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-sunken hover:text-ink focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:hidden lg:mr-1"
               aria-label={`Hide ${rewindYear} Rewind from the menu`}
               title="Hide from the menu"
               data-rewind-dismiss={rewindYear}
