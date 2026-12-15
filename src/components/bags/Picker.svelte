@@ -156,7 +156,7 @@
       aria-activedescendant={open && items[active] ? `${uid}-opt-${active}` : undefined}
       aria-autocomplete="list"
       autocomplete="off"
-      class="min-h-8 w-0 min-w-24 flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 pointer-coarse:min-h-[calc(2.75rem-2px)]"
+      class={`min-h-8 w-0 min-w-24 ${multiple ? "first:pl-[0.35rem] " : ""}flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 pointer-coarse:min-h-[calc(2.75rem-2px)]`}
       autocapitalize={casing === "sentence" ? "sentences" : "words"}
       placeholder={effectivePlaceholder}
       bind:value={query}
