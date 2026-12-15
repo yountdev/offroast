@@ -32,7 +32,7 @@
   };
   const pills: { key: QueueView; label: string; href: string }[] = [
     { key: "all", label: "All", href: "/" },
-    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Act soon", href: "/?view=action" }] : []),
+    ...(actionBags.length > 0 || view === "action" ? [{ key: "action" as const, label: "Peak & fading", href: "/?view=action" }] : []),
     { key: "open", label: "Open", href: "/?view=open" },
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
