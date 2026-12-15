@@ -5,8 +5,11 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
-  "preview_urls": true,
-  "routes": [{ "pattern": "coffee.example.com", "custom_domain": true }],
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "coffee.example.com", "custom_domain": true },
+    { "pattern": "beta.coffee.example.com", "custom_domain": true, "enabled": false, "previews_enabled": true }
+  ],
   "assets": { "binding": "ASSETS" },
   "d1_databases": [
     {
