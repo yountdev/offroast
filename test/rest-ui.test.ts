@@ -53,18 +53,18 @@ describe("rulerView", () => {
   });
 
   it("gives state-aware waiting cues for resting bags", () => {
-    expect(rulerView(bag({ days_rested: 12 }))?.line).toBe("Wait ~3 wk");
+    expect(rulerView(bag({ days_rested: 12 }))?.line).toBe("Ready in ~3 wk");
     expect(rulerView(bag({ days_rested: 25 }))?.line).toBe("Ready this week");
-    expect(rulerView(bag({ days_rested: 12, state: "open" }))?.line).toBe("Still resting, ~3 wk");
-    expect(rulerView(bag({ days_rested: 25, state: "open" }))?.line).toBe("Still resting, ready this week");
+    expect(rulerView(bag({ days_rested: 12, state: "open" }))?.line).toBe("Ready in ~3 wk");
+    expect(rulerView(bag({ days_rested: 25, state: "open" }))?.line).toBe("Ready this week");
   });
 
   it("gives actionable peak cues and formats possessives cleanly", () => {
     const sealed = rulerView(bag({ days_rested: 58 }, { roaster_rest_days: 30 }))!;
-    expect(sealed.line).toBe("At peak, open or freeze");
+    expect(sealed.line).toBe("In peak window");
     expect(sealed.urgent).toBe(false);
     expect(sealed.source).toBe("From Shoebox’s 30-day rest");
-    expect(rulerView(bag({ days_rested: 58, state: "open" }))).toMatchObject({ line: "At peak", urgent: false });
+    expect(rulerView(bag({ days_rested: 58, state: "open" }))).toMatchObject({ line: "In peak window", urgent: false });
     expect(rulerView(bag({ days_rested: 58, roaster: { name: "Bean’s Beans" } }, { roaster_rest_days: 60 }))?.source).toBe(
       "From Bean’s Beans’ 60-day rest",
     );
@@ -74,10 +74,10 @@ describe("rulerView", () => {
   });
 
   it("flags sealed and open bags in the last week of peak", () => {
-    expect(rulerView(bag({ days_rested: 68 }))).toMatchObject({ line: "At peak, open or freeze", urgent: false });
-    expect(rulerView(bag({ days_rested: 69 }))).toMatchObject({ line: "Freeze or open this week", urgent: true, urgency: "peak" });
-    expect(rulerView(bag({ days_rested: 75 }))).toMatchObject({ line: "Freeze or open this week", urgent: true, urgency: "peak" });
-    expect(rulerView(bag({ days_rested: 70, state: "open" }))).toMatchObject({ line: "Peak ending soon", urgent: true, urgency: "peak" });
+    expect(rulerView(bag({ days_rested: 68 }))).toMatchObject({ line: "In peak window", urgent: false });
+    expect(rulerView(bag({ days_rested: 69 }))).toMatchObject({ line: "Late in peak", urgent: true, urgency: "peak" });
+    expect(rulerView(bag({ days_rested: 75 }))).toMatchObject({ line: "Late in peak", urgent: true, urgency: "peak" });
+    expect(rulerView(bag({ days_rested: 70, state: "open" }))).toMatchObject({ line: "Late in peak", urgent: true, urgency: "peak" });
   });
 
   it("names only adjustments that change the window", () => {
@@ -94,19 +94,19 @@ describe("rulerView", () => {
   });
 
   it("states where frozen bags were paused without middots", () => {
-    expect(rulerView(bag({ days_rested: 10, state: "frozen" }))?.line).toBe("Frozen while resting");
-    expect(rulerView(bag({ days_rested: 35, state: "frozen" }))?.line).toBe("Frozen while ready");
+    expect(rulerView(bag({ days_rested: 10, state: "frozen" }))?.line).toBe("Frozen, resting");
+    expect(rulerView(bag({ days_rested: 35, state: "frozen" }))?.line).toBe("Frozen, ready");
     const peak = rulerView(bag({ days_rested: 58, state: "frozen" }))!;
-    expect(peak.line).toBe("Frozen at peak");
+    expect(peak.line).toBe("Frozen, in peak");
     expect(peak.paused).toBe(true);
     expect(peak.urgent).toBe(false);
-    expect(peak.label).toMatch(/^At peak\. Ready ~\d+ wk, peak .*\. Paused at 58 days in freezer\.$/);
-    expect(rulerView(bag({ days_rested: 90, state: "frozen" }))?.line).toBe("Frozen while fading");
+    expect(peak.label).toMatch(/^In peak window\. Ready ~\d+ wk, peak .*\. Paused at 58 days in freezer\.$/);
+    expect(rulerView(bag({ days_rested: 90, state: "frozen" }))?.line).toBe("Frozen, past peak");
   });
 
   it("names frozen doses on an open bag so the caption doesn't read as a frozen bag", () => {
     const view = rulerView(bag({ days_rested: 58, state: "open", freezes: [{ mode: "doses", started_on: "2026-11-16", ended_on: null }] }))!;
-    expect(view.line).toBe("Doses frozen at peak");
+    expect(view.line).toBe("Doses frozen");
     expect(view.paused).toBe(true);
   });
 
@@ -120,16 +120,16 @@ describe("rulerView", () => {
 
   it("gives actionable fading cues without a stale countdown", () => {
     const openFading = rulerView(bag({ days_rested: 90, state: "open" }))!;
-    expect(openFading).toMatchObject({ line: "Fading, finish soon", urgent: true, urgency: "fading", fading: true });
+    expect(openFading).toMatchObject({ line: "Past peak", urgent: true, urgency: "fading", fading: true });
 
     const sealedFading = rulerView(bag({ days_rested: 90, state: "sealed" }))!;
-    expect(sealedFading).toMatchObject({ line: "Fading, open soon", urgent: true, urgency: "fading", fading: true });
+    expect(sealedFading).toMatchObject({ line: "Past peak", urgent: true, urgency: "fading", fading: true });
   });
 
   it("formats ready horizons cleanly", () => {
-    expect(rulerView(bag({ days_rested: 33 }))?.line).toBe("Ready, peak in ~1 wk");
-    expect(rulerView(bag({ days_rested: 36 }))?.line).toBe("Ready, peak this week");
-    expect(rulerView(bag({ days_rested: 33, state: "open" }))?.line).toBe("Ready, peak in ~1 wk");
+    expect(rulerView(bag({ days_rested: 33 }))?.line).toBe("Peak in ~1 wk");
+    expect(rulerView(bag({ days_rested: 36 }))?.line).toBe("Peak this week");
+    expect(rulerView(bag({ days_rested: 33, state: "open" }))?.line).toBe("Peak in ~1 wk");
   });
 });
 
@@ -206,15 +206,15 @@ describe("nextToOpen", () => {
     const peakSoon = bag({ days_rested: 70 });
     const peakLater = bag({ days_rested: 50 });
     const fading = bag({ days_rested: 90 });
-    expect(nextToOpen([open, resting, peakLater, peakSoon])).toEqual({ bag: peakSoon, reason: "peak ends this week" });
-    expect(nextToOpen([open, peakSoon, fading])).toEqual({ bag: fading, reason: "past peak, open it soon" });
+    expect(nextToOpen([open, resting, peakLater, peakSoon])).toEqual({ bag: peakSoon, reason: "late in peak" });
+    expect(nextToOpen([open, peakSoon, fading])).toEqual({ bag: fading, reason: "past peak" });
     expect(nextToOpen([open])).toBeNull();
   });
 
   it("puts frozen bags at peak ahead of sealed bags that are only ready", () => {
     const frozenPeak = bag({ days_rested: 50, state: "frozen" });
     const ready = bag({ days_rested: 35 });
-    expect(nextToOpen([ready, frozenPeak])).toEqual({ bag: frozenPeak, reason: "frozen at peak, thaw it" });
+    expect(nextToOpen([ready, frozenPeak])).toEqual({ bag: frozenPeak, reason: "frozen, in peak" });
   });
 
   it("picks the bag closest to ready when everything is resting", () => {
