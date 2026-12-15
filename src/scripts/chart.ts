@@ -13,3 +13,16 @@ export function initChart() {
     chart.querySelector("[data-rows]")!.addEventListener("pointerleave", () => show(null));
   });
 }
+
+/** In-page section links that also work under the demo's hash routing. */
+export function initSectionJumps() {
+  document.querySelectorAll<HTMLAnchorElement>("a[data-jump]").forEach((link) =>
+    link.addEventListener("click", (event) => {
+      const target = document.getElementById(link.hash.slice(1));
+      if (!target) return;
+      event.preventDefault();
+      target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      target.focus({ preventScroll: true });
+    }),
+  );
+}
