@@ -7,7 +7,7 @@
 <h2>When it shows</h2>
 <ul>
   <li>From December 1 to January 15, Rewind is in the menu at the top. On phones it’s only there in December.</li>
-  <li>Hide it for the season with the x next to it. It stays on the Stats page.</li>
+  <li>On a computer, hide it for the season with the x that appears when you point at it. It stays on the Stats page.</li>
   <li>The rest of the year, past years are on the Stats page.</li>
   <li>To hide Rewind everywhere, turn off <strong>Yearly Rewind</strong> in <a href={route("/settings")}>Settings, General</a>.</li>
 </ul>

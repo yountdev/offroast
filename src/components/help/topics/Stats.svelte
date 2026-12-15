@@ -26,12 +26,12 @@
 <ul>
   <li>
     Each chart counts bags per tag. A bag with two processes counts once under each, so the counts can add up to more than your number of
-    bags.
+    bags, and a donut’s percentages are shares of tags, not of bags.
   </li>
   <li>Bags without an origin, process or variety are left out of that chart.</li>
   <li>
-    Origins and Processes can show as a donut or as bars. The donut keeps the top five and groups the rest into one “other” slice. Tap that
-    slice to switch to bars and see them all.
+    Origins and Processes can show as a donut or as bars. With more than six, the donut keeps the top five and groups the rest into one
+    “other” slice. Click that slice, tap it twice, or use its legend row to switch to bars and see them all.
   </li>
   <li>Tap or click a slice to highlight it. Charts don’t open other pages.</li>
   <li>Flavor families come from your tasting notes. Each note’s family is set in <a href={route("/settings/notes")}>Settings, Tasting notes</a>.</li>

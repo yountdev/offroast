@@ -46,7 +46,7 @@
         {#if prev}<a href={route(`/help/${prev.slug}`)} class="help-step">
             <span class="text-[0.82rem] text-muted">Previous</span>
             <span>{prev.title}</span>
-          </a>{:else}<span></span>{/if}
+          </a>{:else}<span class="max-sm:hidden"></span>{/if}
         {#if next}<a href={route(`/help/${next.slug}`)} class="help-step sm:text-right">
             <span class="text-[0.82rem] text-muted">Next</span>
             <span>{next.title}</span>
@@ -60,9 +60,9 @@
     How Off Roast counts, sorts and estimates things. Start with Bags and states if you’re new, or jump to the page you have a question about.
   </p>
   <div class="grid gap-8 md:grid-cols-2 md:gap-x-10">
-    {#each HELP_GROUPS as group}
-      <section aria-labelledby={`help-${group.label}`}>
-        <h2 id={`help-${group.label}`} class="mt-0 mb-2 font-ui text-[0.82rem] font-normal text-muted">{group.label}</h2>
+    {#each HELP_GROUPS as group, g}
+      <section aria-labelledby={`help-group-${g}`}>
+        <h2 id={`help-group-${g}`} class="mt-0 mb-2 font-ui text-[0.82rem] font-normal text-muted">{group.label}</h2>
         <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0">
           {#each group.topics as t}
             <li>

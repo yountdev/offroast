@@ -48,8 +48,9 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       return { view: "Settings", list, prices, rest: await getRestConfig(db), options: await listOptions(db) } as const;
     }
     if (path === "/help" || path.startsWith("/help/")) {
-      const topic = helpTopic(path.slice(6));
-      if (topic || path === "/help") return { view: "Help", topic } as const;
+      const slug = path.slice(6).replace(/\/+$/, "");
+      const topic = helpTopic(slug);
+      if (topic || !slug) return { view: "Help", topic } as const;
     }
     if (path === "/rewind" && settings.rewind_enabled) {
       const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking);
