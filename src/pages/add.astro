@@ -27,7 +27,6 @@ const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrd
       {today}
       {pricing}
       agtron={settings.agtron_enabled}
-      roastLevel={settings.show_roast_level}
       fromOrder={known}
       roaster={known ? Astro.url.searchParams.get("roaster") : null}
     />

@@ -282,15 +282,3 @@ it("keeps a dirty demo draft and restores its URL when navigation is canceled", 
     history.replaceState(null, "", original);
   }
 });
-
-it("hides the roast level field when roast level is off but still saves the roaster's level", async () => {
-  const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", roastLevel: false, submitLabel: "Add bag", submit } });
-  const user = userEvent.setup();
-  expect(screen.queryByLabelText("Roast level")).toBeNull();
-  await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
-  await user.type(screen.getByRole("combobox", { name: "Roaster" }), "shoe");
-  await user.keyboard("{Enter}");
-  await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ roaster: "Shoebox", roast_level: "ultralight" }));
-});

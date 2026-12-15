@@ -21,7 +21,7 @@
   const cafInfo = bag ? caffeineSummary(bag) : null;
 
   const needsRoastLevelHint = Boolean(
-    bag && roastLevel && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level,
+    bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level,
   );
   const hasProfile = Boolean(
     bag &&
@@ -64,7 +64,7 @@
 </script>
 
 {#if bag && lists}<div class="max-w-3xl lg:max-w-none">
-    <BagEditor {bag} {lists} {today} {pricing} {agtron} {roastLevel}>
+    <BagEditor {bag} {lists} {today} {pricing} {agtron}>
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
         {#if imgSrc && imgStatus !== "failed"}<figure
@@ -120,7 +120,7 @@
             </dl>
           </div>
 
-          <RestTimeline {bag} />
+          <RestTimeline {bag} showLevel={roastLevel} />
           {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-[0.82rem]">
               Add a roast level in Edit to show a rest window.
             </p>{/if}

@@ -181,7 +181,7 @@
       {:else if page.view === "Order"}<OrderPage {...page.data} today={screenData.today} />
       {:else if page.view === "Add a bag"}<div class="max-w-3xl">
           <div class="page-head"><h1 class="page-title">Add a bag</h1></div>
-          <AddBag lists={page.lists} today={screenData.today} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} roastLevel={screenData.settings.show_roast_level} fromOrder={page.fromOrder} roaster={page.roaster} />
+          <AddBag lists={page.lists} today={screenData.today} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} fromOrder={page.fromOrder} roaster={page.roaster} />
         </div>
       {:else if page.view === "Rewind"}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
         <RewindDeck report={page.report} spend={page.spend} />

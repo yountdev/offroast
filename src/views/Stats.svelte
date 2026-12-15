@@ -76,7 +76,7 @@
     >{/each}
 </nav>
 
-{#if showOpening || allBags.length > 0}<div class={`mb-10 grid gap-4 md:grid-cols-2 ${showOpening && !pair ? "xl:grid-cols-[minmax(15rem,0.75fr)_1fr_1fr]" : ""}`}>
+{#if showOpening || allBags.length > 0}<div class={`mb-10 grid gap-4 ${showOpening || showRoastLevel ? "md:grid-cols-2" : ""} ${showOpening && !pair ? "xl:grid-cols-[minmax(15rem,0.75fr)_1fr_1fr]" : ""}`}>
   {#if showOpening}<section class={`rounded-md border border-line bg-surface px-5 py-4 font-ui ${pair ? "" : "md:col-span-2 xl:col-span-1"}`}>
     <h2 class="mt-0 mb-3 text-[1.05rem] font-semibold">Opening and finishing</h2>
     <dl class={`m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 ${pair ? "md:grid-cols-1 md:gap-y-5" : "xl:grid-cols-1 xl:gap-y-5"}`}>
