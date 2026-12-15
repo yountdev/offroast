@@ -63,7 +63,7 @@
   <li>A hollow tick means the bag is paused in the freezer.</li>
   <li>Once a bag is fading, the part after Peak turns red.</li>
   <li>Each bar is scaled to its own bag, so tick positions can’t be compared across cards.</li>
-  <li>“This week” in a status line means within 7 days. Terracotta means Peak ends this week, and red means the bag is fading.</li>
+  <li>“This week” in a status line means within 7 days. Terracotta means the bag is in the last week of Peak, and red means the bag is fading.</li>
 </ul>
 
 <h2>Two switches</h2>
