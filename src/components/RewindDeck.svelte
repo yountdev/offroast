@@ -156,6 +156,7 @@
   );
   const togglePinnedFamily = (fam: Family) => {
     pinnedFamily = pinnedFamily === fam ? null : fam;
+    hoveredFamily = null;
   };
   const activeSeasonsCount = $derived(report.seasons.filter((s) => s.bags > 0).length);
   const hasHouseLot = $derived(Boolean(report.topRoasters[0] || report.topOrigins[0]));
@@ -606,10 +607,7 @@
                 <ol class="m-0 grid list-none gap-3 p-0 font-ui">
                   {#each report.topRoasters as r, idx (r.id)}
                     <li>
-                      <a
-                        href={route(`/all?roaster=${r.id}`)}
-                        class="block rounded-md px-2 py-2 text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken"
-                      >
+                      <div class="px-2 py-2 text-ink">
                         <div class="mb-1.5 flex items-baseline justify-between gap-3">
                           <span class="flex min-w-0 items-baseline gap-2.5">
                             <span class="w-4 shrink-0 text-[0.82rem] tabular-nums text-muted">{idx + 1}</span>
@@ -627,7 +625,7 @@
                             style={`width: ${(r.bags / maxRoasterBags) * 100}%`}
                           ></span>
                         </div>
-                      </a>
+                      </div>
                     </li>
                   {/each}
                 </ol>
@@ -657,10 +655,7 @@
               {#if report.topOrigins.length > 0}
                 <div class="grid gap-2.5 font-ui">
                   {#each report.topOrigins as origin, idx (origin.id)}
-                    <a
-                      href={route(`/all?origin=${origin.id}`)}
-                      class="grid min-h-10 grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 rounded-md px-2 py-1.5 text-[0.9rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11"
-                    >
+                    <div class="grid min-h-10 grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 px-2 py-1.5 text-[0.9rem] text-ink">
                       <span class={`truncate ${idx === 0 ? "font-semibold" : ""}`}>{origin.name}</span>
                       <span class="flex items-center gap-2.5">
                         <span
@@ -669,7 +664,7 @@
                         ></span>
                         <span class="text-[0.82rem] tabular-nums text-muted">{origin.bags}</span>
                       </span>
-                    </a>
+                    </div>
                   {/each}
                 </div>
               {/if}
@@ -680,10 +675,10 @@
                     <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top processes</h3>
                     <div class="chips">
                       {#each report.topProcesses as proc (proc.id)}
-                        <a href={route(`/all?processing=${proc.id}`)} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
+                        <span class="chip chip-plain">
                           {proc.name}
                           <span class="tabular-nums">{proc.bags}</span>
-                        </a>
+                        </span>
                       {/each}
                     </div>
                   </div>
@@ -694,10 +689,10 @@
                     <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top varietals</h3>
                     <div class="chips">
                       {#each report.topVarietals as varietal (varietal.id)}
-                        <a href={route(`/all?varietal=${varietal.id}`)} class="chip chip-plain no-underline hover:border-muted hover:text-ink">
+                        <span class="chip chip-plain">
                           {varietal.name}
                           <span class="tabular-nums">{varietal.bags}</span>
-                        </a>
+                        </span>
                       {/each}
                     </div>
                   </div>
@@ -753,7 +748,9 @@
                       style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
                       aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
                       aria-pressed={pinnedFamily === fam.family}
-                      onpointerenter={() => (hoveredFamily = fam.family)}
+                      onpointerenter={(e) => {
+                        if (e.pointerType === "mouse") hoveredFamily = fam.family;
+                      }}
                       onfocus={() => (hoveredFamily = fam.family)}
                       onblur={() => (hoveredFamily = null)}
                       onclick={() => togglePinnedFamily(fam.family)}
@@ -765,12 +762,16 @@
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {@const isActive = activeFamily === fam.family}
                     {@const dim = activeFamily !== null && !isActive}
-                    <a
-                      href={route(`/all?family=${fam.family}`)}
-                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md px-1.5 py-1.5 text-[0.88rem] text-ink no-underline transition-colors duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : ""}`}
-                      onpointerenter={() => (hoveredFamily = fam.family)}
+                    <button
+                      type="button"
+                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 cursor-pointer grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md border-0 px-1.5 py-1.5 text-left font-ui text-[0.88rem] text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : "bg-transparent"}`}
+                      aria-pressed={pinnedFamily === fam.family}
+                      onpointerenter={(e) => {
+                        if (e.pointerType === "mouse") hoveredFamily = fam.family;
+                      }}
                       onfocus={() => (hoveredFamily = fam.family)}
                       onblur={() => (hoveredFamily = null)}
+                      onclick={() => togglePinnedFamily(fam.family)}
                     >
                       <span class="chip justify-self-start font-medium">{fam.label}</span>
                       <span class="flex items-center gap-2.5">
@@ -780,7 +781,7 @@
                         ></span>
                         <span class="text-[0.82rem] tabular-nums text-muted">{fam.bags}</span>
                       </span>
-                    </a>
+                    </button>
                   {/each}
                 </div>
               {/if}
@@ -816,13 +817,10 @@
                   </div>
                   <div class="chips">
                     {#each report.topNotes as note (note.id)}
-                      <a
-                        href={route(`/all?note=${note.id}`)}
-                        class={`chip no-underline hover:underline ${note.family ? `tone-${FAMILY_TONE[note.family]}` : "chip-plain"}`}
-                      >
+                      <span class={`chip ${note.family ? `tone-${FAMILY_TONE[note.family]}` : "chip-plain"}`}>
                         {note.name}
                         <span class="tabular-nums">{note.bags}</span>
-                      </a>
+                      </span>
                     {/each}
                   </div>
                 </div>
@@ -1133,7 +1131,9 @@
                         style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
                         aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
                         aria-pressed={pinnedFamily === fam.family}
-                        onpointerenter={() => (hoveredFamily = fam.family)}
+                        onpointerenter={(e) => {
+                          if (e.pointerType === "mouse") hoveredFamily = fam.family;
+                        }}
                         onfocus={() => (hoveredFamily = fam.family)}
                         onblur={() => (hoveredFamily = null)}
                         onclick={() => togglePinnedFamily(fam.family)}
@@ -1149,7 +1149,9 @@
                         class={`tone-${FAMILY_TONE[fam.family]} inline-flex items-center gap-1.5 rounded bg-tone-bg px-2 py-0.5 text-[0.82rem] text-tone-fg transition-all duration-150 motion-reduce:transition-none`}
                         style={`opacity: ${dim ? 0.45 : 1}; outline: ${isActive ? "1.5px solid var(--tone-bar)" : "1px solid transparent"}`}
                         aria-pressed={pinnedFamily === fam.family}
-                        onpointerenter={() => (hoveredFamily = fam.family)}
+                        onpointerenter={(e) => {
+                          if (e.pointerType === "mouse") hoveredFamily = fam.family;
+                        }}
                         onfocus={() => (hoveredFamily = fam.family)}
                         onblur={() => (hoveredFamily = null)}
                         onclick={() => togglePinnedFamily(fam.family)}
