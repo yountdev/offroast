@@ -145,7 +145,7 @@
               {:else}
                 <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
               {/if}
-            {:else if subscriptions.some((s) => s.boxes.length === 0)}
+            {:else if subscriptions.some((s) => s.boxes.length === 0 && s.id !== editing)}
               <span class="row-action invisible" aria-hidden="true">Remove</span>
             {/if}
           </div>

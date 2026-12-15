@@ -728,7 +728,7 @@
                       aria-live="polite"
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                      <span>{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
+                      <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
                     </span>
                   {:else}
                     <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
@@ -1111,7 +1111,7 @@
                         aria-live="polite"
                       >
                         <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                        <span>{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
+                        <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
                       </span>
                     {:else}
                       <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
