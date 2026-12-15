@@ -30,10 +30,8 @@
       : agtronOf(bag) !== null
         ? `Agtron ${agtronOf(bag)}`
         : null;
-  const levelLink = "text-inherit no-underline hover:text-ink hover:underline";
-  const levelHref = (bag: Bag) => `/all?level=${bag.roast_level}`;
   const levelTitle = (bag: Bag) =>
-    `${ROAST_LEVEL_LABEL[bag.roast_level!]} roast${agtronOf(bag) !== null ? `, Agtron ${agtronOf(bag)}` : ""}. Filter History by ${ROAST_LEVEL_LABEL[bag.roast_level!].toLowerCase()} roasts`;
+    bag.roast_level ? `${ROAST_LEVEL_LABEL[bag.roast_level]} roast${agtronOf(bag) !== null ? `, Agtron ${agtronOf(bag)}` : ""}` : undefined;
   const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
@@ -66,14 +64,7 @@
         <span class="muted">
           <span class="whitespace-nowrap">{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span>
           {#if roastLevel && roast(bag)}
-            <span class="whitespace-nowrap">/ {#if bag.roast_level}<a
-                  class={levelLink}
-                  href={route(levelHref(bag))}
-                  aria-label={levelTitle(bag)}
-                  title={levelTitle(bag)}
-                >
-                  {roast(bag)}
-                </a>{:else}{roast(bag)}{/if}</span>{/if}
+            <span class="whitespace-nowrap" title={levelTitle(bag)}>/ {roast(bag)}</span>{/if}
           {#if showAmount} <span class="whitespace-nowrap">/ {formatGrams(bag.amount_g)}</span>{/if}
         </span>
         {#if menu}
@@ -85,7 +76,7 @@
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
             <div class="flex items-center gap-1">
-              <StateChip state={bag.state} href={route(`/all?state=${bag.state}`)} />
+              <StateChip state={bag.state} />
               {#if dosesSince(bag)}
                 <FrozenDoses since={dosesSince(bag)} />{/if}
             </div>
@@ -114,35 +105,25 @@
             </div>
           </td>
           <td class={td}>
-            {#if bag.origin}<a
-                class="line-clamp-2 text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
-                href={route(`/all?origin=${bag.origin.id}`)}
-                title={bag.origin.name}
-              >
+            {#if bag.origin}<span class="line-clamp-2 text-ink group-data-[row-expanded=true]:line-clamp-none" title={bag.origin.name}>
                 {bag.origin.name}
-              </a>{/if}
+              </span>{/if}
           </td>
           <td class={td}>
             <div class="chips-fit w-[5.75rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
-              <TagChips tags={bag.processing} filterKey="processing">
-                <CaffeineChip
-                  caffeine={bag.caffeine}
-                  decafMethod={bag.decaf_method}
-                  lowCafReason={bag.low_caf_reason}
-                  compact
-                  href={route(`/all?caffeine=${bag.caffeine}`)}
-                />
+              <TagChips tags={bag.processing}>
+                <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
               </TagChips>
             </div>
           </td>
           <td class={`${td} hidden xl:table-cell`}>
             <div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
-              <TagChips tags={bag.varietals} filterKey="varietal" />
+              <TagChips tags={bag.varietals} />
             </div>
           </td>
           <td class={td}>
             <div class="w-[10.5rem] xl:w-[13rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
-              <TagChips tags={bag.tasting_notes} colored filterKey="note" />
+              <TagChips tags={bag.tasting_notes} colored />
             </div>
           </td>
           <td class={`${td} whitespace-nowrap text-muted`}>
@@ -151,14 +132,7 @@
               {#if (roastLevel && roast(bag)) || showAmount}<span
                   class="text-[0.82rem] tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
                 >
-                  {#if roastLevel && roast(bag)}{#if bag.roast_level}<a
-                        class={levelLink}
-                        href={route(levelHref(bag))}
-                        aria-label={levelTitle(bag)}
-                        title={levelTitle(bag)}
-                      >
-                        {roast(bag)}
-                      </a>{:else}{roast(bag)}{/if}{/if}
+                  {#if roastLevel && roast(bag)}<span title={levelTitle(bag)}>{roast(bag)}</span>{/if}
                   {#if showAmount}
                     {#if roastLevel && roast(bag)} / {/if}
                     {formatGrams(bag.amount_g)}
