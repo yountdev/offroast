@@ -65,7 +65,8 @@
   <span class="min-w-[2.4rem] text-right text-[0.82rem] tabular-nums text-muted">{pct(s.count)}%</span>
 {/snippet}
 
-<div data-donut class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[21rem]:flex-row @[21rem]:justify-start">
+<!-- Side by side only where a typical legend fits next to the donut; narrower cards stack it under a full-width legend. -->
+<div data-donut class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[23rem]:flex-row @[23rem]:flex-wrap @[23rem]:justify-start">
   <div class="relative size-[8.5rem] shrink-0 @[30rem]:size-[9.5rem]">
     <svg viewBox="0 0 100 100" class="block size-full overflow-visible" aria-hidden="true">
       {#each arcs as a (a.key)}<g
@@ -86,8 +87,10 @@
       >
     </div>
   </div>
-  <ul class="m-0 grid w-fit max-w-full list-none grid-cols-[0.7rem_minmax(0,max-content)_auto_auto] gap-x-2 p-0">
-    {#each shown as s (s.key)}<li class="col-span-4 grid grid-cols-subgrid">
+  <ul
+    class="m-0 grid w-full list-none grid-cols-[0.7rem_minmax(0,1fr)_auto_auto] gap-x-2 p-0 @[23rem]:w-fit @[23rem]:max-w-full @[23rem]:shrink-0 @[23rem]:grid-cols-[0.7rem_minmax(0,max-content)_auto_auto]"
+  >
+    {#each shown as s (s.key)}<li class="col-span-4 grid grid-cols-subgrid border-t border-line/60 first:border-t-0 @[23rem]:border-t-0">
         {#if s.showsBars}<button type="button" data-view-set="bars" data-slice={s.key} class={`${row} cursor-pointer`}>{@render cells(s)}</button
           >{:else}<div data-slice={s.key} class={row}>{@render cells(s)}</div>{/if}
       </li>{/each}
