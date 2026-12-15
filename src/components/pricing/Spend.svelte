@@ -9,6 +9,8 @@
   const maxSeller = $derived(Math.max(1, ...spend.sellers.map((s) => s.cents)));
   const maxRoaster = $derived(Math.max(1, ...spend.roasters.map((r) => r.per100)));
   const pct = (share: number) => `${Math.round(share * 100)}%`;
+  const row = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] py-[0.3rem] text-[0.88rem]";
+  const bar = "col-span-2 h-1.5 min-w-[4px] rounded-r-[3px] bg-accent";
   const whole = (cents: number) => formatMoney(Math.round(cents / 100) * 100, { whole: true });
 </script>
 
@@ -56,31 +58,24 @@
   </ol>
   {/if}
 
-  <div class="mb-4 grid gap-6 sm:grid-cols-2">
+  <div class="mb-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
     <div>
       <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">By seller</h3>
       <div class="grid gap-[0.15rem]">
-        {#each spend.sellers.slice(0, 8) as s}<div class="grid grid-cols-[minmax(5.5rem,7.5rem)_1fr] items-center gap-3 px-1.5 py-[0.3rem] text-[0.88rem]">
-            <span class="truncate">{s.name}</span>
-            <span class="flex items-center gap-2">
-              <span class="h-[0.7rem] min-w-[4px] rounded-r-[3px]" style={`width: ${(s.cents / maxSeller) * 100}%; background: var(--color-accent)`}></span>
-              <span class="text-[0.82rem] text-muted">{whole(s.cents)}</span>
-            </span>
+        {#each spend.sellers.slice(0, 8) as s}<div class={row}>
+            <span class="break-words">{s.name}</span>
+            <span class="text-[0.82rem] text-muted">{whole(s.cents)}</span>
+            <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
           </div>{/each}
       </div>
     </div>
     <div>
       <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">Cost per 100 g by roaster</h3>
       <div class="grid gap-[0.15rem]">
-        {#each spend.roasters.slice(0, 8) as r}<div
-            class="grid grid-cols-[minmax(5.5rem,7.5rem)_1fr] items-center gap-3 px-1.5 py-[0.3rem] text-[0.88rem]"
-            title={plural(r.bags, "bag")}
-          >
-            <span class="truncate">{r.name}</span>
-            <span class="flex items-center gap-2">
-              <span class="h-[0.7rem] min-w-[4px] rounded-r-[3px]" style={`width: ${(r.per100 / maxRoaster) * 100}%; background: var(--color-accent)`}></span>
-              <span class="text-[0.82rem] text-muted">{formatMoney(r.per100)}</span>
-            </span>
+        {#each spend.roasters.slice(0, 8) as r}<div class={row} title={plural(r.bags, "bag")}>
+            <span class="break-words">{r.name}</span>
+            <span class="text-[0.82rem] text-muted">{formatMoney(r.per100)}</span>
+            <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </div>{/each}
       </div>
     </div>
