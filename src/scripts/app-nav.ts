@@ -23,6 +23,7 @@ export function initAppNav() {
     depth = typeof saved === "number" ? saved : fresh();
     if (saved !== depth) history.replaceState({ ...history.state, navDepth: depth }, "");
   };
+  const closeMore = () => document.querySelector<HTMLElement>("[data-more-menu]:popover-open")?.hidePopover();
   if (!demo) {
     const from = sessionStorage.getItem(NAV_FROM_KEY);
     sessionStorage.removeItem(NAV_FROM_KEY);
@@ -43,7 +44,10 @@ export function initAppNav() {
     trackDepth(() => 0);
     window.addEventListener(
       "hashchange",
-      () => trackDepth(() => depth + 1),
+      () => {
+        trackDepth(() => depth + 1);
+        closeMore();
+      },
       { signal },
     );
   }
@@ -70,6 +74,7 @@ export function initAppNav() {
         });
         return;
       }
+      if (target?.closest("[data-more-menu] a")) closeMore();
       if (target?.closest("a[data-back]")) {
         if (depth > 0) {
           event.preventDefault();
@@ -80,9 +85,33 @@ export function initAppNav() {
     { signal },
   );
 
+  const menuItems = (menu: HTMLElement) => [...menu.querySelectorAll<HTMLElement>("a, button")];
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const menu = event.target as HTMLElement;
+      if (!menu.matches?.("[data-more-menu]")) return;
+      const open = (event as ToggleEvent).newState === "open";
+      document.querySelector("[data-more-button]")?.setAttribute("aria-expanded", String(open));
+      if (open) menuItems(menu)[0]?.focus();
+    },
+    { capture: true, signal },
+  );
+
   document.addEventListener(
     "keydown",
     (event) => {
+      const menu = (event.target as Element | null)?.closest?.<HTMLElement>("[data-more-menu]");
+      if (menu) {
+        const items = menuItems(menu);
+        const idx = items.indexOf(document.activeElement as HTMLElement);
+        const next = { ArrowDown: idx + 1, ArrowUp: idx - 1 + items.length, Home: 0, End: items.length - 1 }[event.key];
+        if (next !== undefined && items.length) {
+          event.preventDefault();
+          items[next % items.length]?.focus();
+        }
+        return;
+      }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector(":popover-open")) return;
       const target = event.target;

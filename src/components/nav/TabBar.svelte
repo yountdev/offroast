@@ -1,10 +1,11 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
   import { route } from "../../lib/client";
-  import { TABS, currentFor } from "./links";
+  import { MORE_LINKS, TABS, currentFor, isOn } from "./links";
 
   let { path }: { path: string } = $props();
   const current = (href: string) => currentFor(path, href);
+  const moreOn = $derived(MORE_LINKS.some((l) => isOn(path, l.href)));
   const tab =
     "group relative flex min-h-14 flex-col items-center justify-center gap-[0.15rem] px-1 text-[0.72rem] text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-ink";
   const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria-[current=page]:opacity-100";
@@ -34,5 +35,26 @@
       <span class="sr-only">Add bag</span>
     </a>
     {#each TABS.slice(2) as t}{@render tabLink(t)}{/each}
+    <button
+      type="button"
+      class={`${tab} cursor-pointer border-0 bg-transparent font-ui`}
+      popovertarget="more-menu"
+      aria-haspopup="menu"
+      aria-expanded="false"
+      aria-current={moreOn ? "page" : undefined}
+      data-more-button
+    >
+      <span class={marker}></span>
+      <Icon name="dots-three" size={22} />
+      More
+    </button>
   </div>
 </nav>
+<div id="more-menu" popover role="menu" class="more-menu" data-more-menu>
+  {#each MORE_LINKS as l}
+    <a role="menuitem" class="bag-menu-item text-ink no-underline aria-[current=page]:font-semibold" href={route(l.href)} aria-current={current(l.href)}>
+      <Icon name={l.icon} size={17} />
+      {l.label}
+    </a>
+  {/each}
+</div>

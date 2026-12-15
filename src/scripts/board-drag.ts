@@ -193,7 +193,7 @@ function flipSiblings(container: HTMLElement, mutate: () => void) {
 }
 
 function closeOpenMenus() {
-  for (const menu of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
+  for (const menu of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open, [data-more-menu]:popover-open")) {
     menu.hidePopover?.();
   }
 }

@@ -1,5 +1,5 @@
 import { listBags } from "../lib/db/bags";
-import { getSettings, getStats, getTagStats } from "../lib/db/stats";
+import { getSettings, getTagStats } from "../lib/db/stats";
 import { loadSpend } from "../lib/db/pricing";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 
@@ -9,9 +9,8 @@ export async function loadStats(db: D1Database, today: string) {
   const showRewind = rewindOn && isRewindSeason(today);
   const rewindYear = rewindYearFor(today);
   const rewindInNav = showRewind && settings.rewind_dismissed !== rewindYear;
-  const [stats, { roasters }, allBags, dateRows, spend] = await Promise.all([
+  const [stats, allBags, dateRows, spend] = await Promise.all([
     getTagStats(db),
-    getStats(db),
     listBags(db, {}, today),
     !rewindOn || showRewind
       ? Promise.resolve(null)
@@ -19,5 +18,5 @@ export async function loadStats(db: D1Database, today: string) {
     settings.price_tracking ? loadSpend(db, today) : Promise.resolve(null),
   ]);
 
-  return { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff: settings.other_threshold, allBags, dateRows, spend };
+  return { today, showRewind, rewindYear, rewindInNav, stats, allBags, dateRows, spend };
 }
