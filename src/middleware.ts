@@ -23,8 +23,11 @@ const isNativeApi = (pathname: string) => pathname === "/api/v1" || pathname.sta
 
 export const onRequest = defineMiddleware(async (context, next) => {
   // PR previews have no database or bucket bindings and only serve the in-browser demo.
-  if ("PREVIEW" in env && env.PREVIEW === "1" && !/^\/demo\/?$/.test(context.url.pathname)) {
-    return secure(context.redirect("/demo", 302));
+  const preview = "PREVIEW" in env && env.PREVIEW === "1";
+  if (preview && !/^\/demo\/?$/.test(context.url.pathname)) return secure(context.redirect("/demo", 302));
+  // Production versions also get workers.dev preview URLs; send those to the real domain.
+  if (!preview && context.url.hostname.endsWith(".workers.dev")) {
+    return secure(Response.redirect(new URL(context.url.pathname + context.url.search, env.ORIGIN.split(",")[0]), 302));
   }
 
   // The native API checks its own bearer tokens and never reads the session cookie.
