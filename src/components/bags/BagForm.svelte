@@ -835,7 +835,10 @@
     </div>
   {/if}
 
-  <div class="col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:bg-surface max-md:pb-3">
+  <!-- On phones the bar spans the page and, when it ends the page, absorbs the space main keeps clear above the tab bar. -->
+  <div
+    class={`col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 max-md:pb-3 max-md:backdrop-blur ${footerRight ? "" : "max-md:-mb-[calc(2.5rem-1px)]"}`}
+  >
     {#if error && !fieldError}<p id={`${formId}-error`} class="note note-error" role="alert">{error}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2 max-sm:w-full">

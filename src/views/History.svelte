@@ -22,7 +22,7 @@
   const qLower = q.toLocaleLowerCase();
   const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
   const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
-  const level = ROAST_LEVELS.find((l) => l === params.get("level")) ?? null;
+  const level = settings.show_roast_level ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null;
   const family = FAMILIES.find((f) => f === params.get("family")) ?? null;
   const roaster = num("roaster");
   const origin = num("origin");
@@ -114,10 +114,10 @@
         <option value="">Caffeine</option>
         {#each CAFFEINE_LEVELS as c}<option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>{/each}
       </select>
-      <select class={sel(Boolean(level))} name="level" aria-label="Roast level">
-        <option value="">Roast level</option>
-        {#each ROAST_LEVELS as l}<option value={l} selected={l === level}>{ROAST_LEVEL_LABEL[l]}</option>{/each}
-      </select>
+      {#if settings.show_roast_level}<select class={sel(Boolean(level))} name="level" aria-label="Roast level">
+          <option value="">Roast level</option>
+          {#each ROAST_LEVELS as l}<option value={l} selected={l === level}>{ROAST_LEVEL_LABEL[l]}</option>{/each}
+        </select>{/if}
       <select class={sel(Boolean(region))} name="region" aria-label="Region">
         <option value="">Region</option>
         {#each textChoices(options.regions, region) as r}<option value={r} selected={sameText(region, r)}>{r}</option>{/each}

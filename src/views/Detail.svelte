@@ -14,7 +14,7 @@
   import { formatMoney } from "../shared/cost";
   import type { loadDetail } from "./Detail";
   export let data: Awaited<ReturnType<typeof loadDetail>>;
-  const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron } = data;
+  const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron, roastLevel } = data;
   const since = bag ? dosesSince(bag) : null;
   const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
   const restedDays = bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null;
@@ -29,7 +29,7 @@
       bag.region ||
       bag.producer ||
       bag.farm ||
-      bag.roast_level ||
+      (roastLevel && bag.roast_level) ||
       (agtron && bag.agtron !== null) ||
       bag.rest_days !== null ||
       bag.processing.length ||
@@ -120,7 +120,7 @@
             </dl>
           </div>
 
-          <RestTimeline {bag} />
+          <RestTimeline {bag} showLevel={roastLevel} />
           {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-[0.82rem]">
               Add a roast level in Edit to show a rest window.
             </p>{/if}
@@ -161,10 +161,10 @@
                     <TagChips tags={bag.tasting_notes} colored />
                   </dd>
                 </div>{/if}
-              {#if bag.roast_level || (agtron && bag.agtron !== null)}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+              {#if (roastLevel && bag.roast_level) || (agtron && bag.agtron !== null)}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Roast</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    {[bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
+                    {[roastLevel && bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
                       .filter(Boolean)
                       .join(", ")}
                   </dd>
