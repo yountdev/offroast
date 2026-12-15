@@ -169,6 +169,7 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 ### Semantic State & Tasting Tones
 - **State Marks** (`mark-sealed`, `mark-open`, `mark-frozen`, `mark-empty`): one per bag state, Sealed (blue), Open (green), Frozen (purple) and Empty (warm gray). They drive the chip fills and the board column backgrounds, which mix 35% of the state tone into the page.
 - **Flavor Family Tones**: ten foreground/background/bar tone utilities (`blue`, `olive`, `purple`, `green`, `gray`, `red`, `pink`, `yellow`, `orange`, `brown`) with contrast of at least 5.4:1 in light mode and 7.1:1 in dark mode. Chips use `--tone-fg` and `--tone-bg`; chart bars and spectrum legends use `--tone-bar`. Tea maps to `olive` so `blue` stays exclusive to Sealed.
+- **Roast Ramp** (`--color-roast-1` to `--color-roast-7`): seven warm browns, lightest for Ultralight through darkest for Dark, used only in the Stats roast level donut. Dark mode keeps the same order on lighter steps.
 
 ### Named Rules
 **The Signal-Only Color Rule.** Bag state and tasting notes are the only colored parts of the content. Chrome, metadata, processing and varietal tags stay in neutral ink and stone.
@@ -207,7 +208,7 @@ The layout switches once, at the `wide` breakpoint (`64rem` / 1024px):
 - **Desktop (`>= 64rem`):** a top navigation bar (`min-height: 3.5rem`) with an active underline, a Settings link and a compact Add Bag button. The bottom tab bar is hidden, and bag lists become full-width bordered tables with sticky headers.
 - **Board Grid:** auto-fit columns (`repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`) with `1rem` gaps and `items-start`, so each column grows on its own.
 - **Stats Strip:** one line with the runway and grams on hand, directly below the header on every screen.
-- **Stats page:** Opening and finishing leads, then three headed sections (Roasters, Coffees, Flavors), with Spending last as the least important. Small jump links under the page title reach each one. Bar rows put the label and count on one line with the bar below it, so long names wrap instead of truncating; the roasters chart switches to label, bar and count side by side once its container is `36rem` wide, and its table stacks each roaster over labeled counts below `30rem`.
+- **Stats page:** Opening and finishing leads, with two donuts below it (Bags by state, Roast level), each with a legend listing every slice's count and percent. Donuts are only for a whole split into a few parts; ranked lists (roasters, origins, processes, flavors) stay as bars. Then three headed sections (Roasters, Coffees, Flavors), with Spending last as the least important. Small jump links under the page title reach each one. Bar rows put the label and count on one line with the bar below it, so long names wrap instead of truncating; the roasters chart switches to label, bar and count side by side once its container is `36rem` wide, and its table stacks each roaster over labeled counts below `30rem`.
 
 ## Elevation & Depth
 
