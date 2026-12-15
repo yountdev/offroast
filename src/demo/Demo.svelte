@@ -22,6 +22,7 @@
   import PricesSettings from "../components/pricing/PricesSettings.svelte";
   import AddBag from "../components/bags/AddBag.svelte";
   import RewindDeck from "../components/RewindDeck.svelte";
+  import HelpPage from "../components/help/HelpPage.svelte";
   import General from "../components/settings/General.svelte";
   import RestWindowSettings from "../components/rest/RestWindowSettings.svelte";
   import TagManager from "../components/TagManager.svelte";
@@ -74,7 +75,8 @@
       if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
         URL.revokeObjectURL(screenData.page.data.imgSrc);
       screenData = next;
-      document.title = screenData.page.view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+      const pageName = screenData.page.view === "Help" && screenData.page.topic ? `${screenData.page.topic.title} help` : screenData.page.view;
+      document.title = pageName + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
       await tick();
       dispose = attach(next.page.view);
       if (scroll) window.scrollTo(0, 0);
@@ -183,6 +185,7 @@
           <div class="page-head"><h1 class="page-title">Add a bag</h1></div>
           <AddBag lists={page.lists} today={screenData.today} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} fromOrder={page.fromOrder} roaster={page.roaster} />
         </div>
+      {:else if page.view === "Help"}<HelpPage slug={page.topic?.slug} />
       {:else if page.view === "Rewind"}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
