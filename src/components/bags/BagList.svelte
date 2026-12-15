@@ -24,14 +24,17 @@
   let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
-  const roast = (bag: Bag) =>
-    bag.roast_level
-      ? `${ROAST_LEVEL_SHORT[bag.roast_level]}${agtronOf(bag) !== null ? ` (${agtronOf(bag)})` : ""}`
-      : agtronOf(bag) !== null
-        ? `Agtron ${agtronOf(bag)}`
-        : null;
-  const levelTitle = (bag: Bag) =>
-    bag.roast_level ? `${ROAST_LEVEL_LABEL[bag.roast_level]} roast${agtronOf(bag) !== null ? `, Agtron ${agtronOf(bag)}` : ""}` : undefined;
+  const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
+  const roast = (bag: Bag) => {
+    const level = levelOf(bag);
+    const reading = agtronOf(bag);
+    if (level) return `${ROAST_LEVEL_SHORT[level]}${reading !== null ? ` (${reading})` : ""}`;
+    return reading !== null ? `Agtron ${reading}` : null;
+  };
+  const levelTitle = (bag: Bag) => {
+    const level = levelOf(bag);
+    return level ? `${ROAST_LEVEL_LABEL[level]} roast${agtronOf(bag) !== null ? `, Agtron ${agtronOf(bag)}` : ""}` : undefined;
+  };
   const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
@@ -64,7 +67,7 @@
         <span class="muted min-w-0 overflow-hidden">
           <span class="-ml-[1em] flex flex-wrap">
             <span class="whitespace-nowrap">{@render sep(true)}{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span>
-            {#if roastLevel && roast(bag)}<span class="whitespace-nowrap" title={levelTitle(bag)}>{@render sep()}{roast(bag)}</span>{/if}
+            {#if roast(bag)}<span class="whitespace-nowrap" title={levelTitle(bag)}>{@render sep()}{roast(bag)}</span>{/if}
             {#if showAmount}<span class="whitespace-nowrap">{@render sep()}{formatGrams(bag.amount_g)}</span>{/if}
           </span>
         </span>
@@ -132,12 +135,12 @@
           <td class={`${td} whitespace-nowrap text-muted`}>
             <div class="grid gap-0.5 leading-snug">
               <span>{formatDate(bag.roast_date)}</span>
-              {#if (roastLevel && roast(bag)) || showAmount}<span
+              {#if roast(bag) || showAmount}<span
                   class="text-[0.82rem] tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
                 >
-                  {#if roastLevel && roast(bag)}<span title={levelTitle(bag)}>{roast(bag)}</span>{/if}
+                  {#if roast(bag)}<span title={levelTitle(bag)}>{roast(bag)}</span>{/if}
                   {#if showAmount}
-                    {#if roastLevel && roast(bag)} / {/if}
+                    {#if roast(bag)} / {/if}
                     {formatGrams(bag.amount_g)}
                   {/if}
                 </span>{/if}

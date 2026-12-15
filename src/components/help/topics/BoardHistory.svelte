@@ -14,7 +14,7 @@
 
 <h2>History</h2>
 <ul>
-  <li>The Roast column shows the level as UL (Ultralight) to D (Dark). With Agtron on, the reading follows in brackets, as in “UL (112)”.</li>
+  <li>Under the roast date, the level shows as UL (Ultralight) to D (Dark). With Agtron on, the reading follows in brackets, as in “UL (112)”. With Show roast level off, or no level set, it shows the reading alone, as in “Agtron 112”.</li>
   <li>The weights at the bottom add up full bag weights, like the Queue, so an open bag counts as full.</li>
 </ul>
 
