@@ -31,7 +31,7 @@
       bag.farm ||
       (roastLevel && bag.roast_level) ||
       (agtron && bag.agtron !== null) ||
-      bag.rest_days !== null ||
+      (restConfig?.enabled && bag.rest_days !== null) ||
       bag.processing.length ||
       bag.varietals.length ||
       bag.tasting_notes.length ||
@@ -64,7 +64,7 @@
 </script>
 
 {#if bag && lists}<div class="max-w-3xl lg:max-w-none">
-    <BagEditor {bag} {lists} {today} {pricing} {agtron}>
+    <BagEditor {bag} {lists} {today} {pricing} {agtron} rest={Boolean(restConfig?.enabled)}>
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
         {#if imgSrc && imgStatus !== "failed"}<figure
@@ -169,7 +169,7 @@
                       .join(", ")}
                   </dd>
                 </div>{/if}
-              {#if bag.rest_days !== null}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+              {#if restConfig?.enabled && bag.rest_days !== null}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Rest</dt>
                   <dd class="m-0 text-[0.9rem] tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
                 </div>{/if}
