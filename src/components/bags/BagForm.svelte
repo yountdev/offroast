@@ -86,6 +86,14 @@
   let orderKey = $state(initialOrderKey);
   let orderSeller = $state<string | null>(null);
   let orderDate = $state(untrack(() => today));
+  let orderDateDefault = untrack(() => today);
+  $effect(() => {
+    const next = today;
+    untrack(() => {
+      if (orderDate === orderDateDefault) orderDate = next;
+      orderDateDefault = next;
+    });
+  });
   let orderTotal = $state("");
   let orderShipping = $state("");
   let orderTax = $state("");
