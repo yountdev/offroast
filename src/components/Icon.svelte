@@ -29,6 +29,8 @@
     "chart-bar": "icon-[ph--chart-bar-bold]",
     "download-simple": "icon-[ph--download-simple-bold]",
     "magnifying-glass": "icon-[ph--magnifying-glass-bold]",
+    "chart-donut": "icon-[ph--chart-donut-bold]",
+    "chart-bar-horizontal": "icon-[ph--chart-bar-horizontal-bold]",
   } as const;
 
   export type IconName = keyof typeof icons;

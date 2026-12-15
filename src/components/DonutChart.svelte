@@ -1,0 +1,87 @@
+<script lang="ts" module>
+  export interface Slice {
+    key: string;
+    label: string;
+    count: number;
+    color: string;
+    href?: string;
+    /** Turns the legend row into a button that switches the card to its bars view. */
+    showsBars?: boolean;
+  }
+</script>
+
+<script lang="ts">
+  import { plural } from "../lib/ui";
+
+  interface Props {
+    title: string;
+    slices: Slice[];
+    unit?: [string, string];
+  }
+
+  let { title, slices, unit = ["bag", "bags"] }: Props = $props();
+  const shown = $derived(slices.filter((s) => s.count > 0));
+  const total = $derived(shown.reduce((n, s) => n + s.count, 0));
+  const pct = (n: number) => Math.round((n / total) * 100);
+
+  const R = 50;
+  const r = 33;
+  const GAP = 1.8;
+  const MIN = (4 * Math.PI) / 180;
+  const TAU = Math.PI * 2;
+  const pt = (rad: number, a: number) => `${(50 + rad * Math.cos(a)).toFixed(3)} ${(50 + rad * Math.sin(a)).toFixed(3)}`;
+
+  // Gaps keep a constant width, so the inner edge needs a wider angle than the outer one.
+  function sector(a0: number, a1: number) {
+    const po = Math.asin(GAP / 2 / R);
+    const pi = Math.asin(GAP / 2 / r);
+    const large = a1 - a0 - 2 * po > Math.PI ? 1 : 0;
+    return `M${pt(R, a0 + po)}A${R} ${R} 0 ${large} 1 ${pt(R, a1 - po)}L${pt(r, a1 - pi)}A${r} ${r} 0 ${large} 0 ${pt(r, a0 + pi)}Z`;
+  }
+
+  // Small slices get a minimum sweep so they stay visible; the rest share what's left in proportion.
+  const arcs = $derived.by(() => {
+    if (shown.length === 1) {
+      return [{ ...shown[0], d: `M0 50a50 50 0 1 0 100 0a50 50 0 1 0-100 0ZM${50 - r} 50a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0-${2 * r} 0Z` }];
+    }
+    const small = shown.filter((s) => (s.count / total) * TAU < MIN);
+    const bigTotal = total - small.reduce((n, s) => n + s.count, 0);
+    const spare = TAU - small.length * MIN;
+    let a = -Math.PI / 2;
+    return shown.map((s) => {
+      const sweep = (s.count / total) * TAU < MIN ? MIN : (s.count / bigTotal) * spare;
+      const arc = { ...s, d: sector(a, a + sweep) };
+      a += sweep;
+      return arc;
+    });
+  });
+  const row =
+    "col-span-4 -mx-1.5 grid min-h-8 grid-cols-subgrid items-center rounded-md border-0 bg-transparent px-1.5 text-left font-ui text-[0.9rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11";
+</script>
+
+{#snippet cells(s: Slice)}
+  <i class="size-[0.7rem] rounded-[3px] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]" style={`background: ${s.color}`}></i>
+  <span class={s.showsBars ? "break-words underline decoration-line decoration-1 underline-offset-[0.2em]" : "break-words"}>{s.label}</span>
+  <span class="pl-4 text-right tabular-nums">{s.count}</span>
+  <span class="min-w-[2.4rem] text-right text-[0.82rem] tabular-nums text-muted">{pct(s.count)}%</span>
+{/snippet}
+
+<div class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[21rem]:flex-row @[21rem]:justify-start">
+  <div class="relative size-[8.5rem] shrink-0 @[30rem]:size-[9.5rem]">
+    <svg viewBox="0 0 100 100" class="block size-full" role="img" aria-label={`${title}: ${shown.map((s) => `${s.label} ${s.count}`).join(", ")}`}>
+      {#each arcs as a (a.key)}<path d={a.d} fill={a.color} fill-rule="evenodd"
+          ><title>{`${a.label}: ${plural(a.count, unit[0], unit[1])}, ${pct(a.count)}%`}</title></path
+        >{/each}
+    </svg>
+    <div class="pointer-events-none absolute inset-0 grid place-content-center text-center" aria-hidden="true">
+      <span class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{total}</span>
+      <span class="mt-1 text-[0.78rem] leading-none text-muted">{total === 1 ? unit[0] : unit[1]}</span>
+    </div>
+  </div>
+  <ul class="m-0 grid w-fit max-w-full list-none grid-cols-[0.7rem_minmax(0,max-content)_auto_auto] gap-x-2 p-0">
+    {#each shown as s (s.key)}<li class="col-span-4 grid grid-cols-subgrid">
+        {#if s.showsBars}<button type="button" data-view-set="bars" class={`${row} cursor-pointer`}>{@render cells(s)}</button
+          >{:else if s.href}<a href={s.href} class={row}>{@render cells(s)}</a>{:else}<div class={row}>{@render cells(s)}</div>{/if}
+      </li>{/each}
+  </ul>
+</div>

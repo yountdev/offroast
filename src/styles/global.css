@@ -27,13 +27,13 @@
   --color-mark-open: #47a36b;
   --color-mark-frozen: #9b6fd6;
   --color-mark-empty: #8c8279;
-  --color-roast-1: #d3bea4;
-  --color-roast-2: #c2a78a;
-  --color-roast-3: #a6876a;
-  --color-roast-4: #8a6b50;
-  --color-roast-5: #6d523c;
-  --color-roast-6: #523c2b;
-  --color-roast-7: #38281c;
+  --color-roast-1: #d4c3a9;
+  --color-roast-2: #bca17c;
+  --color-roast-3: #a58259;
+  --color-roast-4: #8d673e;
+  --color-roast-5: #754e2c;
+  --color-roast-6: #593820;
+  --color-roast-7: #382215;
 
   --color-rest-track: #f5f3ef;
   --color-rest-border: #968f85;
@@ -73,13 +73,13 @@
     --color-mark-open: #4fb07a;
     --color-mark-frozen: #9d7bdc;
     --color-mark-empty: #8a8077;
-    --color-roast-1: #eadbc8;
-    --color-roast-2: #d6bc9f;
-    --color-roast-3: #c09f80;
-    --color-roast-4: #a98565;
-    --color-roast-5: #916e51;
-    --color-roast-6: #7b5b42;
-    --color-roast-7: #674b37;
+    --color-roast-1: #f6e5ca;
+    --color-roast-2: #e2c59f;
+    --color-roast-3: #cda87e;
+    --color-roast-4: #b88f65;
+    --color-roast-5: #a27855;
+    --color-roast-6: #88644b;
+    --color-roast-7: #6e4d38;
 
     --shadow-float: 0 10px 28px rgb(0 0 0 / 0.48);
   }
@@ -382,6 +382,11 @@ main:not(:has([data-rest-ruler])) [data-rest-toggle],
 main:not(:has([data-rest-ruler])) [data-rest-legend],
 [data-hide-rest] [data-rest-ruler],
 [data-hide-rest] [data-rest-slot] {
+  display: none;
+}
+
+[data-view="donut"] > [data-view-pane="bars"],
+[data-view="bars"] > [data-view-pane="donut"] {
   display: none;
 }
 

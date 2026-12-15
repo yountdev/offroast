@@ -3,6 +3,7 @@
   import { initBoard } from "../scripts/board";
   import { initHistory } from "../scripts/history";
   import { initChart, initSectionJumps } from "../scripts/chart";
+  import { initChartViews } from "../scripts/chart-view";
   import { initRestToggle } from "../scripts/rest-toggle";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
@@ -54,6 +55,7 @@
     if (view === "History") initHistory();
     if (view === "Stats") {
       initChart();
+      initChartViews();
       initSectionJumps();
     }
     return () => {
