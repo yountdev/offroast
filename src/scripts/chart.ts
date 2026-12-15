@@ -8,9 +8,22 @@ export function initChart() {
       tip.textContent = row.dataset.tip ?? "";
       tip.classList.remove("invisible");
     };
-    chart.addEventListener("pointerover", (e) => show((e.target as Element).closest<HTMLElement>("[data-row]")));
-    chart.addEventListener("focusin", (e) => show((e.target as Element).closest<HTMLElement>("[data-row]")));
-    chart.querySelector("[data-rows]")!.addEventListener("pointerleave", () => show(null));
+    const rowAt = (e: Event) => (e.target as Element).closest<HTMLElement>("[data-row]");
+    chart.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "mouse") show(rowAt(e));
+    });
+    // A tap selects the row and keeps it until another tap, since touch lifts fire pointerleave.
+    chart.addEventListener("click", (e) => {
+      const row = rowAt(e);
+      if (row) show(row);
+    });
+    chart.addEventListener("focusin", (e) => show(rowAt(e)));
+    chart.addEventListener("focusout", (e) => {
+      if (!chart.contains(e.relatedTarget as Node | null)) show(null);
+    });
+    chart.querySelector("[data-rows]")!.addEventListener("pointerleave", (e) => {
+      if ((e as PointerEvent).pointerType === "mouse") show(null);
+    });
   });
 }
 

@@ -27,15 +27,11 @@
   {#if shown.length === 0}<p class="muted m-0 text-[0.9rem]">{empty}</p>{:else}
     <div data-view-pane="donut" class="flex flex-1 flex-col"><DonutChart {title} {slices} {unit} /></div>
     <div data-view-pane="bars" class="-mx-1.5 grid content-center">
-      {#each shown as s (s.key)}<svelte:element
-          this={s.href ? "a" : "div"}
-          href={s.href}
-          class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11"
-        >
+      {#each shown as s (s.key)}<div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] px-1.5 py-[0.3rem] text-[0.88rem] text-ink">
           <span class="break-words">{s.label}</span>
           <span class="text-[0.82rem] tabular-nums text-muted">{s.count}</span>
           <span class="col-span-2 h-1.5 min-w-[4px] rounded-r-[3px]" style={`width: ${(s.count / max) * 100}%; background: ${s.color}`}></span>
-        </svelte:element>{/each}
+        </div>{/each}
     </div>
   {/if}
 </section>

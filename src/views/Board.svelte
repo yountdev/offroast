@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { route } from "../lib/client";
   import BoardCard from "../components/bags/BoardCard.svelte";
   import RestToggle from "../components/bags/RestToggle.svelte";
   import { compareByRoastDate } from "../lib/db/bags";
@@ -52,12 +51,7 @@
         id={`col-${col.state}`}
         class="max-lg:sr-only sticky top-0 z-10 -mx-[0.9rem] -mt-[0.9rem] flex items-center justify-between gap-2 rounded-t-md bg-inherit px-[0.9rem] pt-[0.9rem] pb-[0.6rem] text-base"
       >
-        <a
-          class="chip text-[0.9rem] font-semibold no-underline decoration-1 underline-offset-2 hover:underline"
-          href={route(`/all?state=${col.state}`)}
-        >
-          {STATE_LABEL[col.state]}
-        </a>
+        <span class="chip text-[0.9rem] font-semibold">{STATE_LABEL[col.state]}</span>
         <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
       </h2>
       {#if col.state === "empty"}{#if col.bags.length === 0}<p data-empty-placeholder class="muted m-0 text-[0.88rem]">

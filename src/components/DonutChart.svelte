@@ -4,7 +4,6 @@
     label: string;
     count: number;
     color: string;
-    href?: string;
     /** Turns the legend row into a button that switches the card to its bars view. */
     showsBars?: boolean;
   }
@@ -69,11 +68,14 @@
 <div data-donut class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[21rem]:flex-row @[21rem]:justify-start">
   <div class="relative size-[8.5rem] shrink-0 @[30rem]:size-[9.5rem]">
     <svg viewBox="0 0 100 100" class="block size-full overflow-visible" aria-hidden="true">
-      {#each arcs as a (a.key)}{@const attrs = { "data-slice": a.key, "data-label": a.label, "data-pct": `${pct(a.count)}%` }}{#if a.href}<a href={a.href} tabindex="-1" {...attrs}
-            >{#if a.hit}<path data-hit d={a.hit} fill="transparent" />{/if}<path d={a.d} fill={a.color} fill-rule="evenodd" /></a
-          >{:else}<g class={a.showsBars ? "cursor-pointer" : ""} data-view-set={a.showsBars ? "bars" : undefined} {...attrs}
-            >{#if a.hit}<path data-hit d={a.hit} fill="transparent" />{/if}<path d={a.d} fill={a.color} fill-rule="evenodd" /></g
-          >{/if}{/each}
+      {#each arcs as a (a.key)}<g
+          class={a.showsBars ? "cursor-pointer" : ""}
+          data-view-set={a.showsBars ? "bars" : undefined}
+          data-slice={a.key}
+          data-label={a.label}
+          data-pct={`${pct(a.count)}%`}
+          >{#if a.hit}<path data-hit d={a.hit} fill="transparent" />{/if}<path d={a.d} fill={a.color} fill-rule="evenodd" /></g
+        >{/each}
     </svg>
     <div class="pointer-events-none absolute inset-0 grid place-content-center justify-items-center text-center" aria-hidden="true">
       <span data-center-value data-default={total} class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{total}</span>
@@ -87,7 +89,7 @@
   <ul class="m-0 grid w-fit max-w-full list-none grid-cols-[0.7rem_minmax(0,max-content)_auto_auto] gap-x-2 p-0">
     {#each shown as s (s.key)}<li class="col-span-4 grid grid-cols-subgrid">
         {#if s.showsBars}<button type="button" data-view-set="bars" data-slice={s.key} class={`${row} cursor-pointer`}>{@render cells(s)}</button
-          >{:else if s.href}<a href={s.href} data-slice={s.key} class={row}>{@render cells(s)}</a>{:else}<div data-slice={s.key} class={row}>{@render cells(s)}</div>{/if}
+          >{:else}<div data-slice={s.key} class={row}>{@render cells(s)}</div>{/if}
       </li>{/each}
   </ul>
 </div>

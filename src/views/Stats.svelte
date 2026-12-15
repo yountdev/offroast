@@ -16,14 +16,12 @@
     label: STATE_LABEL[state],
     count: allBags.filter((b) => b.state === state).length,
     color: `var(--color-mark-${state})`,
-    href: route(`/all?state=${state}`),
   }));
   const levelSlices = ROAST_LEVELS.map((level, i) => ({
     key: level,
     label: ROAST_LEVEL_LABEL[level],
     count: allBags.filter((b) => b.roast_level === level).length,
     color: `var(--color-roast-${i + 1})`,
-    href: route(`/all?level=${level}`),
   }));
   const emptyCount = allBags.filter((b) => b.state === "empty").length;
   const unleveled = allBags.filter((b) => !b.roast_level).length;
@@ -38,11 +36,11 @@
   const section = "mb-10 scroll-mt-4 outline-none";
   const sectionHead = "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1";
   const barCards = [
-    { title: "Origins", unit: ["origin"], items: stats.origins, filterKey: "origin", donut: "origins" },
-    { title: "Processes", unit: ["process", "processes"], items: stats.processes, filterKey: "processing", donut: "processes" },
-    { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties, filterKey: "varietal" },
-    { title: "Regions", unit: ["region"], items: stats.regions, filterKey: "region" },
-    { title: "Producers", unit: ["producer"], items: stats.producers, filterKey: "producer" },
+    { title: "Origins", unit: ["origin"], items: stats.origins, donut: "origins" },
+    { title: "Processes", unit: ["process", "processes"], items: stats.processes, donut: "processes" },
+    { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties },
+    { title: "Regions", unit: ["region"], items: stats.regions },
+    { title: "Producers", unit: ["producer"], items: stats.producers },
   ] as const;
   const shownCards = barCards.filter((c, i) => i < 3 || c.items.length > 0);
   // Six-column grid on wide screens: rows of two or three cards with no empty slots.
@@ -121,7 +119,7 @@
   </div>
   <div class="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-6">
     {#each shownCards as card, i}
-      <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} filterKey={card.filterKey} donut={"donut" in card ? card.donut : undefined} />
+      <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} donut={"donut" in card ? card.donut : undefined} />
     {/each}
   </div>
 </section>
@@ -137,9 +135,8 @@
       <span class="muted text-[0.82rem]">Bags with at least one note in each family</span>
     </div>
     <div class="-mx-1.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-y-[0.2rem]">
-      {#each families as f}<a
-          href={route(`/all?family=${f.family}`)}
-          class={`tone-${FAMILY_TONE[f.family]} col-span-2 grid grid-cols-subgrid items-center gap-x-3 rounded-md px-1.5 py-[0.32rem] text-[0.88rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken`}
+      {#each families as f}<div
+          class={`tone-${FAMILY_TONE[f.family]} col-span-2 grid grid-cols-subgrid items-center gap-x-3 px-1.5 py-[0.32rem] text-[0.88rem] text-ink`}
         >
           <span class="justify-self-start chip font-medium">{FAMILY_LABEL[f.family]}</span>
           <span class="flex items-center gap-2.5">
@@ -149,7 +146,7 @@
             ></span>
             <span class="text-[0.82rem] tabular-nums text-muted">{f.bags}</span>
           </span>
-        </a>{/each}
+        </div>{/each}
     </div>
   </div>
 
@@ -158,16 +155,14 @@
     {#each families as f}{@const top = f.notes.slice(0, 12)}{@const rest = f.notes.slice(12)}
       <section class={`tone-${FAMILY_TONE[f.family]} mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
         <div class="mb-2.5 flex items-baseline justify-between gap-2">
-          <h4 class="m-0 text-[1rem] font-semibold">
-            <a href={route(`/all?family=${f.family}`)} class="text-ink no-underline hover:underline">{FAMILY_LABEL[f.family]}</a>
-          </h4>
+          <h4 class="m-0 text-[1rem] font-semibold">{FAMILY_LABEL[f.family]}</h4>
           <span class="muted text-[0.82rem] tabular-nums">{plural(f.notes.length, "note")}</span>
         </div>
         <div class="chips">
-          {#each top as n}<a href={route(`/all?note=${n.id}`)} class="chip no-underline hover:underline">
+          {#each top as n}<span class="chip">
               {n.name}
               <span class="tabular-nums">{n.bags}</span>
-            </a>{/each}
+            </span>{/each}
         </div>
         {#if rest.length > 0}<details class="group mt-2.5">
             <summary class="muted inline-flex cursor-pointer items-center text-[0.82rem] hover:text-ink pointer-coarse:min-h-11">
@@ -175,10 +170,10 @@
               <span class="hidden group-open:inline">{`Hide ${rest.length} more`}</span>
             </summary>
             <div class="chips mt-2">
-              {#each rest as n}<a href={route(`/all?note=${n.id}`)} class="chip no-underline hover:underline">
+              {#each rest as n}<span class="chip">
                   {n.name}
                   <span class="tabular-nums">{n.bags}</span>
-                </a>{/each}
+                </span>{/each}
             </div>
           </details>{/if}
       </section>{/each}
@@ -191,13 +186,10 @@
           </span>
         </div>
         <div class="chips">
-          {#each stats.unclassifiedNotes as n}<a
-              href={route(`/all?note=${n.id}`)}
-              class="chip chip-plain no-underline hover:border-muted hover:text-ink"
-            >
+          {#each stats.unclassifiedNotes as n}<span class="chip chip-plain">
               {n.name}
               <span class="tabular-nums">{n.bags}</span>
-            </a>{/each}
+            </span>{/each}
         </div>
       </section>{/if}
   </div>
