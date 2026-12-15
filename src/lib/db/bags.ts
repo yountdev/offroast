@@ -343,6 +343,7 @@ export interface LifecycleRow extends LifecycleDates {
   state: BagState;
   roast_date: string | null;
   doses_since?: string | null;
+  first_freeze?: string | null;
   /** The state a frozen bag returns to on thaw; null unless frozen. */
   frozen_from: "sealed" | "open" | null;
 }
@@ -352,7 +353,8 @@ async function currentRow(db: D1Database, id: number): Promise<LifecycleRow> {
     .prepare(
       `SELECT state, roast_date, opened_on, emptied_on,
               (SELECT state_before FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL) AS frozen_from,
-              (SELECT started_on FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL AND mode = 'doses') AS doses_since
+              (SELECT started_on FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL AND mode = 'doses') AS doses_since,
+              (SELECT min(started_on) FROM freezes WHERE bag_id = bags.id) AS first_freeze
          FROM bags WHERE id = ?`,
     )
     .bind(id)
@@ -379,7 +381,7 @@ export function lifecycleDates(
       opened_on = null;
       emptied_on = null;
     } else if (target === "open") {
-      if (before.state === "sealed") opened_on = today;
+      if (before.state === "sealed" || !opened_on) opened_on = today;
       emptied_on = null;
     } else if (target === "empty") {
       emptied_on = today;
@@ -410,6 +412,9 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
     throw conflict("Thaw this bag before changing its state.");
   }
   const dates = lifecycleDates(before, input, today);
+  if (input.roast_date && input.roast_date !== before.roast_date && before.first_freeze && input.roast_date > before.first_freeze) {
+    throw badRequest("The roast date is after this bag was first frozen.");
+  }
 
   const sets: string[] = ["updated_at = datetime('now')"];
   const params: unknown[] = [];
@@ -569,8 +574,9 @@ export async function editFreeze(
   if (input.started_on > today || (ended !== null && ended > today)) throw badRequest("Dates can't be in the future.");
   if (ended !== null && ended < input.started_on) throw badRequest("The end date is before the start date.");
 
+  const bag = await currentRow(db, freeze.bag_id);
+  if (bag.roast_date && input.started_on < bag.roast_date && input.started_on !== freeze.started_on) throw badRequest("A freeze can't start before the roast date.");
   if (freeze.mode === "doses") {
-    const bag = await currentRow(db, freeze.bag_id);
     if ((bag.roast_date && input.started_on < bag.roast_date) || (bag.opened_on && input.started_on < bag.opened_on)) {
       throw badRequest("Freeze doses on or after the bag was roasted and opened.");
     }
