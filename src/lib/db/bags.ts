@@ -388,7 +388,7 @@ export function lifecycleDates(
   if (patch.opened_on !== undefined) opened_on = patch.opened_on;
   if (patch.emptied_on !== undefined) emptied_on = patch.emptied_on;
 
-  if (patch.roast_date && patch.roast_date > today) throw badRequest(FUTURE_ROAST);
+  if (patch.roast_date && patch.roast_date !== before.roast_date && patch.roast_date > today) throw badRequest(FUTURE_ROAST);
   const roast = patch.roast_date !== undefined ? patch.roast_date : before.roast_date;
   if ((opened_on && opened_on > today) || (emptied_on && emptied_on > today)) throw badRequest("Dates can't be in the future.");
   if (opened_on && effective === "sealed") throw badRequest("A sealed bag hasn't been opened yet.");
