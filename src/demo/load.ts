@@ -3,6 +3,7 @@ import { loadHistory } from "../views/History";
 import { loadBoard } from "../views/Board";
 import { loadDetail } from "../views/Detail";
 import { loadStats } from "../views/Stats";
+import { loadRoasters } from "../views/Roasters";
 import { pickerLists } from "../components/bags/types";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { listOptions } from "../lib/db/options";
@@ -16,9 +17,7 @@ import { orderChoices } from "../lib/db/pricing";
 
 export async function load(store: Awaited<ReturnType<typeof open>>) {
   const url = new URL(location.hash.slice(1) || "/", location.origin);
-  const { search } = url;
-  const path = url.pathname === "/roasters" ? "/stats" : url.pathname;
-  if (path !== url.pathname) history.replaceState(history.state, "", "/demo#/stats");
+  const { pathname: path, search } = url;
   const { db } = store;
   const today = localToday();
   const settings = await getSettings(db);
@@ -26,6 +25,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     if (path === "/all") return { view: "History", data: await loadHistory(db, today) } as const;
     if (path === "/board") return { view: "Board", data: await loadBoard(db, today) } as const;
     if (path === "/stats") return { view: "Stats", data: await loadStats(db, today) } as const;
+    if (path === "/roasters") return { view: "Roasters", data: await loadRoasters(db, today) } as const;
     if (path.startsWith("/bags/")) return { view: "Bag", data: await loadDetail(db, today, path.slice(6), store.image) } as const;
     if (path.startsWith("/orders/") && settings.price_tracking) return { view: "Order", data: await loadOrderPage(db, path.slice(8)) } as const;
     if (path === "/add") {

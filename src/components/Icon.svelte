@@ -27,6 +27,7 @@
     "pencil-simple": "icon-[ph--pencil-simple-bold]",
     gear: "icon-[ph--gear-bold]",
     "chart-bar": "icon-[ph--chart-bar-bold]",
+    storefront: "icon-[ph--storefront-bold]",
     "download-simple": "icon-[ph--download-simple-bold]",
     "magnifying-glass": "icon-[ph--magnifying-glass-bold]",
   } as const;

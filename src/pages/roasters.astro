@@ -1,3 +1,17 @@
 ---
-return Astro.redirect("/stats#roasters", 301);
+import App from "../layouts/App.astro";
+import View from "../views/Roasters.svelte";
+import { loadRoasters } from "../views/Roasters";
+import { todayIn } from "../shared/dates";
+import { env } from "cloudflare:workers";
+
+const data = await loadRoasters(env.DB, todayIn());
 ---
+<App title="Roasters">
+  <View {data} />
+</App>
+
+<script>
+  import { initChart } from "../scripts/chart";
+  initChart();
+</script>

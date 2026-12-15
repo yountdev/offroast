@@ -10,9 +10,3 @@ const data = await loadStats(env.DB, todayIn());
 <App title="Stats">
   <View {data} />
 </App>
-
-<script>
-  import { initChart, initSectionJumps } from "../scripts/chart";
-  initChart();
-  initSectionJumps();
-</script>
