@@ -2,13 +2,31 @@
   import { route } from "../lib/client";
   import StatBarCard from "../components/StatBarCard.svelte";
   import RoasterChart from "../components/RoasterChart.svelte";
+  import Donut from "../components/Donut.svelte";
+  import { ROAST_LEVELS, ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { summarizeOpening } from "../lib/opening";
   import { pastRewindYears } from "../lib/rewind";
-  import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
+  import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, STATE_LABEL, plural } from "../lib/ui";
   import Spend from "../components/pricing/Spend.svelte";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
   const { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff, allBags, dateRows, spend } = data;
+  const stateSlices = (["sealed", "open", "frozen"] as const).map((state) => ({
+    key: state,
+    label: STATE_LABEL[state],
+    count: allBags.filter((b) => b.state === state).length,
+    color: `var(--color-mark-${state})`,
+    href: route(`/all?state=${state}`),
+  }));
+  const levelSlices = ROAST_LEVELS.map((level, i) => ({
+    key: level,
+    label: ROAST_LEVEL_LABEL[level],
+    count: allBags.filter((b) => b.roast_level === level).length,
+    color: `var(--color-roast-${i + 1})`,
+    href: route(`/all?level=${level}`),
+  }));
+  const emptyCount = allBags.filter((b) => b.state === "empty").length;
+  const unleveled = allBags.filter((b) => !b.roast_level).length;
   const roasterCount = roasters.filter((r) => r.id !== null).length;
   const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
@@ -20,8 +38,8 @@
   const section = "mb-10 scroll-mt-4 outline-none";
   const sectionHead = "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1";
   const barCards = [
-    { title: "Origins", unit: ["origin"], items: stats.origins, filterKey: "origin" },
-    { title: "Processes", unit: ["process", "processes"], items: stats.processes, filterKey: "processing" },
+    { title: "Origins", unit: ["origin"], items: stats.origins, filterKey: "origin", donut: "origins" },
+    { title: "Processes", unit: ["process", "processes"], items: stats.processes, filterKey: "processing", donut: "processes" },
     { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties, filterKey: "varietal" },
     { title: "Regions", unit: ["region"], items: stats.regions, filterKey: "region" },
     { title: "Producers", unit: ["producer"], items: stats.producers, filterKey: "producer" },
@@ -58,9 +76,10 @@
     >{/each}
 </nav>
 
-{#if showOpening}<section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui">
+{#if showOpening || allBags.length > 0}<div class={`mb-10 grid gap-4 md:grid-cols-2 ${showOpening ? "xl:grid-cols-[minmax(15rem,0.75fr)_1fr_1fr]" : ""}`}>
+  {#if showOpening}<section class="rounded-md border border-line bg-surface px-5 py-4 font-ui md:col-span-2 xl:col-span-1">
     <h2 class="mt-0 mb-3 text-[1.05rem] font-semibold">Opening and finishing</h2>
-    <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+    <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-1 xl:gap-y-5">
       {#if opening.rest}<div>
           <dt class="text-[0.82rem] text-muted">Rest at opening</dt>
           <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold text-ink tabular-nums">{plural(opening.rest.median, "day")}</dd>
@@ -77,6 +96,16 @@
         </div>{/if}
     </dl>
   </section>{/if}
+  {#if allBags.length > 0}<Donut
+      id="state"
+      title="Bags on hand"
+      slices={stateSlices}
+      unit={["on hand", "on hand"]}
+      note={emptyCount > 0 ? `Not counting ${plural(emptyCount, "empty bag")}` : ""}
+      empty="Nothing on hand right now."
+    />
+    <Donut id="roast" title="Roast level" slices={levelSlices} note={unleveled > 0 ? `${plural(unleveled, "bag")} without a level` : ""} empty="No roast levels set yet." />{/if}
+</div>{/if}
 
 <section id="roasters" tabindex="-1" class={section} aria-labelledby="roasters-title">
   <div class={sectionHead}>
@@ -92,7 +121,7 @@
   </div>
   <div class="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-6">
     {#each shownCards as card, i}
-      <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} filterKey={card.filterKey} />
+      <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} filterKey={card.filterKey} donut={"donut" in card ? card.donut : undefined} />
     {/each}
   </div>
 </section>
