@@ -813,10 +813,3 @@ INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (8
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (82, '2026-11-05', NULL, 'sealed', 'bag');
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (92, '2026-09-14', NULL, 'sealed', 'bag');
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (95, '2026-11-10', NULL, 'sealed', 'bag');
-INSERT INTO settings (key, value) VALUES ('weekly_grams', '250');
-INSERT INTO settings (key, value) VALUES ('other_threshold', '2');
-INSERT INTO settings (key, value) VALUES ('show_roast_level', '1');
-INSERT INTO settings (key, value) VALUES ('rewind_enabled', '1');
-INSERT INTO settings (key, value) VALUES ('rewind_dismissed', '0');
-INSERT INTO settings (key, value) VALUES ('rest_enabled', '1');
-INSERT INTO settings (key, value) VALUES ('agtron_enabled', '1');

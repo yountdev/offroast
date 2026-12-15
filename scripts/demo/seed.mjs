@@ -436,9 +436,6 @@ const sql = [
   ...bags.map((b) => `INSERT INTO bags (${cols.join(", ")}) VALUES (${cols.map((c) => q(b[c])).join(", ")});`),
   ...bagTags.map(([b, t]) => `INSERT INTO bag_tags (bag_id, tag_id) VALUES (${b}, ${t});`),
   ...freezes.map((f) => `INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (${f.bag_id}, ${q(f.started_on)}, ${q(f.ended_on)}, ${q(f.state_before)}, ${q(f.mode)});`),
-  ...Object.entries({ weekly_grams: "250", other_threshold: "2", show_roast_level: "1", rewind_enabled: "1", rewind_dismissed: "0", rest_enabled: "1", agtron_enabled: "1" }).map(
-    ([k, v]) => `INSERT INTO settings (key, value) VALUES (${q(k)}, ${q(v)});`,
-  ),
 ];
 writeFileSync(join(OUT, "seed.sql"), sql.join("\n") + "\n");
 writeFileSync(join(OUT, "pricing.sql"), pricingSql().join("\n") + "\n");
