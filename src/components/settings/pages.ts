@@ -20,6 +20,7 @@ export const LIST_PAGES: Record<ListKey, { href: string; label: string; singular
 };
 
 export const SETTINGS_GROUPS: { label: string | null; pages: { key: SettingsPage; href: string; label: string }[] }[] = [
+  { label: null, pages: [{ key: "account", href: "/settings/account", label: "Account" }] },
   {
     label: "Preferences",
     pages: [
@@ -32,5 +33,4 @@ export const SETTINGS_GROUPS: { label: string | null; pages: { key: SettingsPage
     label: "Lists",
     pages: (Object.keys(LIST_PAGES) as ListKey[]).map((key) => ({ key, href: LIST_PAGES[key].href, label: LIST_PAGES[key].label })),
   },
-  { label: null, pages: [{ key: "account", href: "/settings/account", label: "Account" }] },
 ];
