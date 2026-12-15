@@ -5,10 +5,11 @@
 
   interface Props {
     bag: Bag;
+    showLevel?: boolean;
   }
 
-  let { bag }: Props = $props();
-  const view = $derived(rulerView(bag));
+  let { bag, showLevel = true }: Props = $props();
+  const view = $derived(rulerView(bag, showLevel));
   const w = $derived(view?.status.window);
   const sourceHref = $derived(w?.source === "roaster" ? "/settings/roasters" : w?.source === "level" ? "/settings/rest" : null);
   const marks = $derived(
