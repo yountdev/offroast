@@ -106,7 +106,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Upload the preview
-        run: npx wrangler preview --name "pr-$PR" --message "PR #$PR" --json | tee preview.json
+        run: npx wrangler preview --name "pr-$PR" --message "Pull request $PR" --json | tee preview.json
       - name: Comment the demo link
         env:
           GH_TOKEN: ${{ github.token }}
