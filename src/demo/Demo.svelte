@@ -2,7 +2,7 @@
   import "../scripts/bag-actions";
   import { initBoard } from "../scripts/board";
   import { initHistory } from "../scripts/history";
-  import { initChart } from "../scripts/chart";
+  import { initChart, initSectionJumps } from "../scripts/chart";
   import { initRestToggle } from "../scripts/rest-toggle";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
@@ -17,7 +17,6 @@
   import History from "../views/History.svelte";
   import Detail from "../views/Detail.svelte";
   import Stats from "../views/Stats.svelte";
-  import Roasters from "../views/Roasters.svelte";
   import OrderPage from "../components/pricing/OrderPage.svelte";
   import PricesSettings from "../components/pricing/PricesSettings.svelte";
   import AddBag from "../components/bags/AddBag.svelte";
@@ -52,7 +51,10 @@
     const toggle = initRestToggle();
     const cleanup = view === "Board" ? initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     if (view === "History") initHistory();
-    if (view === "Roasters") initChart();
+    if (view === "Stats") {
+      initChart();
+      initSectionJumps();
+    }
     return () => {
       toggle();
       cleanup?.();
@@ -159,7 +161,6 @@
       {:else if page.view === "Board"}<Board data={page.data} />
       {:else if page.view === "History"}<History data={page.data} search={screenData.search} />
       {:else if page.view === "Stats"}<Stats data={page.data} />
-      {:else if page.view === "Roasters"}<Roasters data={page.data} />
       {:else if page.view === "Bag"}<Detail data={page.data} />
       {:else if page.view === "Order"}<OrderPage {...page.data} today={screenData.today} />
       {:else if page.view === "Add a bag"}<div class="max-w-3xl">

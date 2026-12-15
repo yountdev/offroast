@@ -2,7 +2,6 @@ export const TOP_LINKS = [
   { href: "/", label: "Queue" },
   { href: "/board", label: "Board" },
   { href: "/all", label: "History" },
-  { href: "/roasters", label: "Roasters" },
   { href: "/stats", label: "Stats" },
 ] as const;
 
@@ -10,10 +9,6 @@ export const TABS = [
   { href: "/", label: "Queue", icon: "coffee-bean" },
   { href: "/stats", label: "Stats", icon: "chart-bar" },
   { href: "/all", label: "History", icon: "clock-counter-clockwise" },
-] as const;
-
-export const MORE_LINKS = [
-  { href: "/roasters", label: "Roasters", icon: "storefront" },
   { href: "/settings", label: "Settings", icon: "gear" },
 ] as const;
 

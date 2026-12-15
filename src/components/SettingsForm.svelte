@@ -27,7 +27,7 @@
     {
       key: "other_threshold",
       label: "Roasters chart cutoff",
-      hint: "Roasters with this many bags or fewer go behind a dropdown on the Roasters chart. 0 shows all.",
+      hint: "Roasters with this many bags or fewer go behind a dropdown on the Stats roasters chart. 0 shows all.",
       unit: "bags",
       min: 0,
       invalid: "Enter a whole number, 0 or more.",
