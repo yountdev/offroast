@@ -53,15 +53,16 @@
     const toggle = initRestToggle();
     const cleanup = view === "Board" ? initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     if (view === "History") initHistory();
+    const donuts = view === "Stats" ? initDonuts() : undefined;
     if (view === "Stats") {
       initChart();
       initChartViews();
-      initDonuts();
       initSectionJumps();
     }
     return () => {
       toggle();
       cleanup?.();
+      donuts?.();
     };
   }
   async function render(scroll = false) {
