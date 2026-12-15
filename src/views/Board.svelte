@@ -26,7 +26,9 @@
 
 <div class="page-head">
   <h1 class="page-title">Board</h1>
-  <RestToggle />
+  <div class="contents sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+    <RestToggle />
+  </div>
 </div>
 <div data-board-live role="status" aria-live="polite" class="sr-only"></div>
 <div data-board-tabs role="group" aria-label="Board column" class="sticky top-0 z-20 -mx-5 mb-3 grid grid-cols-4 gap-1 bg-bg/95 px-5 py-2 font-ui backdrop-blur lg:hidden">

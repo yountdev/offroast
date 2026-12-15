@@ -131,7 +131,7 @@
             <button type="button" class="row-action" disabled={busy} onclick={() => edit(sub)}>Edit</button>
             <button
               type="button"
-              class="row-action"
+              class="row-action min-w-[4.75rem] justify-center"
               disabled={busy}
               onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${sub.seller}.` : `Resumed ${sub.seller}.`)}
             >
@@ -145,7 +145,7 @@
               {:else}
                 <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
               {/if}
-            {:else}
+            {:else if subscriptions.some((s) => s.boxes.length === 0)}
               <span class="row-action invisible" aria-hidden="true">Remove</span>
             {/if}
           </div>

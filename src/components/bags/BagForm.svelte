@@ -555,8 +555,10 @@
 
   <hr class="col-span-full my-1 border-0 border-t border-line max-md:hidden" />
 
-  <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
-  <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
+  <div class="col-span-full grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
+    <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
+    <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
+  </div>
 
   <div class="stack col-span-full">
     <label for={`${formId}-roast-level`}>Roast level</label>
