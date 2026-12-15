@@ -61,17 +61,20 @@
         <TagChips tags={bag.tasting_notes} colored />
       </div>
       <div class="flex items-center justify-between gap-3 text-[0.88rem]">
-        <span class="muted">
-          <span class="whitespace-nowrap">{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span>
-          {#if roastLevel && roast(bag)}
-            <span class="whitespace-nowrap" title={levelTitle(bag)}>/ {roast(bag)}</span>{/if}
-          {#if showAmount} <span class="whitespace-nowrap">/ {formatGrams(bag.amount_g)}</span>{/if}
+        <span class="muted min-w-0 overflow-hidden">
+          <span class="-ml-[1em] flex flex-wrap">
+            <span class="whitespace-nowrap">{@render sep(true)}{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span>
+            {#if roastLevel && roast(bag)}<span class="whitespace-nowrap" title={levelTitle(bag)}>{@render sep()}{roast(bag)}</span>{/if}
+            {#if showAmount}<span class="whitespace-nowrap">{@render sep()}{formatGrams(bag.amount_g)}</span>{/if}
+          </span>
         </span>
         {#if menu}
           <BagMenu {bag} place="card" />{/if}
       </div>
     </li>{/each}
 </ul>
+
+{#snippet sep(lead = false)}<span class="inline-block w-[1em] text-center" aria-hidden={lead ? "true" : undefined}>/</span>{/snippet}
 
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
