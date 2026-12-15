@@ -7,7 +7,7 @@
   <p><strong>Rest windows are rough estimates, not a measure of your coffee.</strong></p>
   <p>
     They come from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. The only way to know when a
-    coffee is at its best is to taste it. That’s why rest windows start off. Turn them on in
+    coffee is at its best is to taste it. Rest windows are off by default. Turn them on in
     <a href={route("/settings/rest")}>Settings, Rest</a>.
   </p>
 </aside>
@@ -63,7 +63,7 @@
   <li>A hollow tick means the bag is paused in the freezer.</li>
   <li>Once a bag is fading, the part after Peak turns red.</li>
   <li>Each bar is scaled to its own bag, so tick positions can’t be compared across cards.</li>
-  <li>“This week” in a status line means within 7 days. Terracotta means Peak ends this week, and red means the bag is fading.</li>
+  <li>“This week” in a status line means within 7 days. Terracotta means the bag is in the last week of Peak, and red means the bag is fading.</li>
 </ul>
 
 <h2>Two switches</h2>
