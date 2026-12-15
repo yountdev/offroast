@@ -1,12 +1,19 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BagEditor from "../../src/components/bags/BagEditor.svelte";
 import type { PickerLists } from "../../src/components/bags/types";
 import type { Bag } from "../../src/lib/db/bags";
 import { actions } from "../helpers/astro-actions";
 
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 10, 12));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const lists: PickerLists = { roasters: [], origins: [], regions: [], producers: [], farms: [], processing: [], varietals: [], tasting_notes: [] };
 
@@ -176,5 +183,15 @@ describe("history errors", () => {
     const ended = within(row).getByLabelText("Thawed") as HTMLInputElement;
     expect([started.min, started.max]).toEqual(["2026-11-01", "2026-11-13"]);
     expect([ended.min, ended.max]).toEqual(["2026-11-03", "2026-12-10"]);
+  });
+});
+
+describe("today", () => {
+  it("uses the device's date once live, not the server's", async () => {
+    vi.setSystemTime(new Date(2026, 11, 11, 0, 30));
+    setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
+    const row = screen.getByText("Froze").closest("li")!;
+    await fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect((within(row).getByLabelText("Thawed") as HTMLInputElement).max).toBe("2026-12-11");
   });
 });
