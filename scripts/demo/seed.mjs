@@ -1,13 +1,15 @@
-// Builds the demo collection: scripts/data/demo/seed.sql plus one bag image per bag.
+// Builds the demo collection: scripts/data/demo/seed.sql and pricing.sql, plus one bag image per bag.
 // Usage: npm install --no-save sharp && node scripts/demo/seed.mjs
-// Then replace src/demo/seed.sql with the new seed.sql, and public/demo-bags/ with the images folder.
+// Then replace src/demo/seed.sql and pricing.sql with the new files, and public/demo-bags/ with the images folder.
+// Images already in public/demo-bags are kept, since fonts render differently from machine to machine.
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 
 const TODAY = "2026-12-13";
 const OUT = new URL("../data/demo/", import.meta.url).pathname;
+const PUBLISHED = new URL("../../public/demo-bags/", import.meta.url).pathname;
 
 // name, rest_min_days, product url, default grams, label style [background, pouch, ink, accent]
 const ROASTERS = {
@@ -85,7 +87,7 @@ const B = [
   ["H&S", "Kenya Gichathaini", "Kenya", "Nyeri", "Gikanda FCS", "Gichathaini Factory", ["Washed"], ["SL-28", "SL-34"], ["Blackcurrant", "Rhubarb", "Lime"], "ultralight", 128, "2026-03-16", "empty", { rest: 45 }],
   ["H&S", "Gesha Village Oma", "Ethiopia", "Bench Maji", "Gesha Village Estate", "Oma block", ["Washed"], ["Gesha"], ["Jasmine", "Bergamot", "Peach"], "ultralight", 130, "2026-05-25", "empty", { rest: 50, frz: ["2026-06-01", "2026-08-15"] }],
   ["H&S", "Campo Hermoso Thermal Shock", "Colombia", "Quindío", "Edwin Noreña", "Campo Hermoso", ["Thermal Shock"], ["Red Bourbon"], ["Lychee", "Rose", "Raspberry"], "ultralight", 126, "2026-07-27", "frozen", { rest: 40, frz: ["2026-08-04", null] }],
-  ["H&S", "Bombe Natural", "Ethiopia", "Sidama (Bombe)", "Abiyot Ageze", "Bombe washing station", ["Natural"], ["74158"], ["Strawberry", "Mandarin", "Jasmine"], "ultralight", 127, "2026-09-14", "frozen", { rest: 35, frz: ["2026-09-22", null] }],
+  ["H&S", "Bombe Natural", "Ethiopia", "Sidama (Bombe)", "Abiyot Ageze", "Bombe washing station", ["Natural"], ["74158"], ["Strawberry", "Mandarin", "Jasmine"], "ultralight", 127, "2026-07-27", "sealed", { rest: 35, frz: ["2026-08-04", "2026-12-10"] }],
   ["H&S", "Karimikui AA", "Kenya", "Kirinyaga", "Rungeto FCS", "Karimikui Factory", ["Washed"], ["SL-28", "SL-34", "Ruiru 11"], ["Blackberry", "Red grape", "Hibiscus"], "ultralight", 129, "2026-11-16", "sealed", { rest: 40 }],
 
   ["Flower Child", "Shantawene", "Ethiopia", "Sidama (Bensa)", "Daye Bensa", "Shantawene washing station", ["Natural"], ["Landrace"], ["Blueberry", "Strawberry", "Milk chocolate"], "light", 102, "2026-01-26", "empty"],
@@ -188,6 +190,16 @@ const B = [
   ["Intelligentsia", "El Puente", "Honduras", "La Paz (Marcala)", "Moisés Herrera & Marysabel Caballero", "Finca El Puente", ["Washed"], ["Red Catuai"], ["Milk chocolate", "Red apple", "Caramel"], "medium", 72, "2026-08-10", "empty"],
 
   ["Verve", "Kaʻū Honey", "Hawaii", "Kaʻū", "Lorie Obra", "Rusty's Hawaiian", ["Honey"], ["Typica"], ["Macadamia", "Brown sugar", "Pineapple"], "medium_light", 84, "2026-11-30", "open", { open: "2026-12-05" }],
+
+  // Second bags for subscription boxes and multi-bag orders (see PRICING below).
+  ["Shoebox", "Duromina", "Ethiopia", "Jimma (Agaro)", "Duromina Cooperative", "Duromina washing station", ["Washed"], ["Landrace"], ["Bergamot", "Lemon", "Jasmine"], "ultralight", 126, "2026-05-11", "empty"],
+  ["Shoebox", "Finca La Soledad Bourbon", "Guatemala", "Acatenango", "Ortiz family", "Finca La Soledad", ["Washed"], ["Bourbon"], ["Red apple", "Caramel", "Orange"], "ultralight", 124, "2026-12-01", "sealed"],
+  ["Shoebox", "Hunkute Natural", "Ethiopia", "Sidama (Bensa)", "Hunkute smallholders", "Hunkute washing station", ["Natural"], ["74158"], ["Blueberry", "Strawberry", "Milk chocolate"], "ultralight", 125, "2026-09-07", "empty"],
+  ["Shoebox", "Gakuyuini AA", "Kenya", "Kirinyaga", "Thirikwa FCS", "Gakuyuini Factory", ["Washed"], ["SL-28", "SL-34"], ["Blackberry", "Lime", "Black tea"], "ultralight", 126, "2026-09-07", "frozen", { frz: ["2026-09-14", null] }],
+  ["H&S", "El Vergel Red Bourbon", "Colombia", "Tolima (Fresno)", "Bayter family", "Finca El Vergel", ["Anaerobic"], ["Red Bourbon"], ["Raspberry jam", "Cherry blossom", "Lime"], "ultralight", 127, "2026-03-16", "empty", { rest: 42 }],
+  ["H&S", "Banko Gotiti", "Ethiopia", "Gedeo (Gedeb)", "Banko Gotiti smallholders", "Banko Gotiti washing station", ["Washed"], ["Landrace"], ["Lemon", "White peach", "Jasmine"], "ultralight", 129, "2026-11-16", "sealed", { rest: 40 }],
+  ["Rogue Wave", "La Palma y El Tucán Gesha", "Colombia", "Cundinamarca (Zipacón)", "La Palma y El Tucán", "La Palma y El Tucán", ["Natural"], ["Gesha"], ["Peach", "Bergamot", "Honey"], "light", 103, "2026-11-02", "frozen", { frz: ["2026-11-10", null] }],
+  ["Moonwake", "Sidama Decaf", "Ethiopia", "Sidama", "Sidama smallholders", "Various washing stations", ["Washed"], ["Landrace"], ["Peach", "Black tea", "Brown sugar"], "light", 104, "2026-11-30", "sealed", { caf: ["decaf", "Swiss Water"] }],
 ];
 
 // Deterministic jitter.
@@ -254,6 +266,101 @@ B.forEach(([roaster, name, origin, region, producer, farm, process, varietals, n
   for (const n of notes) bagTags.push([id, tagId("tasting_note", n)]);
 });
 
+// What the bags cost. Shoebox and H&S box prices are real (receipts, Dec 2026); the rest are typical retail prices.
+// seller, bags per box, box price, shipping, active, boxes (bag ids)
+const SUBSCRIPTIONS = [
+  ["Shoebox", 2, 3200, 0, 1, [[60, 89], [91, 92], [61, 90]]],
+  ["H&S", 2, 3200, 0, 1, [[16, 93], [18, 19], [20, 94]]],
+  ["Sey", 1, 2700, 0, 1, [[9], [10], [11], [12], [13], [14]]],
+  ["Hydrangea", 1, 2500, 600, 0, [[1], [2], [3]]],
+];
+// Bag price and shipping per one-off order. Overseas roasters ship for $15 to $25.
+const RETAIL = {
+  Hydrangea: [2600, 600], Sey: [2700, 0], "H&S": [2400, 800], "Flower Child": [2400, 500], Moonwake: [2500, 600],
+  "Rogue Wave": [2400, 1200], Onyx: [2400, 600], "Tim Wendelboe": [2600, 2200], DAK: [2400, 2000], "La Cabra": [2400, 1800],
+  "Coffee Collective": [2200, 2000], Subtext: [2500, 1200], April: [2400, 1800], Manhattan: [3000, 2000], Prodigal: [2600, 500],
+  XLIII: [3600, 900], "Bean’s Beans": [2800, 800], "Black & White": [2000, 500], Passenger: [2100, 500], Heart: [2100, 500],
+  "Counter Culture": [1950, 0], "Square Mile": [2200, 2000], Dayglow: [2200, 600], "Proud Mary": [2400, 900], Coava: [2100, 500],
+  Hatch: [2400, 1200], Nomad: [2400, 2000], Glitch: [2800, 1800], Kurasu: [2000, 1500], Friedhats: [2200, 2000],
+  "Sweet Bloom": [2000, 500], "George Howell": [2400, 600],
+};
+// Bought at the café: sales tax, no shipping, ordered the day it came home.
+const IN_PERSON = { Olympia: [1900, 0.101], Intelligentsia: [2000, 0.1025], Verve: [3400, 0.0925] };
+// Lots that cost more than the roaster's usual bag.
+const ITEM = { 4: 5500, 17: 4000, 22: 3800, 35: 3600, 49: 3800, 62: 4200, 95: 3800 };
+// Orders with more than one bag or something unusual.
+const SPECIAL = [
+  { bags: [36, 95], itemized: true },
+  { bags: [31, 96], discountPct: 20, freeShipping: true, note: "Holiday sale, 20% off" },
+  { bags: [52], discount: 250, note: "10% off first order" },
+  { bags: [82], note: "Ships from Tokyo" },
+];
+const GIFTS = new Set([66]);
+
+function pricingSql() {
+  const byId = new Map(bags.map((b) => [b.id, b]));
+  const sellers = [];
+  const sellerId = (name) => (sellers.includes(name) ? sellers.indexOf(name) : sellers.push(name) - 1) + 1;
+  const orders = [];
+  const bagPrices = [];
+  const used = new Set();
+  const addOrder = (o, members) => {
+    const id = orders.push(o);
+    for (const [bagId, item] of members) {
+      if (used.has(bagId)) throw new Error(`Bag ${bagId} is in two orders`);
+      used.add(bagId);
+      const bag = byId.get(bagId);
+      if (o.ordered_on > bag.created_at.slice(0, 10)) throw new Error(`${bag.name} arrived before it was ordered`);
+      bagPrices.push([bagId, id, item]);
+    }
+  };
+
+  const subscriptions = SUBSCRIPTIONS.map(([seller, perBox, price, shipping, active, boxes], i) => {
+    for (const box of boxes) {
+      if (box.length !== perBox) throw new Error(`${seller} box has ${box.length} bags`);
+      const roast = byId.get(box[0]).roast_date;
+      if (box.some((b) => byId.get(b).roaster !== seller || byId.get(b).roast_date !== roast)) throw new Error(`${seller} box mixes bags`);
+      addOrder(
+        { seller_id: sellerId(seller), subscription_id: i + 1, ordered_on: addDays(roast, -4), items_cents: null, shipping_cents: shipping, tax_cents: 0, discount_cents: 0, total_cents: price + shipping, note: null },
+        box.map((b) => [b, null]),
+      );
+    }
+    return { id: i + 1, seller_id: sellerId(seller), bags_per_box: perBox, price_cents: price, shipping_cents: shipping, active };
+  });
+
+  const oneOff = (ids, { itemized = false, discountPct = 0, discount = 0, freeShipping = false, note = null } = {}) => {
+    const first = byId.get(ids[0]);
+    const inPerson = IN_PERSON[first.roaster];
+    const [base, shipping] = inPerson ? [inPerson[0], 0] : RETAIL[first.roaster];
+    const items = ids.map((id) => ITEM[id] ?? base);
+    const subtotal = items.reduce((a, b) => a + b, 0);
+    const off = discount + Math.round((subtotal * discountPct) / 100);
+    const tax = inPerson ? Math.round(subtotal * inPerson[1]) : 0;
+    const ship = freeShipping ? 0 : shipping;
+    const ordered = inPerson ? first.created_at.slice(0, 10) : addDays(first.roast_date, -3);
+    addOrder(
+      { seller_id: sellerId(first.roaster), subscription_id: null, ordered_on: ordered, items_cents: subtotal, shipping_cents: ship, tax_cents: tax, discount_cents: off, total_cents: subtotal + ship + tax - off, note },
+      ids.map((id, i) => [id, itemized || ids.length === 1 ? items[i] : null]),
+    );
+  };
+  for (const special of SPECIAL) oneOff(special.bags, special);
+  for (const bag of bags) if (!used.has(bag.id) && !GIFTS.has(bag.id)) oneOff([bag.id]);
+
+  const dated = orders.map((o, i) => ({ ...o, id: i + 1 })).sort((a, b) => a.ordered_on.localeCompare(b.ordered_on) || a.id - b.id);
+  const renumber = new Map(dated.map((o, i) => [o.id, i + 1]));
+  const ordered = [...sellers.entries()].sort(([, a], [, b]) => a.localeCompare(b));
+  const sellerIds = new Map(ordered.map(([i], n) => [i + 1, n + 1]));
+  return [
+    "-- Price tracking for the demo (schema: migrations/0014_pricing.sql), generated by scripts/demo/seed.mjs.",
+    "DELETE FROM orders;", "DELETE FROM subscriptions;", "DELETE FROM sellers;",
+    "INSERT INTO settings (key, value) VALUES ('price_tracking', '1');",
+    ...ordered.map(([i, name]) => `INSERT INTO sellers (id, name) VALUES (${sellerIds.get(i + 1)}, ${q(name)});`),
+    ...subscriptions.map((s) => `INSERT INTO subscriptions (id, seller_id, bags_per_box, price_cents, shipping_cents, tax_cents, active) VALUES (${s.id}, ${sellerIds.get(s.seller_id)}, ${s.bags_per_box}, ${s.price_cents}, ${s.shipping_cents}, 0, ${s.active});`),
+    ...dated.map((o) => `INSERT INTO orders (id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note) VALUES (${renumber.get(o.id)}, ${sellerIds.get(o.seller_id)}, ${q(o.subscription_id)}, ${q(o.ordered_on)}, ${q(o.items_cents)}, ${o.shipping_cents}, ${o.tax_cents}, ${o.discount_cents}, ${o.total_cents}, ${q(o.note)});`),
+    ...bagPrices.sort(([a], [b]) => a - b).map(([bag, order, item]) => `UPDATE bags SET order_id = ${renumber.get(order)}, item_cents = ${q(item)} WHERE id = ${bag};`),
+  ];
+}
+
 const esc = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 function bagSvg(bag, variant) {
@@ -302,8 +409,16 @@ mkdirSync(join(OUT, "images"), { recursive: true });
 
 const variants = new Map();
 const images = [];
+const published = readdirSync(PUBLISHED);
 for (const bag of bags) {
   if (!variants.has(bag.roaster)) variants.set(bag.roaster, variants.size % 3);
+  const kept = published.find((f) => f.startsWith(`${bag.id}-`));
+  if (kept) {
+    bag.image_key = `images/bags/${kept}`;
+    copyFileSync(join(PUBLISHED, kept), join(OUT, "images", kept));
+    images.push(`${bag.image_key}\t${join(OUT, "images", kept)}`);
+    continue;
+  }
   const bytes = await sharp(Buffer.from(bagSvg(bag, variants.get(bag.roaster)))).webp({ quality: 86 }).toBuffer();
   const key = `images/bags/${bag.id}-${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}.webp`;
   bag.image_key = key;
@@ -321,11 +436,12 @@ const sql = [
   ...bags.map((b) => `INSERT INTO bags (${cols.join(", ")}) VALUES (${cols.map((c) => q(b[c])).join(", ")});`),
   ...bagTags.map(([b, t]) => `INSERT INTO bag_tags (bag_id, tag_id) VALUES (${b}, ${t});`),
   ...freezes.map((f) => `INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (${f.bag_id}, ${q(f.started_on)}, ${q(f.ended_on)}, ${q(f.state_before)}, ${q(f.mode)});`),
-  ...Object.entries({ weekly_grams: "250", other_threshold: "2", show_roast_level: "1", rewind_enabled: "1", rewind_dismissed: "0", rest_enabled: "1" }).map(
+  ...Object.entries({ weekly_grams: "250", other_threshold: "2", show_roast_level: "1", rewind_enabled: "1", rewind_dismissed: "0", rest_enabled: "1", agtron_enabled: "1" }).map(
     ([k, v]) => `INSERT INTO settings (key, value) VALUES (${q(k)}, ${q(v)});`,
   ),
 ];
 writeFileSync(join(OUT, "seed.sql"), sql.join("\n") + "\n");
+writeFileSync(join(OUT, "pricing.sql"), pricingSql().join("\n") + "\n");
 writeFileSync(join(OUT, "images.tsv"), images.join("\n") + "\n");
 
 const count = (s) => bags.filter((b) => b.state === s).length;

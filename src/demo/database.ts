@@ -56,7 +56,7 @@ export function populate(sql: Database, today: string) {
   sql.run("CREATE TABLE photos (key TEXT PRIMARY KEY, data BLOB, mime TEXT)");
 }
 
-const SNAPSHOT = "v4";
+const SNAPSHOT = "v5";
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -103,7 +103,7 @@ export async function open() {
   const tx = db.transaction("collection", "readwrite");
   const store = tx.objectStore("collection");
   const current = store.get("revision");
-  for (const old of ["v1", "v2", "v3"]) store.delete(old);
+  for (const old of ["v1", "v2", "v3", "v4"]) store.delete(old);
   const bytes = store.get(SNAPSHOT);
   let seeded: Uint8Array | undefined;
   bytes.onsuccess = () => {
