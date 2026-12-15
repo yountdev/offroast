@@ -31,6 +31,7 @@
     "magnifying-glass": "icon-[ph--magnifying-glass-bold]",
     "chart-donut": "icon-[ph--chart-donut-bold]",
     "chart-bar-horizontal": "icon-[ph--chart-bar-horizontal-bold]",
+    hourglass: "icon-[ph--hourglass-medium-bold]",
   } as const;
 
   export type IconName = keyof typeof icons;
