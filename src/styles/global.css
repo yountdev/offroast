@@ -403,6 +403,101 @@
   .settings-unit {
     @apply min-w-9 text-[0.85rem] text-muted;
   }
+  .help-doc {
+    @apply font-body text-base text-pretty text-ink;
+  }
+  .help-doc > :first-child {
+    @apply mt-0;
+  }
+  .help-doc p,
+  .help-doc ul,
+  .help-doc ol,
+  .help-doc dl {
+    @apply my-4 max-w-[65ch];
+  }
+  .help-doc h2 {
+    @apply mt-10 mb-2 text-[1.25rem];
+  }
+  .help-doc h2 a {
+    @apply text-ink;
+  }
+  .help-doc ul,
+  .help-doc ol {
+    @apply grid gap-1.5 ps-5;
+  }
+  .help-doc ul {
+    @apply list-disc;
+  }
+  .help-doc ol {
+    @apply list-decimal;
+  }
+  .help-doc li::marker {
+    @apply text-muted;
+  }
+  .help-doc dt {
+    @apply font-semibold;
+  }
+  .help-doc dd + dt {
+    @apply mt-3.5;
+  }
+  .help-doc dd {
+    @apply m-0 mt-0.5 text-muted;
+  }
+  .help-doc strong {
+    @apply font-semibold;
+  }
+  .help-callout {
+    @apply my-6 rounded-md border border-line bg-sunken/60 px-4 py-3.5 sm:px-5;
+  }
+  .help-callout p {
+    @apply my-0 max-w-none;
+  }
+  .help-callout p + p {
+    @apply mt-1.5 text-muted;
+  }
+  .help-table {
+    @apply my-5 overflow-x-auto rounded-md border border-line bg-surface;
+  }
+  .help-table table {
+    @apply w-full border-collapse font-ui text-[0.9rem];
+  }
+  .help-table caption {
+    @apply px-3 pt-3 sm:px-4 pb-1 text-left text-[0.82rem] text-muted;
+  }
+  .help-table th,
+  .help-table td {
+    @apply px-3 py-2 text-left align-top sm:px-4;
+  }
+  .help-table thead th {
+    @apply border-b border-line text-[0.82rem] font-normal whitespace-nowrap text-muted;
+  }
+  .help-table tbody tr + tr {
+    @apply border-t border-line;
+  }
+  .help-table tbody th {
+    @apply font-medium;
+  }
+  .help-table-numbers td {
+    @apply whitespace-nowrap;
+  }
+  .help-table tbody + tbody {
+    @apply border-t border-line;
+  }
+  .help-table .help-table-group th {
+    @apply pt-3 pb-1 text-[0.82rem] font-normal text-muted;
+  }
+  .help-table .help-table-group + tr {
+    @apply border-t-0;
+  }
+  .help-table-numbers td {
+    @apply tabular-nums;
+  }
+  .help-step {
+    @apply grid gap-0.5 rounded-md border border-line px-4 py-3 no-underline hover:border-muted;
+  }
+  .help-step > span:last-child {
+    @apply font-medium text-ink;
+  }
 }
 
 main:not(:has([data-rest-ruler])) [data-rest-toggle],
