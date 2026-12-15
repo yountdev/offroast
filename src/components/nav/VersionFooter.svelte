@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { route } from "../../lib/client";
 
   let { path }: { path: string } = $props();
 
@@ -27,9 +28,14 @@
     "mt-16 flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted",
   ]}
 >
-  <div class="flex items-baseline gap-2 font-mono">
-    <span class="font-semibold text-ink">v{__APP_VERSION__}</span>
-    <code title="Commit">({__APP_COMMIT__})</code>
+  <div class="flex flex-col items-center gap-x-6 gap-y-1 md:flex-row md:flex-wrap md:items-baseline">
+    <div class="flex items-baseline gap-2 font-mono">
+      <span class="font-semibold text-ink">v{__APP_VERSION__}</span>
+      <code title="Commit">({__APP_COMMIT__})</code>
+    </div>
+    <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
   </div>
-  <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
+  <nav aria-label="Footer" class="max-md:order-first max-md:mb-2">
+    <a href={route("/help")} aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Help</span></a>
+  </nav>
 </footer>
