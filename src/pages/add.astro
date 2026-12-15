@@ -5,11 +5,12 @@ import App from "../layouts/App.astro";
 import { listOptions } from "../lib/db/options";
 import { orderChoices } from "../lib/db/pricing";
 import { getSettings } from "../lib/db/stats";
+import { getRestConfig } from "../lib/db/rest";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
 const today = todayIn();
-const [lists, settings] = await Promise.all([listOptions(env.DB).then(pickerLists), getSettings(env.DB)]);
+const [lists, settings, rest] = await Promise.all([listOptions(env.DB).then(pickerLists), getSettings(env.DB), getRestConfig(env.DB)]);
 const orderParam = Number(Astro.url.searchParams.get("order"));
 const fromOrder = settings.price_tracking && Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
 const pricing = settings.price_tracking ? await orderChoices(env.DB, today, fromOrder) : null;
@@ -27,6 +28,7 @@ const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrd
       {today}
       {pricing}
       agtron={settings.agtron_enabled}
+      rest={rest.enabled}
       fromOrder={known}
       roaster={known ? Astro.url.searchParams.get("roaster") : null}
     />

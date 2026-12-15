@@ -27,6 +27,8 @@
     initialOrder?: InitialOrder;
     /** Shows the Agtron field; the stored value is kept either way. */
     agtron?: boolean;
+    /** Rest windows are on in Settings. */
+    rest?: boolean;
     onCancel?: () => void;
     cancelHref?: string;
     suppressUnload?: boolean;
@@ -50,6 +52,7 @@
     pricing = null,
     initialOrder = { order_id: null, item_cents: null },
     agtron: showAgtron = false,
+    rest: restOn = false,
   }: Props = $props();
 
   const formId = $props.id();
@@ -147,8 +150,8 @@
       v.region,
       v.producer,
       v.farm,
-      v.agtron != null,
-      v.rest_days != null,
+      showAgtron && v.agtron != null,
+      restOn && v.rest_days != null,
       v.product_url,
       v.processing.length,
       v.varietals.length,
@@ -571,13 +574,13 @@
         levelFromRoaster = false;
       }}
     >
-      <option value="">None (hide rest window)</option>
+      <option value="">{restOn ? "None (hide rest window)" : "None"}</option>
       {#each ROAST_LEVELS as level (level)}
         <option value={level}>{ROAST_LEVEL_LABEL[level]}</option>
       {/each}
     </select>
     <small class="muted">
-      {levelFromRoaster && values.roaster ? `Typical for ${values.roaster}. Sets the rest window.` : "Optional. Sets the rest window."}
+      {(levelFromRoaster && values.roaster ? `Typical for ${values.roaster}.` : "Optional.") + (restOn ? " Sets the rest window." : "")}
     </small>
   </div>
 
@@ -661,7 +664,7 @@
             <p id={`${formId}-agtron-error`} class="note note-error" role="alert">{error}</p>
           {:else if agtronLevel && agtronLevel !== values.roast_level}
             <small class="muted flex flex-wrap items-center gap-x-1.5">
-              <span>Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}{values.roast_level ? "." : ". A rest window needs a roast level."}</span>
+              <span>Reads as {ROAST_LEVEL_LABEL[agtronLevel].toLowerCase()}{values.roast_level || !restOn ? "." : ". A rest window needs a roast level."}</span>
               <button
                 type="button"
                 class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:px-1"
@@ -674,10 +677,10 @@
               </button>
             </small>
           {:else}
-            <small class="muted">Optional. Ground Agtron (25–135, higher is lighter) nudges the window.</small>
+            <small class="muted">Optional. Ground Agtron (25–135, higher is lighter){restOn ? " nudges the window" : ""}.</small>
           {/if}
         </div>{/if}
-        <div class="stack content-start">
+        {#if restOn}<div class="stack content-start">
           <label for={`${formId}-rest`}>Rest (days)</label>
           <input
             id={`${formId}-rest`}
@@ -702,7 +705,7 @@
                 : "Only if the bag says something different."}
             </small>
           {/if}
-        </div>
+        </div>{/if}
       </div>
 
       <div class="stack col-span-full">
