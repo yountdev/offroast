@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import DateInput from "./DateInput.svelte";
   import { addDays } from "../shared/dates";
   import { BAG_STATES } from "../shared/schemas";
   import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
@@ -151,9 +152,9 @@
             {/each}
           </div>
           {#if preset === "custom"}
-            <div class="mt-3 grid max-w-md grid-cols-2 gap-3">
-              <label class="stack">From <input class="field field-small w-full" type="date" bind:value={customFrom} max={customTo || undefined} /></label>
-              <label class="stack">To <input class="field field-small w-full" type="date" bind:value={customTo} min={customFrom || undefined} /></label>
+            <div class="mt-3 grid max-w-md grid-cols-2 gap-3 *:min-w-0">
+              <label class="stack">From <DateInput class="field field-small w-full" bind:value={customFrom} max={customTo || undefined} /></label>
+              <label class="stack">To <DateInput class="field field-small w-full" bind:value={customTo} min={customFrom || undefined} /></label>
             </div>
           {/if}
           {#if rangeError}
