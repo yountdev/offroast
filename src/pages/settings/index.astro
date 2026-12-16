@@ -21,10 +21,13 @@ const settings = await getSettings(env.DB);
     passkeys: "/settings/account#passkeys",
     "sign-out": "/settings/account#sign-out",
   };
-  const target = moved[location.hash.slice(1)];
-  if (target) {
-    const url = new URL(target, location.origin);
-    if (target === "/settings/tags") url.search = location.search;
-    location.replace(url);
-  }
+  document.addEventListener("astro:page-load", () => {
+    if (location.pathname.replace(/\/+$/, "") !== "/settings") return;
+    const target = moved[location.hash.slice(1)];
+    if (target) {
+      const url = new URL(target, location.origin);
+      if (target === "/settings/tags") url.search = location.search;
+      location.replace(url);
+    }
+  });
 </script>

@@ -1,8 +1,8 @@
-import { listBags } from "../lib/db/bags";
-import { getStats } from "../lib/db/stats";
+import { listOnHand } from "../lib/db/bags";
+import { getSettings, runwayWeeks } from "../lib/db/stats";
 
 export async function loadQueue(db: D1Database, day: string) {
-  const [all, stats] = await Promise.all([listBags(db, {}, day), getStats(db)]);
-
-  return { all, stats };
+  const [onHand, settings] = await Promise.all([listOnHand(db, day), getSettings(db)]);
+  const grams = onHand.reduce((sum, bag) => sum + bag.amount_g, 0);
+  return { onHand, settings, grams, weeks: runwayWeeks(grams, settings.weekly_grams) };
 }

@@ -22,7 +22,7 @@
   </picture>
 {/snippet}
 
-<header class="border-b border-line">
+<header data-site-header class="border-b border-line bg-bg">
   <div class="mx-auto flex max-w-[76rem] items-center gap-3 px-4 py-2 md:gap-2 md:py-0 lg:gap-6 lg:px-5">
     {#if back}
       <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href={route("/")} data-back>
@@ -40,11 +40,12 @@
     <nav aria-label="Main" class="hidden flex-1 items-stretch gap-0.5 self-stretch font-ui md:flex md:text-[0.88rem] lg:gap-1 lg:text-base">
       {#each TOP_LINKS as l}
         <a
-          class="flex min-h-14 items-center border-b-2 border-transparent px-1.5 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:px-3"
+          class="relative flex min-h-14 items-center border-b-2 border-transparent px-1.5 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:px-3"
           href={route(l.href)}
           aria-current={current(l.href)}
         >
           {l.label}
+          <span data-nav-marker></span>
         </a>
       {/each}
       {#if rewindYear}
@@ -54,12 +55,13 @@
             <a
               href={route("/rewind")}
               aria-current={current("/rewind")}
-              class="flex min-h-14 items-center gap-1.5 border-b-2 border-transparent pr-1 pl-1.5 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:pl-3"
+              class="relative flex min-h-14 items-center gap-1.5 border-b-2 border-transparent pr-1 pl-1.5 whitespace-nowrap text-ink no-underline hover:text-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:pl-3"
             >
               <span class="inline-flex text-accent">
                 <Icon name="gift" size={16} />
               </span>
               <span>{rewindYear} Rewind</span>
+              <span data-nav-marker></span>
             </a>
             <button
               type="button"
@@ -74,7 +76,7 @@
         </div>
       {/if}
     </nav>
-    <div class="ml-auto flex shrink-0 items-center gap-1.5 lg:gap-2">
+    <div class="ml-auto flex shrink-0 items-center gap-1.5 self-stretch lg:gap-2">
       {#if rewindYear && rewindOnPhones}
         <a
           href={route("/rewind")}
@@ -90,11 +92,12 @@
         </a>
       {/if}
       <a
-        class="hidden min-h-11 items-center px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-[0.88rem] lg:px-3 lg:text-base"
+        class="relative hidden min-h-11 items-center self-stretch px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-[0.88rem] lg:px-3 lg:text-base"
         href={route("/settings")}
         aria-current={current("/settings")}
       >
         Settings
+        <span data-nav-marker></span>
       </a>
       <a
         class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:bg-[color-mix(in_srgb,var(--color-accent)_70%,var(--color-ink))] md:inline-flex"

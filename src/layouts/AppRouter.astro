@@ -1,0 +1,38 @@
+---
+import { ClientRouter } from "astro:transitions";
+import "../styles/navigation.css";
+---
+
+<!-- Register the history guard before the router starts handling Back and Forward. -->
+<script>
+  import { hasUnsavedChanges } from "../lib/unsaved";
+
+  // Defer dirty link navigations to the browser's beforeunload prompt.
+  document.addEventListener("astro:before-preparation", (event) => {
+    if (event.navigationType !== "traverse" && hasUnsavedChanges()) event.preventDefault();
+  });
+
+  // Back and Forward have already moved the history cursor before Astro sees them.
+  let pageIndex = history.state?.index;
+  window.addEventListener("popstate", (event) => {
+    const index = event.state?.index;
+    if (index == null || pageIndex == null || !hasUnsavedChanges()) return;
+    if (index !== pageIndex && confirm("Discard unsaved changes?")) return;
+    event.stopImmediatePropagation();
+    if (index !== pageIndex) history.go(pageIndex - index);
+  }, { capture: true });
+
+  document.addEventListener("astro:before-swap", ({ newDocument }) => {
+    newDocument.documentElement.dataset.js = "";
+    newDocument.documentElement.toggleAttribute("data-hide-rest", "hideRest" in document.documentElement.dataset);
+  });
+
+  document.addEventListener("astro:page-load", () => {
+    pageIndex = history.state?.index;
+  });
+</script>
+<ClientRouter fallback="swap" />
+
+<script>
+  import "../scripts/navigation";
+</script>

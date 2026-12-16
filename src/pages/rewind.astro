@@ -11,7 +11,7 @@ if (!settings.rewind_enabled) return Astro.redirect("/stats");
 const { report, spend } = await loadRewind(env.DB, todayIn(), Astro.url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking);
 ---
 
-<App title={`Rewind ${report.year}`}>
+<App settings={settings} title={`Rewind ${report.year}`}>
   <div class="page-head mx-auto max-w-[44rem]">
     <h1 class="page-title">Off Roast Rewind</h1>
   </div>

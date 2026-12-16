@@ -249,6 +249,10 @@ export function compareByRoastDate(
   );
 }
 
+export function listOnHand(db: D1Database, today: string): Promise<Bag[]> {
+  return queryBags(db, { sql: "WHERE b.state != 'empty'", params: [] }, today);
+}
+
 export function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
   return queryBags(db, bagWhere(filters), today);
 }

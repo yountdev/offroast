@@ -24,9 +24,15 @@ export function initAppNav() {
     if (saved !== depth) history.replaceState({ ...history.state, navDepth: depth }, "");
   };
   if (!demo) {
-    const from = sessionStorage.getItem(NAV_FROM_KEY);
-    sessionStorage.removeItem(NAV_FROM_KEY);
-    trackDepth(() => (from !== null && Number.isInteger(Number(from)) ? Number(from) + 1 : 0));
+    const enter = (fallback: number) => {
+      const from = sessionStorage.getItem(NAV_FROM_KEY);
+      sessionStorage.removeItem(NAV_FROM_KEY);
+      trackDepth(() => (from !== null && Number.isInteger(Number(from)) ? Number(from) + 1 : fallback));
+    };
+    enter(0);
+    // The client router swaps pages without a load; unmarked swaps (refreshes) keep the depth.
+    document.addEventListener("astro:after-swap", () => enter(depth), { signal });
+    // Clicks are captured so they run before the client router prevents the default.
     document.addEventListener(
       "click",
       (event) => {
@@ -36,7 +42,7 @@ export function initAppNav() {
         if (link.pathname === location.pathname && link.search === location.search && link.hash) return;
         markInAppNav();
       },
-      { signal },
+      { signal, capture: true },
     );
     document.addEventListener("submit", () => markInAppNav(), { signal });
   } else {
@@ -77,7 +83,7 @@ export function initAppNav() {
         }
       }
     },
-    { signal },
+    { signal, capture: true },
   );
 
   document.addEventListener(

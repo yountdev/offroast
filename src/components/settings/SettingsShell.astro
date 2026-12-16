@@ -19,7 +19,7 @@ const { page, title } = Astro.props;
   <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
     <SettingsNav {page} />
 
-    <div class="min-w-0">
+    <div data-settings-panel class="min-w-0">
       <slot />
     </div>
   </div>

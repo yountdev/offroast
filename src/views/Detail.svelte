@@ -105,7 +105,7 @@
                   <dt class="text-[0.82rem] text-muted">Cost</dt>
                   <dd class="m-0 font-medium text-ink">
                     {formatMoney(price.cost_cents)}
-                    {#if price.per100_cents !== null}<span class="font-normal text-muted">
+                    {#if price.per100_cents !== null && bag.amount_g !== 100}<span class="font-normal text-muted">
                         ({formatMoney(price.per100_cents)} / 100&nbsp;g)
                       </span>{/if}
                   </dd>

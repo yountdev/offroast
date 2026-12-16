@@ -138,7 +138,9 @@ export function restoreScroll() {
     if (!saved) return;
     sessionStorage.removeItem(SCROLL_KEY);
     const { path, y } = JSON.parse(saved) as { path: string; y: number };
-    if (path === location.pathname + location.search + location.hash) window.scrollTo(0, y);
+    // The demo routes through the hash; elsewhere a refresh may drop the hash before this runs.
+    const here = location.pathname + location.search + (demo ? location.hash : "");
+    if ((demo ? path : path.split("#")[0]) === here) window.scrollTo(0, y);
   } catch {
     // ignore malformed scroll payload
   }

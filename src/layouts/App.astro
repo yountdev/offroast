@@ -5,27 +5,29 @@ import AppHeader from "../components/nav/AppHeader.svelte";
 import TabBar from "../components/nav/TabBar.svelte";
 import VersionFooter from "../components/nav/VersionFooter.svelte";
 import { MAIN_CLASS, normalizePath } from "../components/nav/links";
-import { getSettings } from "../lib/db/stats";
+import { getSettings, type Settings } from "../lib/db/stats";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 import { todayIn } from "../shared/dates";
+import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
 
 interface Props {
   title?: string;
   back?: boolean;
+  settings?: Settings;
 }
 
-const { title, back = false } = Astro.props;
+const { title, back = false, settings } = Astro.props;
 const today = todayIn();
 const rewindYear = rewindYearFor(today);
-const showRewind =
-  isRewindSeason(today) &&
-  (await getSettings(env.DB).then((s) => s.rewind_enabled && s.rewind_dismissed !== rewindYear));
+const rewindSettings = isRewindSeason(today) ? settings ?? await getSettings(env.DB) : null;
+const showRewind = Boolean(rewindSettings?.rewind_enabled && rewindSettings.rewind_dismissed !== rewindYear);
 const path = normalizePath(Astro.url.pathname);
 ---
 
 
 <Base title={title}>
+  <AppRouter slot="head" />
   <a
     href="#main-content"
     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
@@ -40,10 +42,19 @@ const path = normalizePath(Astro.url.pathname);
   </main>
 
   <TabBar {path} />
-  <ToastHost client:load />
+  <ToastHost client:load transition:persist />
 </Base>
 
 <script>
+  import { navigate } from "astro:transitions/client";
   import { initAppNav } from "../scripts/app-nav";
+  import { flushQueuedToast, restoreScroll } from "../lib/toast";
+  import { installNavigation } from "../lib/client";
+
+  installNavigation(navigate);
   initAppNav();
+  document.addEventListener("astro:after-swap", () => {
+    restoreScroll();
+    flushQueuedToast();
+  });
 </script>
