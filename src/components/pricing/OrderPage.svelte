@@ -136,6 +136,8 @@
                   {plural(order.missing, "bag")} not added yet
                   <span class="block text-[0.82rem]">Held back so the bags already added don’t look expensive.</span>
                 </td>
+                <td class="hidden sm:table-cell"></td>
+                {#if order.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
                 <td class="px-2 py-2.5 text-right">{formatMoney(order.missing_cents)}</td>
                 <td class="px-5 py-2.5"></td>
               </tr>{/if}

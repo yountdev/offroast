@@ -1,19 +1,17 @@
 ---
 import App from "../../layouts/App.astro";
 import SettingsNav from "../nav/SettingsNav.svelte";
-import type { Settings } from "../../lib/db/stats";
 import type { SettingsPage } from "./pages";
 
 interface Props {
   page: SettingsPage;
   title: string;
-  settings?: Settings;
 }
 
-const { page, title, settings } = Astro.props;
+const { page, title } = Astro.props;
 ---
 
-<App title={title} {settings}>
+<App title={title}>
   <div class="page-head">
     <h1 class="page-title">Settings</h1>
   </div>

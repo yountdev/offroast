@@ -3,6 +3,9 @@ import { pageMotion } from "../lib/motion";
 const table = () => document.querySelector("[data-bag-table]")?.parentElement;
 const positions = new Map<number, { href?: string; left: number; field?: string }>();
 let currentIndex = history.state?.index ?? 0;
+window.addEventListener("hashchange", () => {
+  if (typeof history.state?.index === "number") currentIndex = history.state.index;
+});
 let stack: { motion: string; from: DOMRect } | undefined;
 let sidebarTop: number | undefined;
 const stackProps = ["--stack-shift", "--old-shift", "--old-feather", "--old-clip-top", "--old-clip-bottom", "--new-clip-bottom"];
@@ -100,8 +103,9 @@ document.addEventListener("astro:after-swap", () => {
 
 document.addEventListener("astro:before-swap", (event) => {
   const origin = position(event.sourceElement);
-  positions.set(currentIndex, origin);
   const traverse = event.navigationType === "traverse";
+  const leavingIndex = traverse ? currentIndex : (history.state?.index ?? currentIndex);
+  positions.set(leavingIndex, origin);
   const samePath = event.from.pathname === event.to.pathname;
   const restore = traverse ? positions.get(history.state?.index) : samePath ? origin : undefined;
   const next = event.newDocument.querySelector<HTMLElement>('[style*="view-transition-name: arriving"]');

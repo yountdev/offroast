@@ -5,7 +5,14 @@ import { initBagRowTags } from "./bag-row-tags";
 import { initHistory } from "./history";
 
 document.addEventListener("astro:page-load", () => {
-  initHistory(navigate);
-  if (!document.querySelector("[data-bag-table]")) return;
-  document.addEventListener("astro:before-swap", initBagRowTags(), { once: true });
+  const stopHistory = initHistory(navigate);
+  const stopTags = document.querySelector("[data-bag-table]") ? initBagRowTags() : undefined;
+  document.addEventListener(
+    "astro:before-swap",
+    () => {
+      stopHistory();
+      stopTags?.();
+    },
+    { once: true },
+  );
 });

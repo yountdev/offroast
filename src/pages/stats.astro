@@ -14,8 +14,12 @@ const data = await loadStats(env.DB, todayIn());
 <script>
   import { initChart, initSectionJumps } from "../scripts/chart";
   import { initChartViews, initDonuts } from "../scripts/chart-view";
-  initChart();
-  initChartViews();
-  initDonuts();
-  initSectionJumps();
+
+  document.addEventListener("astro:page-load", () => {
+    if (!document.querySelector("[data-chart], [data-chart-view], [data-donut], a[data-jump]")) return;
+    initChart();
+    initChartViews();
+    initSectionJumps();
+    document.addEventListener("astro:before-swap", initDonuts(), { once: true });
+  });
 </script>

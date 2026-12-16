@@ -1152,3 +1152,22 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
     font-weight: 400;
   }
 }
+
+header [aria-current="page"] > [data-nav-marker] {
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  background: currentColor;
+}
+
+header a[href$="/settings"] > [data-nav-marker] {
+  bottom: 0;
+}
+
+[aria-current="page"] > [data-settings-marker] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0.375rem;
+  background: var(--color-sunken);
+}

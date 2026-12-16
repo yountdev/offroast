@@ -12,9 +12,12 @@ export function refresh() {
   if (demo) window.dispatchEvent(new Event("demo-refresh"));
   else if (routeTo) {
     // A same-page URL with a hash only scrolls in Astro, so refetch without it and put it back afterwards.
+    const target = location.pathname + location.search;
     const hash = location.hash;
-    void routeTo(location.pathname + location.search, { history: "replace" }).then(() => {
-      if (hash && !location.hash) history.replaceState(history.state, "", hash);
+    void routeTo(target, { history: "replace" }).then(() => {
+      if (hash && !location.hash && location.pathname + location.search === target) {
+        history.replaceState(history.state, "", hash);
+      }
     });
   }
   else location.reload();
