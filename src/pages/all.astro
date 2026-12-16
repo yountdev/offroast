@@ -1,5 +1,4 @@
 ---
-import bagRowTags from "../scripts/bag-row-tags.boot.ts?inline-script";
 import App from "../layouts/App.astro";
 import View from "../views/History.svelte";
 import { loadHistory } from "../views/History";
@@ -8,15 +7,10 @@ import { env } from "cloudflare:workers";
 
 const data = await loadHistory(env.DB, todayIn());
 ---
-<App title="History">
+<App settings={data.settings} title="History">
   <View {data} search={Astro.url.search} />
-  <script is:inline set:html={bagRowTags} />
 </App>
 
 <script>
-  import "../scripts/bag-actions";
-  import { initRestToggle } from "../scripts/rest-toggle";
-  import { initHistory } from "../scripts/history";
-  initRestToggle();
-  initHistory();
+  import "../scripts/bag-list";
 </script>

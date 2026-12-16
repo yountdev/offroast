@@ -6,10 +6,12 @@ export interface DaySpread {
   median: number;
 }
 
-export interface OpeningSummary {
+type OpeningBag = Pick<Bag, "id" | "opened_on" | "emptied_on" | "rest_at_open" | "days_open">;
+
+export interface OpeningSummary<T extends OpeningBag = Bag> {
   rest: DaySpread | null;
   finish: DaySpread | null;
-  fastest: Bag | null;
+  fastest: T | null;
 }
 
 export const MIN_OPENING_BAGS = 2;
@@ -27,7 +29,7 @@ export function isFinished(bag: Pick<Bag, "opened_on" | "emptied_on" | "days_ope
   return bag.opened_on !== null && bag.emptied_on !== null && bag.days_open !== null && bag.days_open > 0;
 }
 
-export function summarizeOpening(bags: readonly Bag[], min = MIN_OPENING_BAGS): OpeningSummary {
+export function summarizeOpening<T extends OpeningBag>(bags: readonly T[], min = MIN_OPENING_BAGS): OpeningSummary<T> {
   const finished = bags.filter(isFinished);
   const fastest =
     [...finished].sort((a, b) => (a.days_open ?? 0) - (b.days_open ?? 0) || a.id - b.id)[0] ?? null;

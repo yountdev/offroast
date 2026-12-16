@@ -2,8 +2,21 @@ import { actions as live } from "astro:actions";
 
 export const demo = typeof location !== "undefined" && location.pathname.replace(/\/+$/, "") === "/demo";
 export const route = (path: string) => (demo && path.startsWith("/") && !path.startsWith("/demo#") ? "/demo#" + path : path);
+let routeTo: ((href: string, options?: { history: "replace" }) => Promise<void>) | undefined;
+
+export function installNavigation(navigate: NonNullable<typeof routeTo>) {
+  routeTo = navigate;
+}
+
 export function refresh() {
   if (demo) window.dispatchEvent(new Event("demo-refresh"));
+  else if (routeTo) {
+    // A same-page URL with a hash only scrolls in Astro, so refetch without it and put it back afterwards.
+    const hash = location.hash;
+    void routeTo(location.pathname + location.search, { history: "replace" }).then(() => {
+      if (hash && !location.hash) history.replaceState(history.state, "", hash);
+    });
+  }
   else location.reload();
 }
 export const NAV_FROM_KEY = "nav-from-depth";
@@ -16,7 +29,10 @@ export function markInAppNav() {
 export function navigate(path: string) {
   const target = route(path);
   if (demo && target === location.pathname + location.hash) refresh();
-  else {
+  else if (routeTo) {
+    markInAppNav();
+    void routeTo(target);
+  } else {
     markInAppNav();
     location.assign(target);
   }

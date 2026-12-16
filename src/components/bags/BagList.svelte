@@ -4,6 +4,7 @@
   import { dosesSince } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
   import { formatDate, formatGrams } from "../../lib/ui";
+  import BagMenuButton from "./BagMenuButton.svelte";
   import BagMenu from "./BagMenu.svelte";
   import CaffeineChip from "./CaffeineChip.svelte";
   import RestDays from "./RestDays.svelte";
@@ -72,7 +73,7 @@
           </span>
         </span>
         {#if menu}
-          <BagMenu {bag} place="card" />{/if}
+          <BagMenuButton {bag} />{/if}
       </div>
     </li>{/each}
 </ul>
@@ -147,7 +148,7 @@
             </div>
           </td>
           {#if menu}<td class={`${td} sticky right-0 bg-surface text-right`}>
-              <BagMenu {bag} place="row" />
+              <BagMenuButton {bag} />
             </td>{/if}
         </tr>{/snippet}
 
@@ -181,3 +182,7 @@
       </tbody>{/if}
   </table>
 </div>
+
+{#if menu}
+  {#each bags as bag}<BagMenu {bag} />{/each}
+{/if}

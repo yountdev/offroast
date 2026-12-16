@@ -4,7 +4,10 @@ export const SEARCH_DELAY = 300;
 const FOCUS_KEY = "history:search-focus";
 type Focus = { sent: string; value: string; start: number | null; end: number | null };
 
-export function initHistory() {
+type Go = (href: string, options: { history: "push" | "replace" }) => unknown;
+const reload: Go = (href, { history }) => (history === "replace" ? location.replace(href) : location.assign(href));
+
+export function initHistory(go: Go = reload) {
   const currentSearch = demo ? (location.hash.split("?")[1] ?? "") : location.search.slice(1);
 
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
@@ -28,8 +31,7 @@ export function initHistory() {
       else sessionStorage.removeItem(FOCUS_KEY);
       const target = route("/all" + (next ? "?" + next : ""));
       // Typing replaces the entry so Back skips each partial query
-      if (typed) location.replace(target);
-      else location.assign(target);
+      go(target, { history: typed ? "replace" : "push" });
     };
     form.addEventListener("change", (event) => {
       if ((event.target as HTMLElement).tagName === "SELECT") submit();

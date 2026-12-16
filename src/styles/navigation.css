@@ -1,0 +1,187 @@
+header [aria-current="page"] > [data-nav-marker] {
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  background: currentColor;
+}
+
+header a[href="/settings"] > [data-nav-marker] {
+  bottom: 0;
+}
+
+[aria-current="page"] > [data-settings-marker] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0.375rem;
+  background: var(--color-sunken);
+}
+
+[data-navigating] {
+  cursor: progress;
+}
+
+[data-navigating]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 2px;
+  background: var(--color-accent);
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+}
+
+[data-site-header] {
+  view-transition-name: site-header;
+}
+
+[data-tabbar] {
+  view-transition-name: tabbar;
+}
+
+::view-transition-old(root),
+::view-transition-old(site-header),
+::view-transition-old(tabbar),
+::view-transition-old(settings-nav) {
+  display: none;
+}
+
+::view-transition-group(site-header),
+::view-transition-group(tabbar) {
+  z-index: 2;
+}
+
+::view-transition-group(settings-nav) {
+  z-index: 3;
+}
+
+/* The new page is opaque and dissolves over the old one, so the content area never empties to the page background. */
+::view-transition-new(arriving) {
+  background: var(--color-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(arriving) {
+    animation: fade-in 140ms ease-out both;
+  }
+  ::view-transition-old(departing) {
+    animation: fade-out 160ms ease-in both;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [aria-current="page"] > [data-nav-marker] {
+    view-transition-name: nav-marker;
+  }
+  [data-settings-motion] [data-settings-nav] {
+    view-transition-name: settings-nav;
+  }
+  [data-settings-motion] [aria-current="page"] > [data-settings-marker] {
+    view-transition-name: settings-marker;
+  }
+
+  ::view-transition-group(settings-marker) {
+    z-index: 2;
+  }
+
+  ::view-transition-group(nav-marker) {
+    z-index: 3;
+  }
+
+  ::view-transition-group(nav-marker),
+  ::view-transition-group(settings-marker) {
+    animation-name: revert;
+    animation-duration: var(--slide-time);
+    animation-timing-function: var(--settle);
+    animation-fill-mode: both;
+  }
+
+  ::view-transition-old(nav-marker),
+  ::view-transition-old(settings-marker) {
+    display: none;
+  }
+
+  :root {
+    --settle: cubic-bezier(0.2, 0, 0, 1);
+    --slide-time: 240ms;
+    --fade-in-time: 150ms;
+  }
+  [data-motion="left"] { --travel-x: 20px; }
+  [data-motion="right"] { --travel-x: -20px; }
+  [data-motion="open"] { --travel-y: 24px; }
+  [data-motion="close"] { --exit-y: 24px; }
+  [data-motion="fade"] { --slide-time: 200ms; --fade-in-time: 180ms; }
+
+  /* Only the new page travels; the old one holds still and fades, so layers never move against each other. */
+  ::view-transition-new(arriving) {
+    animation:
+      slide-in var(--slide-time) var(--settle) both,
+      fade-in var(--fade-in-time) ease-out both;
+  }
+  ::view-transition-old(departing) {
+    animation:
+      slide-out var(--slide-time) var(--settle) both,
+      fade-out var(--slide-time) ease-in both;
+  }
+
+  :root[data-motion="next"],
+  :root[data-motion="previous"] {
+    --slide-time: 420ms;
+    --settle: cubic-bezier(0.45, 0, 0.15, 1);
+  }
+  :root[data-motion="next"]::view-transition-old(departing),
+  :root[data-motion="previous"]::view-transition-old(departing) {
+    clip-path: inset(var(--old-clip-top, 0px) -100vw var(--old-clip-bottom, 0px) -100vw);
+    /* A section cut off at the screen edge feathers out there, and the whole section fades as it leaves. */
+    mask-image: linear-gradient(
+      to bottom,
+      #000 calc(100% - var(--old-clip-bottom, 0px) - var(--old-feather, 0px)),
+      transparent calc(100% - var(--old-clip-bottom, 0px))
+    );
+    animation:
+      stack-out var(--slide-time) var(--settle) both,
+      fade-out 280ms linear both;
+  }
+  :root[data-motion="next"]::view-transition-new(arriving),
+  :root[data-motion="previous"]::view-transition-new(arriving) {
+    clip-path: inset(0 -100vw var(--new-clip-bottom, 0px) -100vw);
+    animation: stack-in var(--slide-time) var(--settle) both;
+  }
+  @keyframes stack-out {
+    to {
+      transform: translateY(var(--old-shift, 0px));
+    }
+  }
+  @keyframes stack-in {
+    from {
+      transform: translateY(var(--stack-shift, 0px));
+    }
+  }
+
+  @keyframes slide-in {
+    from {
+      transform: translate(var(--travel-x, 0px), var(--travel-y, 0px));
+    }
+  }
+  @keyframes slide-out {
+    to {
+      transform: translateY(var(--exit-y, 0px));
+    }
+  }
+}

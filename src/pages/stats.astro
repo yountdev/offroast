@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 
 const data = await loadStats(env.DB, todayIn());
 ---
-<App title="Stats">
+<App settings={data.settings} title="Stats">
   <View {data} />
 </App>
 

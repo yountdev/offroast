@@ -139,14 +139,23 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
   const tables = [...root.querySelectorAll<HTMLElement>("[data-bag-table]")];
   if (tables.length === 0) return () => {};
 
-  const syncTable = (table: HTMLElement) => {
-    for (const row of table.querySelectorAll<HTMLElement>("tbody tr[data-bag-row]")) {
-      syncBagRow(row, maxRows);
+  const rows = tables.flatMap((table) => [...table.querySelectorAll<HTMLElement>("tbody tr[data-bag-row]")]);
+  const visible = new Set<HTMLElement>();
+  const observer = rows.length <= 12 || typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const row = entry.target as HTMLElement;
+      if (entry.isIntersecting) {
+        visible.add(row);
+        syncBagRow(row, maxRows);
+      } else {
+        visible.delete(row);
+      }
     }
-  };
+  }, { rootMargin: "400px 0px" });
+  for (const row of rows) observer?.observe(row);
 
   const syncAll = () => {
-    for (const table of tables) syncTable(table);
+    for (const row of observer ? visible : rows) syncBagRow(row, maxRows);
   };
 
   let rafId = 0;
@@ -212,6 +221,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
     active = false;
     if (rafId) cancelAnimationFrame(rafId);
     for (const table of tables) table.removeEventListener("click", onClick);
+    observer?.disconnect();
     resizeObserver?.disconnect();
     mutationObserver?.disconnect();
   };

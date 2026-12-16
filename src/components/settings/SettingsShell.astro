@@ -1,17 +1,19 @@
 ---
 import App from "../../layouts/App.astro";
 import SettingsNav from "../nav/SettingsNav.svelte";
+import type { Settings } from "../../lib/db/stats";
 import type { SettingsPage } from "./pages";
 
 interface Props {
   page: SettingsPage;
   title: string;
+  settings?: Settings;
 }
 
-const { page, title } = Astro.props;
+const { page, title, settings } = Astro.props;
 ---
 
-<App title={title}>
+<App title={title} {settings}>
   <div class="page-head">
     <h1 class="page-title">Settings</h1>
   </div>
@@ -19,7 +21,7 @@ const { page, title } = Astro.props;
   <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
     <SettingsNav {page} />
 
-    <div class="min-w-0">
+    <div data-settings-panel class="min-w-0">
       <slot />
     </div>
   </div>

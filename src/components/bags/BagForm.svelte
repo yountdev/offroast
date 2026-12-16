@@ -1,6 +1,6 @@
 <script lang="ts">
   import { guardUnsavedChanges } from "../../lib/unsaved";
-  import { navigate } from "../../lib/client";
+  import { demo, navigate } from "../../lib/client";
   import { tick, untrack, type Snippet } from "svelte";
   import Icon from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
@@ -278,7 +278,8 @@
       onCancel();
     } else if (cancelHref) {
       allowUnload = true;
-      navigate(cancelHref);
+      if (!demo && location.pathname === "/add" && history.state?.index > 0) history.back();
+      else navigate(cancelHref);
     }
   }
 
