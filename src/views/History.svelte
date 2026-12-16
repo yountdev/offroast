@@ -137,6 +137,7 @@
   <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
 </form>
 
+<div data-results>
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} />{:else}<p class="muted my-4">
     No bags match these filters.
@@ -145,3 +146,4 @@
 <footer class="muted mt-4 text-right">
   {plural(bags.length, "bag")} / {formatWeight(grams)} total / {formatWeight(gramsOnHand)} on hand
 </footer>
+</div>

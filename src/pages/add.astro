@@ -17,7 +17,7 @@ const pricing = settings.price_tracking ? await orderChoices(env.DB, today, from
 const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrder) ? fromOrder : null;
 ---
 
-<App title="Add bag">
+<App settings={settings} title="Add bag">
   <div class="max-w-3xl">
     <div class="page-head">
       <h1 class="page-title">Add a bag</h1>

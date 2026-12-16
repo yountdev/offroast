@@ -22,6 +22,7 @@ import { bagCreate } from "../src/shared/schemas";
 import { writeBackup } from "../src/lib/backup";
 import { buildExport } from "../src/lib/db/export";
 import { readBagImage } from "../src/lib/scrape-image";
+import { loadQueue } from "../src/views/Queue";
 import { localD1 } from "./helpers/d1";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -543,6 +544,17 @@ describe("options", () => {
 });
 
 describe("stats", () => {
+  it("loads only on-hand bags for Queue", async () => {
+    const sealed = await add({ roaster: "Sey", amount_g: 250 });
+    const open = await add({ roaster: "Sey", state: "open", amount_g: 100 });
+    await add({ roaster: "Sey", state: "empty", amount_g: 500 });
+    await updateSettings(db(), { weekly_grams: 150 });
+
+    const queue = await loadQueue(db(), TODAY);
+    expect(queue.onHand.map((bag) => bag.id).sort()).toEqual([sealed.id, open.id].sort());
+    expect(queue).toMatchObject({ grams: 350, weeks: 2.3 });
+  });
+
   it("counts grams on hand, runway and per-roaster totals", async () => {
     for (let i = 0; i < 3; i++) await add({ roaster: "Onyx", amount_g: 250 });
     await add({ roaster: "Onyx", state: "empty" });

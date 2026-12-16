@@ -31,6 +31,7 @@
     };
     error = "";
     invalid = null;
+    confirmDelete = false;
     editing = true;
   }
 
@@ -107,7 +108,7 @@
       {:else}
         <table class="w-full border-collapse text-[0.9rem]">
           <thead>
-            <tr class="text-left text-[0.8rem] text-muted">
+            <tr class="text-left text-[0.8rem] whitespace-nowrap text-muted">
               <th scope="col" class="px-5 py-2 font-normal">Coffee</th>
               <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
               {#if order.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
@@ -131,10 +132,12 @@
                 </td>
               </tr>{/each}
             {#if order.missing > 0}<tr class="border-t border-dashed border-line text-muted">
-                <td class="px-5 py-2.5" colspan={order.split === "item price" ? 3 : 2}>
+                <td class="px-5 py-2.5">
                   {plural(order.missing, "bag")} not added yet
                   <span class="block text-[0.82rem]">Held back so the bags already added don’t look expensive.</span>
                 </td>
+                <td class="hidden sm:table-cell"></td>
+                {#if order.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
                 <td class="px-2 py-2.5 text-right">{formatMoney(order.missing_cents)}</td>
                 <td class="px-5 py-2.5"></td>
               </tr>{/if}

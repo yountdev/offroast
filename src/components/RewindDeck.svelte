@@ -937,7 +937,7 @@
                 Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100 g on average.
               </p>
               <dl class="m-0 divide-y divide-line border-t border-line font-ui">
-                {#each [["Best value", spend.best], ["Priciest per 100 g", spend.priciest]] as const as [label, bag] (label)}
+                {#each [["Best value", spend.best], ["Priciest per 100 g", spend.priciest?.id === spend.best?.id ? null : spend.priciest]] as const as [label, bag] (label)}
                   {#if bag}
                     <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                       <div class="min-w-0">

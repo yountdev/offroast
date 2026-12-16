@@ -4,19 +4,39 @@ export const SEARCH_DELAY = 300;
 const FOCUS_KEY = "history:search-focus";
 type Focus = { sent: string; value: string; start: number | null; end: number | null };
 
-export function initHistory() {
+type Go = (href: string, options: { history: "push" | "replace" }) => unknown;
+const reload: Go = (href, { history }) => (history === "replace" ? location.replace(href) : location.assign(href));
+
+export function initHistory(go: Go = reload) {
   const currentSearch = demo ? (location.hash.split("?")[1] ?? "") : location.search.slice(1);
+  const timers = new Set<ReturnType<typeof setTimeout>>();
 
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
     const search = form.querySelector<HTMLInputElement>("input[type='search']");
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = () => {
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timers.delete(timer);
+      timer = undefined;
+    };
+    const schedule = () => {
+      cancel();
+      const id = setTimeout(() => {
+        timers.delete(id);
+        timer = undefined;
+        submit(true);
+      }, SEARCH_DELAY);
+      timer = id;
+      timers.add(id);
+    };
     const remember = (sent: string) => {
       if (!search || document.activeElement !== search) return;
       const focus: Focus = { sent, value: search.value, start: search.selectionStart, end: search.selectionEnd };
       sessionStorage.setItem(FOCUS_KEY, JSON.stringify(focus));
     };
     const submit = (typed = false) => {
-      clearTimeout(timer);
+      cancel();
       const params = new URLSearchParams();
       for (const [key, value] of new FormData(form)) {
         const trimmed = String(value).trim();
@@ -28,8 +48,7 @@ export function initHistory() {
       else sessionStorage.removeItem(FOCUS_KEY);
       const target = route("/all" + (next ? "?" + next : ""));
       // Typing replaces the entry so Back skips each partial query
-      if (typed) location.replace(target);
-      else location.assign(target);
+      go(target, { history: typed ? "replace" : "push" });
     };
     form.addEventListener("change", (event) => {
       if ((event.target as HTMLElement).tagName === "SELECT") submit();
@@ -40,10 +59,10 @@ export function initHistory() {
     });
     if (!search) return;
     search.addEventListener("input", () => {
-      clearTimeout(timer);
+      cancel();
       const pending = sessionStorage.getItem(FOCUS_KEY);
       if (pending) remember((JSON.parse(pending) as Focus).sent);
-      timer = setTimeout(() => submit(true), SEARCH_DELAY);
+      schedule();
     });
     search.addEventListener("search", () => {
       if (!search.value.trim()) submit(document.activeElement === search);
@@ -59,7 +78,12 @@ export function initHistory() {
       search.value = value;
       search.focus({ preventScroll: true });
       if (start !== null && end !== null) search.setSelectionRange(start, end);
-      if (typedAhead) timer = setTimeout(() => submit(true), SEARCH_DELAY);
+      if (typedAhead) schedule();
     } catch {}
   });
+
+  return () => {
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
+  };
 }

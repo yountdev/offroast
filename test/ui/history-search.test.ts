@@ -23,8 +23,8 @@ describe("History search", () => {
   const mount = (search = "") => {
     (location as { search: string }).search = search;
     document.body.innerHTML = FORM;
-    initHistory();
-    return document.querySelector<HTMLInputElement>("input")!;
+    const stop = initHistory();
+    return Object.assign(document.querySelector<HTMLInputElement>("input")!, { stop });
   };
 
   it("submits after typing pauses, replacing the history entry", () => {
@@ -67,5 +67,15 @@ describe("History search", () => {
     const input = mount("?state=open");
     expect(document.activeElement).not.toBe(input);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("cancels a pending debounced search on cleanup", () => {
+    const input = mount();
+    input.focus();
+    input.value = "eth";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.stop();
+    vi.advanceTimersByTime(SEARCH_DELAY * 2);
+    expect(go).not.toHaveBeenCalled();
   });
 });

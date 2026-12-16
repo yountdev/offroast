@@ -6,14 +6,14 @@
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
   import type { loadQueue } from "./Queue";
   export let data: Awaited<ReturnType<typeof loadQueue>>;
-  const { all, stats } = data;
-  const onHand = all.filter((b) => b.state !== "empty").sort(compareQueue);
+  const { settings, grams, weeks: runway } = data;
+  const onHand = data.onHand.sort(compareQueue);
   const next = nextToOpen(onHand);
   const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
 
   export let search: string;
   const viewParam = new URLSearchParams(search).get("view");
-  const views = ["all", "open", "sealed", "frozen"] as const;
+  import { queueViews as views } from "../lib/motion";
   type QueueView = (typeof views)[number];
   const view: QueueView = views.find((v) => v === viewParam) ?? "all";
   const bags =
@@ -32,20 +32,20 @@
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
   ];
-  const weeks = stats.runway_weeks.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  const tooltip = `${formatGrams(stats.grams_on_hand)} on hand, ${weeks} ${stats.runway_weeks === 1 ? "week" : "weeks"} at ${formatGrams(stats.weekly_grams)}/week`;
+  const weeks = runway.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const tooltip = `${formatGrams(grams)} on hand, ${weeks} ${runway === 1 ? "week" : "weeks"} at ${formatGrams(settings.weekly_grams)}/week`;
 </script>
 
 <div class="page-head">
   <h1 class="page-title">Queue</h1>
   <div class="contents sm:flex sm:flex-wrap sm:items-center sm:gap-3">
     <span class="muted text-[0.9rem] max-sm:order-last max-sm:w-full" title={tooltip}>
-      {`${plural(onHand.length, "bag")} / ${formatWeight(stats.grams_on_hand)} / ${formatRunway(stats.runway_weeks)}`}
+      {`${plural(onHand.length, "bag")} / ${formatWeight(grams)} / ${formatRunway(runway)}`}
     </span>
     <RestToggle />
   </div>
 </div>
-{#if onHand.length > 0}<nav aria-label="Filter queue" class="mb-4 flex gap-1 sm:flex-wrap font-ui sm:gap-1.5">
+{#if onHand.length > 0}<nav data-queue-tabs aria-label="Filter queue" class="mb-4 flex gap-1 sm:flex-wrap font-ui sm:gap-1.5">
     {#each pills as p}<a
         href={route(p.href)}
         aria-current={view === p.key ? "page" : undefined}
@@ -55,6 +55,7 @@
         <span class="tabular-nums opacity-80">{counts[p.key]}</span>
       </a>{/each}
   </nav>{/if}
+<div data-results>
 {#if view === "all" && next}<p class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted">
     <strong class="font-semibold text-ink">Up next:</strong>
     <a class="font-medium" href={route(`/bags/${next.bag.id}`)}
@@ -65,8 +66,9 @@
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={stats.settings.show_roast_level} agtron={stats.settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<p class="muted my-4">
       Nothing in the queue. <a href={route("/add")}>Add a bag</a>.
     </p>{/if}{/if}
+</div>

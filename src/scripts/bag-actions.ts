@@ -104,10 +104,11 @@ document.addEventListener(
   (event) => {
     const menu = event.target as HTMLElement;
     if (!menu.matches?.("[data-bag-menu]")) return;
-    const button = document.querySelector<HTMLElement>(`[popovertarget="${CSS.escape(menu.id)}"]`);
+    const buttons = document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(menu.id)}"]`);
     const open = (event as ToggleEvent).newState === "open";
-    button?.setAttribute("aria-expanded", String(open));
-    if (!open || !button) return;
+    const button = open ? [...buttons].find((el) => el.getClientRects().length) : null;
+    for (const trigger of buttons) trigger.setAttribute("aria-expanded", String(trigger === button));
+    if (!button) return;
     const r = button.getBoundingClientRect();
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;

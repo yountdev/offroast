@@ -166,6 +166,10 @@ export async function getTagStats(db: D1Database): Promise<TagStats> {
   };
 }
 
+export function runwayWeeks(grams: number, weeklyGrams: number) {
+  return Math.round((grams / weeklyGrams) * 10) / 10;
+}
+
 export async function getStats(db: D1Database): Promise<Stats> {
   const [settings, [onHand, perRoaster]] = await Promise.all([
     getSettings(db),
@@ -199,7 +203,7 @@ export async function getStats(db: D1Database): Promise<Stats> {
     grams_on_hand: grams,
     bags_on_hand: bags,
     weekly_grams: settings.weekly_grams,
-    runway_weeks: Math.round((grams / settings.weekly_grams) * 10) / 10,
+    runway_weeks: runwayWeeks(grams, settings.weekly_grams),
     roasters: bars,
     settings,
   };
