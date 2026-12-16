@@ -96,10 +96,36 @@ function buildTableRow(cells: HTMLElement[]): { table: HTMLTableElement; row: HT
 
 afterEach(() => {
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("bag-row-tags", () => {
+  it("measures long tables as rows approach the viewport and disconnects on navigation", () => {
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    let intersect!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: typeof intersect) {
+        intersect = callback;
+      }
+      observe = observe;
+      disconnect = disconnect;
+    });
+    const cell = buildCell([{ name: "Washed", width: 80 }], { width: 144, singular: "process", plural: "processes" });
+    const { row } = buildTableRow([cell]);
+    for (let i = 0; i < 20; i++) row.parentElement!.appendChild(row.cloneNode(true));
+
+    const stop = initBagRowTags();
+    expect(observe).toHaveBeenCalledTimes(21);
+    expect(cell.dataset.tagReady).toBeUndefined();
+    intersect([{ target: row, isIntersecting: true }]);
+    expect(cell.dataset.tagReady).toBe("true");
+    expect(document.querySelectorAll("[data-tag-ready]")).toHaveLength(1);
+    stop();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("leaves cells that fit within 2 rows untouched", () => {
     const cell = buildCell(
       [

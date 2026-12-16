@@ -12,7 +12,7 @@
 
 {#snippet tabLink(t: (typeof TABS)[number])}
   <a class={tab} href={route(t.href)} aria-current={current(t.href)}>
-    <span class={marker}></span>
+    <span data-nav-marker class={marker}></span>
     <Icon name={t.icon} size={22} />
     {t.label}
   </a>

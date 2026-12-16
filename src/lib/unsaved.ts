@@ -3,15 +3,19 @@ export function guardUnsavedChanges(pending: () => boolean) {
     if (pending()) event.preventDefault();
   };
   window.addEventListener("beforeunload", guard);
-  window.addEventListener("demo-before-leave", guard);
+  window.addEventListener("offroast:before-leave", guard);
   return () => {
     window.removeEventListener("beforeunload", guard);
-    window.removeEventListener("demo-before-leave", guard);
+    window.removeEventListener("offroast:before-leave", guard);
   };
 }
 
+export function hasUnsavedChanges() {
+  return !window.dispatchEvent(new Event("offroast:before-leave", { cancelable: true }));
+}
+
 export function canLeaveDemo(event?: HashChangeEvent) {
-  if (window.dispatchEvent(new Event("demo-before-leave", { cancelable: true }))) return true;
+  if (!hasUnsavedChanges()) return true;
   if (confirm("Discard unsaved changes?")) return true;
   if (event) history.replaceState(history.state, "", event.oldURL);
   return false;

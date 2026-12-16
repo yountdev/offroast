@@ -69,7 +69,7 @@
           </div>{/each}
       </div>
     </div>
-    <div>
+    {#if spend.roasters.length > 0}<div>
       <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">Cost per 100 g by roaster</h3>
       <div class="grid gap-[0.15rem]">
         {#each spend.roasters.slice(0, 8) as r}<div class={row} title={plural(r.bags, "bag")}>
@@ -78,7 +78,7 @@
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </div>{/each}
       </div>
-    </div>
+    </div>{/if}
   </div>
 
   {#if spend.box.orders > 0 && spend.oneOff.orders > 0}<details>

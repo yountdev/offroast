@@ -53,7 +53,7 @@
   function attach(view: string) {
     const toggle = initRestToggle();
     const cleanup = view === "Board" ? initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
-    if (view === "History") initHistory();
+    const history = view === "History" ? initHistory() : undefined;
     const donuts = view === "Stats" ? initDonuts() : undefined;
     if (view === "Stats") {
       initChart();
@@ -63,6 +63,7 @@
     return () => {
       toggle();
       cleanup?.();
+      history?.();
       donuts?.();
     };
   }

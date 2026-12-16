@@ -7,14 +7,17 @@ import { env } from "cloudflare:workers";
 
 const data = await loadBoard(env.DB, todayIn());
 ---
-<App title="Board">
+<App settings={data.settings} title="Board">
   <View {data} />
 </App>
 
 <script>
   import "../scripts/bag-actions";
-  import { initRestToggle } from "../scripts/rest-toggle";
+  import "../scripts/rest-toggle.live";
   import { initBoard } from "../scripts/board";
-  initRestToggle();
-  initBoard();
+
+  document.addEventListener("astro:page-load", () => {
+    const cleanup = initBoard();
+    if (cleanup) document.addEventListener("astro:before-swap", cleanup, { once: true });
+  });
 </script>
