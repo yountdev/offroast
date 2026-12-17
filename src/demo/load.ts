@@ -10,7 +10,7 @@ import { listOptions } from "../lib/db/options";
 import { getRestConfig } from "../lib/db/rest";
 import { getSettings } from "../lib/db/stats";
 import { loadRewind } from "../views/Rewind";
-import { localToday } from "../shared/dates";
+import { addDays, localToday } from "../shared/dates";
 import type { open } from "./database";
 import { loadOrderPage, loadPrices } from "../views/Prices";
 import { orderChoices } from "../lib/db/pricing";
@@ -39,7 +39,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         view: "Add a bag",
         lists: pickerLists(await listOptions(db)),
         rest: (await getRestConfig(db)).enabled,
-        lastRoastDate: await lastRoastDate(db),
+        lastRoastDate: await lastRoastDate(db, { orderId: known, since: addDays(today, -60) }),
         pricing,
         fromOrder: known,
         roaster: known ? url.searchParams.get("roaster") : null,

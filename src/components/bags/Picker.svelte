@@ -12,9 +12,11 @@
     casing?: TagCasing;
     value: string | null | string[];
     placeholder?: string;
+    invalid?: boolean;
+    describedBy?: string;
   }
 
-  let { label, options, multiple = false, colored = false, casing, value = $bindable(), placeholder }: Props = $props();
+  let { label, options, multiple = false, colored = false, casing, value = $bindable(), placeholder, invalid = false, describedBy }: Props = $props();
   const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
@@ -137,13 +139,13 @@
 
 <div class="relative grid gap-[0.35rem]">
   <label class="stack" for={`${uid}-input`}>{label}</label>
-  <div class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 pointer-coarse:py-0 ${multiple ? "pl-2" : "pl-[0.85rem]"} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
+  <div class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 pointer-coarse:py-0 ${multiple ? "pl-2" : "pl-[0.85rem]"} ${invalid ? "border-danger focus-within:outline-danger" : "focus-within:outline-accent"} focus-within:outline-2 focus-within:outline-offset-2`}>
     {#if multiple}
       {#each chosen as name (name)}
         {@const tone = colored ? toneOf(name) : null}
         <span class={tone ? `chip tone-${tone}` : "chip chip-plain"}>
           {name}
-          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:min-h-9 pointer-coarse:min-w-8" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
+          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
         </span>
       {/each}
     {/if}
@@ -155,6 +157,8 @@
       aria-controls={open && items.length > 0 ? `${uid}-list` : undefined}
       aria-activedescendant={open && items[active] ? `${uid}-opt-${active}` : undefined}
       aria-autocomplete="list"
+      aria-invalid={invalid ? "true" : undefined}
+      aria-describedby={describedBy}
       autocomplete="off"
       class={`min-h-8 w-0 min-w-24 ${multiple ? "first:pl-[0.35rem] " : ""}flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 pointer-coarse:min-h-[calc(2.75rem-2px)]`}
       autocapitalize={casing === "sentence" ? "sentences" : "words"}
@@ -197,7 +201,7 @@
           id={`${uid}-opt-${i}`}
           role="option"
           aria-selected={i === active}
-          class="cursor-pointer rounded-md px-[0.6rem] py-[0.45rem] aria-selected:bg-sunken"
+          class="cursor-pointer rounded-md px-[0.6rem] py-[0.45rem] aria-selected:bg-sunken pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           onmousedown={(e) => e.preventDefault()}
           onclick={() => choose(item.name)}
           onmouseenter={() => (active = i)}

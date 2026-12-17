@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, navigate } from "../../lib/client";
+  import { actions, demo, navigate } from "../../lib/client";
   import { queueToast } from "../../lib/toast";
   import { untrack } from "svelte";
   import { localToday } from "../../shared/dates";
@@ -28,6 +28,11 @@
     rest?: boolean;
   } = $props();
   const day = deviceToday(untrack(() => serverToday));
+  const draftKey = $derived(
+    fromOrder
+      ? `${demo ? "demo" : "offroast"}:add-draft:order-${fromOrder}`
+      : `${demo ? "demo" : "offroast"}:add-draft`,
+  );
 
   async function submit(values: BagSubmit) {
     const { data, error } = await actions.bags.create({ ...values, today: localToday() });
@@ -55,6 +60,7 @@
   {lists}
   today={day.value}
   {lastRoastDate}
+  {draftKey}
   submitLabel="Add bag"
   adding
   cancelHref="/"

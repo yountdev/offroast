@@ -37,8 +37,6 @@
   let dateDraft = $state("");
   let confirmDelete = $state(false);
   let confirmRemoveImage = $state(false);
-  let formDirty = $state(false);
-  let confirmDiscardTop = $state(false);
   let suppressUnload = $state(false);
   let imageChoices = $state<string[]>([]);
 
@@ -137,16 +135,6 @@
 
   function closeEditor() {
     editingBag = false;
-    formDirty = false;
-    confirmDiscardTop = false;
-  }
-
-  function requestTopCancel() {
-    if (formDirty && !confirmDiscardTop) {
-      confirmDiscardTop = true;
-      return;
-    }
-    closeEditor();
   }
 
   function startEditFreeze(f: Freeze) {
@@ -408,19 +396,8 @@
   {#if children}{@render children(historySection)}{:else}{@render historySection()}{/if}
 {:else}
   <section class="rounded-md border border-line bg-surface p-5">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div class="mb-4">
       <h2 class="m-0 text-[1.15rem]">Edit bag</h2>
-      <div class="flex flex-wrap items-center gap-2 font-ui text-[0.88rem]">
-        {#if confirmDiscardTop}
-          <span class="text-muted">Discard changes?</span>
-          <button type="button" class="btn btn-small btn-danger" onclick={closeEditor}>Discard</button>
-          <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDiscardTop = false)}>Keep</button>
-        {:else}
-          <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-[0.88rem] text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={requestTopCancel}>
-            Cancel
-          </button>
-        {/if}
-      </div>
     </div>
 
     <div class="mb-5 flex flex-wrap items-center gap-2 border-b border-line pb-4 font-ui text-[0.85rem]">
@@ -504,10 +481,6 @@
       {today}
       {frozen}
       {suppressUnload}
-      onDirtyChange={(d) => {
-        formDirty = d;
-        if (!d) confirmDiscardTop = false;
-      }}
       submitLabel="Save changes"
       submit={save}
       onCancel={closeEditor}

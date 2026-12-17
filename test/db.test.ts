@@ -143,6 +143,33 @@ describe("bags", () => {
     await rejects(deleteBag(db(), bag.id), "NOT_FOUND");
     expect((await listOptions(db())).tags[0].bags).toBe(0);
   });
+
+  it("returns the most recently added roast date, scoped to an order or capped by recency", async () => {
+    expect(await lastRoastDate(db())).toBeNull();
+    const orderBag = await add({
+      name: "Order bag",
+      roast_date: "2026-08-15",
+      order: {
+        kind: "new",
+        seller: "Sey",
+        subscription_id: null,
+        ordered_on: "2026-08-16",
+        total_cents: 4000,
+        shipping_cents: 0,
+        tax_cents: 0,
+        discount_cents: 0,
+      },
+    });
+    await add({ name: "Older", roast_date: "2026-11-20" });
+    await add({ name: "Recent", roast_date: "2026-11-10" });
+    await add({ name: "Undated", roast_date: null });
+
+    expect(await lastRoastDate(db())).toBe("2026-11-10");
+    expect(await lastRoastDate(db(), { since: "2026-10-11" })).toBe("2026-11-10");
+    expect(await lastRoastDate(db(), { since: "2026-11-15" })).toBeNull();
+    expect(await lastRoastDate(db(), { orderId: orderBag.order_id, since: "2026-11-15" })).toBe("2026-08-15");
+    expect(await lastRoastDate(db(), { orderId: 9999, since: "2026-10-11" })).toBe("2026-11-10");
+  });
 });
 
 describe("freeze and thaw", () => {
@@ -545,14 +572,6 @@ describe("options", () => {
 });
 
 describe("stats", () => {
-  it("returns the roast date of the most recently added bag that has one", async () => {
-    expect(await lastRoastDate(db())).toBeNull();
-    await add({ name: "Older", roast_date: "2026-04-01" });
-    await add({ name: "Recent", roast_date: "2026-03-28" });
-    await add({ name: "Undated", roast_date: null });
-    expect(await lastRoastDate(db())).toBe("2026-03-28");
-  });
-
   it("loads only on-hand bags for Queue", async () => {
     const sealed = await add({ roaster: "Sey", amount_g: 250 });
     const open = await add({ roaster: "Sey", state: "open", amount_g: 100 });
