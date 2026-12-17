@@ -4,7 +4,8 @@
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
   import { toast } from "svelte-sonner";
-  import { open, reset } from "./database";
+  import { hasSavedDemo, open, reset } from "./database";
+  import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
@@ -20,6 +21,7 @@
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
+  import { daysBetween, localToday } from "../shared/dates";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
   // Only the Queue ships with the first load; other screens load when opened, or once the browser is idle.
   const lazy = {
@@ -74,8 +76,14 @@
   }
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
-  let { preview = null }: { preview?: { pr: string; sha: string } | null } = $props();
-  let screenData = $state.raw<Awaited<ReturnType<typeof load>>>();
+  let {
+    preview = null,
+    snapshot = null,
+  }: { preview?: { pr: string; sha: string } | null; snapshot?: Promise<QueueSnapshot> | null } = $props();
+  type Screen = Awaited<ReturnType<typeof load>>;
+  let screenData = $state.raw<Screen>();
+  // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
+  let previewing = $state(false);
   const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
   const rewindHidden = $derived(
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
@@ -109,6 +117,7 @@
       await need(modulesFor(next));
       if (request !== version) return;
       dispose();
+      previewing = false;
       if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
         URL.revokeObjectURL(screenData.page.data.imgSrc);
       screenData = next;
@@ -125,8 +134,21 @@
       error = "Couldn’t open the demo. Check that browser storage is enabled.";
     }
   }
+  /** On a first visit to the Queue, shows the sample Queue right away; SQLite then renders the same screen. */
+  async function showSnapshot() {
+    if (!snapshot || !["", "#", "#/"].includes(location.hash)) return;
+    if (await hasSavedDemo().catch(() => true)) return;
+    const saved = await snapshot.catch(() => null);
+    if (!saved || screenData || error) return;
+    const { today, settings, data } = shiftDates(saved, daysBetween(SEED_DAY, localToday()));
+    screenData = { path: "/", search: "", today, settings, page: { view: "Queue", data } } as Screen;
+    previewing = true;
+    await tick();
+    if (previewing) dispose = attach("Queue");
+  }
   onMount(() => {
     const disposeNav = initAppNav();
+    void showSnapshot();
     void open()
       .then((value) => {
         store = value;
@@ -185,7 +207,7 @@
 </a>
 <header class="font-ui"><DemoBanner {preview} onrestart={restart} /></header>
 <AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
-<main id="main-content" tabindex="-1" class={MAIN_CLASS}>
+<main id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData}

@@ -1,0 +1,2801 @@
+{
+  "today": "2026-12-13",
+  "settings": {
+    "weekly_grams": 200,
+    "other_threshold": 2,
+    "show_roast_level": true,
+    "rewind_dismissed": 0,
+    "rewind_enabled": true,
+    "price_tracking": true,
+    "agtron_enabled": false
+  },
+  "data": {
+    "onHand": [
+      {
+        "id": 7,
+        "name": "Las Flores Sidra",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hydrangea.coffee/collections/all",
+        "image_key": "images/bags/7-21cfdaa27d3d.webp",
+        "roaster": {
+          "id": 1,
+          "name": "Hydrangea"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Huila (Acevedo)",
+        "producer": "Jhoan Vergara",
+        "farm": "Finca Las Flores",
+        "amount_g": 227,
+        "roast_date": "2026-08-25",
+        "roast_level": "extralight",
+        "agtron": 109,
+        "rest_days": 26,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": "2026-10-12",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 27,
+            "name": "Anaerobic",
+            "family": null
+          },
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 29,
+            "name": "Sidra",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 32,
+            "name": "Dark chocolate",
+            "family": "brown"
+          },
+          {
+            "id": 30,
+            "name": "Passionfruit",
+            "family": "yellow"
+          },
+          {
+            "id": 31,
+            "name": "Raspberry",
+            "family": "red"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 3,
+            "started_on": "2026-10-24",
+            "ended_on": null,
+            "state_before": "open"
+          }
+        ],
+        "days_frozen": 50,
+        "days_rested": 60,
+        "rest_at_open": 48,
+        "days_open": 12,
+        "notion_page_id": null,
+        "order_id": 55,
+        "item_cents": 2600,
+        "created_at": "2026-08-27 17:45:10",
+        "updated_at": "2026-10-24 12:47:24"
+      },
+      {
+        "id": 30,
+        "name": "Huye Mountain",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://moonwakecoffeeroasters.com/collections/all",
+        "image_key": "images/bags/30-565cd63a5528.webp",
+        "roaster": {
+          "id": 5,
+          "name": "Moonwake"
+        },
+        "origin": {
+          "id": 9,
+          "name": "Rwanda"
+        },
+        "region": "Southern Province (Huye)",
+        "producer": "David Rubanzangabo",
+        "farm": "Huye Mountain washing station",
+        "amount_g": 200,
+        "roast_date": "2026-09-28",
+        "roast_level": "extralight",
+        "agtron": 114,
+        "rest_days": 29,
+        "roaster_rest_days": 28,
+        "rest": null,
+        "opened_on": "2026-11-02",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 53,
+            "name": "Red Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 39,
+            "name": "Black tea",
+            "family": "blue"
+          },
+          {
+            "id": 52,
+            "name": "Lemon",
+            "family": "yellow"
+          },
+          {
+            "id": 36,
+            "name": "Red apple",
+            "family": "red"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 12,
+            "started_on": "2026-11-15",
+            "ended_on": null,
+            "state_before": "open"
+          }
+        ],
+        "days_frozen": 28,
+        "days_rested": 48,
+        "rest_at_open": 35,
+        "days_open": 13,
+        "notion_page_id": null,
+        "order_id": 63,
+        "item_cents": 2500,
+        "created_at": "2026-10-03 13:36:02",
+        "updated_at": "2026-11-15 07:17:24"
+      },
+      {
+        "id": 36,
+        "name": "Sakaro Natural",
+        "state": "open",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://roguewavecoffee.ca/collections/all",
+        "image_key": "images/bags/36-a21ca6d2e117.webp",
+        "roaster": {
+          "id": 6,
+          "name": "Rogue Wave"
+        },
+        "origin": {
+          "id": 3,
+          "name": "Ethiopia"
+        },
+        "region": "Guji (Hambela)",
+        "producer": "Ture Waji",
+        "farm": "Sakaro washing station",
+        "amount_g": 250,
+        "roast_date": "2026-11-02",
+        "roast_level": "light",
+        "agtron": 100,
+        "rest_days": 21,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": "2026-11-28",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 63,
+            "name": "74110",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 60,
+            "name": "Milk chocolate",
+            "family": "brown"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          },
+          {
+            "id": 45,
+            "name": "Strawberry",
+            "family": "red"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "doses",
+            "id": 14,
+            "started_on": "2026-12-08",
+            "ended_on": null,
+            "state_before": "open"
+          }
+        ],
+        "days_frozen": 5,
+        "days_rested": 36,
+        "rest_at_open": 26,
+        "days_open": 15,
+        "notion_page_id": null,
+        "order_id": 74,
+        "item_cents": 2400,
+        "created_at": "2026-11-07 11:33:48",
+        "updated_at": "2026-12-08 20:47:10"
+      },
+      {
+        "id": 15,
+        "name": "Bukeye",
+        "state": "open",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://www.seycoffee.com/collections/all",
+        "image_key": "images/bags/15-9cd317c4c8c7.webp",
+        "roaster": {
+          "id": 2,
+          "name": "Sey"
+        },
+        "origin": {
+          "id": 7,
+          "name": "Burundi"
+        },
+        "region": "Kayanza",
+        "producer": "Greenco",
+        "farm": "Bukeye washing station",
+        "amount_g": 250,
+        "roast_date": "2026-11-09",
+        "roast_level": "extralight",
+        "agtron": 113,
+        "rest_days": 14,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": "2026-12-02",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 53,
+            "name": "Red Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 39,
+            "name": "Black tea",
+            "family": "blue"
+          },
+          {
+            "id": 55,
+            "name": "Plum",
+            "family": "purple"
+          },
+          {
+            "id": 54,
+            "name": "Redcurrant",
+            "family": "red"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 34,
+        "rest_at_open": 23,
+        "days_open": 11,
+        "notion_page_id": null,
+        "order_id": 75,
+        "item_cents": 2700,
+        "created_at": "2026-11-14 09:06:42",
+        "updated_at": "2026-12-02 20:27:31"
+      },
+      {
+        "id": 94,
+        "name": "Banko Gotiti",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hscoffeeroasters.com/collections/all",
+        "image_key": "images/bags/94-9a9170306374.webp",
+        "roaster": {
+          "id": 3,
+          "name": "H&S"
+        },
+        "origin": {
+          "id": 3,
+          "name": "Ethiopia"
+        },
+        "region": "Gedeo (Gedeb)",
+        "producer": "Banko Gotiti smallholders",
+        "farm": "Banko Gotiti washing station",
+        "amount_g": 100,
+        "roast_date": "2026-11-16",
+        "roast_level": "ultralight",
+        "agtron": 129,
+        "rest_days": 40,
+        "roaster_rest_days": 40,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 11,
+            "name": "Landrace",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 14,
+            "name": "Jasmine",
+            "family": "pink"
+          },
+          {
+            "id": 52,
+            "name": "Lemon",
+            "family": "yellow"
+          },
+          {
+            "id": 85,
+            "name": "White peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 27,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 77,
+        "item_cents": null,
+        "created_at": "2026-11-19 12:14:12",
+        "updated_at": "2026-11-19 21:41:26"
+      },
+      {
+        "id": 67,
+        "name": "El Placer Wush Wush",
+        "state": "open",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://www.blackwhiteroasters.com/collections/all",
+        "image_key": "images/bags/67-bffa2f161cd0.webp",
+        "roaster": {
+          "id": 19,
+          "name": "Black & White"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Quindío (Calarcá)",
+        "producer": "Sebastián Ramírez",
+        "farm": "Finca El Placer",
+        "amount_g": 340,
+        "roast_date": "2026-11-16",
+        "roast_level": "light",
+        "agtron": 98,
+        "rest_days": 14,
+        "roaster_rest_days": 10,
+        "rest": null,
+        "opened_on": "2026-12-01",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 98,
+            "name": "Extended Ferment",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 99,
+            "name": "Wush Wush",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 47,
+            "name": "Cherry",
+            "family": "red"
+          },
+          {
+            "id": 100,
+            "name": "Cinnamon",
+            "family": "brown"
+          },
+          {
+            "id": 68,
+            "name": "Grape",
+            "family": "purple"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 27,
+        "rest_at_open": 15,
+        "days_open": 12,
+        "notion_page_id": null,
+        "order_id": 79,
+        "item_cents": 2000,
+        "created_at": "2026-11-20 08:22:28",
+        "updated_at": "2026-12-01 17:51:20"
+      },
+      {
+        "id": 57,
+        "name": "Hacienda Sonora Anaerobic",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://manhattancoffeeroasters.com",
+        "image_key": "images/bags/57-76fe9d4351db.webp",
+        "roaster": {
+          "id": 14,
+          "name": "Manhattan"
+        },
+        "origin": {
+          "id": 17,
+          "name": "Costa Rica"
+        },
+        "region": "West Valley (Poás)",
+        "producer": "Diego Guardia",
+        "farm": "Hacienda Sonora",
+        "amount_g": 250,
+        "roast_date": "2026-11-16",
+        "roast_level": "light",
+        "agtron": 100,
+        "rest_days": 15,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 27,
+            "name": "Anaerobic",
+            "family": null
+          },
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 94,
+            "name": "Villa Sarchi",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 44,
+            "name": "Cola",
+            "family": "brown"
+          },
+          {
+            "id": 26,
+            "name": "Pineapple",
+            "family": "yellow"
+          },
+          {
+            "id": 45,
+            "name": "Strawberry",
+            "family": "red"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 27,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 78,
+        "item_cents": 3000,
+        "created_at": "2026-11-18 10:26:32",
+        "updated_at": "2026-11-18 07:54:40"
+      },
+      {
+        "id": 20,
+        "name": "Karimikui AA",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hscoffeeroasters.com/collections/all",
+        "image_key": "images/bags/20-6c9d32510c3d.webp",
+        "roaster": {
+          "id": 3,
+          "name": "H&S"
+        },
+        "origin": {
+          "id": 5,
+          "name": "Kenya"
+        },
+        "region": "Kirinyaga",
+        "producer": "Rungeto FCS",
+        "farm": "Karimikui Factory",
+        "amount_g": 100,
+        "roast_date": "2026-11-16",
+        "roast_level": "ultralight",
+        "agtron": 129,
+        "rest_days": 40,
+        "roaster_rest_days": 40,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 57,
+            "name": "Ruiru 11",
+            "family": null
+          },
+          {
+            "id": 18,
+            "name": "SL-28",
+            "family": null
+          },
+          {
+            "id": 19,
+            "name": "SL-34",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 58,
+            "name": "Blackberry",
+            "family": "purple"
+          },
+          {
+            "id": 22,
+            "name": "Hibiscus",
+            "family": "red"
+          },
+          {
+            "id": 21,
+            "name": "Red grape",
+            "family": "purple"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 27,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 77,
+        "item_cents": null,
+        "created_at": "2026-11-20 17:10:32",
+        "updated_at": "2026-11-20 18:59:16"
+      },
+      {
+        "id": 43,
+        "name": "El Cedral",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://www.timwendelboe.no",
+        "image_key": "images/bags/43-f580cf8c7be4.webp",
+        "roaster": {
+          "id": 8,
+          "name": "Tim Wendelboe"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Huila (Pitalito)",
+        "producer": "Edier Perdomo",
+        "farm": "Finca El Cedral",
+        "amount_g": 250,
+        "roast_date": "2026-10-26",
+        "roast_level": "light",
+        "agtron": 101,
+        "rest_days": 13,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": "2026-11-10",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 33,
+            "name": "Caturra",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 80,
+            "name": "Caramel",
+            "family": "brown"
+          },
+          {
+            "id": 31,
+            "name": "Raspberry",
+            "family": "red"
+          },
+          {
+            "id": 36,
+            "name": "Red apple",
+            "family": "red"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 16,
+            "started_on": "2026-11-21",
+            "ended_on": null,
+            "state_before": "open"
+          }
+        ],
+        "days_frozen": 22,
+        "days_rested": 26,
+        "rest_at_open": 15,
+        "days_open": 11,
+        "notion_page_id": null,
+        "order_id": 72,
+        "item_cents": 2600,
+        "created_at": "2026-10-30 20:00:45",
+        "updated_at": "2026-11-21 11:36:26"
+      },
+      {
+        "id": 5,
+        "name": "Karogoto AA",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hydrangea.coffee/collections/all",
+        "image_key": "images/bags/5-5d9e9f0cae3b.webp",
+        "roaster": {
+          "id": 1,
+          "name": "Hydrangea"
+        },
+        "origin": {
+          "id": 5,
+          "name": "Kenya"
+        },
+        "region": "Nyeri",
+        "producer": "Tekangu FCS",
+        "farm": "Karogoto Factory",
+        "amount_g": 227,
+        "roast_date": "2026-11-23",
+        "roast_level": "extralight",
+        "agtron": 111,
+        "rest_days": 21,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 18,
+            "name": "SL-28",
+            "family": null
+          },
+          {
+            "id": 19,
+            "name": "SL-34",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 20,
+            "name": "Blackcurrant",
+            "family": "purple"
+          },
+          {
+            "id": 22,
+            "name": "Hibiscus",
+            "family": "red"
+          },
+          {
+            "id": 21,
+            "name": "Red grape",
+            "family": "purple"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 20,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 80,
+        "item_cents": 2600,
+        "created_at": "2026-11-27 12:28:37",
+        "updated_at": "2026-11-27 09:19:12"
+      },
+      {
+        "id": 46,
+        "name": "Limoncillo Javanica",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://www.dakcoffeeroasters.com",
+        "image_key": "images/bags/46-94dc393160ca.webp",
+        "roaster": {
+          "id": 9,
+          "name": "DAK"
+        },
+        "origin": {
+          "id": 15,
+          "name": "Nicaragua"
+        },
+        "region": "Matagalpa",
+        "producer": "Mierisch family",
+        "farm": "Finca Limoncillo",
+        "amount_g": 250,
+        "roast_date": "2026-11-23",
+        "roast_level": "light",
+        "agtron": 100,
+        "rest_days": 19,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 83,
+            "name": "Javanica",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 47,
+            "name": "Cherry",
+            "family": "red"
+          },
+          {
+            "id": 44,
+            "name": "Cola",
+            "family": "brown"
+          },
+          {
+            "id": 84,
+            "name": "Peach rings",
+            "family": "orange"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 20,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 81,
+        "item_cents": 2400,
+        "created_at": "2026-11-27 19:42:18",
+        "updated_at": "2026-11-27 08:31:14"
+      },
+      {
+        "id": 76,
+        "name": "Ratnagiri Estate",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://dayglow.coffee/collections/all",
+        "image_key": "images/bags/76-08f7ed4f8a5a.webp",
+        "roaster": {
+          "id": 24,
+          "name": "Dayglow"
+        },
+        "origin": {
+          "id": 20,
+          "name": "India"
+        },
+        "region": "Karnataka (Chikmagalur)",
+        "producer": "Ashok Patre",
+        "farm": "Ratnagiri Estate",
+        "amount_g": 227,
+        "roast_date": "2026-11-23",
+        "roast_level": "medium_light",
+        "agtron": 88,
+        "rest_days": 15,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 27,
+            "name": "Anaerobic",
+            "family": null
+          },
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 101,
+            "name": "SLN 795",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 69,
+            "name": "Cardamom",
+            "family": "brown"
+          },
+          {
+            "id": 17,
+            "name": "Mango",
+            "family": "orange"
+          },
+          {
+            "id": 89,
+            "name": "Tamarind",
+            "family": "brown"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 20,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 82,
+        "item_cents": 2200,
+        "created_at": "2026-11-26 11:07:30",
+        "updated_at": "2026-11-26 12:19:31"
+      },
+      {
+        "id": 88,
+        "name": "Kaʻū Honey",
+        "state": "open",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://www.vervecoffee.com",
+        "image_key": "images/bags/88-56de0ad253ef.webp",
+        "roaster": {
+          "id": 36,
+          "name": "Verve"
+        },
+        "origin": {
+          "id": 26,
+          "name": "Hawaii"
+        },
+        "region": "Kaʻū",
+        "producer": "Lorie Obra",
+        "farm": "Rusty's Hawaiian",
+        "amount_g": 340,
+        "roast_date": "2026-11-30",
+        "roast_level": "medium_light",
+        "agtron": 84,
+        "rest_days": 10,
+        "roaster_rest_days": 7,
+        "rest": null,
+        "opened_on": "2026-12-05",
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 93,
+            "name": "Honey",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 76,
+            "name": "Typica",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 35,
+            "name": "Brown sugar",
+            "family": "brown"
+          },
+          {
+            "id": 111,
+            "name": "Macadamia",
+            "family": "brown"
+          },
+          {
+            "id": 26,
+            "name": "Pineapple",
+            "family": "yellow"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 13,
+        "rest_at_open": 5,
+        "days_open": 8,
+        "notion_page_id": null,
+        "order_id": 87,
+        "item_cents": 3400,
+        "created_at": "2026-12-05 16:35:31",
+        "updated_at": "2026-12-05 07:53:34"
+      },
+      {
+        "id": 31,
+        "name": "Lake Kivu Natural",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://moonwakecoffeeroasters.com/collections/all",
+        "image_key": "images/bags/31-6c22a19a10e7.webp",
+        "roaster": {
+          "id": 5,
+          "name": "Moonwake"
+        },
+        "origin": {
+          "id": 10,
+          "name": "DR Congo"
+        },
+        "region": "South Kivu (Kalehe)",
+        "producer": "Muungano Cooperative",
+        "farm": "Kalehe washing station",
+        "amount_g": 200,
+        "roast_date": "2026-11-30",
+        "roast_level": "extralight",
+        "agtron": 112,
+        "rest_days": 26,
+        "roaster_rest_days": 28,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 53,
+            "name": "Red Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 44,
+            "name": "Cola",
+            "family": "brown"
+          },
+          {
+            "id": 55,
+            "name": "Plum",
+            "family": "purple"
+          },
+          {
+            "id": 71,
+            "name": "Raspberry jam",
+            "family": "red"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 13,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 85,
+        "item_cents": null,
+        "created_at": "2026-12-03 11:09:34",
+        "updated_at": "2026-12-03 08:29:03"
+      },
+      {
+        "id": 26,
+        "name": "Los Yoyos",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://flowerchildcoffee.com/collections/all",
+        "image_key": "images/bags/26-054ce2f5e81e.webp",
+        "roaster": {
+          "id": 4,
+          "name": "Flower Child"
+        },
+        "origin": {
+          "id": 8,
+          "name": "Honduras"
+        },
+        "region": "Santa Bárbara",
+        "producer": "Gilberto Baraona",
+        "farm": "Finca Los Yoyos",
+        "amount_g": 227,
+        "roast_date": "2026-11-30",
+        "roast_level": "light",
+        "agtron": 98,
+        "rest_days": 14,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 64,
+            "name": "Pacas",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 65,
+            "name": "Almonds",
+            "family": "brown"
+          },
+          {
+            "id": 61,
+            "name": "Honey",
+            "family": "brown"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 13,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 86,
+        "item_cents": 2400,
+        "created_at": "2026-12-02 20:13:12",
+        "updated_at": "2026-12-02 09:19:25"
+      },
+      {
+        "id": 14,
+        "name": "Nestor Lasso Pink Bourbon",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://www.seycoffee.com/collections/all",
+        "image_key": "images/bags/14-c8a4095d76af.webp",
+        "roaster": {
+          "id": 2,
+          "name": "Sey"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Huila (Pitalito)",
+        "producer": "Nestor Lasso",
+        "farm": "Finca El Diviso",
+        "amount_g": 250,
+        "roast_date": "2026-11-30",
+        "roast_level": "extralight",
+        "agtron": 115,
+        "rest_days": 13,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 7,
+            "name": "Pink Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 52,
+            "name": "Lemon",
+            "family": "yellow"
+          },
+          {
+            "id": 31,
+            "name": "Raspberry",
+            "family": "red"
+          },
+          {
+            "id": 9,
+            "name": "Rose",
+            "family": "pink"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 13,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 83,
+        "item_cents": null,
+        "created_at": "2026-12-02 11:14:50",
+        "updated_at": "2026-12-02 09:14:10"
+      },
+      {
+        "id": 96,
+        "name": "Sidama Decaf",
+        "state": "sealed",
+        "caffeine": "decaf",
+        "decaf_method": "Swiss Water",
+        "low_caf_reason": null,
+        "product_url": "https://moonwakecoffeeroasters.com/collections/all",
+        "image_key": "images/bags/96-4fbf2fcdda93.webp",
+        "roaster": {
+          "id": 5,
+          "name": "Moonwake"
+        },
+        "origin": {
+          "id": 3,
+          "name": "Ethiopia"
+        },
+        "region": "Sidama",
+        "producer": "Sidama smallholders",
+        "farm": "Various washing stations",
+        "amount_g": 200,
+        "roast_date": "2026-11-30",
+        "roast_level": "light",
+        "agtron": 104,
+        "rest_days": 32,
+        "roaster_rest_days": 28,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 11,
+            "name": "Landrace",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 39,
+            "name": "Black tea",
+            "family": "blue"
+          },
+          {
+            "id": 35,
+            "name": "Brown sugar",
+            "family": "brown"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 13,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 85,
+        "item_cents": null,
+        "created_at": "2026-12-05 20:44:38",
+        "updated_at": "2026-12-05 08:34:00"
+      },
+      {
+        "id": 90,
+        "name": "Finca La Soledad Bourbon",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://shoebox.coffee/collections/all",
+        "image_key": "images/bags/90-fb7c32221ea7.webp",
+        "roaster": {
+          "id": 16,
+          "name": "Shoebox"
+        },
+        "origin": {
+          "id": 11,
+          "name": "Guatemala"
+        },
+        "region": "Acatenango",
+        "producer": "Ortiz family",
+        "farm": "Finca La Soledad",
+        "amount_g": 125,
+        "roast_date": "2026-12-01",
+        "roast_level": "ultralight",
+        "agtron": 124,
+        "rest_days": 30,
+        "roaster_rest_days": 30,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 75,
+            "name": "Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 80,
+            "name": "Caramel",
+            "family": "brown"
+          },
+          {
+            "id": 62,
+            "name": "Orange",
+            "family": "orange"
+          },
+          {
+            "id": 36,
+            "name": "Red apple",
+            "family": "red"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 12,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 84,
+        "item_cents": null,
+        "created_at": "2026-12-03 10:12:59",
+        "updated_at": "2026-12-03 08:40:21"
+      },
+      {
+        "id": 61,
+        "name": "Nensebo Refisa",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://shoebox.coffee/collections/all",
+        "image_key": "images/bags/61-ca1f34c99a2a.webp",
+        "roaster": {
+          "id": 16,
+          "name": "Shoebox"
+        },
+        "origin": {
+          "id": 3,
+          "name": "Ethiopia"
+        },
+        "region": "West Arsi (Nensebo)",
+        "producer": "Refisa smallholders",
+        "farm": "Refisa washing station",
+        "amount_g": 125,
+        "roast_date": "2026-12-01",
+        "roast_level": "ultralight",
+        "agtron": 127,
+        "rest_days": 28,
+        "roaster_rest_days": 30,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 38,
+            "name": "74158",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 12,
+            "name": "Bergamot",
+            "family": "yellow"
+          },
+          {
+            "id": 96,
+            "name": "Lime zest",
+            "family": "yellow"
+          },
+          {
+            "id": 41,
+            "name": "White tea",
+            "family": "blue"
+          }
+        ],
+        "freezes": [],
+        "days_frozen": 0,
+        "days_rested": 12,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 84,
+        "item_cents": null,
+        "created_at": "2026-12-03 15:03:17",
+        "updated_at": "2026-12-03 13:46:38"
+      },
+      {
+        "id": 19,
+        "name": "Bombe Natural",
+        "state": "sealed",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hscoffeeroasters.com/collections/all",
+        "image_key": "images/bags/19-2d2f267f2868.webp",
+        "roaster": {
+          "id": 3,
+          "name": "H&S"
+        },
+        "origin": {
+          "id": 3,
+          "name": "Ethiopia"
+        },
+        "region": "Sidama (Bombe)",
+        "producer": "Abiyot Ageze",
+        "farm": "Bombe washing station",
+        "amount_g": 100,
+        "roast_date": "2026-07-27",
+        "roast_level": "ultralight",
+        "agtron": 127,
+        "rest_days": 35,
+        "roaster_rest_days": 40,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 38,
+            "name": "74158",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 14,
+            "name": "Jasmine",
+            "family": "pink"
+          },
+          {
+            "id": 37,
+            "name": "Mandarin",
+            "family": "orange"
+          },
+          {
+            "id": 45,
+            "name": "Strawberry",
+            "family": "red"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 8,
+            "started_on": "2026-08-04",
+            "ended_on": "2026-12-10",
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 128,
+        "days_rested": 11,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 47,
+        "item_cents": null,
+        "created_at": "2026-07-31 08:11:25",
+        "updated_at": "2026-12-10 12:17:04"
+      },
+      {
+        "id": 82,
+        "name": "Keramo Anaerobic",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://glitchcoffee.com",
+        "image_key": "images/bags/82-9a419c0f25d7.webp",
+        "roaster": {
+          "id": 30,
+          "name": "Glitch"
+        },
+        "origin": {
+          "id": 3,
+          "name": "Ethiopia"
+        },
+        "region": "Sidama (Bensa)",
+        "producer": "Daye Bensa",
+        "farm": "Keramo washing station",
+        "amount_g": 100,
+        "roast_date": "2026-10-26",
+        "roast_level": "light",
+        "agtron": 104,
+        "rest_days": 19,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 27,
+            "name": "Anaerobic",
+            "family": null
+          },
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 38,
+            "name": "74158",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 108,
+            "name": "Cherry blossom",
+            "family": "pink"
+          },
+          {
+            "id": 9,
+            "name": "Rose",
+            "family": "pink"
+          },
+          {
+            "id": 45,
+            "name": "Strawberry",
+            "family": "red"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 25,
+            "started_on": "2026-11-05",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 38,
+        "days_rested": 10,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 71,
+        "item_cents": 2800,
+        "created_at": "2026-10-31 15:15:08",
+        "updated_at": "2026-11-05 09:35:46"
+      },
+      {
+        "id": 59,
+        "name": "Alishan Typica",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://getprodigal.com/collections/all",
+        "image_key": "images/bags/59-a65d121d123e.webp",
+        "roaster": {
+          "id": 15,
+          "name": "Prodigal"
+        },
+        "origin": {
+          "id": 19,
+          "name": "Taiwan"
+        },
+        "region": "Chiayi (Alishan)",
+        "producer": "Chen Shun-Hsien",
+        "farm": "Zou Zhou Estate",
+        "amount_g": 227,
+        "roast_date": "2026-10-05",
+        "roast_level": "light",
+        "agtron": 104,
+        "rest_days": 23,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 76,
+            "name": "Typica",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 61,
+            "name": "Honey",
+            "family": "brown"
+          },
+          {
+            "id": 95,
+            "name": "Oolong tea",
+            "family": "blue"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 19,
+            "started_on": "2026-10-13",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 61,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 66,
+        "item_cents": 2600,
+        "created_at": "2026-10-10 21:52:15",
+        "updated_at": "2026-10-13 20:56:46"
+      },
+      {
+        "id": 18,
+        "name": "Campo Hermoso Thermal Shock",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hscoffeeroasters.com/collections/all",
+        "image_key": "images/bags/18-18d686324dfb.webp",
+        "roaster": {
+          "id": 3,
+          "name": "H&S"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Quindío",
+        "producer": "Edwin Noreña",
+        "farm": "Campo Hermoso",
+        "amount_g": 100,
+        "roast_date": "2026-07-27",
+        "roast_level": "ultralight",
+        "agtron": 126,
+        "rest_days": 40,
+        "roaster_rest_days": 40,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 6,
+            "name": "Thermal Shock",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 53,
+            "name": "Red Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 10,
+            "name": "Lychee",
+            "family": "pink"
+          },
+          {
+            "id": 31,
+            "name": "Raspberry",
+            "family": "red"
+          },
+          {
+            "id": 9,
+            "name": "Rose",
+            "family": "pink"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 7,
+            "started_on": "2026-08-04",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 131,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 47,
+        "item_cents": null,
+        "created_at": "2026-07-31 17:09:03",
+        "updated_at": "2026-08-04 17:54:06"
+      },
+      {
+        "id": 4,
+        "name": "Finca Deborah Gesha",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://hydrangea.coffee/collections/all",
+        "image_key": "images/bags/4-acf3eaff145d.webp",
+        "roaster": {
+          "id": 1,
+          "name": "Hydrangea"
+        },
+        "origin": {
+          "id": 4,
+          "name": "Panama"
+        },
+        "region": "Chiriquí (Volcán)",
+        "producer": "Jamison Savage",
+        "farm": "Finca Deborah",
+        "amount_g": 227,
+        "roast_date": "2026-09-21",
+        "roast_level": "extralight",
+        "agtron": 116,
+        "rest_days": 21,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 15,
+            "name": "Carbonic Maceration",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 16,
+            "name": "Gesha",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 12,
+            "name": "Bergamot",
+            "family": "yellow"
+          },
+          {
+            "id": 17,
+            "name": "Mango",
+            "family": "orange"
+          },
+          {
+            "id": 9,
+            "name": "Rose",
+            "family": "pink"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 2,
+            "started_on": "2026-09-29",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 75,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 61,
+        "item_cents": 5500,
+        "created_at": "2026-09-24 20:08:42",
+        "updated_at": "2026-09-29 15:58:40"
+      },
+      {
+        "id": 81,
+        "name": "Finca Kilimanjaro",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://nomadcoffee.es",
+        "image_key": "images/bags/81-dc5d2d03a7a9.webp",
+        "roaster": {
+          "id": 29,
+          "name": "Nomad"
+        },
+        "origin": {
+          "id": 23,
+          "name": "El Salvador"
+        },
+        "region": "Santa Ana",
+        "producer": "Aida Batlle",
+        "farm": "Finca Kilimanjaro",
+        "amount_g": 250,
+        "roast_date": "2026-09-21",
+        "roast_level": "light",
+        "agtron": 98,
+        "rest_days": 15,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 18,
+            "name": "SL-28",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 58,
+            "name": "Blackberry",
+            "family": "purple"
+          },
+          {
+            "id": 61,
+            "name": "Honey",
+            "family": "brown"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 24,
+            "started_on": "2026-09-29",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 75,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 62,
+        "item_cents": 2400,
+        "created_at": "2026-09-26 11:41:24",
+        "updated_at": "2026-09-29 07:02:20"
+      },
+      {
+        "id": 25,
+        "name": "Gatomboya AA",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://flowerchildcoffee.com/collections/all",
+        "image_key": "images/bags/25-87f4db91b430.webp",
+        "roaster": {
+          "id": 4,
+          "name": "Flower Child"
+        },
+        "origin": {
+          "id": 5,
+          "name": "Kenya"
+        },
+        "region": "Nyeri",
+        "producer": "Barichu FCS",
+        "farm": "Gatomboya Factory",
+        "amount_g": 227,
+        "roast_date": "2026-10-19",
+        "roast_level": "light",
+        "agtron": 100,
+        "rest_days": 15,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 18,
+            "name": "SL-28",
+            "family": null
+          },
+          {
+            "id": 19,
+            "name": "SL-34",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 20,
+            "name": "Blackcurrant",
+            "family": "purple"
+          },
+          {
+            "id": 35,
+            "name": "Brown sugar",
+            "family": "brown"
+          },
+          {
+            "id": 52,
+            "name": "Lemon",
+            "family": "yellow"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 10,
+            "started_on": "2026-10-27",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 47,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 70,
+        "item_cents": 2400,
+        "created_at": "2026-10-24 13:25:34",
+        "updated_at": "2026-10-27 10:06:00"
+      },
+      {
+        "id": 53,
+        "name": "Inmaculada Eugenioides",
+        "state": "frozen",
+        "caffeine": "low_caf",
+        "decaf_method": null,
+        "low_caf_reason": "Species (Eugenioides)",
+        "product_url": "https://www.subtext.coffee/collections/all",
+        "image_key": "images/bags/53-5e224f076440.webp",
+        "roaster": {
+          "id": 12,
+          "name": "Subtext"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Valle del Cauca",
+        "producer": "Café Inmaculada",
+        "farm": "Finca Inmaculada",
+        "amount_g": 100,
+        "roast_date": "2026-10-12",
+        "roast_level": "light",
+        "agtron": 104,
+        "rest_days": 20,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 91,
+            "name": "Eugenioides",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 92,
+            "name": "Marshmallow",
+            "family": "brown"
+          },
+          {
+            "id": 49,
+            "name": "Sugarcane",
+            "family": "brown"
+          },
+          {
+            "id": 50,
+            "name": "White grape",
+            "family": "green"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 18,
+            "started_on": "2026-10-20",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 54,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 68,
+        "item_cents": 2500,
+        "created_at": "2026-10-15 15:16:19",
+        "updated_at": "2026-10-20 14:53:45"
+      },
+      {
+        "id": 95,
+        "name": "La Palma y El Tucán Gesha",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://roguewavecoffee.ca/collections/all",
+        "image_key": "images/bags/95-60f87a7c6b43.webp",
+        "roaster": {
+          "id": 6,
+          "name": "Rogue Wave"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Cundinamarca (Zipacón)",
+        "producer": "La Palma y El Tucán",
+        "farm": "La Palma y El Tucán",
+        "amount_g": 250,
+        "roast_date": "2026-11-02",
+        "roast_level": "light",
+        "agtron": 103,
+        "rest_days": 26,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 16,
+            "name": "Gesha",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 12,
+            "name": "Bergamot",
+            "family": "yellow"
+          },
+          {
+            "id": 61,
+            "name": "Honey",
+            "family": "brown"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 27,
+            "started_on": "2026-11-10",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 33,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 74,
+        "item_cents": 3800,
+        "created_at": "2026-11-04 13:39:01",
+        "updated_at": "2026-11-10 08:02:07"
+      },
+      {
+        "id": 35,
+        "name": "San Ignacio Gesha",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://roguewavecoffee.ca/collections/all",
+        "image_key": "images/bags/35-6bc8bea8223e.webp",
+        "roaster": {
+          "id": 6,
+          "name": "Rogue Wave"
+        },
+        "origin": {
+          "id": 12,
+          "name": "Peru"
+        },
+        "region": "Cajamarca (San Ignacio)",
+        "producer": "Elvis Morales",
+        "farm": "Finca El Cedro",
+        "amount_g": 250,
+        "roast_date": "2026-09-07",
+        "roast_level": "light",
+        "agtron": 102,
+        "rest_days": 25,
+        "roaster_rest_days": 21,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 33,
+            "name": "Caturra",
+            "family": null
+          },
+          {
+            "id": 16,
+            "name": "Gesha",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 61,
+            "name": "Honey",
+            "family": "brown"
+          },
+          {
+            "id": 37,
+            "name": "Mandarin",
+            "family": "orange"
+          },
+          {
+            "id": 74,
+            "name": "Orange blossom",
+            "family": "pink"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 13,
+            "started_on": "2026-09-15",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 89,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 58,
+        "item_cents": 3600,
+        "created_at": "2026-09-11 09:26:34",
+        "updated_at": "2026-09-15 17:43:01"
+      },
+      {
+        "id": 63,
+        "name": "Santa Bárbara Parainema",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://xliiicoffee.com",
+        "image_key": "images/bags/63-78af2104c69c.webp",
+        "roaster": {
+          "id": 17,
+          "name": "XLIII"
+        },
+        "origin": {
+          "id": 8,
+          "name": "Honduras"
+        },
+        "region": "Santa Bárbara",
+        "producer": "Pedro Moreno",
+        "farm": "Finca El Cedrón",
+        "amount_g": 100,
+        "roast_date": "2026-10-26",
+        "roast_level": "ultralight",
+        "agtron": 128,
+        "rest_days": 48,
+        "roaster_rest_days": 45,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 97,
+            "name": "Parainema",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 39,
+            "name": "Black tea",
+            "family": "blue"
+          },
+          {
+            "id": 70,
+            "name": "Grapefruit juice",
+            "family": "yellow"
+          },
+          {
+            "id": 4,
+            "name": "Peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 21,
+            "started_on": "2026-11-03",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 40,
+        "days_rested": 8,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 73,
+        "item_cents": 3600,
+        "created_at": "2026-10-28 07:50:55",
+        "updated_at": "2026-11-03 11:51:15"
+      },
+      {
+        "id": 62,
+        "name": "Cerro Azul Gesha",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://xliiicoffee.com",
+        "image_key": "images/bags/62-5850facedac9.webp",
+        "roaster": {
+          "id": 17,
+          "name": "XLIII"
+        },
+        "origin": {
+          "id": 2,
+          "name": "Colombia"
+        },
+        "region": "Valle del Cauca (Trujillo)",
+        "producer": "Rigoberto Herrera",
+        "farm": "Cerro Azul",
+        "amount_g": 100,
+        "roast_date": "2026-07-13",
+        "roast_level": "ultralight",
+        "agtron": 131,
+        "rest_days": 48,
+        "roaster_rest_days": 45,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 16,
+            "name": "Gesha",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 12,
+            "name": "Bergamot",
+            "family": "yellow"
+          },
+          {
+            "id": 14,
+            "name": "Jasmine",
+            "family": "pink"
+          },
+          {
+            "id": 85,
+            "name": "White peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 20,
+            "started_on": "2026-07-20",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 146,
+        "days_rested": 7,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 43,
+        "item_cents": 4200,
+        "created_at": "2026-07-16 07:28:51",
+        "updated_at": "2026-07-20 18:28:37"
+      },
+      {
+        "id": 13,
+        "name": "Daterra Laurina",
+        "state": "frozen",
+        "caffeine": "low_caf",
+        "decaf_method": null,
+        "low_caf_reason": "Laurina",
+        "product_url": "https://www.seycoffee.com/collections/all",
+        "image_key": "images/bags/13-46f36c73c599.webp",
+        "roaster": {
+          "id": 2,
+          "name": "Sey"
+        },
+        "origin": {
+          "id": 6,
+          "name": "Brazil"
+        },
+        "region": "Cerrado Mineiro",
+        "producer": "Daterra",
+        "farm": "Fazenda Boa Vista",
+        "amount_g": 250,
+        "roast_date": "2026-10-05",
+        "roast_level": "light",
+        "agtron": 101,
+        "rest_days": 19,
+        "roaster_rest_days": 14,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 48,
+            "name": "Laurina",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 51,
+            "name": "Chamomile",
+            "family": "pink"
+          },
+          {
+            "id": 49,
+            "name": "Sugarcane",
+            "family": "brown"
+          },
+          {
+            "id": 50,
+            "name": "White grape",
+            "family": "green"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 5,
+            "started_on": "2026-10-12",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 62,
+        "days_rested": 7,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 65,
+        "item_cents": null,
+        "created_at": "2026-10-10 08:22:52",
+        "updated_at": "2026-10-12 15:55:46"
+      },
+      {
+        "id": 92,
+        "name": "Gakuyuini AA",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://shoebox.coffee/collections/all",
+        "image_key": "images/bags/92-9e00ee4bd277.webp",
+        "roaster": {
+          "id": 16,
+          "name": "Shoebox"
+        },
+        "origin": {
+          "id": 5,
+          "name": "Kenya"
+        },
+        "region": "Kirinyaga",
+        "producer": "Thirikwa FCS",
+        "farm": "Gakuyuini Factory",
+        "amount_g": 125,
+        "roast_date": "2026-09-07",
+        "roast_level": "ultralight",
+        "agtron": 126,
+        "rest_days": 33,
+        "roaster_rest_days": 30,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 18,
+            "name": "SL-28",
+            "family": null
+          },
+          {
+            "id": 19,
+            "name": "SL-34",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 39,
+            "name": "Black tea",
+            "family": "blue"
+          },
+          {
+            "id": 58,
+            "name": "Blackberry",
+            "family": "purple"
+          },
+          {
+            "id": 25,
+            "name": "Lime",
+            "family": "yellow"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 26,
+            "started_on": "2026-09-14",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 90,
+        "days_rested": 7,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 57,
+        "item_cents": null,
+        "created_at": "2026-09-12 10:33:20",
+        "updated_at": "2026-09-14 08:43:37"
+      },
+      {
+        "id": 65,
+        "name": "Ninga Hill Natural",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://beansbeans.coffee/collections/all",
+        "image_key": "images/bags/65-5fd457e83830.webp",
+        "roaster": {
+          "id": 18,
+          "name": "Bean’s Beans"
+        },
+        "origin": {
+          "id": 7,
+          "name": "Burundi"
+        },
+        "region": "Kayanza",
+        "producer": "Long Miles Coffee Project",
+        "farm": "Ninga Hill",
+        "amount_g": 100,
+        "roast_date": "2026-11-09",
+        "roast_level": "ultralight",
+        "agtron": 126,
+        "rest_days": 60,
+        "roaster_rest_days": 60,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 53,
+            "name": "Red Bourbon",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 55,
+            "name": "Plum",
+            "family": "purple"
+          },
+          {
+            "id": 71,
+            "name": "Raspberry jam",
+            "family": "red"
+          },
+          {
+            "id": 9,
+            "name": "Rose",
+            "family": "pink"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 23,
+            "started_on": "2026-11-16",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 27,
+        "days_rested": 7,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 76,
+        "item_cents": 2800,
+        "created_at": "2026-11-12 19:11:56",
+        "updated_at": "2026-11-16 12:55:15"
+      },
+      {
+        "id": 64,
+        "name": "Vilcabamba Sidra",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://beansbeans.coffee/collections/all",
+        "image_key": "images/bags/64-80b6e2e151b5.webp",
+        "roaster": {
+          "id": 18,
+          "name": "Bean’s Beans"
+        },
+        "origin": {
+          "id": 1,
+          "name": "Ecuador"
+        },
+        "region": "Loja (Vilcabamba)",
+        "producer": "Fausto Romo",
+        "farm": "Finca La Florida",
+        "amount_g": 100,
+        "roast_date": "2026-08-24",
+        "roast_level": "ultralight",
+        "agtron": 129,
+        "rest_days": 61,
+        "roaster_rest_days": 60,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 1,
+            "name": "Washed",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 29,
+            "name": "Sidra",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 52,
+            "name": "Lemon",
+            "family": "yellow"
+          },
+          {
+            "id": 9,
+            "name": "Rose",
+            "family": "pink"
+          },
+          {
+            "id": 85,
+            "name": "White peach",
+            "family": "orange"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 22,
+            "started_on": "2026-08-31",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 104,
+        "days_rested": 7,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 54,
+        "item_cents": 2800,
+        "created_at": "2026-08-29 21:17:48",
+        "updated_at": "2026-08-31 10:21:22"
+      },
+      {
+        "id": 40,
+        "name": "Yemen Haraaz",
+        "state": "frozen",
+        "caffeine": "regular",
+        "decaf_method": null,
+        "low_caf_reason": null,
+        "product_url": "https://onyxcoffeelab.com/collections/coffee",
+        "image_key": "images/bags/40-31f2a722327b.webp",
+        "roaster": {
+          "id": 7,
+          "name": "Onyx"
+        },
+        "origin": {
+          "id": 14,
+          "name": "Yemen"
+        },
+        "region": "Haraaz",
+        "producer": "Al-Ashwal family",
+        "farm": "Bani Ismail terraces",
+        "amount_g": 284,
+        "roast_date": "2026-09-28",
+        "roast_level": "medium_light",
+        "agtron": 85,
+        "rest_days": 11,
+        "roaster_rest_days": 10,
+        "rest": null,
+        "opened_on": null,
+        "emptied_on": null,
+        "processing": [
+          {
+            "id": 28,
+            "name": "Natural",
+            "family": null
+          }
+        ],
+        "varietals": [
+          {
+            "id": 77,
+            "name": "Yemenia",
+            "family": null
+          }
+        ],
+        "tasting_notes": [
+          {
+            "id": 69,
+            "name": "Cardamom",
+            "family": "brown"
+          },
+          {
+            "id": 79,
+            "name": "Raisin",
+            "family": "purple"
+          },
+          {
+            "id": 78,
+            "name": "Yellow fig",
+            "family": "brown"
+          }
+        ],
+        "freezes": [
+          {
+            "mode": "bag",
+            "id": 15,
+            "started_on": "2026-10-05",
+            "ended_on": null,
+            "state_before": "sealed"
+          }
+        ],
+        "days_frozen": 69,
+        "days_rested": 7,
+        "rest_at_open": null,
+        "days_open": null,
+        "notion_page_id": null,
+        "order_id": 64,
+        "item_cents": 2400,
+        "created_at": "2026-10-01 10:20:58",
+        "updated_at": "2026-10-05 07:48:11"
+      }
+    ],
+    "settings": {
+      "weekly_grams": 200,
+      "other_threshold": 2,
+      "show_roast_level": true,
+      "rewind_dismissed": 0,
+      "rewind_enabled": true,
+      "price_tracking": true,
+      "agtron_enabled": false
+    },
+    "grams": 7028,
+    "weeks": 35.1
+  }
+}

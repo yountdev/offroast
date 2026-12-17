@@ -65,6 +65,19 @@ function complete(tx: IDBTransaction) {
   });
 }
 
+/** Whether this browser already has a demo collection, which may differ from the sample. */
+export async function hasSavedDemo() {
+  const db = await storage();
+  try {
+    const tx = db.transaction("collection", "readonly");
+    const count = tx.objectStore("collection").count(SNAPSHOT);
+    await complete(tx);
+    return count.result > 0;
+  } finally {
+    db.close();
+  }
+}
+
 export async function reset() {
   const db = await storage();
   const tx = db.transaction("collection", "readwrite");

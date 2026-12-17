@@ -4,12 +4,35 @@ import init from "sql.js";
 import { describe, expect, it, vi } from "vitest";
 import { adapter, open } from "../src/demo/database";
 import { populate } from "../src/demo/seed";
+import { SEED_DAY, shiftDates } from "../src/demo/snapshot";
+import { loadQueue } from "../src/views/Queue";
 import { createBag, freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
 import { bagCreate } from "../src/shared/schemas";
 import { daysBetween } from "../src/shared/dates";
 import { listOrders, listSubscriptions, loadSpend } from "../src/lib/db/pricing";
+import { getSettings } from "../src/lib/db/stats";
+
+async function queueOn(today: string) {
+  const SQL = await init();
+  const sql = new SQL.Database();
+  populate(sql, today);
+  const db = adapter(sql);
+  const [settings, data] = await Promise.all([getSettings(db), loadQueue(db, today)]);
+  sql.close();
+  return { today, settings, data };
+}
 
 describe("browser demo", () => {
+  it("keeps the first-visit Queue snapshot current (run vitest -u to refresh it)", async () => {
+    const snapshot = await queueOn(SEED_DAY);
+    await expect(JSON.stringify(snapshot, null, 2) + "\n").toMatchFileSnapshot("../src/demo/queue-snapshot.json");
+  });
+
+  it("shifts the Queue snapshot to match a real load on any day", async () => {
+    const day = "2028-02-29";
+    expect(shiftDates(await queueOn(SEED_DAY), daysBetween(SEED_DAY, day))).toEqual(await queueOn(day));
+  });
+
   it("shifts the collection without changing ages or sharing edits", async () => {
     const SQL = await init();
     const first = new SQL.Database();

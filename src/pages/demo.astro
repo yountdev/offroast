@@ -21,10 +21,14 @@ const preview = __DEMO_PREVIEW__;
 </Base>
 
 <script>
+  import type { QueueSnapshot } from "../demo/snapshot";
+
+  // Loads alongside the demo so a first visit can show the Queue before SQLite is ready.
+  const snapshot = import("../demo/queue-snapshot.json").then((m) => m.default as unknown as QueueSnapshot);
   // Dynamic imports let Vite preload every chunk the demo needs in one round.
   void Promise.all([import("svelte"), import("../demo/Demo.svelte")]).then(([{ mount }, { default: Demo }]) => {
     const target = document.getElementById("demo-root")!;
     target.replaceChildren();
-    mount(Demo, { target, props: { preview: __DEMO_PREVIEW__ } });
+    mount(Demo, { target, props: { preview: __DEMO_PREVIEW__, snapshot } });
   });
 </script>
