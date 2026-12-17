@@ -698,7 +698,7 @@
     </div>
   {/if}
 
-  <fieldset class="m-0 grid gap-6 border-0 p-0" disabled={busy}>
+  <fieldset class="m-0 grid gap-8 border-0 p-0" disabled={busy}>
     <section class="grid gap-4" aria-label="Bag">
     <div class="stack">
       <div class="flex items-baseline justify-between gap-2">
@@ -880,7 +880,7 @@
     </fieldset>
     </section>
 
-    <section class="grid gap-4 border-t border-line pt-5" aria-labelledby={`${formId}-sec-coffee`}>
+    <section class="grid gap-4" aria-labelledby={`${formId}-sec-coffee`}>
       <h2 id={`${formId}-sec-coffee`} class="m-0 font-ui text-[0.85rem] font-semibold text-ink">Coffee</h2>
     <div class="min-w-0">
       <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
@@ -973,7 +973,7 @@
     </details>
     </section>
 
-    <section class="grid gap-4 border-t border-line pt-5" aria-labelledby={`${formId}-sec-roast`}>
+    <section class="grid gap-4" aria-labelledby={`${formId}-sec-roast`}>
       <h2 id={`${formId}-sec-roast`} class="m-0 font-ui text-[0.85rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
     <div class="stack">
       <label for={`${formId}-roast-level`}>Roast level</label>
@@ -1078,7 +1078,7 @@
     </section>
 
     {#if pricing}
-      <section class="grid gap-3 border-t border-line pt-5" aria-labelledby={`${formId}-sec-order`}>
+      <section class="grid gap-3" aria-labelledby={`${formId}-sec-order`}>
         <h2 id={`${formId}-sec-order`} class="m-0 font-ui text-[0.85rem] font-semibold text-ink">Order & price</h2>
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
@@ -1218,7 +1218,7 @@
   </fieldset>
 
   <div
-    class="grid gap-[0.6rem] border-t border-line pt-4 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"
+    class="grid gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
