@@ -195,3 +195,24 @@ describe("today", () => {
     expect((within(row).getByLabelText("Thawed") as HTMLInputElement).max).toBe("2026-12-11");
   });
 });
+
+describe("edit mode photos", () => {
+  it("removes a photo in place without reloading or losing unsaved form edits", async () => {
+    sessionStorage.clear();
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    actions.bags.removeImage = vi.fn().mockResolvedValue({ data: { ok: true } });
+    setup(bag({ image_key: "images/bags/1-abc.webp" }));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
+    await fireEvent.input(nameInput, { target: { value: "Edited Kamwangi" } });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
+
+    await vi.waitFor(() => expect(actions.bags.removeImage).toHaveBeenCalledWith({ id: 1 }));
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Edited Kamwangi");
+  });
+});

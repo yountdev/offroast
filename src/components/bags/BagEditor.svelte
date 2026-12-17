@@ -1,6 +1,7 @@
 <script lang="ts">
   import { actions, demo, navigate, route, upload } from "../../lib/client";
-  import { untrack, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
+  import { toast } from "svelte-sonner";
   import { deviceToday } from "../../lib/device-today.svelte";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { queueToast, reloadWithToast, type ToastSpec } from "../../lib/toast";
@@ -38,7 +39,14 @@
   let confirmDelete = $state(false);
   let confirmRemoveImage = $state(false);
   let suppressUnload = $state(false);
+  let imageKey = $state<string | null>(untrack(() => bag.image_key));
+  let photoChanged = $state(false);
   let imageChoices = $state<string[]>([]);
+  let removeImageTrigger = $state<HTMLButtonElement>();
+  let keepImageBtn = $state<HTMLButtonElement>();
+  let deleteTrigger = $state<HTMLButtonElement>();
+  let keepDeleteBtn = $state<HTMLButtonElement>();
+  const editDraftKey = $derived(`${demo ? "demo" : "offroast"}:edit-draft:${bag.id}`);
 
   const doses = $derived(hasFrozenDoses(bag));
   const frozen = $derived(bag.state === "frozen");
@@ -94,21 +102,29 @@
       return;
     }
     if (res.data.urls.length === 1) {
-      const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl: res.data.urls[0] });
-      if (saved.error) {
-        busy = false;
-        busyAction = null;
-        error = saved.error.message;
-        return;
-      }
-      suppressUnload = true;
-      queueToast({ message: "Photo updated." });
-      navigate(`/bags/${bag.id}`);
+      await selectImageChoice(res.data.urls[0]);
       return;
     }
     imageChoices = res.data.urls;
     busy = false;
     busyAction = null;
+  }
+
+  async function selectImageChoice(imageUrl: string) {
+    busy = true;
+    busyAction = "pick";
+    error = "";
+    const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl });
+    busy = false;
+    busyAction = null;
+    if (saved.error) {
+      error = saved.error.message;
+      return;
+    }
+    imageKey = saved.data.image_key;
+    imageChoices = [];
+    photoChanged = true;
+    toast.success("Photo updated.");
   }
 
   async function uploadPhoto(event: Event) {
@@ -121,19 +137,45 @@
     const form = new FormData();
     form.set("file", file);
     const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
+    busy = false;
+    busyAction = null;
+    input.value = "";
     if (!res.ok) {
-      busy = false;
-      busyAction = null;
       error = (await res.text()) || "Upload failed.";
-      input.value = "";
       return;
     }
-    suppressUnload = true;
-    queueToast({ message: "Photo uploaded." });
-    navigate(`/bags/${bag.id}`);
+    let nextKey: string | null = `upload-${bag.id}`;
+    try {
+      const data = (await res.json()) as { image_key?: string };
+      if (data.image_key) nextKey = data.image_key;
+    } catch {}
+    imageKey = nextKey;
+    imageChoices = [];
+    photoChanged = true;
+    toast.success("Photo uploaded.");
+  }
+
+  async function removePhoto() {
+    busy = true;
+    error = "";
+    const res = await actions.bags.removeImage({ id: bag.id });
+    busy = false;
+    if (res.error) {
+      error = res.error.message;
+      return;
+    }
+    imageKey = null;
+    confirmRemoveImage = false;
+    photoChanged = true;
+    toast.success("Photo removed.");
   }
 
   function closeEditor() {
+    if (photoChanged) {
+      suppressUnload = true;
+      navigate(`/bags/${bag.id}`);
+      return;
+    }
     editingBag = false;
   }
 
@@ -409,37 +451,56 @@
           disabled={busy}
           onclick={pickProductImage}
         >
-          {busyAction === "pick" ? "Fetching…" : bag.image_key ? "Change image" : "Pick image"}
+          {busyAction === "pick" ? "Fetching…" : imageKey ? "Change image" : "Pick image"}
         </button>
       {/if}
       <label class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "opacity-60" : ""}`}>
         {busyAction === "upload" ? "Uploading…" : "Upload photo"}
         <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
       </label>
-      {#if bag.image_key}
+      {#if imageKey}
         {#if confirmRemoveImage}
-          <span class="text-muted">Remove photo?</span>
-          <button
-            type="button"
-            class="btn btn-small btn-danger"
-            disabled={busy}
-            onclick={() => act(() => actions.bags.removeImage({ id: bag.id }), { message: "Photo removed." })}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <span
+            class="inline-flex flex-wrap items-center gap-2"
+            onkeydown={(e) => {
+              if (e.key === "Escape") {
+                confirmRemoveImage = false;
+                void tick().then(() => removeImageTrigger?.focus());
+              }
+            }}
           >
-            Yes, remove
-          </button>
-          <button
-            type="button"
-            class="btn btn-small btn-quiet"
-            onclick={() => (confirmRemoveImage = false)}
-          >
-            Keep
-          </button>
+            <span class="text-muted">Remove photo?</span>
+            <button
+              type="button"
+              class="btn btn-small btn-danger"
+              disabled={busy}
+              onclick={removePhoto}
+            >
+              Yes, remove
+            </button>
+            <button
+              bind:this={keepImageBtn}
+              type="button"
+              class="btn btn-small btn-quiet"
+              onclick={() => {
+                confirmRemoveImage = false;
+                void tick().then(() => removeImageTrigger?.focus());
+              }}
+            >
+              Keep
+            </button>
+          </span>
         {:else}
           <button
+            bind:this={removeImageTrigger}
             type="button"
             class="btn btn-small btn-danger"
             disabled={busy}
-            onclick={() => (confirmRemoveImage = true)}
+            onclick={() => {
+              confirmRemoveImage = true;
+              void tick().then(() => keepImageBtn?.focus());
+            }}
           >
             Remove image
           </button>
@@ -462,7 +523,7 @@
               aria-label={`Use photo ${i + 1}`}
               disabled={busy}
               class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-              onclick={() => act(() => actions.bags.setImageFromUrl({ id: bag.id, imageUrl: url }), { message: "Photo updated." })}
+              onclick={() => selectImageChoice(url)}
             >
               <img src={url} alt="" class="size-20 object-cover" loading="lazy" />
             </button>
@@ -481,28 +542,58 @@
       {today}
       {frozen}
       {suppressUnload}
+      draftKey={editDraftKey}
       submitLabel="Save changes"
       submit={save}
       onCancel={closeEditor}
-    >
-      {#snippet footerRight()}
-        {#if confirmDelete}
-          <div class="flex flex-wrap items-center gap-2 font-ui text-[0.88rem]">
-            <span class="text-muted">Delete permanently?</span>
-            <button
-              type="button"
-              class="btn btn-small btn-danger"
-              disabled={busy}
-              onclick={() => act(() => actions.bags.delete({ id: bag.id }), { message: `Deleted ${bag.name}.` }, () => navigate("/all"))}
-            >
-              Yes, delete
-            </button>
-            <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = false)}>Keep</button>
-          </div>
-        {:else}
-          <button type="button" class="btn btn-danger" onclick={() => (confirmDelete = true)}>Delete bag</button>
-        {/if}
-      {/snippet}
-    </BagForm>
+    />
+
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+      {#if confirmDelete}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="flex flex-wrap items-center gap-2 font-ui text-[0.88rem]"
+          onkeydown={(e) => {
+            if (e.key === "Escape") {
+              confirmDelete = false;
+              void tick().then(() => deleteTrigger?.focus());
+            }
+          }}
+        >
+          <span class="text-muted">Delete permanently?</span>
+          <button
+            type="button"
+            class="btn btn-danger"
+            disabled={busy}
+            onclick={() => act(() => actions.bags.delete({ id: bag.id }), { message: `Deleted ${bag.name}.` }, () => navigate("/all"))}
+          >
+            Yes, delete
+          </button>
+          <button
+            bind:this={keepDeleteBtn}
+            type="button"
+            class="btn btn-quiet"
+            onclick={() => {
+              confirmDelete = false;
+              void tick().then(() => deleteTrigger?.focus());
+            }}
+          >
+            Keep
+          </button>
+        </div>
+      {:else}
+        <button
+          bind:this={deleteTrigger}
+          type="button"
+          class="btn btn-danger"
+          onclick={() => {
+            confirmDelete = true;
+            void tick().then(() => keepDeleteBtn?.focus());
+          }}
+        >
+          Delete bag
+        </button>
+      {/if}
+    </div>
   </section>
 {/if}

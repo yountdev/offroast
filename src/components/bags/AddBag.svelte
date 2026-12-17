@@ -1,7 +1,9 @@
 <script lang="ts">
   import { actions, demo, navigate } from "../../lib/client";
   import { queueToast } from "../../lib/toast";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
+  import { toast } from "svelte-sonner";
+  import { formatMoney } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
   import type { OrderChoices } from "../../lib/db/pricing";
@@ -28,9 +30,17 @@
     rest?: boolean;
   } = $props();
   const day = deviceToday(untrack(() => serverToday));
+
+  let formVersion = $state(0);
+  let currentOrder = $state<number | null>(untrack(() => fromOrder));
+  let currentRoaster = $state<string | null>(untrack(() => roaster));
+  let currentLastRoastDate = $state<string | null>(untrack(() => lastRoastDate));
+  let currentPricing = $state<OrderChoices | null>(untrack(() => (pricing ? structuredClone(pricing) : null)));
+  let containerEl = $state<HTMLDivElement>();
+
   const draftKey = $derived(
-    fromOrder
-      ? `${demo ? "demo" : "offroast"}:add-draft:order-${fromOrder}`
+    currentOrder
+      ? `${demo ? "demo" : "offroast"}:add-draft:order-${currentOrder}`
       : `${demo ? "demo" : "offroast"}:add-draft`,
   );
 
@@ -49,20 +59,59 @@
     navigate(`/bags/${data.id}`);
     return null;
   }
+
+  async function submitAndAddAnother(values: BagSubmit) {
+    const { data, error } = await actions.bags.create({ ...values, today: localToday() });
+    if (error) return error.message;
+    if (data.roast_date) currentLastRoastDate = data.roast_date;
+    currentOrder = data.order_id ?? null;
+    currentRoaster = data.order_id && data.roaster ? data.roaster.name : null;
+    if (currentPricing && data.order_id && !currentPricing.orders.some((o) => o.id === data.order_id)) {
+      const pickedSub =
+        values.order?.kind === "new" && values.order.subscription_id
+          ? currentPricing.subscriptions.find((s) => s.id === (values.order?.kind === "new" ? values.order.subscription_id : null))
+          : undefined;
+      const sellerLabel =
+        values.order?.kind === "new"
+          ? (values.order.seller ?? (pickedSub ? `${pickedSub.seller} box` : "New order"))
+          : "Order";
+      const totalSummary =
+        values.order?.kind === "new" ? `${formatMoney(values.order.total_cents)}, 1 bag` : "1 bag";
+      currentPricing = {
+        ...currentPricing,
+        orders: [{ id: data.order_id, label: sellerLabel, summary: totalSummary, open: true }, ...currentPricing.orders],
+        subscriptions:
+          pickedSub
+            ? currentPricing.subscriptions.filter((s) => s.id !== pickedSub.id)
+            : currentPricing.subscriptions,
+      };
+    }
+    toast.success(`Added ${values.name.trim() || "bag"}. Ready for the next one.`);
+    formVersion += 1;
+    await tick();
+    window.scrollTo?.({ top: 0 });
+    containerEl?.querySelector<HTMLInputElement>("input")?.focus();
+    return null;
+  }
 </script>
 
-<BagForm
-  initial={{ ...NEW_BAG, roaster }}
-  initialOrder={{ order_id: fromOrder, item_cents: null }}
-  {pricing}
-  {agtron}
-  {rest}
-  {lists}
-  today={day.value}
-  {lastRoastDate}
-  {draftKey}
-  submitLabel="Add bag"
-  adding
-  cancelHref="/"
-  {submit}
-/>
+<div bind:this={containerEl}>
+  {#key formVersion}
+    <BagForm
+      initial={{ ...NEW_BAG, roaster: currentRoaster }}
+      initialOrder={{ order_id: currentOrder, item_cents: null }}
+      pricing={currentPricing}
+      {agtron}
+      {rest}
+      {lists}
+      today={day.value}
+      lastRoastDate={currentLastRoastDate}
+      {draftKey}
+      submitLabel="Add bag"
+      adding
+      cancelHref="/"
+      {submit}
+      {submitAndAddAnother}
+    />
+  {/key}
+</div>
