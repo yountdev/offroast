@@ -402,9 +402,13 @@ it("wires aria-invalid and aria-describedby on Order Seller and Shipping/Tax/Dis
   await user.click(screen.getByRole("button", { name: "Add bag" }));
   const seller = screen.getByRole("combobox", { name: "Seller" });
   expect(seller.getAttribute("aria-invalid")).toBe("true");
-  const sellerErrId = seller.getAttribute("aria-describedby");
-  expect(sellerErrId).toBeTruthy();
-  expect(document.getElementById(sellerErrId!)?.textContent).toMatch(/shop or roaster/);
+  expect(seller.getAttribute("aria-required")).toBe("true");
+  const sellerDescribed = (seller.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+  expect(sellerDescribed).toMatch(/Required/);
+  expect(sellerDescribed).toMatch(/shop or roaster/);
 
   await user.type(seller, "Sey{Enter}");
   await user.type(screen.getByLabelText("Total charged ($)"), "40");
@@ -433,11 +437,57 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
   render(BagForm, {
     props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, draftKey: key, submitLabel: "Add bag", submit },
   });
-  expect(screen.getByText(/Draft restored/)).toBeTruthy();
+  expect(screen.getByText(/Unfinished bag restored/)).toBeTruthy();
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Saved Draft");
   expect((screen.getByLabelText("Roast date") as HTMLInputElement).value).toBe("2026-12-16");
 
   await user.click(screen.getByRole("button", { name: "Clear draft" }));
+  expect(screen.getByText("Clear restored draft?")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Keep" }));
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Saved Draft");
+
+  await user.click(screen.getByRole("button", { name: "Clear draft" }));
+  await user.click(screen.getByRole("button", { name: "Yes, clear" }));
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
   expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+it("shows all validation errors at once, awaits DOM attributes before focus, and links helper hints", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-16", rest: true, adding: true, submitLabel: "Add bag", submit },
+  });
+  const user = userEvent.setup();
+  const amount = screen.getByLabelText("Weight (g)");
+  await user.clear(amount);
+  await user.type(amount, "0");
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+  const alerts = screen.getAllByRole("alert").map((el) => el.textContent);
+  expect(alerts).toContain("Give the bag a name.");
+  expect(alerts).toContain("Weight needs to be a whole number of grams.");
+  expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+  expect(screen.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true");
+  expect(amount.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByLabelText("Roast level").getAttribute("aria-describedby")).toBeTruthy();
+});
+
+it("supports Save & add another without invoking the primary redirect submit", async () => {
+  const submit = vi.fn(async () => null);
+  const submitAndAddAnother = vi.fn(async () => null);
+  render(BagForm, {
+    props: {
+      initial: { ...NEW_BAG, name: "Lot 42", roast_date: "2026-12-12" },
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+      submitAndAddAnother,
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Save & add another" }));
+  expect(submitAndAddAnother).toHaveBeenCalledTimes(1);
+  expect(submit).not.toHaveBeenCalled();
 });

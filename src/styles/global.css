@@ -295,7 +295,7 @@
     @apply relative grid;
   }
   .date-field-placeholder {
-    @apply pointer-events-none absolute inset-y-0 left-[0.85rem] hidden items-center font-ui text-base text-[color-mix(in_srgb,var(--color-muted)_65%,var(--color-surface))];
+    @apply pointer-events-none absolute inset-y-0 left-[0.85rem] hidden items-center font-ui text-base text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))];
   }
   /* Only iOS shows an empty date input as blank; other browsers draw their own mm/dd/yyyy. */
   @supports (-webkit-touch-callout: none) {

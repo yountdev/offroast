@@ -53,14 +53,41 @@ describe("Picker, many values", () => {
     expect(value()).toEqual([]);
   });
 
-  it("hides chosen values from the list", async () => {
+  it("hides chosen values from the list and notes duplicates or truncation", async () => {
     const { user, input } = setup({ multiple: true, value: ["Plum"] });
     await user.click(input);
     expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).not.toContain("Plum");
+    await user.type(input, "plum");
+    expect(screen.getByText("Already added")).toBeTruthy();
+
+    cleanup();
+    const many = Array.from({ length: 45 }, (_, i) => ({ name: `Note ${i + 1}`, tone: null }));
+    const big = setup({ multiple: true, value: [], options: many });
+    await big.user.click(big.input);
+    expect(screen.getAllByRole("option")).toHaveLength(40);
+    expect(screen.getByText("Showing 40 of 45 — type to filter")).toBeTruthy();
+  });
+
+  it("cancels typed text on Escape without inserting items on closed Enter or blur", async () => {
+    const { user, input, value } = setup({ multiple: true, value: [] });
+    await user.type(input, "typo");
+    await user.keyboard("{Escape}{Enter}");
+    expect(value()).toEqual([]);
+    await user.tab();
+    expect(value()).toEqual([]);
   });
 });
 
 describe("Picker, one value", () => {
+  it("restores the prior value on Escape so blur does not commit canceled text", async () => {
+    const { user, input, value } = setup({ value: "Jasmine" });
+    await user.clear(input);
+    await user.type(input, "Wrong");
+    await user.keyboard("{Escape}");
+    await user.tab();
+    expect(value()).toBe("Jasmine");
+  });
+
   it("picks from the list, takes typed text on blur, and clears", async () => {
     const { user, input, value } = setup({ value: null });
     await user.type(input, "jas");
