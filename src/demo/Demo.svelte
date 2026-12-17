@@ -1,9 +1,5 @@
 <script lang="ts">
   import "../scripts/bag-actions";
-  import { initBoard } from "../scripts/board";
-  import { initHistory } from "../scripts/history";
-  import { initChart, initSectionJumps } from "../scripts/chart";
-  import { initChartViews, initDonuts } from "../scripts/chart-view";
   import { initRestToggle } from "../scripts/rest-toggle";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
@@ -14,19 +10,7 @@
   import { canLeaveDemo } from "../lib/unsaved";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
-  import Board from "../views/Board.svelte";
-  import History from "../views/History.svelte";
-  import Detail from "../views/Detail.svelte";
-  import Stats from "../views/Stats.svelte";
-  import OrderPage from "../components/pricing/OrderPage.svelte";
-  import PricesSettings from "../components/pricing/PricesSettings.svelte";
-  import AddBag from "../components/bags/AddBag.svelte";
-  import RewindDeck from "../components/RewindDeck.svelte";
-  import HelpPage from "../components/help/HelpPage.svelte";
-  import General from "../components/settings/General.svelte";
-  import RestWindowSettings from "../components/rest/RestWindowSettings.svelte";
-  import TagManager from "../components/TagManager.svelte";
-  import Icon from "../components/Icon.svelte";
+  import DemoBanner from "./DemoBanner.svelte";
   import ToastHost from "../components/ToastHost.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
@@ -37,6 +21,57 @@
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
+  // Only the Queue ships with the first load; other screens load when opened, or once the browser is idle.
+  const lazy = {
+    Board: () => import("../views/Board.svelte"),
+    History: () => import("../views/History.svelte"),
+    Stats: () => import("../views/Stats.svelte"),
+    Detail: () => import("../views/Detail.svelte"),
+    OrderPage: () => import("../components/pricing/OrderPage.svelte"),
+    PricesSettings: () => import("../components/pricing/PricesSettings.svelte"),
+    AddBag: () => import("../components/bags/AddBag.svelte"),
+    RewindDeck: () => import("../components/RewindDeck.svelte"),
+    HelpPage: () => import("../components/help/HelpPage.svelte"),
+    General: () => import("../components/settings/General.svelte"),
+    RestWindowSettings: () => import("../components/rest/RestWindowSettings.svelte"),
+    TagManager: () => import("../components/TagManager.svelte"),
+    board: () => import("../scripts/board"),
+    history: () => import("../scripts/history"),
+    chart: () => import("../scripts/chart"),
+    chartView: () => import("../scripts/chart-view"),
+  };
+  type Lazy = typeof lazy;
+  type LazyKey = keyof Lazy;
+  let mods = $state.raw<{ [K in LazyKey]?: Awaited<ReturnType<Lazy[K]>> }>({});
+  async function need(keys: LazyKey[]) {
+    const missing = keys.filter((k) => !mods[k]);
+    if (!missing.length) return;
+    const loaded = await Promise.all(missing.map((k) => lazy[k]()));
+    mods = { ...mods, ...Object.fromEntries(missing.map((k, i) => [k, loaded[i]])) };
+  }
+  function modulesFor({ page, path }: Awaited<ReturnType<typeof load>>): LazyKey[] {
+    switch (page.view) {
+      case "Board": return ["Board", "board"];
+      case "History": return ["History", "history"];
+      case "Stats": return ["Stats", "chart", "chartView"];
+      case "Bag": return ["Detail"];
+      case "Order": return ["OrderPage"];
+      case "Add a bag": return ["AddBag"];
+      case "Help": return ["HelpPage"];
+      case "Rewind": return ["RewindDeck"];
+      case "Settings":
+        return [page.list ? "TagManager" : page.prices ? "PricesSettings" : path === "/settings/rest" ? "RestWindowSettings" : "General"];
+      default: return [];
+    }
+  }
+  let warmed = false;
+  function warm() {
+    if (warmed) return;
+    warmed = true;
+    const all = () => void need(Object.keys(lazy) as LazyKey[]).catch(() => {});
+    if ("requestIdleCallback" in window) requestIdleCallback(all, { timeout: 4000 });
+    else setTimeout(all, 1500);
+  }
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
   let { preview = null }: { preview?: { pr: string; sha: string } | null } = $props();
@@ -52,13 +87,13 @@
   let dispose = () => {};
   function attach(view: string) {
     const toggle = initRestToggle();
-    const cleanup = view === "Board" ? initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
-    const history = view === "History" ? initHistory() : undefined;
-    const donuts = view === "Stats" ? initDonuts() : undefined;
+    const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
+    const history = view === "History" ? mods.history!.initHistory() : undefined;
+    const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
     if (view === "Stats") {
-      initChart();
-      initChartViews();
-      initSectionJumps();
+      mods.chart!.initChart();
+      mods.chartView!.initChartViews();
+      mods.chart!.initSectionJumps();
     }
     return () => {
       toggle();
@@ -71,6 +106,7 @@
     const request = ++version;
     try {
       const next = await load(store);
+      await need(modulesFor(next));
       if (request !== version) return;
       dispose();
       if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
@@ -83,6 +119,7 @@
       if (scroll) window.scrollTo(0, 0);
       restoreScroll();
       flushQueuedToast();
+      warm();
     } catch (e) {
       console.error(e);
       error = "Couldn’t open the demo. Check that browser storage is enabled.";
@@ -146,30 +183,7 @@
 >
   Skip to content
 </a>
-<header class="font-ui">
-  {#if preview}<aside aria-label="Development preview" class="preview-banner">
-      <div class="demo-bar">
-        <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
-        <span class="privacy">{preview.sha ? `Build ${preview.sha}. ` : ""}Not the live app.</span>
-        <button type="button" onclick={restart} aria-label="Reset demo">
-          <Icon name="arrow-counter-clockwise" size={16} />
-          <span>Reset <span class="long">demo</span></span>
-        </button>
-        <a class="pr-link" href={`https://github.com/yountdev/offroast/pull/${preview.pr}`}><span>View <span class="long">pull request</span></span></a>
-      </div>
-    </aside>
-  {:else}<aside aria-label="Demo mode" class="demo-banner">
-      <div class="demo-bar">
-        <strong>Demo mode</strong>
-        <span class="privacy">Edits stay in this browser.</span>
-        <button type="button" onclick={restart} aria-label="Reset demo">
-          <Icon name="arrow-counter-clockwise" size={16} />
-          <span>Reset <span class="long">demo</span></span>
-        </button>
-        <a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
-      </div>
-    </aside>{/if}
-</header>
+<header class="font-ui"><DemoBanner {preview} onrestart={restart} /></header>
 <AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
   {#if error}<p role="alert">{error}</p>
@@ -177,19 +191,19 @@
     {#key screenData}
       {@const page = screenData.page}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
-      {:else if page.view === "Board"}<Board data={page.data} />
-      {:else if page.view === "History"}<History data={page.data} search={screenData.search} />
-      {:else if page.view === "Stats"}<Stats data={page.data} />
-      {:else if page.view === "Bag"}<Detail data={page.data} />
-      {:else if page.view === "Order"}<OrderPage {...page.data} today={screenData.today} />
-      {:else if page.view === "Add a bag"}<div class="max-w-3xl">
+      {:else if page.view === "Board"}{@const Board = mods.Board!.default}<Board data={page.data} />
+      {:else if page.view === "History"}{@const History = mods.History!.default}<History data={page.data} search={screenData.search} />
+      {:else if page.view === "Stats"}{@const Stats = mods.Stats!.default}<Stats data={page.data} />
+      {:else if page.view === "Bag"}{@const Detail = mods.Detail!.default}<Detail data={page.data} />
+      {:else if page.view === "Order"}{@const OrderPage = mods.OrderPage!.default}<OrderPage {...page.data} today={screenData.today} />
+      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="max-w-3xl">
           <div class="page-head"><h1 class="page-title">Add a bag</h1></div>
           <section class="rounded-md border border-line bg-surface p-5 sm:p-6">
             <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
           </section>
         </div>
-      {:else if page.view === "Help"}<HelpPage slug={page.topic?.slug} />
-      {:else if page.view === "Rewind"}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
+      {:else if page.view === "Help"}{@const HelpPage = mods.HelpPage!.default}<HelpPage slug={page.topic?.slug} />
+      {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
@@ -198,14 +212,15 @@
           <div class="min-w-0">
             {#if page.list}
               {@const meta = LIST_PAGES[page.list]}
+              {@const TagManager = mods.TagManager!.default}
               <section class="settings-section">
                 <h2>{meta.label}</h2>
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
-            {:else if screenData.path === "/settings/rest"}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}<General settings={screenData.settings} />{/if}
+            {:else if page.prices}{@const PricesSettings = mods.PricesSettings!.default}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
+            {:else if screenData.path === "/settings/rest"}{@const RestWindowSettings = mods.RestWindowSettings!.default}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
+            {:else}{@const General = mods.General!.default}<General settings={screenData.settings} />{/if}
           </div>
         </div>
       {/if}
@@ -215,117 +230,3 @@
 </main>
 <TabBar path={navPath} />
 <ToastHost />
-
-<style>
-  .demo-banner {
-    background: var(--color-ink);
-    color: var(--color-bg);
-  }
-
-  .preview-banner {
-    background: var(--color-accent);
-    color: var(--color-surface);
-    border-bottom: 1px solid color-mix(in srgb, var(--color-bg) 25%, transparent);
-  }
-
-  .preview-banner .demo-bar {
-    min-height: 2.75rem;
-  }
-
-  .pr-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-weight: 550;
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .pr-link:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: -3px;
-    border-radius: 0.375rem;
-  }
-
-  .demo-bar {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    max-width: 76rem;
-    margin-inline: auto;
-    padding-inline: 1rem;
-    font-size: 0.875rem;
-    line-height: 1.4;
-  }
-
-  .demo-bar strong {
-    font-weight: 650;
-  }
-
-  .privacy,
-  .signup {
-    color: color-mix(in srgb, currentColor 80%, transparent);
-  }
-
-  .signup {
-    border-inline-start: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    padding-inline-start: 1rem;
-  }
-
-  .demo-bar button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
-    min-height: 2.75rem;
-    margin-inline-start: auto;
-    padding-inline: 0.25rem;
-    cursor: pointer;
-    font-weight: 550;
-    text-underline-offset: 0.2em;
-  }
-
-  .signup {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    text-underline-offset: 0.2em;
-  }
-
-  .demo-bar button:hover,
-  .signup:hover {
-    text-decoration: underline;
-  }
-
-  .demo-bar button:focus-visible,
-  .signup:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: -3px;
-    border-radius: 0.375rem;
-  }
-
-  @media (max-width: 44rem) {
-    .demo-bar {
-      gap: 0.75rem;
-      font-size: 0.8125rem;
-    }
-
-    .privacy {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    .signup {
-      padding-inline-start: 0.75rem;
-    }
-
-    .long {
-      display: none;
-    }
-  }
-</style>

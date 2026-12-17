@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { buildInfo } from "./scripts/version.mjs";
 
 const info = buildInfo();
+const preview = process.env.PREVIEW_PR ? { pr: process.env.PREVIEW_PR, sha: process.env.PREVIEW_SHA ?? "" } : null;
 
 export default defineConfig({
   output: "server",
@@ -17,8 +18,10 @@ export default defineConfig({
       __APP_VERSION__: JSON.stringify(info.version),
       __APP_COMMIT__: JSON.stringify(info.commit),
       __APP_BUILT_AT__: JSON.stringify(info.builtAt),
+      __DEMO_PREVIEW__: JSON.stringify(preview),
     },
   },
+  build: { format: "file" },
   devToolbar: { enabled: false },
   prefetch: { prefetchAll: false },
   session: false,

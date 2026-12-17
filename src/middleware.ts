@@ -22,6 +22,9 @@ function secure(response: Response) {
 const isNativeApi = (pathname: string) => pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  // Prerendered pages (the demo) are built once with no request, session or bindings.
+  if (context.isPrerendered) return next();
+
   // PR previews have no database or bucket bindings and only serve the in-browser demo.
   if ("PREVIEW" in env && env.PREVIEW === "1" && !/^\/demo\/?$/.test(context.url.pathname)) {
     return secure(context.redirect("/demo", 302));
