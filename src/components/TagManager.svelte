@@ -4,7 +4,8 @@
   import type { Options } from "../lib/db/options";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
-  import { FAMILIES, type Family, type MergeUndo } from "../shared/schemas";
+  import { FAMILIES, type Family } from "../shared/enums";
+  import type { MergeUndo } from "../shared/schemas";
   import Icon from "./Icon.svelte";
   import SearchField from "./SearchField.svelte";
   import RoasterRestField from "./rest/RoasterRestField.svelte";

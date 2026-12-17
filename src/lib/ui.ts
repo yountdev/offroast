@@ -1,5 +1,5 @@
 import type { BagState } from "../shared/rest";
-import { FAMILIES, type CaffeineLevel, type Family } from "../shared/schemas";
+import { FAMILIES, type CaffeineLevel, type Family } from "../shared/enums";
 
 export const FAMILY_LABEL: Record<Family, string> = {
   pink: "Floral",

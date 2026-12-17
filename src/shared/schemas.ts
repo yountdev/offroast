@@ -1,17 +1,10 @@
 import { z } from "astro/zod";
 import { isIsoDate } from "./dates";
+import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, TAG_KINDS } from "./enums";
 import { ROAST_LEVELS } from "./rest-window";
 
-export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
-export const CAFFEINE_LEVELS = ["regular", "low_caf", "decaf"] as const;
-export const TAG_KINDS = ["processing", "varietal", "tasting_note"] as const;
-export const FAMILIES = ["pink", "red", "orange", "yellow", "blue", "green", "purple", "brown"] as const;
-export const OPTION_TABLES = ["roasters", "origins", "tags"] as const;
-
-export type CaffeineLevel = (typeof CAFFEINE_LEVELS)[number];
-export type TagKind = (typeof TAG_KINDS)[number];
-export type Family = (typeof FAMILIES)[number];
-export type OptionTable = (typeof OPTION_TABLES)[number];
+export { BAG_STATES, CAFFEINE_LEVELS, TAG_KINDS, FAMILIES, OPTION_TABLES } from "./enums";
+export type { CaffeineLevel, TagKind, Family, OptionTable } from "./enums";
 
 export const isoDate = z.string().refine(isIsoDate, "Use a YYYY-MM-DD date");
 export const bagState = z.enum(BAG_STATES);
