@@ -23,7 +23,7 @@ export default defineConfig({
   },
   build: { format: "file" },
   devToolbar: { enabled: false },
-  prefetch: { prefetchAll: false },
+  prefetch: false,
   session: false,
   security: { checkOrigin: true },
 });
