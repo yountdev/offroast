@@ -49,15 +49,15 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
     if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type) || file.size > 5 * 1024 * 1024)
       return new Response("Choose an image under 5 MB.", { status: 400 });
     try {
+      const key = "upload-" + id;
       await store.write(async (db) => {
-        const key = "upload-" + id;
         await db
           .prepare("INSERT OR REPLACE INTO photos VALUES(?,?,?)")
           .bind(key, new Uint8Array(await file.arrayBuffer()), file.type)
           .run();
         await db.prepare("UPDATE bags SET image_key=? WHERE id=?").bind(key, id).run();
       });
-      return new Response();
+      return Response.json({ image_key: key });
     } catch (error) {
       if (error instanceof StaleDemoError) return new Response(error.message, { status: 409 });
       return new Response("Could not store this photo in your browser.", { status: 500 });

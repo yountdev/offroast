@@ -51,10 +51,15 @@ export const STATE_TONE: Record<BagState, string> = {
   empty: "gray",
 };
 
+const shortDateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function formatDate(iso: string | null): string {
   return iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "No roast date";
+}
+
+export function formatShortDate(iso: string, today: string): string {
+  return (iso.slice(0, 4) === today.slice(0, 4) ? shortDateFormat : dateFormat).format(new Date(`${iso}T00:00:00Z`));
 }
 
 export const formatGrams = (g: number) => `${g.toLocaleString("en-US")}\u00a0g`;

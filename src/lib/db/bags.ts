@@ -253,6 +253,29 @@ export function listOnHand(db: D1Database, today: string): Promise<Bag[]> {
   return queryBags(db, { sql: "WHERE b.state != 'empty'", params: [] }, today);
 }
 
+export interface LastRoastDateOptions {
+  /** Prefer the most recently added dated bag in this order before falling back globally. */
+  orderId?: number | null;
+  /** Ignore global fallback bags roasted before this ISO date (YYYY-MM-DD). */
+  since?: string | null;
+}
+
+export async function lastRoastDate(db: D1Database, options: LastRoastDateOptions = {}): Promise<string | null> {
+  if (options.orderId != null) {
+    const inOrder = await db
+      .prepare("SELECT roast_date FROM bags WHERE order_id = ? AND roast_date IS NOT NULL ORDER BY id DESC LIMIT 1")
+      .bind(options.orderId)
+      .first<{ roast_date: string }>();
+    if (inOrder?.roast_date) return inOrder.roast_date;
+  }
+  const row = await db
+    .prepare("SELECT roast_date FROM bags WHERE roast_date IS NOT NULL ORDER BY id DESC LIMIT 1")
+    .first<{ roast_date: string }>();
+  if (!row?.roast_date) return null;
+  if (options.since && row.roast_date < options.since) return null;
+  return row.roast_date;
+}
+
 export function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
   return queryBags(db, bagWhere(filters), today);
 }
