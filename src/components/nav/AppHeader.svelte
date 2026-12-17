@@ -2,6 +2,7 @@
   import Icon from "../Icon.svelte";
   import { route } from "../../lib/client";
   import { TOP_LINKS, currentFor } from "./links";
+  import Wordmark from "./Wordmark.svelte";
 
   interface Props {
     path: string;
@@ -15,13 +16,6 @@
   const current = (href: string) => currentFor(path, href);
 </script>
 
-{#snippet wordmark()}
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" />
-    <img src="/brand/wordmark.svg" width="145" height="31" alt="Off Roast" />
-  </picture>
-{/snippet}
-
 <header data-site-header class="border-b border-line bg-bg">
   <div class="mx-auto flex max-w-[76rem] items-center gap-3 px-4 py-2 md:gap-2 md:py-0 lg:gap-6 lg:px-5">
     {#if back}
@@ -29,13 +23,13 @@
         <Icon name="caret-left" size={22} />
         Back
       </a>
-    {:else}
-      <a class="flex min-h-11 w-[7.5rem] items-center text-ink no-underline md:hidden" href={route("/")} aria-label="Off Roast home">
-        {@render wordmark()}
-      </a>
     {/if}
-    <a class="hidden min-h-11 w-[6rem] shrink-0 items-center text-ink no-underline md:flex lg:w-[7.5rem]" href={route("/")} aria-label="Off Roast home">
-      {@render wordmark()}
+    <a
+      class={`${back ? "hidden md:flex" : "flex"} min-h-11 w-[7.5rem] shrink-0 items-center text-ink no-underline md:w-[6rem] lg:w-[7.5rem]`}
+      href={route("/")}
+      aria-label="Off Roast home"
+    >
+      <Wordmark />
     </a>
     <nav aria-label="Main" class="hidden flex-1 items-stretch gap-0.5 self-stretch font-ui md:flex md:text-[0.88rem] lg:gap-1 lg:text-base">
       {#each TOP_LINKS as l}
