@@ -1,0 +1,18 @@
+import type { Database } from "sql.js";
+import seed from "./seed.sql?raw";
+import pricing from "./pricing.sql?raw";
+import { addDays, daysBetween } from "../shared/dates";
+
+const migrations = import.meta.glob("../../migrations/*.sql", { query: "?raw", import: "default", eager: true }) as Record<
+  string,
+  string
+>;
+
+export function populate(sql: Database, today: string) {
+  for (const key of Object.keys(migrations).sort()) sql.run(migrations[key]);
+  const shift = daysBetween("2026-12-13", today);
+  const shifted = (text: string) => text.replace(/'([0-9]{4}-[0-9]{2}-[0-9]{2})\b/g, (_, date) => "'" + addDays(date, shift));
+  sql.run(shifted(seed));
+  sql.run(shifted(pricing));
+  sql.run("CREATE TABLE photos (key TEXT PRIMARY KEY, data BLOB, mime TEXT)");
+}
