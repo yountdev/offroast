@@ -9,23 +9,26 @@ import { bagImageSrc } from "../lib/ui";
 
 export async function loadDetail(db: D1Database, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc) {
   const id = Number(idParam);
-  let bag: Bag | null = null;
-  if (Number.isInteger(id) && id > 0) {
-    try {
-      bag = await getBag(db, id, today);
-    } catch (err) {
-      if (!(err instanceof DbError && err.code === "NOT_FOUND")) throw err;
-    }
-  }
-
-  const [lists, restConfig, settings] = bag
-    ? await Promise.all([listOptions(db).then(pickerLists), getRestConfig(db), getSettings(db)])
-    : [null, null, null];
+  const valid = Number.isInteger(id) && id > 0;
+  const [found, lists, restConfig, settings] = valid
+    ? await Promise.all([
+        getBag(db, id, today).catch((err) => {
+          if (err instanceof DbError && err.code === "NOT_FOUND") return null;
+          throw err;
+        }),
+        listOptions(db).then(pickerLists),
+        getRestConfig(db),
+        getSettings(db),
+      ])
+    : [null, null, null, null];
+  const bag: Bag | null = found;
   const priced = Boolean(bag && settings?.price_tracking);
   const [price, pricing] = priced
     ? await Promise.all([bagPrice(db, bag!.id), orderChoices(db, today, bag!.order_id)])
     : [null, null];
 
   const imgSrc = bag ? image(bag) : null;
-  return { bag, lists, restConfig, today, imgSrc, price, pricing, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level) };
+  return { bag, lists: bag ? lists : null, restConfig: bag ? restConfig : null, settings, today, imgSrc, price, pricing, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level) };
 }
+
+export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings">;

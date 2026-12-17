@@ -7,7 +7,7 @@ import { getSettings } from "../../lib/db/stats";
 const settings = await getSettings(env.DB);
 ---
 
-<SettingsShell page="general" title="Settings">
+<SettingsShell page="general" title="Settings" {settings}>
   <General client:load {settings} />
 </SettingsShell>
 

@@ -170,9 +170,9 @@ export function runwayWeeks(grams: number, weeklyGrams: number) {
   return Math.round((grams / weeklyGrams) * 10) / 10;
 }
 
-export async function getStats(db: D1Database): Promise<Stats> {
+export async function getStats(db: D1Database, settingsPromise: Promise<Settings> = getSettings(db)): Promise<Stats> {
   const [settings, [onHand, perRoaster]] = await Promise.all([
-    getSettings(db),
+    settingsPromise,
     db.batch([
       db.prepare("SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE state != 'empty'"),
       db.prepare(
