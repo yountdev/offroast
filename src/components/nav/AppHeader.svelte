@@ -94,7 +94,7 @@
         <span data-nav-marker></span>
       </a>
       <a
-        class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:bg-[color-mix(in_srgb,var(--color-accent)_70%,var(--color-ink))] md:inline-flex"
+        class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:border-accent/50 aria-[current=page]:bg-sunken aria-[current=page]:text-accent aria-[current=page]:hover:bg-sunken md:inline-flex"
         href={route("/add")}
         aria-current={current("/add")}
       >
