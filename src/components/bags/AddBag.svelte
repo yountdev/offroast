@@ -35,7 +35,7 @@
   let currentOrder = $state<number | null>(untrack(() => fromOrder));
   let currentRoaster = $state<string | null>(untrack(() => roaster));
   let currentLastRoastDate = $state<string | null>(untrack(() => lastRoastDate));
-  let currentPricing = $state<OrderChoices | null>(untrack(() => (pricing ? structuredClone(pricing) : null)));
+  let currentPricing = $state<OrderChoices | null>(untrack(() => (pricing ? $state.snapshot(pricing) : null)));
   let containerEl = $state<HTMLDivElement>();
 
   const draftKey = $derived(
