@@ -71,6 +71,24 @@ describe("public landing route", () => {
     expect(context.url.searchParams.get("view")).toBe("frozen");
     expect(next).toHaveBeenCalledOnce();
   });
+
+  it("keeps a route's own Cache-Control for signed-in requests", async () => {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const { next, response } = request("/api/bags/1/image?v=key", {
+      headers: { Cookie: SESSION_COOKIE + "=session-token" },
+    });
+    next.mockResolvedValueOnce(new Response("image", { headers: { "Cache-Control": "private, max-age=31536000, immutable" } }));
+
+    expect((await response).headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
+  });
 });
 
 describe("anonymous route and action guards", () => {

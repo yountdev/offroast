@@ -74,11 +74,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (session && path === "/login") return context.redirect("/", 303);
 
-  const response = await next();
-  try {
-    response.headers.set("Cache-Control", "private, no-store");
-  } catch {
-    // immutable headers on redirects
-  }
-  return secure(response);
+  return secure(await next());
 });
