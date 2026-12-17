@@ -255,7 +255,7 @@
     @apply translate-x-3;
   }
   .field {
-    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-base text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-[color-mix(in_srgb,var(--color-muted)_65%,var(--color-surface))] *:placeholder:text-[color-mix(in_srgb,var(--color-muted)_65%,var(--color-surface))] hover:border-muted;
+    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-base text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))] *:placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))] hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
     @apply disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted disabled:opacity-75;
     @apply aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger;
@@ -295,7 +295,7 @@
     @apply relative grid;
   }
   .date-field-placeholder {
-    @apply pointer-events-none absolute inset-y-0 left-[0.85rem] hidden items-center font-ui text-base text-[color-mix(in_srgb,var(--color-muted)_65%,var(--color-surface))];
+    @apply pointer-events-none absolute inset-y-0 left-[0.85rem] hidden items-center font-ui text-base text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))];
   }
   /* Only iOS shows an empty date input as blank; other browsers draw their own mm/dd/yyyy. */
   @supports (-webkit-touch-callout: none) {
