@@ -576,8 +576,6 @@
     {/if}
   </fieldset>
 
-  <hr class="col-span-full my-1 border-0 border-t border-line max-md:hidden" />
-
   <div class="col-span-full grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
     <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
     <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
@@ -758,7 +756,6 @@
   </details>
 
   {#if pricing}
-    <hr class="col-span-full my-1 border-0 border-t border-line max-md:hidden" />
     <div class="col-span-full grid gap-3">
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
@@ -861,7 +858,7 @@
 
   <!-- On phones the bar spans the page and, when it ends the page, absorbs the space main keeps clear above the tab bar. -->
   <div
-    class={`col-span-full mt-2 grid gap-[0.6rem] border-t border-line pt-4 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 max-md:pb-3 max-md:backdrop-blur ${footerRight ? "" : "max-md:-mb-[calc(2.5rem-1px)]"}`}
+    class={`col-span-full mt-2 grid gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:pt-4 max-md:pb-3 max-md:backdrop-blur ${footerRight ? "" : "max-md:-mb-[calc(2.5rem-1px)]"}`}
   >
     {#if error && !fieldError}<p id={`${formId}-error`} class="note note-error" role="alert">{error}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
