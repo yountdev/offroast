@@ -118,8 +118,8 @@
   }
   [data-motion="left"] { --travel-x: 20px; }
   [data-motion="right"] { --travel-x: -20px; }
-  [data-motion="open"] { --travel-y: 24px; }
-  [data-motion="close"] { --exit-y: 24px; }
+  [data-motion="open"] { --travel-y: -24px; }
+  [data-motion="close"] { --exit-y: -24px; }
   [data-motion="fade"] { --slide-time: 200ms; --fade-in-time: 180ms; }
 
   /* Only the new page travels; the old one holds still and fades, so layers never move against each other. */
@@ -134,7 +134,7 @@
       fade-out var(--slide-time) ease-in both;
   }
 
-  /* When closing /add, keep the exiting page above the destination so its downward slide stays visible. */
+  /* When closing /add, keep the exiting page above the destination so its upward slide stays visible. */
   :root[data-motion="close"]::view-transition-group(departing) {
     z-index: 1;
   }
