@@ -63,6 +63,11 @@
   async function submitAndAddAnother(values: BagSubmit) {
     const { data, error } = await actions.bags.create({ ...values, today: localToday() });
     if (error) return error.message;
+    // Clear the saved draft here: changing currentOrder below switches draftKey and remounts
+    // BagForm, so BagForm's own clear after success would miss this key.
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {}
     if (data.roast_date) currentLastRoastDate = data.roast_date;
     currentOrder = data.order_id ?? null;
     currentRoaster = data.order_id && data.roaster ? data.roaster.name : null;
