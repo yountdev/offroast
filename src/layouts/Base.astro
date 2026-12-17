@@ -24,7 +24,6 @@ const site = Astro.site ?? Astro.url;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     {landing ? (
       <>
-        <link rel="preload" href="/brand/coffee-bags.webp" as="image" />
         <link rel="canonical" href={new URL("/", site)} />
         <meta name="description" content={description} />
         <meta property="og:type" content="website" />
