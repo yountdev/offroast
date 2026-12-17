@@ -8,6 +8,7 @@ import {
   editFreeze,
   freezeBag,
   getBag,
+  lastRoastDate,
   lifecycleDates,
   listBags,
   thawBag,
@@ -544,6 +545,14 @@ describe("options", () => {
 });
 
 describe("stats", () => {
+  it("returns the roast date of the most recently added bag that has one", async () => {
+    expect(await lastRoastDate(db())).toBeNull();
+    await add({ name: "Older", roast_date: "2026-04-01" });
+    await add({ name: "Recent", roast_date: "2026-03-28" });
+    await add({ name: "Undated", roast_date: null });
+    expect(await lastRoastDate(db())).toBe("2026-03-28");
+  });
+
   it("loads only on-hand bags for Queue", async () => {
     const sealed = await add({ roaster: "Sey", amount_g: 250 });
     const open = await add({ roaster: "Sey", state: "open", amount_g: 100 });

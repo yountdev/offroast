@@ -17,6 +17,8 @@
     initial: BagValues;
     lists: PickerLists;
     today: string;
+    /** Roast date of the most recently added bag, offered as a quick preset when bulk-entering. */
+    lastRoastDate?: string | null;
     frozen?: boolean;
     /** A new bag: offers freezing on arrival and asks before saving without a roast date. */
     adding?: boolean;
@@ -40,6 +42,7 @@
     initial,
     lists,
     today,
+    lastRoastDate = null,
     frozen = false,
     adding = false,
     submitLabel,
@@ -55,6 +58,11 @@
     rest: restOn = false,
   }: Props = $props();
 
+  const recentRoastDate = $derived(lastRoastDate && lastRoastDate < today ? lastRoastDate : null);
+  const shortDateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const fullDateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const shortDate = (iso: string) =>
+    (iso.slice(0, 4) === today.slice(0, 4) ? shortDateFormat : fullDateFormat).format(new Date(`${iso}T00:00:00Z`));
   const formId = $props.id();
   let values = $state<BagValues>(untrack(() => structuredClone(initial)));
   let amount = $state(untrack(() => String(initial.amount_g)));
@@ -493,17 +501,31 @@
       {#if fieldError === "roast_date" && error}
         <p id={`${formId}-roast-date-error`} class="note note-error" role="alert">{error}</p>
       {/if}
-      {#if values.roast_date !== today}
-        <div>
+      <div class={`grid gap-1 font-ui ${recentRoastDate ? "grid-cols-2" : "grid-cols-1"}`}>
+        <button
+          type="button"
+          class={`cursor-pointer rounded border px-2 py-0.5 text-[0.82rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-3 ${values.roast_date === today ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+          onclick={() => {
+            values.roast_date = today;
+            clearFieldError("roast_date");
+          }}
+        >
+          Today
+        </button>
+        {#if recentRoastDate}
           <button
             type="button"
-            class="cursor-pointer rounded border border-line bg-surface px-2 py-0.5 font-ui text-[0.82rem] text-muted transition-colors motion-reduce:transition-none hover:border-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-3"
-            onclick={() => (values.roast_date = today)}
+            title="Use the roast date from your most recently added bag"
+            class={`cursor-pointer rounded border px-2 py-0.5 text-[0.82rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-3 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+            onclick={() => {
+              values.roast_date = recentRoastDate;
+              clearFieldError("roast_date");
+            }}
           >
-            Today
+            Last: {shortDate(recentRoastDate)}
           </button>
-        </div>
-      {/if}
+        {/if}
+      </div>
       {#if askRoastDate && !values.roast_date}
         <div id={`${formId}-roast-date-ask`} class="grid gap-2 rounded-md border border-line bg-sunken p-3 font-ui" role="alert">
           <p class="m-0 text-[0.9rem] text-ink">Without a roast date, Off Roast can’t count how long this bag has rested.</p>

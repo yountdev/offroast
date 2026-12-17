@@ -293,3 +293,22 @@ it("keeps a dirty demo draft and restores its URL when navigation is canceled", 
     history.replaceState(null, "", original);
   }
 });
+
+it("offers the most recently added roast date as a quick preset when it differs from today", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-12", adding: true, submitLabel: "Add bag", submit },
+  });
+  const user = userEvent.setup();
+  const roastDate = screen.getByLabelText("Roast date") as HTMLInputElement;
+  await user.click(screen.getByRole("button", { name: "Last: Dec 12" }));
+  expect(roastDate.value).toBe("2026-12-12");
+  await user.click(screen.getByRole("button", { name: "Today" }));
+  expect(roastDate.value).toBe("2026-12-16");
+
+  cleanup();
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-16", adding: true, submitLabel: "Add bag", submit },
+  });
+  expect(screen.queryByRole("button", { name: /^Last:/ })).toBeNull();
+});

@@ -253,6 +253,13 @@ export function listOnHand(db: D1Database, today: string): Promise<Bag[]> {
   return queryBags(db, { sql: "WHERE b.state != 'empty'", params: [] }, today);
 }
 
+export async function lastRoastDate(db: D1Database): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT roast_date FROM bags WHERE roast_date IS NOT NULL ORDER BY id DESC LIMIT 1")
+    .first<{ roast_date: string }>();
+  return row?.roast_date ?? null;
+}
+
 export function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
   return queryBags(db, bagWhere(filters), today);
 }

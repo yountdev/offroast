@@ -5,6 +5,7 @@ import { loadDetail } from "../views/Detail";
 import { loadStats } from "../views/Stats";
 import { pickerLists } from "../components/bags/types";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
+import { lastRoastDate } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
 import { getRestConfig } from "../lib/db/rest";
 import { getSettings } from "../lib/db/stats";
@@ -38,6 +39,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         view: "Add a bag",
         lists: pickerLists(await listOptions(db)),
         rest: (await getRestConfig(db)).enabled,
+        lastRoastDate: await lastRoastDate(db),
         pricing,
         fromOrder: known,
         roaster: known ? url.searchParams.get("roaster") : null,

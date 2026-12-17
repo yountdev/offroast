@@ -2,6 +2,7 @@
 import AddBag from "../components/bags/AddBag.svelte";
 import { pickerLists } from "../components/bags/types";
 import App from "../layouts/App.astro";
+import { lastRoastDate } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
 import { orderChoices } from "../lib/db/pricing";
 import { getSettings } from "../lib/db/stats";
@@ -10,7 +11,12 @@ import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
 const today = todayIn();
-const [lists, settings, rest] = await Promise.all([listOptions(env.DB).then(pickerLists), getSettings(env.DB), getRestConfig(env.DB)]);
+const [lists, settings, rest, recentRoastDate] = await Promise.all([
+  listOptions(env.DB).then(pickerLists),
+  getSettings(env.DB),
+  getRestConfig(env.DB),
+  lastRoastDate(env.DB),
+]);
 const orderParam = Number(Astro.url.searchParams.get("order"));
 const fromOrder = settings.price_tracking && Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
 const pricing = settings.price_tracking ? await orderChoices(env.DB, today, fromOrder) : null;
@@ -26,6 +32,7 @@ const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrd
       client:load
       {lists}
       {today}
+      lastRoastDate={recentRoastDate}
       {pricing}
       agtron={settings.agtron_enabled}
       rest={rest.enabled}

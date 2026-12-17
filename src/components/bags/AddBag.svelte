@@ -11,6 +11,7 @@
   let {
     lists,
     today: serverToday,
+    lastRoastDate = null,
     pricing = null,
     fromOrder = null,
     roaster = null,
@@ -19,6 +20,7 @@
   }: {
     lists: PickerLists;
     today: string;
+    lastRoastDate?: string | null;
     pricing?: OrderChoices | null;
     fromOrder?: number | null;
     roaster?: string | null;
@@ -52,6 +54,7 @@
   {rest}
   {lists}
   today={day.value}
+  {lastRoastDate}
   submitLabel="Add bag"
   adding
   cancelHref="/"
