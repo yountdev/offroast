@@ -99,6 +99,8 @@ async function fresh(SQL: SqlJsStatic, seed = import("./seed")) {
 export async function open() {
   // Compile sql.js while IndexedDB opens and the saved demo is read.
   const sqlReady = init({ locateFile: () => wasm });
+  // Prevent an unhandled rejection if IndexedDB throws before sqlReady is awaited.
+  sqlReady.catch(() => {});
   const db = await storage();
 
   const tx = db.transaction("collection", "readwrite");

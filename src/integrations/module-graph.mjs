@@ -14,15 +14,18 @@ export function staticImports(code) {
 /** Writes each client chunk's static imports, so the Worker can preload a module's whole graph at once. */
 export function moduleGraph() {
   /** @type {URL} */
-  let client;
+  let root;
+  /** @type {URL} */
+  let assets;
   return {
     name: "offroast:module-graph",
     hooks: {
       "astro:config:done": ({ config }) => {
-        client = new URL(config.build.assets + "/", config.build.client);
+        root = config.build.client;
+        assets = new URL(config.build.assets + "/", root);
       },
       "astro:build:done": async ({ logger }) => {
-        const dir = fileURLToPath(client);
+        const dir = fileURLToPath(assets);
         const files = (await readdir(dir)).filter((f) => f.endsWith(".js"));
         /** @type {Record<string, string[]>} */
         const graph = {};
@@ -30,7 +33,7 @@ export function moduleGraph() {
           const imports = staticImports(await readFile(dir + file, "utf8"));
           if (imports.length) graph[file] = imports;
         }
-        await writeFile(dir + MODULE_GRAPH, JSON.stringify(graph));
+        await writeFile(new URL(MODULE_GRAPH, root), JSON.stringify(graph));
         logger.info(`Wrote the import graph for ${files.length} client chunks.`);
       },
     },

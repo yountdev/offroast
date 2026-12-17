@@ -1,5 +1,6 @@
 const ASSETS_PREFIX = "/_astro/";
-const GRAPH_PATH = ASSETS_PREFIX + "module-graph.json";
+const ASSET_URL = /^\/_astro\/[\w.-]+\.js$/;
+const GRAPH_PATH = "/module-graph.json";
 
 export type ModuleGraph = Record<string, string[]>;
 
@@ -21,7 +22,7 @@ export function moduleClosure(graph: ModuleGraph, url: string): string[] {
 export function preloadTags(graph: ModuleGraph, urls: (string | null)[], seen: Set<string>, { self = true } = {}): string {
   let html = "";
   for (const url of urls) {
-    if (!url) continue;
+    if (!url || !ASSET_URL.test(url)) continue;
     for (const dep of self ? [url, ...moduleClosure(graph, url)] : moduleClosure(graph, url)) {
       if (seen.has(dep)) continue;
       seen.add(dep);
@@ -31,14 +32,21 @@ export function preloadTags(graph: ModuleGraph, urls: (string | null)[], seen: S
   return html;
 }
 
-let graphPromise: Promise<ModuleGraph> | undefined;
+let cachedGraph: ModuleGraph | undefined;
 
-function loadGraph(assets: Fetcher, origin: string): Promise<ModuleGraph> {
-  graphPromise ??= assets
-    .fetch(new URL(GRAPH_PATH, origin))
-    .then((res) => (res.ok ? (res.json() as Promise<ModuleGraph>) : {}))
-    .catch(() => ({}));
-  return graphPromise;
+async function loadGraph(assets: Fetcher, origin: string): Promise<ModuleGraph> {
+  if (cachedGraph) return cachedGraph;
+  try {
+    const res = await assets.fetch(new URL(GRAPH_PATH, origin));
+    if (!res.ok) {
+      await res.body?.cancel();
+      return {};
+    }
+    cachedGraph = (await res.json()) as ModuleGraph;
+    return cachedGraph;
+  } catch {
+    return {};
+  }
 }
 
 /**

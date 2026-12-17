@@ -79,7 +79,7 @@
   let {
     preview = null,
     snapshot = null,
-  }: { preview?: { pr: string; sha: string } | null; snapshot?: Promise<QueueSnapshot> | null } = $props();
+  }: { preview?: { pr: string; sha: string } | null; snapshot?: Promise<QueueSnapshot | null> | null } = $props();
   type Screen = Awaited<ReturnType<typeof load>>;
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
@@ -131,15 +131,19 @@
       warm();
     } catch (e) {
       console.error(e);
+      dispose();
+      dispose = () => {};
+      previewing = false;
       error = "Couldn’t open the demo. Check that browser storage is enabled.";
     }
   }
+  const isQueueHash = () => ["", "#", "#/"].includes(location.hash);
   /** On a first visit to the Queue, shows the sample Queue right away; SQLite then renders the same screen. */
   async function showSnapshot() {
-    if (!snapshot || !["", "#", "#/"].includes(location.hash)) return;
+    if (!snapshot || !isQueueHash()) return;
     if (await hasSavedDemo().catch(() => true)) return;
     const saved = await snapshot.catch(() => null);
-    if (!saved || screenData || error) return;
+    if (!saved || !isQueueHash() || screenData || error) return;
     const { today, settings, data } = shiftDates(saved, daysBetween(SEED_DAY, localToday()));
     screenData = { path: "/", search: "", today, settings, page: { view: "Queue", data } } as Screen;
     previewing = true;
@@ -157,6 +161,9 @@
       })
       .catch((e) => {
         console.error(e);
+        dispose();
+        dispose = () => {};
+        previewing = false;
         error = "Couldn’t load the sample collection. Check browser storage or reset the demo.";
       });
     const change = (event: HashChangeEvent) => {
