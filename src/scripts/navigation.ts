@@ -27,7 +27,7 @@ document.addEventListener("astro:before-preparation", (event) => {
   // The unsaved-changes guard runs first; a blocked navigation never loads, so it must not start the progress bar.
   if (event.defaultPrevented) return;
   const root = document.documentElement;
-  const timer = setTimeout(() => root.setAttribute("data-navigating", ""), 180);
+  const timer = setTimeout(() => root.setAttribute("data-navigating", ""), 500);
   const clear = () => {
     clearTimeout(timer);
     root.removeAttribute("data-navigating");
