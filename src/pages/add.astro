@@ -11,16 +11,20 @@ import { addDays, todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
 const today = todayIn();
-const [lists, settings, rest] = await Promise.all([
-  listOptions(env.DB).then(pickerLists),
-  getSettings(env.DB),
-  getRestConfig(env.DB),
-]);
+const since = addDays(today, -60);
 const orderParam = Number(Astro.url.searchParams.get("order"));
-const fromOrder = settings.price_tracking && Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
-const pricing = settings.price_tracking ? await orderChoices(env.DB, today, fromOrder) : null;
-const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrder) ? fromOrder : null;
-const recentRoastDate = await lastRoastDate(env.DB, { orderId: known, since: addDays(today, -60) });
+const requestedOrder = Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
+const settingsPromise = getSettings(env.DB);
+const [lists, settings, rest, pricing, orderRoastDate, latestRoastDate] = await Promise.all([
+  listOptions(env.DB).then(pickerLists),
+  settingsPromise,
+  getRestConfig(env.DB),
+  settingsPromise.then((s) => (s.price_tracking ? orderChoices(env.DB, today, requestedOrder) : null)),
+  requestedOrder === null ? null : lastRoastDate(env.DB, { orderId: requestedOrder, since }),
+  lastRoastDate(env.DB, { since }),
+]);
+const known = requestedOrder !== null && pricing?.orders.some((o) => o.id === requestedOrder) ? requestedOrder : null;
+const recentRoastDate = known === null ? latestRoastDate : orderRoastDate;
 ---
 
 <App settings={settings} title="Add bag">

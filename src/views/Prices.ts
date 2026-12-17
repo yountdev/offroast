@@ -6,7 +6,8 @@ async function sellerNames(db: D1Database) {
 }
 
 export async function loadPrices(db: D1Database) {
-  const [subscriptions, orders, sellers] = await Promise.all([listSubscriptions(db), listOrders(db), sellerNames(db)]);
+  const ordersPromise = listOrders(db);
+  const [subscriptions, orders, sellers] = await Promise.all([listSubscriptions(db, ordersPromise), ordersPromise, sellerNames(db)]);
   return { subscriptions, orders, sellers };
 }
 

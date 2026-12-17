@@ -1,13 +1,6 @@
-import init, { type Database, type SqlValue } from "sql.js";
+import init, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
-import seed from "./seed.sql?raw";
-import pricing from "./pricing.sql?raw";
-import { addDays, daysBetween, localToday } from "../shared/dates";
-
-const migrations = import.meta.glob("../../migrations/*.sql", { query: "?raw", import: "default", eager: true }) as Record<
-  string,
-  string
->;
+import { localToday } from "../shared/dates";
 
 export function adapter(sql: Database): D1Database {
   function prepare(query: string, args: SqlValue[] = []) {
@@ -47,15 +40,6 @@ export function adapter(sql: Database): D1Database {
   } as unknown as D1Database;
 }
 
-export function populate(sql: Database, today: string) {
-  for (const key of Object.keys(migrations).sort()) sql.run(migrations[key]);
-  const shift = daysBetween("2026-12-13", today);
-  const shifted = (text: string) => text.replace(/'([0-9]{4}-[0-9]{2}-[0-9]{2})\b/g, (_, date) => "'" + addDays(date, shift));
-  sql.run(shifted(seed));
-  sql.run(shifted(pricing));
-  sql.run("CREATE TABLE photos (key TEXT PRIMARY KEY, data BLOB, mime TEXT)");
-}
-
 const SNAPSHOT = "v6";
 
 async function storage() {
@@ -81,6 +65,19 @@ function complete(tx: IDBTransaction) {
   });
 }
 
+/** Whether this browser already has a demo collection, which may differ from the sample. */
+export async function hasSavedDemo() {
+  const db = await storage();
+  try {
+    const tx = db.transaction("collection", "readonly");
+    const count = tx.objectStore("collection").count(SNAPSHOT);
+    await complete(tx);
+    return count.result > 0;
+  } finally {
+    db.close();
+  }
+}
+
 export async function reset() {
   const db = await storage();
   const tx = db.transaction("collection", "readwrite");
@@ -91,31 +88,48 @@ export async function reset() {
   await complete(tx);
 }
 
+/** The sample collection's SQL is only fetched when this browser has no saved demo yet, or on reset. */
+async function fresh(SQL: SqlJsStatic, seed = import("./seed")) {
+  const { populate } = await seed;
+  const sql = new SQL.Database();
+  populate(sql, localToday());
+  return sql;
+}
+
 export async function open() {
-  const SQL = await init({ locateFile: () => wasm });
+  // Compile sql.js while IndexedDB opens and the saved demo is read.
+  const sqlReady = init({ locateFile: () => wasm });
+  // Prevent an unhandled rejection if IndexedDB throws before sqlReady is awaited.
+  sqlReady.catch(() => {});
   const db = await storage();
-  function fresh() {
-    const sql = new SQL.Database();
-    populate(sql, localToday());
-    return sql;
-  }
 
   const tx = db.transaction("collection", "readwrite");
   const store = tx.objectStore("collection");
   const current = store.get("revision");
   for (const old of ["v1", "v2", "v3", "v4", "v5"]) store.delete(old);
   const bytes = store.get(SNAPSHOT);
-  let seeded: Uint8Array | undefined;
-  bytes.onsuccess = () => {
-    if (bytes.result) return;
-    const initial = fresh();
-    seeded = initial.export();
-    store.put(seeded, SNAPSHOT);
-    initial.close();
-  };
   await complete(tx);
   let revision = current.result as string | undefined;
-  let snapshot: Uint8Array = bytes.result ?? seeded;
+  let snapshot = bytes.result as Uint8Array | undefined;
+  const seed = snapshot ? null : import("./seed");
+  const SQL = await sqlReady;
+
+  if (seed) {
+    const initial = await fresh(SQL, seed);
+    const seeded = initial.export();
+    initial.close();
+    // Another tab may have saved its own copy while this one was seeding.
+    const tx = db.transaction("collection", "readwrite");
+    const store = tx.objectStore("collection");
+    const latest = store.get(SNAPSHOT);
+    const latestRevision = store.get("revision");
+    latest.onsuccess = () => {
+      if (!latest.result) store.put(seeded, SNAPSHOT);
+    };
+    await complete(tx);
+    snapshot = (latest.result as Uint8Array | undefined) ?? seeded;
+    revision = latestRevision.result as string | undefined;
+  }
   let sql = new SQL.Database(snapshot);
 
   async function save(value: Uint8Array, resetting = false) {
@@ -160,7 +174,7 @@ export async function open() {
   }
   function restart() {
     return enqueue(async () => {
-      const next = fresh();
+      const next = await fresh(SQL);
       const bytes = next.export();
       try {
         await save(bytes, true);

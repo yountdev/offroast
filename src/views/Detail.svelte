@@ -12,8 +12,8 @@
   import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
-  import type { loadDetail } from "./Detail";
-  export let data: Awaited<ReturnType<typeof loadDetail>>;
+  import type { DetailData } from "./Detail";
+  export let data: DetailData;
   const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron, roastLevel } = data;
   const since = bag ? dosesSince(bag) : null;
   const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;

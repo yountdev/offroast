@@ -6,11 +6,11 @@ import { loadOrderPage } from "../../views/Prices";
 import { getSettings } from "../../lib/db/stats";
 import { todayIn } from "../../shared/dates";
 
-if (!(await getSettings(env.DB)).price_tracking) return Astro.redirect("/settings/prices");
-const data = await loadOrderPage(env.DB, Astro.params.id ?? "");
+const [settings, data] = await Promise.all([getSettings(env.DB), loadOrderPage(env.DB, Astro.params.id ?? "")]);
+if (!settings.price_tracking) return Astro.redirect("/settings/prices");
 if (!data.order) Astro.response.status = 404;
 ---
 
-<App title={data.order?.title ?? "Order not found"} back>
+<App settings={settings} title={data.order?.title ?? "Order not found"} back>
   <OrderPage client:load {...data} today={todayIn()} />
 </App>

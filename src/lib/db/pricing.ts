@@ -231,15 +231,17 @@ export async function deleteOrder(db: D1Database, id: number) {
   if (deleted.meta.changes === 0) throw notFound("Order");
 }
 
-export async function listSubscriptions(db: D1Database) {
-  const { results } = await db
-    .prepare(
-      `SELECT sub.id, s.name AS seller, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active
-         FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
-        ORDER BY sub.active DESC, s.name COLLATE NOCASE`,
-    )
-    .all<{ id: number; seller: string; bags_per_box: number; price_cents: number; shipping_cents: number; tax_cents: number; active: number }>();
-  const orders = await listOrders(db);
+export async function listSubscriptions(db: D1Database, ordersPromise: Promise<OrderListItem[]> = listOrders(db)) {
+  const [{ results }, orders] = await Promise.all([
+    db
+      .prepare(
+        `SELECT sub.id, s.name AS seller, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active
+           FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
+          ORDER BY sub.active DESC, s.name COLLATE NOCASE`,
+      )
+      .all<{ id: number; seller: string; bags_per_box: number; price_cents: number; shipping_cents: number; tax_cents: number; active: number }>(),
+    ordersPromise,
+  ]);
   return results.map((sub) => ({
     ...sub,
     active: sub.active === 1,
@@ -296,9 +298,10 @@ export async function deleteSubscription(db: D1Database, id: number) {
 
 /** What the bag form's Order field offers. */
 export async function orderChoices(db: D1Database, today: string, currentOrderId: number | null = null) {
+  const ordersPromise = listOrders(db);
   const [orders, subscriptions, sellers] = await Promise.all([
-    listOrders(db),
-    listSubscriptions(db),
+    ordersPromise,
+    listSubscriptions(db, ordersPromise),
     db.prepare("SELECT name FROM sellers ORDER BY name COLLATE NOCASE").all<{ name: string }>(),
   ]);
   const since = addDays(today, -60);

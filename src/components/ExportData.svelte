@@ -2,7 +2,7 @@
   import Icon from "./Icon.svelte";
   import DateInput from "./DateInput.svelte";
   import { addDays } from "../shared/dates";
-  import { BAG_STATES } from "../shared/schemas";
+  import { BAG_STATES } from "../shared/enums";
   import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
 
   type BagState = (typeof BAG_STATES)[number];

@@ -7,7 +7,7 @@
   import { compareByRoastDate, type Bag } from "../lib/db/bags";
   import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../shared/rest-window";
-  import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/schemas";
+  import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/enums";
   import { sameText } from "../shared/text-values";
   import type { loadHistory } from "./History";
   export let data: Awaited<ReturnType<typeof loadHistory>>;

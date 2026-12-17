@@ -7,7 +7,7 @@ export async function loadRewind(db: D1Database, today: string, yearParam: strin
   const defaultYear = rewindYearFor(today);
   const parsed = yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : defaultYear;
   const year = parsed >= 1970 && parsed <= currentYear + 1 ? parsed : defaultYear;
-  const report = buildRewind(await listBags(db, {}, today), year, weeklyGrams, currentYear);
-  const spend = prices ? await loadSpend(db, today, String(year)) : null;
+  const [bags, spend] = await Promise.all([listBags(db, {}, today), prices ? loadSpend(db, today, String(year)) : null]);
+  const report = buildRewind(bags, year, weeklyGrams, currentYear);
   return { report, spend: spend && spend.pricedBags > 0 ? spend : null };
 }

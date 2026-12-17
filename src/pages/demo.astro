@@ -1,17 +1,47 @@
 ---
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import Base from "../layouts/Base.astro";
-import Demo from "../demo/Demo.svelte";
-import { env } from "cloudflare:workers";
+import DemoBanner from "../demo/DemoBanner.svelte";
+import AppHeader from "../components/nav/AppHeader.svelte";
+import TabBar from "../components/nav/TabBar.svelte";
+import { MAIN_CLASS } from "../components/nav/links";
 
-const preview =
-  "PREVIEW_PR" in env && env.PREVIEW_PR
-    ? { pr: String(env.PREVIEW_PR), sha: "PREVIEW_SHA" in env ? String(env.PREVIEW_SHA) : "" }
-    : null;
+// Served as a static file. Previews bake their PR number in at build time.
+export const prerender = true;
+const preview = __DEMO_PREVIEW__;
 ---
 <Base title={preview ? `PR #${preview.pr}` : "Demo"}>
   <link slot="head" rel="preload" href={wasm} as="fetch" crossorigin />
-  <Demo client:only="svelte" {preview}>
-    <p slot="fallback" class="mx-auto max-w-5xl p-6">Opening the demo…</p>
-  </Demo>
+  <div id="demo-root">
+    <header class="font-ui" inert><DemoBanner {preview} /></header>
+    <div inert><AppHeader path="/" /></div>
+    <main id="main-content" tabindex="-1" class={MAIN_CLASS}><p role="status">Opening the demo…</p></main>
+    <div inert><TabBar path="/" /></div>
+  </div>
 </Base>
+
+<script>
+  import type { QueueSnapshot } from "../demo/snapshot";
+
+  // Loads alongside the demo so a first visit to the Queue can render before SQLite is ready.
+  const snapshot = ["", "#", "#/"].includes(location.hash)
+    ? import("../demo/queue-snapshot.json")
+        .then((m) => m.default as unknown as QueueSnapshot)
+        .catch(() => null)
+    : null;
+  // Dynamic imports let Vite preload every chunk the demo needs in one round.
+  void Promise.all([import("svelte"), import("../demo/Demo.svelte")])
+    .then(([{ mount }, { default: Demo }]) => {
+      const target = document.getElementById("demo-root")!;
+      target.replaceChildren();
+      mount(Demo, { target, props: { preview: __DEMO_PREVIEW__, snapshot } });
+    })
+    .catch((e) => {
+      console.error(e);
+      const status = document.querySelector("#main-content [role='status']");
+      if (status) {
+        status.setAttribute("role", "alert");
+        status.textContent = "Couldn’t open the demo. Reload the page to try again.";
+      }
+    });
+</script>

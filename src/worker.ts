@@ -2,6 +2,7 @@ import { handle } from "@astrojs/cloudflare/handler";
 import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-association";
 import { writeBackup } from "./lib/backup";
 import { pruneTombstones } from "./lib/db/changes";
+import { withModulePreloads } from "./lib/module-preloads";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
 import { todayIn } from "./shared/dates";
@@ -23,11 +24,12 @@ async function reminders(env: Env, time: Date) {
 }
 
 export default {
-  fetch(request, env, ctx) {
-    if (new URL(request.url).pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
       return appleAppSiteAssociation(env.APPLE_APP_IDS);
     }
-    return handle(request, env, ctx);
+    return withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin);
   },
   async scheduled(controller, env, ctx) {
     const time = new Date(controller.scheduledTime);
