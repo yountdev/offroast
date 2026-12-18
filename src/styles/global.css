@@ -90,6 +90,12 @@
 @layer base {
   :root {
     color-scheme: light dark;
+    scrollbar-gutter: stable;
+  }
+  @supports not (scrollbar-gutter: stable) {
+    :root {
+      overflow-y: scroll;
+    }
   }
   html,
   body {
