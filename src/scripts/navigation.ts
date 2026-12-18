@@ -7,6 +7,7 @@ window.addEventListener("hashchange", () => {
   if (typeof history.state?.index === "number") currentIndex = history.state.index;
 });
 let stack: { motion: string; from: DOMRect } | undefined;
+let instant = false;
 let sidebarTop: number | undefined;
 const stackProps = ["--stack-shift", "--old-shift", "--old-feather", "--old-clip-top", "--old-clip-bottom", "--new-clip-bottom"];
 
@@ -24,6 +25,7 @@ function visibleLink(href: string) {
 document.addEventListener("astro:before-preparation", (event) => {
   stack = undefined;
   sidebarTop = undefined;
+  instant = false;
   // The unsaved-changes guard runs first; a blocked navigation never loads, so it must not start the progress bar.
   if (event.defaultPrevented) return;
   const root = document.documentElement;
@@ -53,6 +55,7 @@ document.addEventListener("astro:before-preparation", (event) => {
     document.documentElement.toggleAttribute("data-settings-motion", settings);
     event.newDocument.documentElement.toggleAttribute("data-settings-motion", settings);
     sidebarTop = settings ? document.querySelector("[data-settings-nav]")?.getBoundingClientRect().top : undefined;
+    instant = motion === "none";
     if (!old || !next || motion === "none") return;
     // Separate snapshots keep long lists at their natural size when the destination is shorter.
     old.style.viewTransitionName = "departing";
@@ -102,6 +105,9 @@ document.addEventListener("astro:after-swap", () => {
 });
 
 document.addEventListener("astro:before-swap", (event) => {
+  // Skipping also stops the header marker from gliding between sections.
+  if (instant) event.viewTransition.skipTransition();
+  instant = false;
   const origin = position(event.sourceElement);
   const traverse = event.navigationType === "traverse";
   const leavingIndex = traverse ? currentIndex : (history.state?.index ?? currentIndex);
