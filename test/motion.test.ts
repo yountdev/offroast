@@ -51,6 +51,21 @@ describe("pageMotion", () => {
 
   it("dissolves between top-level tabs", () => {
     expect(pageMotion(url("/"), url("/stats"), true, false)).toEqual({ target: "main", motion: "fade" });
-    expect(pageMotion(url("/stats"), url("/settings/account"), true, false)).toEqual({ target: "main", motion: "fade" });
+    expect(pageMotion(url("/stats"), url("/board"), true, false)).toEqual({ target: "main", motion: "fade" });
+  });
+
+  it("switches instantly between the main app, Settings and Help", () => {
+    const none = { target: "main", motion: "none" };
+    expect(pageMotion(url("/stats"), url("/settings/account"), true, false)).toEqual(none);
+    expect(pageMotion(url("/?view=open"), url("/settings"), false, false)).toEqual(none);
+    expect(pageMotion(url("/settings/prices"), url("/all?q=kenya"), true, true)).toEqual(none);
+    expect(pageMotion(url("/board"), url("/help"), true, false)).toEqual(none);
+    expect(pageMotion(url("/help/freezing"), url("/bags/12"), true, false)).toEqual(none);
+    expect(pageMotion(url("/settings"), url("/help"), true, false)).toEqual(none);
+    expect(pageMotion(url("/help"), url("/settings/rest"), false, false)).toEqual(none);
+  });
+
+  it("keeps fades between Help pages", () => {
+    expect(pageMotion(url("/help"), url("/help/freezing"), true, false)).toEqual({ target: "main", motion: "fade" });
   });
 });
