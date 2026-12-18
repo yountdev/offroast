@@ -4,6 +4,8 @@ export const queueViews = ["all", "open", "sealed", "frozen"] as const;
 const settings = SETTINGS_GROUPS.flatMap((group) => group.pages.map((page) => page.href));
 const path = (url: URL) => url.pathname.replace(/\/+$/, "") || "/";
 const detail = (pathname: string) => /^\/(bags|orders)\//.test(pathname);
+const section = (pathname: string) =>
+  pathname === "/help" || pathname.startsWith("/help/") ? "help" : pathname.startsWith("/settings") ? "settings" : "app";
 
 function direction(order: readonly string[], from: string, to: string) {
   const a = order.indexOf(from);
@@ -16,6 +18,8 @@ export function pageMotion(from: URL, to: URL, desktop: boolean, back: boolean) 
   const a = path(from);
   const b = path(to);
   if (a === b && from.search === to.search) return { target: "main", motion: "none" };
+  // Settings, Help and the main app are separate places, so moving between them is instant.
+  if (section(a) !== section(b)) return { target: "main", motion: "none" };
   if (a === "/" && b === "/") {
     const view = (url: URL) => url.searchParams.get("view") || "all";
     return { target: "[data-results]", motion: direction(queueViews, view(from), view(to)) };
