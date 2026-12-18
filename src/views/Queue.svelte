@@ -49,10 +49,17 @@
     {#each pills as p}<a
         href={route(p.href)}
         aria-current={view === p.key ? "page" : undefined}
-        class="inline-flex min-h-[2.1rem] items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-[0.9rem] whitespace-nowrap text-muted max-sm:flex-auto no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:gap-1.5 sm:px-3 pointer-coarse:min-h-11"
+        class="inline-flex min-h-[2.1rem] items-center justify-center rounded-md border border-line bg-surface px-1.5 text-[0.9rem] whitespace-nowrap text-muted max-sm:flex-auto no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:px-3 pointer-coarse:min-h-11"
       >
-        <span>{p.label}</span>
-        <span class="tabular-nums opacity-80">{counts[p.key]}</span>
+        <span class="grid">
+          {#each [false, true] as ghost}<span
+              aria-hidden={ghost || undefined}
+              class={`col-start-1 row-start-1 inline-flex items-center justify-center gap-1 sm:gap-1.5 ${ghost ? "invisible font-semibold" : ""}`}
+            >
+              <span>{p.label}</span>
+              <span class="tabular-nums opacity-80">{counts[p.key]}</span>
+            </span>{/each}
+        </span>
       </a>{/each}
   </nav>{/if}
 <div data-results>
