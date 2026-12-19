@@ -171,6 +171,7 @@ export function showToast(
     link?: ToastLink;
     action?: ToastAction;
     duration?: number;
+    wrap?: boolean;
   } = {},
 ) {
   const parsed = opts.error || opts.description !== undefined ? { title: message } : parseToastMessage(message);
@@ -191,6 +192,7 @@ export function showToast(
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
     options.class = opts.undo ? `offroast-toast-${tone} offroast-toast-has-undo` : `offroast-toast-${tone}`;
+    if (opts.wrap) options.class += " offroast-toast-wrap";
   } else if (!description) {
     options.description = message;
   }
@@ -305,5 +307,5 @@ export function notifyIfUpdated(
   }
   remember(current);
   const description = build.preview ? `Now on ${build.commit}` : __APP_FEATURE__ || `offroast v${build.version}`;
-  showToast("Updated", { id: "app-updated", description, tone: "muted", duration: 6000 });
+  showToast("Updated", { id: "app-updated", description, tone: "muted", wrap: true, duration: 6000 });
 }

@@ -994,6 +994,15 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-content] {
+  align-items: flex-start;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-description].offroast-toast-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast [data-button].offroast-toast-action {
   order: 2;
   flex-shrink: 0;

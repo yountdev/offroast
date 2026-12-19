@@ -42,7 +42,7 @@ describe("notifyIfUpdated", () => {
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Test feature", class: "offroast-toast-muted", duration: 6000 }),
+      expect.objectContaining({ id: "app-updated", description: "Test feature", class: expect.stringContaining("offroast-toast-muted"), duration: 6000 }),
     );
   });
 
