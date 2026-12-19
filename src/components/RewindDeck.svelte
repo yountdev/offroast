@@ -62,6 +62,7 @@
   });
 
   let deckEl = $state<HTMLElement | null>(null);
+  let controlsEl = $state<HTMLElement | null>(null);
   let index = $state(0);
   let direction = $state<1 | -1>(1);
   let viewAll = $state(false);
@@ -198,11 +199,10 @@
 
   const lotHeadline = $derived(houseLotHeadline(report));
 
-  async function focusSlideHeading(scrollToDeck: boolean) {
+  async function focusSlideHeading(revealControls: boolean) {
     await tick();
-    if (scrollToDeck && deckEl && typeof deckEl.scrollIntoView === "function") {
-      const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      deckEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    if (revealControls && controlsEl && controlsEl.getBoundingClientRect().top < 0) {
+      controlsEl.scrollIntoView({ block: "start" });
     }
     const heading = deckEl?.querySelector<HTMLElement>("article h2[tabindex='-1']");
     heading?.focus({ preventScroll: true });
@@ -342,7 +342,7 @@
     </div>
   </section>
 {:else}
-  <div bind:this={deckEl} class="mx-auto max-w-[44rem] scroll-mt-4">
+  <div bind:this={deckEl} class="mx-auto max-w-[44rem]">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2 font-ui">
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose year">
         {#each report.availableYears as y (y)}
@@ -388,6 +388,38 @@
           </button>
         {/each}
       </nav>
+    {/if}
+
+    {#if !viewAll && slides.length > 1}
+      <div bind:this={controlsEl} class="mb-4 grid scroll-mt-4 grid-cols-[1fr_auto_1fr] items-center gap-3 font-ui">
+        <button
+          type="button"
+          class="btn btn-quiet justify-self-start"
+          disabled={index === 0}
+          aria-keyshortcuts="ArrowLeft"
+          onclick={prev}
+        >
+          <Icon name="caret-left" />
+          Previous
+        </button>
+
+        <span class="inline-flex items-center justify-center gap-2 text-[0.9rem] whitespace-nowrap tabular-nums text-muted" aria-live="polite">
+          <span>{index + 1} / {slides.length}</span>
+          {#if activeSlide}
+            <span class="sr-only sm:not-sr-only text-ink/80">{activeSlide.label}</span>
+          {/if}
+        </span>
+
+        <button
+          type="button"
+          class={`${index === slides.length - 1 ? "btn btn-quiet" : "btn"} justify-self-end`}
+          aria-keyshortcuts={index === slides.length - 1 ? undefined : "ArrowRight Space"}
+          onclick={next}
+        >
+          {index === slides.length - 1 ? "Replay" : "Next"}
+          <Icon name={index === slides.length - 1 ? "arrow-counter-clockwise" : "caret-right"} />
+        </button>
+      </div>
     {/if}
 
     <section
@@ -1224,37 +1256,6 @@
       </div>
     {/if}
 
-    {#if !viewAll && slides.length > 1}
-      <div class="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 font-ui">
-        <button
-          type="button"
-          class="btn btn-quiet justify-self-start"
-          disabled={index === 0}
-          aria-keyshortcuts="ArrowLeft"
-          onclick={prev}
-        >
-          <Icon name="caret-left" />
-          Previous
-        </button>
-
-        <span class="inline-flex items-center justify-center gap-2 text-[0.9rem] whitespace-nowrap tabular-nums text-muted" aria-live="polite">
-          <span>{index + 1} / {slides.length}</span>
-          {#if activeSlide}
-            <span class="sr-only sm:not-sr-only text-ink/80">{activeSlide.label}</span>
-          {/if}
-        </span>
-
-        <button
-          type="button"
-          class={`${index === slides.length - 1 ? "btn btn-quiet" : "btn"} justify-self-end`}
-          aria-keyshortcuts={index === slides.length - 1 ? undefined : "ArrowRight Space"}
-          onclick={next}
-        >
-          {index === slides.length - 1 ? "Replay" : "Next"}
-          <Icon name={index === slides.length - 1 ? "arrow-counter-clockwise" : "caret-right"} />
-        </button>
-      </div>
-    {/if}
   </div>
 {/if}
 
