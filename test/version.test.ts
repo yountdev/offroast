@@ -37,6 +37,9 @@ describe("latestFeature", () => {
   it("returns the newest feat subject without its prefix", () => {
     expect(latestFeature([c("feat: older one"), c("fix: x"), c("feat(ui): rest windows on the board"), c("chore: y")])).toBe("Rest windows on the board");
   });
+  it("drops the squash-merge PR suffix", () => {
+    expect(latestFeature([c("feat(queue): redesign Up next (#49)")])).toBe("Redesign Up next");
+  });
   it("is empty when there is no feat", () => {
     expect(latestFeature([c("fix: a")])).toBe("");
   });

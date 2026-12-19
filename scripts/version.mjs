@@ -28,7 +28,10 @@ export function versionFrom(commits) {
 export function latestFeature(commits) {
   for (const { subject } of [...commits].reverse()) {
     const match = /^feat(?:\([\w./-]+\))?!?: (\S.*)$/.exec(subject);
-    if (match) return match[1].charAt(0).toUpperCase() + match[1].slice(1);
+    if (match) {
+      const title = match[1].replace(/\s+\(#\d+\)$/, "");
+      return title.charAt(0).toUpperCase() + title.slice(1);
+    }
   }
   return "";
 }
