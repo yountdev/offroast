@@ -49,14 +49,14 @@
 >
   <div class="grid grid-cols-1 items-center max-sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
     <div class="flex shrink-0 items-center justify-between gap-3 max-sm:col-span-2 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
-      <div class="flex items-baseline gap-2.5 md:flex-col md:items-start md:gap-0.5">
+      <div class="flex items-center gap-2.5 md:flex-col md:items-start md:gap-0.5">
         <h2 id="up-next" class="m-0 text-[0.85rem] font-semibold whitespace-nowrap text-ink">Up next</h2>
         <button
           type="button"
           popovertarget="up-next-why"
           aria-expanded="false"
-          class="inline-flex cursor-pointer items-center rounded text-[0.75rem] whitespace-nowrap text-muted underline decoration-line underline-offset-2 transition-colors hover:text-ink hover:decoration-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:-mx-1.5 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center pointer-coarse:px-2"
-        >Why?<span class="sr-only">{" "}(how Up next picks this bag)</span></button>
+          class="inline-flex cursor-pointer items-center rounded text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:-mr-3 pointer-coarse:-ml-4 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
+        ><Icon name="question" size={16} /><span class="sr-only">Why? (how Up next picks this bag)</span></button>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-1.5 md:hidden">
         <StateChip state={bag.state} />
