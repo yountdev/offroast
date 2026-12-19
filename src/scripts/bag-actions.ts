@@ -139,9 +139,7 @@ document.addEventListener(
   "toggle",
   (event) => {
     const popover = event.target as HTMLElement;
-    const isMenu = popover.matches?.("[data-bag-menu]");
-    const isWhy = popover.matches?.("[data-up-next-why]");
-    if (!isMenu && !isWhy) return;
+    if (!popover.matches?.("[data-bag-menu]")) return;
     const buttons = document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(popover.id)}"]`);
     const open = (event as ToggleEvent).newState === "open";
     const button = open ? [...buttons].find((el) => el.getClientRects().length) : null;
@@ -150,15 +148,13 @@ document.addEventListener(
     const r = button.getBoundingClientRect();
     const width = popover.offsetWidth;
     const height = popover.offsetHeight;
-    const preferredLeft = isWhy ? r.left : r.right - width;
-    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - width - 8));
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
     const bar = document.querySelector<HTMLElement>("[data-tabbar]");
     const floor = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
     const below = r.bottom + 4 + height <= floor - 8;
     popover.style.left = `${left}px`;
     popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
-    if (isMenu) popover.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    else popover.focus();
+    popover.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
   },
   true,
 );
@@ -185,7 +181,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("scroll", () => {
-  for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open, [data-up-next-why]:popover-open")) {
+  for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
     if (!popover.querySelector("button:disabled")) popover.hidePopover();
   }
 }, { passive: true });

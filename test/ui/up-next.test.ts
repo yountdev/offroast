@@ -78,10 +78,6 @@ describe("UpNext", () => {
     expect(screen.getByText("In peak, 4 days left")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
 
-    const whyBtn = screen.getByRole("button", { name: "Why? (how Up next picks this bag)" });
-    expect(whyBtn.getAttribute("popovertarget")).toBe("up-next-why");
-    expect(whyBtn.hasAttribute("aria-haspopup")).toBe(false);
-    expect(screen.getByRole("link", { name: "Queue help" }).getAttribute("href")).toBe("/help/queue");
     expect(screen.queryByRole("link", { name: /View all/ })).toBeNull();
 
     const btn = screen.getByRole("button", { name: "Open bag (Bukeye)" });
@@ -122,7 +118,6 @@ describe("UpNext", () => {
 
     expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Rest settings" }).getAttribute("href")).toBe("/settings/rest");
     expect(screen.getByRole("button", { name: "Open bag (Bukeye)" })).toBeTruthy();
   });
 

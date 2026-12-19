@@ -51,12 +51,6 @@
     <div class="flex shrink-0 items-center justify-between gap-3 max-sm:col-span-2 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
       <div class="flex items-center gap-2.5 md:gap-1.5">
         <h2 id="up-next" class="m-0 text-[0.85rem] font-semibold whitespace-nowrap text-ink">Up next</h2>
-        <button
-          type="button"
-          popovertarget="up-next-why"
-          aria-expanded="false"
-          class="inline-flex cursor-pointer items-center rounded text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:-mr-3 pointer-coarse:-ml-4 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
-        ><Icon name="question" size={16} /><span class="sr-only">Why? (how Up next picks this bag)</span></button>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-1.5 md:hidden">
         <StateChip state={bag.state} />
@@ -113,23 +107,4 @@
   </div>
 
   <p data-up-next-error class="m-0 hidden text-[0.82rem] text-danger"></p>
-
-  <div id="up-next-why" popover tabindex="-1" data-up-next-why="" class="up-next-why">
-    {#if reasonInfo}
-      <p class="m-0">
-        Up next picks from unopened bags: past peak first, then peak ending soonest, frozen at peak, ready, and closest to ready.
-      </p>
-    {:else}
-      <p class="m-0">With rest windows off, Up next picks your most rested unopened bag.</p>
-    {/if}
-    <p class="mt-2 mb-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.82rem] text-muted">
-      <a href={route("/help/queue")} class="font-medium text-accent underline underline-offset-2 hover:text-ink">Queue help</a>
-      {#if !reasonInfo}
-        <a
-          href={route("/settings/rest")}
-          class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
-        >Rest settings</a>
-      {/if}
-    </p>
-  </div>
 </section>
