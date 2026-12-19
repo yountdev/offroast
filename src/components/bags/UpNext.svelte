@@ -26,6 +26,12 @@
         : "",
   );
 
+  const reasonText = $derived.by(() => {
+    const text = reasonInfo?.text;
+    if (!text) return null;
+    const bare = frozen ? text.replace(/^Frozen, /, "") : text;
+    return bare.charAt(0).toUpperCase() + bare.slice(1);
+  });
   const fallback = $derived(bag.days_rested !== null ? "Most rested unopened bag" : "From your unopened bags");
   const action = $derived(frozen ? "thaw-seal" : "open");
   const actionIcon: IconName = $derived(frozen ? "box-arrow-up" : "scissors");
@@ -73,11 +79,12 @@
       </span>
     </div>
 
-    <p class="m-0 min-w-0 overflow-hidden text-[0.9rem] leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
-      <span class="-ml-[1em] flex flex-wrap items-baseline gap-y-0.5">
-        <span class={`inline-flex max-w-full items-baseline ${urgencyClass}`}>{@render sep()}<span>{reasonInfo ? reasonInfo.text : fallback}</span></span>
+    <p class="m-0 min-w-0 overflow-hidden text-[0.9rem] max-sm:text-[0.82rem] leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
+      <span class="-ml-[1em] flex flex-wrap items-baseline gap-y-0.5 max-sm:flex-nowrap">
+        {#if place}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span class="truncate">{place}</span></span>{/if}
+        <span class={`inline-flex max-w-full items-baseline ${urgencyClass}${reasonInfo?.urgency ? "" : " max-sm:hidden"}`}>{@render sep()}<span>{reasonText ?? fallback}</span></span>
         {#if bag.days_rested !== null}
-          <span class="inline-flex max-w-full items-baseline whitespace-nowrap tabular-nums" title={restTitle}>
+          <span class="inline-flex max-w-full shrink-0 items-baseline whitespace-nowrap tabular-nums" title={restTitle}>
             {@render sep()}<span>{bag.days_rested} {bag.days_rested === 1 ? "day" : "days"} rested</span>
           </span>
         {/if}

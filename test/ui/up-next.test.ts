@@ -74,7 +74,7 @@ describe("UpNext", () => {
 
     expect(screen.getByRole("heading", { name: "Up next" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Bukeye" }).getAttribute("href")).toBe("/bags/2");
-    expect(screen.getByText("Sey / Burundi")).toBeTruthy();
+    expect(screen.getAllByText("Sey / Burundi").length).toBeGreaterThan(0);
     expect(screen.getByText("In peak, 4 days left")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
 
@@ -139,7 +139,7 @@ describe("UpNext", () => {
       },
     });
 
-    expect(screen.getByText("Frozen, in peak")).toBeTruthy();
+    expect(screen.getByText("In peak")).toBeTruthy();
     const btn = screen.getByRole("button", { name: "Thaw (Las Flores Sidra)" });
     expect(btn.dataset.bagAction).toBe("thaw-seal");
     expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
@@ -174,7 +174,7 @@ describe("UpNext", () => {
       },
     });
 
-    expect(screen.getByText("Frozen, resting")).toBeTruthy();
+    expect(screen.getByText("Resting")).toBeTruthy();
     const quietBtn = screen.getByRole("button", { name: "Thaw anyway (Frozen Pink Bourbon)" });
     expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
     expect(quietBtn.dataset.bagAction).toBe("thaw-seal");
