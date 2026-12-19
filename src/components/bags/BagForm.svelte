@@ -643,6 +643,15 @@
     formEl.requestSubmit();
   }
 
+  function cancelClear() {
+    confirmClearDraft = false;
+    void tick().then(() => clearDraftBtn?.focus());
+  }
+
+  function cancelClearOnEscape(e: KeyboardEvent) {
+    if (e.key === "Escape") cancelClear();
+  }
+
   function addRoastDate() {
     askRoastDate = false;
     roastDateInput?.focus();
@@ -654,29 +663,20 @@
 
 <form bind:this={formEl} class="grid gap-6" {onsubmit} novalidate aria-busy={busy ? "true" : undefined}>
   {#if draftRestored}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-[0.85rem] text-muted"
       role="status"
-      onkeydown={(e) => {
-        if (e.key === "Escape" && confirmClearDraft) {
-          confirmClearDraft = false;
-          void tick().then(() => clearDraftBtn?.focus());
-        }
-      }}
     >
       {#if confirmClearDraft}
         <span>Clear restored draft?</span>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" class="btn btn-small btn-danger" onclick={clearDraft}>Yes, clear</button>
+          <button type="button" class="btn btn-small btn-danger" onclick={clearDraft} onkeydown={cancelClearOnEscape}>Yes, clear</button>
           <button
             bind:this={keepDraftBtn}
             type="button"
             class="btn btn-small btn-quiet"
-            onclick={() => {
-              confirmClearDraft = false;
-              void tick().then(() => clearDraftBtn?.focus());
-            }}
+            onclick={cancelClear}
+            onkeydown={cancelClearOnEscape}
           >
             Keep
           </button>
