@@ -282,7 +282,7 @@
               <Icon name="snowflake" size={16} /> Freeze bag
             </button>
             <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today, mode: "doses" }), { message: `${bag.name} frozen in single doses.`, undo: { type: "thaw", id: bag.id } })}>
-              <Icon name="test-tube" size={16} /> <span>Freeze <span class="max-sm:sr-only">single </span>doses</span>
+              <Icon name="test-tube" size={16} /> <span>Freeze <span class="max-sm:sr-only">single{" "}</span>doses</span>
             </button>
           {/if}
           <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }), { message: `${bag.name} marked empty.`, undo: { type: "state", id: bag.id, state: "open", doses, opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
