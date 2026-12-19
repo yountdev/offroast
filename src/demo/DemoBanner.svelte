@@ -2,14 +2,14 @@
   import Icon from "../components/Icon.svelte";
 
   let { preview = null, onrestart }: { preview?: { pr: string; sha: string } | null; onrestart?: () => void } = $props();
-  const note = "Bags, prices and orders are made up. Not affiliated with or endorsed by any roaster.";
+  const note = "All data is made up and not affiliated with any roaster.";
 </script>
 
 {#if preview}
   <aside aria-label="Development preview" class="preview-banner">
     <div class="demo-bar">
       <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
-      <span class="privacy">{preview.sha ? `Build ${preview.sha}. ` : ""}Not the live app.</span>
+      <span class="privacy">{preview.sha ? `Build ${preview.sha}` : "Not the live app"}</span>
       <span class="made-up">{note}</span>
       <button type="button" onclick={() => onrestart?.()} aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
@@ -133,19 +133,8 @@
     border-radius: 0.375rem;
   }
 
-  @media (max-width: 60rem) {
-    .preview-banner .privacy {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-  }
-
   @media (max-width: 72rem) {
-    .demo-banner .privacy {
+    .privacy {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -155,26 +144,13 @@
     }
   }
 
-  /* The made-up data note gets its own row when it can't share one. */
-  .preview-banner .demo-bar {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-
-  .preview-banner .made-up {
-    order: 1;
-    flex-basis: 100%;
-    padding-bottom: 0.625rem;
-    line-height: 1.35;
-  }
-
-  @media (max-width: 60rem) {
-    .demo-banner .demo-bar {
+  @media (max-width: 56rem) {
+    .demo-bar {
       flex-wrap: wrap;
       row-gap: 0;
     }
 
-    .demo-banner .made-up {
+    .made-up {
       order: 1;
       flex-basis: 100%;
       padding-bottom: 0.625rem;
