@@ -70,9 +70,46 @@ describe("notifyIfUpdated", () => {
     notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
     expect(localStorage.getItem(KEY)).toBe("bbbbbbb");
     expect(toastMock).toHaveBeenCalledWith(
-      "bbbbbbb",
-      expect.objectContaining({ id: "app-updated", description: "Test feature", duration: 6000 }),
+      "Updated to bbbbbbb",
+      expect.objectContaining({ id: "app-updated", description: undefined, duration: 6000 }),
     );
+  });
+
+  it("cancels a pending retry", () => {
+    vi.useFakeTimers();
+    localStorage.setItem(KEY, "1.2.0");
+    const other = document.body.appendChild(document.createElement("li"));
+    other.setAttribute("data-sonner-toast", "");
+    const cancel = notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
+    cancel();
+    other.remove();
+    vi.advanceTimersByTime(20000);
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query }));
+    });
+
+    it("stays silent for a minor release and remembers it", () => {
+      localStorage.setItem(KEY, "1.2.0");
+      notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
+      expect(toastMock).not.toHaveBeenCalled();
+      expect(localStorage.getItem(KEY)).toBe("1.3.0");
+    });
+
+    it("announces a major (breaking) release", () => {
+      localStorage.setItem(KEY, "1.9.0");
+      notifyIfUpdated({ version: "2.0.0", commit: "ccccccc", preview: false });
+      expect(toastMock).toHaveBeenCalledWith("v2.0.0", expect.objectContaining({ id: "app-updated" }));
+    });
+
+    it("stays silent on previews", () => {
+      localStorage.setItem(KEY, "aaaaaaa");
+      notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
+      expect(toastMock).not.toHaveBeenCalled();
+    });
   });
 
   it("skips unknown commits and placeholder versions", () => {

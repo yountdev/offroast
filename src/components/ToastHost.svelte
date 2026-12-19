@@ -8,13 +8,15 @@
     restoreScroll();
     flushQueuedToast();
     let idle: number | undefined;
+    let cancel: (() => void) | undefined;
     const timer = window.setTimeout(() => {
-      if (window.requestIdleCallback) idle = window.requestIdleCallback(() => notifyIfUpdated());
-      else notifyIfUpdated();
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(() => (cancel = notifyIfUpdated()));
+      else cancel = notifyIfUpdated();
     }, 3000);
     return () => {
       window.clearTimeout(timer);
       if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      cancel?.();
     };
   });
 </script>

@@ -20,6 +20,7 @@ export default defineConfig({
       __APP_COMMIT__: JSON.stringify(info.commit),
       __APP_FEATURE__: JSON.stringify(info.feature),
       __APP_CHANGELOG__: JSON.stringify(info.changelog),
+      __APP_BUILD__: JSON.stringify(info.build),
       __APP_BUILT_AT__: JSON.stringify(info.builtAt),
       __DEMO_PREVIEW__: JSON.stringify(preview),
     },

@@ -30,7 +30,7 @@
 >
   <div class="flex flex-col items-center gap-x-6 gap-y-1 md:flex-row md:flex-wrap md:items-baseline">
     <div class="flex items-baseline gap-2 font-mono">
-      <span class="font-semibold text-ink">v{__APP_VERSION__}</span>
+      <span class="font-semibold text-ink">v{__APP_VERSION__}+{__APP_BUILD__}</span>
       <code title="Commit">({__APP_COMMIT__})</code>
     </div>
     <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>

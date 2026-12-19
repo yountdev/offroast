@@ -270,8 +270,13 @@ const isNewerMinor = (a: string, b: string) => {
   const [bm, bn] = minorOf(b);
   return am > bm || (am === bm && an > bn);
 };
+const isNewerMajor = (a: string, b: string) => minorOf(a)[0] > minorOf(b)[0];
+const noop = () => {};
 
-/** Announces a new minor or major release (any new commit on previews), waiting out a toast already showing. */
+/**
+ * Announces a new minor or major release (any new commit on previews), waiting out a toast already
+ * showing. On phones only a major (breaking) release is announced. Returns a cancel function.
+ */
 export function notifyIfUpdated(
   build: { version: string; commit: string; preview: boolean } = {
     version: __APP_VERSION__,
@@ -279,15 +284,15 @@ export function notifyIfUpdated(
     preview: __APP_VERSION__.endsWith("-dev") || (typeof __DEMO_PREVIEW__ !== "undefined" && Boolean(__DEMO_PREVIEW__)),
   },
   attempt = 0,
-) {
-  if (demo) return;
+): () => void {
+  if (demo) return noop;
   const current = build.preview ? build.commit : build.version;
-  if (!current || current === "unknown" || current === "0.0.0") return;
+  if (!current || current === "unknown" || current === "0.0.0") return noop;
   let seen: string | null = null;
   try {
     seen = localStorage.getItem(UPDATE_KEY);
   } catch {
-    return;
+    return noop;
   }
   const remember = (value: string) => {
     try {
@@ -296,17 +301,26 @@ export function notifyIfUpdated(
       // ignore storage errors
     }
   };
-  const announce = seen && (build.preview ? seen !== current : isNewerMinor(current, seen));
+  const phone = typeof matchMedia === "function" && matchMedia("(max-width: 47.999rem)").matches;
+  const announce =
+    seen &&
+    (build.preview ? !phone && seen !== current : phone ? isNewerMajor(current, seen) : isNewerMinor(current, seen));
   if (!announce) {
     remember(!build.preview && seen && isNewerMinor(seen, current) ? seen : current);
-    return;
+    return noop;
   }
   if (attempt < 3 && document.querySelector("[data-sonner-toast]")) {
-    setTimeout(() => notifyIfUpdated(build, attempt + 1), 5000);
-    return;
+    let cancelNext = noop;
+    const timer = setTimeout(() => {
+      cancelNext = notifyIfUpdated(build, attempt + 1);
+    }, 5000);
+    return () => {
+      clearTimeout(timer);
+      cancelNext();
+    };
   }
   remember(current);
-  const feature = __APP_FEATURE__.length > 90 ? `${__APP_FEATURE__.slice(0, 89)}…` : __APP_FEATURE__;
+  const feature = build.preview ? "" : __APP_FEATURE__.length > 90 ? `${__APP_FEATURE__.slice(0, 89)}…` : __APP_FEATURE__;
   const label = build.preview ? build.commit : `v${build.version}`;
   showToast(feature ? label : `Updated to ${label}`, {
     id: "app-updated",
@@ -316,4 +330,5 @@ export function notifyIfUpdated(
     link: { label: "Changelog", href: route("/changelog") },
     duration: 6000,
   });
+  return noop;
 }
