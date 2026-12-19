@@ -255,7 +255,7 @@
           </section>
         </div>
       {:else if page.view === "Help"}{@const HelpPage = mods.HelpPage!.default}<HelpPage slug={page.topic?.slug} />
-      {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}<div class="page-head mx-auto max-w-[44rem]"><h1 class="page-title">Off Roast Rewind</h1></div>
+      {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
