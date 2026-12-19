@@ -18,6 +18,9 @@
   }
 
   let { report, spend = null }: { report: RewindReport; spend?: SpendView | null } = $props();
+  const avgRoasterSpend = $derived(
+    spend && spend.roasterSpend.length > 1 ? spend.roasterSpend.reduce((n, r) => n + r.cents, 0) / spend.roasterSpend.length : 0,
+  );
   const topSpend = $derived(spend?.roasterSpend.find((r) => r.name !== "No roaster"));
 
   const stateOrder: BagState[] = ["empty", "open", "sealed", "frozen"];
@@ -989,10 +992,13 @@
                 {/each}
                 {#if topSpend}
                   <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                    <dt class="text-[0.8rem] text-muted">Most spent with</dt>
-                    <dd class="m-0 font-semibold text-ink">
-                      {topSpend.name}
-                      <span class="ml-2 font-normal text-muted">{formatMoney(topSpend.cents, { whole: true })}</span>
+                    <div class="min-w-0">
+                      <dt class="text-[0.8rem] text-muted">Most spent with</dt>
+                      <dd class="m-0 mt-0.5 font-semibold text-ink">{topSpend.name}</dd>
+                    </div>
+                    <dd class="m-0 shrink-0 text-left sm:text-right">
+                      <span class="font-semibold text-ink">{formatMoney(topSpend.cents, { whole: true })}</span>
+                      {#if avgRoasterSpend > 0}<span class="ml-2 text-[0.82rem] text-muted sm:ml-0 sm:block">{formatMoney(topSpend.cents - avgRoasterSpend, { whole: true })} above average</span>{/if}
                     </dd>
                   </div>
                 {/if}
