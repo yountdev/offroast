@@ -431,7 +431,7 @@
     >
       {#each viewAll ? slides : activeSlide ? [activeSlide] : [] as slide (slide.id)}
         <article
-          class={`rewind-card min-w-0 rounded-md border border-line bg-surface p-6 sm:p-8 ${
+          class={`rewind-card min-w-0 rounded-md border p-6 sm:p-8 ${slide.id === "cover" ? "rewind-cover border-ink bg-ink text-bg" : "border-line bg-surface"} ${
             !viewAll ? (direction > 0 ? "rewind-enter-next" : "rewind-enter-prev") : ""
           }`}
           aria-label={slide.label}
@@ -439,39 +439,39 @@
           {#if slide.id === "cover"}
             <div class="flex flex-col justify-between gap-7">
               <div>
-                <div class="text-[clamp(3.2rem,11vw,5.25rem)] leading-[0.95] font-bold tracking-[-0.04em] tabular-nums text-ink">
+                <div class="-ml-[0.06em] text-[clamp(5rem,22vw,10rem)] leading-[0.82] font-black tracking-[-0.06em] tabular-nums">
                   {report.year}
                 </div>
-                <h2 tabindex="-1" class="mt-3 mb-2 text-[clamp(1.45rem,4vw,1.9rem)] leading-[1.15] tracking-[-0.02em] outline-none">
+                <h2 tabindex="-1" class="mt-5 mb-2 text-[clamp(1.45rem,4vw,1.9rem)] leading-[1.15] tracking-[-0.02em] text-bg outline-none">
                   Your year on the counter
                 </h2>
-                <p class="m-0 max-w-[54ch] font-ui text-[0.98rem] text-muted">
+                <p class="m-0 max-w-[54ch] font-ui text-[0.98rem] text-bg/70">
                   {plural(report.uniqueRoasters, "roaster")} and {plural(report.uniqueOrigins, "origin")} logged across {plural(report.activeMonths, "month")}.
                 </p>
               </div>
 
-              <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-6 sm:grid-cols-4">
+              <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-bg/20 pt-6 sm:grid-cols-4">
                 <div>
-                  <dt class="font-ui text-[0.82rem] text-muted">Bags logged</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
+                  <dt class="font-ui text-[0.82rem] text-bg/70">Bags logged</dt>
+                  <dd class="rewind-stat m-0 mt-1 text-[clamp(1.6rem,6vw,2.25rem)] leading-tight font-bold whitespace-nowrap">
                     {report.totalBags.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-ui text-[0.82rem] text-muted">Total coffee</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
+                  <dt class="font-ui text-[0.82rem] text-bg/70">Total coffee</dt>
+                  <dd class="rewind-stat m-0 mt-1 text-[clamp(1.6rem,6vw,2.25rem)] leading-tight font-bold whitespace-nowrap">
                     {formatWeight(report.totalGrams)}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-ui text-[0.82rem] text-muted">Est. cups (15 g)</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
+                  <dt class="font-ui text-[0.82rem] text-bg/70">Est. cups (15g)</dt>
+                  <dd class="rewind-stat m-0 mt-1 text-[clamp(1.6rem,6vw,2.25rem)] leading-tight font-bold whitespace-nowrap">
                     ~{report.estimatedCups.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-ui text-[0.82rem] text-muted">Tasting notes</dt>
-                  <dd class="m-0 mt-1 text-[clamp(1.35rem,5vw,1.75rem)] leading-tight font-bold whitespace-nowrap text-ink">
+                  <dt class="font-ui text-[0.82rem] text-bg/70">Tasting notes</dt>
+                  <dd class="rewind-stat m-0 mt-1 text-[clamp(1.6rem,6vw,2.25rem)] leading-tight font-bold whitespace-nowrap">
                     {report.uniqueTastingNotes.toLocaleString("en-US")}
                   </dd>
                 </div>
@@ -508,18 +508,18 @@
                         aria-label={`${m.fullLabel}: ${plural(m.bags, "bag")}`}
                         onclick={() => toggleMonth(m.month)}
                       >
-                        <span class={`text-[0.75rem] tabular-nums ${isSelected || isPeak ? "font-semibold text-ink" : "text-muted"}`}>
+                        <span class={`text-[0.75rem] tabular-nums ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
                           {m.bags}
                         </span>
-                        <span class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken ring-1 ring-ink" : "bg-sunken/70 group-hover:bg-sunken"}`}>
+                        <span class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken" : "bg-sunken/70 group-hover:bg-sunken"}`}>
                           <span
                             class={`rewind-bar-y w-full rounded-t-[4px] ${
-                              isSelected || isPeak ? "bg-ink" : "bg-ink/40 group-hover:bg-ink/75"
+                              isSelected ? "bg-accent" : isPeak ? "bg-ink group-hover:bg-ink/85" : "bg-ink/40 group-hover:bg-ink/75"
                             }`}
                             style={`height: ${pct}%`}
                           ></span>
                         </span>
-                        <span class={`text-[0.75rem] ${isSelected || isPeak ? "font-semibold text-ink" : "text-muted"}`}>
+                        <span class={`text-[0.75rem] ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
                           <span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span>
                         </span>
                       </button>
@@ -705,7 +705,7 @@
               <div class="mt-6 grid gap-5 border-t border-line pt-5 font-ui sm:grid-cols-2">
                 {#if report.topProcesses.length > 0}
                   <div>
-                    <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top processes</h3>
+                    <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top processes, by bags</h3>
                     <div class="chips">
                       {#each report.topProcesses as proc (proc.id)}
                         <span class="chip chip-plain">
@@ -719,7 +719,7 @@
 
                 {#if report.topVarietals.length > 0}
                   <div>
-                    <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top varietals</h3>
+                    <h3 class="m-0 mb-2 text-[0.9rem] font-semibold text-muted">Top varietals, by bags</h3>
                     <div class="chips">
                       {#each report.topVarietals as varietal (varietal.id)}
                         <span class="chip chip-plain">
@@ -791,6 +791,7 @@
                   {/each}
                 </div>
 
+                <p class="muted m-0 mt-3 mb-1 font-ui text-[0.8rem]">Bags with at least one note in each family</p>
                 <div role="group" aria-label="Flavor families" class="grid font-ui" onpointerleave={() => (hoveredFamily = null)}>
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {@const isActive = activeFamily === fam.family}
@@ -826,8 +827,7 @@
                     {#each report.seasons as s (s.season)}
                       <div>
                         <dt class="text-[0.8rem] text-muted">
-                          {s.season}
-                          <span class="ml-1 tabular-nums">({s.bags})</span>
+                          {s.season}, {plural(s.bags, "bag")}
                         </dt>
                         <dd class="m-0 mt-1">
                           {#if s.dominantFamily && s.dominantLabel}
@@ -845,7 +845,7 @@
               {#if report.topNotes.length > 0}
                 <div class="mt-6 border-t border-line pt-5 font-ui">
                   <div class="mb-2.5 flex items-baseline justify-between gap-2">
-                    <h3 class="m-0 text-[0.9rem] font-semibold text-muted">Most-tasted notes</h3>
+                    <h3 class="m-0 text-[0.9rem] font-semibold text-muted">Most-tasted notes, by bags</h3>
                     <span class="text-[0.8rem] tabular-nums text-muted">{plural(report.uniqueTastingNotes, "unique note")}</span>
                   </div>
                   <div class="chips">
@@ -967,10 +967,10 @@
                   : ` on coffee in ${report.year}`}
               </h2>
               <p class="mt-2 mb-6 font-ui text-base text-muted">
-                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100 g on average.
+                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100g on average.
               </p>
-              <dl class="m-0 divide-y divide-line border-t border-line font-ui">
-                {#each [["Best value", spend.best], ["Priciest per 100 g", spend.priciest?.id === spend.best?.id ? null : spend.priciest]] as const as [label, bag] (label)}
+              <dl class="m-0 divide-y divide-line border-t border-line font-ui [&>div:last-child]:pb-0">
+                {#each [["Best value", spend.best], ["Priciest per 100g", spend.priciest?.id === spend.best?.id ? null : spend.priciest]] as const as [label, bag] (label)}
                   {#if bag}
                     <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                       <div class="min-w-0">
@@ -981,7 +981,7 @@
                         </dd>
                       </div>
                       <dd class="m-0 shrink-0 text-left sm:text-right">
-                        <span class="font-semibold text-ink">{formatMoney(bag.cost_per_100g_cents ?? 0)} / 100 g</span>
+                        <span class="font-semibold text-ink">{formatMoney(bag.cost_per_100g_cents ?? 0)} / 100g</span>
                         <span class="ml-2 text-[0.82rem] text-muted sm:ml-0 sm:block">{formatMoney(bag.cost_cents, { whole: true })} for {formatGrams(bag.amount_g)}</span>
                       </dd>
                     </div>
@@ -1008,7 +1008,7 @@
                 Records from this year, from the first roast to the longest freeze.
               </p>
 
-              <dl class="m-0 divide-y divide-line border-t border-line font-ui">
+              <dl class="m-0 divide-y divide-line border-t border-line font-ui [&>div:last-child]:pb-0">
                 {#each highlightRows as row (row.label)}
                   <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                     <div class="min-w-0">
@@ -1104,7 +1104,7 @@
                     </dd>
                   </div>
                   <div>
-                    <dt class="text-[0.8rem] text-muted">Est. cups (15 g)</dt>
+                    <dt class="text-[0.8rem] text-muted">Est. cups (15g)</dt>
                     <dd class="m-0 mt-0.5 text-[clamp(1.18rem,4.5vw,1.5rem)] leading-tight font-bold whitespace-nowrap text-ink">
                       ~{report.estimatedCups.toLocaleString("en-US")}
                     </dd>
@@ -1122,8 +1122,8 @@
                   </div>
                   <div>
                     <dt class="text-[0.8rem] text-muted">Peak month</dt>
-                    <dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">
-                      {report.peakMonth ? `${report.peakMonth.label} (${report.peakMonth.bags})` : "—"}
+                    <dd class="m-0 mt-0.5 font-semibold text-ink">
+                      {report.peakMonth ? `${report.peakMonth.label}, ${plural(report.peakMonth.bags, "bag")}` : "—"}
                     </dd>
                   </div>
                   <div>
@@ -1319,11 +1319,26 @@
     animation: rewind-grow-y 380ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  @keyframes rewind-stat-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  .rewind-cover :global(.rewind-stat) {
+    animation: rewind-stat-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  .rewind-cover dl > div:nth-child(2) :global(.rewind-stat) { animation-delay: 80ms; }
+  .rewind-cover dl > div:nth-child(3) :global(.rewind-stat) { animation-delay: 160ms; }
+  .rewind-cover dl > div:nth-child(4) :global(.rewind-stat) { animation-delay: 240ms; }
+
   @media (prefers-reduced-motion: reduce) {
     .rewind-enter-next,
     .rewind-enter-prev,
     .rewind-bar-x,
-    .rewind-bar-y {
+    .rewind-bar-y,
+    .rewind-cover :global(.rewind-stat) {
       animation: none;
     }
   }

@@ -98,7 +98,7 @@
       {
         key: "price_tracking",
         title: "Track prices",
-        hint: "Each bag’s cost per 100 g, plus spending in Stats and Rewind. Turning it off keeps what you entered.",
+        hint: "Cost per 100g on each bag, plus spending in Stats and Rewind.",
         on: tracking,
       },
     ]}

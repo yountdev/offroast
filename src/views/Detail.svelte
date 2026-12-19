@@ -67,13 +67,7 @@
     <BagEditor {bag} {lists} {today} {pricing} {agtron} rest={Boolean(restConfig?.enabled)}>
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
-        {#if imgSrc && imgStatus !== "failed"}<figure
-            class={`m-0 w-fit max-w-[16rem] overflow-hidden rounded-md lg:max-w-full ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
-          >
-            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[24rem] w-auto max-w-full" use:watchImage />
-          </figure>{/if}
-
-        <section class="overflow-hidden rounded-md border border-line bg-surface lg:order-first">
+        <section class="overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={bag.name} {since} {today} />{/if}
           <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
@@ -106,7 +100,7 @@
                   <dd class="m-0 font-medium text-ink">
                     {formatMoney(price.cost_cents)}
                     {#if price.per100_cents !== null && bag.amount_g !== 100}<span class="font-normal text-muted">
-                        ({formatMoney(price.per100_cents)} / 100&nbsp;g)
+                        ({formatMoney(price.per100_cents)} / 100g)
                       </span>{/if}
                   </dd>
                 </div>{/if}
@@ -125,6 +119,12 @@
               Add a roast level in Edit to show a rest window.
             </p>{/if}
         </section>
+
+        {#if imgSrc && imgStatus !== "failed"}<figure
+            class={`m-0 flex w-full justify-center overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
+          >
+            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[32rem] w-full object-contain" use:watchImage />
+          </figure>{/if}
         </div>
 
         <div class="grid min-w-0 gap-5">
@@ -132,7 +132,7 @@
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Order</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
+                    <a href={route(`/orders/${price.order.id}`)} class="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
                       >: {price.order.summary}</span
                     >
                   </dd>

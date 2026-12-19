@@ -12,9 +12,12 @@
     class?: string;
     /** Adds a donut of the top five plus Other, toggled against the bars and remembered under this id. */
     donut?: string;
+    /** Bags behind the chart, when one bag can count under several items. */
+    bagTotal?: number;
+    note?: string;
   }
 
-  let { title, unit, items, limit = 8, class: className = "", donut }: Props = $props();
+  let { title, unit, items, limit = 8, class: className = "", donut, bagTotal, note }: Props = $props();
   const max = $derived(Math.max(1, ...items.map((i) => i.bags)));
   const shown = $derived(items.slice(0, limit));
   const hidden = $derived(items.slice(limit));
@@ -50,7 +53,7 @@
 <section
   data-chart-view={donut && items.length > 0 ? donut : undefined}
   data-view={donut && items.length > 0 ? "donut" : undefined}
-  class={`${className} @container rounded-md border border-line bg-surface px-5 py-4 font-ui`}
+  class={`${className} @container flex flex-col rounded-md border border-line bg-surface px-5 py-4 font-ui`}
 >
   <div class={`flex flex-wrap justify-between gap-x-3 gap-y-1 ${donut && items.length > 0 ? "mb-3 items-center" : "mb-2 items-baseline"}`}>
     <h3 class="m-0 text-[1.05rem] font-semibold">{title}</h3>
@@ -59,8 +62,9 @@
       {#if donut && items.length > 0}<ViewToggle {title} />{/if}
     </div>
   </div>
-  {#if donut && items.length > 0}<div data-view-pane="donut"><DonutChart {title} {slices} unit={["bag", "bags"]} /></div>{/if}
+  {#if donut && items.length > 0}<div data-view-pane="donut"><DonutChart {title} {slices} unit={["bag", "bags"]} centerTotal={bagTotal} /></div>{/if}
   {#if items.length === 0}<p class="muted m-0 text-[0.9rem]">No data yet.</p>{:else}<div data-view-pane="bars" class="-mx-1.5 grid">
+      <div class="flex justify-end px-1.5 pb-0.5 text-[0.78rem] text-muted">Bags</div>
       {#each shown as item}{@render row(item)}{/each}
       {#if hidden.length > 0}<details class="group mt-1">
           <summary
@@ -74,4 +78,5 @@
           </div>
         </details>{/if}
     </div>{/if}
+  {#if note && items.length > 0}<p class="muted m-0 mt-auto pt-2 text-[0.78rem]">{note}</p>{/if}
 </section>

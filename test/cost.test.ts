@@ -32,7 +32,7 @@ describe("splitOrder", () => {
     expect(costs.map((c) => c.cost_cents)).toEqual([3300, 0]);
   });
 
-  it("reports cost per 100 g", () => {
+  it("reports cost per 100g", () => {
     expect(splitOrder(2200, [bag(1, 125)])[0].cost_per_100g_cents).toBe(1760);
   });
 });

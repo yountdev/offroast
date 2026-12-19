@@ -66,29 +66,4 @@
         </div>
       </details>{/if}
   </div>
-  {#if bars.length > 0}<details class="mt-2">
-      <summary class="muted inline-flex cursor-pointer items-center text-[0.83rem] hover:text-ink pointer-coarse:min-h-11">
-        Show as a table
-      </summary>
-      <table role="table" class="state-table mt-[0.6rem] w-full border-collapse text-[0.85rem]">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader" scope="col" class="border-b border-line px-[0.4rem] py-[0.35rem] text-left font-medium text-muted">Roaster</th>
-            {#each order as s}<th role="columnheader" scope="col" class="border-b border-line px-[0.4rem] py-[0.35rem] text-right font-medium text-muted">
-                {STATE_LABEL[s]}
-              </th>{/each}
-            <th role="columnheader" scope="col" class="border-b border-line px-[0.4rem] py-[0.35rem] text-right font-medium text-muted">Total</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          {#each bars as bar}<tr role="row">
-              <th role="rowheader" scope="row" class="border-b border-line px-[0.4rem] py-[0.35rem] text-left font-normal">{bar.name}</th>
-              {#each order as s}<td role="cell" data-label={STATE_LABEL[s]} class="border-b border-line px-[0.4rem] py-[0.35rem] text-right tabular-nums">
-                  {bar.counts[s]}
-                </td>{/each}
-              <td role="cell" data-label="Total" class="border-b border-line px-[0.4rem] py-[0.35rem] text-right font-medium tabular-nums">{bar.total}</td>
-            </tr>{/each}
-        </tbody>
-      </table>
-    </details>{/if}
 </figure>

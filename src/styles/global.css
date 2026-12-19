@@ -188,13 +188,13 @@
   }
 }
 @utility tone-pink {
-  --tone-fg: #9d2b68;
-  --tone-bg: #f9e3ef;
-  --tone-bar: #d45a98;
+  --tone-fg: #8c1f6e;
+  --tone-bg: #f6d8f0;
+  --tone-bar: #c94fa6;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #f4aed4;
-    --tone-bg: #442136;
-    --tone-bar: #e072ab;
+    --tone-fg: #f5a8e0;
+    --tone-bg: #4a1c40;
+    --tone-bar: #d968bb;
   }
 }
 @utility tone-yellow {

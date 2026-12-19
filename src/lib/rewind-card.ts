@@ -3,7 +3,7 @@ import { houseLotHeadline, type RewindReport } from "./rewind";
 import { compareFamilies, formatWeight, plural } from "./ui";
 
 const FAMILY_HEX: Record<Family, { fg: string; bg: string; bar: string }> = {
-  pink: { fg: "#9d2b68", bg: "#f9e3ef", bar: "#d45a98" },
+  pink: { fg: "#8c1f6e", bg: "#f6d8f0", bar: "#c94fa6" },
   red: { fg: "#a82924", bg: "#fae1df", bar: "#d6453d" },
   orange: { fg: "#994500", bg: "#fde7ce", bar: "#e67c22" },
   yellow: { fg: "#6b5700", bg: "#f7f0cd", bar: "#d4a914" },
@@ -243,7 +243,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const cols = [
     { label: "Bags logged", value: report.totalBags.toLocaleString("en-US") },
     { label: "Total coffee", value: formatWeight(report.totalGrams) },
-    { label: "Est. cups (15 g)", value: `~${report.estimatedCups.toLocaleString("en-US")}` },
+    { label: "Est. cups (15g)", value: `~${report.estimatedCups.toLocaleString("en-US")}` },
   ];
   const colW = innerW / 3;
   cols.forEach((col, i) => {
@@ -263,7 +263,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
     { label: "Origins", value: report.uniqueOrigins.toLocaleString("en-US") },
     {
       label: "Peak month",
-      value: report.peakMonth ? `${report.peakMonth.label} (${report.peakMonth.bags})` : "—",
+      value: report.peakMonth ? `${report.peakMonth.label}, ${plural(report.peakMonth.bags, "bag")}` : "—",
     },
     { label: "Finished", value: `${report.states.empty} / ${report.totalBags}` },
   ];

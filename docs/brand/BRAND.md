@@ -77,7 +77,7 @@ Off Roast is the new name for the app previously called Parchment. The product, 
 
 An enthusiast talking to an enthusiast. Exact, unfussy, a little dry.
 
-- **Precise:** days, grams and dates, always with units. "180 g left, about 6 brews."
+- **Precise:** days, grams and dates, always with units. "180g left, about 6 brews."
 - **Insider:** use the field's words (rest, degassing, opening up, frozen) without explaining them.
 - **Calm:** no exclamation marks, streaks, confetti or celebrations. A bag reaching its window is news, not a party.
 - **Short:** sentence-case labels, one line where possible. "Freeze", not "Move to freezer".
@@ -138,6 +138,14 @@ One family, Schibsted Grotesk. Weight does the work a second typeface would.
 - Display / big day count: 800–900, tight tracking, `tabular-nums`.
 - Title: 700. Body: 400 at 16px. Labels: 400 at 13px, sentence case.
 - Day counts and any numbers compared across rows always use `font-variant-numeric: tabular-nums`.
+
+### Landing page
+
+The marketing page (`src/components/landing/Landing.astro`) is deliberately softer than the app, so it reads as an invitation, not a tool:
+
+- Canvas: warm paper `#f9f8f4` in light mode (the app's `bg` in dark mode), with the sample queue band on `surface` white.
+- Headlines: weight 500, tracking -0.03em (h1) and -0.025em (h2). The heavy 800 to 900 display weight stays for day counts and the wordmark.
+- Everything else (accent, chips, hairlines, rest window) uses the app tokens unchanged.
 
 ## Signature graphic: the rest window
 

@@ -30,6 +30,6 @@
   each bag’s cost does. See <a href={route("/help/prices")}>Prices and orders</a>.
 </p>
 <ul>
-  <li><strong>Best value</strong> is the bag with the lowest cost per 100 g.</li>
+  <li><strong>Best value</strong> is the bag with the lowest cost per 100g.</li>
   <li><strong>Shipping and tax</strong>, in the subscription and one-off comparison, is the share of spending that went to them.</li>
 </ul>

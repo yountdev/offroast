@@ -36,7 +36,7 @@
       <dd class="m-0 mt-0.5 text-[0.82rem] text-muted">{plural(spend.orders, "order")}</dd>
     </div>
     <div>
-      <dt class="text-[0.82rem] text-muted">Average per 100 g</dt>
+      <dt class="text-[0.82rem] text-muted">Average per 100g</dt>
       <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold">{formatMoney(spend.per100)}</dd>
       {#if spend.best}<dd class="m-0 mt-0.5 text-[0.82rem] text-muted">
           Best value: <a href={route(`/bags/${spend.best.id}`)} class="text-muted">{spend.best.name}</a>, {formatMoney(spend.best.cost_per_100g_cents ?? 0)}
@@ -70,7 +70,7 @@
       </div>
     </div>
     {#if spend.roasters.length > 0}<div>
-      <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">Cost per 100 g by roaster</h3>
+      <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">Cost per 100g by roaster</h3>
       <div class="grid gap-[0.15rem]">
         {#each spend.roasters.slice(0, 8) as r}<div class={row} title={plural(r.bags, "bag")}>
             <span class="break-words">{r.name}</span>
@@ -90,7 +90,7 @@
           <tr class="text-left text-[0.82rem] text-muted">
             <th scope="col" class="py-1.5 font-normal"><span class="sr-only">Kind</span></th>
             <th scope="col" class="px-2 py-1.5 text-right font-normal">Bags</th>
-            <th scope="col" class="px-2 py-1.5 text-right font-normal">Per 100 g</th>
+            <th scope="col" class="px-2 py-1.5 text-right font-normal">Per 100g</th>
             <th scope="col" class="py-1.5 text-right font-normal">Shipping and tax</th>
           </tr>
         </thead>
