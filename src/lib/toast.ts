@@ -1,4 +1,4 @@
-import { actions, demo, navigate, refresh } from "./client";
+import { actions, demo, navigate, refresh, route } from "./client";
 
 import { toast, type ExternalToast } from "svelte-sonner";
 import { localToday } from "../shared/dates";
@@ -171,6 +171,7 @@ export function showToast(
     link?: ToastLink;
     action?: ToastAction;
     duration?: number;
+    release?: boolean;
   } = {},
 ) {
   const parsed = opts.error || opts.description !== undefined ? { title: message } : parseToastMessage(message);
@@ -191,6 +192,7 @@ export function showToast(
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
     options.class = opts.undo ? `offroast-toast-${tone} offroast-toast-has-undo` : `offroast-toast-${tone}`;
+    if (opts.release) options.class += " offroast-toast-release offroast-toast-reveal";
   } else if (!description) {
     options.description = message;
   }
@@ -262,25 +264,74 @@ export function flushQueuedToast() {
 
 const UPDATE_KEY = "offroast-build";
 
+const minorOf = (v: string) => v.split("-")[0].split(".").slice(0, 2).map(Number);
+const isNewerMinor = (a: string, b: string) => {
+  const [am, an] = minorOf(a);
+  const [bm, bn] = minorOf(b);
+  return am > bm || (am === bm && an > bn);
+};
+const isNewerMajor = (a: string, b: string) => minorOf(a)[0] > minorOf(b)[0];
+const noop = () => {};
+
+/**
+ * Announces a new minor or major release (any new commit on previews), waiting out a toast already
+ * showing. On phones only a major (breaking) release is announced. Returns a cancel function.
+ */
 export function notifyIfUpdated(
   build: { version: string; commit: string; preview: boolean } = {
     version: __APP_VERSION__,
     commit: __APP_COMMIT__,
     preview: __APP_VERSION__.endsWith("-dev") || (typeof __DEMO_PREVIEW__ !== "undefined" && Boolean(__DEMO_PREVIEW__)),
   },
-) {
-  if (demo) return;
+  attempt = 0,
+): () => void {
+  if (demo) return noop;
   const current = build.preview ? build.commit : build.version;
-  if (!current || current === "unknown" || current === "0.0.0") return;
+  if (!current || current === "unknown" || current === "0.0.0") return noop;
   let seen: string | null = null;
   try {
     seen = localStorage.getItem(UPDATE_KEY);
-    localStorage.setItem(UPDATE_KEY, current);
   } catch {
-    return;
+    return noop;
   }
-  if (seen && seen !== current) {
-    const description = build.preview ? `Now on ${build.commit}.` : `Now on v${build.version}.`;
-    showToast("Updated", { id: "app-updated", description, duration: 6000 });
+  const remember = (value: string) => {
+    try {
+      localStorage.setItem(UPDATE_KEY, value);
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const phone = typeof matchMedia === "function" && matchMedia("(max-width: 47.999rem)").matches;
+  const announce =
+    seen &&
+    (build.preview ? !phone && seen !== current : phone ? isNewerMajor(current, seen) : isNewerMinor(current, seen));
+  if (!announce) {
+    remember(!build.preview && seen && isNewerMinor(seen, current) ? seen : current);
+    return noop;
   }
+  if (attempt < 3 && document.querySelector("[data-sonner-toast]")) {
+    let cancelNext = noop;
+    const timer = setTimeout(() => {
+      cancelNext = notifyIfUpdated(build, attempt + 1);
+    }, 5000);
+    return () => {
+      clearTimeout(timer);
+      cancelNext();
+    };
+  }
+  remember(current);
+  const feature = build.preview ? "" : (() => {
+        const chars = Array.from(__APP_FEATURE__);
+        return chars.length > 90 ? `${chars.slice(0, 89).join("")}…` : __APP_FEATURE__;
+      })();
+  const label = build.preview ? build.commit : `v${build.version}`;
+  showToast(feature ? label : `Updated to ${label}`, {
+    id: "app-updated",
+    description: feature || undefined,
+    tone: "muted",
+    release: true,
+    link: { label: "Changelog", href: route("/changelog") },
+    duration: 6000,
+  });
+  return noop;
 }

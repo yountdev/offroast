@@ -4,8 +4,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify("0.0.0-test"),
+    __APP_VERSION__: JSON.stringify("1.5.0-test"),
     __APP_COMMIT__: JSON.stringify("0000000"),
+    __APP_FEATURE__: JSON.stringify("Test feature"),
+    __APP_CHANGELOG__: JSON.stringify([]),
     __APP_BUILD__: JSON.stringify("1"),
     __APP_BUILT_AT__: JSON.stringify("2026-01-01T00:00:00.000Z"),
   },

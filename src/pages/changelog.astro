@@ -1,0 +1,43 @@
+---
+import App from "../layouts/App.astro";
+
+// Server-only: the full history is inlined by `define`, so never read it from client code.
+const days = __APP_CHANGELOG__;
+const current = __APP_VERSION__.split(".").slice(0, 2).map(Number);
+const earlier = (a: number[], b: number[]) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+const hereIndex = days.findIndex((d) => !earlier(current, d.from) && !earlier(d.to, current));
+const day = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const release = (r: number[]) => `v${r[0]}.${r[1]}`;
+const range = (d: (typeof days)[number]) => (release(d.from) === release(d.to) ? release(d.from) : `${release(d.from)} to ${release(d.to)}`);
+const label = (item: (typeof days)[number]["items"][number]) => (item.breaking ? "Breaking" : item.kind === "feat" ? "New" : "Fix");
+---
+
+<App title="Changelog">
+  <div class="page-head"><h1 class="page-title">Changelog</h1></div>
+  <p class="mt-0 mb-6 max-w-[62ch] font-ui text-pretty text-muted">
+    What changed each day, built from the commit history. You are on v{__APP_VERSION__}.
+  </p>
+  <div class="max-w-[42rem] divide-y divide-line border-y border-line font-ui">
+    {
+      days.map((d, i) => (
+        <details open={i < 4} class="group py-3">
+          <summary class="flex cursor-pointer list-none items-baseline gap-3 pointer-coarse:min-h-11">
+            <h2 class="m-0 text-[1rem] font-semibold">{day(d.date)}</h2>
+            <span class="text-[0.85rem] text-muted">{range(d)}</span>
+            {i === hereIndex && <span class="rounded-[4px] bg-sunken px-1.5 py-0.5 text-[0.78rem] font-semibold text-muted">You are here</span>}
+            <svg class="ml-auto size-4 shrink-0 self-center text-muted transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <ul class="m-0 mt-2 grid list-none gap-1 p-0 text-[0.92rem]">
+            {d.items.map((item) => (
+              <li class="grid grid-cols-[3.4rem_minmax(0,1fr)] gap-2">
+                <span class:list={["text-[0.78rem] leading-[1.7] font-semibold", item.kind === "feat" || item.breaking ? "text-ink" : "text-muted"]}>{label(item)}</span>
+                <span class:list={[item.kind === "fix" && "text-muted"]}>{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))
+    }
+  </div>
+</App>
