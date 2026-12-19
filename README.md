@@ -31,11 +31,11 @@ Pushes to `main` deploy through GitHub Actions. The `production` environment nee
 - `OWNER_EMAIL`: email address allowed to receive backup sign-in links
 - `MAIL_FROM`: sender address for sign-in emails (e.g. `coffee@example.com`)
 
-## Native app
+## API
 
-The iOS app talks to the JSON API at `/api/v1` with bearer tokens. [docs/ios-api.md](docs/ios-api.md) describes it. These are optional, set with `wrangler secret put`:
+The Worker exposes a bearer-token JSON API at `/api/v1` for a future iOS client. There is no iOS app yet; [docs/ios-api.md](docs/ios-api.md) documents the backend endpoints. These secrets are optional, set with `wrangler secret put`:
 
-- `APPLE_APP_IDS`: `TEAMID.bundle.id`, comma-separated, served in `/.well-known/apple-app-site-association` so the app can use this domain's passkeys
+- `APPLE_APP_IDS`: `TEAMID.bundle.id`, comma-separated, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys
 - `APNS_KEY` (the `.p8` file's text), `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_TOPIC` (the bundle id) turn on rest reminders by push
 
 ## Backups

@@ -1,4 +1,6 @@
-# Native app API (v1)
+# Native client API (v1)
+
+Backend API for a future native iOS client. There is no iOS app yet; this document covers the server endpoints already in place.
 
 Everything lives under `/api/v1` and speaks plain JSON. It runs the same handlers as the web app's actions, so field names and rules match `src/shared/schemas.ts`. Breaking changes get a new prefix (`/api/v2`); new fields can appear in v1 at any time, so decode leniently.
 
@@ -6,7 +8,7 @@ Everything lives under `/api/v1` and speaks plain JSON. It runs the same handler
 
 Send `Authorization: Bearer <token>` on every request except the sign-in routes. Tokens last 90 days from last use. The API never reads the web session cookie, and a cookie session can't be used as a token.
 
-Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` in the app):
+Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` in the client):
 
 1. `POST /auth/passkey/options` returns WebAuthn request options.
 2. Run them through `ASAuthorizationPlatformPublicKeyCredentialProvider`.
@@ -17,11 +19,11 @@ Email code (no cookie, no link to open):
 1. `POST /auth/email` with `{ "email": "..." }` returns `{ request }`. Every address gets one, but only the owner gets an email.
 2. `POST /auth/email/verify` with `{ request, code, device? }` returns `201 { token, expires_at }`.
 
-Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from the app.
+Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client.
 
 ## Dates
 
-Send `X-Client-Date: YYYY-MM-DD` with the phone's local date. It fills in `today` (days rested, freeze dates) wherever the body or query doesn't give one. Without it the server uses New York time.
+Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `today` (days rested, freeze dates) wherever the body or query doesn't give one. Without it the server uses New York time.
 
 ## Routes
 
@@ -69,7 +71,7 @@ Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `
 { "cursor": "2026-12-14T16:03:26.074Z", "full": true, "changes": { "bags": [], "freezes": [], "bag_tags": [], "tags": [], "roasters": [], "origins": [], "sellers": [], "subscriptions": [], "orders": [], "settings": [] }, "deleted": [{ "table": "bags", "key": "12", "deleted_at": "..." }] }
 ```
 
-Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so the app needs a connection to change anything.
+Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so a client needs a connection to change anything.
 
 ## Push
 
