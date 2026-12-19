@@ -77,12 +77,12 @@
   <div class="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
     <div class="flex shrink-0 items-center justify-between gap-3 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
       <div class="flex items-baseline gap-2.5 md:flex-col md:items-start md:gap-0.5">
-        <h2 id={headingId} class="m-0 text-[0.82rem] font-medium whitespace-nowrap text-muted">Up next</h2>
+        <h2 id={headingId} class="m-0 text-[0.85rem] font-semibold whitespace-nowrap text-ink">Up next</h2>
         <button
           type="button"
           popovertarget={whyId}
           aria-expanded="false"
-          class="inline-flex cursor-pointer items-center rounded text-[0.82rem] whitespace-nowrap text-muted underline decoration-line underline-offset-2 transition-colors hover:text-ink hover:decoration-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:-mx-1.5 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center pointer-coarse:px-2"
+          class="inline-flex cursor-pointer items-center rounded text-[0.75rem] whitespace-nowrap text-muted underline decoration-line underline-offset-2 transition-colors hover:text-ink hover:decoration-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:-mx-1.5 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center pointer-coarse:px-2"
         >Why?<span class="sr-only">{" "}(how Up next picks this bag)</span></button>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-1.5 md:hidden">
