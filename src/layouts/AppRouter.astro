@@ -24,7 +24,6 @@ import "../styles/navigation.css";
 
   document.addEventListener("astro:before-swap", ({ newDocument }) => {
     newDocument.documentElement.dataset.js = "";
-    newDocument.documentElement.toggleAttribute("data-hide-rest", "hideRest" in document.documentElement.dataset);
   });
 
   document.addEventListener("astro:page-load", () => {

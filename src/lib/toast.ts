@@ -48,6 +48,7 @@ export type ToastSpec = {
   tone?: ToastTone;
   undo?: UndoSpec;
   link?: ToastLink;
+  focusUpNext?: boolean;
 };
 
 interface ParsedToast {
@@ -191,7 +192,7 @@ export function showToast(
 
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
-    options.class = opts.undo ? `offroast-toast-${tone} offroast-toast-has-undo` : `offroast-toast-${tone}`;
+    options.class = `offroast-toast-${tone}`;
     if (opts.release) options.class += " offroast-toast-release offroast-toast-reveal";
   } else if (!description) {
     options.description = message;
@@ -256,6 +257,21 @@ export function flushQueuedToast() {
         undo: data.undo,
         link: data.link,
       });
+      if (data.focusUpNext) {
+        const nextBand =
+          [...document.querySelectorAll<HTMLElement>("[data-up-next]")].find((el) => el.getClientRects().length > 0) ??
+          document.querySelector<HTMLElement>("[data-up-next]");
+        const live = document.querySelector<HTMLElement>("[data-up-next-live]");
+        if (nextBand) {
+          nextBand.focus({ preventScroll: true });
+          if (live && nextBand.dataset.upNextName) {
+            live.textContent = `Up next: ${nextBand.dataset.upNextName}.`;
+          }
+        } else {
+          document.getElementById("main-content")?.focus({ preventScroll: true });
+          if (live) live.textContent = "No unopened bags left up next.";
+        }
+      }
     }
   } catch {
     // ignore malformed toast payload

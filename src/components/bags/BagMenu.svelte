@@ -10,16 +10,16 @@
   const items: Item[] = $derived(
     bag.state === "frozen"
       ? [
-          ["thaw-open", "Thaw & open", "coffee"],
-          ["thaw-seal", "Thaw", "package"],
+          ["thaw-open", "Thaw & open", "scissors"],
+          ["thaw-seal", "Thaw", "box-arrow-up"],
           ["thaw-empty", "Thaw & finish", "check-circle"],
         ]
       : bag.state === "sealed"
-        ? [["open", "Open", "coffee"], ["freeze", "Freeze", "snowflake"], finish]
+        ? [["open", "Open", "scissors"], ["freeze", "Freeze", "snowflake"], finish]
         : bag.state === "empty"
-          ? [["open", "Reopen", "coffee"], seal]
+          ? [["open", "Reopen", "arrow-counter-clockwise"], seal]
           : hasFrozenDoses(bag)
-            ? [["thaw-doses", "Thaw doses", "sun"], finish]
+            ? [["thaw-doses", "Thaw doses", "box-arrow-up"], finish]
             : [seal, ["freeze", "Freeze bag", "snowflake"], ["freeze-doses", "Freeze single doses", "test-tube"], finish],
   );
 </script>

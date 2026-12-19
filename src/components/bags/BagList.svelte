@@ -55,11 +55,13 @@
         </div>
         <RestDays {bag} />
       </div>
-      <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
-        {bag.name}
-      </a>
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
+          {bag.name}
+        </a>
+      </div>
       {#if place(bag)}<p class="muted m-0 text-[0.92rem]">{place(bag)}</p>{/if}
-      <div data-rest-slot class="my-1 empty:hidden"><RestRuler {bag} /></div>
+      <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
       <div class="grid gap-[0.3rem]">
         <TagChips tags={[...bag.processing, ...bag.varietals]} />
         <TagChips tags={bag.tasting_notes} colored />
@@ -82,20 +84,22 @@
 
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
-            <div class="flex items-center gap-1">
+            <div class="flex flex-wrap items-center gap-1">
               <StateChip state={bag.state} />
               {#if dosesSince(bag)}
                 <FrozenDoses since={dosesSince(bag)} />{/if}
             </div>
           </td>
           <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>
-            <a
-              class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
-              href={route(`/bags/${bag.id}`)}
-              title={bag.name}
-            >
-              {bag.name}
-            </a>
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <a
+                class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                href={route(`/bags/${bag.id}`)}
+                title={bag.name}
+              >
+                {bag.name}
+              </a>
+            </div>
             {#if bag.roaster}<a
                 class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
                 href={route(`/all?roaster=${bag.roaster.id}`)}
@@ -106,7 +110,7 @@
               </a>{/if}
           </td>
           <td class={td}>
-            <div data-rest-cell class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
+            <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
               <RestDays {bag} />
               <RestRuler {bag} />
             </div>

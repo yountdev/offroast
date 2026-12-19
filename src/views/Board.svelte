@@ -1,6 +1,6 @@
 <script lang="ts">
   import BoardCard from "../components/bags/BoardCard.svelte";
-  import RestToggle from "../components/bags/RestToggle.svelte";
+  import RestLegend from "../components/bags/RestLegend.svelte";
   import { compareByRoastDate } from "../lib/db/bags";
   import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
@@ -26,9 +26,7 @@
 
 <div class="page-head">
   <h1 class="page-title">Board</h1>
-  <div class="contents sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-    <RestToggle />
-  </div>
+  <RestLegend class="max-sm:w-full" />
 </div>
 <div data-board-live role="status" aria-live="polite" class="sr-only"></div>
 <div data-board-tabs role="group" aria-label="Board column" class="sticky top-0 z-20 -mx-5 mb-3 grid grid-cols-4 gap-1 bg-bg/95 px-5 py-2 font-ui backdrop-blur lg:hidden">

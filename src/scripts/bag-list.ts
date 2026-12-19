@@ -1,6 +1,5 @@
 import { navigate } from "astro:transitions/client";
 import "./bag-actions";
-import "./rest-toggle.live";
 import { initBagRowTags } from "./bag-row-tags";
 import { initHistory } from "./history";
 

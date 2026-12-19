@@ -18,14 +18,49 @@ async function run(
   work: Promise<{ error?: { message: string } }>,
   afterToast?: ToastSpec,
 ) {
+  const upNextError = control.closest("[data-up-next]")?.querySelector<HTMLElement>("[data-up-next-error]");
+  if (upNextError) {
+    upNextError.textContent = "";
+    upNextError.classList.add("hidden");
+  }
   control.disabled = true;
-  const contents = control instanceof HTMLButtonElement ? Array.from(control.childNodes) : null;
-  if (control instanceof HTMLButtonElement) control.textContent = "Saving…";
+  control.setAttribute("aria-busy", "true");
+  const labelEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
+  const busyEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-busy]") : null;
+  const contents = control instanceof HTMLButtonElement && !labelEl ? Array.from(control.childNodes) : null;
+  if (labelEl && busyEl) {
+    labelEl.setAttribute("aria-hidden", "true");
+    busyEl.removeAttribute("aria-hidden");
+  } else if (control instanceof HTMLButtonElement) {
+    control.textContent = "Saving…";
+  }
   const { error } = await work;
   if (error) {
     control.disabled = false;
-    if (contents) control.replaceChildren(...contents);
-    showToast(error.message, { error: true });
+    control.removeAttribute("aria-busy");
+    if (labelEl && busyEl) {
+      labelEl.removeAttribute("aria-hidden");
+      busyEl.setAttribute("aria-hidden", "true");
+    } else if (contents) {
+      control.replaceChildren(...contents);
+    }
+    const detail = error.message?.trim();
+    if (upNextError) {
+      const actionLabel =
+        control.dataset.bagAction === "thaw" || control.dataset.bagAction === "thaw-seal"
+          ? "thaw"
+          : control.dataset.bagAction === "thaw-open"
+            ? "thaw and open"
+            : "open";
+      const bagName = control.dataset.bagName;
+      const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
+      upNextError.textContent = message;
+      upNextError.classList.remove("hidden");
+      control.focus();
+      showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
+    } else {
+      showToast(detail || "Couldn’t update this bag. Try again.", { error: true });
+    }
     return false;
   }
   const onBoard = Boolean(document.querySelector("[data-board]"));
@@ -35,7 +70,8 @@ async function run(
     if (afterToast) showToast(afterToast.message, { undo: afterToast.undo });
     return true;
   }
-  reloadWithToast(afterToast);
+  const nextToast = afterToast && control.hasAttribute("data-up-next-action") ? { ...afterToast, focusUpNext: true } : afterToast;
+  reloadWithToast(nextToast);
   return true;
 }
 
@@ -102,23 +138,27 @@ document.addEventListener("click", (event) => {
 document.addEventListener(
   "toggle",
   (event) => {
-    const menu = event.target as HTMLElement;
-    if (!menu.matches?.("[data-bag-menu]")) return;
-    const buttons = document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(menu.id)}"]`);
+    const popover = event.target as HTMLElement;
+    const isMenu = popover.matches?.("[data-bag-menu]");
+    const isWhy = popover.matches?.("[data-up-next-why]");
+    if (!isMenu && !isWhy) return;
+    const buttons = document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(popover.id)}"]`);
     const open = (event as ToggleEvent).newState === "open";
     const button = open ? [...buttons].find((el) => el.getClientRects().length) : null;
     for (const trigger of buttons) trigger.setAttribute("aria-expanded", String(trigger === button));
     if (!button) return;
     const r = button.getBoundingClientRect();
-    const width = menu.offsetWidth;
-    const height = menu.offsetHeight;
-    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    const width = popover.offsetWidth;
+    const height = popover.offsetHeight;
+    const preferredLeft = isWhy ? r.left : r.right - width;
+    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - width - 8));
     const bar = document.querySelector<HTMLElement>("[data-tabbar]");
     const floor = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
     const below = r.bottom + 4 + height <= floor - 8;
-    menu.style.left = `${left}px`;
-    menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
-    menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    popover.style.left = `${left}px`;
+    popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
+    if (isMenu) popover.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    else popover.focus();
   },
   true,
 );
@@ -145,7 +185,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("scroll", () => {
-  for (const menu of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
-    if (!menu.querySelector("button:disabled")) menu.hidePopover();
+  for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open, [data-up-next-why]:popover-open")) {
+    if (!popover.querySelector("button:disabled")) popover.hidePopover();
   }
 }, { passive: true });

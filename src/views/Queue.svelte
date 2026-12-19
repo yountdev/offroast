@@ -1,7 +1,8 @@
 <script lang="ts">
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
-  import RestToggle from "../components/bags/RestToggle.svelte";
+  import RestLegend from "../components/bags/RestLegend.svelte";
+  import UpNext from "../components/bags/UpNext.svelte";
   import { compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
   import type { loadQueue } from "./Queue";
@@ -38,38 +39,36 @@
 
 <div class="page-head">
   <h1 class="page-title">Queue</h1>
-  <div class="contents sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-    <span class="muted text-[0.9rem] max-sm:order-last max-sm:w-full" title={tooltip}>
-      {`${plural(onHand.length, "bag")} / ${formatWeight(grams)} / ${formatRunway(runway)}`}
-    </span>
-    <RestToggle />
-  </div>
+  <span class="muted text-[0.9rem]" title={tooltip}>
+    {`${plural(onHand.length, "bag")} / ${formatWeight(grams)} / ${formatRunway(runway)}`}
+  </span>
 </div>
-{#if onHand.length > 0}<nav data-queue-tabs aria-label="Filter queue" class="mb-4 flex gap-1 sm:flex-wrap font-ui sm:gap-1.5">
-    {#each pills as p}<a
-        href={route(p.href)}
-        aria-current={view === p.key ? "page" : undefined}
-        class="inline-flex min-h-[2.1rem] items-center justify-center rounded-md border border-line bg-surface px-1.5 text-[0.9rem] whitespace-nowrap text-muted max-sm:flex-auto no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:px-3 pointer-coarse:min-h-11"
-      >
-        <span class="grid">
-          {#each [false, true] as ghost}<span
-              aria-hidden={ghost || undefined}
-              class={`col-start-1 row-start-1 inline-flex items-center justify-center gap-1 sm:gap-1.5 ${ghost ? "invisible font-semibold" : ""}`}
-            >
-              <span>{p.label}</span>
-              <span class="tabular-nums opacity-80">{counts[p.key]}</span>
-            </span>{/each}
-        </span>
-      </a>{/each}
-  </nav>{/if}
+<p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
+{#if next && view !== "open"}
+  <UpNext bag={next} />
+{/if}
+{#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <nav data-queue-tabs aria-label="Filter queue" class="flex gap-1 font-ui max-sm:w-full sm:flex-wrap sm:gap-1.5">
+      {#each pills as p}<a
+          href={route(p.href)}
+          aria-current={view === p.key ? "page" : undefined}
+          class="inline-flex min-h-[2.1rem] items-center justify-center rounded-md border border-line bg-surface px-1.5 text-[0.9rem] whitespace-nowrap text-muted max-sm:flex-auto no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:px-3 pointer-coarse:min-h-11"
+        >
+          <span class="grid">
+            {#each [false, true] as ghost}<span
+                aria-hidden={ghost || undefined}
+                class={`col-start-1 row-start-1 inline-flex items-center justify-center gap-1 sm:gap-1.5 ${ghost ? "invisible font-semibold" : ""}`}
+              >
+                <span>{p.label}</span>
+                <span class="tabular-nums opacity-80">{counts[p.key]}</span>
+              </span>{/each}
+          </span>
+        </a>{/each}
+    </nav>
+    <RestLegend />
+  </div>{/if}
 <div>
-{#if view === "all" && next}<p class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted">
-    <strong class="font-semibold text-ink">Up next:</strong>
-    <a class="font-medium" href={route(`/bags/${next.bag.id}`)}
-      >{next.bag.name}</a
-    >{#if next.bag.roaster}{" "}from {next.bag.roaster.name}{/if}{#if next.reason}<span data-rest-slot>{" "}({next.reason})</span>{/if}
-  </p>{/if}
-{#if view === "sealed" && sealedBags.some((b) => b.rest)}<p data-rest-slot class="muted mt-0 mb-3 text-[0.82rem]">
+{#if view === "sealed" && sealedBags.some((b) => b.rest)}<p class="muted mt-0 mb-3 text-[0.82rem]">
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}

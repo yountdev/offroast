@@ -197,6 +197,8 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 - **Tab Label** (400 regular / 600 active, `0.72rem`, line-height 1.2): mobile bottom navigation labels.
 
 ### Named Rules
+**The Days Wording Rule.** Rest is counted in days rested. Tables and cards with a "Rested" header or a numeral show just "days" (or "d" on compact board cards); standalone figures and prose say "days rested". "Days off roast" is for brand and marketing copy.
+
 **The Tabular Rest Rule.** Numbers compared across rows or columns, such as rest days and board column counts, always use `font-variant-numeric: tabular-nums`. Money is the exception: tabular figures space out its decimal point, so prices stay proportional and right-aligned.
 
 ## Layout
@@ -235,7 +237,7 @@ Controls have large touch targets, crisp borders and little motion. The colored 
 
 ### Buttons
 - **Shape:** `6px` radius and `min-height: 2.75rem` (44px) for phone tapping.
-- **Primary:** solid `roasted-terracotta` background, `paper-white` semibold text, `0 1.1rem` horizontal padding.
+- **Primary:** solid `roasted-terracotta` background, `paper-white` semibold text, `0 1.1rem` horizontal padding. Main content has at most one primary button at a time; the Add Bag button in the navigation is chrome and doesn't count.
 - **Hover / Focus:** primary hover mixes 86% accent with 14% ink. Pressing shifts the button `translateY(1px)`, except under `prefers-reduced-motion`. Keyboard focus is a 2px `roasted-terracotta` outline offset by 2px.
 - **Quiet / Danger:** transparent background, 1px `hairline-stone` border, and `espresso-ink` (quiet) or `danger-crimson` (danger) text. Hover fills with `warm-parchment-stone`.
 - **Small:** `2.1rem` tall (`0.88rem` text, `0 0.75rem` padding) on fine pointers, growing back to `2.75rem` on coarse pointers.
@@ -243,11 +245,11 @@ Controls have large touch targets, crisp borders and little motion. The colored 
 ### Control Sizes
 Two sizes, and every control in a row uses the same one:
 - **Default (`2.75rem`):** forms and the values they edit: the bag form, sign-in, passkey rename, numeric fields in settings rows, and their Save buttons.
-- **Small (`2.1rem`, `2.75rem` on coarse pointers):** toolbars that search, filter or change the view of a list, and controls in a page header. History's filter row, the settings list toolbar and the Rest windows switch all use it.
+- **Small (`2.1rem`, `2.75rem` on coarse pointers):** toolbars that search, filter or change the view of a list, and controls in a page header. History's filter row and the settings list toolbar use it.
 
 ### Toolbars
 - **Search:** the `SearchField` component, a small field with a muted magnifying glass inside on the left, `14rem` preferred width up to `max-w-sm`.
-- **View switch:** a bordered small button (`.view-switch`) holding a mini track and knob and a label, for view options that apply at once and are remembered per browser (Rest windows, Group by family). Off is `muted-roast` text with a `switch-off` track; on is `espresso-ink` text with a `roasted-terracotta` track. The full-size switch stays inside settings rows for saved preferences.
+- **View switch:** a bordered small button (`.view-switch`) holding a mini track and knob and a label, for view options that apply at once and are remembered per browser (such as Group by family). Off is `muted-roast` text with a `switch-off` track; on is `espresso-ink` text with a `roasted-terracotta` track. The full-size switch stays inside settings rows for saved preferences.
 
 ### Chips
 - **Style:** inline labels with a `4px` radius, `0.1rem 0.5rem` padding and `0.82rem` text, wrapping in clusters with a `0.3rem` gap.
@@ -273,6 +275,7 @@ Two sizes, and every control in a row uses the same one:
 
 ### Signature Components
 - **Bag Card & Rest Days Counter:** the top row of a mobile bag card has `StateChip` on the left and `RestDays` on the right (a bold `1.15rem` tabular numeral and a muted `days` label). Below it come the semibold bag name, a muted `Roaster / Origin` line, the tag chips, and a footer with the roast date and either Freeze/Thaw or the action menu.
+- **Up Next:** a borderless hairline-ruled band (`border-y border-line` on `bg`) between the Queue header and the filter tabs, shown on All, Sealed and Frozen (hidden on Open). From `md` up, a semibold ink "Up next" label with a smaller muted "Why?" popover trigger and full-height vertical hairline sit left of a two-line block: the semibold bag link, muted `Roaster / Origin`, `StateChip` and optional `CaffeineChip` on line 1, and the readiness reason (or rest-windows-off fallback) plus tabular `days rested` on line 2. No duplicate rest ruler. On the right sits a compact action button ("Open bag" with a scissors icon for sealed bags, or "Thaw" with a box-arrow-up icon for frozen bags, keeping the thawed bag in Up next as Sealed), focusable with `o`. When rest windows are on and the pick is still resting, the button turns quiet ("Open bag anyway" or "Thaw anyway"). Below `md`, "Up next" and "Why?" pair with the state and caffeine chips at the top. The same bag carries an accent "Up next" label beside its name in the list below.
 - **Board Column:** a container tinted with 35% of the state tone mixed into the page background, with a 1px hairline border. A state chip and a right-aligned tabular bag count sit at the top. The Empty column collapses inside a native `<details>` element.
 
 ## Do's and Don'ts

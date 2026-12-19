@@ -201,15 +201,6 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
     for (const table of tables) resizeObserver.observe(table);
   }
 
-  let mutationObserver: MutationObserver | null = null;
-  if (typeof MutationObserver !== "undefined" && document.documentElement) {
-    mutationObserver = new MutationObserver(() => syncAll());
-    mutationObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-hide-rest"],
-    });
-  }
-
   let active = true;
   document.fonts?.ready?.then(() => {
     if (active) syncAll();
@@ -223,6 +214,5 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
     for (const table of tables) table.removeEventListener("click", onClick);
     observer?.disconnect();
     resizeObserver?.disconnect();
-    mutationObserver?.disconnect();
   };
 }
