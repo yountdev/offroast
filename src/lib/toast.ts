@@ -307,11 +307,8 @@ export function notifyIfUpdated(
   }
   remember(current);
   const feature = __APP_FEATURE__.length > 90 ? `${__APP_FEATURE__.slice(0, 89)}…` : __APP_FEATURE__;
-  if (build.preview) {
-    showToast("Updated", { id: "app-updated", description: build.commit, tone: "muted", duration: 6000 });
-    return;
-  }
-  showToast(feature ? `v${build.version}` : `Updated to v${build.version}`, {
+  const label = build.preview ? build.commit : `v${build.version}`;
+  showToast(feature ? label : `Updated to ${label}`, {
     id: "app-updated",
     description: feature || undefined,
     tone: "muted",

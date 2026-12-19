@@ -70,8 +70,8 @@ describe("notifyIfUpdated", () => {
     notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
     expect(localStorage.getItem(KEY)).toBe("bbbbbbb");
     expect(toastMock).toHaveBeenCalledWith(
-      "Updated",
-      expect.objectContaining({ id: "app-updated", description: "bbbbbbb", duration: 6000 }),
+      "bbbbbbb",
+      expect.objectContaining({ id: "app-updated", description: "Test feature", duration: 6000 }),
     );
   });
 
