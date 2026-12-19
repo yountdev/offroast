@@ -8,10 +8,9 @@
 
   interface Props {
     bag: Bag;
-    readyCount?: number;
   }
 
-  let { bag, readyCount = 0 }: Props = $props();
+  let { bag }: Props = $props();
 
   const frozen = $derived(bag.state === "frozen");
   const reasonInfo = $derived(upNextReason(bag));
@@ -118,12 +117,7 @@
     {/if}
     <p class="mt-2 mb-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.82rem] text-muted">
       <a href={route("/help/queue")} class="font-medium text-accent underline underline-offset-2 hover:text-ink">Queue help</a>
-      {#if reasonInfo && readyCount > 1}
-        <a
-          href={route("/?view=sealed")}
-          class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
-        >View all {readyCount} ready to open</a>
-      {:else if !reasonInfo}
+      {#if !reasonInfo}
         <a
           href={route("/settings/rest")}
           class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"

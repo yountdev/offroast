@@ -11,7 +11,6 @@
   const onHand = data.onHand.sort(compareQueue);
   const next = nextToOpen(onHand);
   const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
-  const readyCount = sealedBags.filter((b) => b.rest && b.rest.stage !== "resting").length;
 
   export let search: string;
   const viewParam = new URLSearchParams(search).get("view");
@@ -46,7 +45,7 @@
 </div>
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
 {#if next && view !== "open"}
-  <UpNext bag={next} readyCount={view === "sealed" ? 0 : readyCount} />
+  <UpNext bag={next} />
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <nav data-queue-tabs aria-label="Filter queue" class="flex gap-1 font-ui max-sm:w-full sm:flex-wrap sm:gap-1.5">
