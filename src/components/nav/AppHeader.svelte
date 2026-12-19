@@ -38,7 +38,7 @@
           href={route(l.href)}
           aria-current={current(l.href)}
         >
-          {l.label}
+          <span class="bold-reserve" data-label={l.label}>{l.label}</span>
           <span data-nav-marker></span>
         </a>
       {/each}
@@ -54,7 +54,7 @@
               <span class="inline-flex text-accent">
                 <Icon name="gift" size={16} />
               </span>
-              <span>{rewindYear} Rewind</span>
+              <span class="bold-reserve" data-label={`${rewindYear} Rewind`}>{rewindYear} Rewind</span>
               <span data-nav-marker></span>
             </a>
             <button
@@ -90,7 +90,7 @@
         href={route("/settings")}
         aria-current={current("/settings")}
       >
-        Settings
+        <span class="bold-reserve" data-label="Settings">Settings</span>
         <span data-nav-marker></span>
       </a>
       <a

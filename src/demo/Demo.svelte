@@ -1,5 +1,7 @@
 <script lang="ts">
   import "../scripts/bag-actions";
+  import "../styles/navigation.css";
+  import { pageMotion } from "../lib/motion";
   import { initRestToggle } from "../scripts/rest-toggle";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
@@ -116,16 +118,21 @@
       const next = await load(store);
       await need(modulesFor(next));
       if (request !== version) return;
-      dispose();
-      previewing = false;
-      if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
-        URL.revokeObjectURL(screenData.page.data.imgSrc);
-      screenData = next;
-      const pageName = screenData.page.view === "Help" && screenData.page.topic ? `${screenData.page.topic.title} help` : screenData.page.view;
-      document.title = pageName + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
-      await tick();
-      dispose = attach(next.page.view);
-      if (scroll) window.scrollTo(0, 0);
+      const swap = async () => {
+        dispose();
+        previewing = false;
+        if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
+          URL.revokeObjectURL(screenData.page.data.imgSrc);
+        screenData = next;
+        const pageName = screenData.page.view === "Help" && screenData.page.topic ? `${screenData.page.topic.title} help` : screenData.page.view;
+        document.title = pageName + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+        await tick();
+        dispose = attach(next.page.view);
+        if (scroll) window.scrollTo(0, 0);
+      };
+      const motion = scroll && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
+      if (motion === "none" || !document.startViewTransition) await swap();
+      else await transition(motion === "sidebar", swap);
       restoreScroll();
       flushQueuedToast();
       warm();
@@ -136,6 +143,22 @@
       previewing = false;
       error = "Couldn’t open the demo. Check that browser storage is enabled.";
     }
+  }
+  const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
+  const sidebarTop = () => document.querySelector("[data-side-nav]")?.getBoundingClientRect().top;
+  /** Matches the app: page content swaps instantly while the tab and sidebar markers glide. */
+  async function transition(sidebar: boolean, swap: () => Promise<void>) {
+    const root = document.documentElement;
+    root.toggleAttribute("data-side-motion", sidebar);
+    const before = sidebar ? sidebarTop() : undefined;
+    const t = document.startViewTransition(async () => {
+      await swap();
+      // A sticky sidebar jumps when the page returns to the top; the pill then moves with it instead of gliding.
+      const after = sidebarTop();
+      if (before !== undefined && after !== undefined && Math.abs(after - before) > 1) root.removeAttribute("data-side-motion");
+    });
+    void t.finished.finally(() => root.removeAttribute("data-side-motion"));
+    await t.updateCallbackDone;
   }
   const isQueueHash = () => ["", "#", "#/"].includes(location.hash);
   /** On a first visit to the Queue, shows the sample Queue right away; SQLite then renders the same screen. */
