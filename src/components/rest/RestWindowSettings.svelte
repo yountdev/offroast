@@ -74,7 +74,6 @@
         return;
       }
       enabled = next;
-      showToast(next ? "Rest windows on." : "Rest windows off.");
     } catch (err) {
       toggleError = err instanceof Error ? err.message : "Couldn’t update rest windows.";
     } finally {
