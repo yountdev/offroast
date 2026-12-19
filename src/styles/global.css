@@ -119,6 +119,9 @@
     flex: 1 0 auto;
     flex-direction: column;
   }
+  #main-content > [class*="mx-auto"] {
+    width: 100%;
+  }
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 22%, transparent);
     color: var(--color-ink);
