@@ -42,7 +42,7 @@ describe("notifyIfUpdated", () => {
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Test feature", class: expect.stringContaining("offroast-toast-muted"), duration: 6000 }),
+      expect.objectContaining({ id: "app-updated", description: "v1.3.0\nTest feature", class: expect.stringContaining("offroast-toast-muted"), duration: 6000 }),
     );
   });
 
@@ -71,7 +71,7 @@ describe("notifyIfUpdated", () => {
     expect(localStorage.getItem(KEY)).toBe("bbbbbbb");
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Now on bbbbbbb", duration: 6000 }),
+      expect.objectContaining({ id: "app-updated", description: "bbbbbbb", duration: 6000 }),
     );
   });
 
@@ -103,7 +103,7 @@ describe("notifyIfUpdated", () => {
     pending!({ didTimeout: false, timeRemaining: () => 50 });
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Test feature" }),
+      expect.objectContaining({ id: "app-updated", description: "v1.5.0-test\nTest feature" }),
     );
 
     unmount();

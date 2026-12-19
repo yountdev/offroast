@@ -306,6 +306,7 @@ export function notifyIfUpdated(
     return;
   }
   remember(current);
-  const description = build.preview ? `Now on ${build.commit}` : __APP_FEATURE__ || `offroast v${build.version}`;
+  const feature = __APP_FEATURE__.length > 90 ? `${__APP_FEATURE__.slice(0, 89)}…` : __APP_FEATURE__;
+  const description = build.preview ? build.commit : `v${build.version}${feature ? `\n${feature}` : ""}`;
   showToast("Updated", { id: "app-updated", description, tone: "muted", wrap: true, duration: 6000 });
 }

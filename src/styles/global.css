@@ -998,10 +998,16 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
   align-items: flex-start;
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-description].offroast-toast-description {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
+  display: block;
+  white-space: pre-line;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-description].offroast-toast-description::first-line {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-ink);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast [data-button].offroast-toast-action {
   order: 2;
