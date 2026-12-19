@@ -1,0 +1,92 @@
+import { cleanup, render } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
+vi.mock("svelte-sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("svelte-sonner")>();
+  return { ...actual, toast: toastMock };
+});
+
+import ToastHost from "../../src/components/ToastHost.svelte";
+import { notifyIfUpdated } from "../../src/lib/toast";
+
+const KEY = "offroast-build";
+
+beforeEach(() => {
+  localStorage.clear();
+  toastMock.mockClear();
+  toastMock.error.mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("notifyIfUpdated", () => {
+  it("records the version on first visit without toasting", () => {
+    notifyIfUpdated({ version: "1.2.0", commit: "aaaaaaa", preview: false });
+    expect(localStorage.getItem(KEY)).toBe("1.2.0");
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("keys off version in prod and ignores commit-only changes", () => {
+    localStorage.setItem(KEY, "1.2.0");
+    notifyIfUpdated({ version: "1.2.0", commit: "bbbbbbb", preview: false });
+    expect(toastMock).not.toHaveBeenCalled();
+
+    notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
+    expect(localStorage.getItem(KEY)).toBe("1.3.0");
+    expect(toastMock).toHaveBeenCalledWith(
+      "Updated",
+      expect.objectContaining({ id: "app-updated", description: "Now on v1.3.0.", duration: 6000 }),
+    );
+  });
+
+  it("keys off commit SHA on previews", () => {
+    localStorage.setItem(KEY, "aaaaaaa");
+    notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
+    expect(localStorage.getItem(KEY)).toBe("bbbbbbb");
+    expect(toastMock).toHaveBeenCalledWith(
+      "Updated",
+      expect.objectContaining({ id: "app-updated", description: "Now on bbbbbbb.", duration: 6000 }),
+    );
+  });
+
+  it("skips unknown commits and placeholder versions", () => {
+    notifyIfUpdated({ version: "1.2.0-dev", commit: "unknown", preview: true });
+    notifyIfUpdated({ version: "0.0.0", commit: "aaaaaaa", preview: false });
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("invokes requestIdleCallback bound to window and cleans up on unmount", () => {
+    vi.useFakeTimers();
+    localStorage.setItem(KEY, "0.0.0-old");
+
+    const cancel = vi.fn();
+    let pending: IdleRequestCallback | null = null;
+    const ric = vi.fn(function (this: unknown, cb: IdleRequestCallback) {
+      if (this !== window) throw new TypeError("Illegal invocation");
+      pending = cb;
+      return 42;
+    });
+    vi.stubGlobal("requestIdleCallback", ric);
+    vi.stubGlobal("cancelIdleCallback", cancel);
+
+    const { unmount } = render(ToastHost);
+    vi.advanceTimersByTime(3000);
+    expect(ric).toHaveBeenCalledTimes(1);
+
+    pending!({ didTimeout: false, timeRemaining: () => 50 });
+    expect(toastMock).toHaveBeenCalledWith(
+      "Updated",
+      expect.objectContaining({ id: "app-updated", description: "Now on v0.0.0-test." }),
+    );
+
+    unmount();
+    expect(cancel).toHaveBeenCalledWith(42);
+  });
+});
