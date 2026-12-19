@@ -24,13 +24,13 @@ const label = (item: (typeof days)[number]["items"][number]) => (item.breaking ?
         <details open={i < 4} class="group py-3">
           <summary class="flex cursor-pointer list-none items-baseline gap-3 pointer-coarse:min-h-11">
             <h2 class="m-0 text-[1rem] font-semibold">{day(d.date)}</h2>
-            <span class="text-[0.85rem] text-muted tabular-nums">{range(d)}</span>
+            <span class="text-[0.85rem] text-muted">{range(d)}</span>
             {here(d) && <span class="rounded-[4px] bg-sunken px-1.5 py-0.5 text-[0.78rem] font-semibold text-muted">You are here</span>}
             <svg class="ml-auto size-4 shrink-0 self-center text-muted transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
           </summary>
           <ul class="m-0 mt-2 grid list-none gap-1 p-0 text-[0.92rem]">
             {d.items.map((item) => (
-              <li class="grid grid-cols-[4rem_minmax(0,1fr)] gap-2">
+              <li class="grid grid-cols-[3.4rem_minmax(0,1fr)] gap-2">
                 <span class:list={["text-[0.78rem] leading-[1.7] font-semibold", item.kind === "feat" || item.breaking ? "text-ink" : "text-muted"]}>{label(item)}</span>
                 <span class:list={[item.kind === "fix" && "text-muted"]}>{item.text}</span>
               </li>
