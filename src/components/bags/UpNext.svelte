@@ -49,7 +49,7 @@
 >
   <div class="grid grid-cols-1 items-center max-sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
     <div class="flex shrink-0 items-center justify-between gap-3 max-sm:col-span-2 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
-      <div class="flex items-center gap-2.5 md:flex-col md:items-start md:gap-0.5">
+      <div class="flex items-center gap-2.5 md:gap-1.5">
         <h2 id="up-next" class="m-0 text-[0.85rem] font-semibold whitespace-nowrap text-ink">Up next</h2>
         <button
           type="button"
