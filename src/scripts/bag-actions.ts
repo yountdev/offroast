@@ -44,22 +44,23 @@ async function run(
     } else if (contents) {
       control.replaceChildren(...contents);
     }
-    const actionLabel =
-      control.dataset.bagAction === "thaw" || control.dataset.bagAction === "thaw-seal"
-        ? "thaw"
-        : control.dataset.bagAction === "thaw-open"
-          ? "thaw and open"
-          : "open";
-    const bagName = control.dataset.bagName;
-    const message = upNextError
-      ? `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`
-      : "Couldn’t update this bag. Try again.";
+    const detail = error.message?.trim();
     if (upNextError) {
+      const actionLabel =
+        control.dataset.bagAction === "thaw" || control.dataset.bagAction === "thaw-seal"
+          ? "thaw"
+          : control.dataset.bagAction === "thaw-open"
+            ? "thaw and open"
+            : "open";
+      const bagName = control.dataset.bagName;
+      const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
       upNextError.textContent = message;
       upNextError.classList.remove("hidden");
       control.focus();
+      showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
+    } else {
+      showToast("Couldn’t update bag.", { error: true, description: detail || "Couldn’t update this bag. Try again." });
     }
-    showToast("Couldn’t update bag.", { error: true, description: message });
     return false;
   }
   const onBoard = Boolean(document.querySelector("[data-board]"));

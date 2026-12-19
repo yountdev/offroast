@@ -236,6 +236,20 @@ describe("UpNext", () => {
     expect(section?.hasAttribute("data-rest-content")).toBe(false);
     expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
   });
+
+  it("omits unreachable fallback nodes inside slot='rest' and avoids aria-haspopup='dialog'", () => {
+    const { container } = render(UpNext, {
+      props: {
+        bag: bag({ name: "Resting Sealed", days_rested: 8, rest: rest("resting", 6) }),
+        slot: "rest",
+      },
+    });
+
+    expect(container.querySelector("[data-rest-fallback]")).toBeNull();
+    expect(container.querySelectorAll("[data-up-next-action]")).toHaveLength(1);
+    const whyBtn = screen.getByRole("button", { name: "Why? (how Up next picks this bag)" });
+    expect(whyBtn.hasAttribute("aria-haspopup")).toBe(false);
+  });
 });
 
 describe("Queue UpNext integration", () => {
@@ -262,5 +276,19 @@ describe("Queue UpNext integration", () => {
     expect(restBand?.dataset.upNextName).toBe("Peak Sealed");
     expect(fallbackBand?.dataset.upNextName).toBe("Older Frozen");
     expect(container.querySelector("td .chip-plain")).toBeNull();
+    // Only 1 sealed bag is ready (frozen bags are excluded from the Sealed link count).
+    expect(screen.queryByRole("link", { name: /View all \d+ ready/ })).toBeNull();
+  });
+
+  it("counts only sealed ready bags and hides the link on the Sealed view", () => {
+    const secondReadySealed = bag({ id: 4, name: "Ready Sealed", state: "sealed", days_rested: 16, rest: rest("ready", 5) });
+    const data = { ...queueData, onHand: [openBag, peakSealed, secondReadySealed, olderFrozen] };
+
+    render(Queue, { props: { data, search: "" } });
+    expect(screen.getByRole("link", { name: "View all 2 ready" }).getAttribute("href")).toBe("/?view=sealed");
+
+    cleanup();
+    render(Queue, { props: { data, search: "?view=sealed" } });
+    expect(screen.queryByRole("link", { name: /View all \d+ ready/ })).toBeNull();
   });
 });

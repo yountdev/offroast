@@ -100,7 +100,7 @@ export function initAppNav() {
         navigate("/add");
       } else if (event.key === "o" && path === "/" && !busy()) {
         const action = [...document.querySelectorAll<HTMLButtonElement>("[data-up-next-action]")].find(
-          (el) => el.getClientRects().length > 0,
+          (el) => !el.disabled && el.getClientRects().length > 0,
         );
         if (action) {
           event.preventDefault();

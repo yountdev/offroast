@@ -82,7 +82,6 @@
           type="button"
           popovertarget={whyId}
           aria-expanded="false"
-          aria-haspopup="dialog"
           class="inline-flex cursor-pointer items-center rounded text-[0.82rem] whitespace-nowrap text-muted underline decoration-line underline-offset-2 transition-colors hover:text-ink hover:decoration-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:-mx-1.5 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center pointer-coarse:px-2"
         >Why?<span class="sr-only">{" "}(how Up next picks this bag)</span></button>
       </div>
@@ -111,7 +110,9 @@
       <span class="-ml-[1em] flex flex-wrap items-baseline gap-y-0.5">
         {#if reasonInfo}
           <span data-rest-slot class={`inline-flex max-w-full items-baseline ${urgencyClass}`}>{@render sep()}<span>{reasonInfo.text}</span></span>
-          <span data-rest-fallback class="inline-flex max-w-full items-baseline">{@render sep()}<span>{fallback}</span></span>
+          {#if slot !== "rest"}
+            <span data-rest-fallback class="inline-flex max-w-full items-baseline">{@render sep()}<span>{fallback}</span></span>
+          {/if}
         {:else}
           <span class="inline-flex max-w-full items-baseline">{@render sep()}<span>{fallback}</span></span>
         {/if}
@@ -125,8 +126,10 @@
 
     <div class="flex shrink-0 items-center justify-start pt-0.5 sm:col-start-2 sm:row-start-3 sm:justify-end sm:pt-0 md:col-start-4 md:row-start-1 md:row-span-2 md:pl-2">
       {#if waiting}
-        {@render actionButton(waitingLabel, true, "rest")}
-        {@render actionButton(actionLabel, false, "fallback")}
+        {@render actionButton(waitingLabel, true, slot === "rest" ? undefined : "rest")}
+        {#if slot !== "rest"}
+          {@render actionButton(actionLabel, false, "fallback")}
+        {/if}
       {:else}
         {@render actionButton(actionLabel, false)}
       {/if}
@@ -140,7 +143,9 @@
       <p data-rest-slot class="m-0">
         Up next picks from unopened bags: past peak first, then peak ending soonest, frozen at peak, ready, and closest to ready.
       </p>
-      <p data-rest-fallback class="m-0">With rest windows off, Up next picks your most rested unopened bag.</p>
+      {#if slot !== "rest"}
+        <p data-rest-fallback class="m-0">With rest windows off, Up next picks your most rested unopened bag.</p>
+      {/if}
     {:else}
       <p class="m-0">With rest windows off, Up next picks your most rested unopened bag.</p>
     {/if}

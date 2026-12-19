@@ -13,10 +13,8 @@
   const next = nextToOpen(onHand);
   const fallbackNext = nextMostRested(onHand);
   const dualNext = Boolean(next && fallbackNext && next.id !== fallbackNext.id);
-  const readyCount = onHand.filter(
-    (b) => (b.state === "sealed" || b.state === "frozen") && b.rest && b.rest.stage !== "resting",
-  ).length;
   const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
+  const readyCount = sealedBags.filter((b) => b.rest && b.rest.stage !== "resting").length;
 
   export let search: string;
   const viewParam = new URLSearchParams(search).get("view");
@@ -55,10 +53,10 @@
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
 {#if next && view !== "open"}
   {#if dualNext && fallbackNext}
-    <UpNext bag={next} slot="rest" {readyCount} />
+    <UpNext bag={next} slot="rest" readyCount={view === "sealed" ? 0 : readyCount} />
     <UpNext bag={fallbackNext} slot="fallback" />
   {:else}
-    <UpNext bag={next} {readyCount} />
+    <UpNext bag={next} readyCount={view === "sealed" ? 0 : readyCount} />
   {/if}
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
