@@ -141,7 +141,7 @@ describe("UpNext", () => {
 
     expect(screen.getByText("Frozen, in peak")).toBeTruthy();
     const btn = screen.getByRole("button", { name: "Thaw (Las Flores Sidra)" });
-    expect(btn.dataset.bagAction).toBe("thaw");
+    expect(btn.dataset.bagAction).toBe("thaw-seal");
     expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
   });
 
@@ -181,10 +181,10 @@ describe("UpNext", () => {
     const quietBtn = container.querySelector<HTMLButtonElement>("button[data-rest-slot]");
     const fallbackBtn = container.querySelector<HTMLButtonElement>("button[data-rest-fallback]");
     expect(quietBtn?.classList.contains("btn-quiet")).toBe(true);
-    expect(quietBtn?.dataset.bagAction).toBe("thaw");
+    expect(quietBtn?.dataset.bagAction).toBe("thaw-seal");
     expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw anyway (Frozen Pink Bourbon)");
     expect(fallbackBtn?.classList.contains("btn-quiet")).toBe(false);
-    expect(fallbackBtn?.dataset.bagAction).toBe("thaw");
+    expect(fallbackBtn?.dataset.bagAction).toBe("thaw-seal");
     expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw (Frozen Pink Bourbon)");
   });
 

@@ -45,7 +45,7 @@ async function run(
       control.replaceChildren(...contents);
     }
     const actionLabel =
-      control.dataset.bagAction === "thaw"
+      control.dataset.bagAction === "thaw" || control.dataset.bagAction === "thaw-seal"
         ? "thaw"
         : control.dataset.bagAction === "thaw-open"
           ? "thaw and open"

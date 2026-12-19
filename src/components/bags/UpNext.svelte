@@ -33,7 +33,7 @@
   );
 
   const fallback = $derived(bag.days_rested !== null ? "Most rested unopened bag" : "From your unopened bags");
-  const action = $derived(frozen ? "thaw" : "open");
+  const action = $derived(frozen ? "thaw-seal" : "open");
   const actionIcon: IconName = $derived(frozen ? "box-arrow-up" : "scissors");
   const actionLabel = $derived(frozen ? "Thaw" : "Open bag");
   const waitingLabel = $derived(frozen ? "Thaw anyway" : "Open bag anyway");
