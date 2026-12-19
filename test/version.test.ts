@@ -46,17 +46,35 @@ describe("latestFeature", () => {
 });
 
 describe("changelogFrom", () => {
-  it("groups features and fixes by minor release, newest first", () => {
+  it("groups by day with the version range, features first, newest day first", () => {
     const log = changelogFrom([
       { ...c("feat: first thing"), date: "2026-01-01T10:00:00Z" },
-      { ...c("fix(ui): a bug (#3)"), date: "2026-01-02T10:00:00Z" },
+      { ...c("fix(ui): a bug (#3)"), date: "2026-01-01T11:00:00Z" },
       c("chore: nothing"),
-      { ...c("feat(api): second thing"), date: "2026-01-05T10:00:00Z" },
-      c("perf: faster"),
+      { ...c("fix: later bug"), date: "2026-01-05T10:00:00Z" },
+      { ...c("feat(api): second thing"), date: "2026-01-05T12:00:00Z" },
     ]);
     expect(log).toEqual([
-      { version: "1.2", latest: "1.2.0", date: "2026-01-05", features: ["Second thing"], fixes: ["Faster"] },
-      { version: "1.1", latest: "1.1.1", date: "2026-01-01", features: ["First thing"], fixes: ["A bug"] },
+      {
+        date: "2026-01-05",
+        from: "1.1",
+        to: "1.2",
+        latest: "1.2.0",
+        items: [
+          { kind: "feat", text: "Second thing" },
+          { kind: "fix", text: "Later bug" },
+        ],
+      },
+      {
+        date: "2026-01-01",
+        from: "1.1",
+        to: "1.1",
+        latest: "1.1.1",
+        items: [
+          { kind: "feat", text: "First thing" },
+          { kind: "fix", text: "A bug" },
+        ],
+      },
     ]);
   });
   it("is empty without releasable commits", () => {

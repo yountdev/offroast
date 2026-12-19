@@ -41,14 +41,14 @@ export function latestFeature(commits) {
 }
 
 /**
- * Releases from commit history, newest first. A release is a major.minor version,
- * holding the feature that created it and the fixes that followed.
+ * Changes grouped by day, newest first. Each day spans the versions it shipped, and
+ * lists its features before its fixes.
  * @param {{ subject: string; body: string; date?: string }[]} commits oldest first
  */
 export function changelogFrom(commits) {
   let [major, minor, patch] = BASE;
-  /** @type {Map<string, { version: string; latest: string; date: string; features: string[]; fixes: string[] }>} */
-  const releases = new Map();
+  /** @type {Map<string, { date: string; from: string; to: string; latest: string; items: { kind: "feat" | "fix"; text: string }[] }>} */
+  const days = new Map();
   for (const { subject, body, date = "" } of commits) {
     const match = SUBJECT.exec(subject);
     if (!match || !TYPES.includes(match[1])) continue;
@@ -58,17 +58,20 @@ export function changelogFrom(commits) {
     const feature = FEATURE.exec(subject);
     const fix = FIX.exec(subject);
     if (!feature && !fix) continue;
-    const key = `${major}.${minor}`;
-    let release = releases.get(key);
-    if (!release) {
-      release = { version: key, latest: `${key}.0`, date: date.slice(0, 10), features: [], fixes: [] };
-      releases.set(key, release);
+    const key = date.slice(0, 10);
+    const release = `${major}.${minor}`;
+    let day = days.get(key);
+    if (!day) {
+      day = { date: key, from: release, to: release, latest: `${release}.${patch}`, items: [] };
+      days.set(key, day);
     }
-    release.latest = `${key}.${patch}`;
-    if (feature) release.features.push(tidy(feature[1]));
-    else if (fix) release.fixes.push(tidy(fix[1]));
+    day.to = release;
+    day.latest = `${release}.${patch}`;
+    day.items.push(feature ? { kind: "feat", text: tidy(feature[1]) } : { kind: "fix", text: tidy(/** @type {RegExpExecArray} */ (fix)[1]) });
   }
-  return [...releases.values()].reverse();
+  return [...days.values()]
+    .map((day) => ({ ...day, items: [...day.items.filter((i) => i.kind === "feat"), ...day.items.filter((i) => i.kind === "fix")] }))
+    .reverse();
 }
 
 function git(...args) {
