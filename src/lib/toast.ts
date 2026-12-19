@@ -265,11 +265,11 @@ export function flushQueuedToast() {
         if (nextBand) {
           nextBand.focus({ preventScroll: true });
           if (live && nextBand.dataset.upNextName) {
-            live.textContent = `${data.message} Up next: ${nextBand.dataset.upNextName}.`;
+            live.textContent = `Up next: ${nextBand.dataset.upNextName}.`;
           }
         } else {
           document.getElementById("main-content")?.focus({ preventScroll: true });
-          if (live) live.textContent = `${data.message} No unopened bags left up next.`;
+          if (live) live.textContent = "No unopened bags left up next.";
         }
       }
     }

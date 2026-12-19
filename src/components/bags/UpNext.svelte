@@ -107,7 +107,7 @@
     </div>
   </div>
 
-  <p data-up-next-error role="alert" class="m-0 hidden text-[0.82rem] text-danger"></p>
+  <p data-up-next-error class="m-0 hidden text-[0.82rem] text-danger"></p>
 
   <div id="up-next-why" popover tabindex="-1" data-up-next-why="" class="up-next-why">
     {#if reasonInfo}
@@ -123,7 +123,7 @@
         <a
           href={route("/?view=sealed")}
           class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
-        >View all {readyCount} ready</a>
+        >View all {readyCount} ready to open</a>
       {:else if !reasonInfo}
         <a
           href={route("/settings/rest")}

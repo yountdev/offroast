@@ -203,7 +203,7 @@
         <span id="rest-toggle-label" class="settings-row-title">Use rest windows</span>
         <span id="rest-toggle-hint" class="settings-row-hint">
           {#if enabled}
-            Applies on every device. Turning it off hides Ready, Peak and rest timelines everywhere and ignores roaster minimums and bag rest days, though they stay saved. To hide them in just this browser, use the Rest switch on Queue, Board or History.
+            Applies on every device. Turning it off hides Ready, Peak and rest timelines everywhere and ignores roaster minimums and bag rest days, though they stay saved.
           {:else}
             Off on every device. Bags show no Ready, Peak or rest timeline, and roaster minimums and bag rest days are ignored until you turn it back on.
           {/if}

@@ -82,7 +82,7 @@ describe("UpNext", () => {
     expect(whyBtn.getAttribute("popovertarget")).toBe("up-next-why");
     expect(whyBtn.hasAttribute("aria-haspopup")).toBe(false);
     expect(screen.getByRole("link", { name: "Queue help" }).getAttribute("href")).toBe("/help/queue");
-    expect(screen.getByRole("link", { name: "View all 3 ready" }).getAttribute("href")).toBe("/?view=sealed");
+    expect(screen.getByRole("link", { name: "View all 3 ready to open" }).getAttribute("href")).toBe("/?view=sealed");
 
     const btn = screen.getByRole("button", { name: "Open bag (Bukeye)" });
     expect(btn.dataset.bagAction).toBe("open");
@@ -242,9 +242,13 @@ describe("Queue UpNext integration", () => {
     expect(bands).toHaveLength(1);
     expect(bands[0]?.dataset.upNextName).toBe("Peak Sealed");
     expect(container.querySelector("[data-rest-toggle]")).toBeNull();
-    expect(container.querySelector("td .chip-plain")).toBeNull();
+    const rows = [...container.querySelectorAll("tr[data-bag-row]")];
+    const pickedRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Peak Sealed");
+    expect(pickedRow?.querySelector("[data-name-cell] a + span")?.textContent?.trim()).toBe("Up next");
+    const otherRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Morning Open");
+    expect(otherRow?.querySelector("[data-name-cell] a + span")).toBeNull();
     // Only 1 sealed bag is ready (frozen bags are excluded from the Sealed link count).
-    expect(screen.queryByRole("link", { name: /View all \d+ ready/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /View all \d+ ready to open/ })).toBeNull();
   });
 
   it("counts only sealed ready bags and hides the link on the Sealed view", () => {
@@ -252,10 +256,10 @@ describe("Queue UpNext integration", () => {
     const data = { ...queueData, onHand: [openBag, peakSealed, secondReadySealed, olderFrozen] };
 
     render(Queue, { props: { data, search: "" } });
-    expect(screen.getByRole("link", { name: "View all 2 ready" }).getAttribute("href")).toBe("/?view=sealed");
+    expect(screen.getByRole("link", { name: "View all 2 ready to open" }).getAttribute("href")).toBe("/?view=sealed");
 
     cleanup();
     render(Queue, { props: { data, search: "?view=sealed" } });
-    expect(screen.queryByRole("link", { name: /View all \d+ ready/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /View all \d+ ready to open/ })).toBeNull();
   });
 });
