@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { actionRank, approxMark, approxRange, compareQueue, compareSealedByReadiness, nextToOpen, rulerView, type RulerBag } from "../src/lib/rest-ui";
+import {
+  actionRank,
+  approxMark,
+  approxRange,
+  compareQueue,
+  compareSealedByReadiness,
+  nextMostRested,
+  nextToOpen,
+  restDaysTitle,
+  rulerView,
+  upNextReason,
+  type RulerBag,
+} from "../src/lib/rest-ui";
 import { formatRunway } from "../src/lib/ui";
 import { DEFAULT_REST_CONFIG, restStatus } from "../src/shared/rest-window";
 
@@ -199,33 +211,61 @@ describe("formatRunway", () => {
   });
 });
 
-describe("nextToOpen", () => {
+describe("nextToOpen & nextMostRested", () => {
   it("skips open bags and prefers sealed bags past or at peak", () => {
     const open = bag({ days_rested: 90, state: "open" });
     const resting = bag({ days_rested: 10 });
     const peakSoon = bag({ days_rested: 70 });
     const peakLater = bag({ days_rested: 50 });
     const fading = bag({ days_rested: 90 });
-    expect(nextToOpen([open, resting, peakLater, peakSoon])).toEqual({ bag: peakSoon, reason: "late in peak" });
-    expect(nextToOpen([open, peakSoon, fading])).toEqual({ bag: fading, reason: "past peak" });
+    expect(nextToOpen([open, resting, peakLater, peakSoon])).toBe(peakSoon);
+    expect(upNextReason(peakSoon)).toEqual({ text: "In peak, 6 days left", urgency: "peak" });
+    expect(nextToOpen([open, peakSoon, fading])).toBe(fading);
+    expect(upNextReason(fading)).toEqual({ text: "Past peak, drink soon", urgency: "fading" });
     expect(nextToOpen([open])).toBeNull();
   });
 
   it("puts frozen bags at peak ahead of sealed bags that are only ready", () => {
     const frozenPeak = bag({ days_rested: 50, state: "frozen" });
     const ready = bag({ days_rested: 35 });
-    expect(nextToOpen([ready, frozenPeak])).toEqual({ bag: frozenPeak, reason: "frozen, in peak" });
+    expect(nextToOpen([ready, frozenPeak])).toBe(frozenPeak);
+    expect(upNextReason(frozenPeak)).toEqual({ text: "Frozen, in peak", urgency: null });
   });
 
   it("picks the bag closest to ready when everything is resting", () => {
     const soon = bag({ days_rested: 25 });
     const later = bag({ days_rested: 5 });
-    expect(nextToOpen([later, soon])).toEqual({ bag: soon, reason: "ready in ~5 d" });
+    expect(nextToOpen([later, soon])).toBe(soon);
+    expect(upNextReason(soon)).toEqual({ text: "Nothing ready yet, ready in 5 days", urgency: null });
   });
 
   it("falls back to the most rested bag without rest windows", () => {
     const older = bag({ days_rested: 40, roast_level: null });
     const newer = bag({ days_rested: 10, roast_level: null });
-    expect(nextToOpen([newer, older])).toEqual({ bag: older, reason: null });
+    expect(nextToOpen([newer, older])).toBe(older);
+    expect(upNextReason(older)).toBeNull();
+  });
+
+  it("picks the true most rested unopened bag in nextMostRested", () => {
+    const open = bag({ days_rested: 120, state: "open" });
+    const peakSealed = bag({ days_rested: 65, state: "sealed" });
+    const frozenOlder = bag({ days_rested: 90, state: "frozen" });
+    expect(nextToOpen([open, peakSealed, frozenOlder])).toBe(peakSealed);
+    expect(nextMostRested([open, peakSealed, frozenOlder])).toBe(frozenOlder);
+    expect(nextMostRested([open])).toBeNull();
+  });
+
+  it("keeps the 7-day boundary consistent in upNextReason", () => {
+    expect(upNextReason(bag({ days_rested: 69 }))).toEqual({ text: "In peak, 7 days left", urgency: "peak" });
+    expect(upNextReason(bag({ days_rested: 68 }))).toEqual({ text: "In peak window", urgency: null });
+    expect(upNextReason(bag({ days_rested: 30 }))).toEqual({ text: "Ready, peak in about 2 weeks", urgency: null });
+    expect(upNextReason(bag({ days_rested: 35 }))).toEqual({ text: "Ready, peak in 7 days", urgency: null });
+  });
+
+  it("formats freeze tooltips for frozen and previously-frozen bags", () => {
+    expect(restDaysTitle({ state: "sealed", days_frozen: 0 })).toBeUndefined();
+    expect(restDaysTitle({ state: "sealed", days_frozen: 12 })).toBe("Days since roast minus 12 days frozen");
+    expect(restDaysTitle({ state: "frozen", days_frozen: 0 })).toBe("Days rested, paused while frozen");
+    expect(restDaysTitle({ state: "frozen", days_frozen: 5 })).toBe("Days since roast minus 5 days frozen, paused while frozen");
   });
 });

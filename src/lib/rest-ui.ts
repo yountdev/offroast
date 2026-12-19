@@ -1,6 +1,6 @@
 import { ROAST_LEVEL_LABEL, type RestStage, type RestStatus, type RoastLevel } from "../shared/rest-window";
 import { hasFrozenDoses, type FreezePeriod, type BagState } from "../shared/rest";
-import { possessive } from "./ui";
+import { plural, possessive } from "./ui";
 
 export function approxMark(days: number): string {
   if (days <= 0) return "Day 0";
@@ -198,7 +198,46 @@ export function compareQueue(a: RulerBag, b: RulerBag): number {
   return (b.days_rested ?? -1) - (a.days_rested ?? -1);
 }
 
-export type NextBag<T extends RulerBag> = { bag: T; reason: string | null };
+export interface UpNextReason {
+  text: string;
+  urgency: "peak" | "fading" | null;
+}
+
+const inDays = (n: number) =>
+  n <= 7
+    ? `${n} ${n === 1 ? "day" : "days"}`
+    : `about ${Math.round(n / 7)} ${Math.round(n / 7) === 1 ? "week" : "weeks"}`;
+
+export function upNextReason(bag: Pick<RulerBag, "state" | "rest">): UpNextReason | null {
+  const status = bag.rest;
+  if (!status) return null;
+  const { stage, days_to_next: left } = status;
+  if (bag.state === "frozen") {
+    return { text: FROZEN_LABEL[stage], urgency: null };
+  }
+  if (stage === "fading") {
+    return { text: "Past peak, drink soon", urgency: "fading" };
+  }
+  if (stage === "peak") {
+    if (left !== null && left <= 7) {
+      return { text: `In peak, ${inDays(left)} left`, urgency: "peak" };
+    }
+    return { text: "In peak window", urgency: null };
+  }
+  if (stage === "ready") {
+    return { text: left !== null ? `Ready, peak in ${inDays(left)}` : "Ready", urgency: null };
+  }
+  return { text: left !== null ? `Nothing ready yet, ready in ${inDays(left)}` : "Nothing ready yet", urgency: null };
+}
+
+export function restDaysTitle(bag: { state: BagState; days_frozen: number }): string | undefined {
+  if (bag.state === "frozen") {
+    return bag.days_frozen > 0
+      ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen, paused while frozen`
+      : "Days rested, paused while frozen";
+  }
+  return bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined;
+}
 
 function openRank(bag: RulerBag): number {
   const stage = bag.rest?.stage;
@@ -210,19 +249,8 @@ function openRank(bag: RulerBag): number {
   return 5;
 }
 
-function openReason(bag: RulerBag): string | null {
-  const status = bag.rest;
-  if (!status) return null;
-  const left = status.days_to_next;
-  if (bag.state === "frozen") return FROZEN_LABEL[status.stage].toLowerCase();
-  if (status.stage === "fading") return "past peak";
-  if (status.stage === "peak") return left !== null && left <= 7 ? "late in peak" : "in peak window";
-  if (status.stage === "ready") return left !== null ? `ready, peak in ${approxMark(left)}` : "ready";
-  return left !== null ? `ready in ${approxMark(left)}` : "resting";
-}
-
 /** The one sealed or frozen bag to open next: past peak, then at peak, then ready, then closest to ready. */
-export function nextToOpen<T extends RulerBag>(bags: readonly T[]): NextBag<T> | null {
+export function nextToOpen<T extends RulerBag>(bags: readonly T[]): T | null {
   const candidates = bags.filter((b) => b.state === "sealed" || b.state === "frozen");
   if (!candidates.length) return null;
   const [bag] = [...candidates].sort((a, b) => {
@@ -231,5 +259,13 @@ export function nextToOpen<T extends RulerBag>(bags: readonly T[]): NextBag<T> |
     if (openRank(a) === 1 || openRank(a) === 5) return (a.rest?.days_to_next ?? Infinity) - (b.rest?.days_to_next ?? Infinity);
     return (b.days_rested ?? -1) - (a.days_rested ?? -1);
   });
-  return { bag, reason: openReason(bag) };
+  return bag;
+}
+
+/** The most rested sealed or frozen bag, ignoring rest windows (used when rest windows are hidden). */
+export function nextMostRested<T extends RulerBag>(bags: readonly T[]): T | null {
+  const candidates = bags.filter((b) => b.state === "sealed" || b.state === "frozen");
+  if (!candidates.length) return null;
+  const [bag] = [...candidates].sort((a, b) => (b.days_rested ?? -1) - (a.days_rested ?? -1));
+  return bag;
 }

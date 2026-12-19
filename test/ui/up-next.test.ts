@@ -1,7 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import UpNext from "../../src/components/bags/UpNext.svelte";
+import Queue from "../../src/views/Queue.svelte";
 import type { Bag } from "../../src/lib/db/bags";
+import type { Settings } from "../../src/lib/db/stats";
 import type { RestStatus } from "../../src/shared/rest-window";
 
 afterEach(cleanup);
@@ -56,30 +58,71 @@ const bag = (over: Partial<Bag> = {}): Bag => ({
   ...over,
 });
 
+const settings: Settings = {
+  weekly_grams: 200,
+  other_threshold: 2,
+  show_roast_level: false,
+  rewind_dismissed: 0,
+  rewind_enabled: false,
+  price_tracking: false,
+  agtron_enabled: false,
+};
+
 describe("UpNext", () => {
-  it("renders a sealed bag near the end of peak with an Open bag action", () => {
-    render(UpNext, { props: { bag: bag() } });
+  it("renders a sealed bag near the end of peak with an accessible Open bag action", () => {
+    const { container } = render(UpNext, { props: { bag: bag(), readyCount: 3 } });
 
     expect(screen.getByRole("heading", { name: "Up next" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Bukeye" }).getAttribute("href")).toBe("/bags/2");
     expect(screen.getByText("Sey / Burundi")).toBeTruthy();
     expect(screen.getByText("In peak, 4 days left")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Why this bag is up next" }).getAttribute("href")).toBe("/help/queue");
 
-    const btn = screen.getByRole("button", { name: "Open Bukeye" });
-    expect(btn.textContent).toBe("Open bag");
+    const whyBtn = screen.getByRole("button", { name: "Why? (how Up next picks this bag)" });
+    expect(whyBtn.getAttribute("popovertarget")).toBe("up-next-why");
+    expect(screen.getByRole("link", { name: "Queue help" }).getAttribute("href")).toBe("/help/queue");
+    expect(screen.getByRole("link", { name: "View all 3 ready" }).getAttribute("href")).toBe("/?view=sealed");
+
+    const btn = screen.getByRole("button", { name: "Open bag (Bukeye)" });
     expect(btn.dataset.bagAction).toBe("open");
     expect(btn.classList.contains("btn-quiet")).toBe(false);
+    expect(btn.querySelector("[data-action-label]")?.textContent).toContain("Open bag");
+    expect(btn.querySelector("[data-action-busy]")?.textContent).toBe("Saving…");
+    expect(container.querySelector("[data-rest-content]")).not.toBeNull();
+  });
+
+  it("renders the peak 7-day boundary without jumping to weeks", () => {
+    render(UpNext, { props: { bag: bag({ rest: rest("peak", 7) }) } });
+    expect(screen.getByText("In peak, 7 days left")).toBeTruthy();
+
+    cleanup();
+    render(UpNext, { props: { bag: bag({ rest: rest("peak", 8) }) } });
+    expect(screen.getByText("In peak window")).toBeTruthy();
+  });
+
+  it("marks fading bags with danger styling", () => {
+    render(UpNext, { props: { bag: bag({ rest: rest("fading", null) }) } });
+    const reason = screen.getByText("Past peak, drink soon").parentElement;
+    expect(reason?.classList.contains("text-danger")).toBe(true);
+  });
+
+  it("renders ready bags with days_to_next", () => {
+    render(UpNext, { props: { bag: bag({ rest: rest("ready", 5) }) } });
+    expect(screen.getByText("Ready, peak in 5 days")).toBeTruthy();
+
+    cleanup();
+    render(UpNext, { props: { bag: bag({ rest: rest("ready", 14) }) } });
+    expect(screen.getByText("Ready, peak in about 2 weeks")).toBeTruthy();
   });
 
   it("renders the default fallback cleanly when rest windows are disabled", () => {
     const { container } = render(UpNext, { props: { bag: bag({ rest: null }) } });
 
-    expect(screen.getByText("Most rested sealed or frozen bag")).toBeTruthy();
+    expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
     expect(container.querySelector("[data-rest-slot]")).toBeNull();
-    expect(screen.getByRole("button", { name: "Open Bukeye" }).textContent).toBe("Open bag");
+    expect(container.querySelector("[data-rest-content]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open bag (Bukeye)" })).toBeTruthy();
   });
 
   it("uses Thaw & open for frozen bags", () => {
@@ -95,9 +138,8 @@ describe("UpNext", () => {
       },
     });
 
-    expect(screen.getByText("Frozen in its peak window")).toBeTruthy();
-    const btn = screen.getByRole("button", { name: "Thaw and open Las Flores Sidra" });
-    expect(btn.textContent).toBe("Thaw & open");
+    expect(screen.getByText("Frozen, in peak")).toBeTruthy();
+    const btn = screen.getByRole("button", { name: "Thaw & open (Las Flores Sidra)" });
     expect(btn.dataset.bagAction).toBe("thaw-open");
   });
 
@@ -115,10 +157,60 @@ describe("UpNext", () => {
     expect(screen.getByText("Nothing ready yet, ready in 5 days")).toBeTruthy();
     const quietBtn = container.querySelector<HTMLButtonElement>("button[data-rest-slot]");
     const fallbackBtn = container.querySelector<HTMLButtonElement>("button[data-rest-fallback]");
-    expect(quietBtn?.textContent).toBe("Open bag anyway");
     expect(quietBtn?.classList.contains("btn-quiet")).toBe(true);
-    expect(fallbackBtn?.textContent).toBe("Open bag");
+    expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Open bag anyway (Huye Mountain)");
     expect(fallbackBtn?.classList.contains("btn-quiet")).toBe(false);
+    expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Open bag (Huye Mountain)");
+  });
+
+  it("shows a quiet Thaw & open anyway action for frozen resting bags", () => {
+    const { container } = render(UpNext, {
+      props: {
+        bag: bag({
+          name: "Frozen Pink Bourbon",
+          state: "frozen",
+          days_rested: 8,
+          rest: rest("resting", 6),
+        }),
+      },
+    });
+
+    expect(screen.getByText("Frozen, resting")).toBeTruthy();
+    const quietBtn = container.querySelector<HTMLButtonElement>("button[data-rest-slot]");
+    const fallbackBtn = container.querySelector<HTMLButtonElement>("button[data-rest-fallback]");
+    expect(quietBtn?.classList.contains("btn-quiet")).toBe(true);
+    expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw & open anyway (Frozen Pink Bourbon)");
+    expect(fallbackBtn?.classList.contains("btn-quiet")).toBe(false);
+    expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw & open (Frozen Pink Bourbon)");
+  });
+
+  it("shows CaffeineChip for decaf and low-caf bags", () => {
+    render(UpNext, {
+      props: {
+        bag: bag({
+          name: "El Paraíso Decaf",
+          caffeine: "decaf",
+          decaf_method: "EA",
+        }),
+      },
+    });
+
+    expect(screen.getAllByText("Decaf").length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle("Decaf / EA").length).toBeGreaterThan(0);
+  });
+
+  it("includes freeze-adjusted tooltip for previously-frozen sealed bags", () => {
+    render(UpNext, {
+      props: {
+        bag: bag({
+          state: "sealed",
+          days_frozen: 14,
+          days_rested: 36,
+        }),
+      },
+    });
+
+    expect(screen.getByTitle("Days since roast minus 14 days frozen")).toBeTruthy();
   });
 
   it("handles bags without a roast date", () => {
@@ -126,7 +218,45 @@ describe("UpNext", () => {
       props: { bag: bag({ days_rested: null, roast_date: null, rest: null }) },
     });
 
-    expect(screen.getByText("From your sealed and frozen bags")).toBeTruthy();
+    expect(screen.getByText("From your unopened bags")).toBeTruthy();
     expect(screen.queryByText(/days rested/)).toBeNull();
+  });
+
+  it("renders fallback slot without rest metadata", () => {
+    const { container } = render(UpNext, {
+      props: { bag: bag({ id: 9, name: "Old Frozen", state: "frozen", days_rested: 90 }), slot: "fallback" },
+    });
+
+    const section = container.querySelector("section[data-rest-fallback]");
+    expect(section).not.toBeNull();
+    expect(section?.hasAttribute("data-rest-content")).toBe(false);
+    expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
+  });
+});
+
+describe("Queue UpNext integration", () => {
+  const openBag = bag({ id: 1, name: "Morning Open", state: "open", days_rested: 20, rest: rest("ready", 2) });
+  const peakSealed = bag({ id: 2, name: "Peak Sealed", state: "sealed", days_rested: 25, rest: rest("peak", 3) });
+  const olderFrozen = bag({ id: 3, name: "Older Frozen", state: "frozen", days_rested: 60, rest: rest("peak", 12) });
+
+  const queueData = {
+    onHand: [openBag, peakSealed, olderFrozen],
+    grams: 750,
+    weeks: 3.75,
+    settings,
+  };
+
+  it("hides UpNext on the Open tab", () => {
+    const { container } = render(Queue, { props: { data: queueData, search: "?view=open" } });
+    expect(container.querySelector("[data-up-next]")).toBeNull();
+  });
+
+  it("renders dual UpNext bands when readiness pick differs from most rested bag", () => {
+    const { container } = render(Queue, { props: { data: queueData, search: "" } });
+    const restBand = container.querySelector<HTMLElement>("section[data-up-next][data-rest-slot]");
+    const fallbackBand = container.querySelector<HTMLElement>("section[data-up-next][data-rest-fallback]");
+    expect(restBand?.dataset.upNextName).toBe("Peak Sealed");
+    expect(fallbackBand?.dataset.upNextName).toBe("Older Frozen");
+    expect(container.querySelector("td .chip-plain")).toBeNull();
   });
 });

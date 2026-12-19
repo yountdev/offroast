@@ -98,6 +98,14 @@ export function initAppNav() {
       if (event.key === "n" && path !== "/add" && path !== "/rewind" && !busy()) {
         event.preventDefault();
         navigate("/add");
+      } else if (event.key === "o" && path === "/" && !busy()) {
+        const action = [...document.querySelectorAll<HTMLButtonElement>("[data-up-next-action]")].find(
+          (el) => el.getClientRects().length > 0,
+        );
+        if (action) {
+          event.preventDefault();
+          action.focus();
+        }
       } else if (event.key === "/") {
         const search = document.querySelector<HTMLInputElement>("[data-search-input], input[type='search']");
         if (search) {

@@ -48,6 +48,7 @@ export type ToastSpec = {
   tone?: ToastTone;
   undo?: UndoSpec;
   link?: ToastLink;
+  focusUpNext?: boolean;
 };
 
 interface ParsedToast {
@@ -256,6 +257,21 @@ export function flushQueuedToast() {
         undo: data.undo,
         link: data.link,
       });
+      if (data.focusUpNext) {
+        const nextBand =
+          [...document.querySelectorAll<HTMLElement>("[data-up-next]")].find((el) => el.getClientRects().length > 0) ??
+          document.querySelector<HTMLElement>("[data-up-next]");
+        const live = document.querySelector<HTMLElement>("[data-up-next-live]");
+        if (nextBand) {
+          nextBand.focus({ preventScroll: true });
+          if (live && nextBand.dataset.upNextName) {
+            live.textContent = `${data.message} Up next: ${nextBand.dataset.upNextName}.`;
+          }
+        } else {
+          document.getElementById("main-content")?.focus({ preventScroll: true });
+          if (live) live.textContent = `${data.message} No unopened bags left up next.`;
+        }
+      }
     }
   } catch {
     // ignore malformed toast payload

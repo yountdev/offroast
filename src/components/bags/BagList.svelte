@@ -21,9 +21,10 @@
     agtron?: boolean;
     group?: { at: number; label: string };
     nextId?: number;
+    fallbackNextId?: number;
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group, nextId }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group, nextId, fallbackNextId }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -53,13 +54,15 @@
           {#if dosesSince(bag)}
             <FrozenDoses since={dosesSince(bag)} />{/if}
           <CaffeineChip caffeine={bag.caffeine} lowCafReason={bag.low_caf_reason} />
-          {#if bag.id === nextId}<span class="chip chip-plain">Up next</span>{/if}
         </div>
         <RestDays {bag} />
       </div>
-      <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
-        {bag.name}
-      </a>
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
+          {bag.name}
+        </a>
+        {@render upNextCue(bag)}
+      </div>
       {#if place(bag)}<p class="muted m-0 text-[0.92rem]">{place(bag)}</p>{/if}
       <div data-rest-slot class="my-1 empty:hidden"><RestRuler {bag} /></div>
       <div class="grid gap-[0.3rem]">
@@ -82,23 +85,36 @@
 
 {#snippet sep(lead = false)}<span class="inline-block w-[1em] text-center" aria-hidden={lead ? "true" : undefined}>/</span>{/snippet}
 
+{#snippet upNextCue(bag: Bag)}
+  {#if bag.id === nextId}<span
+      data-rest-slot={fallbackNextId !== undefined ? "" : undefined}
+      class="font-ui text-[0.75rem] font-semibold tracking-wide whitespace-nowrap text-accent"
+    >Up next</span>{/if}
+  {#if fallbackNextId !== undefined && bag.id === fallbackNextId}<span
+      data-rest-fallback
+      class="font-ui text-[0.75rem] font-semibold tracking-wide whitespace-nowrap text-accent"
+    >Up next</span>{/if}
+{/snippet}
+
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
             <div class="flex flex-wrap items-center gap-1">
               <StateChip state={bag.state} />
               {#if dosesSince(bag)}
                 <FrozenDoses since={dosesSince(bag)} />{/if}
-              {#if bag.id === nextId}<span class="chip chip-plain">Up next</span>{/if}
             </div>
           </td>
           <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>
-            <a
-              class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
-              href={route(`/bags/${bag.id}`)}
-              title={bag.name}
-            >
-              {bag.name}
-            </a>
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <a
+                class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                href={route(`/bags/${bag.id}`)}
+                title={bag.name}
+              >
+                {bag.name}
+              </a>
+              {@render upNextCue(bag)}
+            </div>
             {#if bag.roaster}<a
                 class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
                 href={route(`/all?roaster=${bag.roaster.id}`)}

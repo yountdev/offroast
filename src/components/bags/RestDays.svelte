@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Bag } from "../../lib/db/bags";
-  import { plural } from "../../lib/ui";
+  import { restDaysTitle } from "../../lib/rest-ui";
 
   interface Props {
     bag: Bag;
   }
 
   let { bag }: Props = $props();
-  const restTitle = $derived(bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined);
+  const restTitle = $derived(restDaysTitle(bag));
 </script>
 
 {#if bag.days_rested === null}<span class="font-ui text-[0.85rem] whitespace-nowrap text-muted">No roast date</span>{:else}<span
