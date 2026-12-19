@@ -41,8 +41,8 @@
   data-up-next-name={bag.name}
   class="mb-4 flex flex-col gap-2 border-y border-line py-2.5 font-ui focus:outline-none md:py-3"
 >
-  <div class="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
-    <div class="flex shrink-0 items-center justify-between gap-3 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
+  <div class="grid grid-cols-1 items-center max-sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
+    <div class="flex shrink-0 items-center justify-between gap-3 max-sm:col-span-2 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
       <div class="flex items-baseline gap-2.5 md:flex-col md:items-start md:gap-0.5">
         <h2 id="up-next" class="m-0 text-[0.85rem] font-semibold whitespace-nowrap text-ink">Up next</h2>
         <button
@@ -64,9 +64,9 @@
       <a
         href={route(`/bags/${bag.id}`)}
         title={bag.name}
-        class="line-clamp-2 min-w-0 text-[1.05rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
+        class="line-clamp-2 max-sm:line-clamp-1 min-w-0 text-[1.05rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
       >{bag.name}</a>
-      {#if place}<span class="text-[0.9rem] text-muted">{place}</span>{/if}
+      {#if place}<span class="text-[0.9rem] text-muted max-sm:hidden">{place}</span>{/if}
       <span class="hidden items-center gap-1.5 self-center md:inline-flex">
         <StateChip state={bag.state} />
         <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
@@ -84,7 +84,7 @@
       </span>
     </p>
 
-    <div class="flex shrink-0 items-center justify-start pt-0.5 sm:col-start-2 sm:row-start-3 sm:justify-end sm:pt-0 md:col-start-4 md:row-start-1 md:row-span-2 md:pl-2">
+    <div class="flex shrink-0 items-center justify-start pt-0.5 max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-2 max-sm:justify-end max-sm:pt-0 sm:col-start-2 sm:row-start-3 sm:justify-end sm:pt-0 md:col-start-4 md:row-start-1 md:row-span-2 md:pl-2">
       <button
         type="button"
         class={`btn btn-small${waiting ? " btn-quiet" : ""}`}
