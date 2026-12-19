@@ -2,6 +2,7 @@
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import RestToggle from "../components/bags/RestToggle.svelte";
+  import UpNext from "../components/bags/UpNext.svelte";
   import { compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
   import type { loadQueue } from "./Queue";
@@ -45,6 +46,7 @@
     <RestToggle />
   </div>
 </div>
+{#if next}<UpNext bag={next.bag} />{/if}
 {#if onHand.length > 0}<nav data-queue-tabs aria-label="Filter queue" class="mb-4 flex gap-1 sm:flex-wrap font-ui sm:gap-1.5">
     {#each pills as p}<a
         href={route(p.href)}
@@ -63,17 +65,11 @@
       </a>{/each}
   </nav>{/if}
 <div>
-{#if view === "all" && next}<p class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted">
-    <strong class="font-semibold text-ink">Up next:</strong>
-    <a class="font-medium" href={route(`/bags/${next.bag.id}`)}
-      >{next.bag.name}</a
-    >{#if next.bag.roaster}{" "}from {next.bag.roaster.name}{/if}{#if next.reason}<span data-rest-slot>{" "}({next.reason})</span>{/if}
-  </p>{/if}
 {#if view === "sealed" && sealedBags.some((b) => b.rest)}<p data-rest-slot class="muted mt-0 mb-3 text-[0.82rem]">
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} nextId={next?.bag.id} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<p class="muted my-4">
       Nothing in the queue. <a href={route("/add")}>Add a bag</a>.

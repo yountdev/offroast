@@ -500,7 +500,8 @@
 main:not(:has([data-rest-ruler])) [data-rest-toggle],
 main:not(:has([data-rest-ruler])) [data-rest-legend],
 [data-hide-rest] [data-rest-ruler],
-[data-hide-rest] [data-rest-slot] {
+[data-hide-rest] [data-rest-slot],
+[data-rest-fallback]:not([data-hide-rest] *) {
   display: none;
 }
 

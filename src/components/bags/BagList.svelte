@@ -20,9 +20,10 @@
     roastLevel?: boolean;
     agtron?: boolean;
     group?: { at: number; label: string };
+    nextId?: number;
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group, nextId }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -52,6 +53,7 @@
           {#if dosesSince(bag)}
             <FrozenDoses since={dosesSince(bag)} />{/if}
           <CaffeineChip caffeine={bag.caffeine} lowCafReason={bag.low_caf_reason} />
+          {#if bag.id === nextId}<span class="chip chip-plain">Up next</span>{/if}
         </div>
         <RestDays {bag} />
       </div>
@@ -82,10 +84,11 @@
 
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
-            <div class="flex items-center gap-1">
+            <div class="flex flex-wrap items-center gap-1">
               <StateChip state={bag.state} />
               {#if dosesSince(bag)}
                 <FrozenDoses since={dosesSince(bag)} />{/if}
+              {#if bag.id === nextId}<span class="chip chip-plain">Up next</span>{/if}
             </div>
           </td>
           <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>
