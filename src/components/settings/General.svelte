@@ -16,13 +16,13 @@
       {
         key: "show_roast_level",
         title: "Show roast level",
-        hint: "Shown as UL to D on Queue, History and Board, and as a chart in Stats. Turn it off if your coffees are all roasted to about the same level. The bag form keeps the field, since it sets the rest window.",
+        hint: "Shows UL to D on lists, plus a roast chart in Stats.",
         on: settings.show_roast_level,
       },
       {
         key: "agtron_enabled",
         title: "Agtron",
-        hint: "Adds a ground Agtron field to bags, shows the reading on Queue, History and Board, and uses it to nudge the rest window. Turning it off keeps what you entered.",
+        hint: "Adds an Agtron field to bags and uses it in the rest window.",
         on: settings.agtron_enabled,
       },
     ]}

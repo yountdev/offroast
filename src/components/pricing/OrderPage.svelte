@@ -113,7 +113,7 @@
               <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
               {#if order.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
               <th scope="col" class="px-2 py-2 text-right font-normal">Share</th>
-              <th scope="col" class="px-5 py-2 text-right font-normal">Per 100 g</th>
+              <th scope="col" class="px-5 py-2 text-right font-normal">Per 100g</th>
             </tr>
           </thead>
           <tbody>

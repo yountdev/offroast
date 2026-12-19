@@ -14,11 +14,11 @@ const weekly = 200;
     <div class="estimate">
       <div class="flex items-baseline justify-between gap-2">
         <label for="weekly">Coffee per week</label>
-        <span id="amount">{weekly} g</span>
+        <span id="amount">{weekly}g</span>
       </div>
       <input id="weekly" type="range" min="50" max="600" step="25" value={weekly} data-total={total} hidden />
       <p class="result" aria-live="polite">
-        <span>{total} g on hand</span>
+        <span>{total}g on hand</span>
         <strong id="weeks">About {total / weekly} weeks</strong>
       </p>
     </div>
@@ -31,7 +31,7 @@ const weekly = 200;
           <div class="thumb"><BagArt coffee={bag.name} /></div>
           <div class="details">
             <strong>{bag.name}</strong>
-            <p>{bag.origin}, {bag.grams} g</p>
+            <p>{bag.origin}, {bag.grams}g</p>
           </div>
           <StateChip state={bag.state} />
           <p class="rested">
@@ -57,7 +57,7 @@ const weekly = 200;
     const duration = Math.round(Number(weekly.dataset.total) / grams * 10) / 10;
     weekly.style.setProperty("--progress", `${pct}%`);
     weekly.setAttribute("aria-valuetext", `${grams} grams`);
-    amount.textContent = grams + " g";
+    amount.textContent = grams + "g";
     weeks.textContent = "About " + plural(duration, "week");
   }
   weekly.hidden = false;

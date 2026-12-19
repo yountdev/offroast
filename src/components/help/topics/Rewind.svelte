@@ -6,8 +6,8 @@
 
 <h2>What the numbers assume</h2>
 <dl>
-  <dt>Est. cups (15 g)</dt>
-  <dd>The year’s total bag weight divided by 15 g.</dd>
+  <dt>Est. cups (15g)</dt>
+  <dd>The year’s total bag weight divided by 15g.</dd>
   <dt>Active months and Active pace</dt>
   <dd>Months with at least one bag, and the average number of bags in those months.</dd>
   <dt>Peak month and Busiest roast day</dt>

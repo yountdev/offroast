@@ -59,10 +59,7 @@
           {#if since}<span class="tone-purple inline-flex self-center text-tone-fg" aria-hidden="true">
               <Icon name="test-tube" size={15} />
             </span>{/if}
-          <strong class={`text-[1rem] leading-none font-bold tabular-nums ${paused ? "text-muted" : "text-ink"}`} aria-hidden="true">
-            {bag.days_rested}
-          </strong>
-          <span class="text-muted" aria-hidden="true">d</span>
+          <span aria-hidden="true"><strong class={`text-[1rem] leading-none font-bold tabular-nums ${paused ? "text-muted" : "text-ink"}`}>{bag.days_rested}</strong><span class="text-muted">d</span></span>
         </span>{/if}{:else}<span class="muted m-0 shrink-0 text-[0.8rem] whitespace-nowrap">
         {bag.roast_date ? formatDate(bag.roast_date) : "No roast date"}
       </span>{/if}

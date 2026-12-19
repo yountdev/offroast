@@ -16,7 +16,7 @@
 <h2>Weeks of coffee</h2>
 <p>
   The “~7 wk of coffee” under the title is the total weight of every bag on hand divided by
-  <a href={route("/settings")}>Grams per week</a> (200 g to start). Open bags count at their full weight, since Off Roast doesn’t know how
+  <a href={route("/settings")}>Grams per week</a> (200g to start). Open bags count at their full weight, since Off Roast doesn’t know how
   much is left, and Grams per week is a number you set, not one learned from what you drink.
 </p>
 

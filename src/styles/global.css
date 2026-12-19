@@ -188,13 +188,13 @@
   }
 }
 @utility tone-pink {
-  --tone-fg: #9d2b68;
-  --tone-bg: #f9e3ef;
-  --tone-bar: #d45a98;
+  --tone-fg: #8c1f6e;
+  --tone-bg: #f6d8f0;
+  --tone-bar: #c94fa6;
   @media (prefers-color-scheme: dark) {
-    --tone-fg: #f4aed4;
-    --tone-bg: #442136;
-    --tone-bar: #e072ab;
+    --tone-fg: #f5a8e0;
+    --tone-bg: #4a1c40;
+    --tone-bar: #d968bb;
   }
 }
 @utility tone-yellow {
@@ -536,13 +536,23 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   display: none;
 }
 
+[data-bag-table] {
+  /* Keep in step with MAX_TAG_ROWS (2) in src/scripts/bag-row-tags.ts. Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
+  --bag-row-tags-h: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
+  --bag-row-h: 4.75rem;
+}
+
 [data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
-  height: 4.75rem;
+  height: var(--bag-row-h);
+}
+
+/* Keep the collapsed inset around the tag block once the row grows (less half the 1px bottom border) */
+[data-bag-table] tbody tr[data-bag-row][data-row-expanded] > td {
+  padding-block: calc((var(--bag-row-h) - var(--bag-row-tags-h) - 1px) / 2);
 }
 
 [data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
-  /* Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
-  max-height: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
+  max-height: var(--bag-row-tags-h);
   overflow: hidden;
 }
 
@@ -1123,43 +1133,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 @keyframes sheet-in {
   from {
     transform: translateY(100%);
-  }
-}
-
-/* Below 30rem the state table turns each roaster into a name line over a row of labeled counts. */
-@container (max-width: 30rem) {
-  .state-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .state-table tr {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    border-bottom: 1px solid var(--color-line);
-    padding: 0.4rem 0;
-  }
-  .state-table th[scope="row"] {
-    grid-column: 1 / -1;
-    padding-bottom: 0.15rem;
-    font-weight: 600;
-  }
-  .state-table th,
-  .state-table td {
-    border: 0;
-  }
-  .state-table td {
-    text-align: left;
-  }
-  .state-table td::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--color-muted);
-    font-size: 0.72rem;
-    font-weight: 400;
   }
 }
 

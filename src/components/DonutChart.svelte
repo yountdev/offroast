@@ -15,12 +15,15 @@
     title: string;
     slices: Slice[];
     unit?: [string, string];
+    /** Shown in the center when slices overlap, such as a bag counted under two processes. */
+    centerTotal?: number;
   }
 
-  let { title, slices, unit = ["bag", "bags"] }: Props = $props();
+  let { title, slices, unit = ["bag", "bags"], centerTotal }: Props = $props();
   const shown = $derived(slices.filter((s) => s.count > 0));
   const total = $derived(shown.reduce((n, s) => n + s.count, 0));
-  const pct = (n: number) => Math.round((n / total) * 100);
+  const center = $derived(centerTotal ?? total);
+  const pct = (n: number) => Math.round((n / center) * 100);
 
   const R = 50;
   const r = 33;
@@ -79,11 +82,11 @@
         >{/each}
     </svg>
     <div class="pointer-events-none absolute inset-0 grid place-content-center justify-items-center text-center" aria-hidden="true">
-      <span data-center-value data-default={total} class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{total}</span>
+      <span data-center-value data-default={center} class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{center}</span>
       <span
         data-center-label
-        data-default={total === 1 ? unit[0] : unit[1]}
-        class="mt-1 line-clamp-2 max-w-[5.25rem] text-[0.78rem] leading-tight text-muted">{total === 1 ? unit[0] : unit[1]}</span
+        data-default={center === 1 ? unit[0] : unit[1]}
+        class="mt-1 line-clamp-2 max-w-[5.25rem] text-[0.78rem] leading-tight text-muted">{center === 1 ? unit[0] : unit[1]}</span
       >
     </div>
   </div>

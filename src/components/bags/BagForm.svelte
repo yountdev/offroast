@@ -471,7 +471,7 @@
 
     const grams = Number(amount);
     if (!Number.isInteger(grams) || grams <= 0) nextErrors.amount = "Weight needs to be a whole number of grams.";
-    else if (grams > 100_000) nextErrors.amount = "Weight can be at most 100,000 g.";
+    else if (grams > 100_000) nextErrors.amount = "Weight can be at most 100,000g.";
 
     if (values.roast_date) {
       if (!isIsoDate(values.roast_date)) nextErrors.roast_date = "Enter a valid roast date.";
@@ -881,7 +881,7 @@
     </section>
 
     <section class="grid gap-4" aria-labelledby={`${formId}-sec-coffee`}>
-      <h2 id={`${formId}-sec-coffee`} class="m-0 font-ui text-[0.85rem] font-semibold text-ink">Coffee</h2>
+      <h2 id={`${formId}-sec-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
     <div class="min-w-0">
       <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
     </div>
@@ -974,7 +974,7 @@
     </section>
 
     <section class="grid gap-4" aria-labelledby={`${formId}-sec-roast`}>
-      <h2 id={`${formId}-sec-roast`} class="m-0 font-ui text-[0.85rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
+      <h2 id={`${formId}-sec-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
     <div class="stack">
       <label for={`${formId}-roast-level`}>Roast level</label>
       <select
@@ -1079,7 +1079,7 @@
 
     {#if pricing}
       <section class="grid gap-3" aria-labelledby={`${formId}-sec-order`}>
-        <h2 id={`${formId}-sec-order`} class="m-0 font-ui text-[0.85rem] font-semibold text-ink">Order & price</h2>
+        <h2 id={`${formId}-sec-order`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Order & price</h2>
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
         <select

@@ -39,7 +39,7 @@
   const sectionHead = "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1";
   const barCards = [
     { title: "Origins", unit: ["origin"], items: stats.origins, donut: "origins" },
-    { title: "Processes", unit: ["process", "processes"], items: stats.processes, donut: "processes" },
+    { title: "Processes", unit: ["process", "processes"], items: stats.processes, donut: "processes", bagTotal: allBags.filter((b) => b.processing.length > 0).length, note: "A bag with two processes counts in both." },
     { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties },
     { title: "Regions", unit: ["region"], items: stats.regions },
     { title: "Producers", unit: ["producer"], items: stats.producers },
@@ -68,11 +68,11 @@
       </a>{:else}{null}{/if}{/if}
 </div>
 
-<nav aria-label="Sections" class="-mt-2 mb-6 flex flex-wrap gap-2 font-ui">
+<nav aria-label="Sections" class="-mt-2 mb-6 -mx-5 flex gap-5 overflow-x-auto px-5 font-ui text-[0.9rem] whitespace-nowrap [scrollbar-width:none] sm:mx-0 sm:px-0">
   {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(families.length > 0 ? [["flavors", "Flavors"]] : []), ...(spend ? [["spending", "Spending"]] : [])] as [id, label]}<a
       href={`#${id}`}
       data-jump
-      class="btn btn-quiet btn-small no-underline">{label}</a
+      class="inline-flex min-h-8 items-center text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink pointer-coarse:min-h-11">{label}</a
     >{/each}
 </nav>
 
@@ -121,7 +121,7 @@
   </div>
   <div class="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-6">
     {#each shownCards as card, i}
-      <StatBarCard class={span(i)} title={card.title} unit={[...card.unit]} items={card.items} donut={"donut" in card ? card.donut : undefined} />
+      <StatBarCard class={`${span(i)} ${"donut" in card ? "self-stretch" : ""}`} title={card.title} unit={[...card.unit]} items={card.items} donut={"donut" in card ? card.donut : undefined} bagTotal={"bagTotal" in card ? card.bagTotal : undefined} note={"note" in card ? card.note : undefined} />
     {/each}
   </div>
 </section>
@@ -152,7 +152,8 @@
     </div>
   </div>
 
-  <h3 class="mt-6 mb-3 text-[1.05rem] font-semibold">Tasting notes by family</h3>
+  <h3 class="mt-6 mb-1 text-[1.05rem] font-semibold">Tasting notes by family</h3>
+  <p class="muted mt-0 mb-3 font-ui text-[0.82rem]">Bags with each note.</p>
   <div class="columns-[18rem] gap-4">
     {#each families as f}{@const top = f.notes.slice(0, 12)}{@const rest = f.notes.slice(12)}
       <section class={`tone-${FAMILY_TONE[f.family]} mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>

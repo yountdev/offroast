@@ -121,7 +121,7 @@
               </span>{/if}
           </td>
           <td class={td}>
-            <div class="chips-fit w-[5.75rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+            <div class="chips-fit w-[6.75rem] xl:w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
               <TagChips tags={bag.processing}>
                 <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
               </TagChips>

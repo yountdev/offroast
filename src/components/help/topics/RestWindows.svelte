@@ -16,6 +16,10 @@
   Windows count days rested, so frozen days don’t count. Fading starts the day after Peak ends. A bag needs a roast date and a roast level to
   get a window.
 </p>
+<p>
+  Show roast level in <a href={route("/settings")}>Settings, General</a> only changes what lists and Stats show. Turn it off if your
+  coffees are all roasted to about the same level. The bag form keeps the field either way, since it sets the rest window.
+</p>
 
 <h2>How a window is worked out</h2>
 <ol>
@@ -26,7 +30,8 @@
   </li>
   <li>
     <strong>Agtron.</strong> With Agtron on, a ground reading moves the window up to halfway toward the next lighter or darker level. A
-    reading in the middle of the level’s range changes nothing, and without a roast level it does nothing.
+    reading in the middle of the level’s range changes nothing, and without a roast level it does nothing. Turning Agtron off hides the
+    field and the reading but keeps what you entered.
   </li>
   <li>
     <strong>Roaster or bag rest.</strong> If the bag has its own Rest (days), or its roaster has a minimum rest, that number becomes Ready.

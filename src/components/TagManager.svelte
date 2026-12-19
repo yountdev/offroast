@@ -187,7 +187,7 @@
           <h3 id={`family-${g.family ?? "none"}`} class={`mt-0 mb-2 flex items-center gap-2 font-ui text-[0.9rem] font-medium text-ink ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}>
             <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
             {g.family ? FAMILY_LABEL[g.family] : "No family"}
-            <span class="text-[0.82rem] font-normal text-muted tabular-nums">{g.rows.length}</span>
+            <span class="text-[0.82rem] font-normal text-muted tabular-nums">{count(g.rows.length)}</span>
           </h3>
           <ul class="settings-panel">
             {#each g.rows as row (row.id)}{@render item(row)}{/each}
