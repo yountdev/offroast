@@ -10,7 +10,7 @@ const setup = () => render(DosesBand, { props: { id: 10, name: "Red Fruits", sin
 describe("doses band", () => {
   it("shows when the doses went into the freezer", () => {
     setup();
-    expect(screen.getByText("Frozen in single doses")).toBeTruthy();
+    expect(screen.getByText("Frozen as doses")).toBeTruthy();
     expect(screen.getByText(/Since Nov 16, 2026 \/ 27 days/)).toBeTruthy();
   });
 

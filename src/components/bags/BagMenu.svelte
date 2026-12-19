@@ -20,7 +20,7 @@
           ? [["open", "Reopen", "arrow-counter-clockwise"], seal]
           : hasFrozenDoses(bag)
             ? [["thaw-doses", "Thaw doses", "box-arrow-up"], finish]
-            : [seal, ["freeze", "Freeze bag", "snowflake"], ["freeze-doses", "Freeze single doses", "test-tube"], finish],
+            : [seal, ["freeze", "Freeze bag", "snowflake"], ["freeze-doses", "Freeze doses", "test-tube"], finish],
   );
 </script>
 

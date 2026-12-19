@@ -87,7 +87,7 @@ document.addEventListener("click", (event) => {
 
   if (action === "freeze-doses") {
     void run(button, actions.bags.freeze({ id, today, mode: "doses" }), {
-      message: `${subject}frozen in single doses.`, undo: { type: "thaw", id },
+      message: `${subject}frozen as doses.`, undo: { type: "thaw", id },
     });
     return;
   }

@@ -103,6 +103,22 @@
     accent-color: var(--color-accent);
     caret-color: var(--color-accent);
   }
+  body:has(#main-content) {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+  }
+  #demo-root {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  #main-content {
+    display: flex;
+    width: 100%;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 22%, transparent);
     color: var(--color-ink);
@@ -942,7 +958,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   content: "";
   position: absolute;
   inset: auto 0 0 0;
-  height: 2px;
+  height: 4px;
   background: var(--toast-mark);
   opacity: 0.72;
   transform-origin: left center;
@@ -1034,25 +1050,51 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   background: var(--color-sunken);
   border-color: var(--color-accent);
 }
-@media (hover: hover) and (pointer: fine) {
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-reveal:not(:hover):not(:focus-within) [data-button].offroast-toast-action {
-    max-width: 0;
-    padding-left: 0;
-    padding-right: 0;
-    margin-left: 0;
-    border-color: transparent;
-    border-width: 0;
-    opacity: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-reveal:is(:hover, :focus-within) [data-button].offroast-toast-action {
-    max-width: 7rem;
-    opacity: 1;
-  }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-button].offroast-toast-action {
+  gap: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0;
+  padding: 0 0.15rem 0 0.4rem;
+  border: 0;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-button].offroast-toast-action::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-button].offroast-toast-action::after {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 150ms ease;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-button].offroast-toast-action:hover {
+  background: transparent;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release:hover {
+  border-color: var(--color-accent);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release:hover [data-button].offroast-toast-action,
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-button].offroast-toast-action:focus-visible {
+  color: var(--color-accent);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release:hover [data-button].offroast-toast-action::after {
+  transform: translateX(3px);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-button].offroast-toast-action:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast [data-close-button].offroast-toast-close {
-  position: static;
+  position: relative;
+  z-index: 1;
   transform: none;
   order: 3;
   flex-shrink: 0;

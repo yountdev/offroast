@@ -61,7 +61,7 @@ interface ParsedToast {
 const BAG_SUFFIXES: Array<{ re: RegExp; title: string; tone: ToastTone }> = [
   { re: /^(.+?)\s+thawed and marked empty\.?$/i, title: "Thawed & finished", tone: "muted" },
   { re: /^(.+?)\s+thawed and opened\.?$/i, title: "Thawed & opened", tone: "open" },
-  { re: /^(.+?)\s+thawed and marked sealed\.?$/i, title: "Thawed & sealed", tone: "sealed" },
+  { re: /^(.+?)\s+thawed and marked sealed\.?$/i, title: "Thawed", tone: "sealed" },
   { re: /^(.+?)\s+frozen\.?$/i, title: "Frozen", tone: "frozen" },
   { re: /^(.+?)\s+thawed\.?$/i, title: "Thawed", tone: "open" },
   { re: /^(.+?)\s+reopened\.?$/i, title: "Reopened", tone: "open" },
@@ -193,7 +193,7 @@ export function showToast(
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
     options.class = `offroast-toast-${tone}`;
-    if (opts.release) options.class += " offroast-toast-release offroast-toast-reveal";
+    if (opts.release) options.class += " offroast-toast-release";
   } else if (!description) {
     options.description = message;
   }

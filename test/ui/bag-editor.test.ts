@@ -74,7 +74,7 @@ describe("frozen doses", () => {
   it("offers both freeze modes on open bags", () => {
     setup(bag({ state: "open" }));
     expect(screen.getByRole("button", { name: "Freeze bag" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Freeze single doses" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Freeze doses" })).toBeTruthy();
   });
 
   it("can finish directly while doses are frozen, leaving thaw to the storage band", () => {
@@ -92,7 +92,7 @@ describe("freeze and thaw undo", () => {
   it.each([
     ["Freeze", bag({ state: "sealed" }), "freeze", { type: "thaw", id: 1 }],
     ["Freeze bag", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
-    ["Freeze single doses", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
+    ["Freeze doses", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
     ["Thaw", frozenFrom("open"), "thaw", { type: "freeze", id: 1 }],
   ] as const)("offers Undo after %s", async (label, b, action, undo) => {
     sessionStorage.clear();
