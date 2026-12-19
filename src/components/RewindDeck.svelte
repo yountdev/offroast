@@ -367,7 +367,7 @@
     </div>
 
     {#if !viewAll}
-      <nav aria-label="Rewind chapters" class="mb-4 grid gap-1.5" style={`grid-template-columns: repeat(${slides.length}, minmax(0, 1fr))`}>
+      <nav aria-label="Rewind chapters" class="mb-1 grid gap-1.5" style={`grid-template-columns: repeat(${slides.length}, minmax(0, 1fr))`}>
         {#each slides as slide, i (slide.id)}
           <button
             type="button"
