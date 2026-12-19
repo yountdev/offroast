@@ -536,13 +536,23 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   display: none;
 }
 
+[data-bag-table] {
+  /* Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
+  --bag-row-tags-h: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
+  --bag-row-h: 4.75rem;
+}
+
 [data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
-  height: 4.75rem;
+  height: var(--bag-row-h);
+}
+
+/* Keep the collapsed inset around the tag block once the row grows (less half the 1px bottom border) */
+[data-bag-table] tbody tr[data-bag-row][data-row-expanded] > td {
+  padding-block: calc((var(--bag-row-h) - var(--bag-row-tags-h) - 1px) / 2);
 }
 
 [data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
-  /* Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
-  max-height: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
+  max-height: var(--bag-row-tags-h);
   overflow: hidden;
 }
 
