@@ -526,7 +526,7 @@ export async function freezeBag(db: D1Database, id: number, today: string, mode:
   if (state === "frozen") throw conflict("This bag is already frozen.");
   if (state === "empty") throw conflict("Empty bags can't be frozen.");
   if (mode === "doses") {
-    if (state !== "open") throw conflict("Open this bag before freezing single doses.");
+    if (state !== "open") throw conflict("Open this bag before freezing doses.");
     if ((opened_on && today < opened_on) || (roast_date && today < roast_date)) {
       throw badRequest("Freeze doses on or after the bag was roasted and opened.");
     }

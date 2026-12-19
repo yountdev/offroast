@@ -29,7 +29,7 @@
       <Icon name="test-tube" size={17} />
     </span>
     <div class="min-w-0 flex-[1_1_14rem]">
-      <p class="m-0 text-base font-semibold text-ink">Frozen in single doses</p>
+      <p class="m-0 text-base font-semibold text-ink">Frozen as doses</p>
       <p class="m-0 text-[0.82rem] text-muted">Since {formatDate(since)} / {plural(daysBetween(since, today), "day")}</p>
     </div>
     <button

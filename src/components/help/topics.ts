@@ -11,7 +11,7 @@ export const HELP_GROUPS: { label: string; topics: HelpTopic[] }[] = [
       { slug: "bags", title: "Bags and dates", summary: "Which dates a state change sets or clears, and how days rested are counted." },
       { slug: "queue", title: "Queue", summary: "How Up next picks a bag, where the weeks of coffee come from, and the sort order." },
       { slug: "rest-windows", title: "Rest windows", summary: "Where Ready and Peak come from, and how roaster, bag and decaf change them." },
-      { slug: "freezing", title: "Freezing", summary: "Freezing a whole bag versus single doses, and what each Thaw does." },
+      { slug: "freezing", title: "Freezing", summary: "Freezing a whole bag versus doses, and what each Thaw does." },
       { slug: "board-history", title: "Board and History", summary: "What dragging a card changes, and what the card and table numbers mean." },
     ],
   },

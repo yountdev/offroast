@@ -21,7 +21,7 @@
   const active = $derived(bag.state !== "empty");
   const notes = $derived(active ? bag.tasting_notes.slice(0, 3) : []);
   const since = $derived(dosesSince(bag));
-  const dosesTitle = $derived(since ? `Frozen in single doses since ${formatDate(since)}` : null);
+  const dosesTitle = $derived(since ? `Frozen as doses since ${formatDate(since)}` : null);
   const paused = $derived(bag.state === "frozen" || since !== null);
   const restText = $derived(
     `${bag.days_rested} days rested${since ? `, doses frozen since ${formatDate(since)}` : bag.state === "frozen" ? ", paused while frozen" : ""}`,

@@ -1,10 +1,10 @@
 <p>Days in the freezer don’t count toward days rested, so a bag frozen at day 50 comes out at day 50.</p>
 
-<h2>Freeze bag or freeze single doses</h2>
+<h2>Freeze bag or freeze doses</h2>
 <dl>
   <dt>Freeze bag</dt>
   <dd>The bag moves to Frozen and its rest count pauses.</dd>
-  <dt>Freeze single doses</dt>
+  <dt>Freeze doses</dt>
   <dd>
     For an open bag split into frozen doses. The bag stays Open and its rest count pauses, but days open keep counting, because you’re still
     drinking from it.

@@ -10,7 +10,7 @@
 
 <h2>Days rested</h2>
 <p>
-  Days rested count from the roast date to today, minus every day the bag spent frozen, including single doses frozen after opening. A bag
+  Days rested count from the roast date to today, minus every day the bag spent frozen, including doses frozen after opening. A bag
   with no roast date has no count and no rest window.
 </p>
 <p>Once a bag is empty, its bag page shows how long it had rested on the day you finished it.</p>
