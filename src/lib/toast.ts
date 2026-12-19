@@ -320,7 +320,10 @@ export function notifyIfUpdated(
     };
   }
   remember(current);
-  const feature = build.preview ? "" : __APP_FEATURE__.length > 90 ? `${__APP_FEATURE__.slice(0, 89)}…` : __APP_FEATURE__;
+  const feature = build.preview ? "" : (() => {
+        const chars = Array.from(__APP_FEATURE__);
+        return chars.length > 90 ? `${chars.slice(0, 89).join("")}…` : __APP_FEATURE__;
+      })();
   const label = build.preview ? build.commit : `v${build.version}`;
   showToast(feature ? label : `Updated to ${label}`, {
     id: "app-updated",

@@ -98,6 +98,16 @@ describe("changelogFrom", () => {
       ["Guarded", true],
     ]);
   });
+  it("lists a breaking commit of any type", () => {
+    const [day] = changelogFrom([
+      { ...c("feat: a"), date: "2026-01-01T10:00:00Z" },
+      { ...c("refactor!: drop the v1 API"), date: "2026-01-01T11:00:00Z" },
+      { ...c("chore: x", "BREAKING CHANGE: new config"), date: "2026-01-01T12:00:00Z" },
+      { ...c("docs: nothing"), date: "2026-01-01T13:00:00Z" },
+    ]);
+    expect(day.to).toEqual([3, 0]);
+    expect(day.items.filter((i) => i.breaking).map((i) => i.text)).toEqual(["Drop the v1 API", "X"]);
+  });
   it("orders days by date and widens the range for out-of-order commits", () => {
     const log = changelogFrom([
       { ...c("feat: a"), date: "2026-01-05T10:00:00Z" },

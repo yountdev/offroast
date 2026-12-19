@@ -33,6 +33,7 @@ export function versionFrom(commits) {
 }
 
 const FEATURE = /^feat(?:\([\w./-]+\))?!?: (\S.*)$/;
+const ANY = /^\w+(?:\([\w./-]+\))?!?: (\S.*)$/;
 const FIX = /^(?:fix|perf)(?:\([\w./-]+\))?!?: (\S.*)$/;
 const tidy = (text) => {
   const title = text.replace(/\s+\(#\d+\)$/, "");
@@ -65,7 +66,8 @@ export function changelogFrom(commits) {
     version = bump(version, commit);
     const feature = FEATURE.exec(commit.subject);
     const fix = FIX.exec(commit.subject);
-    const match = feature ?? fix;
+    const breaking = Boolean(SUBJECT.exec(commit.subject)?.[2]) || BREAKING_FOOTER.test(commit.body);
+    const match = feature ?? fix ?? (breaking && isConventional(commit.subject) ? ANY.exec(commit.subject) : null);
     if (!match) continue;
     const key = (commit.date ?? "").slice(0, 10);
     /** @type {[number, number]} */
@@ -77,7 +79,6 @@ export function changelogFrom(commits) {
     }
     if (earlier(release, day.from)) day.from = release;
     if (earlier(day.to, release)) day.to = release;
-    const breaking = Boolean(SUBJECT.exec(commit.subject)?.[2]) || BREAKING_FOOTER.test(commit.body);
     day.items.push({ kind: feature ? "feat" : "fix", text: tidy(match[1]), breaking });
   }
   return [...days.values()]
