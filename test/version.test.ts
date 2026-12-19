@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isConventional, latestFeature, versionFrom } from "../scripts/version.mjs";
+import { changelogFrom, isConventional, latestFeature, versionFrom } from "../scripts/version.mjs";
 
 const c = (subject: string, body = "") => ({ subject, body });
 
@@ -42,5 +42,24 @@ describe("latestFeature", () => {
   });
   it("is empty when there is no feat", () => {
     expect(latestFeature([c("fix: a")])).toBe("");
+  });
+});
+
+describe("changelogFrom", () => {
+  it("groups features and fixes by minor release, newest first", () => {
+    const log = changelogFrom([
+      { ...c("feat: first thing"), date: "2026-01-01T10:00:00Z" },
+      { ...c("fix(ui): a bug (#3)"), date: "2026-01-02T10:00:00Z" },
+      c("chore: nothing"),
+      { ...c("feat(api): second thing"), date: "2026-01-05T10:00:00Z" },
+      c("perf: faster"),
+    ]);
+    expect(log).toEqual([
+      { version: "1.2", latest: "1.2.0", date: "2026-01-05", features: ["Second thing"], fixes: ["Faster"] },
+      { version: "1.1", latest: "1.1.1", date: "2026-01-01", features: ["First thing"], fixes: ["A bug"] },
+    ]);
+  });
+  it("is empty without releasable commits", () => {
+    expect(changelogFrom([c("docs: a")])).toEqual([]);
   });
 });

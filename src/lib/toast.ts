@@ -1,4 +1,4 @@
-import { actions, demo, navigate, refresh } from "./client";
+import { actions, demo, navigate, refresh, route } from "./client";
 
 import { toast, type ExternalToast } from "svelte-sonner";
 import { localToday } from "../shared/dates";
@@ -171,7 +171,7 @@ export function showToast(
     link?: ToastLink;
     action?: ToastAction;
     duration?: number;
-    wrap?: boolean;
+    release?: boolean;
   } = {},
 ) {
   const parsed = opts.error || opts.description !== undefined ? { title: message } : parseToastMessage(message);
@@ -192,7 +192,7 @@ export function showToast(
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
     options.class = opts.undo ? `offroast-toast-${tone} offroast-toast-has-undo` : `offroast-toast-${tone}`;
-    if (opts.wrap) options.class += " offroast-toast-wrap";
+    if (opts.release) options.class += " offroast-toast-release offroast-toast-reveal";
   } else if (!description) {
     options.description = message;
   }
@@ -307,6 +307,16 @@ export function notifyIfUpdated(
   }
   remember(current);
   const feature = __APP_FEATURE__.length > 90 ? `${__APP_FEATURE__.slice(0, 89)}…` : __APP_FEATURE__;
-  const description = build.preview ? build.commit : `v${build.version}${feature ? `\n${feature}` : ""}`;
-  showToast("Updated", { id: "app-updated", description, tone: "muted", wrap: true, duration: 6000 });
+  if (build.preview) {
+    showToast("Updated", { id: "app-updated", description: build.commit, tone: "muted", duration: 6000 });
+    return;
+  }
+  showToast(feature ? `v${build.version}` : `Updated to v${build.version}`, {
+    id: "app-updated",
+    description: feature || undefined,
+    tone: "muted",
+    release: true,
+    link: { label: "Changelog", href: route("/changelog") },
+    duration: 6000,
+  });
 }

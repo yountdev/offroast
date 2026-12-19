@@ -41,8 +41,8 @@ describe("notifyIfUpdated", () => {
     notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
     expect(toastMock).toHaveBeenCalledWith(
-      "Updated",
-      expect.objectContaining({ id: "app-updated", description: "v1.3.0\nTest feature", class: expect.stringContaining("offroast-toast-muted"), duration: 6000 }),
+      "v1.3.0",
+      expect.objectContaining({ id: "app-updated", description: "Test feature", class: expect.stringContaining("offroast-toast-release"), duration: 6000 }),
     );
   });
 
@@ -102,8 +102,8 @@ describe("notifyIfUpdated", () => {
 
     pending!({ didTimeout: false, timeRemaining: () => 50 });
     expect(toastMock).toHaveBeenCalledWith(
-      "Updated",
-      expect.objectContaining({ id: "app-updated", description: "v1.5.0-test\nTest feature" }),
+      "v1.5.0-test",
+      expect.objectContaining({ id: "app-updated", description: "Test feature" }),
     );
 
     unmount();

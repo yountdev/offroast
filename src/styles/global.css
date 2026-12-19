@@ -994,20 +994,22 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-content] {
-  align-items: flex-start;
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-content] {
+  align-items: baseline;
+  min-width: 0;
 }
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-description].offroast-toast-description {
-  display: block;
-  white-space: pre-line;
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-title].offroast-toast-title:has(+ [data-description]) {
+  padding: 0;
+  background: none;
+  color: var(--color-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-description].offroast-toast-description {
   font-size: 0.8rem;
   font-weight: 400;
   color: var(--color-muted);
-}
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-wrap [data-description].offroast-toast-description::first-line {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--color-ink);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast [data-button].offroast-toast-action {
   order: 2;
@@ -1036,7 +1038,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
   border-color: var(--color-accent);
 }
 @media (hover: hover) and (pointer: fine) {
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-has-undo:not(:hover):not(:focus-within) [data-button].offroast-toast-action {
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast:is(.offroast-toast-has-undo, .offroast-toast-reveal):not(:hover):not(:focus-within) [data-button].offroast-toast-action {
     max-width: 0;
     padding-left: 0;
     padding-right: 0;
@@ -1047,8 +1049,8 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
     overflow: hidden;
     pointer-events: none;
   }
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-has-undo:is(:hover, :focus-within) [data-button].offroast-toast-action {
-    max-width: 5rem;
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast:is(.offroast-toast-has-undo, .offroast-toast-reveal):is(:hover, :focus-within) [data-button].offroast-toast-action {
+    max-width: 7rem;
     opacity: 1;
   }
 }
