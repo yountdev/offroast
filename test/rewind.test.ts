@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Bag } from "../src/lib/db/bags";
-import { availableRewindYears, buildRewind, formatRewindText, isRewindSeason, pastRewindYears, rewindYearFor } from "../src/lib/rewind";
+import { availableRewindYears, buildRewind, formatRewindText, hasRewindHistory, isRewindSeason, pastRewindYears, rewindYearFor } from "../src/lib/rewind";
 
 let nextId = 1;
 function makeBag(overrides: Partial<Bag> = {}): Bag {
@@ -218,5 +218,15 @@ describe("Off Roast Rewind", () => {
     const current = buildRewind(bags, 2025, 200, 2025);
     expect(current.highlights.longestRestedBag).toMatchObject({ id: 2, metric: "400 days" });
     expect(current.avgDaysRested).toBe(390);
+  });
+});
+
+describe("hasRewindHistory", () => {
+  it("waits until the earliest roast date is more than 30 days ago", () => {
+    expect(hasRewindHistory(null, "2026-12-19")).toBe(false);
+    expect(hasRewindHistory("2026-11-19", "2026-12-19")).toBe(false);
+    expect(hasRewindHistory("2026-11-18", "2026-12-19")).toBe(true);
+    expect(hasRewindHistory("2026-12-25", "2026-12-19")).toBe(false);
+    expect(hasRewindHistory("2025-06-01", "2026-01-05")).toBe(true);
   });
 });

@@ -86,7 +86,7 @@
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
   let previewing = $state(false);
-  const rewindYear = $derived(screenData && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
+  const rewindYear = $derived(screenData?.rewindOn && isRewindSeason(screenData.today) ? rewindYearFor(screenData.today) : null);
   const rewindHidden = $derived(
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
   );
@@ -272,7 +272,7 @@
               </section>
             {:else if page.prices}{@const PricesSettings = mods.PricesSettings!.default}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
             {:else if screenData.path === "/settings/rest"}{@const RestWindowSettings = mods.RestWindowSettings!.default}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}{@const General = mods.General!.default}<General settings={screenData.settings} />{/if}
+            {:else}{@const General = mods.General!.default}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>
         </div>
       {/if}

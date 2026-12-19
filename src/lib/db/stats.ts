@@ -1,3 +1,4 @@
+import { hasRewindHistory } from "../rewind";
 import { byName, mergeSpellings, sameText } from "../../shared/text-values";
 import type { BagState } from "../../shared/rest";
 import type { Family, SettingsUpdate } from "../../shared/schemas";
@@ -25,6 +26,12 @@ export async function getSettings(db: D1Database): Promise<Settings> {
     else if ((key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") && Number.isFinite(Number(value))) settings[key] = Number(value);
   }
   return settings;
+}
+
+/** Whether there's enough history for Rewind: the earliest roast date is more than a month ago. */
+export async function rewindReady(db: D1Database, today: string): Promise<boolean> {
+  const row = await db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE roast_date IS NOT NULL").first<{ first: string | null }>();
+  return hasRewindHistory(row?.first ?? null, today);
 }
 
 export async function updateSettings(db: D1Database, patch: SettingsUpdate): Promise<Settings> {
