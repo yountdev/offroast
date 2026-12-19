@@ -17,3 +17,6 @@ scripts/data/
 .impeccable/live/
 
 /plans/
+
+# Private agent notes
+AGENTS.local.md
