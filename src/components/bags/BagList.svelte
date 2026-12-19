@@ -20,10 +20,9 @@
     roastLevel?: boolean;
     agtron?: boolean;
     group?: { at: number; label: string };
-    nextId?: number;
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group, nextId }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -60,7 +59,6 @@
         <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
           {bag.name}
         </a>
-        {@render upNextCue(bag)}
       </div>
       {#if place(bag)}<p class="muted m-0 text-[0.92rem]">{place(bag)}</p>{/if}
       <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
@@ -84,12 +82,6 @@
 
 {#snippet sep(lead = false)}<span class="inline-block w-[1em] text-center" aria-hidden={lead ? "true" : undefined}>/</span>{/snippet}
 
-{#snippet upNextCue(bag: Bag)}
-  {#if bag.id === nextId}<span
-      class="font-ui text-[0.75rem] font-semibold tracking-wide whitespace-nowrap text-accent"
-    >Up next</span>{/if}
-{/snippet}
-
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
           <td class={td}>
             <div class="flex flex-wrap items-center gap-1">
@@ -107,7 +99,6 @@
               >
                 {bag.name}
               </a>
-              {@render upNextCue(bag)}
             </div>
             {#if bag.roaster}<a
                 class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"

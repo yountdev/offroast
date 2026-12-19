@@ -244,7 +244,7 @@ describe("Queue UpNext integration", () => {
     expect(container.querySelector("[data-rest-toggle]")).toBeNull();
     const rows = [...container.querySelectorAll("tr[data-bag-row]")];
     const pickedRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Peak Sealed");
-    expect(pickedRow?.querySelector("[data-name-cell] a + span")?.textContent?.trim()).toBe("Up next");
+    expect(pickedRow?.querySelector("[data-name-cell] a + span")).toBeNull();
     const otherRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Morning Open");
     expect(otherRow?.querySelector("[data-name-cell] a + span")).toBeNull();
     // Only 1 sealed bag is ready (frozen bags are excluded from the Sealed link count).
