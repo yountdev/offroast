@@ -197,11 +197,11 @@ describe("RewindDeck", () => {
     expect(screen.getByText(/Nailed it. Sey led/)).toBeTruthy();
     expect(screen.getByText(/Sey led your rotation/)).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "View all cards" }));
+    await user.click(screen.getByRole("switch", { name: "All cards" }));
     expect(screen.getByText("2026 Tasting Card")).toBeTruthy();
     expect(screen.getByText("If 2026 were a single bag")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download PNG" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Story mode" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "All cards" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows typical rest and finish stats only when dated bags exist", async () => {
@@ -209,7 +209,7 @@ describe("RewindDeck", () => {
     const user = userEvent.setup();
     const plain = buildRewind(sampleBags(), 2026, 200, 2026);
     const { unmount } = render(RewindDeck, { props: { report: plain } });
-    await user.click(await screen.findByRole("button", { name: "View all cards" }));
+    await user.click(await screen.findByRole("switch", { name: "All cards" }));
     expect(screen.queryByText("Typical rest at opening")).toBeNull();
     expect(screen.queryByText("Typical days to finish")).toBeNull();
     unmount();
@@ -223,7 +223,7 @@ describe("RewindDeck", () => {
       days_open: 9,
     }));
     render(RewindDeck, { props: { report: buildRewind(dated, 2026, 200, 2026) } });
-    await user.click(await screen.findByRole("button", { name: "View all cards" }));
+    await user.click(await screen.findByRole("switch", { name: "All cards" }));
     expect(screen.getByText("Typical rest at opening")).toBeTruthy();
     expect(screen.getByText("Typical days to finish")).toBeTruthy();
     expect(screen.getByText("Fastest finish")).toBeTruthy();

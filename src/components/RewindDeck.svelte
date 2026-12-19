@@ -331,14 +331,9 @@
 <div class="page-head mx-auto max-w-[44rem]">
   <h1 class="page-title">Off Roast Rewind</h1>
   {#if report.totalBags > 0}
-    <button
-      type="button"
-      class="btn btn-quiet btn-small"
-      aria-pressed={viewAll}
-      aria-label={viewAll ? "Story mode" : "View all cards"}
-      onclick={() => (viewAll = !viewAll)}
-    >
-      {#if viewAll}Story mode{:else}<span class="sm:hidden">All cards</span><span class="max-sm:hidden">View all cards</span>{/if}
+    <button type="button" role="switch" aria-checked={viewAll} class="view-switch border-transparent bg-transparent px-0 hover:border-transparent" onclick={() => (viewAll = !viewAll)}>
+      <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
+      All cards
     </button>
   {/if}
 </div>
