@@ -44,7 +44,7 @@
   </span>
 </div>
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
-{#if next && view !== "open"}
+{#if next}
   <UpNext bag={next} />
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

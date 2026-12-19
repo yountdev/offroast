@@ -226,9 +226,9 @@ describe("Queue UpNext integration", () => {
     settings,
   };
 
-  it("hides UpNext on the Open tab", () => {
-    const { container } = render(Queue, { props: { data: queueData, search: "?view=open" } });
-    expect(container.querySelector("[data-up-next]")).toBeNull();
+  it.each(["", "?view=open", "?view=sealed", "?view=frozen"])("shows UpNext on every tab (%s)", (search) => {
+    const { container } = render(Queue, { props: { data: queueData, search } });
+    expect(container.querySelectorAll("section[data-up-next]")).toHaveLength(1);
   });
 
   it("renders a single UpNext band with no per-page Rest windows switch", () => {
