@@ -2,11 +2,20 @@
   import Icon from "./Icon.svelte";
   import { onMount } from "svelte";
   import { Toaster } from "svelte-sonner";
-  import { flushQueuedToast, restoreScroll } from "../lib/toast";
+  import { flushQueuedToast, notifyIfUpdated, restoreScroll } from "../lib/toast";
 
   onMount(() => {
     restoreScroll();
     flushQueuedToast();
+    let idle: number | undefined;
+    const timer = window.setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(() => notifyIfUpdated());
+      else notifyIfUpdated();
+    }, 3000);
+    return () => {
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+    };
   });
 </script>
 

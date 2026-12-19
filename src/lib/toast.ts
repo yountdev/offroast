@@ -259,3 +259,28 @@ export function flushQueuedToast() {
     // ignore malformed toast payload
   }
 }
+
+const UPDATE_KEY = "offroast-build";
+
+export function notifyIfUpdated(
+  build: { version: string; commit: string; preview: boolean } = {
+    version: __APP_VERSION__,
+    commit: __APP_COMMIT__,
+    preview: __APP_VERSION__.endsWith("-dev") || (typeof __DEMO_PREVIEW__ !== "undefined" && Boolean(__DEMO_PREVIEW__)),
+  },
+) {
+  if (demo) return;
+  const current = build.preview ? build.commit : build.version;
+  if (!current || current === "unknown" || current === "0.0.0") return;
+  let seen: string | null = null;
+  try {
+    seen = localStorage.getItem(UPDATE_KEY);
+    localStorage.setItem(UPDATE_KEY, current);
+  } catch {
+    return;
+  }
+  if (seen && seen !== current) {
+    const description = build.preview ? `Now on ${build.commit}.` : `Now on v${build.version}.`;
+    showToast("Updated", { id: "app-updated", description, duration: 6000 });
+  }
+}
