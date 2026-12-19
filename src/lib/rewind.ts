@@ -149,15 +149,15 @@ const MONTH_FULL = [
 const GRAMS_PER_CUP = 15;
 const ISO_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/;
 
-/** Rewind stays hidden until the first bag was logged at least this many days ago. */
+/** Rewind stays hidden until the earliest roast date is more than this many days ago. */
 export const REWIND_MIN_DAYS = 30;
 
-export function hasRewindHistory(firstLogged: string | null, today: string): boolean {
-  const first = firstLogged ? ISO_PREFIX.exec(firstLogged) : null;
+export function hasRewindHistory(firstRoast: string | null, today: string): boolean {
+  const first = firstRoast ? ISO_PREFIX.exec(firstRoast) : null;
   const now = ISO_PREFIX.exec(today);
   if (!first || !now) return false;
   const days = (Date.UTC(+now[1], +now[2] - 1, +now[3]) - Date.UTC(+first[1], +first[2] - 1, +first[3])) / 86_400_000;
-  return days >= REWIND_MIN_DAYS;
+  return days > REWIND_MIN_DAYS;
 }
 
 export function isRewindSeason(today: string): boolean {

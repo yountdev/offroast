@@ -28,9 +28,9 @@ export async function getSettings(db: D1Database): Promise<Settings> {
   return settings;
 }
 
-/** Whether there's enough history for Rewind: the first bag was logged a month or more ago. */
+/** Whether there's enough history for Rewind: the earliest roast date is more than a month ago. */
 export async function rewindReady(db: D1Database, today: string): Promise<boolean> {
-  const row = await db.prepare("SELECT MIN(created_at) AS first FROM bags").first<{ first: string | null }>();
+  const row = await db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE roast_date IS NOT NULL").first<{ first: string | null }>();
   return hasRewindHistory(row?.first ?? null, today);
 }
 

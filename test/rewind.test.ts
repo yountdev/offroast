@@ -222,10 +222,11 @@ describe("Off Roast Rewind", () => {
 });
 
 describe("hasRewindHistory", () => {
-  it("waits until the first bag was logged a month ago", () => {
+  it("waits until the earliest roast date is more than 30 days ago", () => {
     expect(hasRewindHistory(null, "2026-12-19")).toBe(false);
-    expect(hasRewindHistory("2026-11-20 08:00:00", "2026-12-19")).toBe(false);
-    expect(hasRewindHistory("2026-11-19 23:59:59", "2026-12-19")).toBe(true);
-    expect(hasRewindHistory("2025-06-01 12:00:00", "2026-01-05")).toBe(true);
+    expect(hasRewindHistory("2026-11-19", "2026-12-19")).toBe(false);
+    expect(hasRewindHistory("2026-11-18", "2026-12-19")).toBe(true);
+    expect(hasRewindHistory("2026-12-25", "2026-12-19")).toBe(false);
+    expect(hasRewindHistory("2025-06-01", "2026-01-05")).toBe(true);
   });
 });
