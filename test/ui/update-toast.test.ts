@@ -32,17 +32,37 @@ describe("notifyIfUpdated", () => {
     expect(toastMock).not.toHaveBeenCalled();
   });
 
-  it("keys off version in prod and ignores commit-only changes", () => {
+  it("announces only minor or major releases in prod, with the latest feature", () => {
     localStorage.setItem(KEY, "1.2.0");
     notifyIfUpdated({ version: "1.2.0", commit: "bbbbbbb", preview: false });
+    notifyIfUpdated({ version: "1.2.4", commit: "bbbbbbb", preview: false });
     expect(toastMock).not.toHaveBeenCalled();
 
     notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Now on v1.3.0.", duration: 6000 }),
+      expect.objectContaining({ id: "app-updated", description: "Test feature", class: "offroast-toast-muted", duration: 6000 }),
     );
+  });
+
+  it("stays silent on a rollback and keeps the higher version", () => {
+    localStorage.setItem(KEY, "1.4.0");
+    notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(KEY)).toBe("1.4.0");
+  });
+
+  it("waits while another toast is showing", () => {
+    vi.useFakeTimers();
+    localStorage.setItem(KEY, "1.2.0");
+    const other = document.body.appendChild(document.createElement("li"));
+    other.setAttribute("data-sonner-toast", "");
+    notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
+    expect(toastMock).not.toHaveBeenCalled();
+    other.remove();
+    vi.advanceTimersByTime(5000);
+    expect(toastMock).toHaveBeenCalledTimes(1);
   });
 
   it("keys off commit SHA on previews", () => {
@@ -51,7 +71,7 @@ describe("notifyIfUpdated", () => {
     expect(localStorage.getItem(KEY)).toBe("bbbbbbb");
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Now on bbbbbbb.", duration: 6000 }),
+      expect.objectContaining({ id: "app-updated", description: "Now on bbbbbbb", duration: 6000 }),
     );
   });
 
@@ -64,7 +84,7 @@ describe("notifyIfUpdated", () => {
 
   it("invokes requestIdleCallback bound to window and cleans up on unmount", () => {
     vi.useFakeTimers();
-    localStorage.setItem(KEY, "0.0.0-old");
+    localStorage.setItem(KEY, "1.4.0-old");
 
     const cancel = vi.fn();
     let pending: IdleRequestCallback | null = null;
@@ -83,7 +103,7 @@ describe("notifyIfUpdated", () => {
     pending!({ didTimeout: false, timeRemaining: () => 50 });
     expect(toastMock).toHaveBeenCalledWith(
       "Updated",
-      expect.objectContaining({ id: "app-updated", description: "Now on v0.0.0-test." }),
+      expect.objectContaining({ id: "app-updated", description: "Test feature" }),
     );
 
     unmount();

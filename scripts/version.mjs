@@ -24,6 +24,15 @@ export function versionFrom(commits) {
   return `${major}.${minor}.${patch}`;
 }
 
+/** @param {{ subject: string }[]} commits oldest first */
+export function latestFeature(commits) {
+  for (const { subject } of [...commits].reverse()) {
+    const match = /^feat(?:\([\w./-]+\))?!?: (\S.*)$/.exec(subject);
+    if (match) return match[1].charAt(0).toUpperCase() + match[1].slice(1);
+  }
+  return "";
+}
+
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 }
@@ -31,6 +40,7 @@ function git(...args) {
 export function buildInfo() {
   let version = "0.0.0";
   let commit = "unknown";
+  let feature = "";
   try {
     if (git("rev-parse", "--is-shallow-repository") === "true") {
       throw new Error("Shallow clone: fetch full history to compute the version");
@@ -45,10 +55,11 @@ export function buildInfo() {
         return { subject, body };
       });
     version = versionFrom(commits);
+    feature = latestFeature(commits);
     commit = git("rev-parse", "--short=7", "HEAD");
   } catch (error) {
     if (process.env.CI === "true") throw error;
   }
   if (process.env.CI !== "true") version += "-dev";
-  return { version, commit, builtAt: new Date().toISOString() };
+  return { version, commit, feature, builtAt: new Date().toISOString() };
 }

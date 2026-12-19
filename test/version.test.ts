@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isConventional, versionFrom } from "../scripts/version.mjs";
+import { isConventional, latestFeature, versionFrom } from "../scripts/version.mjs";
 
 const c = (subject: string, body = "") => ({ subject, body });
 
@@ -30,5 +30,14 @@ describe("isConventional", () => {
 
   it.each(["Add thing", "feat:missing space", "feat(): empty scope", "feature: add", "Fix: caps", "feat: "])("rejects %s", (s) => {
     expect(isConventional(s)).toBe(false);
+  });
+});
+
+describe("latestFeature", () => {
+  it("returns the newest feat subject without its prefix", () => {
+    expect(latestFeature([c("feat: older one"), c("fix: x"), c("feat(ui): rest windows on the board"), c("chore: y")])).toBe("Rest windows on the board");
+  });
+  it("is empty when there is no feat", () => {
+    expect(latestFeature([c("fix: a")])).toBe("");
   });
 });
