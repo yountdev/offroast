@@ -1065,6 +1065,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 @media (max-width: 47.999rem) {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release {
     flex-wrap: wrap;
+    row-gap: 0;
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-content] {
     display: contents;
@@ -1075,6 +1076,8 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-release [data-description].offroast-toast-description {
     order: 4;
     flex: 1 0 100%;
+    margin-top: -0.4rem;
+    padding-bottom: 0.1rem;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;

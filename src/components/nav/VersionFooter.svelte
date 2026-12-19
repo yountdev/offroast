@@ -24,7 +24,7 @@
 
 <div class={[path === "/settings" ? "block" : "hidden md:block", "mt-auto pt-16"]}>
 <footer
-  class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted"
+  class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.82rem] text-muted"
 >
   <div class="flex flex-col items-center gap-x-6 gap-y-1 md:flex-row md:flex-wrap md:items-baseline">
     <div class="flex items-baseline gap-2 font-mono">

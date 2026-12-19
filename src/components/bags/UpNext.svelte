@@ -64,7 +64,7 @@
       <a
         href={route(`/bags/${bag.id}`)}
         title={bag.name}
-        class="line-clamp-2 max-sm:line-clamp-1 min-w-0 text-[1.05rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
+        class="line-clamp-2 min-w-0 text-[1.05rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
       >{bag.name}</a>
       {#if place}<span class="text-[0.9rem] text-muted max-sm:hidden">{place}</span>{/if}
       <span class="hidden items-center gap-1.5 self-center md:inline-flex">
@@ -75,7 +75,7 @@
 
     <p class="m-0 min-w-0 overflow-hidden text-[0.9rem] max-sm:text-[0.82rem] leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
       <span class="-ml-[1em] flex flex-wrap items-baseline gap-y-0.5 max-sm:flex-nowrap">
-        {#if place}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span class="truncate">{place}</span></span>{/if}
+        {#if place}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span class="truncate" title={place}>{place}</span></span>{/if}
         <span class={`inline-flex max-w-full items-baseline ${urgencyClass}${reasonInfo?.urgency ? "" : " max-sm:hidden"}`}>{@render sep()}<span>{reasonText ?? fallback}</span></span>
         {#if bag.days_rested !== null}
           <span class="inline-flex max-w-full shrink-0 items-baseline whitespace-nowrap tabular-nums" title={restTitle}>
