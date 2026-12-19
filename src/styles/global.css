@@ -1159,6 +1159,22 @@ main:not(:has([data-rest-ruler])) [data-rest-legend],
   }
 }
 
+/* Holds the semibold width so a link doesn't shift its neighbours when it becomes current. */
+.bold-reserve {
+  display: inline-flex;
+  flex-direction: column;
+}
+.bold-reserve::after {
+  content: attr(data-label);
+  content: attr(data-label) / "";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
+}
+
 header [aria-current="page"] > [data-nav-marker] {
   position: absolute;
   inset: auto 0 -2px;
@@ -1170,7 +1186,7 @@ header a[href$="/settings"] > [data-nav-marker] {
   bottom: 0;
 }
 
-[aria-current="page"] > [data-settings-marker] {
+[aria-current="page"] > [data-side-marker] {
   position: absolute;
   inset: 0;
   z-index: -1;

@@ -8,7 +8,7 @@
   );
 </script>
 
-<nav aria-label="Settings" data-settings-nav class="mb-7 font-ui lg:sticky lg:top-6 lg:mb-0">
+<nav aria-label="Settings" data-side-nav class="mb-7 font-ui lg:sticky lg:top-6 lg:mb-0">
   <div class="flex flex-wrap gap-1 lg:grid lg:gap-5">
     {#each groups as group}
       <div class="contents lg:grid lg:gap-0.5">
@@ -21,8 +21,8 @@
             aria-current={p.key === page ? "page" : undefined}
             class="relative isolate flex min-h-10 items-center rounded-md border border-line px-2.5 text-[0.88rem] whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink pointer-coarse:min-h-11 lg:min-h-9 lg:border-transparent lg:text-base lg:hover:bg-sunken lg:aria-[current=page]:border-transparent"
           >
-            {p.label}
-            <span data-settings-marker></span>
+            <span class="bold-reserve" data-label={p.label}>{p.label}</span>
+            <span data-side-marker></span>
           </a>
         {/each}
       </div>

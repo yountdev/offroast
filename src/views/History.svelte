@@ -137,7 +137,7 @@
   <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
 </form>
 
-<div data-results>
+<div>
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} />{:else}<p class="muted my-4">
     No bags match these filters.
