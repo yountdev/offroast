@@ -11,17 +11,25 @@ export function isConventional(subject) {
   return Boolean(match && TYPES.includes(match[1]));
 }
 
+/**
+ * Releasable commits move the version: breaking bumps major, feat minor, fix and perf patch.
+ * Everything else leaves it alone.
+ * @param {[number, number, number]} version
+ * @param {{ subject: string; body: string }} commit
+ * @returns {[number, number, number]}
+ */
+export function bump([major, minor, patch], { subject, body }) {
+  const match = SUBJECT.exec(subject);
+  if (!match || !TYPES.includes(match[1])) return [major, minor, patch];
+  if (match[2] || BREAKING_FOOTER.test(body)) return [major + 1, 0, 0];
+  if (match[1] === "feat") return [major, minor + 1, 0];
+  if (match[1] === "fix" || match[1] === "perf") return [major, minor, patch + 1];
+  return [major, minor, patch];
+}
+
 /** @param {{ subject: string; body: string }[]} commits oldest first */
 export function versionFrom(commits) {
-  let [major, minor, patch] = BASE;
-  for (const { subject, body } of commits) {
-    const match = SUBJECT.exec(subject);
-    if (!match || !TYPES.includes(match[1])) continue;
-    if (match[2] || BREAKING_FOOTER.test(body)) [major, minor, patch] = [major + 1, 0, 0];
-    else if (match[1] === "feat") [minor, patch] = [minor + 1, 0];
-    else if (match[1] === "fix") patch += 1;
-  }
-  return `${major}.${minor}.${patch}`;
+  return commits.reduce(bump, /** @type {[number, number, number]} */ ([...BASE])).join(".");
 }
 
 function git(...args) {
@@ -31,6 +39,7 @@ function git(...args) {
 export function buildInfo() {
   let version = "0.0.0";
   let commit = "unknown";
+  let build = "0";
   try {
     if (git("rev-parse", "--is-shallow-repository") === "true") {
       throw new Error("Shallow clone: fetch full history to compute the version");
@@ -46,9 +55,10 @@ export function buildInfo() {
       });
     version = versionFrom(commits);
     commit = git("rev-parse", "--short=7", "HEAD");
+    build = git("rev-list", "--count", "HEAD");
   } catch (error) {
     if (process.env.CI === "true") throw error;
   }
   if (process.env.CI !== "true") version += "-dev";
-  return { version, commit, builtAt: new Date().toISOString() };
+  return { version, commit, build, builtAt: new Date().toISOString() };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isConventional, versionFrom } from "../scripts/version.mjs";
+import { bump, isConventional, versionFrom } from "../scripts/version.mjs";
 
 const c = (subject: string, body = "") => ({ subject, body });
 
@@ -30,5 +30,14 @@ describe("isConventional", () => {
 
   it.each(["Add thing", "feat:missing space", "feat(): empty scope", "feature: add", "Fix: caps", "feat: "])("rejects %s", (s) => {
     expect(isConventional(s)).toBe(false);
+  });
+});
+
+describe("bump", () => {
+  it("treats perf like fix and leaves other types alone", () => {
+    expect(bump([1, 2, 3], c("perf: faster"))).toEqual([1, 2, 4]);
+    for (const type of ["docs", "style", "refactor", "test", "build", "ci", "chore", "revert"]) {
+      expect(bump([1, 2, 3], c(`${type}: x`))).toEqual([1, 2, 3]);
+    }
   });
 });
