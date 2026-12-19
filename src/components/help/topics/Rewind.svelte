@@ -20,3 +20,4 @@
 <p>
   Rewind is in the menu from December 1 to January 15 (on phones, only in December). The rest of the year, past years are on the Stats page.
 </p>
+<p>It stays hidden until your first bag was added at least a month ago, so there’s enough history for a recap.</p>

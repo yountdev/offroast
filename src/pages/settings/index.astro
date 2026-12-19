@@ -2,13 +2,15 @@
 import { env } from "cloudflare:workers";
 import General from "../../components/settings/General.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { getSettings } from "../../lib/db/stats";
+import { getSettings, rewindReady } from "../../lib/db/stats";
+import { todayIn } from "../../shared/dates";
 
 const settings = await getSettings(env.DB);
+const rewindOn = await rewindReady(env.DB, todayIn());
 ---
 
 <SettingsShell page="general" title="Settings" {settings}>
-  <General client:load {settings} />
+  <General client:load {settings} {rewindOn} />
 </SettingsShell>
 
 <script>

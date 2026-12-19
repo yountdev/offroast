@@ -2,7 +2,7 @@
   import SettingsForm from "../SettingsForm.svelte";
   import SettingToggles from "../SettingToggles.svelte";
   import type { Settings } from "../../lib/db/stats";
-  let { settings }: { settings: Settings } = $props();
+  let { settings, rewindOn = true }: { settings: Settings; rewindOn?: boolean } = $props();
 </script>
 
 <section id="brewing" class="settings-section">
@@ -39,7 +39,9 @@
       {
         key: "rewind_enabled",
         title: "Yearly Rewind",
-        hint: "Your year-in-coffee recap, in the menu each December and on Stats. Turn it off to hide Rewind everywhere.",
+        hint: rewindOn
+          ? "Your year-in-coffee recap, in the menu each December and on Stats. Turn it off to hide Rewind everywhere."
+          : "Your year-in-coffee recap, in the menu each December and on Stats. It shows up once you’ve been logging coffee for a month. Turn it off to keep it hidden after that.",
         on: settings.rewind_enabled,
       },
     ]}

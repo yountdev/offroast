@@ -8,7 +8,7 @@ import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { lastRoastDate } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
 import { getRestConfig } from "../lib/db/rest";
-import { getSettings } from "../lib/db/stats";
+import { getSettings, rewindReady } from "../lib/db/stats";
 import { loadRewind } from "../views/Rewind";
 import { addDays, localToday } from "../shared/dates";
 import type { open } from "./database";
@@ -24,6 +24,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   const { db } = store;
   const today = localToday();
   const settings = await getSettings(db);
+  const rewindOn = await rewindReady(db, today);
   async function page() {
     if (path === "/all") return { view: "History", data: await loadHistory(db, today) } as const;
     if (path === "/board") return { view: "Board", data: await loadBoard(db, today) } as const;
@@ -55,11 +56,11 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       const topic = helpTopic(slug);
       if (topic || !slug) return { view: "Help", topic } as const;
     }
-    if (path === "/rewind" && settings.rewind_enabled) {
+    if (path === "/rewind" && settings.rewind_enabled && rewindOn) {
       const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking);
       return { view: "Rewind", report, spend } as const;
     }
     return { view: "Queue", data: await loadQueue(db, today) } as const;
   }
-  return { path, search, today, settings, page: await page() };
+  return { path, search, today, settings, rewindOn, page: await page() };
 }
