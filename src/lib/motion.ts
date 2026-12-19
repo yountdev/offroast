@@ -3,8 +3,8 @@ import { SETTINGS_GROUPS } from "../components/settings/pages";
 export const queueViews = ["all", "open", "sealed", "frozen"] as const;
 const settings = SETTINGS_GROUPS.flatMap((group) => group.pages.map((page) => page.href));
 const path = (url: URL) => url.pathname.replace(/\/+$/, "") || "/";
-const section = (pathname: string) =>
-  pathname === "/help" || pathname.startsWith("/help/") ? "help" : pathname.startsWith("/settings") ? "settings" : "app";
+// Settings is a phone tab, so its marker glides with the rest of the app.
+const section = (pathname: string) => (pathname === "/help" || pathname.startsWith("/help/") ? "help" : "app");
 
 const topic = (pathname: string) => pathname.startsWith("/help/");
 
