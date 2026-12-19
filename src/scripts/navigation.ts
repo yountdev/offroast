@@ -33,7 +33,7 @@ document.addEventListener("astro:before-preparation", (event) => {
   };
   event.signal.addEventListener("abort", () => {
     clear();
-    root.removeAttribute("data-settings-motion");
+    root.removeAttribute("data-side-motion");
     sidebarTop = undefined;
   }, { once: true });
   const load = event.loader;
@@ -45,11 +45,11 @@ document.addEventListener("astro:before-preparation", (event) => {
     }
     if (event.signal.aborted || event.defaultPrevented) return;
     const motion = pageMotion(event.from, event.to);
-    // The settings sidebar only stays put between settings pages.
-    const settings = motion === "settings";
-    root.toggleAttribute("data-settings-motion", settings);
-    event.newDocument.documentElement.toggleAttribute("data-settings-motion", settings);
-    sidebarTop = settings ? document.querySelector("[data-settings-nav]")?.getBoundingClientRect().top : undefined;
+    // The sidebar only stays put between pages that share it.
+    const sidebar = motion === "sidebar";
+    root.toggleAttribute("data-side-motion", sidebar);
+    event.newDocument.documentElement.toggleAttribute("data-side-motion", sidebar);
+    sidebarTop = sidebar ? document.querySelector("[data-side-nav]")?.getBoundingClientRect().top : undefined;
     instant = motion === "none";
   };
 });
@@ -57,9 +57,9 @@ document.addEventListener("astro:before-preparation", (event) => {
 // Astro has already scrolled the new page into place here, before the new state is captured.
 document.addEventListener("astro:after-swap", () => {
   // A sticky sidebar jumps when the page returns to the top; the pill then moves with it instead of gliding.
-  const top = document.querySelector("[data-settings-nav]")?.getBoundingClientRect().top;
+  const top = document.querySelector("[data-side-nav]")?.getBoundingClientRect().top;
   if (sidebarTop !== undefined && top !== undefined && Math.abs(top - sidebarTop) > 1) {
-    document.documentElement.removeAttribute("data-settings-motion");
+    document.documentElement.removeAttribute("data-side-motion");
   }
   sidebarTop = undefined;
 });
@@ -83,8 +83,8 @@ document.addEventListener("astro:before-swap", (event) => {
     const filter = restore?.field && document.querySelector<HTMLElement>(`[data-autosubmit] [name="${CSS.escape(restore.field)}"]`);
     const link = traverse && restore?.href ? visibleLink(restore.href) : null;
     const current = samePath && event.from.search !== event.to.search ? document.querySelector<HTMLElement>("[data-queue-tabs] [aria-current]") : null;
-    const settings = event.from.pathname.startsWith("/settings") && document.querySelector<HTMLElement>("[data-settings-nav] [aria-current]");
-    const focus = filter || link || current || settings || document.getElementById("main-content");
+    const side = /^\/(settings|help\/)/.test(event.from.pathname) && document.querySelector<HTMLElement>("[data-side-nav] [aria-current]");
+    const focus = filter || link || current || side || document.getElementById("main-content");
     focus?.focus({ preventScroll: true });
   }, { once: true });
 });

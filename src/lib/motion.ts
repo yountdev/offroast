@@ -6,11 +6,14 @@ const path = (url: URL) => url.pathname.replace(/\/+$/, "") || "/";
 const section = (pathname: string) =>
   pathname === "/help" || pathname.startsWith("/help/") ? "help" : pathname.startsWith("/settings") ? "settings" : "app";
 
+const topic = (pathname: string) => pathname.startsWith("/help/");
+
 // Page content always swaps instantly; only the tab and sidebar markers glide, and only within a section.
 export function pageMotion(from: URL, to: URL) {
   const a = path(from);
   const b = path(to);
   if (a === b && from.search === to.search) return "none";
   if (section(a) !== section(b)) return "none";
-  return settings.includes(a) && settings.includes(b) ? "settings" : "markers";
+  const sidebar = (settings.includes(a) && settings.includes(b)) || (topic(a) && topic(b));
+  return sidebar ? "sidebar" : "markers";
 }

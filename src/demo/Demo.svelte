@@ -132,7 +132,7 @@
       };
       const motion = scroll && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
       if (motion === "none" || !document.startViewTransition) await swap();
-      else await transition(motion === "settings", swap);
+      else await transition(motion === "sidebar", swap);
       restoreScroll();
       flushQueuedToast();
       warm();
@@ -145,19 +145,19 @@
     }
   }
   const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
-  const sidebarTop = () => document.querySelector("[data-settings-nav]")?.getBoundingClientRect().top;
+  const sidebarTop = () => document.querySelector("[data-side-nav]")?.getBoundingClientRect().top;
   /** Matches the app: page content swaps instantly while the tab and sidebar markers glide. */
-  async function transition(settings: boolean, swap: () => Promise<void>) {
+  async function transition(sidebar: boolean, swap: () => Promise<void>) {
     const root = document.documentElement;
-    root.toggleAttribute("data-settings-motion", settings);
-    const before = settings ? sidebarTop() : undefined;
+    root.toggleAttribute("data-side-motion", sidebar);
+    const before = sidebar ? sidebarTop() : undefined;
     const t = document.startViewTransition(async () => {
       await swap();
       // A sticky sidebar jumps when the page returns to the top; the pill then moves with it instead of gliding.
       const after = sidebarTop();
-      if (before !== undefined && after !== undefined && Math.abs(after - before) > 1) root.removeAttribute("data-settings-motion");
+      if (before !== undefined && after !== undefined && Math.abs(after - before) > 1) root.removeAttribute("data-side-motion");
     });
-    void t.finished.finally(() => root.removeAttribute("data-settings-motion"));
+    void t.finished.finally(() => root.removeAttribute("data-side-motion"));
     await t.updateCallbackDone;
   }
   const isQueueHash = () => ["", "#", "#/"].includes(location.hash);

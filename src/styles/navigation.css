@@ -41,8 +41,7 @@
 
 ::view-transition-old(root),
 ::view-transition-old(site-header),
-::view-transition-old(tabbar),
-::view-transition-old(settings-nav) {
+::view-transition-old(tabbar) {
   display: none;
 }
 
@@ -51,7 +50,7 @@
   z-index: 2;
 }
 
-::view-transition-group(settings-nav) {
+::view-transition-group(side-nav) {
   z-index: 3;
 }
 
@@ -64,19 +63,22 @@
 @keyframes fade-in {
   from { opacity: 0; }
 }
+@keyframes fade-out {
+  to { opacity: 0; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   [aria-current="page"] > [data-nav-marker] {
     view-transition-name: nav-marker;
   }
-  [data-settings-motion] [data-settings-nav] {
-    view-transition-name: settings-nav;
+  [data-side-motion] [data-side-nav] {
+    view-transition-name: side-nav;
   }
-  [data-settings-motion] [aria-current="page"] > [data-settings-marker] {
-    view-transition-name: settings-marker;
+  [data-side-motion] [aria-current="page"] > [data-side-marker] {
+    view-transition-name: side-marker;
   }
 
-  ::view-transition-group(settings-marker) {
+  ::view-transition-group(side-marker) {
     z-index: 2;
   }
 
@@ -85,7 +87,7 @@
   }
 
   ::view-transition-group(nav-marker),
-  ::view-transition-group(settings-marker) {
+  ::view-transition-group(side-marker) {
     animation-name: revert;
     animation-duration: 240ms;
     animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
@@ -93,7 +95,22 @@
   }
 
   ::view-transition-old(nav-marker),
-  ::view-transition-old(settings-marker) {
+  ::view-transition-old(side-marker) {
     display: none;
+  }
+
+  /* The sidebar's current-page styling fades across while the pill glides, so the two arrive together. */
+  ::view-transition-image-pair(side-nav) {
+    isolation: isolate;
+  }
+  ::view-transition-old(side-nav),
+  ::view-transition-new(side-nav) {
+    mix-blend-mode: plus-lighter;
+  }
+  ::view-transition-old(side-nav) {
+    animation: fade-out 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  ::view-transition-new(side-nav) {
+    animation: fade-in 240ms cubic-bezier(0.2, 0, 0, 1) both;
   }
 }

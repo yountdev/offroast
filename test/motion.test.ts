@@ -16,11 +16,13 @@ describe("pageMotion", () => {
     expect(pageMotion(url("/"), url("/bags/12"))).toBe("markers");
     expect(pageMotion(url("/"), url("/add"))).toBe("markers");
     expect(pageMotion(url("/help"), url("/help/freezing"))).toBe("markers");
+    expect(pageMotion(url("/help/freezing"), url("/help"))).toBe("markers");
   });
 
-  it("keeps the Settings sidebar in place between Settings pages", () => {
-    expect(pageMotion(url("/settings/account"), url("/settings/prices"))).toBe("settings");
-    expect(pageMotion(url("/settings/prices"), url("/settings"))).toBe("settings");
+  it("keeps the sidebar in place between Settings pages and between Help topics", () => {
+    expect(pageMotion(url("/settings/account"), url("/settings/prices"))).toBe("sidebar");
+    expect(pageMotion(url("/settings/prices"), url("/settings"))).toBe("sidebar");
+    expect(pageMotion(url("/help/freezing"), url("/help/rest-windows"))).toBe("sidebar");
   });
 
   it("switches instantly between the main app, Settings and Help", () => {
