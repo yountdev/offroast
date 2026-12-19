@@ -193,7 +193,7 @@ export function showToast(
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
     options.class = `offroast-toast-${tone}`;
-    if (opts.release) options.class += " offroast-toast-release offroast-toast-reveal";
+    if (opts.release) options.class += " offroast-toast-release";
   } else if (!description) {
     options.description = message;
   }
