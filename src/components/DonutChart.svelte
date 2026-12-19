@@ -22,8 +22,8 @@
   let { title, slices, unit = ["bag", "bags"], centerTotal }: Props = $props();
   const shown = $derived(slices.filter((s) => s.count > 0));
   const total = $derived(shown.reduce((n, s) => n + s.count, 0));
-  const pct = (n: number) => Math.round((n / total) * 100);
   const center = $derived(centerTotal ?? total);
+  const pct = (n: number) => Math.round((n / center) * 100);
 
   const R = 50;
   const r = 33;

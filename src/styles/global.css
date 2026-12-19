@@ -537,7 +537,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 }
 
 [data-bag-table] {
-  /* Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
+  /* Keep in step with MAX_TAG_ROWS (2) in src/scripts/bag-row-tags.ts. Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
   --bag-row-tags-h: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
   --bag-row-h: 4.75rem;
 }
@@ -1133,43 +1133,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 @keyframes sheet-in {
   from {
     transform: translateY(100%);
-  }
-}
-
-/* Below 30rem the state table turns each roaster into a name line over a row of labeled counts. */
-@container (max-width: 30rem) {
-  .state-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .state-table tr {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    border-bottom: 1px solid var(--color-line);
-    padding: 0.4rem 0;
-  }
-  .state-table th[scope="row"] {
-    grid-column: 1 / -1;
-    padding-bottom: 0.15rem;
-    font-weight: 600;
-  }
-  .state-table th,
-  .state-table td {
-    border: 0;
-  }
-  .state-table td {
-    text-align: left;
-  }
-  .state-table td::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--color-muted);
-    font-size: 0.72rem;
-    font-weight: 400;
   }
 }
 

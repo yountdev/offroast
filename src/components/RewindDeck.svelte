@@ -511,7 +511,7 @@
                         <span class={`text-[0.75rem] tabular-nums ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
                           {m.bags}
                         </span>
-                        <span class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken" : "bg-sunken/70 group-hover:bg-sunken"}`}>
+                        <span class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken ring-1 ring-ink" : "bg-sunken/70 group-hover:bg-sunken"}`}>
                           <span
                             class={`rewind-bar-y w-full rounded-t-[4px] ${
                               isSelected ? "bg-accent" : isPeak ? "bg-ink group-hover:bg-ink/85" : "bg-ink/40 group-hover:bg-ink/75"

@@ -121,9 +121,9 @@
         </section>
 
         {#if imgSrc && imgStatus !== "failed"}<figure
-            class={`m-0 flex w-full justify-center overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
+            class={`m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[32rem] w-full object-contain" use:watchImage />
+            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[32rem] w-auto max-w-full" use:watchImage />
           </figure>{/if}
         </div>
 
@@ -132,7 +132,7 @@
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-[0.85rem] text-muted">Order</dt>
                   <dd class="m-0 text-[0.9rem] text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
+                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
                       >: {price.order.summary}</span
                     >
                   </dd>
