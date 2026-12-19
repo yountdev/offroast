@@ -335,6 +335,7 @@
       type="button"
       class="btn btn-quiet btn-small"
       aria-pressed={viewAll}
+      aria-label={viewAll ? "Story mode" : "View all cards"}
       onclick={() => (viewAll = !viewAll)}
     >
       {#if viewAll}Story mode{:else}<span class="sm:hidden">All cards</span><span class="max-sm:hidden">View all cards</span>{/if}
