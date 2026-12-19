@@ -38,7 +38,7 @@
       disabled={busy}
       onclick={thaw}
     >
-      <Icon name="sun" size={16} />
+      <Icon name="box-arrow-up" size={16} />
       Thaw doses
     </button>
   </div>
