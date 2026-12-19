@@ -22,11 +22,9 @@
   });
 </script>
 
+<div class={[path === "/settings" ? "block" : "hidden md:block", "mt-auto pt-16"]}>
 <footer
-  class={[
-    path === "/settings" ? "flex" : "hidden md:flex",
-    "mt-16 flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted",
-  ]}
+  class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.78rem] text-muted"
 >
   <div class="flex flex-col items-center gap-x-6 gap-y-1 md:flex-row md:flex-wrap md:items-baseline">
     <div class="flex items-baseline gap-2 font-mono">
@@ -40,3 +38,4 @@
     <a href={route("/help")} aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Help</span></a>
   </nav>
 </footer>
+</div>

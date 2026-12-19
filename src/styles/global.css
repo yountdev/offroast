@@ -103,6 +103,22 @@
     accent-color: var(--color-accent);
     caret-color: var(--color-accent);
   }
+  body:has(#main-content) {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+  }
+  #demo-root {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  #main-content {
+    display: flex;
+    width: 100%;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 22%, transparent);
     color: var(--color-ink);
