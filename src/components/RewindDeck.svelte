@@ -328,6 +328,20 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+<div class="page-head mx-auto max-w-[44rem]">
+  <h1 class="page-title">Off Roast Rewind</h1>
+  {#if report.totalBags > 0}
+    <button
+      type="button"
+      class="btn btn-quiet btn-small"
+      aria-pressed={viewAll}
+      onclick={() => (viewAll = !viewAll)}
+    >
+      {#if viewAll}Story mode{:else}<span class="sm:hidden">All cards</span><span class="max-sm:hidden">View all cards</span>{/if}
+    </button>
+  {/if}
+</div>
+
 {#if report.totalBags === 0}
   <section class="mx-auto max-w-[38rem] rounded-md border border-line bg-surface p-7 font-ui">
     <h2 class="m-0 text-[1.4rem] font-bold tracking-[-0.02em]">No bags logged in {report.year}</h2>
@@ -343,8 +357,8 @@
   </section>
 {:else}
   <div bind:this={deckEl} class="mx-auto max-w-[44rem]">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-2 font-ui">
-      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose year">
+    {#if report.availableYears.length > 1}
+      <div class="mb-4 flex flex-wrap items-center gap-1.5 font-ui" role="group" aria-label="Choose year">
         {#each report.availableYears as y (y)}
           <a
             href={route(`/rewind?year=${y}`)}
@@ -355,16 +369,7 @@
           </a>
         {/each}
       </div>
-
-      <button
-        type="button"
-        class="btn btn-quiet btn-small"
-        aria-pressed={viewAll}
-        onclick={() => (viewAll = !viewAll)}
-      >
-        {viewAll ? "Story mode" : "View all cards"}
-      </button>
-    </div>
+    {/if}
 
     {#if !viewAll}
       <nav aria-label="Rewind chapters" class="mb-1 grid gap-1.5" style={`grid-template-columns: repeat(${slides.length}, minmax(0, 1fr))`}>
@@ -400,7 +405,7 @@
           onclick={prev}
         >
           <Icon name="caret-left" />
-          Previous
+          <span class="max-[22rem]:sr-only">Previous</span>
         </button>
 
         <span class="inline-flex items-center justify-center gap-2 text-[0.9rem] whitespace-nowrap tabular-nums text-muted" aria-live="polite">

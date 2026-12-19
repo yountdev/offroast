@@ -12,8 +12,5 @@ const { report, spend } = await loadRewind(env.DB, todayIn(), Astro.url.searchPa
 ---
 
 <App settings={settings} title={`Rewind ${report.year}`}>
-  <div class="page-head mx-auto max-w-[44rem]">
-    <h1 class="page-title">Off Roast Rewind</h1>
-  </div>
   <RewindDeck client:load {report} {spend} />
 </App>
