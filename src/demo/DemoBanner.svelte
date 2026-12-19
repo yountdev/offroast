@@ -2,13 +2,15 @@
   import Icon from "../components/Icon.svelte";
 
   let { preview = null, onrestart }: { preview?: { pr: string; sha: string } | null; onrestart?: () => void } = $props();
+  const note = "All data is made up and not affiliated with any roaster.";
 </script>
 
 {#if preview}
   <aside aria-label="Development preview" class="preview-banner">
     <div class="demo-bar">
       <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
-      <span class="privacy">{preview.sha ? `Build ${preview.sha}. ` : ""}Not the live app.</span>
+      <span class="privacy">{preview.sha ? `Build ${preview.sha}` : "Not the live app"}</span>
+      <span class="made-up">{note}</span>
       <button type="button" onclick={() => onrestart?.()} aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
         <span>Reset <span class="long">demo</span></span>
@@ -20,6 +22,7 @@
   <aside aria-label="Demo mode" class="demo-banner">
     <div class="demo-bar">
       <strong>Demo mode</strong>
+      <span class="made-up">{note}</span>
       <span class="privacy">Edits stay in this browser.</span>
       <button type="button" onclick={() => onrestart?.()} aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
@@ -77,6 +80,17 @@
     font-weight: 650;
   }
 
+  .demo-bar > :not(.made-up) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .made-up {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .made-up,
   .privacy,
   .signup {
     color: color-mix(in srgb, currentColor 80%, transparent);
@@ -119,12 +133,7 @@
     border-radius: 0.375rem;
   }
 
-  @media (max-width: 44rem) {
-    .demo-bar {
-      gap: 0.75rem;
-      font-size: 0.8125rem;
-    }
-
+  @media (max-width: 72rem) {
     .privacy {
       position: absolute;
       width: 1px;
@@ -132,6 +141,31 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+  }
+
+  @media (max-width: 56rem) {
+    .demo-bar {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+
+    .made-up {
+      order: 1;
+      flex-basis: 100%;
+      padding-bottom: 0.625rem;
+      line-height: 1.35;
+    }
+  }
+
+  @media (max-width: 44rem) {
+    .demo-bar {
+      column-gap: 0.75rem;
+      font-size: 0.8125rem;
+    }
+
+    .made-up {
+      font-size: 0.75rem;
     }
 
     .signup {
