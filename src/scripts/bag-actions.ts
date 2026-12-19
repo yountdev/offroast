@@ -44,7 +44,12 @@ async function run(
     } else if (contents) {
       control.replaceChildren(...contents);
     }
-    const actionLabel = control.dataset.bagAction === "thaw-open" ? "thaw and open" : "open";
+    const actionLabel =
+      control.dataset.bagAction === "thaw"
+        ? "thaw"
+        : control.dataset.bagAction === "thaw-open"
+          ? "thaw and open"
+          : "open";
     const bagName = control.dataset.bagName;
     const message = upNextError
       ? `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`

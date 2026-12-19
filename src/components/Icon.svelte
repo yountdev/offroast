@@ -20,6 +20,8 @@
     minus: "icon-[ph--minus-bold]",
     "arrow-counter-clockwise": "icon-[ph--arrow-counter-clockwise-bold]",
     coffee: "icon-[ph--coffee-bold]",
+    scissors: "icon-[ph--scissors-bold]",
+    "box-arrow-up": "icon-[ph--box-arrow-up-bold]",
     package: "icon-[ph--package-bold]",
     "test-tube": "icon-[ph--test-tube-bold]",
     sun: "icon-[ph--sun-bold]",

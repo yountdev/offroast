@@ -2,7 +2,7 @@
   import { route } from "../../lib/client";
   import type { Bag } from "../../lib/db/bags";
   import { restDaysTitle, upNextReason } from "../../lib/rest-ui";
-  import Icon from "../Icon.svelte";
+  import Icon, { type IconName } from "../Icon.svelte";
   import CaffeineChip from "./CaffeineChip.svelte";
   import StateChip from "./StateChip.svelte";
 
@@ -33,9 +33,10 @@
   );
 
   const fallback = $derived(bag.days_rested !== null ? "Most rested unopened bag" : "From your unopened bags");
-  const action = $derived(frozen ? "thaw-open" : "open");
-  const actionLabel = $derived(frozen ? "Thaw & open" : "Open bag");
-  const waitingLabel = $derived(frozen ? "Thaw & open anyway" : "Open bag anyway");
+  const action = $derived(frozen ? "thaw" : "open");
+  const actionIcon: IconName = $derived(frozen ? "box-arrow-up" : "scissors");
+  const actionLabel = $derived(frozen ? "Thaw" : "Open bag");
+  const waitingLabel = $derived(frozen ? "Thaw anyway" : "Open bag anyway");
 </script>
 
 {#snippet sep()}<span aria-hidden="true" class="inline-block w-[1em] shrink-0 text-center text-muted/70 select-none">/</span>{/snippet}
@@ -55,7 +56,7 @@
   >
     <span class="grid place-items-center">
       <span data-action-label class="col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap">
-        <Icon name="coffee" size={15} />
+        <Icon name={actionIcon} size={15} />
         <span>{label}<span class="sr-only">{" "}({bag.name})</span></span>
       </span>
       <span data-action-busy aria-hidden="true" class="invisible col-start-1 row-start-1 whitespace-nowrap">Saving…</span>

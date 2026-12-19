@@ -87,6 +87,7 @@ describe("UpNext", () => {
     expect(btn.dataset.bagAction).toBe("open");
     expect(btn.classList.contains("btn-quiet")).toBe(false);
     expect(btn.querySelector("[data-action-label]")?.textContent).toContain("Open bag");
+    expect(btn.querySelector(".icon-\\[ph--scissors-bold\\]")).not.toBeNull();
     expect(btn.querySelector("[data-action-busy]")?.textContent).toBe("Saving…");
     expect(container.querySelector("[data-rest-content]")).not.toBeNull();
   });
@@ -125,7 +126,7 @@ describe("UpNext", () => {
     expect(screen.getByRole("button", { name: "Open bag (Bukeye)" })).toBeTruthy();
   });
 
-  it("uses Thaw & open for frozen bags", () => {
+  it("uses Thaw with box-arrow-up for frozen bags", () => {
     render(UpNext, {
       props: {
         bag: bag({
@@ -139,8 +140,9 @@ describe("UpNext", () => {
     });
 
     expect(screen.getByText("Frozen, in peak")).toBeTruthy();
-    const btn = screen.getByRole("button", { name: "Thaw & open (Las Flores Sidra)" });
-    expect(btn.dataset.bagAction).toBe("thaw-open");
+    const btn = screen.getByRole("button", { name: "Thaw (Las Flores Sidra)" });
+    expect(btn.dataset.bagAction).toBe("thaw");
+    expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
   });
 
   it("shows a quiet Open bag anyway action when still resting, plus a primary fallback", () => {
@@ -163,7 +165,7 @@ describe("UpNext", () => {
     expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Open bag (Huye Mountain)");
   });
 
-  it("shows a quiet Thaw & open anyway action for frozen resting bags", () => {
+  it("shows a quiet Thaw anyway action for frozen resting bags", () => {
     const { container } = render(UpNext, {
       props: {
         bag: bag({
@@ -179,9 +181,11 @@ describe("UpNext", () => {
     const quietBtn = container.querySelector<HTMLButtonElement>("button[data-rest-slot]");
     const fallbackBtn = container.querySelector<HTMLButtonElement>("button[data-rest-fallback]");
     expect(quietBtn?.classList.contains("btn-quiet")).toBe(true);
-    expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw & open anyway (Frozen Pink Bourbon)");
+    expect(quietBtn?.dataset.bagAction).toBe("thaw");
+    expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw anyway (Frozen Pink Bourbon)");
     expect(fallbackBtn?.classList.contains("btn-quiet")).toBe(false);
-    expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw & open (Frozen Pink Bourbon)");
+    expect(fallbackBtn?.dataset.bagAction).toBe("thaw");
+    expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw (Frozen Pink Bourbon)");
   });
 
   it("shows CaffeineChip for decaf and low-caf bags", () => {
