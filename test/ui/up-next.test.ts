@@ -123,6 +123,7 @@ describe("UpNext", () => {
     expect(screen.getByText("36 days rested")).toBeTruthy();
     expect(container.querySelector("[data-rest-slot]")).toBeNull();
     expect(container.querySelector("[data-rest-content]")).toBeNull();
+    expect(screen.getByRole("link", { name: "Rest settings" }).getAttribute("href")).toBe("/settings/rest");
     expect(screen.getByRole("button", { name: "Open bag (Bukeye)" })).toBeTruthy();
   });
 

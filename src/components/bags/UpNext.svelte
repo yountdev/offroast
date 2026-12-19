@@ -158,6 +158,18 @@
           class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
         >View all {readyCount} ready</a>
       {/if}
+      {#if !reasonInfo}
+        <a
+          href={route("/settings/rest")}
+          class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
+        >Rest settings</a>
+      {:else if slot !== "rest"}
+        <a
+          href={route("/settings/rest")}
+          data-rest-fallback
+          class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
+        >Rest settings</a>
+      {/if}
     </p>
   </div>
 </section>
