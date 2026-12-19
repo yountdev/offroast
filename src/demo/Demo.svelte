@@ -2,7 +2,6 @@
   import "../scripts/bag-actions";
   import "../styles/navigation.css";
   import { pageMotion } from "../lib/motion";
-  import { initRestToggle } from "../scripts/rest-toggle";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
   import { toast } from "svelte-sonner";
@@ -96,7 +95,6 @@
   let version = 0;
   let dispose = () => {};
   function attach(view: string) {
-    const toggle = initRestToggle();
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
     const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
@@ -106,7 +104,6 @@
       mods.chart!.initSectionJumps();
     }
     return () => {
-      toggle();
       cleanup?.();
       history?.();
       donuts?.();
@@ -210,7 +207,6 @@
       if (store) await store.restart();
       else await reset();
       toast.dismiss();
-      localStorage.removeItem("demo:rest-timeline");
       localStorage.removeItem("demo:notes-by-family");
       for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
       history.replaceState(null, "", "/demo");

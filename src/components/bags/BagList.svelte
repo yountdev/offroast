@@ -21,10 +21,9 @@
     agtron?: boolean;
     group?: { at: number; label: string };
     nextId?: number;
-    fallbackNextId?: number;
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group, nextId, fallbackNextId }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group, nextId }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -64,7 +63,7 @@
         {@render upNextCue(bag)}
       </div>
       {#if place(bag)}<p class="muted m-0 text-[0.92rem]">{place(bag)}</p>{/if}
-      <div data-rest-slot class="my-1 empty:hidden"><RestRuler {bag} /></div>
+      <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
       <div class="grid gap-[0.3rem]">
         <TagChips tags={[...bag.processing, ...bag.varietals]} />
         <TagChips tags={bag.tasting_notes} colored />
@@ -87,11 +86,6 @@
 
 {#snippet upNextCue(bag: Bag)}
   {#if bag.id === nextId}<span
-      data-rest-slot={fallbackNextId !== undefined ? "" : undefined}
-      class="font-ui text-[0.75rem] font-semibold tracking-wide whitespace-nowrap text-accent"
-    >Up next</span>{/if}
-  {#if fallbackNextId !== undefined && bag.id === fallbackNextId}<span
-      data-rest-fallback
       class="font-ui text-[0.75rem] font-semibold tracking-wide whitespace-nowrap text-accent"
     >Up next</span>{/if}
 {/snippet}
@@ -125,7 +119,7 @@
               </a>{/if}
           </td>
           <td class={td}>
-            <div data-rest-cell class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
+            <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
               <RestDays {bag} />
               <RestRuler {bag} />
             </div>

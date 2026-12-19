@@ -5,7 +5,6 @@ import {
   approxRange,
   compareQueue,
   compareSealedByReadiness,
-  nextMostRested,
   nextToOpen,
   restDaysTitle,
   rulerView,
@@ -211,7 +210,7 @@ describe("formatRunway", () => {
   });
 });
 
-describe("nextToOpen & nextMostRested", () => {
+describe("nextToOpen", () => {
   it("skips open bags and prefers sealed bags past or at peak", () => {
     const open = bag({ days_rested: 90, state: "open" });
     const resting = bag({ days_rested: 10 });
@@ -244,15 +243,6 @@ describe("nextToOpen & nextMostRested", () => {
     const newer = bag({ days_rested: 10, roast_level: null });
     expect(nextToOpen([newer, older])).toBe(older);
     expect(upNextReason(older)).toBeNull();
-  });
-
-  it("picks the true most rested unopened bag in nextMostRested", () => {
-    const open = bag({ days_rested: 120, state: "open" });
-    const peakSealed = bag({ days_rested: 65, state: "sealed" });
-    const frozenOlder = bag({ days_rested: 90, state: "frozen" });
-    expect(nextToOpen([open, peakSealed, frozenOlder])).toBe(peakSealed);
-    expect(nextMostRested([open, peakSealed, frozenOlder])).toBe(frozenOlder);
-    expect(nextMostRested([open])).toBeNull();
   });
 
   it("keeps the 7-day boundary consistent in upNextReason", () => {

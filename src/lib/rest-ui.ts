@@ -261,11 +261,3 @@ export function nextToOpen<T extends RulerBag>(bags: readonly T[]): T | null {
   });
   return bag;
 }
-
-/** The most rested sealed or frozen bag, ignoring rest windows (used when rest windows are hidden). */
-export function nextMostRested<T extends RulerBag>(bags: readonly T[]): T | null {
-  const candidates = bags.filter((b) => b.state === "sealed" || b.state === "frozen");
-  if (!candidates.length) return null;
-  const [bag] = [...candidates].sort((a, b) => (b.days_rested ?? -1) - (a.days_rested ?? -1));
-  return bag;
-}

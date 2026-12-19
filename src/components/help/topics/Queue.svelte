@@ -30,9 +30,3 @@
   </li>
   <li><strong>Frozen:</strong> most rested first.</li>
 </ul>
-
-<h2>Rest windows switch</h2>
-<p>
-  The switch next to the title only hides rest windows in this browser, and Queue, Board and History share it. To turn them off on every
-  device, use <a href={route("/settings/rest")}>Settings, Rest</a>.
-</p>

@@ -80,6 +80,7 @@ describe("UpNext", () => {
 
     const whyBtn = screen.getByRole("button", { name: "Why? (how Up next picks this bag)" });
     expect(whyBtn.getAttribute("popovertarget")).toBe("up-next-why");
+    expect(whyBtn.hasAttribute("aria-haspopup")).toBe(false);
     expect(screen.getByRole("link", { name: "Queue help" }).getAttribute("href")).toBe("/help/queue");
     expect(screen.getByRole("link", { name: "View all 3 ready" }).getAttribute("href")).toBe("/?view=sealed");
 
@@ -89,7 +90,7 @@ describe("UpNext", () => {
     expect(btn.querySelector("[data-action-label]")?.textContent).toContain("Open bag");
     expect(btn.querySelector(".icon-\\[ph--scissors-bold\\]")).not.toBeNull();
     expect(btn.querySelector("[data-action-busy]")?.textContent).toBe("Saving…");
-    expect(container.querySelector("[data-rest-content]")).not.toBeNull();
+    expect(container.querySelectorAll("[data-up-next-action]")).toHaveLength(1);
   });
 
   it("renders the peak 7-day boundary without jumping to weeks", () => {
@@ -117,12 +118,10 @@ describe("UpNext", () => {
   });
 
   it("renders the default fallback cleanly when rest windows are disabled", () => {
-    const { container } = render(UpNext, { props: { bag: bag({ rest: null }) } });
+    render(UpNext, { props: { bag: bag({ rest: null }) } });
 
     expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
-    expect(container.querySelector("[data-rest-slot]")).toBeNull();
-    expect(container.querySelector("[data-rest-content]")).toBeNull();
     expect(screen.getByRole("link", { name: "Rest settings" }).getAttribute("href")).toBe("/settings/rest");
     expect(screen.getByRole("button", { name: "Open bag (Bukeye)" })).toBeTruthy();
   });
@@ -146,8 +145,8 @@ describe("UpNext", () => {
     expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
   });
 
-  it("shows a quiet Open bag anyway action when still resting, plus a primary fallback", () => {
-    const { container } = render(UpNext, {
+  it("shows a quiet Open bag anyway action when still resting", () => {
+    render(UpNext, {
       props: {
         bag: bag({
           name: "Huye Mountain",
@@ -158,16 +157,13 @@ describe("UpNext", () => {
     });
 
     expect(screen.getByText("Nothing ready yet, ready in 5 days")).toBeTruthy();
-    const quietBtn = container.querySelector<HTMLButtonElement>("button[data-rest-slot]");
-    const fallbackBtn = container.querySelector<HTMLButtonElement>("button[data-rest-fallback]");
-    expect(quietBtn?.classList.contains("btn-quiet")).toBe(true);
-    expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Open bag anyway (Huye Mountain)");
-    expect(fallbackBtn?.classList.contains("btn-quiet")).toBe(false);
-    expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Open bag (Huye Mountain)");
+    const quietBtn = screen.getByRole("button", { name: "Open bag anyway (Huye Mountain)" });
+    expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
+    expect(quietBtn.dataset.bagAction).toBe("open");
   });
 
   it("shows a quiet Thaw anyway action for frozen resting bags", () => {
-    const { container } = render(UpNext, {
+    render(UpNext, {
       props: {
         bag: bag({
           name: "Frozen Pink Bourbon",
@@ -179,14 +175,9 @@ describe("UpNext", () => {
     });
 
     expect(screen.getByText("Frozen, resting")).toBeTruthy();
-    const quietBtn = container.querySelector<HTMLButtonElement>("button[data-rest-slot]");
-    const fallbackBtn = container.querySelector<HTMLButtonElement>("button[data-rest-fallback]");
-    expect(quietBtn?.classList.contains("btn-quiet")).toBe(true);
-    expect(quietBtn?.dataset.bagAction).toBe("thaw-seal");
-    expect(quietBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw anyway (Frozen Pink Bourbon)");
-    expect(fallbackBtn?.classList.contains("btn-quiet")).toBe(false);
-    expect(fallbackBtn?.dataset.bagAction).toBe("thaw-seal");
-    expect(fallbackBtn?.querySelector("[data-action-label]")?.textContent).toContain("Thaw (Frozen Pink Bourbon)");
+    const quietBtn = screen.getByRole("button", { name: "Thaw anyway (Frozen Pink Bourbon)" });
+    expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
+    expect(quietBtn.dataset.bagAction).toBe("thaw-seal");
   });
 
   it("shows CaffeineChip for decaf and low-caf bags", () => {
@@ -226,31 +217,6 @@ describe("UpNext", () => {
     expect(screen.getByText("From your unopened bags")).toBeTruthy();
     expect(screen.queryByText(/days rested/)).toBeNull();
   });
-
-  it("renders fallback slot without rest metadata", () => {
-    const { container } = render(UpNext, {
-      props: { bag: bag({ id: 9, name: "Old Frozen", state: "frozen", days_rested: 90 }), slot: "fallback" },
-    });
-
-    const section = container.querySelector("section[data-rest-fallback]");
-    expect(section).not.toBeNull();
-    expect(section?.hasAttribute("data-rest-content")).toBe(false);
-    expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
-  });
-
-  it("omits unreachable fallback nodes inside slot='rest' and avoids aria-haspopup='dialog'", () => {
-    const { container } = render(UpNext, {
-      props: {
-        bag: bag({ name: "Resting Sealed", days_rested: 8, rest: rest("resting", 6) }),
-        slot: "rest",
-      },
-    });
-
-    expect(container.querySelector("[data-rest-fallback]")).toBeNull();
-    expect(container.querySelectorAll("[data-up-next-action]")).toHaveLength(1);
-    const whyBtn = screen.getByRole("button", { name: "Why? (how Up next picks this bag)" });
-    expect(whyBtn.hasAttribute("aria-haspopup")).toBe(false);
-  });
 });
 
 describe("Queue UpNext integration", () => {
@@ -270,12 +236,12 @@ describe("Queue UpNext integration", () => {
     expect(container.querySelector("[data-up-next]")).toBeNull();
   });
 
-  it("renders dual UpNext bands when readiness pick differs from most rested bag", () => {
+  it("renders a single UpNext band with no per-page Rest windows switch", () => {
     const { container } = render(Queue, { props: { data: queueData, search: "" } });
-    const restBand = container.querySelector<HTMLElement>("section[data-up-next][data-rest-slot]");
-    const fallbackBand = container.querySelector<HTMLElement>("section[data-up-next][data-rest-fallback]");
-    expect(restBand?.dataset.upNextName).toBe("Peak Sealed");
-    expect(fallbackBand?.dataset.upNextName).toBe("Older Frozen");
+    const bands = container.querySelectorAll<HTMLElement>("section[data-up-next]");
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.dataset.upNextName).toBe("Peak Sealed");
+    expect(container.querySelector("[data-rest-toggle]")).toBeNull();
     expect(container.querySelector("td .chip-plain")).toBeNull();
     // Only 1 sealed bag is ready (frozen bags are excluded from the Sealed link count).
     expect(screen.queryByRole("link", { name: /View all \d+ ready/ })).toBeNull();

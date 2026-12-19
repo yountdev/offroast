@@ -2,7 +2,7 @@
   import { route } from "../lib/client";
   import Icon from "../components/Icon.svelte";
   import BagList from "../components/bags/BagList.svelte";
-  import RestToggle from "../components/bags/RestToggle.svelte";
+  import RestLegend from "../components/bags/RestLegend.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { compareByRoastDate, type Bag } from "../lib/db/bags";
   import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
@@ -78,7 +78,7 @@
   <h1 class="page-title">History</h1>
   <div class="flex flex-wrap items-center gap-3">
     <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
-    <RestToggle />
+    <RestLegend class="max-sm:order-last max-sm:w-full" />
   </div>
 </div>
 

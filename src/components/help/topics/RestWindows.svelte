@@ -65,9 +65,3 @@
   <li>Each bar is scaled to its own bag, so tick positions can’t be compared across cards.</li>
   <li>“This week” in a status line means within 7 days. Terracotta means the bag is in the last week of Peak, and red means the bag is fading.</li>
 </ul>
-
-<h2>Two switches</h2>
-<p>
-  The switch in <a href={route("/settings/rest")}>Settings, Rest</a> turns rest windows on or off on every device. The Rest windows switch on
-  Queue, Board and History only hides them in the browser you’re using.
-</p>

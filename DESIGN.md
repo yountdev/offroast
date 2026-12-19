@@ -245,11 +245,11 @@ Controls have large touch targets, crisp borders and little motion. The colored 
 ### Control Sizes
 Two sizes, and every control in a row uses the same one:
 - **Default (`2.75rem`):** forms and the values they edit: the bag form, sign-in, passkey rename, numeric fields in settings rows, and their Save buttons.
-- **Small (`2.1rem`, `2.75rem` on coarse pointers):** toolbars that search, filter or change the view of a list, and controls in a page header. History's filter row, the settings list toolbar and the Rest windows switch all use it.
+- **Small (`2.1rem`, `2.75rem` on coarse pointers):** toolbars that search, filter or change the view of a list, and controls in a page header. History's filter row and the settings list toolbar use it.
 
 ### Toolbars
 - **Search:** the `SearchField` component, a small field with a muted magnifying glass inside on the left, `14rem` preferred width up to `max-w-sm`.
-- **View switch:** a bordered small button (`.view-switch`) holding a mini track and knob and a label, for view options that apply at once and are remembered per browser (Rest windows, Group by family). Off is `muted-roast` text with a `switch-off` track; on is `espresso-ink` text with a `roasted-terracotta` track. The full-size switch stays inside settings rows for saved preferences.
+- **View switch:** a bordered small button (`.view-switch`) holding a mini track and knob and a label, for view options that apply at once and are remembered per browser (such as Group by family). Off is `muted-roast` text with a `switch-off` track; on is `espresso-ink` text with a `roasted-terracotta` track. The full-size switch stays inside settings rows for saved preferences.
 
 ### Chips
 - **Style:** inline labels with a `4px` radius, `0.1rem 0.5rem` padding and `0.82rem` text, wrapping in clusters with a `0.3rem` gap.

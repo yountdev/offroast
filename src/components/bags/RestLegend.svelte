@@ -4,7 +4,6 @@
 
 <span
   data-rest-legend
-  data-rest-slot
   aria-hidden="true"
   class={`inline-flex items-center gap-3 font-ui text-[0.82rem] text-muted ${className}`.trim()}
 >

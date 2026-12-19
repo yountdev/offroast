@@ -83,7 +83,7 @@
     </div>
   </div>
 
-  <div data-rest-slot class="mt-1 empty:hidden"><RestRuler {bag} /></div>
+  <div class="mt-1 empty:hidden"><RestRuler {bag} /></div>
 
   {#if notes.length > 0}<div class="mt-1 flex flex-wrap items-center gap-[0.3rem]">
       <TagChips tags={notes} colored />
