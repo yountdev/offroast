@@ -59,7 +59,7 @@ async function run(
       control.focus();
       showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
     } else {
-      showToast("Couldn’t update bag.", { error: true, description: detail || "Couldn’t update this bag. Try again." });
+      showToast(detail || "Couldn’t update this bag. Try again.", { error: true });
     }
     return false;
   }

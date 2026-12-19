@@ -94,7 +94,6 @@
         data-id={bag.id}
         data-prev-state={bag.state}
         data-bag-name={bag.name}
-        aria-keyshortcuts="o"
       >
         <span class="grid place-items-center">
           <span data-action-label class="col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap">

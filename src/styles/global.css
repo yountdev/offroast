@@ -1025,7 +1025,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   border-color: var(--color-accent);
 }
 @media (hover: hover) and (pointer: fine) {
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast:is(.offroast-toast-has-undo, .offroast-toast-reveal):not(:hover):not(:focus-within) [data-button].offroast-toast-action {
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-reveal:not(:hover):not(:focus-within) [data-button].offroast-toast-action {
     max-width: 0;
     padding-left: 0;
     padding-right: 0;
@@ -1036,7 +1036,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     overflow: hidden;
     pointer-events: none;
   }
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast:is(.offroast-toast-has-undo, .offroast-toast-reveal):is(:hover, :focus-within) [data-button].offroast-toast-action {
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-reveal:is(:hover, :focus-within) [data-button].offroast-toast-action {
     max-width: 7rem;
     opacity: 1;
   }
