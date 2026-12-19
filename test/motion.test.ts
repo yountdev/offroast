@@ -25,9 +25,12 @@ describe("pageMotion", () => {
     expect(pageMotion(url("/help/freezing"), url("/help/rest-windows"))).toBe("sidebar");
   });
 
-  it("switches instantly between the main app, Settings and Help", () => {
-    expect(pageMotion(url("/stats"), url("/settings/account"))).toBe("none");
-    expect(pageMotion(url("/settings/prices"), url("/all?q=kenya"))).toBe("none");
+  it("glides the markers between the main app and Settings", () => {
+    expect(pageMotion(url("/stats"), url("/settings/account"))).toBe("markers");
+    expect(pageMotion(url("/settings/prices"), url("/all?q=kenya"))).toBe("markers");
+  });
+
+  it("switches instantly into and out of Help", () => {
     expect(pageMotion(url("/board"), url("/help"))).toBe("none");
     expect(pageMotion(url("/help/freezing"), url("/bags/12"))).toBe("none");
     expect(pageMotion(url("/settings"), url("/help"))).toBe("none");
