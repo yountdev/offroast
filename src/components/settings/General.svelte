@@ -41,7 +41,7 @@
         title: "Yearly Rewind",
         hint: rewindOn
           ? "Your year-in-coffee recap, in the menu each December and on Stats. Turn it off to hide Rewind everywhere."
-          : "Your year-in-coffee recap, in the menu each December and on Stats. It shows up once your oldest bag was roasted more than a month ago. Turn it off to keep it hidden after that.",
+          : "Your year-in-coffee recap. It appears once your oldest bag was roasted over a month ago.",
         on: settings.rewind_enabled,
       },
     ]}
