@@ -62,7 +62,7 @@
         </span>
       </a>{/each}
   </nav>{/if}
-<div data-results>
+<div>
 {#if view === "all" && next}<p class="mt-0 mb-4 rounded-md border border-line bg-sunken/60 px-3.5 py-2 font-ui text-[0.9rem] text-muted">
     <strong class="font-semibold text-ink">Up next:</strong>
     <a class="font-medium" href={route(`/bags/${next.bag.id}`)}
