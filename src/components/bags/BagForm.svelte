@@ -5,6 +5,7 @@
   import Icon from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import { formatShortDate } from "../../lib/ui";
+  import { hasBagIdentity } from "../../shared/bag-title";
   import { isIsoDate } from "../../shared/dates";
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
   import { findRoaster } from "../../shared/roaster-catalog";
@@ -33,6 +34,8 @@
     initialOrder?: InitialOrder;
     /** Shows the Agtron field; the stored value is kept either way. */
     agtron?: boolean;
+    /** Shows the Name field; when false, bags are identified by origin, process, variety, or roaster. */
+    coffeeName?: boolean;
     /** Rest windows are on in Settings. */
     rest?: boolean;
     onCancel?: () => void;
@@ -63,11 +66,13 @@
     pricing = null,
     initialOrder = { order_id: null, item_cents: null },
     agtron: showAgtron = false,
+    coffeeName = true,
     rest: restOn = false,
   }: Props = $props();
 
   type FieldKey =
     | "name"
+    | "identity"
     | "amount"
     | "roast_date"
     | "product_url"
@@ -100,7 +105,8 @@
   let draftReady = $state(false);
 
   let formEl: HTMLFormElement;
-  let nameInput: HTMLInputElement;
+  let nameInput = $state<HTMLInputElement>();
+  let identityBox = $state<HTMLDivElement>();
   let roastDateInput = $state<HTMLInputElement>();
   let amountInput: HTMLInputElement;
   let roastLevelSelect: HTMLSelectElement;
@@ -238,6 +244,25 @@
       const knownNow = lists.regions.some((r) => sameText(r.name, values.region) && sameText(r.origin, origin));
       if (knownBefore && !knownNow) values.region = null;
     });
+  });
+
+  // Clear the nameless identity error as soon as any identifying field is filled.
+  $effect(() => {
+    if (
+      !coffeeName &&
+      fieldErrors.identity &&
+      hasBagIdentity({
+        origin: values.origin,
+        roaster: values.roaster,
+        region: values.region,
+        producer: values.producer,
+        farm: values.farm,
+        processing: values.processing,
+        varietals: values.varietals,
+      })
+    ) {
+      untrack(() => clearFieldError("identity"));
+    }
   });
 
   const agtronLevel = $derived.by(() => {
@@ -466,8 +491,22 @@
     let nextBadExtras: string[] = [];
 
     const trimmedName = values.name.trim();
-    if (!trimmedName) nextErrors.name = "Give the bag a name.";
-    else if (trimmedName.length > 120) nextErrors.name = "Name can be at most 120 characters.";
+    if (coffeeName) {
+      if (!trimmedName) nextErrors.name = "Give the bag a name.";
+      else if (trimmedName.length > 120) nextErrors.name = "Name can be at most 120 characters.";
+    } else if (
+      !hasBagIdentity({
+        origin: values.origin,
+        roaster: values.roaster,
+        region: values.region,
+        producer: values.producer,
+        farm: values.farm,
+        processing: values.processing,
+        varietals: values.varietals,
+      })
+    ) {
+      nextErrors.identity = "Add an origin, process, variety, or roaster to identify this bag.";
+    }
 
     const grams = Number(amount);
     if (!Number.isInteger(grams) || grams <= 0) nextErrors.amount = "Weight needs to be a whole number of grams.";
@@ -559,6 +598,7 @@
       const firstKey = (
         [
           "name",
+          "identity",
           "roast_date",
           "amount",
           "product_url",
@@ -572,6 +612,7 @@
         ] as FieldKey[]
       ).find((k) => k in nextErrors);
       if (firstKey === "name") nameInput?.focus();
+      else if (firstKey === "identity") identityBox?.querySelector("input")?.focus();
       else if (firstKey === "roast_date") roastDateInput?.focus();
       else if (firstKey === "amount") amountInput?.focus();
       else if (firstKey === "product_url") urlInput?.focus();
@@ -612,7 +653,7 @@
         ...(order && { order, item_cents: itemCents }),
         ...(adding && freezeOnArrival && values.state !== "empty" && { frozen: true }),
         ...$state.snapshot(values),
-        name: trimmedName,
+        name: coffeeName ? trimmedName : initial.name,
         decaf_method: values.caffeine === "regular" ? null : decafMethod.trim() || null,
         low_caf_reason: values.caffeine === "low_caf" ? lowCafReason.trim() || null : null,
         product_url: trimmedUrl || null,
@@ -699,30 +740,7 @@
   {/if}
 
   <fieldset class="m-0 grid gap-8 border-0 p-0" disabled={busy}>
-    <section class="grid gap-4" aria-label="Bag">
-    <div class="stack">
-      <div class="flex items-baseline justify-between gap-2">
-        <label for={`${formId}-name`}>Name</label>
-        <span id={`${formId}-name-req`} class="text-[0.82rem] text-muted">Required</span>
-      </div>
-      <input
-        id={`${formId}-name`}
-        bind:this={nameInput}
-        class="field"
-        bind:value={values.name}
-        required
-        aria-required="true"
-        autocapitalize="words"
-        placeholder="e.g. Kamwangi AA"
-        aria-invalid={fieldErrors.name ? "true" : undefined}
-        aria-describedby={describe(`${formId}-name-req`, fieldErrors.name && `${formId}-name-error`)}
-        oninput={() => clearFieldError("name")}
-      />
-      {#if fieldErrors.name}
-        <p id={`${formId}-name-error`} class="note note-error" role="alert">{fieldErrors.name}</p>
-      {/if}
-    </div>
-
+    {#snippet roastDateAndWeight()}
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
       <div class="grid min-w-0 content-start gap-1.5">
         <div class="stack">
@@ -847,11 +865,9 @@
         </div>
       </div>
     </div>
+    {/snippet}
 
-    <div class="min-w-0">
-      <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
-    </div>
-
+    {#snippet stateFieldset()}
     <fieldset class="m-0 border-0 p-0">
       <legend class="stack mb-[0.35rem] p-0">State</legend>
       {#if frozen}
@@ -878,13 +894,9 @@
         {/if}
       {/if}
     </fieldset>
-    </section>
+    {/snippet}
 
-    <section class="grid gap-4" aria-labelledby={`${formId}-sec-coffee`}>
-      <h2 id={`${formId}-sec-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
-    <div class="min-w-0">
-      <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
-    </div>
+    {#snippet coffeeDetails()}
     <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
       <Picker label="Process" options={lists.processing} multiple casing="title" bind:value={values.processing} />
       <Picker label="Variety" options={lists.varietals} multiple casing="title" bind:value={values.varietals} />
@@ -971,7 +983,64 @@
         </div>
       </div>
     </details>
-    </section>
+    {/snippet}
+
+    {#if coffeeName}
+      <section class="grid gap-4" aria-label="Bag">
+        <div class="stack">
+          <div class="flex items-baseline justify-between gap-2">
+            <label for={`${formId}-name`}>Name</label>
+            <span id={`${formId}-name-req`} class="text-[0.82rem] text-muted">Required</span>
+          </div>
+          <input
+            id={`${formId}-name`}
+            bind:this={nameInput}
+            class="field"
+            bind:value={values.name}
+            required
+            aria-required="true"
+            autocapitalize="words"
+            placeholder="e.g. Kamwangi AA"
+            aria-invalid={fieldErrors.name ? "true" : undefined}
+            aria-describedby={describe(`${formId}-name-req`, fieldErrors.name && `${formId}-name-error`)}
+            oninput={() => clearFieldError("name")}
+          />
+          {#if fieldErrors.name}
+            <p id={`${formId}-name-error`} class="note note-error" role="alert">{fieldErrors.name}</p>
+          {/if}
+        </div>
+        {@render roastDateAndWeight()}
+        <div class="min-w-0">
+          <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
+        </div>
+        {@render stateFieldset()}
+      </section>
+
+      <section class="grid gap-4" aria-labelledby={`${formId}-sec-coffee`}>
+        <h2 id={`${formId}-sec-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
+        <div class="min-w-0">
+          <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
+        </div>
+        {@render coffeeDetails()}
+      </section>
+    {:else}
+      <section class="grid gap-4" aria-label="Coffee">
+        {#if fieldErrors.identity}
+          <p id={`${formId}-identity-error`} class="note note-error" role="alert">{fieldErrors.identity}</p>
+        {/if}
+        <div bind:this={identityBox} class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
+          <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
+          <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
+        </div>
+        {@render coffeeDetails()}
+      </section>
+
+      <section class="grid gap-4" aria-labelledby={`${formId}-sec-bag`}>
+        <h2 id={`${formId}-sec-bag`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Bag</h2>
+        {@render roastDateAndWeight()}
+        {@render stateFieldset()}
+      </section>
+    {/if}
 
     <section class="grid gap-4" aria-labelledby={`${formId}-sec-roast`}>
       <h2 id={`${formId}-sec-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>

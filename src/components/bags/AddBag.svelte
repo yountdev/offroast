@@ -4,6 +4,7 @@
   import { tick, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { formatMoney } from "../../shared/cost";
+  import { bagTitle } from "../../shared/bag-title";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
   import type { OrderChoices } from "../../lib/db/pricing";
@@ -18,6 +19,7 @@
     fromOrder = null,
     roaster = null,
     agtron = false,
+    coffeeName = true,
     rest = false,
   }: {
     lists: PickerLists;
@@ -27,6 +29,7 @@
     fromOrder?: number | null;
     roaster?: string | null;
     agtron?: boolean;
+    coffeeName?: boolean;
     rest?: boolean;
   } = $props();
   const day = deviceToday(untrack(() => serverToday));
@@ -51,7 +54,7 @@
     if (data.order_id) again.set("order", String(data.order_id));
     if (data.order_id && data.roaster) again.set("roaster", data.roaster.name);
     queueToast({
-      message: `Added ${values.name.trim() || "bag"}.`,
+      message: `Added ${bagTitle(data, coffeeName)}.`,
       link: data.order_id
         ? { label: "Add another from this order", href: `/add?${again}` }
         : { label: "Add another", href: "/add" },
@@ -91,7 +94,7 @@
             : currentPricing.subscriptions,
       };
     }
-    toast.success(`Added ${values.name.trim() || "bag"}. Ready for the next one.`);
+    toast.success(`Added ${bagTitle(data, coffeeName)}. Ready for the next one.`);
     formVersion += 1;
     await tick();
     window.scrollTo?.({ top: 0 });
@@ -107,6 +110,7 @@
       initialOrder={{ order_id: currentOrder, item_cents: null }}
       pricing={currentPricing}
       {agtron}
+      {coffeeName}
       {rest}
       {lists}
       today={day.value}
