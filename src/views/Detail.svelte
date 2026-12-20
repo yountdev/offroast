@@ -2,6 +2,7 @@
   import { route } from "../lib/client";
   import Icon from "../components/Icon.svelte";
   import { daysBetween } from "../shared/dates";
+  import { bagTitle, usesExplicitName } from "../shared/bag-title";
   import { dosesSince, restAtEmpty } from "../shared/rest";
   import DosesBand from "../components/bags/DosesBand.svelte";
   import BagEditor from "../components/bags/BagEditor.svelte";
@@ -14,7 +15,9 @@
   import { formatMoney } from "../shared/cost";
   import type { DetailData } from "./Detail";
   export let data: DetailData;
-  const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron, roastLevel } = data;
+  const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron, roastLevel, coffeeName } = data;
+  const title = bag ? bagTitle(bag, coffeeName) : "";
+  const showOriginRow = Boolean(bag?.origin && !usesExplicitName(bag, coffeeName));
   const since = bag ? dosesSince(bag) : null;
   const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
   const restedDays = bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null;
@@ -26,6 +29,7 @@
   const hasProfile = Boolean(
     bag &&
     (price ||
+      showOriginRow ||
       bag.region ||
       bag.producer ||
       bag.farm ||
@@ -40,6 +44,7 @@
   );
   const provenance = bag
     ? [
+        showOriginRow && bag.origin && { label: "Origin", value: bag.origin.name },
         bag.region && { label: "Region", value: bag.region },
         bag.producer && { label: "Producer", value: bag.producer },
         bag.farm && { label: "Farm or station", value: bag.farm },
@@ -64,12 +69,12 @@
 </script>
 
 {#if bag && lists}<div class="max-w-3xl lg:max-w-none">
-    <BagEditor {bag} {lists} {today} {pricing} {agtron} rest={Boolean(restConfig?.enabled)}>
+    <BagEditor {bag} {lists} {today} {pricing} {agtron} {coffeeName} rest={Boolean(restConfig?.enabled)}>
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
         <section class="overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
-            <DosesBand id={bag.id} name={bag.name} {since} {today} />{/if}
+            <DosesBand id={bag.id} name={title} {since} {today} />{/if}
           <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
             <div
               class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-ui"
@@ -123,7 +128,7 @@
         {#if imgSrc && imgStatus !== "failed"}<figure
             class={`m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={bag.name} class="block h-auto max-h-[32rem] w-auto max-w-full" use:watchImage />
+            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" use:watchImage />
           </figure>{/if}
         </div>
 

@@ -5,6 +5,7 @@
   import RestLegend from "../components/bags/RestLegend.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { compareByRoastDate, type Bag } from "../lib/db/bags";
+  import { composedBagTitle } from "../shared/bag-title";
   import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../shared/rest-window";
   import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/enums";
@@ -39,6 +40,7 @@
   const matchesQuery = (b: Bag) =>
     !qLower ||
     b.name.toLocaleLowerCase().includes(qLower) ||
+    composedBagTitle(b).toLocaleLowerCase().includes(qLower) ||
     (b.roaster?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
     (b.origin?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
     [b.region, b.producer, b.farm].some((v) => v?.toLocaleLowerCase().includes(qLower)) ||
@@ -139,7 +141,7 @@
 
 <div>
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} />{:else}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} />{:else}<p class="muted my-4">
     No bags match these filters.
   </p>{/if}
 

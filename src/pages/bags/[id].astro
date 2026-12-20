@@ -2,6 +2,7 @@
 import App from "../../layouts/App.astro";
 import View from "../../views/Detail.svelte";
 import { loadDetail } from "../../views/Detail";
+import { bagTitle } from "../../shared/bag-title";
 import { todayIn } from "../../shared/dates";
 import { env } from "cloudflare:workers";
 
@@ -9,6 +10,6 @@ const { settings, ...data } = await loadDetail(env.DB, todayIn(), Astro.params.i
 const { bag } = data;
 if (!bag) Astro.response.status = 404;
 ---
-<App settings={settings ?? undefined} title={bag?.name ?? "Not found"} back>
+<App settings={settings ?? undefined} title={bag ? bagTitle(bag, settings?.coffee_name_enabled ?? true) : "Not found"} back>
   <View client:load {data} />
 </App>

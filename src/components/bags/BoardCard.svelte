@@ -1,5 +1,6 @@
 <script lang="ts">
   import { route } from "../../lib/client";
+  import { bagSubtitle, bagTitle } from "../../shared/bag-title";
   import Icon from "../Icon.svelte";
   import { dosesSince } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
@@ -14,10 +15,12 @@
     bag: Bag;
     roastLevel?: boolean;
     agtron?: boolean;
+    coffeeName?: boolean;
   }
 
-  let { bag, roastLevel = false, agtron = false }: Props = $props();
-  const place = $derived([bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / "));
+  let { bag, roastLevel = false, agtron = false, coffeeName = true }: Props = $props();
+  const title = $derived(bagTitle(bag, coffeeName));
+  const place = $derived(bagSubtitle(bag, coffeeName));
   const active = $derived(bag.state !== "empty");
   const notes = $derived(active ? bag.tasting_notes.slice(0, 3) : []);
   const since = $derived(dosesSince(bag));
@@ -38,7 +41,7 @@
   data-board-card
   data-id={bag.id}
   data-state={bag.state}
-  data-bag-name={bag.name}
+  data-bag-name={title}
   data-days-rested={bag.days_rested ?? ""}
   data-roast-date={bag.roast_date ?? ""}
   class="group/card relative grid gap-1 rounded-md border border-line bg-surface px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none hover:border-muted/60"
@@ -49,7 +52,7 @@
       class="min-w-0 text-[0.9rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-md"
       href={route(`/bags/${bag.id}`)}
     >
-      {bag.name}
+      {title}
     </a>
     {#if active}{#if bag.days_rested !== null}<span
           class="inline-flex shrink-0 items-baseline gap-1 font-ui text-[0.82rem] whitespace-nowrap"
@@ -76,7 +79,7 @@
       class="relative z-10 ml-auto shrink-0 -my-1 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100"
     >
       <BagMenuButton {bag} compact />
-      <BagMenu {bag} />
+      <BagMenu {bag} {coffeeName} />
     </div>
   </div>
 
