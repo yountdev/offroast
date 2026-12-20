@@ -209,7 +209,7 @@
     const bagFilled = [
       coffeeName && values.name.trim(),
       coffeeName && values.roaster,
-      values.roast_date,
+      values.roast_date && values.roast_date !== initial.roast_date,
       amount.trim() && amount !== String(initial.amount_g),
       values.state !== initial.state,
       freezeOnArrival,
@@ -296,8 +296,11 @@
 
   let activeSection = $state<SectionKey>(untrack(() => (coffeeName ? "bag" : "coffee")));
 
+  let navLockUntil = 0;
+
   function jumpToSection(key: SectionKey) {
     activeSection = key;
+    navLockUntil = Date.now() + 900;
     const target = document.getElementById(`${formId}-sec-${key}`);
     if (!target) return;
     const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -307,24 +310,47 @@
 
   $effect(() => {
     if (!sectionNav || !formEl || typeof IntersectionObserver === "undefined") return;
+    void sections.map((s) => s.key).join();
     const nodes = [...formEl.querySelectorAll<HTMLElement>("[data-form-section]")];
     if (!nodes.length) return;
-    const visible = new Set<SectionKey>();
+    const ratios = new Map<SectionKey, number>();
+    const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    const update = () => {
+      if (Date.now() < navLockUntil) return;
+      const list = untrack(() => sections);
+      if (atBottom()) {
+        activeSection = list[list.length - 1].key;
+        return;
+      }
+      let best: SectionKey | null = null;
+      let bestRatio = 0;
+      for (const s of list) {
+        const ratio = ratios.get(s.key) ?? 0;
+        if (ratio > bestRatio) {
+          best = s.key;
+          bestRatio = ratio;
+        }
+      }
+      if (best) activeSection = best;
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const key = (entry.target as HTMLElement).dataset.formSection as SectionKey | undefined;
-          if (!key) continue;
-          if (entry.isIntersecting) visible.add(key);
-          else visible.delete(key);
+          if (key) ratios.set(key, entry.isIntersecting ? entry.intersectionRatio : 0);
         }
-        const first = sections.find((s) => visible.has(s.key));
-        if (first) activeSection = first.key;
+        update();
       },
-      { rootMargin: "-12% 0px -65% 0px" },
+      { rootMargin: "-12% 0px -65% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] },
     );
     for (const node of nodes) observer.observe(node);
-    return () => observer.disconnect();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("scrollend", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("scrollend", update);
+    };
   });
 
   const sectionClass = $derived(
@@ -956,14 +982,14 @@
                 type="button"
                 aria-pressed={values.roast_date === recentRoastDate}
                 aria-label={`Last bag: ${recentLabel}, most recently added roast date`}
-                class={`min-w-0 flex-1 cursor-pointer truncate whitespace-nowrap rounded border px-2 py-0.5 text-[0.82rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+                class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-[0.82rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
                 onclick={() => {
                   values.roast_date = recentRoastDate;
                   askRoastDate = false;
                   clearFieldError("roast_date");
                 }}
               >
-                Last bag: {recentLabel}
+                Last bag <span class="tabular-nums">{recentLabel}</span>
               </button>
             {/if}
             {#if values.roast_date}
