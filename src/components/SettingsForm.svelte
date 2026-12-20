@@ -96,7 +96,7 @@
         <span class="settings-row-hint">{field.hint}</span>
       </label>
       <div class="settings-row-control">
-        <span class="text-[0.85rem] text-muted empty:hidden" role="status">
+        <span class="text-label text-muted empty:hidden" role="status">
           {#if s === "saving"}Saving…{:else if s === "saved"}Saved{/if}
         </span>
         <input

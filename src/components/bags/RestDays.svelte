@@ -10,10 +10,10 @@
   const restTitle = $derived(restDaysTitle(bag));
 </script>
 
-{#if bag.days_rested === null}<span class="font-ui text-[0.85rem] whitespace-nowrap text-muted">No roast date</span>{:else}<span
+{#if bag.days_rested === null}<span class="font-ui text-label whitespace-nowrap text-muted">No roast date</span>{:else}<span
     class="font-ui leading-tight whitespace-nowrap"
     title={restTitle}
   >
-    <strong class="text-[1.15rem] leading-none tabular-nums">{bag.days_rested}</strong>
-    <span class="text-[0.85rem] text-muted">{bag.days_rested === 1 ? "day" : "days"}</span>
+    <strong class="text-card leading-none tabular-nums">{bag.days_rested}</strong>
+    <span class="text-label text-muted">{bag.days_rested === 1 ? "day" : "days"}</span>
   </span>{/if}

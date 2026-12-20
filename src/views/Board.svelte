@@ -35,7 +35,7 @@
       data-board-tab={col.state}
       aria-pressed={col.state === firstActive}
       aria-controls={`col-${col.state}`}
-      class={`tone-${STATE_TONE[col.state]} flex min-h-11 flex-col items-center justify-center rounded-md border border-line bg-surface px-1 text-[0.82rem] leading-tight text-muted aria-pressed:border-tone-fg aria-pressed:bg-tone-bg aria-pressed:font-semibold aria-pressed:text-tone-fg`}
+      class={`tone-${STATE_TONE[col.state]} flex min-h-11 flex-col items-center justify-center rounded-md border border-line bg-surface px-1 text-label leading-tight text-muted aria-pressed:border-tone-fg aria-pressed:bg-tone-bg aria-pressed:font-semibold aria-pressed:text-tone-fg`}
     >
       <span>{STATE_LABEL[col.state]}</span>
       <span data-tab-count class="tabular-nums">{col.bags.length}</span>
@@ -51,14 +51,14 @@
         id={`col-${col.state}`}
         class="max-lg:sr-only sticky top-0 z-10 -mx-[0.9rem] -mt-[0.9rem] flex items-center justify-between gap-2 rounded-t-md bg-inherit px-[0.9rem] pt-[0.9rem] pb-[0.6rem] text-base"
       >
-        <span class="chip text-[0.9rem] font-semibold">{STATE_LABEL[col.state]}</span>
+        <span class="chip text-ui font-semibold">{STATE_LABEL[col.state]}</span>
         <span data-count class="font-ui tabular-nums text-muted">{col.bags.length}</span>
       </h2>
-      {#if col.state === "empty"}{#if col.bags.length === 0}<p data-empty-placeholder class="muted m-0 text-[0.88rem]">
+      {#if col.state === "empty"}{#if col.bags.length === 0}<p data-empty-placeholder class="muted m-0 text-ui">
             {EMPTY_COPY[col.state]}
           </p>{:else}<details data-empty-details class="group">
             <summary
-              class="muted inline-flex cursor-pointer items-center text-[0.9rem] hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11"
+              class="muted inline-flex cursor-pointer items-center text-ui hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11"
             >
               <span data-empty-show class="group-open:hidden">{`Show ${plural(col.bags.length, "empty bag")}`}</span>
               <span data-empty-hide class="hidden group-open:inline">{`Hide ${plural(col.bags.length, "empty bag")}`}</span>
@@ -70,7 +70,7 @@
               {#each col.bags as bag}
                 <BoardCard {bag} roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} />{/each}
             </ul>
-          </details>{/if}{:else}{#if col.bags.length === 0}<p data-empty-placeholder class="muted m-0 text-[0.88rem]">
+          </details>{/if}{:else}{#if col.bags.length === 0}<p data-empty-placeholder class="muted m-0 text-ui">
             {EMPTY_COPY[col.state]}
           </p>{:else}<ul data-column-list class="m-0 grid list-none gap-2 p-0">
             {#each col.bags as bag}

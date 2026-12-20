@@ -65,7 +65,7 @@
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
-    font-weight: 550;
+    font-weight: 600;
     color: inherit;
     text-decoration: underline;
     text-underline-offset: 0.2em;
@@ -74,7 +74,7 @@
   .pr-link:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -3px;
-    border-radius: 0.375rem;
+    border-radius: 6px;
   }
 
   .demo-bar {
@@ -84,12 +84,12 @@
     max-width: 76rem;
     margin-inline: auto;
     padding-inline: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-ui);
     line-height: 1.4;
   }
 
   .demo-bar strong {
-    font-weight: 650;
+    font-weight: 700;
   }
 
   .demo-bar > :not(.made-up) {
@@ -122,7 +122,7 @@
     margin-inline-start: auto;
     padding-inline: 0.25rem;
     cursor: pointer;
-    font-weight: 550;
+    font-weight: 600;
     text-underline-offset: 0.2em;
   }
 
@@ -142,7 +142,7 @@
   .signup:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -3px;
-    border-radius: 0.375rem;
+    border-radius: 6px;
   }
 
   @media (max-width: 72rem) {
@@ -173,11 +173,11 @@
   @media (max-width: 44rem) {
     .demo-bar {
       column-gap: 0.75rem;
-      font-size: 0.8125rem;
+      font-size: var(--text-label);
     }
 
     .made-up {
-      font-size: 0.75rem;
+      font-size: var(--text-micro);
     }
 
     .signup {

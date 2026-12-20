@@ -58,14 +58,14 @@
     });
   });
   const row =
-    "col-span-4 -mx-1.5 grid min-h-8 grid-cols-subgrid items-center rounded-md border-0 bg-transparent px-1.5 text-left font-ui text-[0.9rem] text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken data-on:bg-sunken pointer-coarse:min-h-11";
+    "col-span-4 -mx-1.5 grid min-h-8 grid-cols-subgrid items-center rounded-md border-0 bg-transparent px-1.5 text-left font-ui text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken data-on:bg-sunken pointer-coarse:min-h-11";
 </script>
 
 {#snippet cells(s: Slice)}
   <i class="size-[0.7rem] rounded-[3px] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]" style={`background: ${s.color}`}></i>
   <span class={s.showsBars ? "break-words underline decoration-line decoration-1 underline-offset-[0.2em]" : "break-words"}>{s.label}</span>
   <span class="pl-4 text-right tabular-nums">{s.count}</span>
-  <span class="min-w-[2.4rem] text-right text-[0.82rem] tabular-nums text-muted">{pct(s.count)}%</span>
+  <span class="min-w-[2.4rem] text-right text-label tabular-nums text-muted">{pct(s.count)}%</span>
 {/snippet}
 
 <!-- Side by side once the card fits the donut and a legend; narrower cards stack it over a full-width legend. -->
@@ -82,11 +82,11 @@
         >{/each}
     </svg>
     <div class="pointer-events-none absolute inset-0 grid place-content-center justify-items-center text-center" aria-hidden="true">
-      <span data-center-value data-default={center} class="text-[1.6rem] leading-none font-bold tabular-nums text-ink">{center}</span>
+      <span data-center-value data-default={center} class="text-stat leading-none font-bold tabular-nums text-ink">{center}</span>
       <span
         data-center-label
         data-default={center === 1 ? unit[0] : unit[1]}
-        class="mt-1 line-clamp-2 max-w-[5.25rem] text-[0.78rem] leading-tight text-muted">{center === 1 ? unit[0] : unit[1]}</span
+        class="mt-1 line-clamp-2 max-w-[5.25rem] text-label leading-tight text-muted">{center === 1 ? unit[0] : unit[1]}</span
       >
     </div>
   </div>

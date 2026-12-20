@@ -9,21 +9,21 @@
   const maxSeller = $derived(Math.max(1, ...spend.sellers.map((s) => s.cents)));
   const maxRoaster = $derived(Math.max(1, ...spend.roasters.map((r) => r.per100)));
   const pct = (share: number) => `${Math.round(share * 100)}%`;
-  const row = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] py-[0.3rem] text-[0.88rem]";
+  const row = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] py-[0.3rem] text-ui";
   const bar = "col-span-2 h-1.5 min-w-[4px] rounded-r-[3px] bg-accent";
   const whole = (cents: number) => formatMoney(Math.round(cents / 100) * 100, { whole: true });
 </script>
 
 <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui" aria-labelledby="spend-title">
   <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-    <h2 id="spend-title" class="m-0 text-[1.05rem] font-semibold">Spending in {spend.year}</h2>
-    {#if spend.orders > 0}<span class="muted text-[0.82rem]">
+    <h2 id="spend-title" class="panel-heading">Spending in {spend.year}</h2>
+    {#if spend.orders > 0}<span class="muted text-label">
         Based on {plural(spend.pricedBags, "priced bag")}
       </span>{/if}
   </div>
 
   {#if spend.orders === 0}
-    <p class="muted m-0 text-[0.9rem] text-pretty">
+    <p class="muted m-0 text-ui text-pretty">
       No orders in {spend.year} yet. Choose an order when you add a bag, or set up a subscription in
       <a href={route("/settings/prices")}>Settings</a>.
     </p>
@@ -31,50 +31,50 @@
 
   <dl class="m-0 mb-5 grid grid-cols-2 gap-x-6 gap-y-4">
     <div>
-      <dt class="text-[0.82rem] text-muted">Spent</dt>
-      <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold">{whole(spend.total)}</dd>
-      <dd class="m-0 mt-0.5 text-[0.82rem] text-muted">{plural(spend.orders, "order")}</dd>
+      <dt class="text-label text-muted">Spent</dt>
+      <dd class="m-0 mt-1 text-stat leading-tight font-bold">{whole(spend.total)}</dd>
+      <dd class="m-0 mt-0.5 text-label text-muted">{plural(spend.orders, "order")}</dd>
     </div>
     <div>
-      <dt class="text-[0.82rem] text-muted">Average per 100g</dt>
-      <dd class="m-0 mt-1 text-[1.4rem] leading-tight font-bold">{formatMoney(spend.per100)}</dd>
-      {#if spend.best}<dd class="m-0 mt-0.5 text-[0.82rem] text-muted">
+      <dt class="text-label text-muted">Average per 100g</dt>
+      <dd class="m-0 mt-1 text-stat leading-tight font-bold">{formatMoney(spend.per100)}</dd>
+      {#if spend.best}<dd class="m-0 mt-0.5 text-label text-muted">
           Best value: <a href={route(`/bags/${spend.best.id}`)} class="text-muted">{spend.best.name}</a>, {formatMoney(spend.best.cost_per_100g_cents ?? 0)}
         </dd>{/if}
     </div>
   </dl>
 
   {#if activeMonths >= 3}
-  <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">Per month</h3>
+  <h3 class="mt-0 mb-2 text-ui font-semibold">Per month</h3>
   <ol class="m-0 mb-6 flex h-36 list-none items-end gap-1.5 p-0" aria-label="Spend per month">
     {#each spend.months as m}<li class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-        <span class="text-[0.72rem] text-muted">{m.cents ? whole(m.cents) : ""}</span>
+        <span class="text-micro text-muted">{m.cents ? whole(m.cents) : ""}</span>
         <span
           class="w-full max-w-10 rounded-t-[3px]"
           style={`height: ${(m.cents / maxMonth) * 75}%; min-height: ${m.cents ? 3 : 1}px; background: ${m.cents ? "var(--color-accent)" : "var(--color-line)"}`}
         ></span>
-        <span class="text-[0.75rem] text-muted"><span class="sr-only">{m.label}: {formatMoney(m.cents)}</span><span aria-hidden="true">{m.label}</span></span>
+        <span class="text-micro text-muted"><span class="sr-only">{m.label}: {formatMoney(m.cents)}</span><span aria-hidden="true">{m.label}</span></span>
       </li>{/each}
   </ol>
   {/if}
 
   <div class="mb-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
     <div>
-      <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">By seller</h3>
+      <h3 class="mt-0 mb-2 text-ui font-semibold">By seller</h3>
       <div class="grid gap-[0.15rem]">
         {#each spend.sellers.slice(0, 8) as s}<div class={row}>
             <span class="break-words">{s.name}</span>
-            <span class="text-[0.82rem] text-muted">{whole(s.cents)}</span>
+            <span class="text-label text-muted">{whole(s.cents)}</span>
             <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
           </div>{/each}
       </div>
     </div>
     {#if spend.roasters.length > 0}<div>
-      <h3 class="mt-0 mb-2 text-[0.9rem] font-semibold">Cost per 100g by roaster</h3>
+      <h3 class="mt-0 mb-2 text-ui font-semibold">Cost per 100g by roaster</h3>
       <div class="grid gap-[0.15rem]">
         {#each spend.roasters.slice(0, 8) as r}<div class={row} title={plural(r.bags, "bag")}>
             <span class="break-words">{r.name}</span>
-            <span class="text-[0.82rem] text-muted">{formatMoney(r.per100)}</span>
+            <span class="text-label text-muted">{formatMoney(r.per100)}</span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </div>{/each}
       </div>
@@ -82,12 +82,12 @@
   </div>
 
   {#if spend.box.orders > 0 && spend.oneOff.orders > 0}<details>
-      <summary class="cursor-pointer py-1.5 text-[0.88rem] font-medium text-muted hover:text-ink pointer-coarse:py-3">
+      <summary class="cursor-pointer py-1.5 text-ui text-muted hover:text-ink pointer-coarse:py-3">
         Compare subscriptions and one-off orders
       </summary>
-      <table class="mt-2 w-full border-collapse text-[0.88rem]">
+      <table class="mt-2 w-full border-collapse text-ui">
         <thead>
-          <tr class="text-left text-[0.82rem] text-muted">
+          <tr class="text-left text-label text-muted">
             <th scope="col" class="py-1.5 font-normal"><span class="sr-only">Kind</span></th>
             <th scope="col" class="px-2 py-1.5 text-right font-normal">Bags</th>
             <th scope="col" class="px-2 py-1.5 text-right font-normal">Per 100g</th>

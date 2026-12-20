@@ -43,13 +43,13 @@
   const showMetaChips = (bag: Bag) => usesExplicitName(bag, coffeeName);
   const tableColumns = $derived((coffeeName ? 8 : 7) + (menu ? 1 : 0));
   const th =
-    "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
+    "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-normal whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
   const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-0";
 </script>
 
 <ul class="m-0 grid list-none gap-3 p-0 md:grid-cols-2 lg:hidden">
   {#each bags as bag, i}{#if group && i === group.at}<li class="col-span-full mt-2">
-        <h2 class="m-0 font-ui text-[0.9rem] font-semibold text-muted">{group.label}</h2>
+        <h2 class="m-0 font-ui text-ui font-semibold text-muted">{group.label}</h2>
       </li>{/if}<li data-bag-card class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere [&_.chip]:whitespace-normal">
       <div class="flex items-center justify-between gap-3">
         <div class="chips">
@@ -61,17 +61,17 @@
         <RestDays {bag} />
       </div>
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
+        <a data-bag-name class="text-card font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
           {titleOf(bag)}
         </a>
       </div>
-      {#if place(bag)}<p class="muted m-0 text-[0.92rem]">{place(bag)}</p>{/if}
+      {#if place(bag)}<p class="muted m-0 text-ui">{place(bag)}</p>{/if}
       <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
       <div class="grid gap-[0.3rem]">
         {#if showMetaChips(bag)}<TagChips tags={[...bag.processing, ...bag.varietals]} />{/if}
         <TagChips tags={bag.tasting_notes} colored />
       </div>
-      <div class="flex items-center justify-between gap-3 text-[0.88rem]">
+      <div class="flex items-center justify-between gap-3 text-ui">
         <span class="muted min-w-0 overflow-hidden">
           <span class="-ml-[1em] flex flex-wrap">
             <span class="whitespace-nowrap">{@render sep(true)}{bag.roast_date ? `Roasted ${formatDate(bag.roast_date)}` : "No roast date"}</span>
@@ -108,7 +108,7 @@
                 </a>
               </div>
               {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
-                  class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
+                  class="mt-0.5 block max-w-full truncate text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
                   href={route(`/all?roaster=${bag.roaster.id}`)}
                   aria-label={`Filter History by ${bag.roaster.name}`}
                   title={`Filter History by ${bag.roaster.name}`}
@@ -127,7 +127,7 @@
                 </a>
               </div>
               {#if bag.roaster && !primary.usedRoaster}<a
-                  class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
+                  class="mt-0.5 block max-w-full truncate text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
                   href={route(`/all?roaster=${bag.roaster.id}`)}
                   aria-label={`Filter History by ${bag.roaster.name}`}
                   title={`Filter History by ${bag.roaster.name}`}
@@ -168,7 +168,7 @@
             <div class="grid gap-0.5 leading-snug">
               <span>{formatDate(bag.roast_date)}</span>
               {#if roast(bag) || showAmount}<span
-                  class="text-[0.82rem] tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
+                  class="text-label tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
                 >
                   {#if roast(bag)}<span title={levelTitle(bag)}>{roast(bag)}</span>{/if}
                   {#if showAmount}
@@ -184,7 +184,7 @@
         </tr>{/snippet}
 
 <div class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block">
-  <table data-bag-table class="w-full border-collapse font-ui text-[0.9rem]">
+  <table data-bag-table class="w-full border-collapse font-ui text-ui">
     <thead>
       <tr>
         <th class={th}>State</th>

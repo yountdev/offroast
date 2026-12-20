@@ -73,7 +73,7 @@
   const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
   const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
   const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
-  const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-medium text-ink" : "text-muted"}`;
+  const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`;
 </script>
 
 <div class="page-head">
@@ -107,7 +107,7 @@
   </div>
 
   <details class="group" open={secondaryCount > 0}>
-    <summary class="muted inline-flex cursor-pointer items-center gap-1 font-ui text-[0.85rem] hover:text-ink pointer-coarse:min-h-11">
+    <summary class="muted inline-flex cursor-pointer items-center gap-1 font-ui text-label hover:text-ink pointer-coarse:min-h-11">
       <span class="inline-flex group-open:rotate-180"><Icon name="caret-down" size={14} /></span>
       <span>{secondaryCount > 0 ? `More filters (${secondaryCount})` : "More filters"}</span>
     </summary>

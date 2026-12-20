@@ -237,7 +237,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     max-width: 32rem;
     margin-top: 2.5rem;
     padding-top: 1.5rem;
-    border-top: 1px solid rgb(255 244 214 / 22%);
+    border-top: 1px solid color-mix(in srgb, var(--cream) 22%, transparent);
   }
   label {
     display: block;
@@ -248,7 +248,7 @@ const bars = Array.from({ length: count }, (_, i) => {
   .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 1.5rem; }
   #amount {
     display: inline-block;
-    color: #fff4d6;
+    color: var(--cream);
     font-size: clamp(3.5rem, 6vw, 5.5rem);
     letter-spacing: -0.04em;
     line-height: 1;
@@ -263,7 +263,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     width: 3rem;
     height: 3rem;
     border-radius: 50%;
-    border: 1.5px solid rgb(255 244 214 / 60%);
+    border: 1.5px solid color-mix(in srgb, var(--cream) 60%, transparent);
     touch-action: manipulation;
   }
   .adjust button:focus-visible { outline: 2px solid var(--lemon); outline-offset: 3px; }
@@ -271,7 +271,7 @@ const bars = Array.from({ length: count }, (_, i) => {
   @media (hover: hover) {
     .adjust button:enabled:hover { border-color: var(--lemon); color: var(--lemon); }
   }
-  .adjust button:enabled:active { background: var(--lemon); border-color: var(--lemon); color: #1c1a15; }
+  .adjust button:enabled:active { background: var(--lemon); border-color: var(--lemon); color: var(--espresso); }
   @media (prefers-reduced-motion: no-preference) {
     .adjust button { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 120ms var(--ease); }
     .adjust button:enabled:active { transform: scale(0.92); }
@@ -285,10 +285,10 @@ const bars = Array.from({ length: count }, (_, i) => {
     width: var(--bar);
     height: var(--h);
     border-radius: 3px;
-    background: rgb(255 244 214 / 20%);
+    background: color-mix(in srgb, var(--cream) 20%, transparent);
   }
   .bars span[data-on] { background: var(--lemon); }
-  .bars span[data-now] { height: calc(var(--h) + 14px); background: #fff4d6; }
+  .bars span[data-now] { height: calc(var(--h) + 14px); background: var(--cream); }
   .bars i {
     position: absolute;
     top: calc(100% + 0.75rem);
@@ -348,16 +348,16 @@ const bars = Array.from({ length: count }, (_, i) => {
     width: min(100%, 26rem);
     justify-self: center;
     transform: rotate(-3deg);
-    background: #fff4d6;
-    color: #1c1a15;
+    background: var(--cream);
+    color: var(--espresso);
     padding: 2rem clamp(1.25rem, 3vw, 2.5rem);
     mask: conic-gradient(from 135deg at top, #000 90deg, transparent 0) top / 14px 8px repeat-x,
       linear-gradient(#000 0 0) center / 100% calc(100% - 14px) no-repeat,
       conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 14px 8px repeat-x;
   }
   .receipt::selection, .receipt *::selection {
-    background: #1c1a15;
-    color: #fff4d6;
+    background: var(--espresso);
+    color: var(--cream);
   }
   .receipt img::selection { background: transparent; }
   img { margin: 0 auto 0.875rem; filter: grayscale(1); }

@@ -255,7 +255,7 @@
 <div class="mb-5 grid gap-3">
   <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div class="grid min-w-0 gap-2">
-      <h1 class="m-0 text-[clamp(1.75rem,5vw,2.35rem)] leading-[1.12]">{title}</h1>
+      <h1 class="page-title">{title}</h1>
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-ui text-base">
         <span class={`chip tone-${STATE_TONE[bag.state]}`}>
           {STATE_LABEL[bag.state]}
@@ -321,8 +321,8 @@
 {#snippet historySection()}
   {#if history.length}
     <section class="rounded-md border border-line bg-surface px-5 py-4">
-      <h2 class="mt-0 mb-3 text-[1rem] font-semibold">History</h2>
-      <ul class="m-0 grid list-none divide-y divide-line p-0 font-ui text-[0.9rem]">
+      <h2 class="panel-heading mb-3">History</h2>
+      <ul class="m-0 grid list-none divide-y divide-line p-0 font-ui text-ui">
         {#each history as entry (entry.key)}
           <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
             {#if entry.kind === "freeze"}
@@ -357,7 +357,7 @@
                     <button type="button" class="btn btn-small" disabled={busy} onclick={() => saveFreeze(f)}>Save</button>
                     <button type="button" class="btn btn-small btn-quiet" onclick={() => (editingFreeze = null)}>Cancel</button>
                   </div>
-                  {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-[0.85rem] text-danger" role="alert">{error}</p>{/if}
+                  {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
                 </div>
               {:else}
                 <span>
@@ -365,7 +365,7 @@
                   <span class="ml-1.5">{formatDate(f.started_on)} to {f.ended_on ? formatDate(f.ended_on) : "now"}</span>
                   <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
                 </span>
-                <span class="flex items-center gap-3 text-[0.85rem]">
+                <span class="flex items-center gap-3 text-label">
                   <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => startEditFreeze(f)}>Edit</button>
                   {#if f.ended_on !== null}
                     {#if confirmRemove === f.id}
@@ -392,7 +392,7 @@
                     {/if}
                   {/if}
                 </span>
-                {#if rowError === entry.key}<p class="m-0 w-full text-[0.85rem] text-danger" role="alert">{error}</p>{/if}
+                {#if rowError === entry.key}<p class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
               {/if}
             {:else if editingDate === entry.kind}
               <div class="flex flex-wrap items-end gap-[0.6rem]">
@@ -414,7 +414,7 @@
                   {/if}
                   <button type="button" class="btn btn-small btn-quiet" onclick={() => (editingDate = null)}>Cancel</button>
                 </div>
-                {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-[0.85rem] text-danger" role="alert">{error}</p>{/if}
+                {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
               </div>
             {:else}
               <span>
@@ -426,7 +426,7 @@
                   <span class="muted ml-1.5">Not recorded</span>
                 {/if}
               </span>
-              <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2 text-[0.85rem]" onclick={() => startEditDate(entry.kind)}>
+              <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2 text-label" onclick={() => startEditDate(entry.kind)}>
                 {entry.value ? "Edit" : "Add date"}
               </button>
             {/if}
@@ -442,10 +442,10 @@
 {:else}
   <section class="rounded-md border border-line bg-surface p-5">
     <div class="mb-4">
-      <h2 class="m-0 text-[1.15rem]">Edit bag</h2>
+      <h2 class="m-0 text-card">Edit bag</h2>
     </div>
 
-    <div class="mb-5 flex flex-wrap items-center gap-2 border-b border-line pb-4 font-ui text-[0.85rem]">
+    <div class="mb-5 flex flex-wrap items-center gap-2 border-b border-line pb-4 font-ui text-label">
       <span class="mr-1 text-muted">Photo</span>
       {#if bag.product_url && !demo}
         <button
@@ -513,7 +513,7 @@
 
     {#if imageChoices.length}
       <div class="mb-5 rounded-md border border-line bg-sunken/50 p-3">
-        <div class="mb-2 flex items-center justify-between gap-2 font-ui text-[0.82rem] text-muted">
+        <div class="mb-2 flex items-center justify-between gap-2 font-ui text-label text-muted">
           <span>Choose a photo from the product page</span>
           <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => (imageChoices = [])}>
             Dismiss
@@ -556,7 +556,7 @@
       {#if confirmDelete}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          class="flex flex-wrap items-center gap-2 font-ui text-[0.88rem]"
+          class="flex flex-wrap items-center gap-2 font-ui text-ui"
           onkeydown={(e) => {
             if (e.key === "Escape") {
               confirmDelete = false;

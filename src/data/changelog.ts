@@ -52,6 +52,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Standout bags in Stats now compare directly against your averages.",
       "Settings and Help now have Suggest a feature and Report an issue links.",
       "The Changelog now shows curated release notes instead of a raw commit log.",
+      "Sign-in pages and notifications now use the same text sizes, weights and corners as the rest of the app.",
     ],
   },
   {

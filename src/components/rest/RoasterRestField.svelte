@@ -73,7 +73,7 @@
 </script>
 
 <div class={`grid gap-1.5 ${bare ? "justify-items-start" : "justify-items-end"}`}>
-<span class="flex items-center gap-1.5 font-ui text-[0.85rem] text-muted">
+<span class="flex items-center gap-1.5 font-ui text-label text-muted">
   <label class="flex items-center gap-1.5">
     {#if !bare}<span>Min rest</span>{/if}
     <input
@@ -109,7 +109,7 @@
   {/if}
 </span>
 {#if published?.rest_days != null && !hasError}
-  <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-[0.82rem] text-muted">
+  <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-label text-muted">
     <span>{name} says {published.stated}.</span>
     {#if published.url}
       <a class="text-ink underline" href={route(published.url)} target="_blank" rel="noopener noreferrer">Source</a>

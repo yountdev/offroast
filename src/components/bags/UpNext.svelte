@@ -55,7 +55,7 @@
   <div class="grid grid-cols-1 items-center max-sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
     <div class="flex shrink-0 items-center justify-between gap-3 max-sm:col-span-2 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
       <div class="flex items-center gap-2.5 md:gap-1.5">
-        <h2 id="up-next" class="m-0 text-[0.85rem] font-semibold whitespace-nowrap text-ink">Up next</h2>
+        <h2 id="up-next" class="m-0 text-label font-semibold whitespace-nowrap text-ink">Up next</h2>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-1.5 md:hidden">
         <StateChip state={bag.state} />
@@ -69,16 +69,16 @@
       <a
         href={bagHref}
         title={title}
-        class="line-clamp-2 min-w-0 text-[1.05rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
+        class="line-clamp-2 min-w-0 text-panel leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
       >{title}</a>
-      {#if place}<span class="text-[0.9rem] text-muted max-sm:hidden">{place}</span>{/if}
+      {#if place}<span class="text-ui text-muted max-sm:hidden">{place}</span>{/if}
       <span class="hidden items-center gap-1.5 self-center md:inline-flex">
         <StateChip state={bag.state} />
         <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
       </span>
     </div>
 
-    <p class="m-0 min-w-0 overflow-hidden text-[0.9rem] max-sm:text-[0.82rem] leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
+    <p class="m-0 min-w-0 overflow-hidden text-ui max-sm:text-label leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
       <span class={["-ml-[1em] flex flex-wrap items-baseline gap-y-0.5", !demoPreview && "max-sm:flex-nowrap"]}>
         {#if place && !demoPreview}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span class="truncate" title={place}>{place}</span></span>{/if}
         <span class={`inline-flex max-w-full items-baseline ${urgencyClass}${demoPreview || reasonInfo?.urgency ? "" : " max-sm:hidden"}`}>{@render sep()}<span>{reasonText ?? fallback}</span></span>
@@ -115,5 +115,5 @@
     </div>
   </div>
 
-  <p data-up-next-error class="m-0 hidden text-[0.82rem] text-danger"></p>
+  <p data-up-next-error class="m-0 hidden text-label text-danger"></p>
 </section>

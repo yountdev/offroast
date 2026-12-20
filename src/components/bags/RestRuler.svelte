@@ -12,7 +12,7 @@
 
 {#if view}<div data-rest-ruler class="grid gap-1" title={view.label}>
     <div class="relative h-1.5" role="img" aria-label={view.label}>
-      <div class="absolute inset-0 overflow-hidden rounded-sm border border-rest-border bg-rest-track">
+      <div class="absolute inset-0 overflow-hidden rounded border border-rest-border bg-rest-track">
         <div class="absolute inset-y-0 bg-rest-ready" style={view.readyStyle}></div>
         <div class="absolute inset-y-0 bg-rest-peak" style={view.peakStyle}></div>
         {#if view.fading}
@@ -24,7 +24,7 @@
       ></div>
     </div>
     <span
-      class={`font-ui text-[0.82rem] leading-tight text-balance ${view.urgency === "fading" ? "font-semibold text-danger" : view.urgency === "peak" ? "font-semibold text-accent" : "text-muted"}`}
+      class={`font-ui text-label leading-tight text-balance ${view.urgency === "fading" ? "font-semibold text-danger" : view.urgency === "peak" ? "font-semibold text-accent" : "text-muted"}`}
     >
       {view.line}
     </span>

@@ -49,27 +49,27 @@
   <div class="flex items-baseline justify-between gap-3">
     <a
       draggable="false"
-      class="min-w-0 text-[0.9rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-md"
+      class="min-w-0 text-ui leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-md"
       href={route(`/bags/${bag.id}`)}
     >
       {title}
     </a>
     {#if active}{#if bag.days_rested !== null}<span
-          class="inline-flex shrink-0 items-baseline gap-1 font-ui text-[0.82rem] whitespace-nowrap"
+          class="inline-flex shrink-0 items-baseline gap-1 font-ui text-label whitespace-nowrap"
           title={dosesTitle ?? restText}
         >
           <span class="sr-only">{restText}</span>
           {#if since}<span class="tone-purple inline-flex self-center text-tone-fg" aria-hidden="true">
               <Icon name="test-tube" size={15} />
             </span>{/if}
-          <span aria-hidden="true"><strong class={`text-[1rem] leading-none font-bold tabular-nums ${paused ? "text-muted" : "text-ink"}`}>{bag.days_rested}</strong><span class="text-muted">d</span></span>
-        </span>{/if}{:else}<span class="muted m-0 shrink-0 text-[0.8rem] whitespace-nowrap">
+          <span aria-hidden="true"><strong class={`text-body leading-none font-bold tabular-nums ${paused ? "text-muted" : "text-ink"}`}>{bag.days_rested}</strong><span class="text-muted">d</span></span>
+        </span>{/if}{:else}<span class="muted m-0 shrink-0 text-label whitespace-nowrap">
         {bag.roast_date ? formatDate(bag.roast_date) : "No roast date"}
       </span>{/if}
   </div>
 
   <div class="flex min-w-0 items-center gap-2">
-    <p class="muted m-0 min-w-0 truncate text-[0.82rem] leading-snug">{place}</p>
+    <p class="muted m-0 min-w-0 truncate text-label leading-snug">{place}</p>
     {#if hasTags}<span class="flex shrink-0 items-center gap-[0.3rem]">
         {#if bag.caffeine !== "regular"}<span class="tag-mini" title={caffeineTitle}>{CAFFEINE_LABEL[bag.caffeine]}</span>{/if}
         {#if showRoast}
@@ -87,6 +87,6 @@
 
   {#if notes.length > 0}<div class="mt-1 flex flex-wrap items-center gap-[0.3rem]">
       <TagChips tags={notes} colored />
-      {#if extraNotes > 0}<span class="muted font-ui text-[0.75rem] tabular-nums">{`+${extraNotes}`}</span>{/if}
+      {#if extraNotes > 0}<span class="muted font-ui text-micro tabular-nums">{`+${extraNotes}`}</span>{/if}
     </div>{/if}
 </li>

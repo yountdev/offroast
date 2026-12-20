@@ -20,7 +20,7 @@
   </defs>
   <g transform="translate(-40 -630) scale(29.1667)">
     <g transform="rotate(-16 12 12)" mask="url(#wordmark-bean-mask)">
-      <ellipse cx="12" cy="12" rx="8.3" ry="9.6" class="fill-ink dark:fill-[#f5efe4]" clip-path="url(#wordmark-bean-left)" />
+      <ellipse cx="12" cy="12" rx="8.3" ry="9.6" class="fill-ink dark:fill-bean-cream" clip-path="url(#wordmark-bean-left)" />
       <ellipse cx="12" cy="12" rx="8.3" ry="9.6" fill="var(--color-accent)" clip-path="url(#wordmark-bean-right)" />
     </g>
   </g>

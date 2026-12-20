@@ -20,6 +20,7 @@ colors:
   mark-open: "#47a36b"
   mark-frozen: "#9b6fd6"
   mark-empty: "#8c8279"
+  bean-cream: "#f5efe4"
 typography:
   page-title:
     fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
@@ -68,12 +69,33 @@ typography:
     lineHeight: 1.5
   tab-label:
     fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
-    fontSize: "0.72rem"
+    fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.2
+  rewind-heading:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "clamp(1.45rem, 4vw, 1.85rem)"
+    fontWeight: 700
+    lineHeight: 1.15
+  rewind-figure:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "clamp(1.6rem, 6vw, 2.25rem)"
+    fontWeight: 700
+    lineHeight: 1.25
+  rewind-stat:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "clamp(1.18rem, 4.5vw, 1.5rem)"
+    fontWeight: 700
+    lineHeight: 1.25
+  rewind-year:
+    fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
+    fontSize: "clamp(5rem, 22vw, 10rem)"
+    fontWeight: 900
+    lineHeight: 0.82
 rounded:
   chip: "4px"
   control: "6px"
+  sheet: "0.9rem"
   pill: "9999px"
 spacing:
   xs: "0.3rem"
@@ -192,7 +214,15 @@ Logo colors: bean ink `#14120f`, bean roast `#9a4a1f` (`#e08a55` on dark), bean 
 **Usage:** clear space of one bean height on every side. Minimum size is 72px wide on screen and 20mm in print; below that use the icon or favicon alone. Below 20px the bean is solid terracotta, because the split doesn't hold up at favicon size.
 
 ### Landing page
-The marketing page (`src/components/landing/Landing.astro`) is deliberately softer than the app. The canvas is warm paper `#f9f8f4` in light mode (the app `bg` in dark mode), with the sample queue band on `surface`. Headlines are weight 500 with -0.03em tracking (h1) and -0.025em (h2). The heavy 800 to 900 display weight stays for day counts and the wordmark. Everything else uses the app tokens unchanged.
+The marketing page (`src/components/landing/`) is its own softer world on top of the app tokens. Its local tokens live on `.landing`:
+
+- **Canvas:** `--cream` (`#fff4d6`) in light mode and `#231e19` in dark mode, exposed as `--paper`. The browser `theme-color` matches it.
+- **Highlight:** `--lemon` (`#ffdf48`) for underline swashes, the closing band and focus rings on the dark supply band.
+- **Espresso:** `--espresso` (`#1c1a15`) for the supply band, the closing band's ink and the receipt text.
+- **Type:** headlines are weight 600 with -0.04em tracking and fluid sizes (h1 `clamp(4rem, 7.25vw, 6.5rem)`, h2 via `--heading-size`). These display sizes are landing-only and stay out of the app ramp.
+- **Shape:** panels and buttons use `8px` corners (rows inside a panel use `7px`, the inner radius of a 1px border).
+- **Motion:** one ease, `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`), with no overshoot.
+- **Illustration:** the rest comparison's frost blues, sticker shadow and drop shadows belong to the bag artwork, not to UI chrome.
 
 ## Colors
 
@@ -235,9 +265,14 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 - **Card Title** (600 semibold, `1.15rem`, line-height 1.3): bag names on mobile cards and the rest-day numerals (`1.15rem` bold).
 - **Panel Heading** (600 semibold, `1.05rem`, line-height 1.3): the `h2` of a bordered panel on Stats, the order page and the bag page.
 - **Body** (400 regular, `1rem`, line-height 1.5): default text, form inputs, and bag names in desktop tables (600 semibold).
-- **UI / Table** (400 regular, `0.9rem`, line-height 1.4): the stats line, table cells, secondary card metadata (`0.88rem` to `0.92rem`) and stacked form labels.
+- **UI / Table** (400 regular, `0.9rem`, line-height 1.4): the stats line, table cells, secondary card metadata, small buttons and fields, and stacked form labels.
 - **Label / Chip** (400 regular, `0.82rem`, line-height 1.5): state chips, processing and varietal tags, and colored tasting-note chips.
-- **Tab Label** (400 regular / 600 active, `0.72rem`, line-height 1.2): mobile bottom navigation labels.
+- **Tab Label / Micro** (400 regular / 600 active, `0.75rem`, line-height 1.2): mobile bottom navigation labels, chart axis ticks and `.tag-mini`.
+- **Rewind** (700 bold): the Rewind deck has its own display steps, `text-rewind` for card headings, `text-rewind-figure` and `text-rewind-stat` for totals, and `text-rewind-year` (900) for the cover year. Nowhere else.
+
+Every size is a token in `@theme` (`text-micro`, `text-label`, `text-ui`, `text-body`, `text-panel`, `text-card`, `text-section`, `text-stat`, `text-hero`, `text-title`, plus the Rewind steps), and CSS uses `var(--text-*)`. Don't write arbitrary `text-[…rem]` sizes; if a new step is really needed, add a token and document it here.
+
+**Weights.** 400 for body and labels, 600 for names, buttons, active states and panel headings, 700 for page, section and numeral headings. 500 is only for inline emphasis inside UI text: settings row titles, values in definition lists, linked titles in lists, table row headers and toast titles. It never goes on headings, chips, buttons or muted labels.
 
 ### Named Rules
 **The Days Wording Rule.** Rest is counted in days rested. Tables and cards with a "Rested" header or a numeral show just "days" (or "d" on compact board cards); standalone figures and prose say "days rested". "Days off roast" is for brand and marketing copy.
@@ -260,7 +295,7 @@ The layout switches once, at the `wide` breakpoint (`64rem` / 1024px):
 Surfaces are flat. 1px `hairline-stone` (or `hairline-dark`) borders contain and separate them. Cards, tables and buttons have no shadow at rest.
 
 ### Shadow Vocabulary
-- **Float** (`box-shadow: 0 8px 24px rgb(0 0 0 / 0.14)`): only for floating overlays: action popovers (`.bag-menu`) and toasts (`.toast`).
+- **Float** (`--shadow-float`, `0 8px 24px rgb(0 0 0 / 0.14)` in light mode and `0 10px 28px rgb(0 0 0 / 0.48)` in dark mode): only for floating overlays: action popovers (`.bag-menu`) and toasts (`.offroast-toast`).
 
 ### Named Rules
 **The Flat-By-Default Rule.** Resting surfaces never cast shadows. `--shadow-float` is only for overlays above the page flow.
@@ -271,7 +306,9 @@ Corners are small, and nothing is pill-shaped except the mobile Add button:
 
 - **Controls, Cards, Tables & Menus:** `6px` (`rounded-md`) corners with 1px solid hairline borders.
 - **Chips & Menu Items:** `4px` (`rounded`) corners, so dense tag clusters look like cut labels.
-- **Mobile Add Button:** a circle (`9999px`) in the center slot of the bottom tab bar, the only round action in the app.
+- **Mobile Add Button:** a circle (`9999px`) in the center slot of the bottom tab bar, the only round action in the app. Switch tracks, knobs and legend dots are also round, but they aren't actions.
+- **Bottom Sheet:** the action menu becomes a bottom sheet on phones, with `0.9rem` top corners.
+- **Spelling:** write `rounded` (4px) and `rounded-md` (6px) in markup, and `4px` / `6px` in CSS.
 - **Active Navigation Indicators:** a flat 2px bottom border on desktop top links, and a 3px top pip (`2rem` wide, rounded at the bottom) on mobile tabs.
 
 ## Components
@@ -283,7 +320,7 @@ Controls have large touch targets, crisp borders and little motion. The colored 
 - **Primary:** solid `roasted-terracotta` background, `paper-white` semibold text, `0 1.1rem` horizontal padding. Main content has at most one primary button at a time; the Add Bag button in the navigation is chrome and doesn't count.
 - **Hover / Focus:** primary hover mixes 86% accent with 14% ink. Pressing shifts the button `translateY(1px)`, except under `prefers-reduced-motion`. Keyboard focus is a 2px `roasted-terracotta` outline offset by 2px.
 - **Quiet / Danger:** transparent background, 1px `hairline-stone` border, and `espresso-ink` (quiet) or `danger-crimson` (danger) text. Hover fills with `warm-stone`.
-- **Small:** `2.1rem` tall (`0.88rem` text, `0 0.75rem` padding) on fine pointers, growing back to `2.75rem` on coarse pointers.
+- **Small:** `2.1rem` tall (`0.9rem` text, `0 0.75rem` padding) on fine pointers, growing back to `2.75rem` on coarse pointers.
 
 ### Control Sizes
 Two sizes, and every control in a row uses the same one:
@@ -321,6 +358,10 @@ Two sizes, and every control in a row uses the same one:
 - **Up Next:** a borderless hairline-ruled band (`border-y border-line` on `bg`) between the Queue header and the filter tabs, shown on All, Sealed and Frozen (hidden on Open). From `md` up, a semibold ink "Up next" label with a smaller muted "Why?" popover trigger and full-height vertical hairline sit left of a two-line block: the semibold bag link, muted `Roaster / Origin`, `StateChip` and optional `CaffeineChip` on line 1, and the readiness reason (or rest-windows-off fallback) plus tabular `days rested` on line 2. No duplicate rest ruler. On the right sits a compact action button ("Open bag" with a scissors icon for sealed bags, or "Thaw" with a box-arrow-up icon for frozen bags, keeping the thawed bag in Up next as Sealed), focusable with `o`. When rest windows are on and the pick is still resting, the button turns quiet ("Open bag anyway" or "Thaw anyway"). Below `md`, "Up next" and "Why?" pair with the state and caffeine chips at the top. The same bag carries an accent "Up next" label beside its name in the list below.
 - **Rewind Cover:** the one inverted surface in the app. The cover card is filled with `ink` and set in `bg`, with the year at weight 900 up to `10rem` and its four totals rising in one short stagger (none under reduced motion). Other Rewind cards stay on `surface`.
 - **Board Column:** a container tinted with 35% of the state tone mixed into the page background, with a 1px hairline border. A state chip and a right-aligned tabular bag count sit at the top. The Empty column collapses inside a native `<details>` element.
+
+### Toasts
+- **Shape:** `surface` background, `6px` corners, `--shadow-float`, and a 1px `ink` border in light mode (a 25% ink mix in dark mode). Errors use a `danger` border.
+- **State chip and timer:** a bag-state toast takes its chip colors and the 3px timer bar along the bottom edge from the matching tone utility (`tone-blue` for Sealed, `tone-green` for Open, `tone-purple` for Frozen, `tone-gray` for Empty, `tone-red` for errors). Other toasts use the accent.
 
 ## Do's and Don'ts
 

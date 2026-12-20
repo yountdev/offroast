@@ -254,9 +254,9 @@ const [headline, detail] = recommendation(initial);
     .frost > :global(:nth-child(2)) { transition-delay: 60ms; }
     .frost > :global(:last-child) { transition-delay: 110ms; }
     [data-frozen="false"] .frost > :global(*) { transform: translateY(-140%) rotate(-65deg); }
-    .artwork { transition: transform 420ms cubic-bezier(0.22, 0.85, 0.32, 1.1); }
+    .artwork { transition: transform 420ms var(--ease); }
     .sticker { transition: background-color 240ms ease-out; }
-    .rays { transition: opacity 180ms ease-out, scale 350ms cubic-bezier(.2, .85, .3, 1.35); }
+    .rays { transition: opacity 180ms ease-out, scale 350ms var(--ease); }
     @media (hover: hover) and (pointer: fine) {
       .bag:hover { --tilt: var(--lean); }
     }

@@ -83,37 +83,37 @@
   <div class="lg:grid lg:grid-cols-[12rem_minmax(0,42rem)] lg:items-start lg:gap-14 xl:grid-cols-[12rem_minmax(0,42rem)_12rem]">
     <HelpNav current={topic.slug} />
     <article class="min-w-0">
-      <a href={route("/help")} class="mt-2 inline-flex items-center font-ui text-[0.9rem] pointer-coarse:min-h-11 lg:hidden"><span>All help topics</span></a>
+      <a href={route("/help")} class="mt-2 inline-flex items-center font-ui text-ui pointer-coarse:min-h-11 lg:hidden"><span>All help topics</span></a>
       <div class="page-head lg:mt-2"><h1 class="page-title">{topic.title}</h1></div>
       {#if contents.length > 1}
         <nav aria-label="On this page" onclick={jump} class="mt-1 mb-8 font-ui xl:hidden">
-          <p class="m-0 mb-1.5 text-[0.82rem] text-muted">On this page</p>
-          <ul class="m-0 grid list-none gap-1 p-0 text-[0.95rem]">
+          <p class="m-0 mb-1.5 text-label text-muted">On this page</p>
+          <ul class="m-0 grid list-none gap-1 p-0 text-ui">
             {#each contents as c}<li><a href={`#${c.id}`}>{c.title}</a></li>{/each}
           </ul>
         </nav>
       {/if}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="help-doc" onclick={jump}>{#each parts as part}{#if "embed" in part}<HelpEmbed name={part.embed} {sample} />{:else}{@html part.html}{/if}{/each}</div>
-      <p class="mt-10 mb-0 font-ui text-[0.9rem] text-muted">
+      <p class="mt-10 mb-0 font-ui text-ui text-muted">
         Wrong or unclear?
         <a href={helpFeedbackUrl(topic.title)} target="_blank" rel="noopener">Tell us on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
       </p>
       <nav aria-label="More help" class="mt-6 grid gap-3 border-t border-line pt-5 font-ui sm:grid-cols-2">
         {#if prev}<a href={route(`/help/${prev.slug}`)} class="help-step">
-            <span class="text-[0.82rem] text-muted">Previous</span>
+            <span class="text-label text-muted">Previous</span>
             <span>{prev.title}</span>
           </a>{:else}<span class="max-sm:hidden"></span>{/if}
         {#if next}<a href={route(`/help/${next.slug}`)} class="help-step sm:text-right">
-            <span class="text-[0.82rem] text-muted">Next</span>
+            <span class="text-label text-muted">Next</span>
             <span>{next.title}</span>
           </a>{/if}
       </nav>
     </article>
     {#if contents.length > 1}
       <nav aria-label="On this page" onclick={jump} class="sticky top-6 mt-8 hidden font-ui xl:block">
-        <p class="m-0 mb-2 text-[0.82rem] text-muted">On this page</p>
-        <ul class="m-0 grid list-none gap-0.5 border-s border-line p-0 text-[0.88rem] leading-snug">
+        <p class="m-0 mb-2 text-label text-muted">On this page</p>
+        <ul class="m-0 grid list-none gap-0.5 border-s border-line p-0 text-ui leading-snug">
           {#each contents as c}<li>
               <a
                 href={`#${c.id}`}
@@ -132,7 +132,7 @@
   </div>
 
   <section aria-labelledby="help-popular" class="mb-10 font-ui">
-    <h2 id="help-popular" class="mt-0 mb-1 text-[0.82rem] font-normal text-muted">Popular questions</h2>
+    <h2 id="help-popular" class="mt-0 mb-1 text-label font-normal text-muted">Popular questions</h2>
     <ul class="m-0 grid list-none gap-x-10 gap-y-0.5 p-0 md:grid-cols-2">
       {#each popular as q}
         <li><a href={route(`/help/${q.slug}#${q.id}`)} class="inline-flex min-h-9 items-center text-ink no-underline hover:underline pointer-coarse:min-h-11">{q.text}</a></li>
@@ -145,13 +145,13 @@
         <div class="grid content-start gap-8">
           {#each column as group}
             <section aria-labelledby={`help-group-${group.label}`}>
-              <h2 id={`help-group-${group.label}`} class="mt-0 mb-2 font-ui text-[0.82rem] font-normal text-muted">{group.label}</h2>
+              <h2 id={`help-group-${group.label}`} class="mt-0 mb-2 font-ui text-label font-normal text-muted">{group.label}</h2>
               <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0">
                 {#each group.topics as t}
                   <li>
                     <a href={route(`/help/${t.slug}`)} class="group grid gap-0.5 px-4 py-3 font-ui no-underline hover:bg-sunken sm:px-5">
                       <span class="font-medium text-ink underline decoration-transparent underline-offset-[0.18em] group-hover:decoration-current">{t.title}</span>
-                      <span class="text-[0.88rem] text-muted">{t.summary}</span>
+                      <span class="text-ui text-muted">{t.summary}</span>
                     </a>
                   </li>
                 {/each}

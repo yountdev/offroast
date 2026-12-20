@@ -815,7 +815,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
         details.dataset.emptyDetails = "";
         details.className = "group";
         details.innerHTML = `
-          <summary class="muted inline-flex cursor-pointer items-center text-[0.9rem] hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11">
+          <summary class="muted inline-flex cursor-pointer items-center text-ui hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11">
             <span data-empty-show class="group-open:hidden">Show 0 empty bags</span>
             <span data-empty-hide class="hidden group-open:inline">Hide 0 empty bags</span>
           </summary>
@@ -890,7 +890,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       }
       const p = document.createElement("p");
       p.dataset.emptyPlaceholder = "";
-      p.className = "muted m-0 text-[0.88rem]";
+      p.className = "muted m-0 text-ui";
       p.textContent = EMPTY_COPY[from];
       srcCol.appendChild(p);
       tempNodes.push(p);
