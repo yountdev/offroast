@@ -32,6 +32,7 @@
     "chart-donut": "icon-[ph--chart-donut-bold]",
     "chart-bar-horizontal": "icon-[ph--chart-bar-horizontal-bold]",
     hourglass: "icon-[ph--hourglass-medium-bold]",
+    "currency-dollar": "icon-[ph--currency-dollar-bold]",
   } as const;
 
   export type IconName = keyof typeof icons;
