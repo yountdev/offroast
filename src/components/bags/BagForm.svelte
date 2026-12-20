@@ -1300,7 +1300,8 @@
       onfocusin={() => (activeSection = "roast")}
     >
       <h2 id={`${formId}-heading-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
-    <div class="stack">
+    <div class="grid grid-cols-1 gap-3 *:min-w-0 sm:grid-cols-2">
+    <div class="stack content-start">
       <label for={`${formId}-roast-level`}>Roast level</label>
       <select
         id={`${formId}-roast-level`}
@@ -1326,9 +1327,6 @@
         </small>
       {/if}
     </div>
-
-    {#if showAgtron || restOn}
-      <div class="grid grid-cols-1 gap-3 *:min-w-0 sm:grid-cols-2">
         {#if showAgtron}<div class="stack content-start">
           <label for={`${formId}-agtron`}>Agtron (ground)</label>
           <input
@@ -1398,8 +1396,7 @@
             </small>
           {/if}
         </div>{/if}
-      </div>
-    {/if}
+    </div>
     </section>
 
     {#if pricing}
