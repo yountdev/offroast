@@ -6,17 +6,22 @@ import { coffees } from "./sample";
 const targets = [14, 21, 30, 45];
 const initial = 21;
 const [nyeri, guji] = coffees;
-function restDetail(days: number) {
-  if (days <= nyeri.rested) return "Both bags are ready.";
-  if (days <= guji.rested) return `Nyeri needs ${days - nyeri.rested} more days.`;
-  return `Guji needs ${days - guji.rested} more days.`;
+const frozen = initial <= guji.rested - 7;
+const gujiDays = guji.rested - (frozen ? 7 : 0);
+const next = nyeri.rested > gujiDays ? nyeri : guji;
+const thaw = frozen && next === guji;
+const first = !thaw && (next === guji ? nyeri.rested : gujiDays) >= initial;
+function restDetail(target: number, nyeriDays: number, gujiDays: number) {
+  if (target <= nyeriDays) return "Both bags are ready.";
+  if (target <= gujiDays) return `Nyeri needs ${target - nyeriDays} more days.`;
+  return `Guji needs ${target - gujiDays} more days.`;
 }
 ---
 
 <figure id="rest-comparison">
   <div class="bags">
     {coffees.map(bag => (
-      <div class="bag" data-rested={bag.rested} data-next={String(bag === guji && guji.rested >= initial)}>
+      <div class="bag" data-rested={bag.rested} data-next={String(bag === next)} data-frozen={bag === guji ? String(frozen) : undefined}>
         <span class="sr-only" data-name>{bag.name}</span>
         <div class="artwork">
           <svg class="rays" viewBox="0 0 88 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round">
@@ -34,16 +39,16 @@ function restDetail(days: number) {
           )}
         </div>
         <span class="rest-days">
-          <strong>{bag.rested}</strong> days rested
+          <strong>{bag === guji ? gujiDays : bag.rested}</strong> days rested
         </span>
       </div>
     ))}
   </div>
   <figcaption>
     <p role="status" id="rest-result" aria-atomic="true">
-      <strong data-open>Open <mark>{guji.name}</mark> <span data-when>today.</span></strong>
+      <strong data-open><span data-verb>{thaw ? "Thaw" : "Open"}</span> <mark>{next.name}</mark> <span data-when>{first ? "first." : "today."}</span></strong>
       <strong data-wait hidden>Let both rest.</strong>
-      <span data-detail>{restDetail(initial)}</span>
+      <span data-detail>{restDetail(initial, nyeri.rested, gujiDays)}</span>
     </p>
     <fieldset disabled>
       <legend class="sr-only">How long do you like to rest your coffee?</legend>
@@ -52,8 +57,7 @@ function restDetail(days: number) {
         <div class="targets">
           {targets.map(days => (
             <label>
-              <input type="radio" name="rest-target" value={days} checked={days === initial}
-                data-note={restDetail(days)} />
+              <input type="radio" name="rest-target" value={days} checked={days === initial} />
               {days} days
               <svg aria-hidden="true" viewBox="0 0 98 45" fill="none" preserveAspectRatio="none">
                 <path d="M71 5C46 0 5 9 4 24S38 46 72 38C105 30 102 1 59 4C42 5 25 9 19 13" />
@@ -63,7 +67,7 @@ function restDetail(days: number) {
         </div>
       </div>
     </fieldset>
-    <button type="button" class="freeze" role="switch" aria-checked="false" disabled>
+    <button type="button" class="freeze" role="switch" aria-checked={frozen ? "true" : "false"} disabled>
       <Icon name="snowflake" size={20} />
       Freeze Guji for 7 days
       <span class="track" aria-hidden="true"></span>
@@ -77,15 +81,17 @@ function restDetail(days: number) {
   const result = figure.querySelector("#rest-result")!;
   const open = result.querySelector<HTMLElement>("[data-open]")!;
   const wait = result.querySelector<HTMLElement>("[data-wait]")!;
+  const verb = open.querySelector("[data-verb]")!;
   const coffee = open.querySelector("mark")!;
   const when = open.querySelector("[data-when]")!;
-  const detail = result.querySelector("[data-detail]")!;
+  const detail = result.querySelector<HTMLElement>("[data-detail]")!;
   const controls = figure.querySelector("fieldset")!;
   const freeze = figure.querySelector<HTMLButtonElement>("button.freeze")!;
   const [nyeri, guji] = bags;
   const gujiDays = Number(guji.dataset.rested);
+  const nyeriDays = Number(nyeri.dataset.rested);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const count = nyeri.querySelector("strong")!;
+  const count = guji.querySelector("strong")!;
 
   let frame = 0;
 
@@ -120,22 +126,25 @@ function restDetail(days: number) {
     const choice = controls.querySelector<HTMLInputElement>("input:checked")!;
     const target = Number(choice.value);
     const ready = target <= gujiDays;
-    const frozen = keepFrozen && ready;
-    const nyeriDays = Number(nyeri.dataset.rested) + (frozen ? 7 : 0);
-    const next = frozen ? nyeri : guji;
+    const frozen = keepFrozen && target <= gujiDays - 7;
+    const gujiNow = gujiDays - (frozen ? 7 : 0);
+    const next = nyeriDays > gujiNow ? nyeri : guji;
     const name = next.querySelector("[data-name]")!.textContent;
-    const timing = frozen ? "now." : nyeriDays >= target ? "first." : "today.";
-    const note = frozen ? `Guji stayed at ${gujiDays} days. Nyeri gained 7.` : choice.dataset.note!;
+    const action = frozen && next === guji ? "Thaw" : "Open";
+    const other = next === guji ? nyeriDays : gujiNow;
+    const timing = action === "Open" && other >= target ? "first." : "today.";
+    const note = target <= nyeriDays ? "Both bags are ready." : target <= gujiNow ? `Nyeri needs ${target - nyeriDays} more days.` : `Guji needs ${target - gujiNow} more days.`;
     const changedBag = ready && (open.hidden || coffee.textContent !== name);
-    const changedVerdict = ready ? changedBag || when.textContent !== timing : wait.hidden;
+    const changedVerdict = ready ? changedBag || when.textContent !== timing || verb.textContent !== action : wait.hidden;
 
-    if (guji.dataset.frozen !== String(frozen)) showDays(nyeriDays);
-    nyeri.dataset.next = String(frozen);
-    guji.dataset.next = String(ready && !frozen);
+    if (guji.dataset.frozen !== String(frozen)) showDays(gujiNow);
+    nyeri.dataset.next = String(ready && next === nyeri);
+    guji.dataset.next = String(ready && next === guji);
     guji.dataset.frozen = String(frozen);
     if (changedVerdict) {
       open.hidden = !ready;
       wait.hidden = ready;
+      verb.textContent = action;
       coffee.textContent = name;
       when.textContent = timing;
       reveal(ready ? open : wait);
@@ -148,11 +157,13 @@ function restDetail(days: number) {
       coffee.getAnimations().forEach(animation => animation.cancel());
       coffee.animate({ backgroundSize: ["0% 100%", "100% 100%"] }, { duration: 330, easing: "ease-out" });
     }
-    freeze.disabled = !ready;
+    const cannotFreeze = target > gujiDays - 7;
+    if (cannotFreeze && document.activeElement === freeze) controls.querySelector<HTMLInputElement>("input:checked")!.focus();
+    freeze.disabled = cannotFreeze;
     freeze.setAttribute("aria-checked", String(frozen));
   }
 
-  update(false);
+  update(freeze.getAttribute("aria-checked") === "true");
   controls.disabled = false;
   controls.addEventListener("change", () => update(guji.dataset.frozen === "true"));
   freeze.addEventListener("click", () => update(guji.dataset.frozen !== "true"));
@@ -161,7 +172,7 @@ function restDetail(days: number) {
 <style>
   figure { margin: 0; container-type: inline-size; }
   @media (width > 48rem) and (height < 56rem) {
-    figure { width: 100%; max-width: max(28rem, 100vh - 15rem); justify-self: center; }
+    figure { width: 100%; max-width: max(28rem, 100dvh - 15rem); justify-self: center; }
   }
   .bags { display: flex; align-items: center; justify-content: center; padding-block: 4% 1%; }
   .bag { position: relative; text-align: center; width: 35%; --angle: -11deg; --lean: 4deg; --fan: 5deg; }
