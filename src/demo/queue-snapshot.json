@@ -6,9 +6,9 @@
     "show_roast_level": true,
     "rewind_dismissed": 0,
     "rewind_enabled": true,
-    "up_next_enabled": true,
     "price_tracking": true,
-    "agtron_enabled": false
+    "agtron_enabled": false,
+    "up_next_enabled": true
   },
   "data": {
     "onHand": [
@@ -2793,9 +2793,9 @@
       "show_roast_level": true,
       "rewind_dismissed": 0,
       "rewind_enabled": true,
-    "up_next_enabled": true,
       "price_tracking": true,
-      "agtron_enabled": false
+      "agtron_enabled": false,
+      "up_next_enabled": true
     },
     "grams": 7028,
     "weeks": 35.1
