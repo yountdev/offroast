@@ -15,13 +15,14 @@ interface Props {
   title?: string;
   back?: boolean;
   settings?: Settings;
+  rewindInNav?: boolean;
 }
 
 const { title, back = false, settings } = Astro.props;
 const today = todayIn();
 const rewindYear = rewindYearFor(today);
 const rewindSettings = isRewindSeason(today) ? settings ?? await getSettings(env.DB) : null;
-const showRewind = Boolean(
+const showRewind = Astro.props.rewindInNav ?? Boolean(
   rewindSettings?.rewind_enabled && rewindSettings.rewind_dismissed !== rewindYear && (await rewindReady(env.DB, today)),
 );
 const path = normalizePath(Astro.url.pathname);

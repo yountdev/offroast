@@ -24,6 +24,10 @@ const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_l
 
 export async function getSettings(db: D1Database): Promise<Settings> {
   const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
+  return parseSettings(results);
+}
+
+export function parseSettings(results: { key: string; value: string }[]): Settings {
   const settings = { ...DEFAULTS };
   for (const { key, value } of results) {
     if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled" || key === "up_next_enabled" || key === "coffee_name_enabled") settings[key] = value === "1";

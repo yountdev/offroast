@@ -68,7 +68,7 @@ function renderStats(showRoastLevel: boolean) {
     roasterCutoff: 2,
     showRoastLevel,
     allBags: [bag()],
-    dateRows: null,
+    pastYears: [],
     spend: null,
   };
   render(Stats, { props: { data } as never });

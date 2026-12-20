@@ -21,6 +21,7 @@ export async function localD1() {
     reset: () =>
       db.batch([
         ...DATA_TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)),
+        db.prepare("DELETE FROM settings WHERE key NOT IN ('weekly_grams', 'other_threshold')"),
         db.prepare("UPDATE settings SET value = CASE key WHEN 'weekly_grams' THEN '200' ELSE '2' END"),
         // Last, since the deletes above leave tombstones behind.
         db.prepare("DELETE FROM tombstones"),
