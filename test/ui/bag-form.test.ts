@@ -545,5 +545,7 @@ it("renders section navigation with jump links, filled counts, and error state w
   const namelessLabels = within(screen.getByRole("navigation", { name: "Form sections" }))
     .getAllByRole("button")
     .map((b) => b.textContent?.trim());
-  expect(namelessLabels).toEqual(["Coffee", "Sourcing", "Bag", "Roast"]);
+  expect(namelessLabels).toEqual(["Coffee", "Sourcing", "Bag"]);
+  expect(screen.getByRole("combobox", { name: "Roast level" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Roast" })).toBeNull();
 });

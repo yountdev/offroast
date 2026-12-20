@@ -205,6 +205,8 @@
     hasError: boolean;
   }
 
+  const simpleRoast = $derived(!showAgtron && !restOn);
+
   const sections = $derived.by<FormSection[]>(() => {
     const bagFilled = [
       coffeeName && values.name.trim(),
@@ -228,6 +230,7 @@
       values.varietals.length > 0,
       values.tasting_notes.length > 0,
       values.caffeine !== "regular",
+      simpleRoast && values.roast_level,
     ].filter(Boolean).length;
     const roastFilled = [
       values.roast_level,
@@ -288,8 +291,9 @@
     };
 
     const list: FormSection[] = coffeeName
-      ? [bagSection, originSection, coffeeSection, roastSection]
-      : [coffeeSection, originSection, bagSection, roastSection];
+      ? [bagSection, originSection, coffeeSection]
+      : [coffeeSection, originSection, bagSection];
+    if (!simpleRoast) list.push(roastSection);
     if (pricing) list.push(orderSection);
     return list;
   });
@@ -874,7 +878,7 @@
       aria-label="Form sections"
       class="sticky top-0 z-10 -mx-5 mb-5 border-b border-line bg-bg/95 px-5 py-2.5 font-ui backdrop-blur lg:top-6 lg:z-auto lg:mx-0 lg:mb-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
     >
-      <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:grid lg:gap-0.5 lg:overflow-visible">
+      <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] max-lg:pr-8 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:grid lg:gap-0.5 lg:overflow-visible">
         {#each sections as s (s.key)}
           <button
             type="button"
@@ -1164,6 +1168,38 @@
         </label>
       </div>
     {/if}
+    {#if simpleRoast}
+      {@render roastLevelField()}
+    {/if}
+    {/snippet}
+
+    {#snippet roastLevelField()}
+    <div class="stack content-start">
+      <label for={`${formId}-roast-level`}>Roast level</label>
+      <select
+        id={`${formId}-roast-level`}
+        bind:this={roastLevelSelect}
+        class="field"
+        value={values.roast_level ?? ""}
+        aria-describedby={describe(((levelFromRoaster && values.roaster) || restOn) && `${formId}-roast-level-hint`)}
+        onchange={(e) => {
+          values.roast_level = (e.currentTarget.value || null) as RoastLevel | null;
+          levelFromRoaster = false;
+        }}
+      >
+        <option value="">{restOn ? "None (hide rest window)" : "None"}</option>
+        {#each ROAST_LEVELS as level (level)}
+          <option value={level}>{ROAST_LEVEL_LABEL[level]}</option>
+        {/each}
+      </select>
+      {#if (levelFromRoaster && values.roaster) || restOn}
+        <small id={`${formId}-roast-level-hint`} class="muted">
+          {levelFromRoaster && values.roaster
+            ? `Typical for ${values.roaster}.${restOn ? " Sets the rest window." : ""}`
+            : "Sets the rest window."}
+        </small>
+      {/if}
+    </div>
     {/snippet}
 
     {#if coffeeName}
@@ -1291,6 +1327,7 @@
       </section>
     {/if}
 
+    {#if !simpleRoast}
     <section
       id={`${formId}-sec-roast`}
       tabindex="-1"
@@ -1301,32 +1338,7 @@
     >
       <h2 id={`${formId}-heading-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
     <div class="grid grid-cols-1 gap-3 *:min-w-0 sm:grid-cols-2">
-    <div class="stack content-start">
-      <label for={`${formId}-roast-level`}>Roast level</label>
-      <select
-        id={`${formId}-roast-level`}
-        bind:this={roastLevelSelect}
-        class="field"
-        value={values.roast_level ?? ""}
-        aria-describedby={describe(((levelFromRoaster && values.roaster) || restOn) && `${formId}-roast-level-hint`)}
-        onchange={(e) => {
-          values.roast_level = (e.currentTarget.value || null) as RoastLevel | null;
-          levelFromRoaster = false;
-        }}
-      >
-        <option value="">{restOn ? "None (hide rest window)" : "None"}</option>
-        {#each ROAST_LEVELS as level (level)}
-          <option value={level}>{ROAST_LEVEL_LABEL[level]}</option>
-        {/each}
-      </select>
-      {#if (levelFromRoaster && values.roaster) || restOn}
-        <small id={`${formId}-roast-level-hint`} class="muted">
-          {levelFromRoaster && values.roaster
-            ? `Typical for ${values.roaster}.${restOn ? " Sets the rest window." : ""}`
-            : "Sets the rest window."}
-        </small>
-      {/if}
-    </div>
+    {@render roastLevelField()}
         {#if showAgtron}<div class="stack content-start">
           <label for={`${formId}-agtron`}>Agtron (ground)</label>
           <input
@@ -1398,6 +1410,7 @@
         </div>{/if}
     </div>
     </section>
+    {/if}
 
     {#if pricing}
       <section
@@ -1555,7 +1568,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="flex flex-wrap items-center gap-2 max-sm:w-full"
+        class="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1.5"
         onkeydown={(e) => {
           if (e.key === "Escape" && confirmDiscard) dismissCancelConfirm();
         }}
@@ -1569,8 +1582,8 @@
             {busyMode === "primary" ? "Saving…" : submitLabel}
           </button>
           {#if submitAndAddAnother}
-            <button class="btn btn-quiet whitespace-nowrap max-sm:px-3" type="submit" name="intent" value="another" disabled={busy}>
-              {busyMode === "another" ? "Saving…" : "Save & add another"}
+            <button class="btn btn-quiet whitespace-nowrap max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" disabled={busy}>
+              {#if busyMode === "another"}Saving…{:else}<span class="max-sm:hidden">Save & add another</span><span class="sm:hidden">Add another</span>{/if}
             </button>
           {/if}
           {#if onCancel || cancelHref}
