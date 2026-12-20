@@ -9,7 +9,7 @@ import { todayIn } from "../shared/dates";
 const settings = await getSettings(env.DB);
 const today = todayIn();
 if (!settings.rewind_enabled || !(await rewindReady(env.DB, today))) return Astro.redirect("/stats");
-const { report, spend } = await loadRewind(env.DB, today, Astro.url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking);
+const { report, spend } = await loadRewind(env.DB, today, Astro.url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
 ---
 
 <App settings={settings} title={`Rewind ${report.year}`}>

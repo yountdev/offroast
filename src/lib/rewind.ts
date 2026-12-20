@@ -1,5 +1,6 @@
 import type { BagState } from "../shared/rest";
 import type { Family } from "../shared/schemas";
+import { bagTitle } from "../shared/bag-title";
 import type { Bag } from "./db/bags";
 import { summarizeOpening, type DaySpread } from "./opening";
 import { FAMILY_LABEL, formatDate, formatGrams, formatWeight, plural } from "./ui";
@@ -350,7 +351,9 @@ export function buildRewind(
   year: number,
   weeklyGrams: number,
   currentYear: number = year,
+  coffeeName = true,
 ): RewindReport {
+  const titleOf = (bag: Bag) => bagTitle(bag, coffeeName);
   const availableYears = availableRewindYears(allBags, currentYear);
   const bags = allBags.filter((b) => bagYear(b) === year);
 
@@ -377,7 +380,7 @@ export function buildRewind(
       months[m - 1].grams += bag.amount_g;
       months[m - 1].items.push({
         id: bag.id,
-        name: bag.name,
+        name: titleOf(bag),
         roaster: bag.roaster?.name ?? null,
         amount_g: bag.amount_g,
         date: anchor,
@@ -631,7 +634,7 @@ export function buildRewind(
       firstBag: firstEntry
         ? {
             id: firstEntry.bag.id,
-            name: firstEntry.bag.name,
+            name: titleOf(firstEntry.bag),
             roaster: firstEntry.bag.roaster?.name ?? null,
             metric: formatDate(firstEntry.date),
             detail: dayOfYear(firstEntry.date),
@@ -640,7 +643,7 @@ export function buildRewind(
       latestBag: lastEntry
         ? {
             id: lastEntry.bag.id,
-            name: lastEntry.bag.name,
+            name: titleOf(lastEntry.bag),
             roaster: lastEntry.bag.roaster?.name ?? null,
             metric: formatDate(lastEntry.date),
             detail: dayOfYear(lastEntry.date),
@@ -649,7 +652,7 @@ export function buildRewind(
       heaviestBag: heaviest
         ? {
             id: heaviest.id,
-            name: heaviest.name,
+            name: titleOf(heaviest),
             roaster: heaviest.roaster?.name ?? null,
             metric: formatGrams(heaviest.amount_g),
             detail: versusAvgG(heaviest.amount_g, "above"),
@@ -658,7 +661,7 @@ export function buildRewind(
       smallestBag: smallest
         ? {
             id: smallest.id,
-            name: smallest.name,
+            name: titleOf(smallest),
             roaster: smallest.roaster?.name ?? null,
             metric: formatGrams(smallest.amount_g),
             detail: versusAvgG(smallest.amount_g, "below"),
@@ -667,7 +670,7 @@ export function buildRewind(
       mostComplexBag: mostComplex
         ? {
             id: mostComplex.id,
-            name: mostComplex.name,
+            name: titleOf(mostComplex),
             roaster: mostComplex.roaster?.name ?? null,
             metric: plural(mostComplex.tasting_notes.length, "note"),
             detail:
@@ -682,7 +685,7 @@ export function buildRewind(
       longestRestedBag: longestRested
         ? {
             id: longestRested.bag.id,
-            name: longestRested.bag.name,
+            name: titleOf(longestRested.bag),
             roaster: longestRested.bag.roaster?.name ?? null,
             metric: plural(longestRested.days, "day"),
             detail:
@@ -694,7 +697,7 @@ export function buildRewind(
       deepestFreezeBag: deepestFreeze
         ? {
             id: deepestFreeze.id,
-            name: deepestFreeze.name,
+            name: titleOf(deepestFreeze),
             roaster: deepestFreeze.roaster?.name ?? null,
             metric: plural(deepestFreeze.days_frozen, "day"),
             detail:
@@ -708,7 +711,7 @@ export function buildRewind(
       fastestFinishBag: fastest
         ? {
             id: fastest.id,
-            name: fastest.name,
+            name: titleOf(fastest),
             roaster: fastest.roaster?.name ?? null,
             metric: plural(fastest.days_open ?? 0, "day"),
             detail:

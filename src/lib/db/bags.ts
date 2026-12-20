@@ -1,3 +1,4 @@
+import { bagTitle, type BagTitleFields } from "../../shared/bag-title";
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
 import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
 import { findRoaster } from "../../shared/roaster-catalog";
@@ -233,18 +234,18 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   return bags.sort(
     (a, b) =>
       (b.days_rested ?? -Infinity) - (a.days_rested ?? -Infinity) ||
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+      bagTitle(a).localeCompare(bagTitle(b), undefined, { sensitivity: "base" }) ||
       a.id - b.id,
   );
 }
 
 export function compareByRoastDate(
-  a: Pick<Bag, "roast_date" | "name" | "id">,
-  b: Pick<Bag, "roast_date" | "name" | "id">,
+  a: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
+  b: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
 ): number {
   return (
     (b.roast_date ?? "").localeCompare(a.roast_date ?? "") ||
-    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+    bagTitle(a).localeCompare(bagTitle(b), undefined, { sensitivity: "base" }) ||
     a.id - b.id
   );
 }
