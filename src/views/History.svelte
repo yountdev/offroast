@@ -62,7 +62,7 @@
         (!producer || sameText(b.producer, producer)) &&
         tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
     )
-    .sort(compareByRoastDate);
+    .sort((a, b) => compareByRoastDate(a, b, settings.coffee_name_enabled));
   const secondaryCount = [caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length;
   const textChoices = (values: { name: string }[], current: string | null) => {
     const names = [...new Map(values.map((v) => [v.name.toLocaleLowerCase(), v.name])).values()];

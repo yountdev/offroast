@@ -78,7 +78,7 @@
     <div
       class="relative z-10 ml-auto shrink-0 -my-1 pointer-coarse:-mr-1.5 lg:opacity-80 lg:transition-opacity lg:duration-150 lg:motion-reduce:transition-none lg:group-hover/card:opacity-100 lg:group-focus-within/card:opacity-100"
     >
-      <BagMenuButton {bag} compact />
+      <BagMenuButton {bag} compact {coffeeName} />
       <BagMenu {bag} {coffeeName} />
     </div>
   </div>

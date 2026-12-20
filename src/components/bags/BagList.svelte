@@ -80,7 +80,7 @@
           </span>
         </span>
         {#if menu}
-          <BagMenuButton {bag} />{/if}
+          <BagMenuButton {bag} {coffeeName} />{/if}
       </div>
     </li>{/each}
 </ul>
@@ -178,7 +178,7 @@
             </div>
           </td>
           {#if menu}<td class={`${td} sticky right-0 bg-surface text-right`}>
-              <BagMenuButton {bag} />
+              <BagMenuButton {bag} {coffeeName} />
             </td>{/if}
         </tr>{/snippet}
 

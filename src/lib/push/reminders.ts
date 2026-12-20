@@ -1,5 +1,7 @@
+import { bagTitle, type BagTitleFields } from "../../shared/bag-title";
 import { iso } from "../auth/time";
 import { listBags, type Bag } from "../db/bags";
+import { getSettings } from "../db/stats";
 import { sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 
 export type ReminderKind = "ready" | "freeze" | "fading";
@@ -14,12 +16,16 @@ export interface Reminder {
 /** More reminders than this on one day go out as a single summary. */
 export const SUMMARY_AFTER = 3;
 
-type ReminderBag = Pick<Bag, "id" | "name" | "state" | "rest" | "days_rested"> & { roaster: { name: string } | null };
+type ReminderBag = Pick<Bag, "id" | "state" | "rest" | "days_rested"> & BagTitleFields;
 
-const label = (bag: ReminderBag) => (bag.roaster ? `${bag.roaster.name} ${bag.name}` : bag.name);
+const label = (bag: ReminderBag, coffeeNameEnabled = true) => {
+  const title = bagTitle(bag, coffeeNameEnabled);
+  const roaster = typeof bag.roaster === "string" ? bag.roaster.trim() : bag.roaster?.name.trim() ?? "";
+  return roaster && title !== roaster ? `${roaster} ${title}` : title;
+};
 
 /** Picks each bag's reminder for today, skipping any it already got. Rest settings that are off give no status, so nothing. */
-export function planReminders(bags: readonly ReminderBag[], alreadySent: ReadonlySet<string>): Reminder[] {
+export function planReminders(bags: readonly ReminderBag[], alreadySent: ReadonlySet<string>, coffeeNameEnabled = true): Reminder[] {
   const out: Reminder[] = [];
   for (const bag of bags) {
     const rest = bag.rest;
@@ -27,11 +33,11 @@ export function planReminders(bags: readonly ReminderBag[], alreadySent: Readonl
     const days = bag.days_rested ?? 0;
     let reminder: Omit<Reminder, "bag_id"> | null = null;
     if (rest.alert === "fading") {
-      reminder = { kind: "fading", title: `Past peak window: ${label(bag)}`, body: `Day ${days}. The estimated window ended at day ${rest.window.peak_end}.` };
+      reminder = { kind: "fading", title: `Past peak window: ${label(bag, coffeeNameEnabled)}`, body: `Day ${days}. The estimated window ended at day ${rest.window.peak_end}.` };
     } else if (rest.alert === "freeze") {
-      reminder = { kind: "freeze", title: `In peak window: ${label(bag)}`, body: `Estimated to run until about day ${rest.window.peak_end}.` };
+      reminder = { kind: "freeze", title: `In peak window: ${label(bag, coffeeNameEnabled)}`, body: `Estimated to run until about day ${rest.window.peak_end}.` };
     } else if (rest.stage === "ready" && bag.state === "sealed") {
-      reminder = { kind: "ready", title: `Ready: ${label(bag)}`, body: `Rested ${days} days. The estimated peak window starts around day ${rest.window.peak_start}.` };
+      reminder = { kind: "ready", title: `Ready: ${label(bag, coffeeNameEnabled)}`, body: `Rested ${days} days. The estimated peak window starts around day ${rest.window.peak_start}.` };
     }
     if (reminder && !alreadySent.has(`${bag.id}:${reminder.kind}`)) out.push({ bag_id: bag.id, ...reminder });
   }
@@ -67,11 +73,12 @@ export async function sendRestReminders(db: D1Database, config: ApnsConfig, toda
     .all<DeviceRow>();
   if (!devices.length) return { devices: 0, reminders: 0, delivered: 0 };
 
-  const [bags, sentRows] = await Promise.all([
+  const [bags, sentRows, settings] = await Promise.all([
     listBags(db, {}, today),
     db.prepare("SELECT bag_id, kind FROM notifications_sent").all<{ bag_id: number; kind: ReminderKind }>(),
+    getSettings(db),
   ]);
-  const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)));
+  const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
   if (!reminders.length) return { devices: devices.length, reminders: 0, delivered: 0 };
 
   let delivered = 0;

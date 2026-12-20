@@ -10,7 +10,7 @@
   const BOARD_ORDER: BagState[] = ["open", "sealed", "frozen", "empty"];
   const columns = BOARD_ORDER.map((state) => {
     const list = bags.filter((b) => b.state === state);
-    if (state === "empty") list.sort(compareByRoastDate);
+    if (state === "empty") list.sort((a, b) => compareByRoastDate(a, b, settings.coffee_name_enabled));
     return { state, bags: list };
   });
 

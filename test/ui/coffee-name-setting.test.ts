@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BagForm from "../../src/components/bags/BagForm.svelte";
 import BagList from "../../src/components/bags/BagList.svelte";
 import BoardCard from "../../src/components/bags/BoardCard.svelte";
+import HelpEmbed from "../../src/components/help/HelpEmbed.svelte";
 import UpNext from "../../src/components/bags/UpNext.svelte";
 import History from "../../src/views/History.svelte";
 import Detail from "../../src/views/Detail.svelte";
@@ -154,19 +155,49 @@ describe("coffee_name_enabled UI", () => {
     expect(mobileCard.textContent).toContain("Hydrangea / Kirinyaga");
     const chips = [...mobileCard.querySelectorAll("[data-tag-item]")].map((el) => el.textContent?.trim());
     expect(chips).toEqual(["Blackcurrant"]);
+
+    // Action menu buttons use the composed title in aria-label
+    const menuButtons = [...container.querySelectorAll("[data-bag-menu-button]")];
+    expect(menuButtons.length).toBeGreaterThan(0);
+    for (const btn of menuButtons) {
+      expect(btn.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
+    }
   });
 
-  it("renders composed title without duplicating origin on BoardCard, UpNext, and Detail", () => {
+  it("renders composed title without duplicating origin on BoardCard, UpNext, Detail, and HelpEmbed", () => {
     const bag = sampleBag();
 
     const board = render(BoardCard, { props: { bag, coffeeName: false } });
     expect(board.container.querySelector("a")?.textContent?.trim()).toBe("Washed Kenya Landrace");
     expect(board.container.querySelector("p.muted")?.textContent?.trim()).toBe("Hydrangea");
+    expect(board.container.querySelector("[data-bag-menu-button]")?.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
     cleanup();
 
     const upNext = render(UpNext, { props: { bag, coffeeName: false } });
     expect(upNext.container.querySelector("section[data-up-next]")?.getAttribute("data-up-next-name")).toBe("Washed Kenya Landrace");
     expect(upNext.container.textContent).not.toContain("Hydrangea / Kenya");
+    cleanup();
+
+    const help = render(HelpEmbed, {
+      props: {
+        name: "bar",
+        sample: {
+          timeline: sampleBag({
+            name: "",
+            rest: {
+              window: { ready: 14, peak_start: 21, peak_end: 42, source: "level" },
+              stage: "ready",
+              alert: null,
+              agtronAdjustment: 0,
+              decafAdjustment: false,
+              days_to_next: 1,
+            },
+          }),
+          coffeeName: false,
+        },
+      },
+    });
+    expect(help.container.querySelector("figcaption")?.textContent).toContain("Example from your bags: Washed Kenya Landrace, 20 days rested.");
     cleanup();
 
     const detail = render(Detail, {

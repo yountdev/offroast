@@ -83,6 +83,33 @@ describe("planning rest reminders", () => {
     expect(plan[0].title).toBe("Ready: Shoebox Bag 1");
   });
 
+  it("uses composed titles for nameless bags and avoids duplicating roaster fallback", () => {
+    const nameless = {
+      id: 10,
+      name: "",
+      state: "sealed",
+      days_rested: 45,
+      roaster: { name: "Shoebox" },
+      origin: { name: "Kenya" },
+      processing: [{ name: "Washed" }],
+      varietals: [{ name: "SL28" }],
+      rest: { window, stage: "ready", alert: null },
+    } as never;
+    const roasterOnly = {
+      id: 11,
+      name: "",
+      state: "sealed",
+      days_rested: 45,
+      roaster: { name: "Shoebox" },
+      origin: null,
+      processing: [],
+      varietals: [],
+      rest: { window, stage: "ready", alert: null },
+    } as never;
+    const plan = planReminders([nameless, roasterOnly], new Set(), false);
+    expect(plan.map((r) => r.title)).toEqual(["Ready: Shoebox Washed Kenya SL28", "Ready: Shoebox"]);
+  });
+
   it("rolls a busy day into one summary", () => {
     const many: Reminder[] = Array.from({ length: SUMMARY_AFTER + 1 }, (_, i) => ({ bag_id: i, kind: "ready", title: `t${i}`, body: "b" }));
     expect(alertsFor(many)).toHaveLength(1);
