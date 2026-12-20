@@ -50,7 +50,7 @@ Then open the local URL in a signed-out browser.
 
 ## Deploy
 
-GitHub Actions checks, tests and builds every push and pull request. Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `coffee-tracker` Worker.
+GitHub Actions checks, tests and builds every push and pull request. Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `offroast` Worker.
 
 The `production` environment needs these secrets:
 

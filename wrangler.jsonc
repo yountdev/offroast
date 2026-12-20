@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "coffee-tracker",
+  "name": "offroast",
   "main": "./src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -14,12 +14,12 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "coffee-tracker",
-      "database_id": "2f38b156-a9f5-4a26-8ef8-ad222d9f9c10",
+      "database_name": "offroast",
+      "database_id": "264d90a6-38d1-4c71-a400-80cfa05429af",
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "coffee-tracker-backups" }],
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "offroast-backups" }],
   "send_email": [{ "name": "EMAIL", "destination_address": "owner@example.com" }],
   "triggers": { "crons": ["0 8 * * *", "0 14 * * *"] },
   "vars": {

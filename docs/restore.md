@@ -1,7 +1,7 @@
 # Restore a backup
 
 Every night at 3 AM Eastern (08:00 UTC) the Worker writes the whole collection to R2 as
-`nightly/offroast-YYYY-MM-DD.json` in the `coffee-tracker-backups` bucket. Export JSON in Settings
+`nightly/offroast-YYYY-MM-DD.json` in the `offroast-backups` bucket. Export JSON in Settings
 gives the same file on demand.
 
 A backup holds bags, roasters, origins, tags, freezes, orders, subscriptions and settings. It does not hold
@@ -13,7 +13,7 @@ you delete it.
 1. Download the backup you want:
 
    ```sh
-   npx wrangler r2 object get coffee-tracker-backups/nightly/offroast-2026-12-11.json --remote --file backup.json
+   npx wrangler r2 object get offroast-backups/nightly/offroast-2026-12-11.json --remote --file backup.json
    ```
 
 2. Turn it into SQL:
