@@ -29,7 +29,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (context.url.pathname.startsWith("/.well-known/")) return new Response(null, { status: 404 });
 
   // PR previews have no database or bucket bindings and only serve the in-browser demo.
-  if ("PREVIEW" in env && env.PREVIEW === "1" && !/^\/demo\/?$/.test(context.url.pathname)) {
+  const previewPublicPath = /^\/(?:demo|help(?:\/[^/]+)?|changelog)\/?$/.test(context.url.pathname);
+  if ("PREVIEW" in env && env.PREVIEW === "1" && !previewPublicPath) {
     return secure(context.redirect("/demo", 302));
   }
 
