@@ -39,7 +39,6 @@ function makeBag(overrides: Partial<Bag> = {}): Bag {
     rest_days: null,
     roaster_rest_days: null,
     rest: null,
-    notion_page_id: null,
     order_id: null,
     item_cents: null,
     created_at: "2026-03-12 10:00:00",

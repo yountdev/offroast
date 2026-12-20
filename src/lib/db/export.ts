@@ -79,7 +79,7 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
       "bags",
       db
         .prepare(
-          `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on, emptied_on, notion_page_id, order_id, item_cents, created_at, updated_at
+          `SELECT id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key, roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level, agtron, rest_days, opened_on, emptied_on, order_id, item_cents, created_at, updated_at
              FROM bags ${where} ORDER BY id`,
         )
         .bind(...binds),

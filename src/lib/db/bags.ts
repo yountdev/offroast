@@ -58,7 +58,6 @@ export interface Bag {
   rest_at_open: number | null;
   /** Days in use from opening to emptying (or today), minus whole-bag freezes. */
   days_open: number | null;
-  notion_page_id: string | null;
   /** The order this bag was paid through; its cost is a share of the order (src/lib/db/pricing.ts). */
   order_id: number | null;
   /** The bag's own line price within its order, if it had one. */
@@ -86,7 +85,6 @@ interface BagRow {
   rest_days: number | null;
   opened_on: string | null;
   emptied_on: string | null;
-  notion_page_id: string | null;
   order_id: number | null;
   item_cents: number | null;
   created_at: string;
@@ -150,7 +148,7 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
       .prepare(
-        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.notion_page_id, b.order_id, b.item_cents, b.created_at, b.updated_at,
+        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.order_id, b.item_cents, b.created_at, b.updated_at,
                 b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -224,7 +222,6 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
       ...rest,
       rest_at_open: restAtOpen({ ...row, freezes }, today),
       days_open: daysOpen({ ...row, freezes }, today),
-      notion_page_id: row.notion_page_id,
       order_id: row.order_id,
       item_cents: row.item_cents,
       created_at: row.created_at,

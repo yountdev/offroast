@@ -33,7 +33,6 @@ const bag = (over: Partial<Bag> = {}): Bag => ({
   emptied_on: null,
   rest_at_open: 10,
   days_open: 5,
-  notion_page_id: null,
   order_id: null,
   item_cents: null,
   created_at: "2026-11-21 09:00:00",
