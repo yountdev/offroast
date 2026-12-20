@@ -31,7 +31,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     improvements: [
       "Roaster names in the bag list are easier to tap.",
-      "The homepage shows rest days below each bag and marks which one to open next.",
+      "The homepage demo is more interactive and easier to follow.",
     ],
   },
   {
