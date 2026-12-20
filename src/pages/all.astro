@@ -14,10 +14,7 @@ const data = await loadHistory(env.DB, todayIn());
 <script>
   import { navigate } from "astro:transitions/client";
   import "../scripts/bag-list";
-  import { initHistory } from "../scripts/history";
+  import { initHistoryPage } from "../scripts/history";
 
-  document.addEventListener("astro:page-load", () => {
-    if (!document.querySelector("form[data-autosubmit]")) return;
-    document.addEventListener("astro:before-swap", initHistory(navigate), { once: true });
-  });
+  document.addEventListener("astro:page-load", () => initHistoryPage(navigate));
 </script>

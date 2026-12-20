@@ -5,7 +5,7 @@
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
   import { toast } from "svelte-sonner";
-  import { hasSavedDemo, open, reset } from "./database";
+  import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindReady } from "../lib/db/stats";
   import { load } from "./load";
@@ -69,8 +69,7 @@
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
   let {
     preview = null,
-    snapshot = null,
-  }: { preview?: { pr: string; sha: string } | null; snapshot?: Promise<QueueSnapshot | null> | null } = $props();
+  }: { preview?: { pr: string; sha: string } | null } = $props();
   type Screen = Awaited<ReturnType<typeof load>>;
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
@@ -99,6 +98,9 @@
       donuts?.();
     };
   }
+  function updateTitle(view: string) {
+    document.title = view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+  }
   async function render(scroll = false) {
     const request = ++version;
     try {
@@ -111,7 +113,7 @@
         if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
           URL.revokeObjectURL(screenData.page.data.imgSrc);
         screenData = next;
-        document.title = screenData.page.view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+        updateTitle(next.page.view);
         await tick();
         dispose = attach(next.page.view);
         if (scroll) window.scrollTo(0, 0);
@@ -148,11 +150,11 @@
     await t.updateCallbackDone;
   }
   const isQueueHash = () => ["", "#", "#/"].includes(location.hash);
-  /** On a first visit to the Queue, shows the sample Queue right away; SQLite then renders the same screen. */
   async function showSnapshot() {
-    if (!snapshot || !isQueueHash()) return;
-    if (await hasSavedDemo().catch(() => true)) return;
-    const saved = await snapshot.catch(() => null);
+    if (!isQueueHash()) return;
+    const saved = await import("./queue-snapshot.json")
+      .then((m) => m.default as unknown as QueueSnapshot)
+      .catch(() => null);
     if (!saved || !isQueueHash() || screenData || error) return;
     const { today, settings, data } = shiftDates(saved, daysBetween(SEED_DAY, localToday()));
     screenData = { path: "/", search: "", today, settings, page: { view: "Queue", data } } as Screen;
@@ -165,16 +167,16 @@
     const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
     resetButton.addEventListener("click", restart);
     resetButton.disabled = false;
-    void showSnapshot();
-    void open()
+    void open(showSnapshot)
       .then(async (value) => {
         store = value;
         connect(store);
         // Only the tab that seeded this database can reuse the rendered sample Queue.
         if (previewing && screenData && store.seededToday === screenData.today && isQueueHash()) {
           const current = screenData;
-          const ready = await rewindReady(store.db, current.today);
+          const ready = isRewindSeason(current.today) && current.settings.rewind_enabled && await rewindReady(store.db, current.today);
           if (screenData !== current || !isQueueHash()) return;
+          updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
           return;

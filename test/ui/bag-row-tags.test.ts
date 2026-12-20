@@ -101,6 +101,27 @@ afterEach(() => {
 });
 
 describe("bag-row-tags", () => {
+  it("recalculates overflow when the font finishes loading", async () => {
+    const fonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    const ready = Promise.resolve();
+    Object.defineProperty(document, "fonts", { configurable: true, value: { status: "loading", ready } });
+    const cell = buildCell(["A", "B", "C"].map((name) => ({ name, width: 40 })),
+      { width: 144, singular: "note", plural: "notes" });
+    buildTableRow([cell]);
+    const stop = initBagRowTags();
+    try {
+      expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
+      const items = Array.from(cell.querySelectorAll<HTMLElement>("[data-tag-item]"));
+      attachWrapLayout(cell, 144, new Map(items.map((item) => [item, 100])));
+      await ready;
+      expect(cell.querySelector("[data-tag-toggle]")?.textContent).toBe("+1");
+    } finally {
+      stop();
+      if (fonts) Object.defineProperty(document, "fonts", fonts);
+      else Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
   it("measures long tables as rows approach the viewport and disconnects on navigation", () => {
     const observe = vi.fn();
     const disconnect = vi.fn();

@@ -3,6 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import init from "sql.js";
 import { describe, expect, it, vi } from "vitest";
 import { adapter, open } from "../src/demo/database";
+import { load } from "../src/demo/load";
 import { populate } from "../src/demo/seed";
 import { SEED_DAY, shiftDates } from "../src/demo/snapshot";
 import { loadQueue } from "../src/views/Queue";
@@ -86,6 +87,47 @@ describe("browser demo", () => {
       const reopened = await open();
       expect(await reopened.db.prepare("SELECT key FROM photos").first()).toBeNull();
       await reopened.write(rename);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("falls back when workers are blocked and requests the sample Queue only on first open", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const worker = vi.fn(class {
+      constructor() { throw new Error("Worker blocked"); }
+    });
+    vi.stubGlobal("Worker", worker);
+    const onFresh = vi.fn();
+    try {
+      const first = await open(onFresh);
+      expect(first.seededToday).toBeDefined();
+      await first.restart();
+      expect((await open(onFresh)).seededToday).toBeUndefined();
+      expect(onFresh).toHaveBeenCalledTimes(1);
+      expect(worker).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reads settings once per demo screen and uses complete collections for Rewind", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const store = await open();
+      const db = store.db;
+      const prepare = vi.spyOn(db, "prepare");
+      for (const path of ["/", "/all", "/board", "/stats", "/bags/1"]) {
+        vi.stubGlobal("location", new URL("https://example.org/demo#" + path));
+        prepare.mockClear();
+        const screen = await load({ ...store, db });
+        const queries = prepare.mock.calls.map(([sql]) => sql);
+        expect(queries.filter((sql) => sql.includes("SELECT key, value FROM settings"))).toHaveLength(1);
+        if (["/all", "/board", "/stats"].includes(path)) {
+          expect(queries.some((sql) => sql.includes("MIN(roast_date)"))).toBe(false);
+          if (screen.page.view === "Stats") expect(screen.rewindOn).toBe(screen.page.data.showRewind);
+        }
+      }
     } finally {
       vi.unstubAllGlobals();
     }

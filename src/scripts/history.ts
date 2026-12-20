@@ -7,6 +7,11 @@ type Focus = { sent: string; value: string; start: number | null; end: number | 
 type Go = (href: string, options: { history: "push" | "replace" }) => unknown;
 const reload: Go = (href, { history }) => (history === "replace" ? location.replace(href) : location.assign(href));
 
+export function initHistoryPage(go: Go) {
+  if (!document.querySelector("form[data-autosubmit]")) return;
+  document.addEventListener("astro:before-swap", initHistory(go), { once: true });
+}
+
 export function initHistory(go: Go = reload) {
   const currentSearch = demo ? (location.hash.split("?")[1] ?? "") : location.search.slice(1);
   const timers = new Set<ReturnType<typeof setTimeout>>();

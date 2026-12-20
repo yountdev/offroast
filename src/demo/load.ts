@@ -1,3 +1,4 @@
+import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
 import { loadQueue } from "../views/Queue";
 import { loadHistory } from "../views/History";
 import { loadBoard } from "../views/Board";
@@ -22,13 +23,18 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   if (path !== url.pathname) history.replaceState(history.state, "", "/demo#/stats");
   const { db } = store;
   const today = localToday();
-  const settings = await getSettings(db);
-  const rewindOn = await rewindReady(db, today);
+  const season = isRewindSeason(today);
+  let savedSettings: ReturnType<typeof getSettings> | undefined;
+  const readSettings = () => savedSettings ??= getSettings(db);
+  let eligibility: ReturnType<typeof rewindReady> | undefined;
+  const ready = () => eligibility ??= rewindReady(db, today);
   async function page() {
     if (path === "/all") return { view: "History", data: await loadHistory(db, today) } as const;
     if (path === "/board") return { view: "Board", data: await loadBoard(db, today) } as const;
     if (path === "/stats") return { view: "Stats", data: await loadStats(db, today) } as const;
     if (path.startsWith("/bags/")) return { view: "Bag", data: await loadDetail(db, today, path.slice(6), store.image) } as const;
+    if (path === "/") return { view: "Queue", data: await loadQueue(db, today) } as const;
+    const settings = await readSettings();
     if (path.startsWith("/orders/") && settings.price_tracking) return { view: "Order", data: await loadOrderPage(db, path.slice(8)) } as const;
     if (path === "/add") {
       const order = Number(url.searchParams.get("order"));
@@ -50,11 +56,21 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       const prices = path === "/settings/prices" ? await loadPrices(db) : null;
       return { view: "Settings", list, prices, rest: await getRestConfig(db), options: await listOptions(db) } as const;
     }
-    if (path === "/rewind" && settings.rewind_enabled && rewindOn) {
+    if (path === "/rewind" && settings.rewind_enabled && await ready()) {
       const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
       return { view: "Rewind", report, spend } as const;
     }
     return { view: "Queue", data: await loadQueue(db, today) } as const;
   }
-  return { path, search, today, settings, rewindOn, page: await page() };
+  const screen = await page();
+  const settings = ("data" in screen && screen.view !== "Order" ? screen.data?.settings : null) ?? await readSettings();
+  let rewindOn = screen.view === "Rewind";
+  if (screen.view === "Settings") rewindOn = await ready();
+  else if (screen.view === "Stats") rewindOn = screen.data.showRewind;
+  else if (season && settings.rewind_enabled && !rewindOn) {
+    const bags = screen.view === "History" ? screen.data.all
+      : screen.view === "Board" ? screen.data.bags : null;
+    rewindOn = bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : await ready();
+  }
+  return { path, search, today, settings, rewindOn, page: screen };
 }

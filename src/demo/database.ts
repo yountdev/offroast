@@ -65,19 +65,6 @@ function complete(tx: IDBTransaction) {
   });
 }
 
-/** Whether this browser already has a demo collection, which may differ from the sample. */
-export async function hasSavedDemo() {
-  const db = await storage();
-  try {
-    const tx = db.transaction("collection", "readonly");
-    const count = tx.objectStore("collection").count(SNAPSHOT);
-    await complete(tx);
-    return count.result > 0;
-  } finally {
-    db.close();
-  }
-}
-
 export async function reset() {
   const db = await storage();
   const tx = db.transaction("collection", "readwrite");
@@ -105,7 +92,7 @@ function seedInWorker(today: string) {
   });
 }
 
-async function fresh(SQL: SqlJsStatic, today: string) {
+async function fresh(sqlReady: Promise<SqlJsStatic>, today: string) {
   if (typeof Worker !== "undefined") {
     try {
       return await seedInWorker(today);
@@ -113,7 +100,7 @@ async function fresh(SQL: SqlJsStatic, today: string) {
       // Fall back when browser policy blocks workers.
     }
   }
-  const { populate } = await import("./seed");
+  const [SQL, { populate }] = await Promise.all([sqlReady, import("./seed")]);
   const sql = new SQL.Database();
   try {
     populate(sql, today);
@@ -123,7 +110,7 @@ async function fresh(SQL: SqlJsStatic, today: string) {
   }
 }
 
-export async function open() {
+export async function open(onFresh?: () => void) {
   // Compile sql.js while IndexedDB opens and the saved demo is read.
   const sqlReady = init({ locateFile: () => wasm });
   // Prevent an unhandled rejection if IndexedDB throws before sqlReady is awaited.
@@ -139,11 +126,11 @@ export async function open() {
   let revision = current.result as string | undefined;
   let snapshot = bytes.result as Uint8Array | undefined;
   let seededToday: string | undefined;
-  const SQL = await sqlReady;
 
   if (!snapshot) {
+    onFresh?.();
     const today = localToday();
-    const seeded = await fresh(SQL, today);
+    const seeded = await fresh(sqlReady, today);
     // Another tab may have saved its own copy while this one was seeding.
     const tx = db.transaction("collection", "readwrite");
     const store = tx.objectStore("collection");
@@ -157,6 +144,7 @@ export async function open() {
     snapshot = (latest.result as Uint8Array | undefined) ?? seeded;
     revision = latestRevision.result as string | undefined;
   }
+  const SQL = await sqlReady;
   let sql = new SQL.Database(snapshot);
 
   async function save(value: Uint8Array, resetting = false) {
@@ -201,7 +189,7 @@ export async function open() {
   }
   function restart() {
     return enqueue(async () => {
-      const bytes = await fresh(SQL, localToday());
+      const bytes = await fresh(sqlReady, localToday());
       const next = new SQL.Database(bytes);
       try {
         await save(bytes, true);
