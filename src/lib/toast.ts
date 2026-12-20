@@ -303,7 +303,7 @@ export function notifyIfUpdated(
   },
   attempt = 0,
 ): () => void {
-  if (demo) return noop;
+  if (demo && !build.preview) return noop;
   const buildNum = build.build ?? __APP_BUILD__;
   const current = build.preview ? `${build.commit}+${buildNum}` : build.version;
   if (!current || build.commit === "unknown" || build.version === "0.0.0") return noop;
