@@ -217,9 +217,9 @@
   const emptiedDetail = $derived(bag.days_open !== null ? [`Open ${plural(bag.days_open, "day")}`] : []);
 
   const linkButton =
-    "inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2";
+    "relative inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']";
   const rowActions =
-    "col-start-2 flex items-center gap-4 text-label pointer-coarse:-mx-2 pointer-coarse:-mb-2 pointer-coarse:gap-1 sm:col-start-3 sm:justify-end sm:pointer-coarse:mb-0";
+    "col-start-2 mt-1.5 flex items-center gap-5 text-label sm:col-start-3 sm:mt-0 sm:justify-end";
 
   const rowError = $derived(error && errorAt ? errorAt : null);
 
