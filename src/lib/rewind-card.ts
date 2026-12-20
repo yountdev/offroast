@@ -13,6 +13,27 @@ const FAMILY_HEX: Record<Family, { fg: string; bg: string; bar: string }> = {
   brown: { fg: "#633b24", bg: "#ead9cb", bar: "#8f5c3e" },
 };
 
+const WORDMARK_RATIO = 4076 / 870;
+
+async function loadWordmark(height: number): Promise<HTMLImageElement | null> {
+  try {
+    const res = await fetch("/brand/wordmark.svg");
+    if (!res.ok) return null;
+    const svg = (await res.text()).replace("<svg ", `<svg width="${Math.round(height * WORDMARK_RATIO)}" height="${height}" `);
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    return null;
+  }
+}
+
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -141,6 +162,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not initialize canvas for PNG export.");
+  const wordmark = await loadWordmark(28);
   ctx.scale(scale, scale);
 
   const paper = "#ffffff";
@@ -352,10 +374,15 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
   ctx.fillStyle = muted;
   ctx.font = `500 21px ${font}`;
-  ctx.fillText("Off Roast / coffee bag tracker", innerX, cardY + cardH - 36);
+  const markH = 28;
+  const footerMidY = cardY + cardH - 44;
+  ctx.textBaseline = "middle";
+  if (wordmark) ctx.drawImage(wordmark, innerX, footerMidY - markH / 2, Math.round(markH * WORDMARK_RATIO), markH);
+  else ctx.fillText("Off Roast", innerX, footerMidY);
   ctx.textAlign = "right";
-  ctx.fillText(String(report.year), innerX + innerW, cardY + cardH - 36);
+  ctx.fillText("offroast.app", innerX + innerW, footerMidY);
   ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode PNG image."))), "image/png");

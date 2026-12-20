@@ -1204,9 +1204,12 @@
                 </div>
               {/if}
 
-              <div class="mt-6 flex items-baseline justify-between gap-2 border-t border-line pt-4 font-ui text-[0.8rem] text-muted">
-                <span>Off Roast / coffee bag tracker</span>
-                <span class="tabular-nums">{report.year}</span>
+              <div class="mt-6 flex items-center justify-between gap-2 border-t border-line pt-4 font-ui text-[0.8rem] text-muted">
+                <picture>
+                  <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" />
+                  <img src="/brand/wordmark.svg" width="105" height="22" alt="Off Roast" class="block h-[1.35rem] w-auto" />
+                </picture>
+                <span>offroast.app</span>
               </div>
             </div>
           {/if}
