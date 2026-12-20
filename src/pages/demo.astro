@@ -10,7 +10,7 @@ import { MAIN_CLASS } from "../components/nav/links";
 export const prerender = true;
 const preview = __DEMO_PREVIEW__;
 ---
-<Base publicDemo={!preview} title={preview ? `PR #${preview.pr}` : "Demo"}>
+<Base demo preview={!!preview} title={preview ? `PR #${preview.pr}` : "Demo"}>
   <link slot="head" rel="preload" href={wasm} as="fetch" crossorigin />
   <div id="demo-root">
     <header class="font-ui" inert><DemoBanner {preview} /></header>

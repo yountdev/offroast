@@ -34,6 +34,15 @@ export function moduleGraph() {
           if (imports.length) graph[file] = imports;
         }
         await writeFile(new URL(MODULE_GRAPH, root), JSON.stringify(graph));
+        // The static demo bypasses the Worker's HTMLRewriter. Start its first screen with the document.
+        const demo = files.find((file) => /^Demo\.[\w-]+\.js$/.test(file));
+        if (demo) {
+          const page = new URL("demo.html", root);
+          const html = await readFile(page, "utf8");
+          const chunks = [demo, ...(graph[demo] ?? [])];
+          const links = chunks.map((file) => `<link rel="modulepreload" href="/_astro/${file}">`).join("");
+          await writeFile(page, html.replace("</head>", links + "</head>"));
+        }
         logger.info(`Wrote the import graph for ${files.length} client chunks.`);
       },
     },
