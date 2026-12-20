@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LIGHT_HEX, TONE_HEX } from "../src/lib/rewind-card";
+import { FAMILY_TONE } from "../src/lib/ui";
 
 const css = readFileSync(new URL("../src/styles/global.css", import.meta.url), "utf8");
 
@@ -11,8 +12,12 @@ function lightTone(name: string) {
 }
 
 describe("Rewind share card palette", () => {
-  it.each(Object.keys(TONE_HEX))("matches the light %s tone in global.css", (tone) => {
-    expect(TONE_HEX[tone]).toEqual(lightTone(tone));
+  it("covers every FAMILY_TONE value", () => {
+    expect(Object.keys(TONE_HEX).sort()).toEqual([...new Set(Object.values(FAMILY_TONE))].sort());
+  });
+
+  it.each(Object.entries(TONE_HEX))("matches the light %s tone in global.css", (tone, hex) => {
+    expect(hex).toEqual(lightTone(tone));
   });
 
   it("matches the light neutral tokens in global.css", () => {

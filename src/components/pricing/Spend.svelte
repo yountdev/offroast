@@ -16,7 +16,7 @@
 
 <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui" aria-labelledby="spend-title">
   <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-    <h2 id="spend-title" class="m-0 text-panel font-semibold">Spending in {spend.year}</h2>
+    <h2 id="spend-title" class="panel-heading">Spending in {spend.year}</h2>
     {#if spend.orders > 0}<span class="muted text-label">
         Based on {plural(spend.pricedBags, "priced bag")}
       </span>{/if}

@@ -1211,7 +1211,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "bag")}
       >
-        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-panel font-semibold text-ink">Bag</h2>
+        <h2 id={`${formId}-heading-bag`} class="panel-heading">Bag</h2>
         <div class="stack">
           <div class="flex items-baseline justify-between gap-2">
             <label for={`${formId}-name`}>Name</label>
@@ -1250,7 +1250,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "origin")}
       >
-        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-panel font-semibold text-ink">Origin</h2>
+        <h2 id={`${formId}-heading-origin`} class="panel-heading">Origin</h2>
         <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
           <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
@@ -1269,7 +1269,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "coffee")}
       >
-        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-panel font-semibold text-ink">Coffee</h2>
+        <h2 id={`${formId}-heading-coffee`} class="panel-heading">Coffee</h2>
         {@render coffeeProfileFields()}
       </section>
     {:else}
@@ -1281,7 +1281,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "coffee")}
       >
-        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-panel font-semibold text-ink">Coffee</h2>
+        <h2 id={`${formId}-heading-coffee`} class="panel-heading">Coffee</h2>
         {#if fieldErrors.identity}
           <p id={`${formId}-identity-error`} class="note note-error" role="alert">{fieldErrors.identity}</p>
         {/if}
@@ -1304,7 +1304,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "origin")}
       >
-        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-panel font-semibold text-ink">Sourcing</h2>
+        <h2 id={`${formId}-heading-origin`} class="panel-heading">Sourcing</h2>
         <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
           <Picker label="Producer" options={lists.producers} placeholder="e.g. New Ngariama FCS" bind:value={values.producer} />
@@ -1320,7 +1320,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "bag")}
       >
-        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-panel font-semibold text-ink">Bag</h2>
+        <h2 id={`${formId}-heading-bag`} class="panel-heading">Bag</h2>
         {@render roastDateAndWeight()}
         {@render stateFieldset()}
         {@render productUrlField()}
@@ -1336,7 +1336,7 @@
       class={sectionClass}
       onfocusin={() => (activeSection = "roast")}
     >
-      <h2 id={`${formId}-heading-roast`} class="m-0 font-ui text-panel font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
+      <h2 id={`${formId}-heading-roast`} class="panel-heading">{restOn ? "Roast & rest" : "Roast"}</h2>
     <div class="grid grid-cols-1 gap-3 *:min-w-0 sm:grid-cols-2">
     {@render roastLevelField()}
         {#if showAgtron}<div class="stack content-start">
@@ -1421,7 +1421,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "order")}
       >
-        <h2 id={`${formId}-heading-order`} class="m-0 font-ui text-panel font-semibold text-ink">Order & price</h2>
+        <h2 id={`${formId}-heading-order`} class="panel-heading">Order & price</h2>
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
         <select

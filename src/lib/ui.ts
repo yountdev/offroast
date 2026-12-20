@@ -12,7 +12,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   brown: "Sweet & spice",
 };
 
-export const FAMILY_TONE: Record<Family, string> = {
+export const FAMILY_TONE = {
   pink: "pink",
   red: "red",
   orange: "orange",
@@ -21,7 +21,9 @@ export const FAMILY_TONE: Record<Family, string> = {
   green: "green",
   purple: "purple",
   brown: "brown",
-};
+} as const satisfies Record<Family, string>;
+
+export type FamilyTone = (typeof FAMILY_TONE)[Family];
 
 export const compareFamilies = (a: Family, b: Family): number => FAMILIES.indexOf(a) - FAMILIES.indexOf(b);
 

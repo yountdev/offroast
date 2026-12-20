@@ -921,9 +921,9 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   }
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast {
-  --toast-chip-bg: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
-  --toast-chip-fg: var(--color-accent);
-  --toast-mark: var(--color-accent);
+  --toast-chip-bg: var(--tone-bg, color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)));
+  --toast-chip-fg: var(--tone-fg, var(--color-accent));
+  --toast-mark: var(--tone-bar, var(--color-accent));
   overflow: hidden;
   width: fit-content;
   max-width: min(28rem, calc(100vw - 2rem));
@@ -940,40 +940,23 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-frozen {
   @apply tone-purple;
-  --toast-chip-bg: var(--tone-bg);
-  --toast-chip-fg: var(--tone-fg);
-  --toast-mark: var(--tone-bar);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-open {
   @apply tone-green;
-  --toast-chip-bg: var(--tone-bg);
-  --toast-chip-fg: var(--tone-fg);
-  --toast-mark: var(--tone-bar);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-sealed {
   @apply tone-blue;
-  --toast-chip-bg: var(--tone-bg);
-  --toast-chip-fg: var(--tone-fg);
-  --toast-mark: var(--tone-bar);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-muted {
   @apply tone-gray;
-  --toast-chip-bg: var(--tone-bg);
-  --toast-chip-fg: var(--tone-fg);
-  --toast-mark: var(--tone-bar);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-error {
   @apply tone-red;
-  --toast-chip-bg: var(--tone-bg);
-  --toast-chip-fg: var(--tone-fg);
-  --toast-mark: var(--tone-bar);
   border-color: var(--color-danger);
 }
 @media (prefers-color-scheme: dark) {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast {
-    --toast-chip-bg: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
-    --toast-chip-fg: var(--color-accent);
-    --toast-mark: var(--color-accent);
+    --toast-chip-bg: var(--tone-bg, color-mix(in srgb, var(--color-accent) 20%, var(--color-surface)));
     border-color: color-mix(in srgb, var(--color-ink) 25%, var(--color-surface));
   }
 }

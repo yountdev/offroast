@@ -1,9 +1,9 @@
 import type { Family } from "../shared/schemas";
 import { houseLotHeadline, type RewindReport } from "./rewind";
-import { compareFamilies, FAMILY_TONE, formatWeight, plural } from "./ui";
+import { compareFamilies, FAMILY_TONE, type FamilyTone, formatWeight, plural } from "./ui";
 
 // Canvas can't read CSS variables for a fixed light export, so these mirror the light tokens in global.css (test/rewind-card-palette.test.ts keeps them in step).
-export const TONE_HEX: Record<string, { fg: string; bg: string; bar: string }> = {
+export const TONE_HEX: Record<FamilyTone, { fg: string; bg: string; bar: string }> = {
   pink: { fg: "#8c1f6e", bg: "#f6d8f0", bar: "#c94fa6" },
   red: { fg: "#a82924", bg: "#fae1df", bar: "#d6453d" },
   orange: { fg: "#994500", bg: "#fde7ce", bar: "#e67c22" },
@@ -19,10 +19,9 @@ export const LIGHT_HEX = { surface: "#ffffff", sunken: "#f2f1ee", ink: "#14120f"
 // The 1080px export is about 2.5x a phone screen, so app radii scale with it.
 const RADIUS = { control: 15, chip: 10 };
 
-const FAMILY_HEX = Object.fromEntries(Object.entries(FAMILY_TONE).map(([family, tone]) => [family, TONE_HEX[tone]])) as Record<
-  Family,
-  { fg: string; bg: string; bar: string }
->;
+const FAMILY_HEX = Object.fromEntries(
+  (Object.entries(FAMILY_TONE) as [Family, FamilyTone][]).map(([family, tone]) => [family, TONE_HEX[tone]]),
+) as Record<Family, { fg: string; bg: string; bar: string }>;
 
 const WORDMARK_RATIO = 4076 / 870;
 

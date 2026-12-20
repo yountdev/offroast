@@ -133,7 +133,7 @@
   </div>
   <div class="mb-4 rounded-md border border-line bg-surface px-5 py-4 font-ui">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <h3 class="m-0 text-panel font-semibold">Flavor families</h3>
+      <h3 class="panel-heading">Flavor families</h3>
       <span class="muted text-label">Bags with at least one note in each family</span>
     </div>
     <div class="-mx-1.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-y-[0.2rem]">

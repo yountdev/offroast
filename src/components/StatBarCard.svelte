@@ -56,7 +56,7 @@
   class={`${className} @container flex flex-col rounded-md border border-line bg-surface px-5 py-4 font-ui`}
 >
   <div class={`flex flex-wrap justify-between gap-x-3 gap-y-1 ${donut && items.length > 0 ? "mb-3 items-center" : "mb-2 items-baseline"}`}>
-    <h3 class="m-0 text-panel font-semibold">{title}</h3>
+    <h3 class="panel-heading">{title}</h3>
     <div class="flex items-center gap-3">
       <span class="muted text-label">{plural(items.length, ...unit)}</span>
       {#if donut && items.length > 0}<ViewToggle {title} />{/if}
