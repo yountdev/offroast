@@ -100,14 +100,14 @@ export function buildInfo() {
     if (git("rev-parse", "--is-shallow-repository") === "true") {
       throw new Error("Shallow clone: fetch full history to compute the version");
     }
-    const log = git("log", "--reverse", "--topo-order", "--no-merges", "--format=%s%x1f%b%x1f%ct%x1e");
+    const log = git("log", "--reverse", "--topo-order", "--no-merges", "--format=%s%x1f%b%x1f%cI%x1e");
     const commits = log
       .split("\x1e")
       .map((entry) => entry.trim())
       .filter(Boolean)
       .map((entry) => {
-        const [subject, body = "", seconds = "0"] = entry.split("\x1f");
-        return { subject, body, date: new Date(Number(seconds) * 1000).toISOString() };
+        const [subject, body = "", date = ""] = entry.split("\x1f");
+        return { subject, body, date };
       });
     version = versionFrom(commits);
     feature = latestFeature(commits);
