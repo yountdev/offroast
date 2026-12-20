@@ -64,9 +64,9 @@
           "oklch(100% 0 0)"
         ]
       },
-      "warm-parchment-stone": {
+      "warm-stone": {
         "role": "neutral",
-        "displayName": "Warm Parchment Stone",
+        "displayName": "Warm Stone",
         "canonical": "#f2f1ee",
         "tonalRamp": [
           "oklch(18% 0.006 80)",

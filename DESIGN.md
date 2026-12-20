@@ -6,14 +6,14 @@ colors:
   roasted-terracotta-dark: "#e08a55"
   danger-crimson: "#b3261e"
   paper-white: "#ffffff"
-  warm-parchment-stone: "#f2f1ee"
+  warm-stone: "#f2f1ee"
   espresso-ink: "#14120f"
   muted-roast: "#56514a"
   hairline-stone: "#dedcd7"
   roast-charcoal-bg: "#121110"
   roast-charcoal-surface: "#181715"
   roast-charcoal-sunken: "#23211e"
-  parchment-ink-dark: "#f1eee9"
+  ink-dark: "#f1eee9"
   muted-stone-dark: "#b6b0a6"
   hairline-dark: "#34312c"
   mark-sealed: "#2f6db5"
@@ -151,6 +151,49 @@ It avoids café kitsch (steaming mugs, latte art, rustic wood), heavy dashboard 
 - Color only for bag state, tasting-note flavor families, primary actions and destructive warnings.
 - Light and dark appearance follow the device setting.
 
+## Brand
+
+The visual guide (every logo file, swatch and type sample) is the unlisted page at [offroast.app/guidelines](https://offroast.app/guidelines), built from `src/pages/guidelines.astro`.
+
+### Name
+"Days off roast" is how light-roast enthusiasts talk about rest, and the app is built around that one number. In running text, UI copy, page titles and metadata the name is **Off Roast** (two words, title case), never OffRoast, Off-Roast, OFF ROAST or Offroast. The domain is `offroast.app`. Write "21 days off roast" (not "21 days old"), "21d" in tight spaces, and "Peak in 3 days" (not "Almost ready!").
+
+### Voice
+An enthusiast talking to an enthusiast: exact, unfussy, a little dry.
+- **Precise:** days, grams and dates, always with units. "180g left, about 6 brews."
+- **Insider:** use the field's words (rest, degassing, opening up, frozen) without explaining them.
+- **Calm:** no exclamation marks, streaks, confetti or celebrations. A bag reaching its window is just news.
+- **Short:** sentence-case labels, one line where possible. "Freeze", not "Move to freezer".
+
+### Terms
+- **Days off roast:** days since the roast date, minus days frozen. "21d" in tight spaces.
+- **Rest window:** the days a bag tastes best. Default 18 to 42, settable per bag.
+- **Opening up:** the stretch just before the window, when a bag starts showing its notes.
+- **Runway:** how long the coffee on hand lasts at the weekly amount.
+
+### Logo
+The wordmark is lowercase **off roast** in Schibsted Grotesk 900 with -0.06em tracking. A two-tone coffee bean takes the place of the **o** in "off": ink on the left half, roast on the right, split by a curved cleft. The two f's are ordinary separate letters (no ligature). The lettering in every wordmark SVG is converted to outlines, so it renders without the font installed.
+
+| File (`public/brand/`) | Use |
+|---|---|
+| `wordmark.svg` | Primary. Ink letters, ink and terracotta bean. Light grounds. |
+| `wordmark-reversed.svg` | Cream letters and bean. Dark grounds (espresso `#14120f`). |
+| `logo/wordmark-on-terracotta.svg` | Ink letters, cream and ink bean. Terracotta ground `#c96b38`. |
+| `logo/wordmark-mono-ink.svg` | One color, ink. Print and embossing. |
+| `logo/wordmark-mono-white.svg` | One color, white. Photos and dark single-color use. |
+| `logo/wordmark-stacked.svg` | "off" over "roast". Square spaces. |
+| `app-icon.svg` | 512x512. Cream and terracotta bean on an espresso gradient. Platform masks apply the corners; don't bake in rounding. |
+| `favicon.svg` | Solid terracotta bean. Anything under 20px. |
+
+Logo colors: bean ink `#14120f`, bean roast `#9a4a1f` (`#e08a55` on dark), bean cream `#f5efe4`, icon bean `#c96b38`, icon ground `#221e1a` to `#14120f`, terracotta ground `#c96b38`.
+
+**Bean geometry** (for rebuilding in code), in a 24x24 box: ellipse `cx=12 cy=12 rx=8.3 ry=9.6` rotated -16 degrees about the center. Left clip `M0 0 H12 C9 7.5 15 16.5 12 24 H0 Z`, right clip `M12 0 H24 V24 H12 C15 16.5 9 7.5 12 0 Z`. Cleft: a mask stroke `M12 3 C9.3 8.4 14.7 15.6 12 21`, width 1.7, round caps. When the wordmark is set live in HTML, size the bean at 0.7em, push it down 0.07em from the baseline, and use margins of -0.04em on the left and -0.085em on the right so it sits as close to the first f as a real o would.
+
+**Usage:** clear space of one bean height on every side. Minimum size is 72px wide on screen and 20mm in print; below that use the icon or favicon alone. Below 20px the bean is solid terracotta, because the split doesn't hold up at favicon size.
+
+### Landing page
+The marketing page (`src/components/landing/Landing.astro`) is deliberately softer than the app. The canvas is warm paper `#f9f8f4` in light mode (the app `bg` in dark mode), with the sample queue band on `surface`. Headlines are weight 500 with -0.03em tracking (h1) and -0.025em (h2). The heavy 800 to 900 display weight stays for day counts and the wordmark. Everything else uses the app tokens unchanged.
+
 ## Colors
 
 Warm ink and stone neutrals, one terracotta accent, and tint families for bag states and tasting notes.
@@ -161,8 +204,8 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 
 ### Neutral
 - **Paper White** (`paper-white` light) / **Roast Charcoal** (`roast-charcoal-bg`, `roast-charcoal-surface` dark): page canvas and card surfaces.
-- **Warm Parchment Stone** (`warm-parchment-stone` light) / **Roast Charcoal Sunken** (`roast-charcoal-sunken` dark): hover fills for quiet buttons and menu items, and recessed areas.
-- **Espresso Ink** (`espresso-ink` light) / **Parchment Ink Dark** (`parchment-ink-dark` dark): headings, bag names, rest-day numerals and active navigation.
+- **Warm Stone** (`warm-stone` light) / **Roast Charcoal Sunken** (`roast-charcoal-sunken` dark): hover fills for quiet buttons and menu items, and recessed areas.
+- **Espresso Ink** (`espresso-ink` light) / **Dark Ink** (`ink-dark` dark): headings, bag names, rest-day numerals and active navigation.
 - **Muted Roast** (`muted-roast` light) / **Muted Stone Dark** (`muted-stone-dark` dark): secondary metadata such as roaster, origin, roast dates, table headers and inactive navigation labels.
 - **Hairline Stone** (`hairline-stone` light) / **Hairline Dark** (`hairline-dark` dark): every 1px structural border, table divider, form field outline and plain chip outline.
 
@@ -239,7 +282,7 @@ Controls have large touch targets, crisp borders and little motion. The colored 
 - **Shape:** `6px` radius and `min-height: 2.75rem` (44px) for phone tapping.
 - **Primary:** solid `roasted-terracotta` background, `paper-white` semibold text, `0 1.1rem` horizontal padding. Main content has at most one primary button at a time; the Add Bag button in the navigation is chrome and doesn't count.
 - **Hover / Focus:** primary hover mixes 86% accent with 14% ink. Pressing shifts the button `translateY(1px)`, except under `prefers-reduced-motion`. Keyboard focus is a 2px `roasted-terracotta` outline offset by 2px.
-- **Quiet / Danger:** transparent background, 1px `hairline-stone` border, and `espresso-ink` (quiet) or `danger-crimson` (danger) text. Hover fills with `warm-parchment-stone`.
+- **Quiet / Danger:** transparent background, 1px `hairline-stone` border, and `espresso-ink` (quiet) or `danger-crimson` (danger) text. Hover fills with `warm-stone`.
 - **Small:** `2.1rem` tall (`0.88rem` text, `0 0.75rem` padding) on fine pointers, growing back to `2.75rem` on coarse pointers.
 
 ### Control Sizes
@@ -270,7 +313,7 @@ Two sizes, and every control in a row uses the same one:
 ### Navigation
 - **Desktop:** header with a 1px bottom hairline, the bold wordmark on the left, text links with a 2px `espresso-ink` underline for the active page, and Settings plus a compact Add Bag button on the right.
 - **Mobile:** a fixed bottom tab bar (`95%` surface with backdrop blur) with five equal columns, a 3px `espresso-ink` indicator on top of the active tab, and the round terracotta Add Bag button in the middle. The tabs are Queue, Stats, Add, History and Settings.
-- **Settings:** one `Settings` heading over sub-pages grouped as Preferences (General, Rest, Prices), Lists (Roasters, Origins, Processes, Varieties, Tasting notes) and Account. From `lg` up they sit in a sticky left rail with small muted group labels, the current page in semibold ink on a `warm-parchment-stone` fill, beside a content column capped at `46rem`. Below `lg` the same links form a horizontally scrolling row of tabs with a 2px `espresso-ink` underline on the current page and an edge fade on any side with more tabs.
+- **Settings:** one `Settings` heading over sub-pages grouped as Preferences (General, Rest, Prices), Lists (Roasters, Origins, Processes, Varieties, Tasting notes) and Account. From `lg` up they sit in a sticky left rail with small muted group labels, the current page in semibold ink on a `warm-stone` fill, beside a content column capped at `46rem`. Below `lg` the same links form a horizontally scrolling row of tabs with a 2px `espresso-ink` underline on the current page and an edge fade on any side with more tabs.
 - **Settings panels:** each section is an `h2` with a muted intro line over a bordered `paper-white` panel (`.settings-panel`) of hairline-separated rows (`.settings-row`): title and hint on the left, the control on the right, wrapping under the text on narrow screens. Numeric fields carry a muted unit (`g`, `bags`, `%`, `days`). A single field saves itself on blur or Enter and shows "Saving…" or "Saved" beside it; a group of fields (the roast-level table) has its own Save. Lists (roasters, origins, notes and so on) show one quiet row per item: the name, its bag count, and at most one muted summary on the right (a roaster's minimum rest, a note's family). Selecting a row opens one editor at a time beneath it, on a sunken panel with labeled fields (`.editor-field`): name, the item's own setting, merge, a link to its bags, and Delete when unused. Intros and hints stay to one short line, or go when the control explains itself.
 
 ### Signature Components
@@ -291,5 +334,6 @@ Two sizes, and every control in a row uses the same one:
 - **Don't** add drop shadows to cards, tables or resting buttons. `--shadow-float` is only for popovers, menus and toasts.
 - **Don't** add café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.
 - **Don't** color processing, varietal, roaster or origin tags. They stay plain neutral chips or muted text.
+- **Don't** use dark-roast cues (oily brown beans, fire, flames) or scattered decorative beans. Off Roast is for light-roast people.
 - **Don't** add a second display font or cool-gray hex values outside the warm stone and charcoal tokens.
 - **Don't** use middots (`·`) as UI separators. Use commas, slashes (`/`) or spacing.

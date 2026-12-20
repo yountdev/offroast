@@ -1,0 +1,247 @@
+---
+import Base from "../layouts/Base.astro";
+import Wordmark from "../components/landing/Wordmark.astro";
+
+// Unlisted: static, not linked from the app, noindex (Base) and disallowed in robots.txt.
+export const prerender = true;
+
+const logos = [
+  { file: "/brand/wordmark.svg", name: "Wordmark", use: "Primary. Ink letters, ink and terracotta bean. Light grounds.", ground: "#ffffff", dark: false },
+  { file: "/brand/wordmark-reversed.svg", name: "Reversed", use: "Cream letters and bean. Dark grounds (espresso).", ground: "#14120f", dark: true },
+  { file: "/brand/logo/wordmark-on-terracotta.svg", name: "On terracotta", use: "Ink letters, cream and ink bean. Terracotta ground.", ground: "#c96b38", dark: false },
+  { file: "/brand/logo/wordmark-mono-ink.svg", name: "Mono ink", use: "One color. Print, embossing, single-color use.", ground: "#ffffff", dark: false },
+  { file: "/brand/logo/wordmark-mono-white.svg", name: "Mono white", use: "One color. Photos and dark single-color use.", ground: "#14120f", dark: true },
+  { file: "/brand/logo/wordmark-stacked.svg", name: "Stacked", use: "off over roast. Square spaces.", ground: "#ffffff", dark: false },
+];
+
+const marks = [
+  { file: "/brand/app-icon.svg", name: "App icon", use: "Cream and terracotta bean on an espresso gradient. Platform masks apply the corners; don't bake in rounding." },
+  { file: "/brand/favicon.svg", name: "Favicon", use: "Solid terracotta bean. Anything under 20px." },
+];
+
+const colors = [
+  { name: "Ink", token: "ink", light: "#14120f", dark: "#f1eee9", use: "Headings, names, numerals" },
+  { name: "Muted", token: "muted", light: "#56514a", dark: "#b6b0a6", use: "Metadata, inactive labels" },
+  { name: "Surface", token: "surface", light: "#ffffff", dark: "#181715", use: "Cards and panels" },
+  { name: "Sunken", token: "sunken", light: "#f2f1ee", dark: "#23211e", use: "Hover fills, recessed areas" },
+  { name: "Line", token: "line", light: "#dedcd7", dark: "#34312c", use: "Every 1px border" },
+  { name: "Accent", token: "accent", light: "#9a4a1f", dark: "#e08a55", use: "Primary actions, links, focus" },
+  { name: "Danger", token: "danger", light: "#b3261e", dark: "#f08078", use: "Destructive actions, errors" },
+];
+
+const states = [
+  { name: "Sealed", token: "mark-sealed", light: "#2f6db5", dark: "#5f9ce2" },
+  { name: "Open", token: "mark-open", light: "#47a36b", dark: "#4fb07a" },
+  { name: "Frozen", token: "mark-frozen", light: "#9b6fd6", dark: "#9d7bdc" },
+  { name: "Empty", token: "mark-empty", light: "#8c8279", dark: "#8a8077" },
+];
+
+const write = [
+  ["Off Roast", "OffRoast, Off-Roast, OFF ROAST, Offroast"],
+  ["21 days off roast", "21 days old, aged 21 days"],
+  ["21d", "21 d, D21, day #21"],
+  ["Peak in 3 days", "Almost ready!"],
+];
+
+const words = [
+  ["Days off roast", "Days since the roast date, minus days frozen. Shown as 21d in tight spaces."],
+  ["Rest window", "The days a bag tastes best. Default 18 to 42, settable per bag."],
+  ["Opening up", "The stretch just before the window, when a bag starts showing its notes."],
+  ["Runway", "How long the coffee on hand lasts at the weekly amount."],
+];
+
+const voice = [
+  ["Precise", "Days, grams and dates, always with units. 180g left, about 6 brews."],
+  ["Insider", "Use the field's words (rest, degassing, opening up, frozen) without explaining them."],
+  ["Calm", "No exclamation marks, streaks, confetti or celebrations. A bag reaching its window is just news."],
+  ["Short", "Sentence-case labels, one line where possible. Freeze, not Move to freezer."],
+];
+
+const logoDont = [
+  "Capitalize the wordmark or add a ligature to the two f's.",
+  "Move the bean into the o of roast.",
+  "Recolor the bean halves outside the listed colorways.",
+  "Outline it, add effects, or set it inside a box.",
+];
+
+const dont = [
+  "Café kitsch: steaming mugs, latte art, scattered decorative beans, wood textures.",
+  "Shadows on resting surfaces. Hairlines separate things; shadows are for menus and toasts.",
+  "Color for its own sake. Color means bag state or tasting notes.",
+  "Dark-roast cues: oily brown beans, fire, flames. Off Roast is for light-roast people.",
+  "A second display typeface.",
+];
+---
+
+<Base title="Brand guidelines" page="auth">
+  <div class="mx-auto max-w-[46rem] px-5 pt-6 pb-24 font-ui">
+    <header class="flex items-center justify-between gap-4 border-b border-line pb-4">
+      <a href="/" aria-label="Off Roast home" class="inline-flex min-h-11 items-center"><Wordmark /></a>
+      <span class="text-[0.82rem] text-muted">Brand guidelines</span>
+    </header>
+
+    <main id="main-content" class="pt-8">
+      <h1 class="page-title">Brand guidelines</h1>
+      <p class="mt-2 mb-0 max-w-[62ch] text-pretty text-muted">
+        Off Roast is a specialty coffee bag tracker built around one number: how many days a bag has rested. These are the rules for its name, voice, logo, color and type. Interface rules live in <code>DESIGN.md</code> in the repository.
+      </p>
+
+      <nav aria-label="On this page" class="mt-5 flex flex-wrap gap-x-4 text-[0.9rem]">
+        {["Name", "Voice", "Logo", "Color", "Type", "Terms", "Don't"].map((s) => (
+          <a href={`#${s.toLowerCase().replace(/[^a-z]+/g, "-")}`} class="inline-flex min-h-11 items-center text-muted hover:text-ink">{s}</a>
+        ))}
+      </nav>
+
+      <section id="name" class="settings-section mt-8">
+        <h2>Name</h2>
+        <p class="settings-intro">
+          Light-roast enthusiasts talk about rest as days off roast, and the name is that number. In running text, UI copy, page titles and metadata it is Off Roast, two words, title case. The domain is <code>offroast.app</code>.
+        </p>
+        <div class="overflow-x-auto rounded-md border border-line bg-surface">
+          <table class="w-full border-collapse text-[0.9rem]">
+            <thead>
+              <tr class="border-b border-line text-left text-[0.82rem] text-muted">
+                <th scope="col" class="px-4 py-2.5 font-normal">Write</th>
+                <th scope="col" class="px-4 py-2.5 font-normal">Not</th>
+              </tr>
+            </thead>
+            <tbody>
+              {write.map(([yes, no]) => (
+                <tr class="border-b border-line last:border-b-0">
+                  <td class="px-4 py-2.5 font-semibold">{yes}</td>
+                  <td class="px-4 py-2.5 text-muted">{no}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="voice" class="settings-section">
+        <h2>Voice</h2>
+        <p class="settings-intro">An enthusiast talking to an enthusiast. Exact, unfussy, a little dry.</p>
+        <dl class="settings-panel m-0">
+          {voice.map(([term, text]) => (
+            <div class="settings-row !items-baseline">
+              <dt class="w-24 shrink-0 font-semibold">{term}</dt>
+              <dd class="m-0 text-muted">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section id="logo" class="settings-section">
+        <h2>Logo</h2>
+        <p class="settings-intro">
+          The wordmark is lowercase off roast in Schibsted Grotesk 900 with -0.06em tracking. A two-tone coffee bean stands in for the o in off: ink on the left half, roast on the right, split by a curved cleft. The two f's are ordinary separate letters. Click a tile to open the SVG.
+        </p>
+        <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
+          {logos.map((l) => (
+            <li class="overflow-hidden rounded-md border border-line bg-surface">
+              <a href={l.file} class="grid min-h-36 place-items-center p-6" style={`background:${l.ground}`} aria-label={`${l.name} (SVG)`}>
+                <img src={l.file} alt="Off Roast" class="max-h-20 w-full max-w-[13rem] object-contain" loading="lazy" />
+              </a>
+              <div class="border-t border-line px-4 py-3">
+                <p class="m-0 font-semibold">{l.name}</p>
+                <p class="m-0 text-[0.88rem] text-muted">{l.use}</p>
+              </div>
+            </li>
+          ))}
+          {marks.map((m) => (
+            <li class="overflow-hidden rounded-md border border-line bg-surface">
+              <a href={m.file} class="grid min-h-36 place-items-center bg-sunken p-6" aria-label={`${m.name} (SVG)`}>
+                <img src={m.file} alt={m.name} width="72" height="72" class="size-[4.5rem]" loading="lazy" />
+              </a>
+              <div class="border-t border-line px-4 py-3">
+                <p class="m-0 font-semibold">{m.name}</p>
+                <p class="m-0 text-[0.88rem] text-muted">{m.use}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <h3 class="mt-6 mb-2 text-[1.05rem]">Using it</h3>
+        <ul class="m-0 grid list-disc gap-1 pl-5 text-[0.95rem]">
+          <li>Clear space: one bean height on every side.</li>
+          <li>Minimum size: wordmark 72px wide on screen, 20mm in print. Below that, use the icon or favicon alone.</li>
+          <li>Below 20px the bean is solid terracotta. The split doesn't hold up at favicon size.</li>
+        </ul>
+        <h3 class="mt-5 mb-2 text-[1.05rem]">Don't</h3>
+        <ul class="m-0 grid list-disc gap-1 pl-5 text-[0.95rem] text-muted">
+          {logoDont.map((t) => <li>{t}</li>)}
+        </ul>
+      </section>
+
+      <section id="color" class="settings-section">
+        <h2>Color</h2>
+        <p class="settings-intro">
+          Warm neutrals, one terracotta accent, and signal colors only for bag state and tasting notes. Roaster, origin, process and varietal stay neutral. No cool grays and no pure black.
+        </p>
+        <ul class="settings-panel">
+          {colors.map((c) => (
+            <li class="settings-row !flex-wrap">
+              <span class="flex shrink-0 overflow-hidden rounded-[4px] border border-line" aria-hidden="true">
+                <span class="block h-9 w-9" style={`background:${c.light}`}></span>
+                <span class="block h-9 w-9" style={`background:${c.dark}`}></span>
+              </span>
+              <span class="min-w-32 flex-1">
+                <span class="block font-semibold">{c.name}</span>
+                <span class="block text-[0.82rem] text-muted">{c.use}</span>
+              </span>
+              <span class="font-mono text-[0.82rem] text-muted tabular-nums">{c.light} / {c.dark}</span>
+            </li>
+          ))}
+        </ul>
+        <p class="mt-2 mb-0 text-[0.82rem] text-muted">Each swatch pair shows light, then dark.</p>
+
+        <h3 class="mt-6 mb-2 text-[1.05rem]">Bag state</h3>
+        <ul class="settings-panel">
+          {states.map((c) => (
+            <li class="settings-row !flex-wrap">
+              <span class="flex shrink-0 overflow-hidden rounded-[4px] border border-line" aria-hidden="true">
+                <span class="block h-9 w-9" style={`background:${c.light}`}></span>
+                <span class="block h-9 w-9" style={`background:${c.dark}`}></span>
+              </span>
+              <span class="min-w-32 flex-1 font-semibold">{c.name}</span>
+              <span class="font-mono text-[0.82rem] text-muted tabular-nums">{c.light} / {c.dark}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="type" class="settings-section">
+        <h2>Type</h2>
+        <p class="settings-intro">One family, Schibsted Grotesk. Weight does the work a second typeface would.</p>
+        <ul class="settings-panel">
+          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-[0.82rem] text-muted">Wordmark</span><span class="text-[1.6rem] leading-none font-black tracking-[-0.06em] lowercase">off roast</span></li>
+          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-[0.82rem] text-muted">Display, 800</span><span class="text-[2rem] leading-none font-extrabold tracking-[-0.02em]">21 days</span></li>
+          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-[0.82rem] text-muted">Title, 700</span><span class="text-[1.5rem] leading-tight font-bold">Nyeri, Kenya</span></li>
+          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-[0.82rem] text-muted">Body, 400</span><span>Rested three weeks, opening up.</span></li>
+          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-[0.82rem] text-muted">Label, 400</span><span class="text-[0.82rem]">Roasted Dec 1</span></li>
+        </ul>
+        <p class="mt-3 mb-0 max-w-[62ch] text-[0.9rem] text-muted">
+          Numbers compared across rows, like rest days, always use tabular figures. The marketing page is softer than the app: headlines at weight 500 with -0.03em tracking, on a warm paper canvas. The heavy display weight stays for day counts and the wordmark.
+        </p>
+      </section>
+
+      <section id="terms" class="settings-section">
+        <h2>Terms</h2>
+        <dl class="settings-panel m-0 mt-3">
+          {words.map(([term, text]) => (
+            <div class="settings-row !items-baseline">
+              <dt class="w-32 shrink-0 font-semibold">{term}</dt>
+              <dd class="m-0 text-muted">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section id="don-t" class="settings-section">
+        <h2>Don't</h2>
+        <ul class="m-0 mt-3 grid list-disc gap-1 pl-5 text-[0.95rem]">
+          {dont.map((t) => <li>{t}</li>)}
+        </ul>
+      </section>
+    </main>
+  </div>
+</Base>

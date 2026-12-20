@@ -8,3 +8,7 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
+
+/guidelines
+  X-Robots-Tag: noindex
+  Referrer-Policy: no-referrer
