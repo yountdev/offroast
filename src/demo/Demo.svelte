@@ -243,12 +243,8 @@
       {:else if page.view === "Stats"}{@const Stats = mods.Stats!.default}<Stats data={page.data} />
       {:else if page.view === "Bag"}{@const Detail = mods.Detail!.default}<Detail data={page.data} />
       {:else if page.view === "Order"}{@const OrderPage = mods.OrderPage!.default}<OrderPage {...page.data} today={screenData.today} />
-      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="mx-auto max-w-3xl">
-          <div class="page-head"><h1 class="page-title">Add a bag</h1></div>
-          <section class="rounded-md border border-line bg-surface p-5 sm:p-6">
-            <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} coffeeName={screenData.settings.coffee_name_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
-          </section>
-        </div>
+      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
+        <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} coffeeName={screenData.settings.coffee_name_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
       {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}

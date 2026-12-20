@@ -116,6 +116,7 @@
       today={day.value}
       lastRoastDate={currentLastRoastDate}
       {draftKey}
+      sectionNav
       submitLabel="Add bag"
       adding
       cancelHref="/"

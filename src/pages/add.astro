@@ -28,23 +28,19 @@ const recentRoastDate = known === null ? latestRoastDate : orderRoastDate;
 ---
 
 <App settings={settings} title="Add bag">
-  <div class="mx-auto max-w-3xl">
-    <div class="page-head">
-      <h1 class="page-title">Add a bag</h1>
-    </div>
-    <section class="rounded-md border border-line bg-surface p-5 sm:p-6">
-      <AddBag
-        client:load
-        {lists}
-        {today}
-        lastRoastDate={recentRoastDate}
-        {pricing}
-        agtron={settings.agtron_enabled}
-        coffeeName={settings.coffee_name_enabled}
-        rest={rest.enabled}
-        fromOrder={known}
-        roaster={known ? Astro.url.searchParams.get("roaster") : null}
-      />
-    </section>
+  <div class="page-head">
+    <h1 class="page-title">Add a bag</h1>
   </div>
+  <AddBag
+    client:load
+    {lists}
+    {today}
+    lastRoastDate={recentRoastDate}
+    {pricing}
+    agtron={settings.agtron_enabled}
+    coffeeName={settings.coffee_name_enabled}
+    rest={rest.enabled}
+    fromOrder={known}
+    roaster={known ? Astro.url.searchParams.get("roaster") : null}
+  />
 </App>
