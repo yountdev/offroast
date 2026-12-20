@@ -252,6 +252,7 @@
       !coffeeName &&
       fieldErrors.identity &&
       hasBagIdentity({
+        name: values.name,
         origin: values.origin,
         roaster: values.roaster,
         region: values.region,
@@ -381,7 +382,7 @@
               }
             }
             if (filledExtras > 0) moreOpen = true;
-            if (dirty) {
+            if (dirty || coffeeName) {
               draftRestored = true;
               restored = true;
             } else {
@@ -502,6 +503,7 @@
       else if (trimmedName.length > 120) nextErrors.name = "Name can be at most 120 characters.";
     } else if (
       !hasBagIdentity({
+        name: values.name,
         origin: values.origin,
         roaster: values.roaster,
         region: values.region,
@@ -1034,7 +1036,11 @@
         {#if fieldErrors.identity}
           <p id={`${formId}-identity-error`} class="note note-error" role="alert">{fieldErrors.identity}</p>
         {/if}
-        <div bind:this={identityBox} class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
+        <div
+          bind:this={identityBox}
+          role="group"
+          aria-describedby={fieldErrors.identity ? `${formId}-identity-error` : undefined}
+          class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
           <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
         </div>

@@ -77,10 +77,17 @@ async function imageRow(db: D1Database, bagId: number) {
   return row;
 }
 
+async function requireNameWhenEnabled(db: D1Database, name: string) {
+  if (name.trim()) return;
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'coffee_name_enabled'").first<{ value: string }>();
+  if ((row?.value ?? "1") === "1") throw badRequest("Give the bag a name.");
+}
+
 export const bags = {
   list: action(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, filters, today ?? ctx.today())),
   get: action(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, id, today ?? ctx.today())),
   create: action(bagCreate, async ({ today, ...bag }, ctx) => {
+    await requireNameWhenEnabled(ctx.db, bag.name);
     const created = await createBag(ctx.db, bag, today ?? ctx.today());
     if (created.product_url) {
       const res = await ctx.images.scrape(ctx.db, created.id, created.product_url).catch(() => null);
@@ -96,6 +103,7 @@ export const bags = {
             .bind(patch.id)
             .first<{ product_url: string | null; image_key: string | null }>()
         : null;
+    if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, patch.name);
     const updated = await updateBag(ctx.db, patch, today ?? ctx.today());
     if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
       const res = await ctx.images.scrape(ctx.db, updated.id, patch.product_url, before?.image_key).catch(() => null);
