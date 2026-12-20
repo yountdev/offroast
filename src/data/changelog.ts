@@ -22,11 +22,11 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-20-demo",
     date: "2026-12-20",
-    title: "A lighter demo",
+    title: "Performance improvements",
     highlights: [
       {
-        lead: "Fewer downloads",
-        body: "The demo loads screens as you open them. The footer stays out of the way while your bags load.",
+        lead: "Faster app and demo",
+        body: "Pages load faster across the signed-in app and demo, with demo screens loaded on demand.",
       },
     ],
     improvements: ["Roaster names in the bag list are easier to tap."],
