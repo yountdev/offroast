@@ -208,18 +208,23 @@
   const showEmptied = $derived(bag.state === "empty");
   const openedDetail = $derived(
     [
-      bag.rest_at_open !== null && `rested ${plural(bag.rest_at_open, "day")}`,
+      bag.rest_at_open !== null && `${plural(bag.rest_at_open, "day")} rested when opened`,
       bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")} so far`,
     ]
-      .filter(Boolean)
-      .join(", "),
+      .filter((part): part is string => Boolean(part))
+      .map((part, i) => (i === 0 ? part[0].toUpperCase() + part.slice(1) : part)),
   );
-  const emptiedDetail = $derived(bag.days_open !== null ? `open ${plural(bag.days_open, "day")}` : "");
+  const emptiedDetail = $derived(bag.days_open !== null ? [`Open ${plural(bag.days_open, "day")}`] : []);
+
+  const linkButton =
+    "inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2";
+  const rowActions =
+    "col-start-2 flex items-center gap-4 text-label pointer-coarse:-mx-2 pointer-coarse:-mb-2 pointer-coarse:gap-1 sm:col-start-3 sm:justify-end sm:pointer-coarse:mb-0";
 
   const rowError = $derived(error && errorAt ? errorAt : null);
 
   type HistoryEntry =
-    | { kind: "opened" | "emptied"; key: string; sort: string; label: string; tone: string; value: string | null; detail: string }
+    | { kind: "opened" | "emptied"; key: string; sort: string; label: string; tone: string; value: string | null; detail: string[] }
     | { kind: "freeze"; key: string; sort: string; freeze: Freeze };
 
   const history = $derived(
@@ -322,13 +327,13 @@
   {#if history.length}
     <section class="rounded-md border border-line bg-surface px-5 py-4">
       <h2 class="panel-heading mb-3">History</h2>
-      <ul class="m-0 grid list-none divide-y divide-line p-0 font-ui text-ui">
+      <ul class="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 p-0 font-ui text-ui sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         {#each history as entry (entry.key)}
-          <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+          <li class="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
             {#if entry.kind === "freeze"}
               {@const f = entry.freeze}
               {#if editingFreeze === f.id}
-                <div class="flex flex-wrap items-end gap-[0.6rem]">
+                <div class="col-span-full flex flex-wrap items-end gap-[0.6rem]">
                   <label class="stack">
                     Froze
                     <DateInput
@@ -360,18 +365,20 @@
                   {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
                 </div>
               {:else}
-                <span>
-                  <span class="chip tone-{STATE_TONE.frozen} min-w-[4.5rem] justify-center">{f.mode === "doses" ? "Froze doses" : "Froze"}</span>
-                  <span class="ml-1.5">{formatDate(f.started_on)} to {f.ended_on ? formatDate(f.ended_on) : "now"}</span>
-                  <span class="muted tabular-nums"> ({plural(daysBetween(f.started_on, f.ended_on ?? today), "day")})</span>
-                </span>
-                <span class="flex items-center gap-3 text-label">
-                  <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => startEditFreeze(f)}>Edit</button>
+                <span class="chip tone-{STATE_TONE.frozen} justify-self-start">{f.mode === "doses" ? "Froze doses" : "Froze"}</span>
+                <div class="min-w-0">
+                  <p class="m-0 text-ink">
+                    <span class="whitespace-nowrap">{formatDate(f.started_on)}</span> to <span class="whitespace-nowrap">{f.ended_on ? formatDate(f.ended_on) : "now"}</span>
+                  </p>
+                  <p class="m-0 text-label text-muted">{f.ended_on ? plural(daysBetween(f.started_on, f.ended_on), "day") : `${plural(daysBetween(f.started_on, today), "day")} so far`}</p>
+                </div>
+                <span class={rowActions}>
+                  <button type="button" class={linkButton} onclick={() => startEditFreeze(f)}>Edit</button>
                   {#if f.ended_on !== null}
                     {#if confirmRemove === f.id}
                       <button
                         type="button"
-                        class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-danger pointer-coarse:min-h-11 pointer-coarse:px-2"
+                        class="{linkButton} font-semibold text-danger hover:text-danger"
                         disabled={busy}
                         onclick={() => {
                           errorAt = entry.key;
@@ -380,11 +387,11 @@
                       >
                         Confirm remove
                       </button>
-                      <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => (confirmRemove = null)}>Cancel</button>
+                      <button type="button" class={linkButton} onclick={() => (confirmRemove = null)}>Cancel</button>
                     {:else}
                       <button
                         type="button"
-                        class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-danger pointer-coarse:min-h-11 pointer-coarse:px-2"
+                        class="{linkButton} hover:text-danger"
                         onclick={() => (confirmRemove = f.id)}
                       >
                         Remove
@@ -392,10 +399,10 @@
                     {/if}
                   {/if}
                 </span>
-                {#if rowError === entry.key}<p class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
+                {#if rowError === entry.key}<p class="col-span-full m-0 text-label text-danger" role="alert">{error}</p>{/if}
               {/if}
             {:else if editingDate === entry.kind}
-              <div class="flex flex-wrap items-end gap-[0.6rem]">
+              <div class="col-span-full flex flex-wrap items-end gap-[0.6rem]">
                 <label class="stack">
                   {entry.label}
                   <DateInput
@@ -417,18 +424,20 @@
                 {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
               </div>
             {:else}
-              <span>
-                <span class="chip tone-{entry.tone} min-w-[4.5rem] justify-center">{entry.label}</span>
+              <span class="chip tone-{entry.tone} justify-self-start">{entry.label}</span>
+              <div class="min-w-0">
                 {#if entry.value}
-                  <span class="ml-1.5">{formatDate(entry.value)}</span>
-                  {#if entry.detail}<span class="muted"> ({entry.detail})</span>{/if}
+                  <p class="m-0 text-ink">{formatDate(entry.value)}</p>
+                  {#if entry.detail.length}<p class="m-0 text-label text-muted">{#each entry.detail as part, i (part)}{#if i > 0}{", "}{/if}<span class="whitespace-nowrap">{part}</span>{/each}</p>{/if}
                 {:else}
-                  <span class="muted ml-1.5">Not recorded</span>
+                  <p class="m-0 text-muted">Not recorded</p>
                 {/if}
+              </div>
+              <span class={rowActions}>
+                <button type="button" class={linkButton} onclick={() => startEditDate(entry.kind)}>
+                  {entry.value ? "Edit" : "Add date"}
+                </button>
               </span>
-              <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2 text-label" onclick={() => startEditDate(entry.kind)}>
-                {entry.value ? "Edit" : "Add date"}
-              </button>
             {/if}
           </li>
         {/each}

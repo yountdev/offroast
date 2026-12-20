@@ -133,13 +133,14 @@
         </div>
 
         <div class="grid min-w-0 gap-5">
-          {#if hasProfile}<dl class="m-0 grid gap-3.5 rounded-md border border-line bg-surface px-5 py-4 font-ui">
+          {#if hasProfile}<section class="rounded-md border border-line bg-surface px-5 py-4">
+            <h2 class="panel-heading mb-3">Details</h2>
+            <dl class="m-0 grid gap-3.5 font-ui">
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-label text-muted">Order</dt>
                   <dd class="m-0 text-ui text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
-                      >: {price.order.summary}</span
-                    >
+                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">{price.order.label}</a>
+                    <p class="m-0 text-label text-muted">{price.order.summary}</p>
                   </dd>
                 </div>{/if}
               {#each provenance as row}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
@@ -193,7 +194,8 @@
                     </a>
                   </dd>
                 </div>{/if}
-            </dl>{/if}
+            </dl>
+          </section>{/if}
           {@render history()}
         </div>
       </div>{/snippet}

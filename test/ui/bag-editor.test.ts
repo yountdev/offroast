@@ -67,7 +67,7 @@ const frozenFrom = (state_before: "sealed" | "open", overrides: Partial<Bag> = {
 const setup = (b: Bag) => render(BagEditor, { props: { bag: b, lists, today: "2026-12-10" } });
 const section = () => screen.queryByRole("heading", { name: "History" });
 const rowLabels = () =>
-  [...(section()?.parentElement?.querySelectorAll("li > span:first-child > span:first-child") ?? [])].map((el) => el.textContent);
+  [...(section()?.parentElement?.querySelectorAll("li > .chip") ?? [])].map((el) => el.textContent);
 
 describe("frozen doses", () => {
   it("offers both freeze modes on open bags", () => {
