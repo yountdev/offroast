@@ -6,6 +6,7 @@
     "show_roast_level": true,
     "rewind_dismissed": 0,
     "rewind_enabled": true,
+    "up_next_enabled": true,
     "price_tracking": true,
     "agtron_enabled": false
   },
@@ -2792,6 +2793,7 @@
       "show_roast_level": true,
       "rewind_dismissed": 0,
       "rewind_enabled": true,
+    "up_next_enabled": true,
       "price_tracking": true,
       "agtron_enabled": false
     },

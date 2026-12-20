@@ -9,7 +9,7 @@
   export let data: Awaited<ReturnType<typeof loadQueue>>;
   const { settings, grams, weeks: runway } = data;
   const onHand = data.onHand.sort(compareQueue);
-  const next = nextToOpen(onHand);
+  const next = settings.up_next_enabled ? nextToOpen(onHand) : null;
   const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
 
   export let search: string;

@@ -2,7 +2,7 @@
   import { actions } from "../lib/client";
   import { untrack } from "svelte";
 
-  type Key = "show_roast_level" | "rewind_enabled" | "price_tracking" | "agtron_enabled";
+  type Key = "show_roast_level" | "rewind_enabled" | "price_tracking" | "agtron_enabled" | "up_next_enabled";
   type Item = { key: Key; title: string; hint: string; on: boolean };
 
   let { items, onchange }: { items: Item[]; onchange?: (key: Key, on: boolean) => void } = $props();

@@ -64,6 +64,7 @@ const settings: Settings = {
   show_roast_level: false,
   rewind_dismissed: 0,
   rewind_enabled: false,
+  up_next_enabled: true,
   price_tracking: false,
   agtron_enabled: false,
 };
@@ -229,6 +230,13 @@ describe("Queue UpNext integration", () => {
   it.each(["", "?view=open", "?view=sealed", "?view=frozen"])("shows UpNext on every tab (%s)", (search) => {
     const { container } = render(Queue, { props: { data: queueData, search } });
     expect(container.querySelectorAll("section[data-up-next]")).toHaveLength(1);
+  });
+
+  it("hides UpNext when up_next_enabled is false", () => {
+    const { container } = render(Queue, {
+      props: { data: { ...queueData, settings: { ...settings, up_next_enabled: false } }, search: "" },
+    });
+    expect(container.querySelectorAll("section[data-up-next]")).toHaveLength(0);
   });
 
   it("renders a single UpNext band with no per-page Rest windows switch", () => {

@@ -14,15 +14,17 @@ export interface Settings {
   price_tracking: boolean;
   /** Agtron readings on bags. Off by default. */
   agtron_enabled: boolean;
+  /** Up next suggestion band on Queue. On by default. */
+  up_next_enabled: boolean;
 }
 
-const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false };
+const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false, up_next_enabled: true };
 
 export async function getSettings(db: D1Database): Promise<Settings> {
   const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
   const settings = { ...DEFAULTS };
   for (const { key, value } of results) {
-    if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled") settings[key] = value === "1";
+    if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled" || key === "up_next_enabled") settings[key] = value === "1";
     else if ((key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") && Number.isFinite(Number(value))) settings[key] = Number(value);
   }
   return settings;

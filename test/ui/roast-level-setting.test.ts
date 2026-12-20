@@ -52,6 +52,7 @@ const settings = (show_roast_level: boolean): Settings => ({
   show_roast_level,
   rewind_dismissed: 0,
   rewind_enabled: false,
+  up_next_enabled: true,
   price_tracking: false,
   agtron_enabled: false,
 });

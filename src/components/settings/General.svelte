@@ -14,6 +14,12 @@
   <SettingToggles
     items={[
       {
+        key: "up_next_enabled",
+        title: "Up next",
+        hint: "Suggests the next bag to open at the top of Queue.",
+        on: settings.up_next_enabled,
+      },
+      {
         key: "show_roast_level",
         title: "Show roast level",
         hint: "Shows UL to D on lists, plus a roast chart in Stats.",
