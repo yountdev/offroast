@@ -1,29 +1,23 @@
 ---
 import Icon from "../Icon.svelte";
 import Base from "../../layouts/Base.astro";
+import BagArt from "./BagArt.astro";
 import Wordmark from "./Wordmark.astro";
 import RestComparison from "./RestComparison.astro";
-import SampleQueue from "./SampleQueue.astro";
-import RoastCalculator from "./RoastCalculator.astro";
+import SupplyCalculator from "./SupplyCalculator.astro";
 
-const questions = [
-  {
-    question: "How do you count days rested?",
-    answer: "Roast day is day zero. Each day after that adds one, except for days you mark the bag as frozen. You can freeze and thaw the same bag more than once.",
-  },
-  {
-    question: "How long should I rest my coffee?",
-    answer: "Start with the roaster’s suggestion for that coffee. Off Roast shows how many days each bag has rested so you can compare it with the window you like.",
-  },
-  {
-    question: "Do I need to log every brew?",
-    answer: "No. Enter the weight of each bag and mark it empty when you finish it. Off Roast uses the total weight of your remaining bags and how much you brew each week to estimate how long your coffee will last.",
-  },
-  {
-    question: "Can I sign up yet?",
-    answer: "Off Roast is in private preview. You can try the full demo without an account.",
-  },
-];
+import StateChip from "../bags/StateChip.svelte";
+import snapshot from "../../demo/queue-snapshot.json";
+import type { QueueSnapshot } from "../../demo/snapshot";
+import { nextToOpen } from "../../lib/rest-ui";
+
+const { onHand } = (snapshot as QueueSnapshot).data;
+const next = nextToOpen(onHand);
+const moreBags = ["frozen", "open", "sealed"]
+  .map(state => onHand.find(bag => bag.state === state && bag.id !== next?.id))
+  .filter(bag => bag !== undefined)
+  .sort((a, b) => (b.days_rested ?? -1) - (a.days_rested ?? -1));
+const sampleBags = next ? [next, ...moreBags] : moreBags;
 ---
 
 <Base page="landing">
@@ -32,50 +26,118 @@ const questions = [
       <nav class="wrap flex items-center justify-between" aria-label="Main">
         <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
         <div class="links flex items-center">
-          <a href="#faq">FAQ</a>
           <a href="/login" class="sign-in">Sign in</a>
         </div>
       </nav>
     </header>
 
-    <main>
+    <main id="main-content">
       <div class="hero wrap">
         <div class="intro">
-          <h1>Which bag<br /> should you<br /> open next?</h1>
-          <p class="lead">Off Roast tracks how long each coffee has rested since roasting. The count pauses in the freezer and resumes when you thaw the bag.</p>
-          <div class="flex flex-wrap items-center gap-3 max-sm:grid">
-            <a class="btn h-12 px-5" href="/demo">See the demo</a>
-            <RoastCalculator />
-          </div>
-          <p class="availability">No account needed. Changes stay in your browser.</p>
+          <h1>Which bag<br /> should you<br /> open <span>next?<svg viewBox="0 0 245 28" fill="none" aria-hidden="true">
+              <path d="M5 22Q96 -2 237 10Q144 8 65 23" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg></span></h1>
+          <p class="lead">Two bags on the shelf. Three behind the ice cubes. Know what’s ready to brew, what needs more rest, and when to order more.</p>
+          <a class="action" href="/demo">Try the demo <Icon name="arrow-right" /></a>
+          <p class="preview">Sample bags. No account needed.</p>
         </div>
         <RestComparison />
       </div>
 
-      <section class="queue" id="queue" aria-labelledby="queue-title">
-        <div class="wrap"><SampleQueue /></div>
+      {next && (
+        <section class="queue-preview wrap" aria-labelledby="queue-title">
+          <div class="intro">
+            <h2 id="queue-title">What if you have {onHand.length}&nbsp;bags?</h2>
+            <p class="lead">
+              Off Roast picks <b>{next.name}</b> from the demo queue.
+              {next.days_rested !== null && next.days_frozen > 0 && (
+                <> It was roasted <b>{next.days_rested + next.days_frozen} days</b> ago and spent <b class="frozen-time">{next.days_frozen} days<svg viewBox="0 0 100 38" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M76 5C53 -1 4 5 3 20S52 39 82 31C110 23 98 3 61 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+                </svg></b> in the freezer, where resting stops. </>
+              )}
+              {next.days_rested !== null && (
+                <>That leaves <strong>{next.days_rested} days rested</strong>, the most of any unopened bag.</>
+              )}
+            </p>
+          </div>
+          <ul class="sample" aria-label="Sample bags by days rested">
+            {sampleBags.map(bag => (
+              <li>
+                <a class:list={["sample-row", { recommended: bag.id === next.id }]} href={`/demo#/bags/${bag.id}`}>
+                  <span class="thumbnail">
+                    {bag.image_key && (
+                      <img src={`/demo-bags/${bag.image_key.split("/").pop()}`} alt="" width="64" height="64" loading="lazy" />
+                    )}
+                    {bag.id === next.id && <span class="pick">Up next</span>}
+                  </span>
+                  <span class="coffee">
+                    <strong>{bag.name}</strong>
+                    <span>{bag.roaster?.name}</span>
+                  </span>
+                  <StateChip state={bag.state} />
+                  {bag.days_rested !== null && (
+                    <span class="rest">
+                      <strong>{bag.days_rested}</strong>
+                      {bag.days_rested === 1 ? "day" : "days"} rested
+                    </span>
+                  )}
+                  <span class="go"><Icon name="arrow-right" /></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <a class="more" href="/demo">See all {onHand.length}&nbsp;bags <Icon name="arrow-right" /></a>
+        </section>
+      )}
+
+      <section class="supply-section" id="supply" aria-labelledby="supply-title">
+        <div class="wrap"><SupplyCalculator bags={sampleBags} /></div>
       </section>
 
       <section class="faq wrap" id="faq" aria-labelledby="faq-title">
-        <h2 id="faq-title">Common questions</h2>
-        <div>
-          {questions.map(({question, answer}) => (
-            <details>
-              <summary>
-                {question}
-                <span class="expand"><Icon name="plus" /></span>
-                <span class="collapse-icon"><Icon name="minus" /></span>
-              </summary>
-              <p>{answer}</p>
-            </details>
-          ))}
+        <h2 id="faq-title">Questions<br /> about <span>Off Roast<svg viewBox="0 0 240 68" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M5 11 236 2l-4 14 7 3-4 28 3 10L3 66l3-12-5-3 6-23-4-2Z" fill="currentColor" />
+        </svg></span></h2>
+        <div class="answers">
+          <details name="offroast-faq" open>
+            <summary>Can I track my own coffee?</summary>
+            <p>You can <a href="/demo#/add">add your own bags in the demo</a>. Changes stay in this browser, and you can reset the demo anytime. Sign-ups are closed during the private preview.</p>
+          </details>
+          <details name="offroast-faq">
+            <summary>Do I need to log every brew?</summary>
+            <p>No. Add a bag with its roast date, then mark it open, frozen or empty as you go.</p>
+          </details>
+          <details name="offroast-faq">
+            <summary>How do you count days rested?</summary>
+            <p>Roast day is day zero. Time in the freezer doesn’t count. If you freeze a bag on day 14 and thaw it a month later, it still has 14 days rested.</p>
+          </details>
+          <details name="offroast-faq">
+            <summary>How does Off Roast pick the next bag?</summary>
+            <p>By default, Off Roast picks the sealed or frozen bag with the most days rested. Turn on rest windows and it also considers which coffees are at or past their peak.</p>
+          </details>
+          <details name="offroast-faq">
+            <summary>Can I set rest times by roaster?</summary>
+            <p>Yes. Turn on rest windows in Settings, then set a minimum rest time for each roaster. You can override it for any bag.</p>
+          </details>
+        </div>
+      </section>
+      <section class="closing" aria-labelledby="closing-title">
+        <div class="wrap">
+          <h2 id="closing-title">Go on, open<br /> the good stuff.</h2>
+          <p>We’ve stocked the demo with {onHand.length}&nbsp;bags. No&nbsp;account&nbsp;needed.</p>
+          <a class="action" href="/demo">Try the demo <Icon name="arrow-right" /></a>
+          <div class="fan" aria-hidden="true">
+            <div class="left"><BagArt coffee="Nyeri" /></div>
+            <div class="right"><BagArt coffee="Guji" /></div>
+            <div class="center"><BagArt coffee="Huila" /></div>
+          </div>
         </div>
       </section>
     </main>
 
     <footer>
       <div class="wrap flex items-center justify-between">
-        <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
+        <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark ink /></a>
         <div class="flex items-center gap-6">
           <a class="back" href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">GitHub</a>
           <a class="back" href="#top">
@@ -88,167 +150,341 @@ const questions = [
   </div>
 </Base>
 
+<script>
+  const list = document.querySelector<HTMLElement>(".answers")!;
+  let width = 0;
+
+  function reserve() {
+    width = list.offsetWidth;
+    list.style.minHeight = "";
+    const probe = list.cloneNode(true) as HTMLElement;
+    probe.classList.add("probe");
+    probe.inert = true;
+    probe.style.width = `${width}px`;
+    list.closest(".landing")!.append(probe);
+    const items = probe.querySelectorAll("details");
+    items.forEach(item => item.removeAttribute("name"));
+    let tallest = 0;
+    for (const item of items) {
+      items.forEach(other => other.toggleAttribute("open", other === item));
+      tallest = Math.max(tallest, Math.ceil(probe.getBoundingClientRect().height));
+    }
+    probe.remove();
+    list.style.minHeight = `${tallest}px`;
+  }
+
+  reserve();
+  document.fonts.ready.then(reserve);
+  new ResizeObserver(() => {
+    if (list.offsetWidth !== width) reserve();
+  }).observe(list);
+</script>
+
 <style>
   .landing {
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
-    --paper: light-dark(#f9f8f4, var(--color-bg));
-    --spacing-y: clamp(4rem, 7vw, 6rem);
+    --paper: light-dark(#fff4d6, #231e19);
+    --lemon: #ffdf48;
+    --closing-bg: light-dark(#ffdf48, #f2c230);
+    --supply-bg: light-dark(#1c1a15, #130f0b);
+    --rule: color-mix(in srgb, currentColor 10%, transparent);
+    --action-bg: light-dark(var(--color-ink), #fff4d6);
+    --action-fg: light-dark(var(--paper), #1c1a15);
     background: var(--paper);
-    -webkit-font-smoothing: antialiased;
-  }
-  .wrap {
-    width: min(74rem, 88%);
-    margin-inline: auto;
-  }
-  header {
-    border-bottom: 1px solid var(--color-line);
-  }
-  nav, footer .wrap {
-    min-height: 4.5rem;
-  }
-  .logo, .links a, .back {
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-    text-decoration: none;
-  }
-  .logo {
     color: var(--color-ink);
+    --section-space: clamp(3rem, 5vw, 5rem);
+    --heading-size: clamp(2.5rem, 4vw, 3.75rem);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .links a, .back {
-    color: var(--color-muted);
-    transition: color 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+  .wrap { width: min(88%, 78rem); margin-inline: auto; }
+  nav, footer .wrap { min-height: 5.5rem; border-bottom: 1px solid var(--rule); }
+  .landing a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+  .back:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .landing .sign-in {
+    min-height: 2.75rem;
+    padding-inline: 1.25rem;
+    border: 1.5px solid currentColor;
+    border-radius: 8px;
+    font-weight: 600;
   }
-  .logo, .back, .sign-in, .links a[href="#faq"] {
-    display: inline-flex;
+  .landing .sign-in:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+  .landing .sign-in:active { background: color-mix(in srgb, currentColor 16%, transparent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .sign-in { transition: background-color 160ms var(--ease); }
   }
-  .links, .back {
-    gap: 1.5rem;
-    font-size: 0.9375rem;
-    font-weight: 500;
+  .landing .action {
+    min-height: 3.25rem;
+    padding-inline: 1.75rem;
+    gap: 0.75rem;
+    border-radius: 8px;
+    background: var(--action-bg);
+    color: var(--action-fg);
+    font-weight: 600;
   }
-  .back { gap: 0.5rem; }
-  .links a:hover, .back:hover { color: var(--color-ink); }
-  .sign-in {
-    min-height: 2.25rem;
-    border: 1px solid var(--color-line);
-    border-radius: 6px;
-    padding: 0 1rem;
-    color: var(--color-ink);
+  .landing .action:hover { background: color-mix(in srgb, var(--action-bg) 85%, var(--action-fg)); }
+  .landing .action:active { background: color-mix(in srgb, var(--action-bg) 72%, var(--action-fg)); }
+  .landing :global(:focus-visible) { outline: 2px solid currentColor; outline-offset: 4px; }
+  .landing .action:focus-visible { outline-color: var(--action-bg); }
+  @media (forced-colors: active) {
+    .landing .action { border: 1px solid; }
   }
-  .sign-in:hover {
-    background: var(--color-sunken);
-    border-color: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  @media (prefers-reduced-motion: no-preference) {
+    .landing .action { transition: background-color 160ms var(--ease), transform 120ms var(--ease); }
+    .landing .action:active { transform: translateY(1px); }
+    .action :global([aria-hidden]), .more :global([aria-hidden]), .go { transition: transform 200ms var(--ease); }
+    .landing .action:hover :global([aria-hidden]), .more:hover :global([aria-hidden]) { transform: translateX(4px); }
+    .sample-row:is(:hover, :focus-visible) .go { transform: translateX(3px); }
   }
-  @media (pointer: coarse) {
-    .sign-in { min-height: 44px; }
-  }
-  .hero, .faq {
+  .hero, .queue-preview, .faq {
     display: grid;
-    grid-template-columns: 0.92fr 1.08fr;
-    column-gap: 7%;
-    padding-block: var(--spacing-y);
-  }
-  .hero {
+    grid-template-columns: 1fr 1.1fr;
+    gap: 5%;
     align-items: center;
-    padding-block: clamp(4rem, 7vw, 6.5rem);
+    padding-block: var(--section-space);
   }
-  h1 {
-    margin-block: 0 1.5rem;
-    font-size: clamp(3.25rem, 5.75vw, 5rem);
-    font-weight: 500;
-    letter-spacing: -0.03em;
-    line-height: 1.04;
-    text-wrap: initial;
-  }
-  .lead {
-    max-width: 26rem;
-    margin-bottom: 1.75rem;
-    font-size: 1.125rem;
-    line-height: 1.55;
-    color: var(--color-muted);
-    text-wrap: pretty;
-  }
-  .availability {
-    margin-top: 0.75rem;
-    font-size: 0.875rem;
-    color: var(--color-muted);
-  }
-  .queue {
-    padding-block: var(--spacing-y);
-    border-block: 1px solid var(--color-line);
-    background: var(--color-surface);
-  }
-  .faq h2 {
+  h1, h2 {
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.02;
     margin: 0;
-    font-size: clamp(2rem, 3.2vw, 2.75rem);
-    font-weight: 500;
-    letter-spacing: -0.025em;
-    line-height: 1.15;
   }
-  details {
-    border-bottom: 1px solid var(--color-line);
+  h1 { font-size: clamp(4rem, 7.25vw, 6.5rem); }
+  h1 span { position: relative; white-space: nowrap; }
+  h1 svg { position: absolute; width: 100%; left: 0; bottom: -0.05em; color: var(--lemon); }
+  .lead { max-width: 28rem; margin-block: 1.5rem 2rem; font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }
+  .preview { margin-top: 1rem; max-width: 23rem; font-size: 0.875rem; color: var(--color-muted); }
+  .supply-section {
+    background: var(--supply-bg);
+    color: #fff4d6;
+    border-block: 1px solid light-dark(transparent, rgb(255 223 72 / 16%));
   }
-  details:first-child { border-top: 1px solid var(--color-line); }
+  h2 { font-size: var(--heading-size); text-wrap: balance; }
+  .faq { align-items: start; }
+  .faq h2 { font-size: clamp(2.5rem, 4.9vw, 4.5rem); line-height: 1.08; }
+  .faq h2 span { margin-left: 0.12em; position: relative; isolation: isolate; white-space: nowrap; color: #1c1a15; }
+  .faq h2 span::selection { background: #1c1a15; color: var(--lemon); }
+  .faq h2 svg { position: absolute; z-index: -1; width: 108%; height: 108%; left: -4%; top: -1%; color: var(--lemon); }
+  .probe { position: absolute; visibility: hidden; pointer-events: none; }
+  .probe details::details-content { transition: none; }
+  .answers { --divider: color-mix(in srgb, currentColor 24%, transparent); border-top: 1px solid var(--divider); }
+  details { border-bottom: 1px solid var(--divider); }
   summary {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 1fr 1.25rem;
     align-items: center;
     gap: 1rem;
-    padding: 1.25rem 0;
-    font-size: 1.0625rem;
-    font-weight: 500;
-    color: var(--color-ink);
-    list-style: none;
+    margin-inline: -0.625rem;
+    padding: 1.25rem 0.625rem;
     cursor: pointer;
-    transition: color 160ms var(--ease);
+    list-style: none;
+    font-size: clamp(1.125rem, 1.6vw, 1.375rem);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    text-wrap: pretty;
   }
+  .faq summary:focus-visible { outline-offset: -4px; }
   summary::-webkit-details-marker { display: none; }
-  summary span {
-    display: inline-flex;
-    color: var(--color-muted);
-    transition: color 160ms var(--ease);
+  summary::before, summary::after {
+    content: "";
+    grid-area: 1 / 2;
+    height: 2px;
+    background: currentColor;
   }
-  summary:hover span, details[open] summary span { color: var(--color-ink); }
-  details[open] .expand, details:not([open]) .collapse-icon { display: none; }
-  details p {
-    margin: 0;
-    padding: 0 2rem 1.25rem 0;
-    color: var(--color-muted);
-    line-height: 1.6;
+  summary::after { transform: rotate(90deg); }
+  details[open] summary::after { transform: rotate(0deg); }
+  details p { max-width: 56ch; padding: 0 1rem 1.5rem 0; line-height: 1.6; text-wrap: pretty; }
+  .landing details a { display: inline; text-decoration: underline; text-underline-offset: 0.16em; }
+  @media (hover: hover) {
+    summary:hover, .landing details a:hover { color: var(--color-accent); }
   }
-  footer {
-    padding-block: 0.75rem;
-    border-top: 1px solid var(--color-line);
-  }
-  footer .logo { width: 7.5rem; }
-  @media (prefers-reduced-motion: reduce) {
-    .links a, .back, summary, summary span { transition: none; }
-  }
-  @media (min-width: 64rem) and (max-width: 79.999rem) {
-    .wrap { width: 91%; }
-    .hero, .faq { column-gap: 4.5%; }
-  }
-  @media (max-width: 63.999rem) {
-    .wrap { width: min(36rem, calc(100% - 2.5rem)); }
-    .hero, .faq {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: 2.5rem;
+  @media (prefers-reduced-motion: no-preference) {
+    summary { transition: color 160ms var(--ease); }
+    summary::after { transition: transform 240ms var(--ease); }
+    @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+      details::details-content {
+        interpolate-size: allow-keywords;
+        height: 0;
+        overflow: clip;
+        opacity: 0;
+        transition: height 300ms var(--ease), opacity 180ms ease-out, content-visibility 300ms allow-discrete;
+      }
+      details[open]::details-content { height: auto; opacity: 1; }
     }
-    .landing { --spacing-y: 3.5rem; }
-    .hero { padding-block: 3.25rem; }
-    h1 { font-size: clamp(3rem, 10.5vw, 4.25rem); }
-    .lead { max-width: none; }
-    .links { gap: 1.25rem; }
   }
-  @media (max-width: 39.999rem) {
-    nav, footer .wrap { min-height: 4rem; }
-    .hero { padding-block: 2.75rem; row-gap: 2rem; }
-    .logo { width: 7.5rem; }
-    .links { gap: 1rem; font-size: 0.875rem; }
-    .sign-in { padding: 0 0.75rem; }
-    h1 { margin-block: 0 1.25rem; font-size: clamp(2.5rem, 12vw, 4rem); }
-    .lead { margin-bottom: 1.5rem; font-size: 1rem; }
-    summary { font-size: 1rem; }
+  .queue-preview {
+    grid-template-columns: 1.1fr 1fr;
+    grid-template-areas: "list intro" "list more";
+    row-gap: 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .queue-preview .intro { grid-area: intro; align-self: end; }
+  .queue-preview .sample { grid-area: list; }
+  .landing .more {
+    grid-area: more;
+    align-self: start;
+    justify-self: start;
+    gap: 0.625rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    text-decoration: underline solid var(--lemon) 0.15em;
+    text-underline-offset: 0.25em;
+    text-decoration-skip-ink: none;
+  }
+  .queue-preview h2 { max-width: 14ch; font-size: clamp(2.75rem, 5vw, 4.5rem); }
+  .queue-preview .lead { max-width: 35ch; line-height: 1.65; }
+  .queue-preview .lead b { font-weight: 600; white-space: nowrap; }
+  .frozen-time { position: relative; isolation: isolate; margin-inline: 0.55em; }
+  .frozen-time svg {
+    position: absolute;
+    inset: -24% -17%;
+    width: 134%;
+    height: 148%;
+    color: var(--lemon);
+    z-index: -1;
+  }
+  .queue-preview .lead strong {
+    white-space: nowrap;
+    text-decoration: underline solid var(--lemon) 0.1em;
+    text-underline-offset: 0.12em;
+    text-decoration-skip-ink: none;
+  }
+  .sample {
+    background: light-dark(#fffaf0, var(--color-surface));
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 8px;
+    --inset: clamp(1rem, 1.8vw, 2rem);
+    padding-inline: var(--inset);
+    font-variant-numeric: tabular-nums;
+  }
+  .sample li + li { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+  .landing .sample-row { margin-inline: calc(-1 * var(--inset)); padding-inline: var(--inset); }
+  .sample li:last-child .sample-row { border-radius: 0 0 7px 7px; }
+  .landing .sample-row:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+  .landing .sample-row.recommended {
+    padding-top: 1.5rem;
+    border-radius: 7px 7px 0 0;
+    background: color-mix(in srgb, var(--lemon) 16%, var(--color-surface));
+  }
+  .landing .sample-row.recommended:hover { background: color-mix(in srgb, var(--lemon) 26%, var(--color-surface)); }
+  .pick {
+    position: absolute;
+    top: 0;
+    left: -0.5rem;
+    transform: translateY(-60%) rotate(-6deg);
+    background: var(--lemon);
+    color: #1c1a15;
+    border-radius: 4px;
+    padding: 0.125rem 0.5rem;
+    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .landing .sample-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto 6rem 1.25rem;
+    gap: clamp(0.625rem, 1vw, 1rem);
+    padding-block: 1rem;
+  }
+  .thumbnail { position: relative; width: clamp(4rem, 6vw, 5.5rem); aspect-ratio: 1; }
+  .thumbnail img { width: 100%; border-radius: 6px; }
+  .coffee, .rest { display: grid; gap: 0.25rem; }
+  .coffee strong { font-size: clamp(1.125rem, 1.5vw, 1.375rem); line-height: 1.2; letter-spacing: -0.02em; }
+  .coffee span { font-size: 1rem; color: var(--color-muted); }
+  .sample-row :global(.chip) { font-size: 0.9375rem; font-weight: 600; }
+  .go { display: grid; place-items: center; justify-self: end; }
+  .rest { text-align: right; font-size: 0.9375rem; line-height: 1.2; }
+  .rest strong { font-size: 1.75rem; line-height: 1; }
+  .landing .sample-row:focus-visible { outline-offset: -3px; }
+  .sample-row:is(:hover, :focus-visible) .coffee strong { text-decoration: underline; text-underline-offset: 4px; }
+  @media (max-width: 70rem) {
+    .landing .sample-row { grid-template-columns: auto 1fr auto 1.25rem; gap: 0.375rem 0.875rem; }
+    .thumbnail, .rest, .go { grid-row: 1 / 3; }
+    .rest { grid-column: 3; }
+    .go { grid-column: 4; align-self: center; }
+    .sample-row :global(.chip) { justify-self: start; font-size: 0.875rem; }
+  }
+  @media (max-width: 48rem) {
+    .landing .queue-preview { grid-template-areas: "intro" "list" "more"; }
+    .queue-preview .intro { align-self: start; }
+    .landing .more { margin-top: -0.75rem; }
+    .queue-preview h2 { font-size: clamp(2.25rem, 10vw, 3.5rem); }
+    .queue-preview .lead { max-width: none; }
+    .sample { --inset: 0.75rem; margin-top: 0.75rem; }
+    .thumbnail { width: 3.5rem; }
+    .rest strong { font-size: 1.5rem; }
+  }
+  @media (max-width: 24rem) {
+    .sample { --inset: 0.5rem; }
+    .landing .sample-row { column-gap: 0.5rem; grid-template-columns: auto 1fr auto 1rem; }
+    .thumbnail { width: 3.25rem; }
+    .pick { left: -0.25rem; font-size: 0.8125rem; padding-inline: 0.25rem; }
+    .coffee strong { font-size: 1.0625rem; }
+    .rest { font-size: 0.875rem; }
+  }
+  .closing, footer {
+    --color-ink: #1c1a15;
+    --paper: #fff4d6;
+    --action-bg: #1c1a15;
+    --action-fg: #fff4d6;
+    background: var(--closing-bg);
+    color: var(--color-ink);
+  }
+  .closing { overflow: clip; }
+  .closing ::selection, footer ::selection { background: var(--color-ink); color: var(--paper); }
+  .closing .wrap { position: relative; padding-block: var(--section-space); }
+  .closing h2 { font-size: min(6.3vw, 5.625rem); }
+  .closing p { margin-block: 1.25rem 1.75rem; max-width: min(35ch, 43%); font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }
+  .landing .closing .action { min-height: 3.75rem; padding-inline: 2rem; font-size: 1.125rem; }
+  .fan { position: absolute; bottom: 0; right: 0; width: 49%; aspect-ratio: 1.49; pointer-events: none; }
+  .fan > div {
+    position: absolute;
+    width: 41%;
+    left: 29.5%;
+    top: 0;
+    transform-origin: 50% 85%;
+    transform: translate(var(--x), var(--y)) rotate(var(--angle));
+  }
+  .fan .left { --x: -40%; --y: 14%; --angle: -22deg; }
+  .fan .right { --x: 37%; --y: 12%; --angle: 22deg; }
+  .fan .center { --x: 0%; --y: 0%; --angle: -1deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    .fan > div { transition: transform 520ms var(--ease); }
+    .closing .action:is(:hover, :focus-visible) + .fan .left { --angle: -26deg; --y: 9%; }
+    .closing .action:is(:hover, :focus-visible) + .fan .right { --angle: 26deg; --y: 7%; }
+    .closing .action:is(:hover, :focus-visible) + .fan .center { --angle: 0deg; --y: -6%; }
+  }
+  footer { border-top: 3px solid #1c1a15; }
+  footer .wrap { border: none; }
+  .back { gap: 0.5rem; }
+  @media (max-width: 62rem) {
+    .wrap { width: 92%; }
+    h1 { font-size: 7.25vw; }
+    .lead { font-size: 1rem; }
+    .landing .action { gap: 0.5rem; padding-inline: 1rem; }
+  }
+  @media (max-width: 48rem) {
+    .wrap { width: min(calc(100% - 2.5rem), 34rem); }
+    nav, footer .wrap { min-height: 4.5rem; }
+    .landing .sign-in { min-height: 2.5rem; padding-inline: 1rem; font-size: 0.875rem; }
+    .logo { width: 7rem; }
+    .hero, .queue-preview, .faq { grid-template-columns: 100%; gap: 2rem; padding-block: 2.5rem; }
+    .hero { gap: 1rem; padding-top: 1.25rem; }
+    .preview { margin-top: 0.5rem; }
+    h1 { font-size: clamp(2.75rem, 12.5vw, 4.75rem); text-wrap: balance; }
+    h1 br { display: none; }
+    .lead { margin-block: 1rem; }
+    .landing .action { min-height: 3rem; }
+    .faq h2 { font-size: clamp(2.125rem, 9.5vw, 3.75rem); }
+    details p { padding-right: 0; }
+    .closing .wrap { padding: 2.5rem 0 0; text-align: center; }
+    .closing h2 { font-size: clamp(2.5rem, 12vw, 4rem); }
+    .closing p { margin: 1rem auto 1.5rem; max-width: 34ch; font-size: 1rem; text-wrap: balance; }
+    .landing .closing .action { padding-inline: 1.5rem; font-size: 1rem; min-height: 3.25rem; }
+    .fan { position: relative; width: min(91%, 25rem); margin: 2rem auto 0; aspect-ratio: 1.85; }
+    footer .wrap { font-size: 0.875rem; }
+  }
+  @media (max-width: 22rem) {
+    .landing .action { padding-inline: 0.875rem; gap: 0.5rem; }
+    footer .wrap > div { gap: 0.75rem; }
   }
 </style>

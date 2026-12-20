@@ -1,4 +1,8 @@
+---
+const { ink = false } = Astro.props;
+---
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" />
+  {!ink && <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" />}
   <img src="/brand/wordmark.svg" width="145" height="31" alt="Off Roast" />
 </picture>

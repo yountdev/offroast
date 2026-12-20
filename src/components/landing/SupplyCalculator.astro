@@ -1,0 +1,401 @@
+---
+import type { Bag } from "../../lib/db/bags";
+import Icon from "../Icon.svelte";
+
+interface Props {
+  bags: Bag[];
+}
+
+const { bags } = Astro.props;
+const total = bags.reduce((sum, bag) => sum + bag.amount_g, 0);
+const frozen = bags.filter(bag => bag.state === "frozen").length;
+const stock = bags.length === 4 && frozen === 2
+  ? "Two bags on the shelf, two in the freezer."
+  : `${bags.length} bags on hand.`;
+const weekly = 200;
+const min = 50;
+const max = 600;
+const step = 25;
+const count = (max - min) / step + 1;
+const bars = Array.from({ length: count }, (_, i) => {
+  const grams = min + i * step;
+  return {
+    grams,
+    height: 22 + Math.round(i * 58 / (count - 1)),
+    label: grams % 100 === 0 ? grams : null,
+    alt: grams % 200 !== 0,
+  };
+});
+---
+
+<div class="supply">
+  <div>
+    <h2 id="supply-title">Time to order <span>another bag?</span></h2>
+    <p>
+      {stock} At&nbsp;your&nbsp;pace, that’s about <strong><span id="supply-days">{Math.round(total / weekly * 7)}</span> days</strong> of coffee.
+    </p>
+    <div class="control">
+      <label for="weekly">Coffee per week</label>
+      <div class="top">
+        <strong id="amount">
+          <span class="roll">{weekly}</span>g
+        </strong>
+        <div class="adjust">
+          <button type="button" id="less-coffee" aria-label={`Decrease weekly coffee by ${step} grams`} disabled><Icon name="minus" size={20} /></button>
+          <button type="button" id="more-coffee" aria-label={`Increase weekly coffee by ${step} grams`} disabled><Icon name="plus" size={20} /></button>
+        </div>
+      </div>
+      <div class="meter">
+        <div class="bars" aria-hidden="true">
+          {bars.map(bar => (
+            <span style={`--h: ${bar.height}px`} class:list={{ alt: bar.alt }}>
+              {bar.label && <i>{bar.label}</i>}
+            </span>
+          ))}
+        </div>
+        <input type="range" id="weekly" value={weekly} min={min} max={max} step={step} disabled />
+      </div>
+    </div>
+  </div>
+  <div class="receipt">
+    <img src="/brand/wordmark.svg" width="104" height="22" alt="Off Roast" />
+    <div class="ticket"><span>Stock check</span><span id="stock-date"></span></div>
+    <dl>
+      {bags.map(bag => (
+        <div>
+          <dt>{bag.name}<span>{[bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ")}</span></dt>
+          <dd>{bag.amount_g} g</dd>
+        </div>
+      ))}
+      <div><dt>{bags.length} bags on hand</dt><dd>{total} g</dd></div>
+    </dl>
+    <output for="weekly" data-total={total} id="weeks" aria-atomic="true">
+      <span class="estimate">
+        <svg viewBox="0 0 280 98" preserveAspectRatio="none" fill="none" aria-hidden="true">
+          <path pathLength="1" d="M194 10C137 -3 8 11 7 54C6 100 271 108 273 44C275 5 147 -1 72 19" stroke="#bd4223" stroke-width="3" stroke-linecap="round" />
+        </svg>
+        <span class="sr-only">About </span><strong class="roll">{(total / weekly).toFixed(1)}</strong> <span id="unit">weeks</span>
+      </span>
+      <span id="run-out">At {weekly} g a week</span>
+    </output>
+    <div class="barcode" aria-hidden="true"></div>
+  </div>
+</div>
+
+<script>
+  const weekly = document.querySelector<HTMLInputElement>("#weekly")!;
+  const less = document.querySelector<HTMLButtonElement>("#less-coffee")!;
+  const more = document.querySelector<HTMLButtonElement>("#more-coffee")!;
+  const weeks = document.querySelector<HTMLOutputElement>("#weeks")!;
+  const count = weeks.querySelector("strong")!;
+  const unit = weeks.querySelector("#unit")!;
+  const amount = document.querySelector("#amount .roll")!;
+  const bars = document.querySelectorAll(".bars > span");
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  const min = Number(weekly.min);
+  const max = Number(weekly.max);
+  const step = Number(weekly.step);
+  const total = Number(weeks.dataset.total);
+  const weights = Array.from({ length: (max - min) / step + 1 }, (_, i) => min + i * step);
+  const durations = weights.map(grams => (Math.round(total * 10 / grams) / 10).toFixed(1));
+
+  function digitRoller(element: Element, values: string[], descending = false) {
+    const width = Math.max(...values.map(value => value.length));
+    const columns = Array.from({ length: width }, (_, i) => {
+      const digit = document.createElement("span");
+      const reel: string[] = [];
+      const stops = values.map(value => {
+        const char = value.padStart(width, "\u00a0")[i];
+        if (char !== reel.at(-1)) reel.push(char);
+        return reel.length - 1;
+      });
+      if (descending) reel.reverse();
+      digit.dataset.reel = reel.join("\n");
+      return { digit, stops, reel, speed: 22 + i * 3, position: 0, target: 0, velocity: 0 };
+    });
+    element.replaceChildren(...columns.map(column => column.digit));
+
+    let frame = 0;
+    let lastTime = 0;
+    function tick(time: number) {
+      const dt = Math.max(0, (time - lastTime) / 1000);
+      lastTime = time;
+      frame = 0;
+      for (const column of columns) {
+        const { digit, target, velocity, speed } = column;
+        if (column.position === target && !velocity) continue;
+        // Exact critically damped spring, preserving velocity on retarget.
+        const offset = column.position - target;
+        const decay = Math.exp(-speed * dt);
+        const impulse = (velocity + speed * offset) * dt;
+        column.velocity = (velocity - speed * impulse) * decay;
+        column.position = target + (offset + impulse) * decay;
+        if (Math.abs(column.position - target) < 0.001 && Math.abs(column.velocity) < 0.05) {
+          column.position = target;
+          column.velocity = 0;
+          digit.removeAttribute("style");
+        } else {
+          digit.style.setProperty("--offset", String(-column.position));
+          if (!frame) frame = requestAnimationFrame(tick);
+        }
+      }
+    }
+
+    return (index: number) => {
+      for (const column of columns) {
+        const { digit, reel, stops } = column;
+        const target = descending ? reel.length - 1 - stops[index] : stops[index];
+        if (digit.textContent === reel[target] && column.target === target) continue;
+        column.target = target;
+        if (!digit.textContent || !motion.matches || digit.textContent === reel[target] ||
+            (column.position === target && !column.velocity)) {
+          column.position = target;
+          column.velocity = 0;
+          digit.removeAttribute("style");
+        } else {
+          digit.style.setProperty("--offset", String(-column.position));
+          if (!frame) {
+            lastTime = performance.now();
+            frame = requestAnimationFrame(tick);
+          }
+        }
+        digit.textContent = reel[target];
+      }
+    };
+  }
+
+  const showGrams = digitRoller(amount, weights.map(String));
+  const showWeeks = digitRoller(count, durations, true);
+  const runOut = weeks.querySelector("#run-out")!;
+  const supplyDays = document.querySelector("#supply-days")!;
+  const dateFormat = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+
+  const stockDate = document.querySelector("#stock-date")!;
+  stockDate.textContent = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+  function updateEstimate() {
+    const grams = weekly.valueAsNumber;
+    less.disabled = grams <= min;
+    more.disabled = grams >= max;
+    const index = (grams - min) / step;
+    showGrams(index);
+    amount.classList.toggle("two-digits", grams < 100);
+    showWeeks(index);
+    weekly.setAttribute("aria-valuetext", grams + " grams per week");
+    bars.forEach((bar, i) => {
+      bar.toggleAttribute("data-on", i <= index);
+      bar.toggleAttribute("data-now", i === index);
+    });
+    const days = Math.round(total / grams * 7);
+    supplyDays.textContent = String(days);
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    unit.textContent = Number(durations[index]) === 1 ? "week" : "weeks";
+    runOut.textContent = `Last cup around ${dateFormat.format(date)}`;
+  }
+
+  weekly.disabled = false;
+  function nudge(button: HTMLButtonElement, change: () => void) {
+    change();
+    updateEstimate();
+    if (button.disabled) weekly.focus();
+  }
+  less.addEventListener("click", () => nudge(less, () => weekly.stepDown()));
+  more.addEventListener("click", () => nudge(more, () => weekly.stepUp()));
+  weekly.addEventListener("input", updateEstimate);
+  updateEstimate();
+
+  if (motion.matches) {
+    const circle = weeks.querySelector("path")!;
+    circle.style.strokeDashoffset = "1";
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      circle.style.strokeDashoffset = "0";
+      circle.animate(
+        { strokeDashoffset: [1, 0] },
+        { duration: 620, easing: "ease-out" },
+      );
+      observer.disconnect();
+    });
+    observer.observe(weeks);
+  }
+</script>
+
+<style>
+  .supply {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5%;
+    align-items: center;
+    padding-block: var(--section-space);
+  }
+  h2 { color: inherit; font-size: clamp(2.5rem, 5.4vw, 4.875rem); line-height: 1; letter-spacing: -0.04em; font-weight: 600; }
+  h2 span { display: block; color: var(--lemon); }
+  p { max-width: 27rem; margin-top: 1.5rem; line-height: 1.5; font-size: 1.125rem; text-wrap: balance; }
+  p strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .control {
+    max-width: 32rem;
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid rgb(255 244 214 / 22%);
+  }
+  label {
+    display: block;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  dl > div { display: flex; align-items: baseline; justify-content: space-between; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 1.5rem; }
+  #amount {
+    display: inline-block;
+    color: #fff4d6;
+    font-size: clamp(3.5rem, 6vw, 5.5rem);
+    letter-spacing: -0.04em;
+    line-height: 1;
+    font-weight: 600;
+  }
+  #amount .roll { font-variant-numeric: tabular-nums; }
+  #amount .two-digits { margin-left: -1ch; }
+  .adjust { display: flex; gap: 0.5rem; }
+  .adjust button {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    border: 1.5px solid rgb(255 244 214 / 60%);
+    touch-action: manipulation;
+  }
+  .adjust button:focus-visible { outline: 2px solid var(--lemon); outline-offset: 3px; }
+  .adjust button:disabled { opacity: 0.35; }
+  @media (hover: hover) {
+    .adjust button:enabled:hover { border-color: var(--lemon); color: var(--lemon); }
+  }
+  .adjust button:enabled:active { background: var(--lemon); border-color: var(--lemon); color: #1c1a15; }
+  @media (prefers-reduced-motion: no-preference) {
+    .adjust button { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 120ms var(--ease); }
+    .adjust button:enabled:active { transform: scale(0.92); }
+  }
+  .meter { --bar: 8px; position: relative; padding-bottom: 2rem; }
+  .meter:has(input:focus-visible) .bars { outline: 2px solid var(--lemon); outline-offset: 8px; border-radius: 4px; }
+  .bars { display: flex; align-items: flex-end; justify-content: space-between; height: 6rem; pointer-events: none; }
+  .bars span {
+    position: relative;
+    flex: none;
+    width: var(--bar);
+    height: var(--h);
+    border-radius: 3px;
+    background: rgb(255 244 214 / 20%);
+  }
+  .bars span[data-on] { background: var(--lemon); }
+  .bars span[data-now] { height: calc(var(--h) + 14px); background: #fff4d6; }
+  .bars i {
+    position: absolute;
+    top: calc(100% + 0.75rem);
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: ui-monospace, monospace;
+    font-size: 0.75rem;
+    font-style: normal;
+    color: #d2c9b4;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bars span { transition: background-color 120ms ease-out, height 180ms var(--ease); }
+  }
+  @media (max-width: 30rem) {
+    .bars .alt i { display: none; }
+  }
+  .roll { display: inline-block; line-height: 1; white-space: nowrap; letter-spacing: normal; text-align: right; }
+  .estimate .roll { width: 4ch; }
+  .roll :global([data-reel]) {
+    display: inline-block;
+    position: relative;
+    overflow: clip;
+    width: 1ch;
+    text-align: center;
+    letter-spacing: normal;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .roll :global([data-reel][style]) { -webkit-text-fill-color: transparent; }
+    .roll :global([data-reel][style])::before {
+      content: attr(data-reel) / "";
+      position: absolute;
+      inset: 0;
+      white-space: pre;
+      -webkit-text-fill-color: currentColor;
+      transform: translateY(calc(var(--offset) * 100%));
+      pointer-events: none;
+    }
+  }
+  .receipt { font-family: ui-monospace, monospace; }
+  input {
+    position: absolute;
+    top: 0;
+    left: calc(var(--bar) / 2);
+    width: calc(100% - var(--bar));
+    height: 6rem;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    opacity: 0;
+    cursor: pointer;
+  }
+  input:disabled { cursor: default; }
+  input::-webkit-slider-runnable-track { height: 100%; }
+  input::-webkit-slider-thumb { appearance: none; width: 0; height: 100%; }
+  input::-moz-range-thumb { width: 0; height: 100%; border: none; }
+  .receipt {
+    width: min(100%, 26rem);
+    justify-self: center;
+    transform: rotate(-3deg);
+    background: #fff4d6;
+    color: #1c1a15;
+    padding: 2rem clamp(1.25rem, 3vw, 2.5rem);
+    mask: conic-gradient(from 135deg at top, #000 90deg, transparent 0) top / 14px 8px repeat-x,
+      linear-gradient(#000 0 0) center / 100% calc(100% - 14px) no-repeat,
+      conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 14px 8px repeat-x;
+  }
+  .receipt::selection, .receipt *::selection {
+    background: #1c1a15;
+    color: #fff4d6;
+  }
+  .receipt img::selection { background: transparent; }
+  img { margin: 0 auto 0.875rem; filter: grayscale(1); }
+  .ticket { display: flex; justify-content: space-between; text-transform: uppercase; font-size: 0.8125rem; }
+  dl { border-top: 1px dashed; margin-top: 0.4rem; padding-top: 0.4rem; }
+  dl > div { padding-block: 0.3rem; line-height: 1.3; gap: 0.5rem; }
+  dt span { display: block; font-size: 0.8125rem; color: #564e3e; }
+  dd { white-space: nowrap; }
+  dl > div:last-child { margin-top: 0.4rem; padding-top: 0.65rem; border-top: 1px dashed; font-weight: 700; }
+  dl > div:last-child dt { text-transform: uppercase; }
+  .barcode {
+    width: 9rem;
+    height: 1.625rem;
+    margin: 1rem auto 0;
+    background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 7px, currentColor 7px 11px, transparent 11px 12px, currentColor 12px 13px, transparent 13px 16px, currentColor 16px 19px, transparent 19px 21px, currentColor 21px 22px, transparent 22px 23px);
+  }
+  output { display: block; text-align: center; font-variant-numeric: tabular-nums; }
+  .estimate {
+    position: relative;
+    display: block;
+    margin: 0.25rem auto;
+    font-size: clamp(1.375rem, 2.5vw, 1.875rem);
+    letter-spacing: -0.04em;
+    padding-block: 1.25rem 1.6rem;
+    line-height: 1;
+  }
+  .estimate svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke-dasharray: 1; }
+  .estimate strong { font-size: 2em; font-weight: 600; }
+  #run-out { display: block; font-size: 1rem; font-weight: 600; }
+  @media (max-width: 23rem) {
+    .receipt { font-size: 0.875rem; }
+  }
+  @media (max-width: 48rem) {
+    .supply { grid-template-columns: 100%; gap: 2rem; padding-block: 3rem; }
+    h2 { font-size: clamp(2.25rem, 10vw, 3.75rem); }
+    p { font-size: 1rem; margin-top: 1rem; }
+    .control { margin-top: 1.75rem; max-width: none; }
+    .estimate { font-size: clamp(1.25rem, 6.5vw, 1.875rem); }
+    .receipt { transform: rotate(-2deg); }
+  }
+</style>

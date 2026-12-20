@@ -1,262 +1,264 @@
 ---
 import Icon from "../Icon.svelte";
 import BagArt from "./BagArt.astro";
-import { coffees, daysRested, gujiOnShelf } from "./sample";
+import { coffees } from "./sample";
 
-const scale = 28;
+const initial = 21;
+const [nyeri, guji] = coffees;
+function recommendation(days: number) {
+  if (days <= nyeri.rested) return ["Open Guji first.", "Both bags are ready."];
+  if (days <= guji.rested) return ["Open Guji today.", `Nyeri needs ${days - nyeri.rested} more days.`];
+  return ["Let both rest.", `Guji needs ${days - guji.rested} more days.`];
+}
+const [headline, detail] = recommendation(initial);
 ---
 
-<figure class="comparison" aria-labelledby="rest-heading">
-  <figcaption id="rest-heading">
-    <span class="caption">
-      <span class="inline-flex text-muted"><Icon name="calendar-blank" /></span>
-      Both roasted Nov 1
-    </span>
-    <span class="date">As of Nov 22</span>
-  </figcaption>
-  {coffees.slice(0, 2).map((bag) => (
-    <div class="coffee" style={`--rest: ${100 * daysRested(bag) / scale}%`}>
-      <div class="art"><BagArt coffee={bag.name} /></div>
-      <div class="info">
-        <div class="summary">
-          <div>
-            <h2>{bag.name}</h2>
-            <p>{bag.origin}, {bag.process}</p>
-          </div>
-          <div class="count">
-            <strong data-guji-days={bag.name === "Guji" ? "" : undefined}>{daysRested(bag)}</strong>
-            <span>days rested</span>
-          </div>
-        </div>
-        <div class="ruler" aria-hidden="true">
-          <div class="track"><div class="fill"></div></div>
-          <div class="ticks">
-            {Array.from({ length: scale + 1 }, (_, day) => (
-              <i>{day % 7 === 0 && <span>{day}</span>}</i>
-            ))}
-          </div>
+<figure id="rest-comparison">
+  <div class="bags">
+    {coffees.map(bag => (
+      <div class="bag" data-rested={bag.rested} data-ready={String(bag.rested >= initial)}>
+        <span class="sr-only">{bag.name}</span>
+        <div class="artwork">
+          <svg class="rays" viewBox="0 0 88 64" aria-hidden="true">
+            <path d="M8 48 33 55M33 9Q40 20 48 38M77 5 70 30" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" />
+          </svg>
+          <BagArt coffee={bag.name} />
+          {bag === guji && (
+            <span class="frost" aria-hidden="true">
+              <Icon name="snowflake" />
+              <Icon name="snowflake" />
+              <Icon name="snowflake" />
+            </span>
+          )}
+          <span class="sticker">
+            <strong>{bag.rested}</strong>
+            days rested
+          </span>
         </div>
       </div>
-    </div>
-  ))}
-  <div class="control">
-    <span class="inline-flex text-muted"><Icon name="snowflake" /></span>
-    <label for="freezer">Guji spent a week in the freezer</label>
-    <input type="checkbox" role="switch" id="freezer" checked hidden
-      data-frozen={daysRested(coffees[1])} data-shelf={gujiOnShelf} data-scale={scale} />
-    <span class="sr-only" role="status" id="rest-result"></span>
+    ))}
   </div>
+  <figcaption>
+    <fieldset disabled>
+      <legend class="sr-only">How long do you like to rest your coffee?</legend>
+      <div class="choices">
+        <span aria-hidden="true">Rest for</span>
+        {[14, 21, 30, 45].map(days => {
+          const [title, note] = recommendation(days);
+          return (
+            <label>
+              <input type="radio" name="rest-target" value={days} checked={days === initial}
+                data-title={title} data-note={note} />
+              {days} days
+              <svg aria-hidden="true" viewBox="0 0 98 45" fill="none" preserveAspectRatio="none">
+                <path d="M71 5C46 0 5 9 4 24S38 46 72 38C105 30 102 1 59 4C42 5 25 9 19 13" />
+              </svg>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+    <div class="verdict">
+      <p role="status" id="rest-result" aria-atomic="true">
+        <strong>{headline}</strong>
+        <span>{detail}</span>
+      </p>
+      <button type="button" class="freeze" data-pending>
+        <Icon name="snowflake" size={20} />
+        <Icon name="arrow-counter-clockwise" size={20} />
+        <span data-label>Freeze Guji for 7 days</span>
+      </button>
+    </div>
+  </figcaption>
 </figure>
 
 <script>
-  const freezer = document.querySelector<HTMLInputElement>("#freezer")!;
-  const guji = document.querySelector<HTMLElement>("[data-guji-days]")!;
-  const result = document.querySelector("#rest-result")!;
-  function updateRest() {
-    const days = Number(freezer.checked ? freezer.dataset.frozen : freezer.dataset.shelf);
-    guji.textContent = String(days);
-    guji.closest<HTMLElement>(".coffee")!.style.setProperty("--rest", `${100 * days / Number(freezer.dataset.scale)}%`);
-    const queueDays = document.querySelector("[data-queue-guji]");
-    if (queueDays) queueDays.textContent = String(days);
-    result.textContent = `Guji rested ${days} days${freezer.checked ? ", with 7 days frozen" : ", with no time frozen"}.`;
+  const figure = document.querySelector<HTMLElement>("#rest-comparison")!;
+  const bags = figure.querySelectorAll<HTMLElement>(".bag");
+  const result = figure.querySelector("#rest-result")!;
+  const headline = result.querySelector("strong")!;
+  const detail = result.querySelector("span")!;
+  const controls = figure.querySelector("fieldset")!;
+  const freeze = figure.querySelector<HTMLButtonElement>("button.freeze")!;
+  const label = freeze.querySelector("[data-label]")!;
+  const [nyeri, guji] = bags;
+  const gujiDays = Number(guji.dataset.rested);
+
+  function update(frozen: boolean) {
+    const choice = controls.querySelector<HTMLInputElement>("input:checked")!;
+    const target = Number(choice.value);
+    const nyeriDays = Number(nyeri.dataset.rested) + (frozen ? 7 : 0);
+    nyeri.querySelector("strong")!.textContent = String(nyeriDays);
+    nyeri.dataset.ready = String(nyeriDays >= target);
+    guji.dataset.ready = String(gujiDays >= target);
+    guji.dataset.frozen = String(frozen);
+    headline.textContent = frozen ? "A week later" : choice.dataset.title!;
+    detail.textContent = frozen ? `Guji’s still at ${gujiDays} days.` : choice.dataset.note!;
+    freeze.disabled = target > gujiDays;
+    label.textContent = frozen ? "Back to today" : freeze.disabled ? "Too early to freeze" : "Freeze Guji for 7 days";
   }
-  document.querySelector('label[for="freezer"]')!.textContent = "Freeze Guji for a week";
-  freezer.hidden = false;
-  freezer.addEventListener("change", updateRest);
-  updateRest();
+
+  controls.disabled = false;
+  freeze.removeAttribute("data-pending");
+  update(false);
+  controls.addEventListener("change", () => update(false));
+  freeze.addEventListener("click", () => update(guji.dataset.frozen !== "true"));
 </script>
 
 <style>
-  .comparison {
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
-    min-width: 0;
-    margin: 0;
-    padding: 0 clamp(1.25rem, 2.5vw, 2rem);
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: 12px;
+  figure { margin: 0; container-type: inline-size; }
+  .bags { display: flex; align-items: center; justify-content: center; padding-block: 5% 9%; }
+  .bag { position: relative; width: 41%; --angle: -11deg; --lean: 4deg; --fan: 5deg; }
+  .bag + .bag { margin-left: -4%; --angle: 10deg; --lean: -4deg; --fan: -5deg; --offset: 3%; }
+  .artwork {
+    position: relative;
+    pointer-events: none;
+    transform: translateY(calc(var(--offset, 0%) + var(--drop, -2%))) rotate(calc(var(--angle) + var(--turn, 0deg) + var(--tilt, 0deg)));
+    filter: drop-shadow(0.7cqw 2cqw 1.4cqw rgb(0 0 0 / 18%));
   }
-  figcaption, .caption, .summary, .control {
+  .rays { position: absolute; width: 27%; left: -12%; top: 0; color: light-dark(#ca3e22, var(--lemon)); transform: rotate(-25deg); }
+  .bag + .bag .rays { left: auto; right: -12%; transform: scaleX(-1) rotate(-25deg); }
+  .bag[data-ready="false"] { --drop: 6%; --turn: var(--fan); }
+  .bag[data-ready="false"] .rays { opacity: 0; scale: 0.35; }
+  .bag[data-ready="false"] .sticker { background: #fff9e9; }
+  .bag[data-frozen="true"] { --drop: 4%; --turn: 5deg; }
+  .bag[data-frozen="true"] .rays { opacity: 0; scale: 0.35; }
+  .bag[data-frozen="true"] .sticker { background: #c3edff; }
+  .frost {
+    position: absolute;
+    inset: 0;
+    mask: url("/brand/coffee-bags-hd.webp") center 55% / 300% auto no-repeat;
+    background: linear-gradient(155deg, #b0eaffcc, #b0eaff22 42%, #b0eaffaa);
+    opacity: 0;
+  }
+  [data-frozen="true"] .frost { opacity: 1; }
+  .frost > :global(*) { position: absolute; color: white; width: 18%; height: auto; aspect-ratio: 1; filter: drop-shadow(0 1px 2px #21356770); }
+  .frost > :global(:first-child) { top: 6%; right: 7%; }
+  .frost > :global(:nth-child(2)) { top: 16%; right: 22%; width: 11%; }
+  .frost > :global(:last-child) { bottom: 10%; left: 10%; }
+  .sticker {
+    pointer-events: none;
+    z-index: 2;
+    position: absolute;
+    right: -7%;
+    bottom: 13%;
+    width: 47%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--lemon);
+    color: #171510;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    font-weight: 500;
+    font-size: max(11px, 2.2cqw);
+    line-height: 1.2;
+    transform: rotate(3deg);
+    box-shadow: 0 2px 3px #0003;
+  }
+  .bag:first-child .sticker { left: -7%; right: auto; transform: rotate(-2deg); }
+  .sticker strong { font-variant-numeric: tabular-nums; font-size: 9cqw; font-weight: 600; line-height: 1; }
+  figcaption { width: min(100%, 32rem); margin: auto; }
+  fieldset { min-width: 0; }
+  .choices {
     display: flex;
     align-items: center;
-  }
-  figcaption, .summary {
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  figcaption {
-    padding-block: 1.25rem;
-    border-bottom: 1px solid var(--color-line);
-    font-size: 0.9375rem;
-  }
-  .caption {
-    gap: 0.5rem;
+    border-block: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    padding-block: 0.4rem;
+    font-size: clamp(0.8125rem, 3.8cqw, 1rem);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
-  .date, .summary p, .count span, .ticks {
+  .choices > span { margin-right: 4%; font-weight: 600; }
+  label {
+    position: relative;
+    flex: 1;
+    display: grid;
+    place-items: center;
+    min-height: 44px;
     color: var(--color-muted);
   }
-  .date {
-    font-size: 0.875rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .coffee {
-    display: grid;
-    grid-template-columns: 19% 1fr;
-    align-items: center;
-    gap: 6%;
-    padding: 1.5rem 0;
-  }
-  .coffee + .coffee {
-    border-top: 1px solid var(--color-line);
-  }
-  .art {
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  label svg {
+    position: absolute;
     width: 100%;
-    max-width: 5.25rem;
-    margin: auto;
+    height: 100%;
+    pointer-events: none;
+    stroke: light-dark(#bd4223, var(--lemon));
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-dasharray: 270;
+    stroke-dashoffset: 270;
   }
-  .summary {
-    align-items: end;
+  label:hover, label:has(:checked) { color: var(--color-ink); }
+  label:has(:checked) { font-weight: 650; }
+  label:has(:checked) svg { stroke-dashoffset: 0; }
+  label:has(:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  @media (forced-colors: active) {
+    label:has(:checked) { text-decoration: underline; }
   }
-  .summary h2 {
-    margin: 0 0 0.25rem;
-    font-size: clamp(1.5rem, 2vw, 1.875rem);
-    font-weight: 500;
-    letter-spacing: -0.02em;
+  .verdict { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-top: 1.125rem; }
+  #rest-result strong {
+    display: block;
+    font-size: clamp(1.25rem, 5.7cqw, 2rem);
     line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    margin-bottom: 0.25rem;
   }
-  .summary p, .count span {
-    font-size: 0.875rem;
-    line-height: 1.4;
-  }
-  .count {
-    text-align: right;
+  #rest-result span { font-size: clamp(0.8125rem, 3.8cqw, 1rem); color: var(--color-muted); }
+  .freeze {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0.45rem clamp(0.625rem, 2.6cqw, 1rem);
+    border: 1.5px solid;
+    border-radius: 8px;
+    font-size: clamp(0.8125rem, 3.8cqw, 0.9375rem);
+    font-weight: 550;
     white-space: nowrap;
   }
-  .count strong {
-    display: block;
-    margin-bottom: 0.25rem;
-    font-size: clamp(2.5rem, 3.6vw, 3.25rem);
-    line-height: 1;
-    letter-spacing: -0.03em;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+  .freeze[data-pending] { visibility: hidden; }
+  .freeze:enabled { cursor: pointer; }
+  .freeze:enabled:hover { background: color-mix(in srgb, var(--color-ink) 8%, transparent); border-color: var(--color-ink); }
+  .freeze:enabled:active { background: color-mix(in srgb, var(--color-ink) 16%, transparent); }
+  .freeze:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+  .freeze:disabled { opacity: 0.5; cursor: not-allowed; }
+  figure:has([data-frozen="true"]) .freeze :global(:first-child),
+  figure:not(:has([data-frozen="true"])) .freeze :global(:nth-child(2)) { display: none; }
+  @container (max-width: 26rem) {
+    .bags { padding-block: 2% 8%; }
+    .bag { width: 35%; }
+    .sticker { width: max(76px, 56%); }
+    .choices { padding-block: 0.2rem; }
+    .choices > span { margin-right: 2%; }
+    label svg { height: 82%; }
+    .verdict { padding-top: 0.875rem; }
+    .freeze { gap: 0.25rem; padding-inline: 0.45rem; font-size: 0.8125rem; }
   }
-  .ruler {
-    margin: 1rem 0.5rem 0;
+  @container (max-width: 20rem) {
+    .choices > span { width: 2.2rem; text-align: center; line-height: 1.1; }
+    .verdict { flex-direction: column; text-align: center; }
   }
-  .track {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--color-line);
-    /* Clip the sliding bar at day zero, leaving room above and below for the marker. */
-    clip-path: inset(-8px 0);
-  }
-  .fill {
-    position: relative;
-    height: 100%;
-    transform: translateX(calc(var(--rest) - 100%));
-    background: var(--color-accent);
-  }
-  .fill::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    right: 0;
-    transform: translate(50%, -50%);
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--color-accent);
-    outline: 2px solid var(--color-surface);
-  }
-  .ticks {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 8px;
-    height: 1.5rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .ticks i {
-    background: var(--color-line);
-    width: 1px;
-    height: 4px;
-    position: relative;
-  }
-  .ticks i:not(:empty) {
-    height: 8px;
-    background: color-mix(in srgb, var(--color-muted) 65%, transparent);
-  }
-  .ticks span {
-    position: absolute;
-    top: 12px;
-    left: 50%;
-    font-size: 0.75rem;
-    font-style: normal;
-    transform: translateX(-50%);
-  }
-  .control {
-    gap: 0.5rem;
-    border-top: 1px solid var(--color-line);
-    padding-block: 0.75rem;
-    font-size: 0.9375rem;
-    font-weight: 500;
-  }
-  .control label {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    min-height: 44px;
-  }
-  .control:has(input:not([hidden])) label, input { cursor: pointer; }
-  input {
-    appearance: none;
-    flex: none;
-    width: 44px;
-    height: 44px;
-    position: relative;
-    border-radius: 6px;
-  }
-  input::before, input::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 0;
-    transform: translateY(-50%);
-    border-radius: 2rem;
-  }
-  input::before {
-    width: 100%;
-    height: 24px;
-    background: var(--color-muted);
-  }
-  input::after {
-    left: 3px;
-    width: 18px;
-    height: 18px;
-    background: var(--color-surface);
-  }
-  input:checked::before { background: var(--color-accent); }
-  input:checked::after { transform: translate(20px, -50%); }
-  input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   @media (prefers-reduced-motion: no-preference) {
-    .fill { transition: transform 320ms var(--ease); }
-    input::after { transition: transform 160ms var(--ease); }
-    input::before { transition: background-color 160ms var(--ease); }
-  }
-  @media (forced-colors: active) {
-    input { appearance: auto; }
-    input::before, input::after { display: none; }
-  }
-  @media (max-width: 34rem) {
-    .comparison { padding-inline: 1rem; }
-    figcaption { padding-block: 1rem; font-size: 0.8125rem; }
-    .caption { gap: 0.5rem; }
-    .date, .summary p, .count span { font-size: 0.75rem; }
-    .summary h2 { font-size: 1.25rem; }
-    .count strong { font-size: 2rem; }
-    .coffee { padding-block: 1.25rem; gap: 5%; }
-    .ruler { margin-top: 1rem; }
-    .control { font-size: 0.875rem; }
+    label:has(:checked) svg { transition: stroke-dashoffset 330ms ease-out; }
+    @keyframes arrive {
+      from { transform: translateY(8%) rotate(var(--fan)); opacity: 0; }
+    }
+    .bag { animation: arrive 480ms var(--ease) backwards; }
+    .bag + .bag { animation-delay: 80ms; }
+    .frost { transition: opacity 280ms ease-out; }
+    .frost > :global(*) { transition: transform 520ms var(--ease); }
+    .frost > :global(:nth-child(2)) { transition-delay: 60ms; }
+    .frost > :global(:last-child) { transition-delay: 110ms; }
+    [data-frozen="false"] .frost > :global(*) { transform: translateY(-140%) rotate(-65deg); }
+    .artwork { transition: transform 420ms cubic-bezier(0.22, 0.85, 0.32, 1.1); }
+    .sticker { transition: background-color 240ms ease-out; }
+    .rays { transition: opacity 180ms ease-out, scale 350ms cubic-bezier(.2, .85, .3, 1.35); }
+    @media (hover: hover) and (pointer: fine) {
+      .bag:hover { --tilt: var(--lean); }
+    }
   }
 </style>
