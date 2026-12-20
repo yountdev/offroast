@@ -97,16 +97,17 @@
           </td>
           <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>
             {#if coffeeName}
+              {@const title = titleOf(bag)}
               <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <a
                   class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
                   href={route(`/bags/${bag.id}`)}
-                  title={titleOf(bag)}
+                  title={title}
                 >
-                  {titleOf(bag)}
+                  {title}
                 </a>
               </div>
-              {#if bag.roaster}<a
+              {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
                   class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
                   href={route(`/all?roaster=${bag.roaster.id}`)}
                   aria-label={`Filter History by ${bag.roaster.name}`}

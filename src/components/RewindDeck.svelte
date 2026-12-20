@@ -563,7 +563,7 @@
                           <a href={route(`/bags/${item.id}`)} class="font-medium text-ink no-underline hover:text-accent hover:underline">
                             {item.name}
                           </a>
-                          {#if item.roaster}
+                          {#if item.roaster && item.name !== item.roaster}
                             <span class="ml-1.5 text-[0.82rem] text-muted">{item.roaster}</span>
                           {/if}
                         </span>
@@ -980,7 +980,7 @@
                         <dt class="text-[0.8rem] text-muted">{label}</dt>
                         <dd class="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2">
                           <a href={route(`/bags/${bag.id}`)} class="font-semibold text-ink no-underline hover:text-accent hover:underline">{bag.name}</a>
-                          {#if bag.roaster}<span class="text-[0.84rem] text-muted">{bag.roaster}</span>{/if}
+                          {#if bag.roaster && bag.name !== bag.roaster}<span class="text-[0.84rem] text-muted">{bag.roaster}</span>{/if}
                         </dd>
                       </div>
                       <dd class="m-0 shrink-0 text-left sm:text-right">
@@ -1023,7 +1023,7 @@
                         <a href={route(`/bags/${row.item.id}`)} class="font-semibold text-ink no-underline hover:text-accent hover:underline">
                           {row.item.name}
                         </a>
-                        {#if row.item.roaster}
+                        {#if row.item.roaster && row.item.name !== row.item.roaster}
                           <span class="text-[0.84rem] text-muted">{row.item.roaster}</span>
                         {/if}
                       </dd>

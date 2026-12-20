@@ -36,8 +36,7 @@ export function usesExplicitName(bag: BagTitleFields, coffeeNameEnabled = true):
   return coffeeNameEnabled && textOf(bag.name).length > 0;
 }
 
-/** Composed title from structured fields: "[Process] [Origin] [Variety]", with clean fallbacks. */
-export function composedBagTitle(bag: BagTitleFields): string {
+function composeTitle(bag: BagTitleFields): { text: string; usedExtra: boolean; usedRoaster: boolean } {
   const origin = textOf(bag.origin);
   const processes = listOf(bag.processing);
   const varietals = listOf(bag.varietals);
@@ -47,18 +46,23 @@ export function composedBagTitle(bag: BagTitleFields): string {
   const varietyPart = varietals.join(", ");
 
   if (!processPart && !varietyPart && origin && extra) {
-    return `${origin}, ${extra}`;
+    return { text: `${origin}, ${extra}`, usedExtra: true, usedRoaster: false };
   }
 
   const core = [processPart, origin, varietyPart].filter(Boolean).join(" ");
-  if (core) return core;
+  if (core) return { text: core, usedExtra: false, usedRoaster: false };
 
-  if (extra) return extra;
+  if (extra) return { text: extra, usedExtra: true, usedRoaster: false };
 
   const roaster = textOf(bag.roaster);
-  if (roaster) return roaster;
+  if (roaster) return { text: roaster, usedExtra: false, usedRoaster: true };
 
-  return textOf(bag.name) || "Untitled bag";
+  return { text: textOf(bag.name) || "Untitled bag", usedExtra: false, usedRoaster: false };
+}
+
+/** Composed title from structured fields: "[Process] [Origin] [Variety]", with clean fallbacks. */
+export function composedBagTitle(bag: BagTitleFields): string {
+  return composeTitle(bag).text;
 }
 
 /** Display title for a bag across cards, headers, menus, toasts, Rewind, and page titles. */
@@ -76,16 +80,14 @@ export function bagSubtitle(bag: BagTitleFields, coffeeNameEnabled = true, optio
     return [roaster, origin].filter(Boolean).join(" / ");
   }
 
+  const composed = composeTitle(bag);
   const parts: string[] = [];
-  if (roaster) {
-    // Avoid repeating roaster if the composed title itself had to fall back to roaster.
-    const title = composedBagTitle(bag);
-    if (title !== roaster) parts.push(roaster);
+  if (roaster && !composed.usedRoaster) {
+    parts.push(roaster);
   }
   if (options?.includeRegion) {
     const extra = textOf(bag.region) || textOf(bag.farm);
-    const title = composedBagTitle(bag);
-    if (extra && !title.includes(extra)) parts.push(extra);
+    if (extra && !composed.usedExtra) parts.push(extra);
   }
   return parts.join(" / ");
 }

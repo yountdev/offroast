@@ -120,7 +120,7 @@
             {#each order.bags as bag (bag.id)}<tr class="border-t border-line">
                 <td class="px-5 py-2.5">
                   <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
-                  {#if bag.roaster}<span class="block text-[0.82rem] text-muted">{bag.roaster}</span>{/if}
+                  {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-[0.82rem] text-muted">{bag.roaster}</span>{/if}
                 </td>
                 <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
                 {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">

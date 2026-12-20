@@ -351,7 +351,9 @@
         if (raw) {
           const saved = JSON.parse(raw) as Record<string, unknown>;
           if (saved && typeof saved.values === "object" && saved.values !== null) {
-            values = { ...structuredClone(initial), ...(saved.values as Partial<BagValues>) };
+            const restoredValues = { ...structuredClone(initial), ...(saved.values as Partial<BagValues>) };
+            if (!coffeeName) restoredValues.name = initial.name;
+            values = restoredValues;
             lastRoaster = values.roaster;
             lastOrigin = values.origin;
             if (typeof saved.amount === "string") amount = saved.amount;
@@ -379,8 +381,12 @@
               }
             }
             if (filledExtras > 0) moreOpen = true;
-            draftRestored = true;
-            restored = true;
+            if (dirty) {
+              draftRestored = true;
+              restored = true;
+            } else {
+              clearStoredDraft();
+            }
           }
         }
       } catch {

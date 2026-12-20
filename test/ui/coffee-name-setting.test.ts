@@ -230,4 +230,40 @@ describe("coffee_name_enabled UI", () => {
     render(History, { props: { data, search: "?q=washed+kenya" } as never });
     expect(screen.getAllByText("Washed Kenya Landrace").length).toBeGreaterThan(0);
   });
+
+  it("does not duplicate roaster on roaster-only nameless bags in BagList when coffeeName is on", () => {
+    const roasterOnly = sampleBag({
+      name: "",
+      origin: null,
+      region: null,
+      processing: [],
+      varietals: [],
+      tasting_notes: [],
+      roaster: { id: 1, name: "Airworks" },
+    });
+    const { container } = render(BagList, {
+      props: { bags: [roasterOnly], coffeeName: true, menu: false },
+    });
+    const nameCellLinks = [...container.querySelectorAll("tbody td[data-name-cell] a")].map((a) => a.textContent?.trim());
+    expect(nameCellLinks).toEqual(["Airworks"]);
+  });
+
+  it("ignores name-only drafts when coffeeName is off", () => {
+    const draftKey = "test-bag-draft-name-only";
+    sessionStorage.setItem(draftKey, JSON.stringify({ values: { name: "Old Draft Name" } }));
+    const { container } = render(BagForm, {
+      props: {
+        initial: { ...NEW_BAG, roast_date: "2026-12-01" },
+        lists,
+        today: "2026-12-10",
+        coffeeName: false,
+        draftKey,
+        submitLabel: "Add bag",
+        adding: true,
+        submit: vi.fn().mockResolvedValue(null),
+      },
+    });
+    expect(container.textContent).not.toContain("Draft restored");
+    expect(sessionStorage.getItem(draftKey)).toBeNull();
+  });
 });

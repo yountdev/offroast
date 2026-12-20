@@ -68,6 +68,19 @@ describe("bag-title", () => {
     expect(bagSubtitle(b, false, { includeRegion: true })).toBe("Hydrangea / Kirinyaga");
   });
 
+  it("keeps farm or region in subtitle even if it is a substring of process or variety", () => {
+    const b = {
+      name: "",
+      roaster: { name: "Hydrangea" },
+      origin: { name: "Colombia" },
+      farm: "Ana",
+      processing: [{ name: "Anaerobic" }],
+      varietals: [{ name: "Landrace" }],
+    };
+    expect(bagTitle(b, false)).toBe("Anaerobic Colombia Landrace");
+    expect(bagSubtitle(b, false, { includeRegion: true })).toBe("Hydrangea / Ana");
+  });
+
   it("handles sparse fallbacks (roaster only, empty)", () => {
     expect(bagTitle({ name: "", roaster: { name: "Airworks" } }, false)).toBe("Airworks");
     expect(bagSubtitle({ name: "", roaster: { name: "Airworks" } }, false)).toBe("");
