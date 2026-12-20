@@ -161,7 +161,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     probe.classList.add("probe");
     probe.inert = true;
     probe.style.width = `${width}px`;
-    list.closest(".landing")!.append(probe);
+    list.closest(".landing")!.appendChild(probe);
     const items = probe.querySelectorAll("details");
     items.forEach(item => item.removeAttribute("name"));
     let tallest = 0;
