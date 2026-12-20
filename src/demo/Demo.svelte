@@ -7,7 +7,7 @@
   import { toast } from "svelte-sonner";
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
-  import { rewindReady } from "../lib/db/stats";
+  import { rewindAvailable } from "../lib/db/stats";
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
@@ -174,7 +174,7 @@
         // Only the tab that seeded this database can reuse the rendered sample Queue.
         if (previewing && screenData && store.seededToday === screenData.today && isQueueHash()) {
           const current = screenData;
-          const ready = isRewindSeason(current.today) && current.settings.rewind_enabled && await rewindReady(store.db, current.today);
+          const ready = isRewindSeason(current.today) && await rewindAvailable(store.db, current.settings, current.today);
           if (screenData !== current || !isQueueHash()) return;
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };

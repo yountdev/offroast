@@ -1,4 +1,4 @@
-import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
+import { isRewindSeason } from "../lib/rewind";
 import { loadQueue } from "../views/Queue";
 import { loadHistory } from "../views/History";
 import { loadBoard } from "../views/Board";
@@ -9,7 +9,7 @@ import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { lastRoastDate } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
 import { getRestConfig } from "../lib/db/rest";
-import { getSettings, rewindReady } from "../lib/db/stats";
+import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { loadRewind } from "../views/Rewind";
 import { addDays, localToday } from "../shared/dates";
 import type { open } from "./database";
@@ -67,10 +67,10 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   let rewindOn = screen.view === "Rewind";
   if (screen.view === "Settings") rewindOn = await ready();
   else if (screen.view === "Stats") rewindOn = screen.data.showRewind;
-  else if (season && settings.rewind_enabled && !rewindOn) {
+  else if (season && !rewindOn) {
     const bags = screen.view === "History" ? screen.data.all
       : screen.view === "Board" ? screen.data.bags : null;
-    rewindOn = bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : await ready();
+    rewindOn = await rewindAvailable(db, settings, today, bags);
   }
   return { path, search, today, settings, rewindOn, page: screen };
 }

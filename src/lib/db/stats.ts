@@ -42,6 +42,17 @@ export async function rewindReady(db: D1Database, today: string): Promise<boolea
   return hasRewindHistory(row?.first ?? null, today);
 }
 
+/** Rewind is enabled and there is roast history. Loaded bags skip the query. Season is the caller's call. */
+export async function rewindAvailable(
+  db: D1Database,
+  settings: { rewind_enabled: boolean },
+  today: string,
+  bags?: { roast_date: string | null }[] | null,
+): Promise<boolean> {
+  if (!settings.rewind_enabled) return false;
+  return bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : rewindReady(db, today);
+}
+
 export async function updateSettings(db: D1Database, patch: SettingsUpdate): Promise<Settings> {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
   if (entries.length) {
