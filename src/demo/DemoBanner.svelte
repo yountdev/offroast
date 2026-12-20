@@ -2,7 +2,7 @@
   import Icon from "../components/Icon.svelte";
 
   let { preview = null, onrestart }: { preview?: { pr: string; sha: string } | null; onrestart?: () => void } = $props();
-  const note = "All data is made up and not affiliated with any roaster.";
+  const note = "All data is randomly generated and not affiliated with any roaster.";
 </script>
 
 {#if preview}
