@@ -32,6 +32,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     improvements: [
       "Roaster names in the bag list are easier to tap.",
       "The homepage demo is more interactive and easier to follow.",
+      "The highlighted column outline is even all the way around when dragging a bag.",
     ],
   },
   {
