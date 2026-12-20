@@ -68,13 +68,13 @@
   }
 </script>
 
-<div class="card rounded-xl p-5 sm:p-6">
-  <div class="mb-5">
+<div class="card rounded-xl p-6 sm:p-8">
+  <div class="mb-8">
     {#if children}
       {@render children()}
     {/if}
-    <h1 class="mt-4 text-2xl font-semibold tracking-tight">Sign in</h1>
-    <p class="muted mt-1 text-sm">Private preview for existing accounts</p>
+    <h1 class="mt-8 text-[1.75rem] leading-tight font-semibold tracking-tight text-balance">Sign in</h1>
+    <p class="muted mt-2">Private preview for existing accounts</p>
   </div>
 
   {#if supported}
@@ -82,16 +82,18 @@
       {busy === "passkey" ? "Waiting for your passkey…" : "Sign in with a passkey"}
     </button>
     {#if !sent}
-      <p class="muted my-4 text-center text-sm">or</p>
+      <div class="muted my-6 flex items-center gap-3 text-sm" aria-hidden="true">
+        <span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span>
+      </div>
     {/if}
   {:else}
-    <p class="muted mb-4 text-sm">This browser doesn’t support passkeys. Use an email link to sign in.</p>
+    <p class="muted mb-6">This browser doesn’t support passkeys. Use an email link to sign in.</p>
   {/if}
 
   {#if sent}
-    <p class="note mt-4" tabindex="-1" bind:this={confirmation}>If that address has access, you’ll get a sign-in link by email. It works once and expires in 15 minutes.</p>
-    <form method="post" class="mt-5 grid gap-2" onsubmit={useCode}>
-      <label class="muted text-sm" for="code">Opened the link in another browser? Enter the code shown there.</label>
+    <p class="note mt-6" tabindex="-1" bind:this={confirmation}>If that address has access, you’ll get a sign-in link by email. It works once and expires in 15 minutes.</p>
+    <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
+      <label class="muted text-sm leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
       <input
         class="field px-3 font-ui text-xl tracking-[0.15em] uppercase"
         id="code"
@@ -103,32 +105,34 @@
         maxlength="12"
         required
       />
-      <button class="btn mt-1 w-full" type="submit" disabled={busy !== null}>
+      <button class="btn mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "code" ? "Checking…" : "Sign in with code"}
       </button>
     </form>
   {:else}
     <form method="post" class="grid gap-2" onsubmit={sendLink} novalidate>
-      <label class="muted text-sm" for="email">Email</label>
+      <label class="text-sm font-medium" for="email">Email</label>
       <input
         class="field px-3"
         id="email"
         name="email"
         type="email"
         autocomplete="email"
+        placeholder="name@example.com"
+        spellcheck="false"
         required
         aria-invalid={emailError ? "true" : undefined}
         aria-describedby={emailError ? "email-error" : undefined}
         oninput={() => (emailError = "")}
       />
       {#if emailError}<p class="note note-error" id="email-error">{emailError}</p>{/if}
-      <button class="btn btn-quiet mt-1 w-full" type="submit" disabled={busy !== null}>
+      <button class="btn btn-quiet mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "email" ? "Sending…" : "Email me a link"}
       </button>
     </form>
   {/if}
 
   {#if error}
-    <p class="note note-error mt-4" role="alert">{error}</p>
+    <p class="note note-error mt-5" role="alert">{error}</p>
   {/if}
 </div>
