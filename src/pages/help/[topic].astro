@@ -1,5 +1,5 @@
 ---
-import App from "../../layouts/App.astro";
+import HelpLayout from "../../layouts/HelpLayout.astro";
 import HelpPage from "../../components/help/HelpPage.svelte";
 import { helpTopic } from "../../components/help/topics";
 
@@ -7,6 +7,6 @@ const topic = helpTopic(Astro.params.topic);
 if (!topic) return new Response(null, { status: 404 });
 ---
 
-<App title={`${topic.title} help`}>
+<HelpLayout title={`${topic.title} help`}>
   <HelpPage slug={topic.slug} />
-</App>
+</HelpLayout>

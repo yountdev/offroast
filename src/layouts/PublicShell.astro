@@ -1,0 +1,22 @@
+---
+import Wordmark from "../components/landing/Wordmark.astro";
+import Base from "./Base.astro";
+
+interface Props {
+  title?: string;
+}
+
+const { title } = Astro.props;
+---
+
+<Base title={title} page="auth">
+  <div class="mx-auto max-w-[76rem] px-5 pt-4 pb-24 font-ui">
+    <header class="flex items-center justify-between gap-4 border-b border-line pb-3">
+      <a href="/" aria-label="Off Roast home" class="inline-flex min-h-11 items-center"><Wordmark /></a>
+      <a href="/login" class="inline-flex min-h-11 items-center text-[0.9rem]">Sign in</a>
+    </header>
+    <main id="main-content" tabindex="-1" class="pt-6">
+      <slot />
+    </main>
+  </div>
+</Base>

@@ -1,0 +1,17 @@
+---
+import App from "./App.astro";
+import PublicShell from "./PublicShell.astro";
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const signedIn = Boolean(Astro.locals.session);
+---
+
+{signedIn ? (
+  <App title={title}><slot /></App>
+) : (
+  <PublicShell title={title}><slot /></PublicShell>
+)}
