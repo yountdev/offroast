@@ -20,6 +20,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-19-names-and-sections",
+    date: "2026-12-19",
+    title: "Optional coffee names and a sectioned Add bag form",
+    highlights: [
+      {
+        lead: "Coffee names are optional",
+        body: "Turn off Coffee name in Settings and bags are titled from their origin, process and variety instead. Lists, Up next, Rewind and reminders all follow, and a bag only needs one identifying detail to save.",
+        href: "/settings",
+        linkLabel: "Open Settings",
+      },
+      {
+        lead: "Add bag, in sections",
+        body: "The form is split into Bag, Origin, Coffee, Roast and Order sections with a sticky jump rail, filled-field counts and error markers. Nothing is hidden behind More details anymore.",
+        href: "/add",
+        linkLabel: "Add a bag",
+      },
+    ],
+    improvements: [
+      "The last-bag roast date chip on Add bag is tidier.",
+      "Add bag keeps the action bar in view so you can save from any section.",
+    ],
+  },
+  {
     id: "2026-12-19",
     date: "2026-12-19",
     title: "Searchable Help, a redesigned Up next bar, and a cleaner Changelog",
