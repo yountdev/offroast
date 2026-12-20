@@ -29,7 +29,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Pages load faster across the signed-in app and demo, with demo screens loaded on demand.",
       },
     ],
-    improvements: ["Roaster names in the bag list are easier to tap."],
+    improvements: [
+      "Roaster names in the bag list are easier to tap.",
+      "The homepage shows rest days below each bag and marks which one to open next.",
+    ],
   },
   {
     id: "2026-12-19-names-and-sections",
