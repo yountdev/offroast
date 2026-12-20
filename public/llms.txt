@@ -1,0 +1,8 @@
+# Off Roast
+
+> Off Roast tracks coffee bags, rest days and freezer time.
+
+## Public pages
+
+- [Overview](/) explains how the rest tracker works.
+- [Demo](/demo) uses fictional bags. Changes stay in the current browser.

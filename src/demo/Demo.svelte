@@ -24,7 +24,7 @@
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { daysBetween, localToday } from "../shared/dates";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
-  // Only the Queue ships with the first load; other screens load when opened, or once the browser is idle.
+  // Only the Queue ships with the first load; other screens load when opened.
   const lazy = {
     Board: () => import("../views/Board.svelte"),
     History: () => import("../views/History.svelte"),
@@ -64,14 +64,6 @@
         return [page.list ? "TagManager" : page.prices ? "PricesSettings" : path === "/settings/rest" ? "RestWindowSettings" : "General"];
       default: return [];
     }
-  }
-  let warmed = false;
-  function warm() {
-    if (warmed) return;
-    warmed = true;
-    const all = () => void need(Object.keys(lazy) as LazyKey[]).catch(() => {});
-    if ("requestIdleCallback" in window) requestIdleCallback(all, { timeout: 4000 });
-    else setTimeout(all, 1500);
   }
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
@@ -129,7 +121,6 @@
       else await transition(motion === "sidebar", swap);
       restoreScroll();
       flushQueuedToast();
-      warm();
     } catch (e) {
       console.error(e);
       dispose();
@@ -268,7 +259,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
-  <VersionFooter path={navPath} />
+  {#if screenData || error}<VersionFooter path={navPath} />{/if}
 </main>
 <TabBar path={navPath} />
 <ToastHost />

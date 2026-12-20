@@ -108,7 +108,7 @@
                 </a>
               </div>
               {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
-                  class="mt-0.5 block max-w-full truncate text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
+                  class="mt-0.5 block max-w-full truncate text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
                   href={route(`/all?roaster=${bag.roaster.id}`)}
                   aria-label={`Filter History by ${bag.roaster.name}`}
                   title={`Filter History by ${bag.roaster.name}`}
@@ -127,7 +127,7 @@
                 </a>
               </div>
               {#if bag.roaster && !primary.usedRoaster}<a
-                  class="mt-0.5 block max-w-full truncate text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
+                  class="mt-0.5 block max-w-full truncate text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
                   href={route(`/all?roaster=${bag.roaster.id}`)}
                   aria-label={`Filter History by ${bag.roaster.name}`}
                   title={`Filter History by ${bag.roaster.name}`}

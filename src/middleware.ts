@@ -25,6 +25,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Prerendered pages (the demo) are built once with no request, session or bindings.
   if (context.isPrerendered) return next();
 
+  // Missing discovery files should return 404 instead of redirecting to HTML.
+  if (context.url.pathname.startsWith("/.well-known/")) return new Response(null, { status: 404 });
+
   // PR previews have no database or bucket bindings and only serve the in-browser demo.
   if ("PREVIEW" in env && env.PREVIEW === "1" && !/^\/demo\/?$/.test(context.url.pathname)) {
     return secure(context.redirect("/demo", 302));
