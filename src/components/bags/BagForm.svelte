@@ -2,7 +2,6 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { demo, navigate } from "../../lib/client";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import Icon from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import { formatShortDate } from "../../lib/ui";
   import { hasBagIdentity } from "../../shared/bag-title";
@@ -44,6 +43,8 @@
     onDirtyChange?: (dirty: boolean) => void;
     /** When set, persists unsaved form state in sessionStorage under this key. */
     draftKey?: string | null;
+    /** Renders section cards with a sticky section navigation rail (used on the standalone Add bag page). */
+    sectionNav?: boolean;
     footerRight?: Snippet;
   }
 
@@ -62,6 +63,7 @@
     suppressUnload = false,
     onDirtyChange,
     draftKey = null,
+    sectionNav = false,
     footerRight,
     pricing = null,
     initialOrder = { order_id: null, item_cents: null },
@@ -194,14 +196,141 @@
   let agtron = $state(untrack(() => (initial.agtron == null ? "" : String(initial.agtron))));
   let restDays = $state(untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days))));
 
-  const extraCount = (v: BagValues) =>
-    [v.caffeine !== "regular", v.region, v.producer, v.farm, v.product_url].filter(Boolean).length;
-  let moreOpen = $state(untrack(() => extraCount(initial) > 0));
-  const filledExtras = $derived(
-    extraCount({
-      ...values,
-      product_url: productUrl.trim() || null,
-    }),
+  type SectionKey = "bag" | "origin" | "coffee" | "roast" | "order";
+  interface FormSection {
+    key: SectionKey;
+    id: string;
+    label: string;
+    filled: number;
+    hasError: boolean;
+  }
+
+  const sections = $derived.by<FormSection[]>(() => {
+    const bagFilled = [
+      coffeeName && values.name.trim(),
+      coffeeName && values.roaster,
+      values.roast_date,
+      amount.trim() && amount !== String(initial.amount_g),
+      values.state !== initial.state,
+      freezeOnArrival,
+      productUrl.trim(),
+    ].filter(Boolean).length;
+    const originFilled = [
+      coffeeName && values.origin,
+      values.region,
+      values.producer,
+      values.farm,
+    ].filter(Boolean).length;
+    const coffeeFilled = [
+      !coffeeName && values.roaster,
+      !coffeeName && values.origin,
+      values.processing.length > 0,
+      values.varietals.length > 0,
+      values.tasting_notes.length > 0,
+      values.caffeine !== "regular",
+    ].filter(Boolean).length;
+    const roastFilled = [
+      values.roast_level,
+      showAgtron && agtron.trim(),
+      restOn && restDays.trim(),
+    ].filter(Boolean).length;
+    const orderFilled = [
+      orderKey !== "none",
+      itemPrice.trim(),
+    ].filter(Boolean).length;
+
+    const bagSection: FormSection = {
+      key: "bag",
+      id: `${formId}-sec-bag`,
+      label: "Bag",
+      filled: bagFilled,
+      hasError: Boolean(
+        fieldErrors.name ||
+          fieldErrors.roast_date ||
+          fieldErrors.amount ||
+          fieldErrors.product_url ||
+          (askRoastDate && !values.roast_date),
+      ),
+    };
+    const originSection: FormSection = {
+      key: "origin",
+      id: `${formId}-sec-origin`,
+      label: coffeeName ? "Origin" : "Sourcing",
+      filled: originFilled,
+      hasError: false,
+    };
+    const coffeeSection: FormSection = {
+      key: "coffee",
+      id: `${formId}-sec-coffee`,
+      label: "Coffee",
+      filled: coffeeFilled,
+      hasError: Boolean(!coffeeName && fieldErrors.identity),
+    };
+    const roastSection: FormSection = {
+      key: "roast",
+      id: `${formId}-sec-roast`,
+      label: restOn ? "Roast & rest" : "Roast",
+      filled: roastFilled,
+      hasError: Boolean(fieldErrors.agtron || fieldErrors.rest_days),
+    };
+    const orderSection: FormSection = {
+      key: "order",
+      id: `${formId}-sec-order`,
+      label: "Order & price",
+      filled: orderFilled,
+      hasError: Boolean(
+        fieldErrors.order_seller ||
+          fieldErrors.order_date ||
+          fieldErrors.order_total ||
+          fieldErrors.order_extra ||
+          fieldErrors.item_price,
+      ),
+    };
+
+    const list: FormSection[] = coffeeName
+      ? [bagSection, originSection, coffeeSection, roastSection]
+      : [coffeeSection, originSection, bagSection, roastSection];
+    if (pricing) list.push(orderSection);
+    return list;
+  });
+
+  let activeSection = $state<SectionKey>(untrack(() => (coffeeName ? "bag" : "coffee")));
+
+  function jumpToSection(key: SectionKey) {
+    activeSection = key;
+    const target = document.getElementById(`${formId}-sec-${key}`);
+    if (!target) return;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    target.focus?.({ preventScroll: true });
+  }
+
+  $effect(() => {
+    if (!sectionNav || !formEl || typeof IntersectionObserver === "undefined") return;
+    const nodes = [...formEl.querySelectorAll<HTMLElement>("[data-form-section]")];
+    if (!nodes.length) return;
+    const visible = new Set<SectionKey>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const key = (entry.target as HTMLElement).dataset.formSection as SectionKey | undefined;
+          if (!key) continue;
+          if (entry.isIntersecting) visible.add(key);
+          else visible.delete(key);
+        }
+        const first = sections.find((s) => visible.has(s.key));
+        if (first) activeSection = first.key;
+      },
+      { rootMargin: "-12% 0px -65% 0px" },
+    );
+    for (const node of nodes) observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  const sectionClass = $derived(
+    sectionNav
+      ? "grid gap-4 scroll-mt-20 rounded-md border border-line bg-surface p-5 outline-none sm:p-6 lg:scroll-mt-6"
+      : "grid gap-4 border-t border-line pt-6 first:border-t-0 first:pt-0 outline-none",
   );
 
   const knownRoaster = $derived(lists.roasters.find((r) => r.name.toLowerCase() === values.roaster?.toLowerCase()));
@@ -333,7 +462,6 @@
     itemPrice = moneyInput(initialOrder.item_cents);
     lastRoaster = values.roaster;
     lastOrigin = values.origin;
-    moreOpen = extraCount(initial) > 0;
     confirmDiscard = false;
     confirmClearDraft = false;
     askRoastDate = false;
@@ -381,7 +509,6 @@
                 if (typeof saved.itemPrice === "string") itemPrice = saved.itemPrice;
               }
             }
-            if (filledExtras > 0) moreOpen = true;
             if (dirty || coffeeName) {
               draftRestored = true;
               restored = true;
@@ -601,7 +728,6 @@
       formError = "";
       fieldErrors = nextErrors;
       badExtras = nextBadExtras;
-      if (nextErrors.product_url) moreOpen = true;
       await tick();
       const firstKey = (
         [
@@ -710,7 +836,40 @@
   }
 </script>
 
-<form bind:this={formEl} class="grid gap-6" {onsubmit} novalidate aria-busy={busy ? "true" : undefined}>
+<form
+  bind:this={formEl}
+  class={sectionNav ? "lg:grid lg:grid-cols-[11rem_minmax(0,46rem)] lg:items-start lg:gap-12" : "grid gap-6"}
+  {onsubmit}
+  novalidate
+  aria-busy={busy ? "true" : undefined}
+>
+  {#if sectionNav}
+    <nav
+      aria-label="Form sections"
+      class="sticky top-0 z-10 -mx-5 mb-5 border-b border-line bg-bg/95 px-5 py-2.5 font-ui backdrop-blur lg:top-6 lg:z-auto lg:mx-0 lg:mb-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
+    >
+      <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:grid lg:gap-0.5 lg:overflow-visible">
+        {#each sections as s (s.key)}
+          <button
+            type="button"
+            aria-current={activeSection === s.key ? "location" : undefined}
+            class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-[0.88rem] whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
+            onclick={() => jumpToSection(s.key)}
+          >
+            <span>{s.label}</span>
+            {#if s.hasError}
+              <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
+              <span class="sr-only">has error</span>
+            {:else if s.filled > 0}
+              <span class="text-[0.78rem] font-normal tabular-nums text-muted">{s.filled}</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+    </nav>
+  {/if}
+
+  <div class={sectionNav ? "grid min-w-0 gap-5" : "contents"}>
   {#if draftRestored}
     <div
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-[0.85rem] text-muted"
@@ -747,7 +906,7 @@
     </div>
   {/if}
 
-  <fieldset class="m-0 grid gap-8 border-0 p-0" disabled={busy}>
+  <fieldset class={`m-0 grid border-0 p-0 ${sectionNav ? "gap-5" : "gap-6"}`} disabled={busy}>
     {#snippet roastDateAndWeight()}
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
       <div class="grid min-w-0 content-start gap-1.5">
@@ -904,7 +1063,29 @@
     </fieldset>
     {/snippet}
 
-    {#snippet coffeeDetails()}
+    {#snippet productUrlField()}
+    <div class="stack">
+      <label for={`${formId}-url`}>Product URL</label>
+      <input
+        id={`${formId}-url`}
+        bind:this={urlInput}
+        class="field"
+        type="url"
+        bind:value={productUrl}
+        placeholder="e.g. https://roaster.com/products/kamwangi"
+        aria-invalid={fieldErrors.product_url ? "true" : undefined}
+        aria-describedby={describe(fieldErrors.product_url ? `${formId}-url-error` : `${formId}-url-hint`)}
+        oninput={() => clearFieldError("product_url")}
+      />
+      {#if fieldErrors.product_url}
+        <p id={`${formId}-url-error`} class="note note-error" role="alert">{fieldErrors.product_url}</p>
+      {:else}
+        <small id={`${formId}-url-hint`} class="muted">Off Roast fetches and caches the product photo from this page.</small>
+      {/if}
+    </div>
+    {/snippet}
+
+    {#snippet coffeeProfileFields()}
     <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
       <Picker label="Process" options={lists.processing} multiple casing="title" bind:value={values.processing} />
       <Picker label="Variety" options={lists.varietals} multiple casing="title" bind:value={values.varietals} />
@@ -913,88 +1094,62 @@
       <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored casing="sentence" bind:value={values.tasting_notes} />
     </div>
 
-    <details class="group pt-1" bind:open={moreOpen}>
-      <summary class="muted inline-flex list-none cursor-pointer items-center gap-1 text-[0.9rem] hover:text-ink pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-        <span class="inline-flex group-open:rotate-180"><Icon name="caret-down" size={14} /></span>
-        <span>{filledExtras > 0 ? `More details (${filledExtras})` : "More details"}</span>
-      </summary>
-      <div class="mt-4 grid gap-4">
-        <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4">
-          <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
-          <Picker label="Producer" options={lists.producers} placeholder="e.g. New Ngariama FCS" bind:value={values.producer} />
-          <Picker label="Farm or station" options={lists.farms} placeholder="e.g. Kamwangi Factory" bind:value={values.farm} />
-        </div>
-
-        <fieldset class="m-0 border-0 p-0">
-          <legend class="stack mb-[0.35rem] p-0">Caffeine</legend>
-          <div class="flex gap-[0.4rem]">
-            {#each caffeineLevels as c (c.value)}
-              <label
-                class={`grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${values.caffeine === c.value ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
-              >
-                <input type="radio" name="caffeine" value={c.value} bind:group={values.caffeine} class="sr-only" />
-                {c.label}
-              </label>
-            {/each}
-          </div>
-        </fieldset>
-
-        {#if values.caffeine !== "regular"}
-          <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-3">
-            {#if values.caffeine === "low_caf"}
-              <label class="stack">
-                Reason for low-caf
-                <input
-                  class="field"
-                  list={`${formId}-low-caf-reasons`}
-                  bind:value={lowCafReason}
-                  placeholder="e.g. Low-caf variety"
-                />
-                <datalist id={`${formId}-low-caf-reasons`}>
-                  {#each lowCafReasons as r (r)}<option value={r}></option>{/each}
-                </datalist>
-              </label>
-            {/if}
-            <label class="stack">
-              Decaf process
-              <input
-                class="field"
-                list={`${formId}-decaf-methods`}
-                bind:value={decafMethod}
-                placeholder="e.g. Sugarcane EA"
-              />
-              <datalist id={`${formId}-decaf-methods`}>
-                {#each decafMethods as m (m)}<option value={m}></option>{/each}
-              </datalist>
-            </label>
-          </div>
-        {/if}
-
-        <div class="stack">
-          <label for={`${formId}-url`}>Product URL</label>
-          <input
-            id={`${formId}-url`}
-            bind:this={urlInput}
-            class="field"
-            type="url"
-            bind:value={productUrl}
-            placeholder="e.g. https://roaster.com/products/kamwangi"
-            aria-invalid={fieldErrors.product_url ? "true" : undefined}
-            aria-describedby={describe(fieldErrors.product_url ? `${formId}-url-error` : `${formId}-url-hint`)}
-            oninput={() => clearFieldError("product_url")}
-          />
-          {#if fieldErrors.product_url}
-            <p id={`${formId}-url-error`} class="note note-error" role="alert">{fieldErrors.product_url}</p>
-          {:else}
-            <small id={`${formId}-url-hint`} class="muted">Off Roast fetches and caches the product photo from this page.</small>
-          {/if}
-        </div>
+    <fieldset class="m-0 border-0 p-0">
+      <legend class="stack mb-[0.35rem] p-0">Caffeine</legend>
+      <div class="flex gap-[0.4rem]">
+        {#each caffeineLevels as c (c.value)}
+          <label
+            class={`grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${values.caffeine === c.value ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+          >
+            <input type="radio" name="caffeine" value={c.value} bind:group={values.caffeine} class="sr-only" />
+            {c.label}
+          </label>
+        {/each}
       </div>
-    </details>
+    </fieldset>
+
+    {#if values.caffeine !== "regular"}
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-3">
+        {#if values.caffeine === "low_caf"}
+          <label class="stack">
+            Reason for low-caf
+            <input
+              class="field"
+              list={`${formId}-low-caf-reasons`}
+              bind:value={lowCafReason}
+              placeholder="e.g. Low-caf variety"
+            />
+            <datalist id={`${formId}-low-caf-reasons`}>
+              {#each lowCafReasons as r (r)}<option value={r}></option>{/each}
+            </datalist>
+          </label>
+        {/if}
+        <label class="stack">
+          Decaf process
+          <input
+            class="field"
+            list={`${formId}-decaf-methods`}
+            bind:value={decafMethod}
+            placeholder="e.g. Sugarcane EA"
+          />
+          <datalist id={`${formId}-decaf-methods`}>
+            {#each decafMethods as m (m)}<option value={m}></option>{/each}
+          </datalist>
+        </label>
+      </div>
+    {/if}
     {/snippet}
 
     {#if coffeeName}
-      <section class="grid gap-4" aria-label="Bag">
+      <section
+        id={`${formId}-sec-bag`}
+        tabindex="-1"
+        data-form-section="bag"
+        aria-labelledby={`${formId}-heading-bag`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "bag")}
+      >
+        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Bag</h2>
         <div class="stack">
           <div class="flex items-baseline justify-between gap-2">
             <label for={`${formId}-name`}>Name</label>
@@ -1017,22 +1172,54 @@
             <p id={`${formId}-name-error`} class="note note-error" role="alert">{fieldErrors.name}</p>
           {/if}
         </div>
-        {@render roastDateAndWeight()}
         <div class="min-w-0">
           <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
         </div>
+        {@render roastDateAndWeight()}
         {@render stateFieldset()}
+        {@render productUrlField()}
       </section>
 
-      <section class="grid gap-4" aria-labelledby={`${formId}-sec-coffee`}>
-        <h2 id={`${formId}-sec-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
-        <div class="min-w-0">
+      <section
+        id={`${formId}-sec-origin`}
+        tabindex="-1"
+        data-form-section="origin"
+        aria-labelledby={`${formId}-heading-origin`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "origin")}
+      >
+        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Origin</h2>
+        <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
+          <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
         </div>
-        {@render coffeeDetails()}
+        <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
+          <Picker label="Producer" options={lists.producers} placeholder="e.g. New Ngariama FCS" bind:value={values.producer} />
+          <Picker label="Farm or station" options={lists.farms} placeholder="e.g. Kamwangi Factory" bind:value={values.farm} />
+        </div>
+      </section>
+
+      <section
+        id={`${formId}-sec-coffee`}
+        tabindex="-1"
+        data-form-section="coffee"
+        aria-labelledby={`${formId}-heading-coffee`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "coffee")}
+      >
+        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
+        {@render coffeeProfileFields()}
       </section>
     {:else}
-      <section class="grid gap-4" aria-label="Coffee">
+      <section
+        id={`${formId}-sec-coffee`}
+        tabindex="-1"
+        data-form-section="coffee"
+        aria-labelledby={`${formId}-heading-coffee`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "coffee")}
+      >
+        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
         {#if fieldErrors.identity}
           <p id={`${formId}-identity-error`} class="note note-error" role="alert">{fieldErrors.identity}</p>
         {/if}
@@ -1044,18 +1231,49 @@
           <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
           <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
         </div>
-        {@render coffeeDetails()}
+        {@render coffeeProfileFields()}
       </section>
 
-      <section class="grid gap-4" aria-labelledby={`${formId}-sec-bag`}>
-        <h2 id={`${formId}-sec-bag`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Bag</h2>
+      <section
+        id={`${formId}-sec-origin`}
+        tabindex="-1"
+        data-form-section="origin"
+        aria-labelledby={`${formId}-heading-origin`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "origin")}
+      >
+        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Sourcing</h2>
+        <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
+          <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
+          <Picker label="Producer" options={lists.producers} placeholder="e.g. New Ngariama FCS" bind:value={values.producer} />
+          <Picker label="Farm or station" options={lists.farms} placeholder="e.g. Kamwangi Factory" bind:value={values.farm} />
+        </div>
+      </section>
+
+      <section
+        id={`${formId}-sec-bag`}
+        tabindex="-1"
+        data-form-section="bag"
+        aria-labelledby={`${formId}-heading-bag`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "bag")}
+      >
+        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Bag</h2>
         {@render roastDateAndWeight()}
         {@render stateFieldset()}
+        {@render productUrlField()}
       </section>
     {/if}
 
-    <section class="grid gap-4" aria-labelledby={`${formId}-sec-roast`}>
-      <h2 id={`${formId}-sec-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
+    <section
+      id={`${formId}-sec-roast`}
+      tabindex="-1"
+      data-form-section="roast"
+      aria-labelledby={`${formId}-heading-roast`}
+      class={sectionClass}
+      onfocusin={() => (activeSection = "roast")}
+    >
+      <h2 id={`${formId}-heading-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
     <div class="stack">
       <label for={`${formId}-roast-level`}>Roast level</label>
       <select
@@ -1159,8 +1377,15 @@
     </section>
 
     {#if pricing}
-      <section class="grid gap-3" aria-labelledby={`${formId}-sec-order`}>
-        <h2 id={`${formId}-sec-order`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Order & price</h2>
+      <section
+        id={`${formId}-sec-order`}
+        tabindex="-1"
+        data-form-section="order"
+        aria-labelledby={`${formId}-heading-order`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = "order")}
+      >
+        <h2 id={`${formId}-heading-order`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Order & price</h2>
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
         <select
@@ -1299,7 +1524,9 @@
   </fieldset>
 
   <div
-    class="grid gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"
+    class={sectionNav
+      ? "sticky bottom-0 z-10 grid gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
+      : "grid gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1335,4 +1562,5 @@
       {@render footerRight()}
     </div>
   {/if}
+  </div>
 </form>

@@ -89,14 +89,16 @@ it("asks before adding a bag without a roast date, and can freeze it on arrival"
   expect(submit).toHaveBeenCalledWith(expect.not.objectContaining({ frozen: true }));
 });
 
-it("opens More details when a bag already has some of them", () => {
-  render(BagForm, {
-    props: { initial: { ...NEW_BAG, producer: "Juan Peña" }, lists, today: "2026-12-10", submitLabel: "Save", submit: vi.fn() },
+it("shows origin, caffeine, and product URL fields directly without collapsing them", () => {
+  const { container } = render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Add bag", submit: vi.fn() },
   });
-  expect(screen.getByText("More details (1)").closest("details")?.open).toBe(true);
-  cleanup();
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Save", submit: vi.fn() } });
-  expect(screen.getByText("More details").closest("details")?.open).toBe(false);
+  expect(container.querySelector("details")).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Region" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Producer" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Farm or station" })).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Caffeine" })).toBeTruthy();
+  expect(screen.getByLabelText("Product URL")).toBeTruthy();
 });
 
 it("leaves a bag's own level alone when the roaster changes", async () => {
@@ -490,4 +492,58 @@ it("supports Save & add another without invoking the primary redirect submit", a
   await user.click(screen.getByRole("button", { name: "Save & add another" }));
   expect(submitAndAddAnother).toHaveBeenCalledTimes(1);
   expect(submit).not.toHaveBeenCalled();
+});
+
+it("renders section navigation with jump links, filled counts, and error state when sectionNav is enabled", async () => {
+  const submit = vi.fn(async () => null);
+  render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      rest: true,
+      sectionNav: true,
+      pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
+      submitLabel: "Add bag",
+      submit,
+    },
+  });
+  const user = userEvent.setup();
+  const nav = screen.getByRole("navigation", { name: "Form sections" });
+  const navLabels = within(nav)
+    .getAllByRole("button")
+    .map((b) => b.textContent?.trim());
+  expect(navLabels).toEqual(["Bag", "Origin", "Coffee", "Roast & rest", "Order & price"]);
+
+  const originBtn = within(nav).getByRole("button", { name: "Origin" });
+  await user.click(originBtn);
+  expect(originBtn.getAttribute("aria-current")).toBe("location");
+
+  await user.type(screen.getByRole("combobox", { name: "Origin" }), "Kenya{Enter}");
+  expect(within(nav).getByRole("button", { name: /Origin/ }).textContent).toContain("1");
+
+  // Validation error marks the Bag section in the nav
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(within(nav).getByRole("button", { name: /Bag/ }).textContent).toContain("has error");
+
+  // Nameless mode orders Coffee and Sourcing first
+  cleanup();
+  render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      coffeeName: false,
+      rest: false,
+      sectionNav: true,
+      submitLabel: "Add bag",
+      submit,
+    },
+  });
+  const namelessLabels = within(screen.getByRole("navigation", { name: "Form sections" }))
+    .getAllByRole("button")
+    .map((b) => b.textContent?.trim());
+  expect(namelessLabels).toEqual(["Coffee", "Sourcing", "Bag", "Roast"]);
 });
