@@ -23,6 +23,8 @@ import { bagCreate } from "../src/shared/schemas";
 import { writeBackup } from "../src/lib/backup";
 import { buildExport } from "../src/lib/db/export";
 import { readBagImage } from "../src/lib/scrape-image";
+import { loadStats } from "../src/views/Stats";
+import { loadDetail } from "../src/views/Detail";
 import { loadQueue } from "../src/views/Queue";
 import { localD1 } from "./helpers/d1";
 
@@ -572,6 +574,18 @@ describe("options", () => {
 });
 
 describe("stats", () => {
+  it("uses bag settings for details and keeps Rewind seasonal on Stats", async () => {
+    const bag = await add({ roaster: "Sey", roast_date: "2025-10-01" });
+    await updateSettings(db(), { coffee_name_enabled: false, agtron_enabled: true, price_tracking: false });
+    const detail = await loadDetail(db(), TODAY, String(bag.id));
+    expect(detail).toMatchObject({ bag: { id: bag.id }, coffeeName: false, agtron: true, pricing: null });
+    expect((await loadDetail(db(), TODAY, "999999")).bag).toBeNull();
+    expect(await loadStats(db(), TODAY)).toMatchObject({ rewindInNav: true, pastYears: [], spend: null });
+    expect(await loadStats(db(), "2026-06-01")).toMatchObject({ rewindInNav: false, pastYears: [2025] });
+    await updateSettings(db(), { rewind_enabled: false });
+    expect((await loadStats(db(), "2026-06-01")).pastYears).toEqual([]);
+  });
+
   it("loads only on-hand bags for Queue", async () => {
     const sealed = await add({ roaster: "Sey", amount_g: 250 });
     const open = await add({ roaster: "Sey", state: "open", amount_g: 100 });

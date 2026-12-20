@@ -1,27 +1,18 @@
 import { pickerLists } from "../components/bags/types";
-import { getBag, type Bag } from "../lib/db/bags";
-import { DbError } from "../lib/db/errors";
+import { loadCollection, type Bag } from "../lib/db/bags";
 import { listOptions } from "../lib/db/options";
 import { bagPrice, orderChoices } from "../lib/db/pricing";
-import { getRestConfig } from "../lib/db/rest";
-import { getSettings } from "../lib/db/stats";
 import { bagImageSrc } from "../lib/ui";
 
 export async function loadDetail(db: D1Database, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc) {
   const id = Number(idParam);
   const valid = Number.isInteger(id) && id > 0;
-  const [found, lists, restConfig, settings] = valid
-    ? await Promise.all([
-        getBag(db, id, today).catch((err) => {
-          if (err instanceof DbError && err.code === "NOT_FOUND") return null;
-          throw err;
-        }),
-        listOptions(db).then(pickerLists),
-        getRestConfig(db),
-        getSettings(db),
-      ])
-    : [null, null, null, null];
-  const bag: Bag | null = found;
+  const [collection, lists] = valid
+    ? await Promise.all([loadCollection(db, today, { id }), listOptions(db).then(pickerLists)])
+    : [null, null];
+  const bag = collection?.bags[0] ?? null;
+  const settings = collection?.settings ?? null;
+  const restConfig = collection?.restConfig ?? null;
   const priced = Boolean(bag && settings?.price_tracking);
   const [price, pricing] = priced
     ? await Promise.all([bagPrice(db, bag!.id), orderChoices(db, today, bag!.order_id)])

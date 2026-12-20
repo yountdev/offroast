@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initHistory, SEARCH_DELAY } from "../../src/scripts/history";
+import { initHistory, initHistoryPage, SEARCH_DELAY } from "../../src/scripts/history";
 
 const FORM = `<form data-autosubmit>
   <input type="search" name="q" />
@@ -7,7 +7,7 @@ const FORM = `<form data-autosubmit>
 </form>`;
 
 describe("History search", () => {
-  let go: ReturnType<typeof vi.fn>;
+  let go: ReturnType<typeof vi.fn<(href: string) => void>>;
   beforeEach(() => {
     vi.useFakeTimers();
     go = vi.fn();
@@ -26,6 +26,21 @@ describe("History search", () => {
     const stop = initHistory();
     return Object.assign(document.querySelector<HTMLInputElement>("input")!, { stop });
   };
+
+  it("cancels the old search and binds the new form after an Astro swap", () => {
+    for (const value of ["old", "new"]) {
+      document.body.innerHTML = FORM;
+      initHistoryPage(go);
+      const input = document.querySelector("input")!;
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      if (value === "old") document.dispatchEvent(new Event("astro:before-swap"));
+    }
+    vi.advanceTimersByTime(SEARCH_DELAY);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go.mock.calls[0][0]).toContain("q=new");
+    document.dispatchEvent(new Event("astro:before-swap"));
+  });
 
   it("submits after typing pauses, replacing the history entry", () => {
     const input = mount();

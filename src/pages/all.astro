@@ -12,5 +12,9 @@ const data = await loadHistory(env.DB, todayIn());
 </App>
 
 <script>
+  import { navigate } from "astro:transitions/client";
   import "../scripts/bag-list";
+  import { initHistoryPage } from "../scripts/history";
+
+  document.addEventListener("astro:page-load", () => initHistoryPage(navigate));
 </script>

@@ -5,14 +5,14 @@
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
   import { toast } from "svelte-sonner";
-  import { hasSavedDemo, open, reset } from "./database";
+  import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
+  import { rewindAvailable } from "../lib/db/stats";
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
-  import DemoBanner from "./DemoBanner.svelte";
   import ToastHost from "../components/ToastHost.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
@@ -24,7 +24,7 @@
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { daysBetween, localToday } from "../shared/dates";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
-  // Only the Queue ships with the first load; other screens load when opened, or once the browser is idle.
+  // Only the Queue ships with the first load; other screens load when opened.
   const lazy = {
     Board: () => import("../views/Board.svelte"),
     History: () => import("../views/History.svelte"),
@@ -65,20 +65,11 @@
       default: return [];
     }
   }
-  let warmed = false;
-  function warm() {
-    if (warmed) return;
-    warmed = true;
-    const all = () => void need(Object.keys(lazy) as LazyKey[]).catch(() => {});
-    if ("requestIdleCallback" in window) requestIdleCallback(all, { timeout: 4000 });
-    else setTimeout(all, 1500);
-  }
   const settingsPage = (path: string): SettingsPage =>
     SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
   let {
     preview = null,
-    snapshot = null,
-  }: { preview?: { pr: string; sha: string } | null; snapshot?: Promise<QueueSnapshot | null> | null } = $props();
+  }: { preview?: { pr: string; sha: string } | null } = $props();
   type Screen = Awaited<ReturnType<typeof load>>;
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
@@ -107,6 +98,9 @@
       donuts?.();
     };
   }
+  function updateTitle(view: string) {
+    document.title = view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+  }
   async function render(scroll = false) {
     const request = ++version;
     try {
@@ -119,7 +113,7 @@
         if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
           URL.revokeObjectURL(screenData.page.data.imgSrc);
         screenData = next;
-        document.title = screenData.page.view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+        updateTitle(next.page.view);
         await tick();
         dispose = attach(next.page.view);
         if (scroll) window.scrollTo(0, 0);
@@ -129,7 +123,6 @@
       else await transition(motion === "sidebar", swap);
       restoreScroll();
       flushQueuedToast();
-      warm();
     } catch (e) {
       console.error(e);
       dispose();
@@ -157,11 +150,11 @@
     await t.updateCallbackDone;
   }
   const isQueueHash = () => ["", "#", "#/"].includes(location.hash);
-  /** On a first visit to the Queue, shows the sample Queue right away; SQLite then renders the same screen. */
   async function showSnapshot() {
-    if (!snapshot || !isQueueHash()) return;
-    if (await hasSavedDemo().catch(() => true)) return;
-    const saved = await snapshot.catch(() => null);
+    if (!isQueueHash()) return;
+    const saved = await import("./queue-snapshot.json")
+      .then((m) => m.default as unknown as QueueSnapshot)
+      .catch(() => null);
     if (!saved || !isQueueHash() || screenData || error) return;
     const { today, settings, data } = shiftDates(saved, daysBetween(SEED_DAY, localToday()));
     screenData = { path: "/", search: "", today, settings, page: { view: "Queue", data } } as Screen;
@@ -171,11 +164,23 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
-    void showSnapshot();
-    void open()
-      .then((value) => {
+    const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
+    resetButton.addEventListener("click", restart);
+    resetButton.disabled = false;
+    void open(showSnapshot)
+      .then(async (value) => {
         store = value;
         connect(store);
+        // Only the tab that seeded this database can reuse the rendered sample Queue.
+        if (previewing && screenData && store.seededToday === screenData.today && isQueueHash()) {
+          const current = screenData;
+          const ready = isRewindSeason(current.today) && await rewindAvailable(store.db, current.settings, current.today);
+          if (screenData !== current || !isQueueHash()) return;
+          updateTitle(current.page.view);
+          screenData = { ...current, rewindOn: ready };
+          previewing = false;
+          return;
+        }
         return render();
       })
       .catch((e) => {
@@ -196,6 +201,7 @@
     return () => {
       dispose();
       disposeNav();
+      resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
     };
@@ -220,22 +226,11 @@
   }
 </script>
 
-<a
-  href="#main-content"
-  onclick={(e) => {
-    e.preventDefault();
-    document.getElementById("main-content")?.focus();
-  }}
-  class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
->
-  Skip to content
-</a>
-<header class="font-ui"><DemoBanner {preview} onrestart={restart} /></header>
 <AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
-    {#key screenData}
+    {#key screenData.page}
       {@const page = screenData.page}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
       {:else if page.view === "Board"}{@const Board = mods.Board!.default}<Board data={page.data} />
@@ -268,7 +263,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
-  <VersionFooter path={navPath} />
+  {#if screenData || error}<VersionFooter path={navPath} />{/if}
 </main>
 <TabBar path={navPath} />
 <ToastHost />

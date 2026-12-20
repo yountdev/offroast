@@ -2,6 +2,7 @@ import { bagTitle, hasBagIdentity, type BagTitleFields } from "../../shared/bag-
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
 import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
 import { findRoaster } from "../../shared/roaster-catalog";
+import { parseSettings } from "./stats";
 import { REST_KEYS } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
@@ -143,7 +144,7 @@ function bagWhere(filters: Omit<BagFilters, "today"> & { id?: number }): Where {
 const named = (id: number | null, name: string | null): Named | null =>
   id === null || name === null ? null : { id, name };
 
-async function queryBags(db: D1Database, where: Where, today: string): Promise<Bag[]> {
+async function queryBags(db: D1Database, where: Where, today: string, bagsOnly = false) {
   const ids = `SELECT b.id FROM bags b ${where.sql}`;
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
@@ -170,11 +171,14 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...where.params),
-    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`),
+    db.prepare(bagsOnly
+      ? `SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
+      : "SELECT key, value FROM settings"),
   ]);
-  const setting = new Map((settingRows.results as unknown as { key: string; value: string }[]).map((r) => [r.key, r.value]));
-  const agtronOn = setting.get("agtron_enabled") === "1";
-  const coffeeNameOn = (setting.get("coffee_name_enabled") ?? "1") === "1";
+  const rows = settingRows.results as unknown as { key: string; value: string }[];
+  const settings = parseSettings(rows);
+  const setting = new Map(rows.map((r) => [r.key, r.value]));
+  const { agtron_enabled: agtronOn, coffee_name_enabled: coffeeNameOn } = settings;
   const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
 
   const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
@@ -229,12 +233,13 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
     };
   });
 
-  return bags.sort(
+  bags.sort(
     (a, b) =>
       (b.days_rested ?? -Infinity) - (a.days_rested ?? -Infinity) ||
       bagTitle(a, coffeeNameOn).localeCompare(bagTitle(b, coffeeNameOn), undefined, { sensitivity: "base" }) ||
       a.id - b.id,
   );
+  return { bags, settings, restConfig };
 }
 
 export function compareByRoastDate(
@@ -249,8 +254,9 @@ export function compareByRoastDate(
   );
 }
 
-export function listOnHand(db: D1Database, today: string): Promise<Bag[]> {
-  return queryBags(db, { sql: "WHERE b.state != 'empty'", params: [] }, today);
+export function loadCollection(db: D1Database, today: string, scope: "all" | "onHand" | { id: number }) {
+  if (typeof scope === "object") return queryBags(db, bagWhere(scope), today);
+  return queryBags(db, { sql: scope === "onHand" ? "WHERE b.state != 'empty'" : "", params: [] }, today);
 }
 
 export interface LastRoastDateOptions {
@@ -280,12 +286,12 @@ export async function lastRoastDate(db: D1Database, options: LastRoastDateOption
   return row.roast_date;
 }
 
-export function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
-  return queryBags(db, bagWhere(filters), today);
+export async function listBags(db: D1Database, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
+  return (await queryBags(db, bagWhere(filters), today, true)).bags;
 }
 
 export async function getBag(db: D1Database, id: number, today: string): Promise<Bag> {
-  const [bag] = await queryBags(db, bagWhere({ id }), today);
+  const { bags: [bag] } = await queryBags(db, bagWhere({ id }), today, true);
   if (!bag) throw notFound("Bag");
   return bag;
 }

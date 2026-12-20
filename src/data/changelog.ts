@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-20-demo",
+    date: "2026-12-20",
+    title: "A lighter demo",
+    highlights: [
+      {
+        lead: "Fewer downloads",
+        body: "The demo loads screens as you open them. The footer stays out of the way while your bags load.",
+      },
+    ],
+    improvements: ["Roaster names in the bag list are easier to tap."],
+  },
+  {
     id: "2026-12-19-names-and-sections",
     date: "2026-12-19",
     title: "Searchable Help, optional coffee names, and a sectioned Add bag form",

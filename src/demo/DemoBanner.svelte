@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
 
-  let { preview = null, onrestart }: { preview?: { pr: string; sha: string } | null; onrestart?: () => void } = $props();
+  let { preview = null }: { preview?: { pr: string; sha: string } | null } = $props();
   const note = "All data is randomly generated and not affiliated with any roaster.";
 </script>
 
@@ -11,7 +11,7 @@
       <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
       <span class="privacy">{preview.sha ? `Build ${preview.sha}` : "Not the live app"}</span>
       <span class="made-up">{note}</span>
-      <button type="button" onclick={() => onrestart?.()} aria-label="Reset demo">
+      <button type="button" data-demo-reset disabled aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
         <span>Reset <span class="long">demo</span></span>
       </button>
@@ -24,7 +24,7 @@
       <strong>Demo mode</strong>
       <span class="made-up">{note}</span>
       <span class="privacy">Edits stay in this browser.</span>
-      <button type="button" onclick={() => onrestart?.()} aria-label="Reset demo">
+      <button type="button" data-demo-reset disabled aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
         <span>Reset <span class="long">demo</span></span>
       </button>

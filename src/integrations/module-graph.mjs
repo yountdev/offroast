@@ -17,12 +17,14 @@ export function moduleGraph() {
   let root;
   /** @type {URL} */
   let assets;
+  let base = "/_astro/";
   return {
     name: "offroast:module-graph",
     hooks: {
       "astro:config:done": ({ config }) => {
         root = config.build.client;
         assets = new URL(config.build.assets + "/", root);
+        base = `${config.base.replace(/\/$/, "")}/${config.build.assets}/`;
       },
       "astro:build:done": async ({ logger }) => {
         const dir = fileURLToPath(assets);
@@ -34,6 +36,16 @@ export function moduleGraph() {
           if (imports.length) graph[file] = imports;
         }
         await writeFile(new URL(MODULE_GRAPH, root), JSON.stringify(graph));
+        // The static demo bypasses the Worker's HTMLRewriter. Start its first screen with the document.
+        const demo = files.find((file) => /^Demo\.[\w-]+\.js$/.test(file));
+        if (demo) {
+          const page = new URL("demo.html", root);
+          const html = await readFile(page, "utf8");
+          const chunks = new Set([demo]);
+          for (const file of chunks) for (const dep of graph[file] ?? []) chunks.add(dep);
+          const links = [...chunks].map((file) => `<link rel="modulepreload" href="${base}${file}">`).join("");
+          await writeFile(page, html.replace("</head>", links + "</head>"));
+        }
         logger.info(`Wrote the import graph for ${files.length} client chunks.`);
       },
     },

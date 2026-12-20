@@ -5,6 +5,8 @@ import "../styles/global.css";
 
 interface Props {
   title?: string;
+  demo?: boolean;
+  preview?: boolean;
   page?: "app" | "landing" | "auth";
 }
 
@@ -37,7 +39,10 @@ const site = Astro.site ?? Astro.url;
         <meta property="og:image:alt" content="Two coffees roasted together. Nyeri has rested 21 days and Guji has rested 14 after a week in the freezer." />
         <meta name="twitter:card" content="summary_large_image" />
       </>
-    ) : <meta name="robots" content="noindex, nofollow" />}
+    ) : Astro.props.demo ? (
+      <meta name="description" content="Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser." />
+    ) : null}
+    {!landing && (!Astro.props.demo || Astro.props.preview) && <meta name="robots" content="noindex, nofollow" />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />

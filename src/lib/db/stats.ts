@@ -24,6 +24,10 @@ const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_l
 
 export async function getSettings(db: D1Database): Promise<Settings> {
   const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
+  return parseSettings(results);
+}
+
+export function parseSettings(results: { key: string; value: string }[]): Settings {
   const settings = { ...DEFAULTS };
   for (const { key, value } of results) {
     if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled" || key === "up_next_enabled" || key === "coffee_name_enabled") settings[key] = value === "1";
@@ -36,6 +40,17 @@ export async function getSettings(db: D1Database): Promise<Settings> {
 export async function rewindReady(db: D1Database, today: string): Promise<boolean> {
   const row = await db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE roast_date IS NOT NULL").first<{ first: string | null }>();
   return hasRewindHistory(row?.first ?? null, today);
+}
+
+/** Rewind is enabled and there is roast history. Loaded bags skip the query. Season is the caller's call. */
+export async function rewindAvailable(
+  db: D1Database,
+  settings: { rewind_enabled: boolean },
+  today: string,
+  bags?: { roast_date: string | null }[] | null,
+): Promise<boolean> {
+  if (!settings.rewind_enabled) return false;
+  return bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : rewindReady(db, today);
 }
 
 export async function updateSettings(db: D1Database, patch: SettingsUpdate): Promise<Settings> {

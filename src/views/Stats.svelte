@@ -5,12 +5,11 @@
   import Donut from "../components/Donut.svelte";
   import { ROAST_LEVELS, ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { summarizeOpening } from "../lib/opening";
-  import { pastRewindYears } from "../lib/rewind";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, STATE_LABEL, plural } from "../lib/ui";
   import Spend from "../components/pricing/Spend.svelte";
   import type { loadStats } from "./Stats";
   export let data: Awaited<ReturnType<typeof loadStats>>;
-  const { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff, showRoastLevel, allBags, dateRows, spend } = data;
+  const { today, showRewind, rewindYear, rewindInNav, stats, roasters, roasterCutoff, showRoastLevel, allBags, pastYears, spend } = data;
   const stateSlices = (["sealed", "open", "frozen"] as const).map((state) => ({
     key: state,
     label: STATE_LABEL[state],
@@ -26,7 +25,6 @@
   const emptyCount = allBags.filter((b) => b.state === "empty").length;
   const unleveled = allBags.filter((b) => !b.roast_level).length;
   const roasterCount = roasters.filter((r) => r.id !== null).length;
-  const pastYears = dateRows ? pastRewindYears(dateRows.results, today) : [];
   const opening = summarizeOpening(allBags);
   const showOpening = opening.rest !== null || opening.finish !== null;
   // With roast level off, the opening card sits beside the one donut instead of above both.
