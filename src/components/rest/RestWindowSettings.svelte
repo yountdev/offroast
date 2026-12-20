@@ -191,8 +191,8 @@
   <div class="mb-4 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui text-ink sm:px-5">
     <span class="mt-0.5 text-accent"><Icon name="hourglass" size={22} /></span>
     <div>
-      <p class="m-0 text-[1.05rem] font-semibold">Rest windows are rough estimates, not a measure of your coffee.</p>
-      <p class="mt-1.5 mb-0 max-w-[62ch] text-[0.95rem] text-pretty">
+      <p class="m-0 text-panel font-semibold">Rest windows are rough estimates, not a measure of your coffee.</p>
+      <p class="mt-1.5 mb-0 max-w-[62ch] text-ui text-pretty">
         They come from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. The only way to know when a coffee is at its best is to taste it. Rest windows are off by default, and you can turn them on below.
       </p>
     </div>
@@ -234,7 +234,7 @@
           <span class="settings-row-hint">Decaf reaches Ready and Peak this much sooner.</span>
         </label>
         <div class="settings-row-control">
-          <span class="text-[0.85rem] text-muted empty:hidden" role="status">
+          <span class="text-label text-muted empty:hidden" role="status">
             {#if decafStatus === "saving"}Saving…{:else if decafStatus === "saved"}Saved{/if}
           </span>
           <input
@@ -284,7 +284,7 @@
       }}
     >
       <div class="px-4 pt-2 sm:px-5">
-        <div aria-hidden="true" class="grid grid-cols-3 gap-2 py-2 text-[0.8rem] text-muted sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
+        <div aria-hidden="true" class="grid grid-cols-3 gap-2 py-2 text-label text-muted sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
           <span class="hidden sm:block">Level</span>
           {#each columns as c (c.key)}<span class="text-right">{c.label}</span>{/each}
         </div>

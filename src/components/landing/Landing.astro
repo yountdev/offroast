@@ -185,13 +185,15 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
 
 <style>
   .landing {
-    --paper: light-dark(#fff4d6, #231e19);
+    --cream: #fff4d6;
+    --espresso: #1c1a15;
+    --paper: light-dark(var(--cream), #231e19);
     --lemon: #ffdf48;
     --closing-bg: light-dark(#ffdf48, #f2c230);
-    --supply-bg: light-dark(#1c1a15, #130f0b);
+    --supply-bg: light-dark(var(--espresso), #130f0b);
     --rule: color-mix(in srgb, currentColor 10%, transparent);
-    --action-bg: light-dark(var(--color-ink), #fff4d6);
-    --action-fg: light-dark(var(--paper), #1c1a15);
+    --action-bg: light-dark(var(--color-ink), var(--cream));
+    --action-fg: light-dark(var(--paper), var(--espresso));
     background: var(--paper);
     color: var(--color-ink);
     --section-space: clamp(3rem, 5vw, 5rem);
@@ -257,14 +259,14 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .preview { margin-top: 1rem; max-width: 23rem; font-size: 0.875rem; color: var(--color-muted); }
   .supply-section {
     background: var(--supply-bg);
-    color: #fff4d6;
+    color: var(--cream);
     border-block: 1px solid light-dark(transparent, rgb(255 223 72 / 16%));
   }
   h2 { font-size: var(--heading-size); text-wrap: balance; }
   .faq { align-items: start; }
   .faq h2 { font-size: clamp(2.5rem, 4.9vw, 4.5rem); line-height: 1.08; }
-  .faq h2 span { margin-left: 0.12em; position: relative; isolation: isolate; white-space: nowrap; color: #1c1a15; }
-  .faq h2 span::selection { background: #1c1a15; color: var(--lemon); }
+  .faq h2 span { margin-left: 0.12em; position: relative; isolation: isolate; white-space: nowrap; color: var(--espresso); }
+  .faq h2 span::selection { background: var(--espresso); color: var(--lemon); }
   .faq h2 svg { position: absolute; z-index: -1; width: 108%; height: 108%; left: -4%; top: -1%; color: var(--lemon); }
   .probe { position: absolute; visibility: hidden; pointer-events: none; }
   .probe details::details-content { transition: none; }
@@ -375,7 +377,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     left: -0.5rem;
     transform: translateY(-60%) rotate(-6deg);
     background: var(--lemon);
-    color: #1c1a15;
+    color: var(--espresso);
     border-radius: 4px;
     padding: 0.125rem 0.5rem;
     white-space: nowrap;
@@ -425,10 +427,10 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .rest { font-size: 0.875rem; }
   }
   .closing, footer {
-    --color-ink: #1c1a15;
-    --paper: #fff4d6;
-    --action-bg: #1c1a15;
-    --action-fg: #fff4d6;
+    --color-ink: var(--espresso);
+    --paper: var(--cream);
+    --action-bg: var(--espresso);
+    --action-fg: var(--cream);
     background: var(--closing-bg);
     color: var(--color-ink);
   }
@@ -456,7 +458,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .closing .action:is(:hover, :focus-visible) + .fan .right { --angle: 26deg; --y: 7%; }
     .closing .action:is(:hover, :focus-visible) + .fan .center { --angle: 0deg; --y: -6%; }
   }
-  footer { border-top: 3px solid #1c1a15; }
+  footer { border-top: 3px solid var(--espresso); }
   footer .wrap { border: none; }
   .back { gap: 0.5rem; }
   @media (max-width: 62rem) {

@@ -40,9 +40,9 @@
   {#if searching}
     <div aria-live="polite" class="absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float">
       {#if index === null}
-        <p class="m-0 text-[0.9rem] text-muted">Searching…</p>
+        <p class="m-0 text-ui text-muted">Searching…</p>
       {:else if results.length === 0}
-        <p class="m-0 text-[0.9rem] text-muted">
+        <p class="m-0 text-ui text-muted">
           No help matches “{query.trim()}”. Try fewer or different words, or
           <a href={helpFeedbackUrl(`Search for “${query.trim()}”`)} target="_blank" rel="noopener">ask for a topic on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
         </p>
@@ -53,8 +53,8 @@
             <li>
               <a href={route(`/help/${r.slug}${r.id ? `#${r.id}` : ""}`)} class="group grid gap-0.5 px-4 py-3 no-underline hover:bg-sunken sm:px-5">
                 <span class="font-medium text-ink underline decoration-transparent underline-offset-[0.18em] group-hover:decoration-current">{r.title}</span>
-                <span class="text-[0.82rem] text-muted">{r.topic}</span>
-                <span class="text-[0.88rem] text-muted">{snippet(r.text)}</span>
+                <span class="text-label text-muted">{r.topic}</span>
+                <span class="text-ui text-muted">{snippet(r.text)}</span>
               </a>
             </li>
           {/each}

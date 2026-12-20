@@ -39,7 +39,7 @@
 
 <div class="page-head">
   <h1 class="page-title">Queue</h1>
-  <span class="muted text-[0.9rem]" title={tooltip}>
+  <span class="muted text-ui" title={tooltip}>
     {`${plural(onHand.length, "bag")} / ${formatWeight(grams)} / ${formatRunway(runway)}`}
   </span>
 </div>
@@ -52,7 +52,7 @@
       {#each pills as p}<a
           href={route(p.href)}
           aria-current={view === p.key ? "page" : undefined}
-          class="inline-flex min-h-[2.1rem] items-center justify-center rounded-md border border-line bg-surface px-1.5 text-[0.9rem] whitespace-nowrap text-muted max-sm:flex-auto no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:px-3 pointer-coarse:min-h-11"
+          class="inline-flex min-h-[2.1rem] items-center justify-center rounded-md border border-line bg-surface px-1.5 text-ui whitespace-nowrap text-muted max-sm:flex-auto no-underline transition-colors duration-100 motion-reduce:transition-none hover:border-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink sm:px-3 pointer-coarse:min-h-11"
         >
           <span class="grid">
             {#each [false, true] as ghost}<span
@@ -68,7 +68,7 @@
     <RestLegend />
   </div>{/if}
 <div>
-{#if view === "sealed" && sealedBags.some((b) => b.rest)}<p class="muted mt-0 mb-3 text-[0.82rem]">
+{#if view === "sealed" && sealedBags.some((b) => b.rest)}<p class="muted mt-0 mb-3 text-label">
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}

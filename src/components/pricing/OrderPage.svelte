@@ -87,7 +87,7 @@
     <div class="page-head">
       <div>
         <h1 class="page-title">{order.title}</h1>
-        <p class="muted m-0 mt-1 font-ui text-[0.9rem]">
+        <p class="muted m-0 mt-1 font-ui text-ui">
           {order.box ? "Subscription box" : "One-off order"}, {formatDate(order.ordered_on)}
         </p>
       </div>
@@ -96,19 +96,19 @@
 
     <section class="mb-6 overflow-hidden rounded-md border border-line bg-surface font-ui">
       <div class="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4 pb-2">
-        <h2 class="m-0 text-[1.05rem] font-semibold">Bags</h2>
-        <span class="muted text-[0.82rem]">
+        <h2 class="panel-heading">Bags</h2>
+        <span class="muted text-label">
           {#if order.bags.length === 0}No bags{:else}{order.missing > 0 ? `${order.bags.length} of ${order.expected} bags added` : plural(order.bags.length, "bag")}, split by {order.split}{/if}
         </span>
       </div>
       {#if order.bags.length === 0}
-        <p class="muted m-0 px-5 pb-4 text-[0.9rem]">
+        <p class="muted m-0 px-5 pb-4 text-ui">
           No bags in this order. It still counts as spending; delete it if it shouldn’t.
         </p>
       {:else}
-        <table class="w-full border-collapse text-[0.9rem]">
+        <table class="w-full border-collapse text-ui">
           <thead>
-            <tr class="text-left text-[0.8rem] whitespace-nowrap text-muted">
+            <tr class="text-left text-label whitespace-nowrap text-muted">
               <th scope="col" class="px-5 py-2 font-normal">Coffee</th>
               <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
               {#if order.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
@@ -120,7 +120,7 @@
             {#each order.bags as bag (bag.id)}<tr class="border-t border-line">
                 <td class="px-5 py-2.5">
                   <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
-                  {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-[0.82rem] text-muted">{bag.roaster}</span>{/if}
+                  {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-label text-muted">{bag.roaster}</span>{/if}
                 </td>
                 <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
                 {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
@@ -134,7 +134,7 @@
             {#if order.missing > 0}<tr class="border-t border-dashed border-line text-muted">
                 <td class="px-5 py-2.5">
                   {plural(order.missing, "bag")} not added yet
-                  <span class="block text-[0.82rem]">Held back so the bags already added don’t look expensive.</span>
+                  <span class="block text-label">Held back so the bags already added don’t look expensive.</span>
                 </td>
                 <td class="hidden sm:table-cell"></td>
                 {#if order.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
@@ -145,13 +145,13 @@
         </table>
       {/if}
       {#if order.missing > 0 || !order.box}<div class="border-t border-line px-5 py-3">
-          <a href={route(`/add?order=${order.id}`)} class="inline-flex min-h-7 items-center text-[0.88rem] pointer-coarse:min-h-11">Add a bag to this order</a>
+          <a href={route(`/add?order=${order.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
         </div>{/if}
     </section>
 
     {#if editing}
       <form class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
-        <h2 class="m-0 font-ui text-[1.05rem] font-semibold">Edit order</h2>
+        <h2 class="panel-heading">Edit order</h2>
         <div class="grid gap-3 *:min-w-0 sm:grid-cols-2">
           {#if !order.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
           <label class="stack">
@@ -193,7 +193,7 @@
             <button type="button" class="btn btn-quiet" disabled={busy} onclick={() => (editing = false)}>Cancel</button>
           </div>
           {#if confirmDelete}
-            <span class="flex items-center gap-2 font-ui text-[0.88rem]">
+            <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?
               <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
               <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = false)}>Keep</button>
@@ -205,8 +205,8 @@
       </form>
     {:else}
       <section class="mb-6 rounded-md border border-line bg-surface px-5 py-4 font-ui">
-        <h2 class="mt-0 mb-3 text-[1.05rem] font-semibold">Charges</h2>
-        <dl class="m-0 grid gap-1.5 text-[0.9rem]">
+        <h2 class="panel-heading mb-3">Charges</h2>
+        <dl class="m-0 grid gap-1.5 text-ui">
           {#each order.lines as line (line.label)}<div class="flex justify-between gap-4" class:text-muted={line.muted}>
               <dt>{line.label}</dt>
               <dd class="m-0">{line.cents < 0 ? "−" + formatMoney(-line.cents) : formatMoney(line.cents)}</dd>
@@ -216,7 +216,7 @@
             <dd class="m-0">{formatMoney(order.total_cents)}</dd>
           </div>
         </dl>
-        {#if order.note}<p class="muted m-0 mt-3 text-[0.85rem]">{order.note}</p>{/if}
+        {#if order.note}<p class="muted m-0 mt-3 text-label">{order.note}</p>{/if}
       </section>
     {/if}
   </div>

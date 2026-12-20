@@ -80,28 +80,28 @@
               class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-ui"
               title={bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined}
             >
-              {#if !bag.roast_date}<span class="text-[1.15rem] font-medium text-muted">
+              {#if !bag.roast_date}<span class="text-card text-muted">
                   No roast date
-                </span>{:else}{#if restedDays === null}<span class="text-[1.15rem] font-medium text-muted">Finished</span>{:else}
-                  <strong class="text-[2rem] leading-none font-bold tabular-nums text-ink">{restedDays}</strong>
-                  <span class="text-[0.9rem] text-muted">
+                </span>{:else}{#if restedDays === null}<span class="text-card text-muted">Finished</span>{:else}
+                  <strong class="text-hero leading-none font-bold tabular-nums text-ink">{restedDays}</strong>
+                  <span class="text-ui text-muted">
                     {(restedDays === 1 ? "day rested" : "days rested") +
                       (bag.state === "empty" ? " when finished" : bag.state === "frozen" || since ? ", paused while frozen" : "")}
                   </span>
                 {/if}{/if}
             </div>
 
-            <dl class="m-0 flex flex-wrap gap-x-6 gap-y-2 font-ui text-[0.9rem]">
+            <dl class="m-0 flex flex-wrap gap-x-6 gap-y-2 font-ui text-ui">
               <div>
-                <dt class="text-[0.82rem] text-muted">Roasted</dt>
+                <dt class="text-label text-muted">Roasted</dt>
                 <dd class="m-0 font-medium text-ink">{formatDate(bag.roast_date)}</dd>
               </div>
               <div>
-                <dt class="text-[0.82rem] text-muted">Weight</dt>
+                <dt class="text-label text-muted">Weight</dt>
                 <dd class="m-0 font-medium tabular-nums text-ink">{formatGrams(bag.amount_g)}</dd>
               </div>
               {#if price}<div>
-                  <dt class="text-[0.82rem] text-muted">Cost</dt>
+                  <dt class="text-label text-muted">Cost</dt>
                   <dd class="m-0 font-medium text-ink">
                     {formatMoney(price.cost_cents)}
                     {#if price.per100_cents !== null && bag.amount_g !== 100}<span class="font-normal text-muted">
@@ -110,7 +110,7 @@
                   </dd>
                 </div>{/if}
               {#if bag.days_frozen > 0 && (!since || otherFrozenDays > 0)}<div>
-                  <dt class="text-[0.82rem] text-muted">Frozen</dt>
+                  <dt class="text-label text-muted">Frozen</dt>
                   <dd class="m-0 font-medium tabular-nums text-ink">
                     {bag.days_frozen}
                     {bag.days_frozen === 1 ? "day" : "days"}
@@ -120,7 +120,7 @@
           </div>
 
           <RestTimeline {bag} showLevel={roastLevel} />
-          {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-[0.82rem]">
+          {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-label">
               Add a roast level in Edit to show a rest window.
             </p>{/if}
         </section>
@@ -135,58 +135,58 @@
         <div class="grid min-w-0 gap-5">
           {#if hasProfile}<dl class="m-0 grid gap-3.5 rounded-md border border-line bg-surface px-5 py-4 font-ui">
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Order</dt>
-                  <dd class="m-0 text-[0.9rem] text-ink">
+                  <dt class="text-label text-muted">Order</dt>
+                  <dd class="m-0 text-ui text-ink">
                     <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{price.order.label}</a><span class="text-muted"
                       >: {price.order.summary}</span
                     >
                   </dd>
                 </div>{/if}
               {#each provenance as row}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">{row.label}</dt>
-                  <dd class="m-0 text-[0.9rem] text-ink">
+                  <dt class="text-label text-muted">{row.label}</dt>
+                  <dd class="m-0 text-ui text-ink">
                     {row.value}
                   </dd>
                 </div>{/each}
               {#if bag.processing.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Process</dt>
+                  <dt class="text-label text-muted">Process</dt>
                   <dd class="m-0">
                     <TagChips tags={bag.processing} />
                   </dd>
                 </div>{/if}
               {#if bag.varietals.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Variety</dt>
+                  <dt class="text-label text-muted">Variety</dt>
                   <dd class="m-0">
                     <TagChips tags={bag.varietals} />
                   </dd>
                 </div>{/if}
               {#if bag.tasting_notes.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Tasting notes</dt>
+                  <dt class="text-label text-muted">Tasting notes</dt>
                   <dd class="m-0">
                     <TagChips tags={bag.tasting_notes} colored />
                   </dd>
                 </div>{/if}
               {#if (roastLevel && bag.roast_level) || (agtron && bag.agtron !== null)}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Roast</dt>
-                  <dd class="m-0 text-[0.9rem] text-ink">
+                  <dt class="text-label text-muted">Roast</dt>
+                  <dd class="m-0 text-ui text-ink">
                     {[roastLevel && bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
                       .filter(Boolean)
                       .join(", ")}
                   </dd>
                 </div>{/if}
               {#if restConfig?.enabled && bag.rest_days !== null}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Rest</dt>
-                  <dd class="m-0 text-[0.9rem] tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
+                  <dt class="text-label text-muted">Rest</dt>
+                  <dd class="m-0 text-ui tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
                 </div>{/if}
               {#if cafInfo}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Caffeine</dt>
+                  <dt class="text-label text-muted">Caffeine</dt>
                   <dd class="m-0">
                     <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
                   </dd>
                 </div>{/if}
               {#if bag.product_url}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-[0.85rem] text-muted">Product</dt>
-                  <dd class="m-0 text-[0.9rem]">
+                  <dt class="text-label text-muted">Product</dt>
+                  <dd class="m-0 text-ui">
                     <a href={route(bag.product_url)} target="_blank" rel="noopener noreferrer" class="break-all">
                       {new URL(bag.product_url).hostname.replace(/^www\./, "")}
                       <span class="inline-flex align-text-bottom"><Icon name="arrow-up-right" size={15} /></span>

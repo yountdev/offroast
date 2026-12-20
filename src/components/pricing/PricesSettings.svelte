@@ -97,8 +97,8 @@
   <div class="mb-4 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui text-ink sm:px-5">
     <span class="mt-0.5 text-accent"><Icon name="currency-dollar" size={22} /></span>
     <div>
-      <p class="m-0 text-[1.05rem] font-semibold">Price tracking is optional and off by default.</p>
-      <p class="mt-1.5 mb-0 max-w-[62ch] text-[0.95rem] text-pretty">
+      <p class="m-0 text-panel font-semibold">Price tracking is optional and off by default.</p>
+      <p class="mt-1.5 mb-0 max-w-[62ch] text-ui text-pretty">
         Until you turn on Track prices below, Off Roast shows no cost per bag and no spending in Stats or Rewind. Turning it off again hides costs and spending but keeps every price and order you entered.
       </p>
     </div>
@@ -127,7 +127,7 @@
               {sub.seller}{#if !sub.active}<span class="muted font-normal">, paused</span>{/if}
             </span>
             <span class="settings-row-hint">{billing(sub)}</span>
-            {#if sub.boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-[0.85rem]">
+            {#if sub.boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
                 {#each sub.boxes.slice(0, 6) as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
                     title={box.summary}
@@ -178,7 +178,7 @@
 <section class="settings-section">
   <h2>Orders</h2>
   <p class="settings-intro">Start an order from the Order field when you add a bag.</p>
-  {#if orders.length === 0}<p class="muted font-ui text-[0.9rem]">No orders yet.</p>{:else}
+  {#if orders.length === 0}<p class="muted font-ui text-ui">No orders yet.</p>{:else}
     <ul class="settings-panel">
       {#each shownOrders as o (o.id)}<li class="border-line [&+li]:border-t">
           <a href={route(`/orders/${o.id}`)} class="settings-row group no-underline hover:bg-sunken">

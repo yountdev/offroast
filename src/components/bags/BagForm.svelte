@@ -883,7 +883,7 @@
           <button
             type="button"
             aria-current={activeSection === s.key ? "location" : undefined}
-            class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-[0.88rem] whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
+            class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
             onclick={() => jumpToSection(s.key)}
           >
             <span>{s.label}</span>
@@ -891,7 +891,7 @@
               <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
               <span class="sr-only">has error</span>
             {:else if s.filled > 0}
-              <span class="text-[0.78rem] font-normal tabular-nums text-muted">{s.filled}</span>
+              <span class="text-label font-normal tabular-nums text-muted">{s.filled}</span>
             {/if}
           </button>
         {/each}
@@ -902,7 +902,7 @@
   <div class={sectionNav ? "grid min-w-0 gap-5" : "contents"}>
   {#if draftRestored}
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-[0.85rem] text-muted"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-label text-muted"
       role="status"
     >
       {#if confirmClearDraft}
@@ -924,7 +924,7 @@
         <button
           bind:this={clearDraftBtn}
           type="button"
-          class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-medium text-ink underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
+          class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-ink underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
           onclick={() => {
             confirmClearDraft = true;
             void tick().then(() => keepDraftBtn?.focus());
@@ -943,7 +943,7 @@
         <div class="stack">
           <div class="flex items-baseline justify-between gap-2">
             <label for={`${formId}-roast-date`}>Roast date</label>
-            <span id={`${formId}-roast-date-rec`} class="text-[0.82rem] text-muted">Recommended</span>
+            <span id={`${formId}-roast-date-rec`} class="text-label text-muted">Recommended</span>
           </div>
           <DateInput
             id={`${formId}-roast-date`}
@@ -971,7 +971,7 @@
             <button
               type="button"
               aria-pressed={values.roast_date === today}
-              class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-[0.82rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === today ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+              class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-label transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === today ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
               onclick={() => {
                 values.roast_date = today;
                 askRoastDate = false;
@@ -986,7 +986,7 @@
                 type="button"
                 aria-pressed={values.roast_date === recentRoastDate}
                 aria-label={`Last bag: ${recentLabel}, most recently added roast date`}
-                class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-[0.82rem] transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+                class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-label transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
                 onclick={() => {
                   values.roast_date = recentRoastDate;
                   askRoastDate = false;
@@ -1000,7 +1000,7 @@
               <button
                 type="button"
                 aria-label="Clear roast date"
-                class="shrink-0 cursor-pointer whitespace-nowrap rounded border border-transparent bg-transparent px-1.5 py-0.5 text-[0.82rem] text-muted transition-colors motion-reduce:transition-none hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
+                class="shrink-0 cursor-pointer whitespace-nowrap rounded border border-transparent bg-transparent px-1.5 py-0.5 text-label text-muted transition-colors motion-reduce:transition-none hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
                 onclick={() => {
                   values.roast_date = "";
                   askRoastDate = false;
@@ -1014,7 +1014,7 @@
         {/if}
         {#if askRoastDate && !values.roast_date}
           <div id={`${formId}-roast-date-ask`} class="grid gap-2 rounded-md border border-line bg-sunken p-3 font-ui" role="alert">
-            <p class="m-0 text-[0.9rem] text-ink">Without a roast date, Off Roast can’t count how long this bag has rested.</p>
+            <p class="m-0 text-ui text-ink">Without a roast date, Off Roast can’t count how long this bag has rested.</p>
             <div class="flex flex-wrap gap-2">
               <button type="button" class="btn btn-small" onclick={addRoastDate}>Add date</button>
               <button type="button" class="btn btn-small btn-quiet" onclick={saveWithoutDate}>Save anyway</button>
@@ -1026,7 +1026,7 @@
         <div class="stack">
           <div class="flex items-baseline justify-between gap-2">
             <label for={`${formId}-amount`}>Weight (g)</label>
-            <span id={`${formId}-amount-req`} class="text-[0.82rem] text-muted">Required</span>
+            <span id={`${formId}-amount-req`} class="text-label text-muted">Required</span>
           </div>
           <input
             id={`${formId}-amount`}
@@ -1050,7 +1050,7 @@
             <button
               type="button"
               aria-pressed={amount === String(preset)}
-              class={`cursor-pointer rounded border px-1 py-0.5 text-[0.82rem] tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-1.5 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+              class={`cursor-pointer rounded border px-1 py-0.5 text-label tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-1.5 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
               onclick={() => {
                 amount = String(preset);
                 clearFieldError("amount");
@@ -1081,12 +1081,12 @@
           {/each}
         </div>
         {#if adding && values.state !== "empty"}
-          <label class="mt-2 flex w-fit cursor-pointer items-center gap-2 font-ui text-[0.9rem] text-ink pointer-coarse:min-h-11">
+          <label class="mt-2 flex w-fit cursor-pointer items-center gap-2 font-ui text-ui text-ink pointer-coarse:min-h-11">
             <input type="checkbox" class="size-4 cursor-pointer" bind:checked={freezeOnArrival} />
             Freeze on arrival
           </label>
           {#if freezeOnArrival}
-            <p class="muted m-0 text-[0.82rem]">Goes in the freezer today. Rest pauses until you thaw it.</p>
+            <p class="muted m-0 text-label">Goes in the freezer today. Rest pauses until you thaw it.</p>
           {/if}
         {/if}
       {/if}
@@ -1211,11 +1211,11 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "bag")}
       >
-        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Bag</h2>
+        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-panel font-semibold text-ink">Bag</h2>
         <div class="stack">
           <div class="flex items-baseline justify-between gap-2">
             <label for={`${formId}-name`}>Name</label>
-            <span id={`${formId}-name-req`} class="text-[0.82rem] text-muted">Required</span>
+            <span id={`${formId}-name-req`} class="text-label text-muted">Required</span>
           </div>
           <input
             id={`${formId}-name`}
@@ -1250,7 +1250,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "origin")}
       >
-        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Origin</h2>
+        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-panel font-semibold text-ink">Origin</h2>
         <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Origin" options={lists.origins} bind:value={values.origin} />
           <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
@@ -1269,7 +1269,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "coffee")}
       >
-        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
+        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-panel font-semibold text-ink">Coffee</h2>
         {@render coffeeProfileFields()}
       </section>
     {:else}
@@ -1281,7 +1281,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "coffee")}
       >
-        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Coffee</h2>
+        <h2 id={`${formId}-heading-coffee`} class="m-0 font-ui text-panel font-semibold text-ink">Coffee</h2>
         {#if fieldErrors.identity}
           <p id={`${formId}-identity-error`} class="note note-error" role="alert">{fieldErrors.identity}</p>
         {/if}
@@ -1304,7 +1304,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "origin")}
       >
-        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Sourcing</h2>
+        <h2 id={`${formId}-heading-origin`} class="m-0 font-ui text-panel font-semibold text-ink">Sourcing</h2>
         <div class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Region" options={regionOptions} placeholder="e.g. Kirinyaga" bind:value={values.region} />
           <Picker label="Producer" options={lists.producers} placeholder="e.g. New Ngariama FCS" bind:value={values.producer} />
@@ -1320,7 +1320,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "bag")}
       >
-        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Bag</h2>
+        <h2 id={`${formId}-heading-bag`} class="m-0 font-ui text-panel font-semibold text-ink">Bag</h2>
         {@render roastDateAndWeight()}
         {@render stateFieldset()}
         {@render productUrlField()}
@@ -1336,7 +1336,7 @@
       class={sectionClass}
       onfocusin={() => (activeSection = "roast")}
     >
-      <h2 id={`${formId}-heading-roast`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
+      <h2 id={`${formId}-heading-roast`} class="m-0 font-ui text-panel font-semibold text-ink">{restOn ? "Roast & rest" : "Roast"}</h2>
     <div class="grid grid-cols-1 gap-3 *:min-w-0 sm:grid-cols-2">
     {@render roastLevelField()}
         {#if showAgtron}<div class="stack content-start">
@@ -1394,7 +1394,7 @@
               <span>Choose a roast level above to show a rest window for this bag.</span>
               <button
                 type="button"
-                class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-medium text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
+                class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
                 onclick={() => roastLevelSelect?.focus()}
               >
                 Set level
@@ -1421,7 +1421,7 @@
         class={sectionClass}
         onfocusin={() => (activeSection = "order")}
       >
-        <h2 id={`${formId}-heading-order`} class="m-0 font-ui text-[1.05rem] font-semibold text-ink">Order & price</h2>
+        <h2 id={`${formId}-heading-order`} class="m-0 font-ui text-panel font-semibold text-ink">Order & price</h2>
       <div class="stack">
         <label for={`${formId}-order`}>Order</label>
         <select
@@ -1494,7 +1494,7 @@
           <div class="stack content-start">
             <div class="flex items-baseline justify-between gap-2">
               <label for={`${formId}-order-total`}>Total charged ($)</label>
-              <span id={`${formId}-order-total-req`} class="text-[0.82rem] text-muted">Required</span>
+              <span id={`${formId}-order-total-req`} class="text-label text-muted">Required</span>
             </div>
             <input
               id={`${formId}-order-total`}
@@ -1574,7 +1574,7 @@
         }}
       >
         {#if confirmDiscard && (onCancel || cancelHref)}
-          <span class="font-ui text-[0.88rem] text-muted">Discard unsaved changes?</span>
+          <span class="font-ui text-ui text-muted">Discard unsaved changes?</span>
           <button class="btn btn-danger whitespace-nowrap" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
           <button bind:this={keepEditingBtn} class="btn btn-quiet whitespace-nowrap" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
         {:else}

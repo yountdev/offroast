@@ -117,7 +117,7 @@
   {#if open}
     <div id="export-builder" class="grid gap-6 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5">
       <fieldset class="m-0 border-0 p-0">
-        <legend class="mb-2 p-0 text-[0.85rem] font-medium text-muted">Include</legend>
+        <legend class="mb-2 p-0 text-label text-muted">Include</legend>
         <div class="grid gap-2 sm:grid-cols-2">
           {#each sectionDefs as d (d.key)}
             {@const on = sections.includes(d.key)}
@@ -130,8 +130,8 @@
                 {#if on}<Icon name="check" size={13} />{/if}
               </span>
               <span class="grid min-w-0">
-                <span class="text-[0.92rem] font-medium">{d.label}</span>
-                <span class="truncate text-[0.8rem] text-muted tabular-nums">{d.detail()}</span>
+                <span class="text-ui">{d.label}</span>
+                <span class="truncate text-label text-muted tabular-nums">{d.detail()}</span>
               </span>
             </label>
           {/each}
@@ -140,11 +140,11 @@
 
       {#if withBags}
         <fieldset class="m-0 border-0 p-0">
-          <legend class="mb-2 p-0 text-[0.85rem] font-medium text-muted">Roasted</legend>
+          <legend class="mb-2 p-0 text-label text-muted">Roasted</legend>
           <div class="flex flex-wrap gap-1.5" role="radiogroup">
             {#each presets as p (p.key)}
               <label
-                class={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-3 text-[0.88rem] transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent pointer-coarse:min-h-11 ${preset === p.key ? "border-ink bg-surface font-semibold text-ink" : "border-line text-muted hover:border-muted hover:text-ink"}`}
+                class={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent pointer-coarse:min-h-11 ${preset === p.key ? "border-ink bg-surface font-semibold text-ink" : "border-line text-muted hover:border-muted hover:text-ink"}`}
               >
                 <input type="radio" name="export-range" value={p.key} class="sr-only" bind:group={preset} />
                 {p.label}
@@ -160,17 +160,17 @@
           {#if rangeError}
             <p class="note note-error mt-2" role="alert">{rangeError}</p>
           {:else if undated}
-            <p class="mt-2 mb-0 text-[0.82rem] text-muted">{plural(undated, "bag")} without a roast date left out.</p>
+            <p class="mt-2 mb-0 text-label text-muted">{plural(undated, "bag")} without a roast date left out.</p>
           {/if}
         </fieldset>
 
         <fieldset class="m-0 border-0 p-0">
-          <legend class="mb-2 p-0 text-[0.85rem] font-medium text-muted">Bag state</legend>
+          <legend class="mb-2 p-0 text-label text-muted">Bag state</legend>
           <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {#each BAG_STATES as s (s)}
               {@const on = states.includes(s)}
               <label
-                class={`tone-${STATE_TONE[s]} flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md border px-3 text-[0.9rem] transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${on ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line text-muted hover:border-muted hover:text-ink"}`}
+                class={`tone-${STATE_TONE[s]} flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${on ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line text-muted hover:border-muted hover:text-ink"}`}
               >
                 <input type="checkbox" class="sr-only" checked={on} onchange={() => (states = toggle(states, s))} />
                 {STATE_LABEL[s]}
@@ -182,7 +182,7 @@
       {/if}
 
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line pt-4">
-        <p class="m-0 min-w-0 flex-[1_1_14rem] text-[0.88rem] text-muted" aria-live="polite">
+        <p class="m-0 min-w-0 flex-[1_1_14rem] text-ui text-muted" aria-live="polite">
           {#if blocked}
             {!sections.length ? "Pick at least one section." : !states.length ? "Pick at least one bag state." : "Fix the dates to export."}
           {:else}

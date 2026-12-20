@@ -68,12 +68,12 @@
   }
 </script>
 
-<div class="card rounded-xl p-6 sm:p-8">
+<div class="card">
   <div class="mb-8">
     {#if children}
       {@render children()}
     {/if}
-    <h1 class="mt-8 text-[1.75rem] leading-tight font-semibold tracking-tight text-balance">Sign in</h1>
+    <h1 class="page-title mt-8">Sign in</h1>
     <p class="muted mt-2">Private preview for existing accounts</p>
   </div>
 
@@ -82,7 +82,7 @@
       {busy === "passkey" ? "Waiting for your passkey…" : "Sign in with a passkey"}
     </button>
     {#if !sent}
-      <div class="muted my-6 flex items-center gap-3 text-sm" aria-hidden="true">
+      <div class="muted my-6 flex items-center gap-3 text-label" aria-hidden="true">
         <span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span>
       </div>
     {/if}
@@ -93,9 +93,9 @@
   {#if sent}
     <p class="note mt-6" tabindex="-1" bind:this={confirmation}>If that address has access, you’ll get a sign-in link by email. It works once and expires in 15 minutes.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
-      <label class="muted text-sm leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
+      <label class="muted text-ui leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
       <input
-        class="field px-3 font-ui text-xl tracking-[0.15em] uppercase"
+        class="field px-3 font-ui text-section tracking-[0.15em] uppercase"
         id="code"
         name="code"
         autocomplete="one-time-code"
@@ -111,7 +111,7 @@
     </form>
   {:else}
     <form method="post" class="grid gap-2" onsubmit={sendLink} novalidate>
-      <label class="text-sm font-medium" for="email">Email</label>
+      <label class="muted text-ui" for="email">Email</label>
       <input
         class="field px-3"
         id="email"

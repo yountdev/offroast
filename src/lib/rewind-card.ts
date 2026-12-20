@@ -1,17 +1,28 @@
 import type { Family } from "../shared/schemas";
 import { houseLotHeadline, type RewindReport } from "./rewind";
-import { compareFamilies, formatWeight, plural } from "./ui";
+import { compareFamilies, FAMILY_TONE, formatWeight, plural } from "./ui";
 
-const FAMILY_HEX: Record<Family, { fg: string; bg: string; bar: string }> = {
+// Canvas can't read CSS variables for a fixed light export, so these mirror the light tokens in global.css (test/rewind-card-palette.test.ts keeps them in step).
+export const TONE_HEX: Record<string, { fg: string; bg: string; bar: string }> = {
   pink: { fg: "#8c1f6e", bg: "#f6d8f0", bar: "#c94fa6" },
   red: { fg: "#a82924", bg: "#fae1df", bar: "#d6453d" },
   orange: { fg: "#994500", bg: "#fde7ce", bar: "#e67c22" },
   yellow: { fg: "#6b5700", bg: "#f7f0cd", bar: "#d4a914" },
-  blue: { fg: "#4b6114", bg: "#eaf0d1", bar: "#7ea12a" },
+  olive: { fg: "#4b6114", bg: "#eaf0d1", bar: "#7ea12a" },
   green: { fg: "#216b40", bg: "#dcf0e4", bar: "#3c9a62" },
   purple: { fg: "#643ba3", bg: "#ece3f8", bar: "#8b60cc" },
   brown: { fg: "#633b24", bg: "#ead9cb", bar: "#8f5c3e" },
 };
+
+export const LIGHT_HEX = { surface: "#ffffff", sunken: "#f2f1ee", ink: "#14120f", muted: "#56514a", line: "#dedcd7" };
+
+// The 1080px export is about 2.5x a phone screen, so app radii scale with it.
+const RADIUS = { control: 15, chip: 10 };
+
+const FAMILY_HEX = Object.fromEntries(Object.entries(FAMILY_TONE).map(([family, tone]) => [family, TONE_HEX[tone]])) as Record<
+  Family,
+  { fg: string; bg: string; bar: string }
+>;
 
 const WORDMARK_RATIO = 4076 / 870;
 
@@ -165,11 +176,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const wordmark = await loadWordmark(28);
   ctx.scale(scale, scale);
 
-  const paper = "#ffffff";
-  const sunken = "#f2f1ee";
-  const ink = "#14120f";
-  const muted = "#56514a";
-  const line = "#dedcd7";
+  const { surface: paper, sunken, ink, muted, line } = LIGHT_HEX;
 
   ctx.fillStyle = sunken;
   ctx.fillRect(0, 0, width, height);
@@ -177,7 +184,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
   const cardX = pad;
   const cardY = pad;
   ctx.fillStyle = paper;
-  roundRectPath(ctx, cardX, cardY, cardW, cardH, 16);
+  roundRectPath(ctx, cardX, cardY, cardW, cardH, RADIUS.control);
   ctx.fill();
   ctx.strokeStyle = line;
   ctx.lineWidth = 2;
@@ -198,7 +205,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
     ? FAMILY_HEX[report.persona.dominantFamily]
     : { fg: ink, bg: sunken };
   ctx.fillStyle = personaColors.bg;
-  roundRectPath(ctx, innerX, y - 26, Math.min(personaW, innerW), 38, 8);
+  roundRectPath(ctx, innerX, y - 26, Math.min(personaW, innerW), 38, RADIUS.chip);
   ctx.fill();
   ctx.fillStyle = personaColors.fg;
   ctx.fillText(fitText(ctx, personaText, innerW - 28), innerX + 14, y);
@@ -220,7 +227,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
 
     y += 18;
     ctx.fillStyle = sunken;
-    roundRectPath(ctx, innerX, y, innerW, lotH, 12);
+    roundRectPath(ctx, innerX, y, innerW, lotH, RADIUS.control);
     ctx.fill();
     ctx.strokeStyle = line;
     ctx.lineWidth = 2;
@@ -243,7 +250,7 @@ async function renderRewindCardBlob(report: RewindReport): Promise<Blob> {
       for (const note of fittingNotes) {
         const colors = note.family ? FAMILY_HEX[note.family] : { fg: muted, bg: paper };
         ctx.fillStyle = colors.bg;
-        roundRectPath(ctx, chipX, chipY, note.boxW, 40, 8);
+        roundRectPath(ctx, chipX, chipY, note.boxW, 40, RADIUS.chip);
         ctx.fill();
         if (!note.family) {
           ctx.strokeStyle = line;

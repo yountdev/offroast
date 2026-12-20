@@ -25,13 +25,13 @@
 {#if view && w}<div data-rest-timeline class="grid gap-2 border-t border-line px-5 py-4 font-ui">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <span
-        class={`text-[0.9rem] ${view.urgency === "fading" ? "font-semibold text-danger" : view.urgency === "peak" ? "font-semibold text-accent" : "text-ink"}`}
+        class={`text-ui ${view.urgency === "fading" ? "font-semibold text-danger" : view.urgency === "peak" ? "font-semibold text-accent" : "text-ink"}`}
       >
         {view.line}
       </span>
-      {#if sourceHref}<a class="inline-flex items-center text-[0.82rem] text-muted pointer-coarse:min-h-11" href={route(sourceHref)}>
+      {#if sourceHref}<a class="inline-flex items-center text-label text-muted pointer-coarse:min-h-11" href={route(sourceHref)}>
           {view.source}
-        </a>{:else}<span class="text-[0.82rem] text-muted">{view.source}</span>{/if}
+        </a>{:else}<span class="text-label text-muted">{view.source}</span>{/if}
     </div>
     <div class="relative mt-1 h-2" aria-hidden="true">
       <div class="absolute inset-0 overflow-hidden rounded border border-rest-border bg-rest-track">
@@ -45,7 +45,7 @@
         style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - ${view.paused ? "2px" : "1px"})`}
       ></div>
     </div>
-    <dl class="m-0 flex flex-wrap gap-x-10 gap-y-3 text-[0.82rem]">
+    <dl class="m-0 flex flex-wrap gap-x-10 gap-y-3 text-label">
       {#each marks as m}<div class="grid content-start gap-0.5">
           <dt class="flex items-center gap-1.5 text-muted">
             <span class={`inline-block size-1.5 shrink-0 rounded-[1px] ${m.swatch}`} aria-hidden="true"></span>

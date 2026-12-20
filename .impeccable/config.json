@@ -19,6 +19,48 @@
         ],
         "createdAt": "2026-12-13T16:08:57.515Z",
         "reason": "Underline border applies below lg only; rounded fill applies from lg only (lg:border-b-0), never together"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "*",
+        "files": [
+          "src/components/landing/Landing.astro",
+          "src/components/landing/SupplyCalculator.astro",
+          "src/components/landing/RestComparison.astro"
+        ],
+        "createdAt": "2026-12-19T23:40:00.000Z",
+        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): local cream/lemon/espresso tokens, 8px corners, fluid display sizes and bag illustration colors"
+      },
+      {
+        "rule": "design-system-radius",
+        "value": "*",
+        "files": [
+          "src/components/landing/Landing.astro",
+          "src/components/landing/SupplyCalculator.astro",
+          "src/components/landing/RestComparison.astro"
+        ],
+        "createdAt": "2026-12-19T23:40:00.000Z",
+        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): local cream/lemon/espresso tokens, 8px corners, fluid display sizes and bag illustration colors"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "*",
+        "files": [
+          "src/components/landing/Landing.astro",
+          "src/components/landing/SupplyCalculator.astro",
+          "src/components/landing/RestComparison.astro"
+        ],
+        "createdAt": "2026-12-19T23:40:00.000Z",
+        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): local cream/lemon/espresso tokens, 8px corners, fluid display sizes and bag illustration colors"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/styles/global.css"
+        ],
+        "createdAt": "2026-12-19T23:40:00.000Z",
+        "reason": "Toast ::before/::after are a 3px timer bar along the bottom edge, not a side tab"
       }
     ]
   }

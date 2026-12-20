@@ -31,7 +31,7 @@
     >
       <Wordmark />
     </a>
-    <nav aria-label="Main" class="hidden flex-1 items-stretch gap-0.5 self-stretch font-ui md:flex md:text-[0.88rem] lg:gap-1 lg:text-base">
+    <nav aria-label="Main" class="hidden flex-1 items-stretch gap-0.5 self-stretch font-ui md:flex md:text-ui lg:gap-1 lg:text-base">
       {#each TOP_LINKS as l}
         <a
           class="relative flex min-h-14 items-center border-b-2 border-transparent px-1.5 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:px-3"
@@ -77,7 +77,7 @@
           aria-current={current("/rewind")}
           data-rewind-nav
           style:display={rewindHidden ? "none" : undefined}
-          class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-[0.88rem] font-medium whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
+          class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-ui whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
         >
           <span class="inline-flex text-accent">
             <Icon name="gift" size={16} />
@@ -86,7 +86,7 @@
         </a>
       {/if}
       <a
-        class="relative hidden min-h-11 items-center self-stretch px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-[0.88rem] lg:px-3 lg:text-base"
+        class="relative hidden min-h-11 items-center self-stretch px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-ui lg:px-3 lg:text-base"
         href={route("/settings")}
         aria-current={current("/settings")}
       >

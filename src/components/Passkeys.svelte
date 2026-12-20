@@ -104,7 +104,7 @@
         </div>
         <div class="settings-row-control flex-wrap justify-end">
           {#if confirmRemove === passkey.id}
-            <span class="text-[0.88rem] text-muted">Remove this passkey?</span>
+            <span class="text-ui text-muted">Remove this passkey?</span>
             <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)}>
               {busyAction === "remove" ? "Removing…" : "Yes, remove"}
             </button>
@@ -117,7 +117,7 @@
       {/if}
     </li>
   {:else}
-    <li class="settings-row text-[0.9rem] text-muted">No passkeys yet.</li>
+    <li class="settings-row text-ui text-muted">No passkeys yet.</li>
   {/each}
   <li class="settings-row settings-row-wrap">
     {#if supported}
@@ -131,7 +131,7 @@
         </button>
       </div>
     {:else}
-      <p class="m-0 text-[0.9rem] text-muted">This browser can't create passkeys. Use the email link to sign in here.</p>
+      <p class="m-0 text-ui text-muted">This browser can't create passkeys. Use the email link to sign in here.</p>
     {/if}
   </li>
 </ul>

@@ -6,7 +6,7 @@
   let { path }: { path: string } = $props();
   const current = (href: string) => currentFor(path, href);
   const tab =
-    "group relative flex min-h-14 flex-col items-center justify-center gap-[0.15rem] px-1 text-[0.72rem] text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-ink";
+    "group relative flex min-h-14 flex-col items-center justify-center gap-[0.15rem] px-1 text-micro text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-ink";
   const marker = "absolute top-0 h-[3px] w-8 rounded-b bg-ink opacity-0 group-aria-[current=page]:opacity-100";
 </script>
 

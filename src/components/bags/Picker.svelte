@@ -161,7 +161,7 @@
 <div class="relative grid gap-[0.35rem]">
   <div class="flex items-baseline justify-between gap-2">
     <label class="stack" for={`${uid}-input`}>{label}</label>
-    {#if required}<span id={`${uid}-req`} class="text-[0.82rem] text-muted">Required</span>{/if}
+    {#if required}<span id={`${uid}-req`} class="text-label text-muted">Required</span>{/if}
   </div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
@@ -250,17 +250,17 @@
         </li>
       {/each}
       {#if search.alreadyChosen}
-        <li role="presentation" class="px-[0.6rem] py-[0.45rem] text-[0.82rem] text-muted">Already added</li>
+        <li role="presentation" class="px-[0.6rem] py-[0.45rem] text-label text-muted">Already added</li>
       {/if}
       {#if search.truncated}
-        <li role="presentation" class="mt-1 border-t border-line px-[0.6rem] pt-1.5 pb-1 text-[0.82rem] text-muted">
+        <li role="presentation" class="mt-1 border-t border-line px-[0.6rem] pt-1.5 pb-1 text-label text-muted">
           Showing 40 of {search.totalMatches} — type to filter
         </li>
       {/if}
     </ul>
   {/if}
   {#if casingHints.length}
-    <div class="grid gap-1 font-ui text-[0.82rem] text-muted" role="status">
+    <div class="grid gap-1 font-ui text-label text-muted" role="status">
       {#each casingHints as hint (hint.name)}
         <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>
@@ -268,7 +268,7 @@
           </span>
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-[0.82rem] font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
+            class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-label font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
             onmousedown={(e) => e.preventDefault()}
             onclick={() => applySuggestion(hint.name, hint.suggested, hint.committed)}
           >

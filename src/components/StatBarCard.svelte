@@ -40,9 +40,9 @@
 </script>
 
 {#snippet row(item: NamedCount | TextCount | RegionCount)}
-  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] px-1.5 py-[0.3rem] text-[0.88rem] text-ink">
+  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] px-1.5 py-[0.3rem] text-ui text-ink">
     <span class="break-words">{label(item)}</span>
-    <span class="text-[0.82rem] tabular-nums text-muted">{item.bags}</span>
+    <span class="text-label tabular-nums text-muted">{item.bags}</span>
     <span
       class="col-span-2 h-1.5 min-w-[4px] rounded-r-[3px]"
       style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
@@ -56,19 +56,19 @@
   class={`${className} @container flex flex-col rounded-md border border-line bg-surface px-5 py-4 font-ui`}
 >
   <div class={`flex flex-wrap justify-between gap-x-3 gap-y-1 ${donut && items.length > 0 ? "mb-3 items-center" : "mb-2 items-baseline"}`}>
-    <h3 class="m-0 text-[1.05rem] font-semibold">{title}</h3>
+    <h3 class="m-0 text-panel font-semibold">{title}</h3>
     <div class="flex items-center gap-3">
-      <span class="muted text-[0.82rem]">{plural(items.length, ...unit)}</span>
+      <span class="muted text-label">{plural(items.length, ...unit)}</span>
       {#if donut && items.length > 0}<ViewToggle {title} />{/if}
     </div>
   </div>
   {#if donut && items.length > 0}<div data-view-pane="donut"><DonutChart {title} {slices} unit={["bag", "bags"]} centerTotal={bagTotal} /></div>{/if}
-  {#if items.length === 0}<p class="muted m-0 text-[0.9rem]">No data yet.</p>{:else}<div data-view-pane="bars" class="-mx-1.5 grid">
-      <div class="flex justify-end px-1.5 pb-0.5 text-[0.78rem] text-muted">Bags</div>
+  {#if items.length === 0}<p class="muted m-0 text-ui">No data yet.</p>{:else}<div data-view-pane="bars" class="-mx-1.5 grid">
+      <div class="flex justify-end px-1.5 pb-0.5 text-label text-muted">Bags</div>
       {#each shown as item}{@render row(item)}{/each}
       {#if hidden.length > 0}<details class="group mt-1">
           <summary
-            class="muted inline-flex cursor-pointer items-center px-1.5 py-1 text-[0.83rem] tabular-nums hover:text-ink pointer-coarse:min-h-11"
+            class="muted inline-flex cursor-pointer items-center px-1.5 py-1 text-label tabular-nums hover:text-ink pointer-coarse:min-h-11"
           >
             <span class="group-open:hidden">{`Show ${hidden.length} more`}</span>
             <span class="hidden group-open:inline">{`Hide ${hidden.length} more`}</span>
@@ -78,5 +78,5 @@
           </div>
         </details>{/if}
     </div>{/if}
-  {#if note && items.length > 0}<p class="muted m-0 mt-auto pt-2 text-[0.78rem]">{note}</p>{/if}
+  {#if note && items.length > 0}<p class="muted m-0 mt-auto pt-2 text-label">{note}</p>{/if}
 </section>

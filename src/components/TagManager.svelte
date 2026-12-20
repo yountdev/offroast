@@ -161,7 +161,7 @@
 </script>
 
 {#if all.length === 0}
-  <p class="settings-panel m-0 px-5 py-6 text-[0.9rem] text-muted">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
+  <p class="settings-panel m-0 px-5 py-6 text-ui text-muted">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
 {:else}
   <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui">
     <span class="flex flex-[1_1_14rem] flex-wrap items-center gap-2">
@@ -173,21 +173,21 @@
         </button>
       {/if}
     </span>
-    <span class="text-[0.85rem] text-muted tabular-nums">
+    <span class="text-label text-muted tabular-nums">
       {count(all.length)}{unused ? `, ${unused} unused` : ""}{unassigned ? `, ${unassigned} without a family` : ""}
     </span>
   </div>
 
   {#if rows.length === 0}
-    <p class="settings-panel settings-row m-0 text-[0.9rem] text-muted">Nothing matches “{query.trim()}”.</p>
+    <p class="settings-panel settings-row m-0 text-ui text-muted">Nothing matches “{query.trim()}”.</p>
   {:else if grouped && list === "tasting_note"}
     <div class="grid gap-6">
       {#each groups as g (g.family ?? "none")}
         <section aria-labelledby={`family-${g.family ?? "none"}`}>
-          <h3 id={`family-${g.family ?? "none"}`} class={`mt-0 mb-2 flex items-center gap-2 font-ui text-[0.9rem] font-medium text-ink ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}>
+          <h3 id={`family-${g.family ?? "none"}`} class={`mt-0 mb-2 flex items-center gap-2 font-ui text-ui font-semibold text-ink ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}>
             <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
             {g.family ? FAMILY_LABEL[g.family] : "No family"}
-            <span class="text-[0.82rem] font-normal text-muted tabular-nums">{count(g.rows.length)}</span>
+            <span class="text-label font-normal text-muted tabular-nums">{count(g.rows.length)}</span>
           </h3>
           <ul class="settings-panel">
             {#each g.rows as row (row.id)}{@render item(row)}{/each}
@@ -219,9 +219,9 @@
         {:else}
           <span class="min-w-0 text-base wrap-break-word sm:truncate">{row.name}</span>
         {/if}
-        <span class="shrink-0 text-[0.82rem] text-muted tabular-nums">{row.bags ? plural(row.bags, "bag") : "Unused"}</span>
+        <span class="shrink-0 text-label text-muted tabular-nums">{row.bags ? plural(row.bags, "bag") : "Unused"}</span>
       </span>
-      {#if summary(row)}<span class="shrink-0 text-[0.85rem] text-muted tabular-nums">{summary(row)}</span>{/if}
+      {#if summary(row)}<span class="shrink-0 text-label text-muted tabular-nums">{summary(row)}</span>{/if}
       <span class="text-muted"><Icon name={open ? "caret-up" : "caret-down"} size={14} /></span>
     </button>
 
@@ -253,7 +253,7 @@
               bare
               onsaved={(days) => (row.rest_min_days = days)}
             />
-            <span class="text-[0.82rem] text-muted sm:col-start-2">Leave blank to use the roast level’s Ready day.</span>
+            <span class="text-label text-muted sm:col-start-2">Leave blank to use the roast level’s Ready day.</span>
           </div>
         {/if}
 
@@ -295,14 +295,14 @@
               {/if}
             </span>
             {#if confirmMerge && target}
-              <span class="text-[0.85rem] text-muted">
+              <span class="text-label text-muted">
                 {row.bags ? `Moves ${plural(row.bags, "bag")} to ${target.name}` : `Folds ${row.name} into ${target.name}`} and removes {row.name}. You can undo right after.
               </span>
             {/if}
           </span>
         </form>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[0.88rem]">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-ui">
           {#if row.bags}
             <a class="no-underline hover:underline" href={route(`/all?${filter}=${row.id}`)}>Show {plural(row.bags, "bag")}</a>
           {:else}

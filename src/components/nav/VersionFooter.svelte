@@ -24,7 +24,7 @@
 
 <div class={[alwaysVisible || path === "/settings" ? "block" : "hidden md:block", "mt-auto pt-16"]}>
 <footer
-  class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.82rem] text-muted"
+  class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-label text-muted"
 >
   <div class="flex flex-col items-center gap-x-6 gap-y-1 md:flex-row md:flex-wrap md:items-baseline">
     <div class="flex items-baseline gap-2 font-mono">
@@ -34,9 +34,9 @@
     <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
   </div>
   <nav aria-label="Footer" class="max-md:order-first max-md:mb-2">
-    <a href="/help" aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Help</span></a>
-    <a href="/changelog" aria-current={path === "/changelog" ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Changelog</span></a>
-    <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener" class="inline-flex items-center gap-0.5 text-[0.88rem] pointer-coarse:min-h-11"><span>GitHub</span><Icon name="arrow-up-right" size={13} /></a>
+    <a href="/help" aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="mr-4 inline-flex items-center text-ui pointer-coarse:min-h-11"><span>Help</span></a>
+    <a href="/changelog" aria-current={path === "/changelog" ? "page" : undefined} class="mr-4 inline-flex items-center text-ui pointer-coarse:min-h-11"><span>Changelog</span></a>
+    <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener" class="inline-flex items-center gap-0.5 text-ui pointer-coarse:min-h-11"><span>GitHub</span><Icon name="arrow-up-right" size={13} /></a>
   </nav>
 </footer>
 </div>
