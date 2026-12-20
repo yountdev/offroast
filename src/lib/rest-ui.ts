@@ -4,19 +4,19 @@ import { plural, possessive } from "./ui";
 
 export function approxMark(days: number): string {
   if (days <= 0) return "Day 0";
-  if (days < 7) return `~${days} d`;
-  return `~${Math.round(days / 7)} wk`;
+  if (days < 7) return `~${days}d`;
+  return `~${Math.round(days / 7)}wk`;
 }
 
 export function approxRange(start: number, end: number): string {
   if (start < 7 && end < 7) {
     if (start === end) return approxMark(start);
-    return `~${start}–${end} d`;
+    return `~${start}–${end}d`;
   }
-  if (start < 7) return `~${start} d–${Math.round(end / 7)} wk`;
+  if (start < 7) return `~${start}d–${Math.round(end / 7)}wk`;
   const a = Math.round(start / 7);
   const b = Math.round(end / 7);
-  return a === b ? `~${a} wk` : `~${a}–${b} wk`;
+  return a === b ? `~${a}wk` : `~${a}–${b}wk`;
 }
 
 const approxWeeks = (days: number) => Math.max(1, Math.round(days / 7));
@@ -79,9 +79,9 @@ export function rulerView(bag: RulerBag, showLevel = true): RulerView | null {
     line = bag.state === "frozen" ? FROZEN_LABEL[stage] : "Doses frozen";
   } else if (sealed) {
     if (stage === "resting") {
-      line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Ready in ~${approxWeeks(days_to_next ?? 0)} wk`;
+      line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Ready in ~${approxWeeks(days_to_next ?? 0)}wk`;
     } else if (stage === "ready") {
-      line = (days_to_next ?? 0) <= 7 ? "Peak this week" : `Peak in ~${approxWeeks(days_to_next ?? 0)} wk`;
+      line = (days_to_next ?? 0) <= 7 ? "Peak this week" : `Peak in ~${approxWeeks(days_to_next ?? 0)}wk`;
     } else if (stage === "peak") {
       line = peakEndingSoon ? "Late in peak" : "In peak window";
     } else {
@@ -89,9 +89,9 @@ export function rulerView(bag: RulerBag, showLevel = true): RulerView | null {
     }
   } else if (open) {
     if (stage === "resting") {
-      line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Ready in ~${approxWeeks(days_to_next ?? 0)} wk`;
+      line = (days_to_next ?? 0) <= 7 ? "Ready this week" : `Ready in ~${approxWeeks(days_to_next ?? 0)}wk`;
     } else if (stage === "ready") {
-      line = (days_to_next ?? 0) <= 7 ? "Peak this week" : `Peak in ~${approxWeeks(days_to_next ?? 0)} wk`;
+      line = (days_to_next ?? 0) <= 7 ? "Peak this week" : `Peak in ~${approxWeeks(days_to_next ?? 0)}wk`;
     } else if (stage === "peak") {
       line = peakEndingSoon ? "Late in peak" : "In peak window";
     } else {

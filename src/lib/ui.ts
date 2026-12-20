@@ -73,9 +73,14 @@ export function formatWeight(g: number): string {
 }
 
 export function formatRunway(weeks: number): string {
-  if (weeks <= 0) return "0 wk of coffee";
-  if (weeks < 1) return "<1 wk of coffee";
-  return `~${Math.round(weeks).toLocaleString("en-US")} wk of coffee`;
+  if (weeks <= 0) return "0wk of coffee";
+  if (weeks < 1) return "<1wk of coffee";
+  const roundedWeeks = Math.round(weeks);
+  if (roundedWeeks > 8) {
+    const months = Math.max(2, Math.round((weeks * 7) / 30.4375));
+    return `~${months.toLocaleString("en-US")}mo of coffee`;
+  }
+  return `~${roundedWeeks.toLocaleString("en-US")}wk of coffee`;
 }
 
 export function bagImageSrc(bag: { id: number; image_key: string | null }): string | null {

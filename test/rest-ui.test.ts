@@ -42,13 +42,13 @@ function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaste
 describe("approxMark & approxRange", () => {
   it("formats milestones in approximate weeks and falls back to days below a week", () => {
     expect(approxMark(0)).toBe("Day 0");
-    expect(approxMark(4)).toBe("~4 d");
-    expect(approxMark(7)).toBe("~1 wk");
-    expect(approxMark(42)).toBe("~6 wk");
-    expect(approxRange(56, 98)).toBe("~8–14 wk");
-    expect(approxRange(4, 14)).toBe("~4 d–2 wk");
-    expect(approxRange(2, 5)).toBe("~2–5 d");
-    expect(approxRange(21, 22)).toBe("~3 wk");
+    expect(approxMark(4)).toBe("~4d");
+    expect(approxMark(7)).toBe("~1wk");
+    expect(approxMark(42)).toBe("~6wk");
+    expect(approxRange(56, 98)).toBe("~8–14wk");
+    expect(approxRange(4, 14)).toBe("~4d–2wk");
+    expect(approxRange(2, 5)).toBe("~2–5d");
+    expect(approxRange(21, 22)).toBe("~3wk");
   });
 });
 
@@ -64,9 +64,9 @@ describe("rulerView", () => {
   });
 
   it("gives state-aware waiting cues for resting bags", () => {
-    expect(rulerView(bag({ days_rested: 12 }))?.line).toBe("Ready in ~3 wk");
+    expect(rulerView(bag({ days_rested: 12 }))?.line).toBe("Ready in ~3wk");
     expect(rulerView(bag({ days_rested: 25 }))?.line).toBe("Ready this week");
-    expect(rulerView(bag({ days_rested: 12, state: "open" }))?.line).toBe("Ready in ~3 wk");
+    expect(rulerView(bag({ days_rested: 12, state: "open" }))?.line).toBe("Ready in ~3wk");
     expect(rulerView(bag({ days_rested: 25, state: "open" }))?.line).toBe("Ready this week");
   });
 
@@ -111,7 +111,7 @@ describe("rulerView", () => {
     expect(peak.line).toBe("Frozen, in peak");
     expect(peak.paused).toBe(true);
     expect(peak.urgent).toBe(false);
-    expect(peak.label).toMatch(/^In peak window\. Ready ~\d+ wk, peak .*\. Paused at 58 days in freezer\.$/);
+    expect(peak.label).toMatch(/^In peak window\. Ready ~\d+wk, peak .*\. Paused at 58 days in freezer\.$/);
     expect(rulerView(bag({ days_rested: 90, state: "frozen" }))?.line).toBe("Frozen, past peak");
   });
 
@@ -126,7 +126,7 @@ describe("rulerView", () => {
     b.rest!.window = { ready: 2, peak_start: 5, peak_end: 5, source: "level" };
     const view = rulerView(b)!;
     expect(view.peakStyle).toContain("width:max(2px,");
-    expect(view.label).toContain("peak ~5 d.");
+    expect(view.label).toContain("peak ~5d.");
   });
 
   it("gives actionable fading cues without a stale countdown", () => {
@@ -138,9 +138,9 @@ describe("rulerView", () => {
   });
 
   it("formats ready horizons cleanly", () => {
-    expect(rulerView(bag({ days_rested: 33 }))?.line).toBe("Peak in ~1 wk");
+    expect(rulerView(bag({ days_rested: 33 }))?.line).toBe("Peak in ~1wk");
     expect(rulerView(bag({ days_rested: 36 }))?.line).toBe("Peak this week");
-    expect(rulerView(bag({ days_rested: 33, state: "open" }))?.line).toBe("Peak in ~1 wk");
+    expect(rulerView(bag({ days_rested: 33, state: "open" }))?.line).toBe("Peak in ~1wk");
   });
 });
 
@@ -202,11 +202,12 @@ describe("Queue triage helpers", () => {
 
 describe("formatRunway", () => {
   it("speaks in approximate weeks", () => {
-    expect(formatRunway(0)).toBe("0 wk of coffee");
-    expect(formatRunway(0.4)).toBe("<1 wk of coffee");
-    expect(formatRunway(3.6)).toBe("~4 wk of coffee");
-    expect(formatRunway(24.9)).toBe("~25 wk of coffee");
-    expect(formatRunway(120)).toBe("~120 wk of coffee");
+    expect(formatRunway(0)).toBe("0wk of coffee");
+    expect(formatRunway(0.4)).toBe("<1wk of coffee");
+    expect(formatRunway(3.6)).toBe("~4wk of coffee");
+    expect(formatRunway(8)).toBe("~8wk of coffee");
+    expect(formatRunway(24.9)).toBe("~6mo of coffee");
+    expect(formatRunway(120)).toBe("~28mo of coffee");
   });
 });
 
