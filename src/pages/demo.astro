@@ -12,8 +12,9 @@ const preview = __DEMO_PREVIEW__;
 ---
 <Base demo preview={!!preview} title={preview ? `PR #${preview.pr}` : "Demo"}>
   <link slot="head" rel="preload" href={wasm} as="fetch" crossorigin />
+  <a id="demo-skip" href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float">Skip to content</a>
+  <header class="font-ui"><DemoBanner {preview} /></header>
   <div id="demo-root">
-    <header class="font-ui" inert><DemoBanner {preview} /></header>
     <div inert><AppHeader path="/" /></div>
     <main id="main-content" tabindex="-1" class={MAIN_CLASS}><p role="status">Opening the demo…</p></main>
     <div inert><TabBar path="/" /></div>
@@ -22,6 +23,11 @@ const preview = __DEMO_PREVIEW__;
 
 <script>
   import type { QueueSnapshot } from "../demo/snapshot";
+
+  document.getElementById("demo-skip")!.addEventListener("click", (event) => {
+    event.preventDefault();
+    document.getElementById("main-content")?.focus();
+  });
 
   // Loads alongside the demo so a first visit to the Queue can render before SQLite is ready.
   const snapshot = ["", "#", "#/"].includes(location.hash)

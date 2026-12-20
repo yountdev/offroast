@@ -7,12 +7,12 @@
   import { toast } from "svelte-sonner";
   import { hasSavedDemo, open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
+  import { rewindReady } from "../lib/db/stats";
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
-  import DemoBanner from "./DemoBanner.svelte";
   import ToastHost from "../components/ToastHost.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
@@ -162,11 +162,23 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
+    const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
+    resetButton.addEventListener("click", restart);
+    resetButton.disabled = false;
     void showSnapshot();
     void open()
-      .then((value) => {
+      .then(async (value) => {
         store = value;
         connect(store);
+        // Only the tab that seeded this database can reuse the rendered sample Queue.
+        if (previewing && screenData && store.seededToday === screenData.today && isQueueHash()) {
+          const current = screenData;
+          const ready = await rewindReady(store.db, current.today);
+          if (screenData !== current || !isQueueHash()) return;
+          screenData = { ...current, rewindOn: ready };
+          previewing = false;
+          return;
+        }
         return render();
       })
       .catch((e) => {
@@ -187,6 +199,7 @@
     return () => {
       dispose();
       disposeNav();
+      resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
     };
@@ -211,22 +224,11 @@
   }
 </script>
 
-<a
-  href="#main-content"
-  onclick={(e) => {
-    e.preventDefault();
-    document.getElementById("main-content")?.focus();
-  }}
-  class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
->
-  Skip to content
-</a>
-<header class="font-ui"><DemoBanner {preview} onrestart={restart} /></header>
 <AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
-    {#key screenData}
+    {#key screenData.page}
       {@const page = screenData.page}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
       {:else if page.view === "Board"}{@const Board = mods.Board!.default}<Board data={page.data} />

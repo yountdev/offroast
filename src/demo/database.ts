@@ -88,12 +88,39 @@ export async function reset() {
   await complete(tx);
 }
 
-/** The sample collection's SQL is only fetched when this browser has no saved demo yet, or on reset. */
-async function fresh(SQL: SqlJsStatic, seed = import("./seed")) {
-  const { populate } = await seed;
+function seedInWorker(today: string) {
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const worker = new Worker(new URL("./seed.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data) resolve(data);
+      else reject(new Error("Could not seed demo"));
+    };
+    worker.onerror = (event) => {
+      event.preventDefault();
+      worker.terminate();
+      reject(event.error);
+    };
+    worker.postMessage({ today, wasm: new URL(wasm, location.href).href });
+  });
+}
+
+async function fresh(SQL: SqlJsStatic, today: string) {
+  if (typeof Worker !== "undefined") {
+    try {
+      return await seedInWorker(today);
+    } catch {
+      // Fall back when browser policy blocks workers.
+    }
+  }
+  const { populate } = await import("./seed");
   const sql = new SQL.Database();
-  populate(sql, localToday());
-  return sql;
+  try {
+    populate(sql, today);
+    return sql.export();
+  } finally {
+    sql.close();
+  }
 }
 
 export async function open() {
@@ -111,13 +138,12 @@ export async function open() {
   await complete(tx);
   let revision = current.result as string | undefined;
   let snapshot = bytes.result as Uint8Array | undefined;
-  const seed = snapshot ? null : import("./seed");
+  let seededToday: string | undefined;
   const SQL = await sqlReady;
 
-  if (seed) {
-    const initial = await fresh(SQL, seed);
-    const seeded = initial.export();
-    initial.close();
+  if (!snapshot) {
+    const today = localToday();
+    const seeded = await fresh(SQL, today);
     // Another tab may have saved its own copy while this one was seeding.
     const tx = db.transaction("collection", "readwrite");
     const store = tx.objectStore("collection");
@@ -127,6 +153,7 @@ export async function open() {
       if (!latest.result) store.put(seeded, SNAPSHOT);
     };
     await complete(tx);
+    if (!latest.result) seededToday = today;
     snapshot = (latest.result as Uint8Array | undefined) ?? seeded;
     revision = latestRevision.result as string | undefined;
   }
@@ -174,8 +201,8 @@ export async function open() {
   }
   function restart() {
     return enqueue(async () => {
-      const next = await fresh(SQL);
-      const bytes = next.export();
+      const bytes = await fresh(SQL, localToday());
+      const next = new SQL.Database(bytes);
       try {
         await save(bytes, true);
       } catch (error) {
@@ -189,6 +216,7 @@ export async function open() {
     });
   }
   return {
+    seededToday,
     restart,
     get db() {
       return adapter(sql);

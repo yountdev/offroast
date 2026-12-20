@@ -71,6 +71,7 @@ describe("browser demo", () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     try {
       const [first, stale] = await Promise.all([open(), open()]);
+      expect([first, stale].filter((store) => store.seededToday)).toHaveLength(1);
       const rename = (db: D1Database) => db.prepare("UPDATE bags SET name='Changed' WHERE id=1").run();
       await first.write(async (db) => {
         await rename(db);
@@ -78,6 +79,7 @@ describe("browser demo", () => {
       });
       await expect(stale.write((db) => db.prepare("UPDATE bags SET name='Old' WHERE id=1").run())).rejects.toThrow(/another tab/);
       const second = await open();
+      expect(second.seededToday).toBeUndefined();
       expect(await second.db.prepare("SELECT name FROM bags WHERE id=1").first()).toEqual({ name: "Changed" });
       await first.restart();
       await expect(second.write(rename)).rejects.toThrow(/another tab/);

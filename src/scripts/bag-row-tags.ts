@@ -191,9 +191,10 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
       let widthChanged = false;
       for (const entry of entries) {
         const width = Math.round(entry.contentRect.width);
-        if (lastWidths.get(entry.target) !== width) {
+        const previous = lastWidths.get(entry.target);
+        if (previous !== width) {
           lastWidths.set(entry.target, width);
-          widthChanged = true;
+          if (previous !== undefined) widthChanged = true;
         }
       }
       if (widthChanged) scheduleSync();
@@ -202,7 +203,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
   }
 
   let active = true;
-  document.fonts?.ready?.then(() => {
+  if (document.fonts?.status === "loading") document.fonts.ready.then(() => {
     if (active) syncAll();
   });
 
