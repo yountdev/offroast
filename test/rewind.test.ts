@@ -131,6 +131,8 @@ describe("Off Roast Rewind", () => {
           { id: 30, name: "Jasmine", family: "pink" },
           { id: 32, name: "Blood Orange", family: "yellow" },
           { id: 33, name: "White Tea", family: "blue" },
+          { id: 35, name: "Honey", family: "orange" },
+          { id: 36, name: "Plum", family: "red" },
         ],
       }),
       makeBag({

@@ -67,7 +67,7 @@ FAMILY.Bergamot = "yellow";
 // [roaster, name, origin, region, producer, farm, process[], varietals[], notes[], level, agtron, roast_date, state, extra]
 // extra: g grams, rest days, open opened_on, frz [start, end|null, from, mode], caf ["decaf"|"low_caf", detail]
 const B = [
-  ["Hydrangea", "La Papaya Typica Mejorado", "Ecuador", "Loja", "Juan Peña", "Hacienda La Papaya", ["Washed"], ["Typica Mejorado"], ["Lemongrass", "Peach", "Honeysuckle"], "extralight", 112, "2026-01-12", "empty"],
+  ["Hydrangea", "La Papaya Typica Mejorado", "Ecuador", "Loja", "Juan Peña", "Hacienda La Papaya", ["Washed"], ["Typica Mejorado"], ["Lemongrass", "Peach", "Honeysuckle", "Jasmine", "Honey", "Mango"], "extralight", 112, "2026-01-12", "empty"],
   ["Hydrangea", "Wilton Benitez Pink Bourbon", "Colombia", "Cauca", "Wilton Benitez", "Granja Paraíso 92", ["Thermal Shock"], ["Pink Bourbon"], ["Strawberry yogurt", "Rose", "Lychee"], "extralight", 110, "2026-03-02", "empty", { frz: ["2026-03-09", "2026-04-20"] }],
   ["Hydrangea", "Nano Challa", "Ethiopia", "Jimma (Gera)", "Nano Challa Cooperative", "Nano Challa washing station", ["Washed"], ["Landrace"], ["Bergamot", "Apricot", "Jasmine"], "extralight", 114, "2026-05-04", "empty"],
   ["Hydrangea", "Finca Deborah Gesha", "Panama", "Chiriquí (Volcán)", "Jamison Savage", "Finca Deborah", ["Carbonic Maceration"], ["Gesha"], ["Mango", "Bergamot", "Rose"], "extralight", 116, "2026-09-21", "frozen", { frz: ["2026-09-29", null] }],
