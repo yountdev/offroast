@@ -998,7 +998,7 @@
                     </div>
                     <dd class="m-0 shrink-0 text-left sm:text-right">
                       <span class="font-semibold text-ink">{formatMoney(topSpend.cents, { whole: true })}</span>
-                      {#if avgRoasterSpend > 0}<span class="ml-2 text-[0.82rem] text-muted sm:ml-0 sm:block">{formatMoney(topSpend.cents - avgRoasterSpend, { whole: true })} above average</span>{/if}
+                      {#if avgRoasterSpend > 0}<span class="ml-2 text-[0.82rem] text-muted sm:ml-0 sm:block">{formatMoney(Math.round((topSpend.cents - avgRoasterSpend) / 100) * 100, { whole: true })} above average</span>{/if}
                     </dd>
                   </div>
                 {/if}
