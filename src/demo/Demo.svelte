@@ -34,7 +34,6 @@
     PricesSettings: () => import("../components/pricing/PricesSettings.svelte"),
     AddBag: () => import("../components/bags/AddBag.svelte"),
     RewindDeck: () => import("../components/RewindDeck.svelte"),
-    HelpPage: () => import("../components/help/HelpPage.svelte"),
     General: () => import("../components/settings/General.svelte"),
     RestWindowSettings: () => import("../components/rest/RestWindowSettings.svelte"),
     TagManager: () => import("../components/TagManager.svelte"),
@@ -60,7 +59,6 @@
       case "Bag": return ["Detail"];
       case "Order": return ["OrderPage"];
       case "Add a bag": return ["AddBag"];
-      case "Help": return ["HelpPage"];
       case "Rewind": return ["RewindDeck"];
       case "Settings":
         return [page.list ? "TagManager" : page.prices ? "PricesSettings" : path === "/settings/rest" ? "RestWindowSettings" : "General"];
@@ -121,8 +119,7 @@
         if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
           URL.revokeObjectURL(screenData.page.data.imgSrc);
         screenData = next;
-        const pageName = screenData.page.view === "Help" && screenData.page.topic ? `${screenData.page.topic.title} help` : screenData.page.view;
-        document.title = pageName + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+        document.title = screenData.page.view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
         await tick();
         dispose = attach(next.page.view);
         if (scroll) window.scrollTo(0, 0);
@@ -252,7 +249,6 @@
             <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
           </section>
         </div>
-      {:else if page.view === "Help"}{@const HelpPage = mods.HelpPage!.default}<HelpPage slug={page.topic?.slug} sample={page.sample} />
       {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}

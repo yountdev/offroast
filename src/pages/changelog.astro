@@ -1,40 +1,218 @@
 ---
-import App from "../layouts/App.astro";
+import HelpLayout from "../layouts/HelpLayout.astro";
+import { CHANGELOG } from "../data/changelog";
 
-// Server-only: the full history is inlined by `define`, so never read it from client code.
-const days = __APP_CHANGELOG__;
-const current = __APP_VERSION__.split(".").slice(0, 2).map(Number);
-const earlier = (a: number[], b: number[]) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
-const hereIndex = days.findIndex((d) => !earlier(current, d.from) && !earlier(d.to, current));
-const day = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const release = (r: number[]) => `v${r[0]}.${r[1]}`;
-const range = (d: (typeof days)[number]) => (release(d.from) === release(d.to) ? release(d.from) : `${release(d.from)} to ${release(d.to)}`);
-const label = (item: (typeof days)[number]["items"][number]) => (item.breaking ? "Breaking" : item.kind === "feat" ? "New" : "Fix");
+const formatDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 ---
 
-<App title="Changelog">
-  <div class="page-head"><h1 class="page-title">Changelog</h1></div>
-  <div class="max-w-[42rem] divide-y divide-line border-y border-line font-ui">
-    {
-      days.map((d, i) => (
-        <details open={i === 0} class="group py-3">
-          <summary class="flex cursor-pointer list-none items-baseline gap-3 pointer-coarse:min-h-11">
-            <h2 class="m-0 text-[1rem] font-semibold">{day(d.date)}</h2>
-            <span class="text-[0.85rem] text-muted">{range(d)}</span>
-            {i === hereIndex && <span class="rounded-[4px] bg-sunken px-1.5 py-0.5 text-[0.78rem] font-semibold text-muted">You are here</span>}
-            <svg class="ml-auto size-4 shrink-0 self-center text-muted transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-          </summary>
-          <ul class="m-0 mt-2 grid list-none gap-1 p-0 text-[0.92rem]">
-            {d.items.map((item) => (
-              <li class="grid grid-cols-[3.4rem_minmax(0,1fr)] gap-2">
-                <span class:list={["text-[0.78rem] leading-[1.7] font-semibold", item.kind === "feat" || item.breaking ? "text-ink" : "text-muted"]}>{label(item)}</span>
-                <span class:list={[item.kind === "fix" && "text-muted"]}>{item.text}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))
-    }
+<HelpLayout title="Changelog">
+  <div class="page-head">
+    <h1 class="page-title">Changelog</h1>
   </div>
-</App>
+
+  <div class="font-ui lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-10">
+    <nav aria-label="Releases" class="hidden lg:sticky lg:top-6 lg:block" data-changelog-nav>
+      <p class="m-0 mb-2 px-2.5 text-[0.75rem] font-semibold uppercase tracking-[0.04em] text-muted">Releases</p>
+      <ul class="relative m-0 grid list-none gap-0.5 p-0" data-changelog-nav-list>
+        <span
+          aria-hidden="true"
+          data-changelog-pill
+          class="pointer-events-none absolute inset-x-0 top-0 rounded-md bg-sunken transition-[transform,height] duration-200 ease-out motion-reduce:transition-none"
+        ></span>
+        {
+          CHANGELOG.map((entry, i) => (
+            <li class="relative z-1">
+              <a
+                href={`#release-${entry.id}`}
+                data-nav-id={entry.id}
+                aria-current={i === 0 ? "true" : undefined}
+                class:list={[
+                  "block rounded-md px-2.5 py-1.5 text-[0.88rem] tabular-nums no-underline transition-colors hover:text-ink",
+                  i === 0 ? "font-semibold text-ink" : "text-muted",
+                ]}
+              >
+                <span class="bold-reserve" data-label={formatDate(entry.date)}>{formatDate(entry.date)}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+
+    <div class="grid gap-5" data-changelog-list>
+      {
+        CHANGELOG.map((entry) => (
+          <article
+            id={`release-${entry.id}`}
+            data-entry-id={entry.id}
+            class="scroll-mt-6 overflow-hidden rounded-md border border-line bg-surface"
+          >
+            <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-5 py-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="m-0 text-[1.08rem] leading-[1.3] font-semibold text-ink text-balance">
+                  {entry.title}
+                </h2>
+                <span
+                  class="hidden rounded-[4px] bg-sunken px-1.5 py-0.5 text-[0.75rem] font-semibold text-ink"
+                  data-entry-new
+                >
+                  New
+                </span>
+              </div>
+              <time datetime={entry.date} class="shrink-0 text-[0.85rem] text-muted tabular-nums">
+                {formatDate(entry.date)}
+              </time>
+            </header>
+
+            <ul class="m-0 divide-y divide-line list-none p-0 text-[0.94rem] leading-[1.55] text-pretty">
+              {entry.highlights.map((item) => (
+                <li class="px-5 py-3.5">
+                  <strong class="font-semibold text-ink">{item.lead}.</strong>{" "}
+                  <span class="text-ink/90">{item.body}</span>
+                  {item.href && (
+                    <>
+                      {" "}
+                      <a
+                        href={item.href}
+                        class="inline-flex items-center font-medium text-accent underline decoration-accent/40 underline-offset-3 hover:decoration-accent pointer-coarse:min-h-11"
+                      >
+                        {item.linkLabel ?? "Open"}
+                      </a>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            {entry.improvements && entry.improvements.length > 0 && (
+              <div class="border-t border-line bg-sunken/60 px-5 py-3.5">
+                <h3 class="m-0 text-[0.8rem] font-semibold text-muted">Also improved</h3>
+                <ul class="m-0 mt-1.5 grid list-none gap-1 p-0 text-[0.88rem] leading-[1.5] text-muted text-pretty">
+                  {entry.improvements.map((line) => (
+                    <li class="flex gap-2">
+                      <span aria-hidden="true" class="select-none text-muted/60">
+                        —
+                      </span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </article>
+        ))
+      }
+
+      <p class="m-0 pt-2 text-[0.88rem] text-muted text-pretty">
+        Looking for every commit?{" "}
+        <a
+          href="https://github.com/yountdev/offroast/commits/main"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center text-accent underline decoration-accent/40 underline-offset-3 hover:decoration-accent pointer-coarse:min-h-11"
+        >
+          View full history on GitHub
+        </a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    let cleanup: (() => void) | null = null;
+    const init = () => {
+      cleanup?.();
+      cleanup = null;
+      const KEY = "offroast:changelog-seen";
+      const list = document.querySelector("[data-changelog-list]");
+      if (!list) return;
+
+      const articles = [...list.querySelectorAll<HTMLElement>("[data-entry-id]")];
+      const latestId = articles[0]?.dataset.entryId ?? "";
+      try {
+        const seen = localStorage.getItem(KEY);
+        if (seen && latestId && seen !== latestId) {
+          for (const el of articles) {
+            const id = el.dataset.entryId ?? "";
+            if (id === seen) break;
+            el.querySelector("[data-entry-new]")?.classList.remove("hidden");
+          }
+        }
+        if (latestId) localStorage.setItem(KEY, latestId);
+      } catch {
+        // ignore storage errors
+      }
+
+      const navLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-nav-id]")];
+      const pill = document.querySelector<HTMLElement>("[data-changelog-pill]");
+      if (navLinks.length > 1 && articles.length > 1) {
+        let pinned: string | null = null;
+        const movePill = (link: HTMLAnchorElement) => {
+          const item = link.parentElement;
+          if (!pill || !item) return;
+          pill.style.height = `${item.offsetHeight}px`;
+          pill.style.transform = `translateY(${item.offsetTop}px)`;
+        };
+        const setActive = (id: string) => {
+          for (const link of navLinks) {
+            const active = link.dataset.navId === id;
+            link.classList.toggle("font-semibold", active);
+            link.classList.toggle("text-ink", active);
+            link.classList.toggle("text-muted", !active);
+            if (active) {
+              link.setAttribute("aria-current", "true");
+              movePill(link);
+            } else {
+              link.removeAttribute("aria-current");
+            }
+          }
+        };
+        movePill(navLinks[0]);
+        for (const link of navLinks) {
+          link.addEventListener("click", () => {
+            const id = link.dataset.navId ?? "";
+            if (!id) return;
+            pinned = id;
+            setActive(id);
+          });
+        }
+        const release = (event: Event) => {
+          if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
+          pinned = null;
+        };
+        window.addEventListener("wheel", release, { passive: true });
+        window.addEventListener("touchmove", release, { passive: true });
+        window.addEventListener("keydown", release);
+
+        let frame = 0;
+        const onScroll = () => {
+          frame ||= requestAnimationFrame(() => {
+            frame = 0;
+            if (pinned) {
+              setActive(pinned);
+              return;
+            }
+            let current = articles[0].dataset.entryId ?? "";
+            for (const el of articles) {
+              if (el.getBoundingClientRect().top <= 120) current = el.dataset.entryId ?? current;
+            }
+            setActive(current);
+          });
+        };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        cleanup = () => {
+          window.removeEventListener("wheel", release);
+          window.removeEventListener("touchmove", release);
+          window.removeEventListener("keydown", release);
+          window.removeEventListener("scroll", onScroll);
+        };
+      }
+    };
+    document.addEventListener("astro:page-load", init);
+  </script>
+</HelpLayout>

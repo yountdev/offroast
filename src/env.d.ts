@@ -8,8 +8,6 @@ declare namespace App {
 
 declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
-declare const __APP_FEATURE__: string;
-declare const __APP_CHANGELOG__: { date: string; from: [number, number]; to: [number, number]; items: { kind: "feat" | "fix"; text: string; breaking: boolean }[] }[];
 declare const __APP_BUILD__: string;
 declare const __APP_BUILT_AT__: string;
 declare const __DEMO_PREVIEW__: { pr: string; sha: string } | null;

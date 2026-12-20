@@ -64,10 +64,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isLandingPath = context.url.pathname === "/";
   const isPublicPage = PUBLIC_PAGES.has(path);
   const isHelpPath = path === "/help" || path.startsWith("/help/");
+  const isChangelogPath = path === "/changelog";
   // Form actions continue to render the target route after the action runs.
   const isPublic = isActionRequest
     ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
-    : isDemo || isPublicPage || ((isLandingPath || isHelpPath) && (method === "GET" || method === "HEAD"));
+    : isDemo || isPublicPage || ((isLandingPath || isHelpPath || isChangelogPath) && (method === "GET" || method === "HEAD"));
 
   if (!session && !isPublic) {
     if (isActionRequest || path === "/api" || path.startsWith("/api/")) {

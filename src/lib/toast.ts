@@ -1,6 +1,7 @@
 import { actions, demo, navigate, refresh, route } from "./client";
 
 import { toast, type ExternalToast } from "svelte-sonner";
+import { LATEST_CHANGELOG_ENTRY } from "../data/changelog";
 import { localToday } from "../shared/dates";
 
 const TOAST_KEY = (demo ? "demo:" : "") + "offroast-toast";
@@ -294,16 +295,18 @@ const noop = () => {};
  * showing. On phones only a major (breaking) release is announced. Returns a cancel function.
  */
 export function notifyIfUpdated(
-  build: { version: string; commit: string; preview: boolean } = {
+  build: { version: string; commit: string; build?: string; preview: boolean } = {
     version: __APP_VERSION__,
     commit: __APP_COMMIT__,
+    build: __APP_BUILD__,
     preview: __APP_VERSION__.endsWith("-dev") || (typeof __DEMO_PREVIEW__ !== "undefined" && Boolean(__DEMO_PREVIEW__)),
   },
   attempt = 0,
 ): () => void {
   if (demo) return noop;
-  const current = build.preview ? build.commit : build.version;
-  if (!current || current === "unknown" || current === "0.0.0") return noop;
+  const buildNum = build.build ?? __APP_BUILD__;
+  const current = build.preview ? `${build.commit}+${buildNum}` : build.version;
+  if (!current || build.commit === "unknown" || build.version === "0.0.0") return noop;
   let seen: string | null = null;
   try {
     seen = localStorage.getItem(UPDATE_KEY);
@@ -318,9 +321,21 @@ export function notifyIfUpdated(
     }
   };
   const phone = typeof matchMedia === "function" && matchMedia("(max-width: 47.999rem)").matches;
+  const latest = LATEST_CHANGELOG_ENTRY;
+  let seenEntry: string | null = null;
+  let toastedEntry: string | null = null;
+  try {
+    seenEntry = localStorage.getItem("offroast:changelog-seen");
+    toastedEntry = localStorage.getItem("offroast:changelog-toasted");
+  } catch {
+    // ignore storage errors
+  }
+  const hasNewEntry = Boolean(latest && seenEntry !== latest.id && toastedEntry !== latest.id);
   const announce =
     seen &&
-    (build.preview ? !phone && seen !== current : phone ? isNewerMajor(current, seen) : isNewerMinor(current, seen));
+    (build.preview
+      ? !phone && seen !== current
+      : hasNewEntry && (phone ? isNewerMajor(current, seen) : isNewerMinor(current, seen)));
   if (!announce) {
     remember(!build.preview && seen && isNewerMinor(seen, current) ? seen : current);
     return noop;
@@ -336,17 +351,28 @@ export function notifyIfUpdated(
     };
   }
   remember(current);
-  const feature = build.preview ? "" : (() => {
-        const chars = Array.from(__APP_FEATURE__);
-        return chars.length > 90 ? `${chars.slice(0, 89).join("")}…` : __APP_FEATURE__;
+  if (!build.preview && latest) {
+    try {
+      localStorage.setItem("offroast:changelog-toasted", latest.id);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const latestTitle = !build.preview && latest ? latest.title : "";
+  const feature = build.preview
+    ? ""
+    : (() => {
+        const chars = Array.from(latestTitle);
+        return chars.length > 90 ? `${chars.slice(0, 89).join("")}…` : latestTitle;
       })();
-  const label = build.preview ? build.commit : `v${build.version}`;
+  const label = build.preview ? `${build.commit}+${buildNum}` : `v${build.version}`;
+  const href = !build.preview && latest ? route(`/changelog#release-${latest.id}`) : route("/changelog");
   showToast(feature ? label : `Updated to ${label}`, {
     id: "app-updated",
     description: feature || undefined,
     tone: "muted",
     release: true,
-    link: { label: "Changelog", href: route("/changelog") },
+    link: { label: "Changelog", href },
     duration: 6000,
   });
   return noop;

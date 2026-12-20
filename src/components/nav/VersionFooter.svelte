@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { route } from "../../lib/client";
+  import Icon from "../Icon.svelte";
 
-  let { path }: { path: string } = $props();
+  let { path, alwaysVisible = false }: { path: string; alwaysVisible?: boolean } = $props();
 
   const builtAt = new Date(__APP_BUILT_AT__);
   const formatTime = (locale?: string, timeZone?: string) =>
@@ -22,7 +22,7 @@
   });
 </script>
 
-<div class={[path === "/settings" ? "block" : "hidden md:block", "mt-auto pt-16"]}>
+<div class={[alwaysVisible || path === "/settings" ? "block" : "hidden md:block", "mt-auto pt-16"]}>
 <footer
   class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-[0.82rem] text-muted"
 >
@@ -34,9 +34,9 @@
     <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
   </div>
   <nav aria-label="Footer" class="max-md:order-first max-md:mb-2">
-    <a href={route("/help")} aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Help</span></a>
-    <a href={route("/changelog")} aria-current={path === "/changelog" ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Changelog</span></a>
-    <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener" class="inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>GitHub</span></a>
+    <a href="/help" aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Help</span></a>
+    <a href="/changelog" aria-current={path === "/changelog" ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Changelog</span></a>
+    <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener" class="inline-flex items-center gap-0.5 text-[0.88rem] pointer-coarse:min-h-11"><span>GitHub</span><Icon name="arrow-up-right" size={13} /></a>
   </nav>
 </footer>
 </div>

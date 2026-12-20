@@ -8,6 +8,7 @@ vi.mock("svelte-sonner", async (importOriginal) => {
 });
 
 import ToastHost from "../../src/components/ToastHost.svelte";
+import { LATEST_CHANGELOG_ENTRY } from "../../src/data/changelog";
 import { notifyIfUpdated } from "../../src/lib/toast";
 
 const KEY = "offroast-build";
@@ -42,7 +43,25 @@ describe("notifyIfUpdated", () => {
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
     expect(toastMock).toHaveBeenCalledWith(
       "v1.3.0",
-      expect.objectContaining({ id: "app-updated", description: "Test feature", class: expect.stringContaining("offroast-toast-release"), duration: 6000 }),
+      expect.objectContaining({ id: "app-updated", description: LATEST_CHANGELOG_ENTRY?.title, class: expect.stringContaining("offroast-toast-release"), duration: 6000 }),
+    );
+  });
+
+  it("stays silent in prod if the latest changelog entry was already seen", () => {
+    localStorage.setItem(KEY, "1.2.0");
+    if (LATEST_CHANGELOG_ENTRY) localStorage.setItem("offroast:changelog-seen", LATEST_CHANGELOG_ENTRY.id);
+    notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(KEY)).toBe("1.3.0");
+  });
+
+  it("announces dev/preview updates on build number change with commit+build", () => {
+    localStorage.setItem(KEY, "aaaaaaa+1");
+    notifyIfUpdated({ version: "1.3.0-dev", commit: "aaaaaaa", build: "2", preview: true });
+    expect(localStorage.getItem(KEY)).toBe("aaaaaaa+2");
+    expect(toastMock).toHaveBeenCalledWith(
+      "Updated to aaaaaaa+2",
+      expect.objectContaining({ id: "app-updated", description: undefined }),
     );
   });
 
@@ -65,12 +84,12 @@ describe("notifyIfUpdated", () => {
     expect(toastMock).toHaveBeenCalledTimes(1);
   });
 
-  it("keys off commit SHA on previews", () => {
-    localStorage.setItem(KEY, "aaaaaaa");
+  it("keys off commit SHA and build on previews", () => {
+    localStorage.setItem(KEY, "aaaaaaa+1");
     notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
-    expect(localStorage.getItem(KEY)).toBe("bbbbbbb");
+    expect(localStorage.getItem(KEY)).toBe("bbbbbbb+1");
     expect(toastMock).toHaveBeenCalledWith(
-      "Updated to bbbbbbb",
+      "Updated to bbbbbbb+1",
       expect.objectContaining({ id: "app-updated", description: undefined, duration: 6000 }),
     );
   });
@@ -140,7 +159,7 @@ describe("notifyIfUpdated", () => {
     pending!({ didTimeout: false, timeRemaining: () => 50 });
     expect(toastMock).toHaveBeenCalledWith(
       "v1.5.0-test",
-      expect.objectContaining({ id: "app-updated", description: "Test feature" }),
+      expect.objectContaining({ id: "app-updated", description: LATEST_CHANGELOG_ENTRY?.title }),
     );
 
     unmount();

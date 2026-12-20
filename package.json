@@ -11,6 +11,7 @@
     "preview": "astro build && wrangler dev",
     "check": "astro check && tsc --noEmit",
     "test": "vitest run --passWithNoTests",
+    "changelog:draft": "node scripts/changelog-draft.mjs",
     "deploy": "astro build && wrangler deploy",
     "cf-typegen": "wrangler types --strict-vars=false"
   },

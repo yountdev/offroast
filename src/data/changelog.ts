@@ -1,0 +1,147 @@
+export interface ChangelogHighlight {
+  lead: string;
+  body: string;
+  href?: string;
+  linkLabel?: string;
+}
+
+export interface ChangelogEntry {
+  /** Stable identifier (YYYY-MM-DD or YYYY-MM-DD-slug), newest first. */
+  id: string;
+  /** ISO date (YYYY-MM-DD). */
+  date: string;
+  /** Plain-English summary of the release. */
+  title: string;
+  /** 1 to 3 key user-facing changes. */
+  highlights: ChangelogHighlight[];
+  /** Optional short list of smaller noticeable improvements. */
+  improvements?: string[];
+}
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: "2026-12-19",
+    date: "2026-12-19",
+    title: "Searchable Help, a redesigned Up next bar, and a cleaner Changelog",
+    highlights: [
+      {
+        lead: "Overhauled Help",
+        body: "Search every guide, jump between sections from the sidebar, and see live examples pulled from your own bags. Help is now public so you can share links without signing in.",
+        href: "/help",
+        linkLabel: "Open Help",
+      },
+      {
+        lead: "Redesigned Up next",
+        body: "The suggested bag to open next now sits in a compact ruled band across Queue tabs, with a one-tap Open or Thaw action and a tighter phone layout.",
+        href: "/",
+        linkLabel: "View Queue",
+      },
+      {
+        lead: "Interactive landing page",
+        body: "Added live rest-window and supply calculators on the public home page so visitors can try the math before starting a collection.",
+      },
+    ],
+    improvements: [
+      "Added a quiet update notification when a new release ships, linking straight to the changelog.",
+      "Standout bags in Stats now compare directly against your averages.",
+      "Added Suggest a feature and Report an issue links in Settings and Help.",
+      "Switched the Changelog from a raw commit log to curated release notes.",
+    ],
+  },
+  {
+    id: "2026-12-18",
+    date: "2026-12-18",
+    title: "Faster navigation, roast-date presets, and quieter Rewind",
+    highlights: [
+      {
+        lead: "Instant page switching",
+        body: "Moving between Queue, Stats, History, Settings, and Help is faster, with cached responses and no layout jump when switching filter tabs.",
+      },
+      {
+        lead: "Recent roast-date preset",
+        body: "Adding a bag now offers a one-tap preset for your most recently entered roast date, speeding up multi-bag orders.",
+      },
+    ],
+    improvements: [
+      "Yearly Rewind stays hidden until your oldest roasted bag is over a month old.",
+      "Simplified the Add bag form by removing extra section dividers.",
+    ],
+  },
+  {
+    id: "2026-12-15",
+    date: "2026-12-15",
+    title: "Optional price tracking, donut charts, and unified Stats",
+    highlights: [
+      {
+        lead: "Optional price tracking",
+        body: "Track what each bag cost through orders and subscriptions. Off by default and kept entirely optional in Settings.",
+        href: "/settings/prices",
+        linkLabel: "Price settings",
+      },
+      {
+        lead: "Donut charts in Stats",
+        body: "Bags on hand, Roast level, Origins, and Processes now open as donut charts with a toggle to switch any card back to bars. Roasters moved into Stats.",
+        href: "/stats",
+        linkLabel: "View Stats",
+      },
+      {
+        lead: "Faster bag entry",
+        body: "Create bags already frozen, start with the roast date first, and keep optional fields tucked out of the way.",
+      },
+    ],
+    improvements: [
+      "Added an optional Agtron roast-number toggle, off by default.",
+      "Rest windows now default to off for new accounts, with softer readiness wording.",
+      "Swapped Board for Stats in the phone tab bar and moved Settings into the main bar.",
+    ],
+  },
+  {
+    id: "2026-12-13",
+    date: "2026-12-13",
+    title: "Rest windows, single-dose freezing, and a browser demo",
+    highlights: [
+      {
+        lead: "Rest windows by roast level and roaster",
+        body: "Set recommended rest windows per roast level or per roaster, and see when each bag is opening up or ready.",
+        href: "/settings/rest",
+        linkLabel: "Rest settings",
+      },
+      {
+        lead: "Single-dose freezing and drag-and-drop Board",
+        body: "Freeze individual doses out of an open bag, and drag bag cards directly between Sealed, Open, Frozen, and Empty columns.",
+      },
+      {
+        lead: "Browser-only demo mode",
+        body: "Try Off Roast with sample bags directly in your browser without creating an account.",
+        href: "/demo",
+        linkLabel: "Try the demo",
+      },
+    ],
+    improvements: [
+      "Split Settings into dedicated pages with collapsible list editors and undo for merged items.",
+      "Export now lets you pick specific sections, bag states, and roast-date ranges.",
+      "Track producer, farm, region, and open/empty dates on every bag.",
+    ],
+  },
+  {
+    id: "2026-12-11",
+    date: "2026-12-11",
+    title: "Initial release",
+    highlights: [
+      {
+        lead: "Bag ledger and rest-day math",
+        body: "Track Sealed, Open, Frozen, and Empty bags across Queue, Board, and History, with automatic days-rested counts that pause while a bag is frozen.",
+      },
+      {
+        lead: "Stats and Yearly Rewind",
+        body: "See your runway, grams on hand, flavor-family spectrum, and a year-in-review recap of your coffee habits.",
+      },
+      {
+        lead: "Passkey sign-in and bag photos",
+        body: "Sign in with a passkey or an email link backup, and attach multiple photos to any bag.",
+      },
+    ],
+  },
+];
+
+export const LATEST_CHANGELOG_ENTRY: ChangelogEntry | undefined = CHANGELOG[0];
