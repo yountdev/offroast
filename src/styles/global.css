@@ -441,10 +441,13 @@
     @apply my-4 max-w-[65ch];
   }
   .help-doc h2 {
-    @apply mt-10 mb-2 text-[1.25rem];
+    @apply relative mt-10 mb-2 text-[1.25rem];
   }
-  .help-doc h2 a {
-    @apply text-ink;
+  .help-anchor {
+    @apply absolute top-0 right-full pr-2 font-normal text-muted no-underline opacity-0 transition-opacity duration-100 motion-reduce:transition-none hover:text-ink;
+  }
+  .help-doc h2:hover > .help-anchor {
+    @apply opacity-100;
   }
   .help-doc ul,
   .help-doc ol {
@@ -458,6 +461,7 @@
   }
   .help-doc li::marker {
     @apply text-muted;
+    font-variant-numeric: normal;
   }
   .help-doc dt {
     @apply font-semibold;
@@ -470,6 +474,27 @@
   }
   .help-doc strong {
     @apply font-semibold;
+  }
+  .help-embed {
+    @apply my-6 grid max-w-[34rem] gap-2 font-ui;
+  }
+  .help-embed figcaption {
+    @apply text-[0.82rem] text-muted;
+  }
+  .help-notice {
+    @apply my-6 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui sm:px-5;
+  }
+  .help-notice-icon {
+    @apply mt-0.5 shrink-0 text-[1.375rem] text-accent;
+  }
+  .help-doc .help-notice p {
+    @apply my-0 max-w-[62ch] text-[0.95rem];
+  }
+  .help-doc .help-notice p:first-of-type {
+    @apply text-[1.05rem] font-semibold;
+  }
+  .help-doc .help-notice p + p {
+    @apply mt-1.5;
   }
   .help-callout {
     @apply my-6 rounded-md border border-line bg-sunken/60 px-4 py-3.5 sm:px-5;

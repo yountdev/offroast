@@ -146,6 +146,8 @@
   /** Matches the app: page content swaps instantly while the tab and sidebar markers glide. */
   async function transition(sidebar: boolean, swap: () => Promise<void>) {
     const root = document.documentElement;
+    // Scrolled down, the sticky sidebar moves back to its resting place, so it must not be named for the transition.
+    sidebar &&= window.scrollY === 0;
     root.toggleAttribute("data-side-motion", sidebar);
     const before = sidebar ? sidebarTop() : undefined;
     const t = document.startViewTransition(async () => {
@@ -250,7 +252,7 @@
             <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
           </section>
         </div>
-      {:else if page.view === "Help"}{@const HelpPage = mods.HelpPage!.default}<HelpPage slug={page.topic?.slug} />
+      {:else if page.view === "Help"}{@const HelpPage = mods.HelpPage!.default}<HelpPage slug={page.topic?.slug} sample={page.sample} />
       {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}

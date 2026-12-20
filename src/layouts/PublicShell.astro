@@ -13,7 +13,10 @@ const { title } = Astro.props;
   <div class="mx-auto max-w-[76rem] px-5 pt-4 pb-24 font-ui">
     <header class="flex items-center justify-between gap-4 border-b border-line pb-3">
       <a href="/" aria-label="Off Roast home" class="inline-flex min-h-11 items-center"><Wordmark /></a>
-      <a href="/login" class="inline-flex min-h-11 items-center text-[0.9rem]">Sign in</a>
+      <nav aria-label="Site" class="flex gap-5 text-[0.9rem]">
+        <a href="/demo" class="inline-flex min-h-11 items-center">Try the demo</a>
+        <a href="/login" class="inline-flex min-h-11 items-center">Sign in</a>
+      </nav>
     </header>
     <main id="main-content" tabindex="-1" class="pt-6">
       <slot />

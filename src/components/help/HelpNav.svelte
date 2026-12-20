@@ -5,10 +5,10 @@
   let { current }: { current: string } = $props();
 </script>
 
-<nav aria-label="Help topics" data-side-nav class="hidden font-ui lg:sticky lg:top-6 lg:grid lg:gap-5">
+<nav aria-label="Help topics" data-side-nav class="hidden font-ui lg:sticky lg:top-6 lg:mt-8 lg:grid lg:gap-5">
   {#each HELP_GROUPS as group}
     <div class="grid gap-0.5">
-      <p class="m-0 px-3 pb-1 text-[0.8rem] text-muted">{group.label}</p>
+      <p class="m-0 px-3 pb-1 text-[0.78rem] font-semibold tracking-wide text-ink">{group.label}</p>
       {#each group.topics as t}
         <a
           href={route(`/help/${t.slug}`)}

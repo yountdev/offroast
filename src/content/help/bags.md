@@ -1,0 +1,16 @@
+## What do Open, Mark empty and Reopen change?
+
+The bag menu and the Board set or clear these dates for you:
+
+- **Open** on a sealed bag sets the opened date to today.
+- **Mark empty** sets the emptied date to today.
+- **Reopen** on an empty bag clears the emptied date and keeps the opened date.
+- **Mark sealed** clears both the opened and emptied dates.
+
+Dragging a card on the Board does the same as the matching menu item, so it sets or clears the same dates. Dates you type when editing a bag win over the ones a state change would set.
+
+## How are days rested counted?
+
+Days rested count from the roast date to today, minus every day the bag spent frozen, including doses frozen after opening. A bag with no roast date has no count and no rest window.
+
+Once a bag is empty, its bag page shows how long it had rested on the day you finished it.

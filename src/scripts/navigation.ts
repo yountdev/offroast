@@ -45,8 +45,9 @@ document.addEventListener("astro:before-preparation", (event) => {
     }
     if (event.signal.aborted || event.defaultPrevented) return;
     const motion = pageMotion(event.from, event.to);
-    // The sidebar only stays put between pages that share it.
-    const sidebar = motion === "sidebar";
+    // The sidebar only stays put between pages that share it. Scrolled down, the sticky sidebar returns to its
+    // resting place on the new page, so naming it would leave a ghost of the old one fading out.
+    const sidebar = motion === "sidebar" && window.scrollY === 0;
     root.toggleAttribute("data-side-motion", sidebar);
     event.newDocument.documentElement.toggleAttribute("data-side-motion", sidebar);
     sidebarTop = sidebar ? document.querySelector("[data-side-nav]")?.getBoundingClientRect().top : undefined;

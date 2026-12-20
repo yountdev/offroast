@@ -8,21 +8,31 @@ export const HELP_GROUPS: { label: string; topics: HelpTopic[] }[] = [
   {
     label: "Bags and rest",
     topics: [
-      { slug: "bags", title: "Bags and dates", summary: "Which dates a state change sets or clears, and how days rested are counted." },
-      { slug: "queue", title: "Queue", summary: "How Up next picks a bag, where the weeks of coffee come from, and the sort order." },
-      { slug: "rest-windows", title: "Rest windows", summary: "Where Ready and Peak come from, and how roaster, bag and decaf change them." },
+      { slug: "bags", title: "Bags and dates", summary: "Why a bag’s dates change when you open, freeze or finish it, and how days rested are counted." },
+      { slug: "rest-windows", title: "Rest windows", summary: "Where Ready and Peak come from, and what moves them: roast level, Agtron, roaster and decaf." },
       { slug: "freezing", title: "Freezing", summary: "Freezing a whole bag versus doses, and what each Thaw does." },
-      { slug: "board-history", title: "Board and History", summary: "What dragging a card changes, and what the card and table numbers mean." },
+      { slug: "queue", title: "Queue", summary: "How Up next picks a bag, and where the weeks of coffee come from." },
     ],
   },
   {
-    label: "Numbers",
+    label: "Prices, stats and terms",
     topics: [
+      { slug: "prices", title: "Prices and orders", summary: "How an order’s total becomes a cost per bag." },
       { slug: "stats", title: "Stats", summary: "What the opening and spending numbers count, and what the charts leave out." },
-      { slug: "prices", title: "Prices and orders", summary: "How an order’s total is split into a cost per bag." },
       { slug: "rewind", title: "Rewind", summary: "Which year a bag counts in, and what the recap numbers assume." },
+      { slug: "glossary", title: "Glossary", summary: "Days rested, rest window and doses in a sentence each." },
     ],
   },
+];
+
+/** The questions people ask most, shown under the search box: [topic slug, section id]. */
+export const HELP_POPULAR: [string, string][] = [
+  ["bags", "how-are-days-rested-counted"],
+  ["rest-windows", "how-is-a-rest-window-worked-out"],
+  ["queue", "how-does-up-next-pick-a-bag"],
+  ["freezing", "what-do-the-thaw-options-do"],
+  ["prices", "how-is-a-bag-s-cost-worked-out"],
+  ["stats", "what-do-the-charts-leave-out"],
 ];
 
 export const HELP_TOPICS = HELP_GROUPS.flatMap((g) => g.topics);

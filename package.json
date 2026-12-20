@@ -21,6 +21,8 @@
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "astro": "^7.5.0",
+    "marked": "^18.4.2",
+    "minisearch": "^7.2.0",
     "sql.js": "^1.17.0",
     "svelte": "^5.60.2",
     "svelte-sonner": "^1.2.3"
