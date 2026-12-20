@@ -45,7 +45,7 @@
 </div>
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
 {#if next}
-  <UpNext bag={next} />
+  <UpNext bag={next} coffeeName={settings.coffee_name_enabled} />
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <nav data-queue-tabs aria-label="Filter queue" class="flex gap-1 font-ui max-sm:w-full sm:flex-wrap sm:gap-1.5">
@@ -72,7 +72,7 @@
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<p class="muted my-4">
       Nothing in the queue. <a href={route("/add")}>Add a bag</a>.

@@ -40,6 +40,7 @@ const recentRoastDate = known === null ? latestRoastDate : orderRoastDate;
         lastRoastDate={recentRoastDate}
         {pricing}
         agtron={settings.agtron_enabled}
+        coffeeName={settings.coffee_name_enabled}
         rest={rest.enabled}
         fromOrder={known}
         roaster={known ? Astro.url.searchParams.get("roaster") : null}

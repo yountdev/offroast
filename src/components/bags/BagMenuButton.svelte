@@ -1,8 +1,10 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import { bagTitle } from "../../shared/bag-title";
   import type { Bag } from "../../lib/db/bags";
 
-  let { bag, compact = false }: { bag: Bag; compact?: boolean } = $props();
+  let { bag, compact = false, coffeeName = true }: { bag: Bag; compact?: boolean; coffeeName?: boolean } = $props();
+  const title = $derived(bagTitle(bag, coffeeName));
 </script>
 
 <button
@@ -13,7 +15,7 @@
   popovertarget={`bag-menu-${bag.id}`}
   aria-haspopup="menu"
   aria-expanded="false"
-  aria-label={`Actions for ${bag.name}`}
+  aria-label={`Actions for ${title}`}
   data-bag-menu-button
 >
   <Icon name="dots-three" size={20} />

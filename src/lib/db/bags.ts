@@ -1,3 +1,4 @@
+import { bagTitle, hasBagIdentity, type BagTitleFields } from "../../shared/bag-title";
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
 import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
 import { findRoaster } from "../../shared/roaster-catalog";
@@ -171,10 +172,11 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...where.params),
-    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled')`),
+    db.prepare(`SELECT key, value FROM settings WHERE key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`),
   ]);
   const setting = new Map((settingRows.results as unknown as { key: string; value: string }[]).map((r) => [r.key, r.value]));
   const agtronOn = setting.get("agtron_enabled") === "1";
+  const coffeeNameOn = (setting.get("coffee_name_enabled") ?? "1") === "1";
   const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
 
   const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
@@ -233,18 +235,19 @@ async function queryBags(db: D1Database, where: Where, today: string): Promise<B
   return bags.sort(
     (a, b) =>
       (b.days_rested ?? -Infinity) - (a.days_rested ?? -Infinity) ||
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+      bagTitle(a, coffeeNameOn).localeCompare(bagTitle(b, coffeeNameOn), undefined, { sensitivity: "base" }) ||
       a.id - b.id,
   );
 }
 
 export function compareByRoastDate(
-  a: Pick<Bag, "roast_date" | "name" | "id">,
-  b: Pick<Bag, "roast_date" | "name" | "id">,
+  a: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
+  b: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
+  coffeeNameEnabled = true,
 ): number {
   return (
     (b.roast_date ?? "").localeCompare(a.roast_date ?? "") ||
-    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+    bagTitle(a, coffeeNameEnabled).localeCompare(bagTitle(b, coffeeNameEnabled), undefined, { sensitivity: "base" }) ||
     a.id - b.id
   );
 }
@@ -445,6 +448,24 @@ export async function updateBag(db: D1Database, input: BagPatch, today: string):
   const dates = lifecycleDates(before, input, today);
   if (input.roast_date && input.roast_date !== before.roast_date && before.first_freeze && input.roast_date > before.first_freeze) {
     throw badRequest("The roast date is after this bag was first frozen.");
+  }
+
+  const IDENTITY_FIELDS = ["name", "origin", "roaster", "region", "producer", "farm", "processing", "varietals"] as const;
+  if (IDENTITY_FIELDS.some((field) => input[field] !== undefined) && !hasBagIdentity(input)) {
+    const existing = await getBag(db, input.id, today);
+    const merged: BagTitleFields = {
+      name: input.name !== undefined ? input.name : existing.name,
+      origin: input.origin !== undefined ? input.origin : existing.origin,
+      roaster: input.roaster !== undefined ? input.roaster : existing.roaster,
+      region: input.region !== undefined ? input.region : existing.region,
+      producer: input.producer !== undefined ? input.producer : existing.producer,
+      farm: input.farm !== undefined ? input.farm : existing.farm,
+      processing: input.processing !== undefined ? input.processing : existing.processing,
+      varietals: input.varietals !== undefined ? input.varietals : existing.varietals,
+    };
+    if (!hasBagIdentity(merged)) {
+      throw badRequest("Add a name, origin, process, variety, or roaster to identify this bag.");
+    }
   }
 
   const sets: string[] = ["updated_at = datetime('now')"];

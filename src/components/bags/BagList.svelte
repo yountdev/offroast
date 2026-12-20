@@ -1,5 +1,6 @@
 <script lang="ts">
   import { route } from "../../lib/client";
+  import { bagSubtitle, bagTablePrimary, bagTitle, usesExplicitName } from "../../shared/bag-title";
   import FrozenDoses from "./FrozenDoses.svelte";
   import { dosesSince } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
@@ -19,10 +20,11 @@
     showAmount?: boolean;
     roastLevel?: boolean;
     agtron?: boolean;
+    coffeeName?: boolean;
     group?: { at: number; label: string };
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, group }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, coffeeName = true, group }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -36,7 +38,10 @@
     const level = levelOf(bag);
     return level ? `${ROAST_LEVEL_LABEL[level]} roast${agtronOf(bag) !== null ? `, Agtron ${agtronOf(bag)}` : ""}` : undefined;
   };
-  const place = (bag: Bag) => [bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ");
+  const place = (bag: Bag) => bagSubtitle(bag, coffeeName, { includeRegion: true });
+  const titleOf = (bag: Bag) => bagTitle(bag, coffeeName);
+  const showMetaChips = (bag: Bag) => usesExplicitName(bag, coffeeName);
+  const tableColumns = $derived((coffeeName ? 8 : 7) + (menu ? 1 : 0));
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-medium whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
   const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-0";
@@ -57,13 +62,13 @@
       </div>
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <a data-bag-name class="text-[1.15rem] font-semibold text-ink no-underline hover:underline" href={route(`/bags/${bag.id}`)}>
-          {bag.name}
+          {titleOf(bag)}
         </a>
       </div>
       {#if place(bag)}<p class="muted m-0 text-[0.92rem]">{place(bag)}</p>{/if}
       <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
       <div class="grid gap-[0.3rem]">
-        <TagChips tags={[...bag.processing, ...bag.varietals]} />
+        {#if showMetaChips(bag)}<TagChips tags={[...bag.processing, ...bag.varietals]} />{/if}
         <TagChips tags={bag.tasting_notes} colored />
       </div>
       <div class="flex items-center justify-between gap-3 text-[0.88rem]">
@@ -75,7 +80,7 @@
           </span>
         </span>
         {#if menu}
-          <BagMenuButton {bag} />{/if}
+          <BagMenuButton {bag} {coffeeName} />{/if}
       </div>
     </li>{/each}
 </ul>
@@ -91,23 +96,45 @@
             </div>
           </td>
           <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>
-            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <a
-                class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
-                href={route(`/bags/${bag.id}`)}
-                title={bag.name}
-              >
-                {bag.name}
-              </a>
-            </div>
-            {#if bag.roaster}<a
-                class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
-                href={route(`/all?roaster=${bag.roaster.id}`)}
-                aria-label={`Filter History by ${bag.roaster.name}`}
-                title={`Filter History by ${bag.roaster.name}`}
-              >
-                {bag.roaster.name}
-              </a>{/if}
+            {#if coffeeName}
+              {@const title = titleOf(bag)}
+              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <a
+                  class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                  href={route(`/bags/${bag.id}`)}
+                  title={title}
+                >
+                  {title}
+                </a>
+              </div>
+              {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
+                  class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
+                  href={route(`/all?roaster=${bag.roaster.id}`)}
+                  aria-label={`Filter History by ${bag.roaster.name}`}
+                  title={`Filter History by ${bag.roaster.name}`}
+                >
+                  {bag.roaster.name}
+                </a>{/if}
+            {:else}
+              {@const primary = bagTablePrimary(bag)}
+              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <a
+                  class="line-clamp-2 min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline group-data-[row-expanded=true]:line-clamp-none"
+                  href={route(`/bags/${bag.id}`)}
+                  title={primary.text}
+                >
+                  {primary.text}
+                </a>
+              </div>
+              {#if bag.roaster && !primary.usedRoaster}<a
+                  class="mt-0.5 block max-w-full truncate text-[0.92rem] leading-snug text-muted no-underline hover:text-ink hover:underline"
+                  href={route(`/all?roaster=${bag.roaster.id}`)}
+                  aria-label={`Filter History by ${bag.roaster.name}`}
+                  title={`Filter History by ${bag.roaster.name}`}
+                >
+                  {bag.roaster.name}
+                </a>{/if}
+            {/if}
           </td>
           <td class={td}>
             <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
@@ -115,11 +142,11 @@
               <RestRuler {bag} />
             </div>
           </td>
-          <td class={td}>
+          {#if coffeeName}<td class={td}>
             {#if bag.origin}<span class="line-clamp-2 text-ink group-data-[row-expanded=true]:line-clamp-none" title={bag.origin.name}>
                 {bag.origin.name}
               </span>{/if}
-          </td>
+          </td>{/if}
           <td class={td}>
             <div class="chips-fit w-[6.75rem] xl:w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
               <TagChips tags={bag.processing}>
@@ -127,7 +154,7 @@
               </TagChips>
             </div>
           </td>
-          <td class={`${td} hidden xl:table-cell`}>
+          <td class={`${td}${coffeeName ? " hidden xl:table-cell" : ""}`}>
             <div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
               <TagChips tags={bag.varietals} />
             </div>
@@ -152,7 +179,7 @@
             </div>
           </td>
           {#if menu}<td class={`${td} sticky right-0 bg-surface text-right`}>
-              <BagMenuButton {bag} />
+              <BagMenuButton {bag} {coffeeName} />
             </td>{/if}
         </tr>{/snippet}
 
@@ -161,11 +188,11 @@
     <thead>
       <tr>
         <th class={th}>State</th>
-        <th class={th}>Coffee / Roaster</th>
+        <th class={th}>{coffeeName ? "Coffee / Roaster" : "Origin / Roaster"}</th>
         <th class={th}>Rested</th>
-        <th class={th}>Origin</th>
+        {#if coffeeName}<th class={th}>Origin</th>{/if}
         <th class={`${th} w-28`}>Process</th>
-        <th class={`${th} hidden w-[8.75rem] xl:table-cell`}>Variety</th>
+        <th class={`${th}${coffeeName ? " hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
         <th class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
         <th class={th}>Roasted</th>
         {#if menu}<th class={th}>
@@ -178,7 +205,7 @@
     </tbody>
     {#if group}<tbody>
         <tr>
-          <th scope="rowgroup" colspan={menu ? 9 : 8} class="border-y border-line bg-sunken/60 px-2.5 py-1.5 text-left font-semibold text-muted">
+          <th scope="rowgroup" colspan={tableColumns} class="border-y border-line bg-sunken/60 px-2.5 py-1.5 text-left font-semibold text-muted">
             {group.label}
           </th>
         </tr>
@@ -188,5 +215,5 @@
 </div>
 
 {#if menu}
-  {#each bags as bag}<BagMenu {bag} />{/each}
+  {#each bags as bag}<BagMenu {bag} {coffeeName} />{/each}
 {/if}

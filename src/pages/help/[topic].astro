@@ -6,6 +6,7 @@ import { helpSample, NO_SAMPLE } from "../../components/help/example";
 import { helpTopic } from "../../components/help/topics";
 import { listOnHand } from "../../lib/db/bags";
 import { getRestConfig } from "../../lib/db/rest";
+import { getSettings } from "../../lib/db/stats";
 import { todayIn } from "../../shared/dates";
 
 const topic = helpTopic(Astro.params.topic);
@@ -14,7 +15,8 @@ if (!topic) return new Response(null, { status: 404 });
 // Public readers see the rules only; signed-in readers also see one of their own bags.
 let sample = NO_SAMPLE;
 if (topic.slug === "rest-windows" && Astro.locals.session) {
-  sample = helpSample(await listOnHand(env.DB, todayIn()), await getRestConfig(env.DB));
+  const [bags, restConfig, settings] = await Promise.all([listOnHand(env.DB, todayIn()), getRestConfig(env.DB), getSettings(env.DB)]);
+  sample = helpSample(bags, restConfig, settings.coffee_name_enabled);
 }
 ---
 

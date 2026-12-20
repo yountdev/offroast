@@ -28,7 +28,7 @@ export async function loadDetail(db: D1Database, today: string, idParam: string,
     : [null, null];
 
   const imgSrc = bag ? image(bag) : null;
-  return { bag, lists: bag ? lists : null, restConfig: bag ? restConfig : null, settings, today, imgSrc, price, pricing, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level) };
+  return { bag, lists: bag ? lists : null, restConfig: bag ? restConfig : null, settings, today, imgSrc, price, pricing, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level), coffeeName: settings ? settings.coffee_name_enabled : true };
 }
 
 export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings">;

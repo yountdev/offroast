@@ -770,3 +770,24 @@ describe("bag images", () => {
     expect(await key()).toBeNull();
   });
 });
+
+describe("nameless bag validation and sorting", () => {
+  it("refuses updates that clear the last identifying field, but allows clearing name when origin remains", async () => {
+    const bag = await add({ name: "Kamwangi AA", origin: "Kenya" });
+    const clearedName = await updateBag(db(), { id: bag.id, name: "" }, TODAY);
+    expect(clearedName.name).toBe("");
+    await rejects(updateBag(db(), { id: bag.id, origin: null }, TODAY), "BAD_REQUEST");
+  });
+
+  it("breaks sort ties by composed title when coffee_name_enabled is off", async () => {
+    const first = await add({ name: "Zebra", origin: "Ethiopia", processing: ["Natural"], roast_date: "2026-11-20" });
+    const second = await add({ name: "Alpha", origin: "Kenya", processing: ["Washed"], roast_date: "2026-11-20" });
+
+    expect((await listBags(db(), {}, TODAY)).map((b) => b.id)).toEqual([second.id, first.id]);
+    expect([first, second].sort((a, b) => compareByRoastDate(a, b, true)).map((b) => b.id)).toEqual([second.id, first.id]);
+
+    await updateSettings(db(), { coffee_name_enabled: false });
+    expect((await listBags(db(), {}, TODAY)).map((b) => b.id)).toEqual([first.id, second.id]);
+    expect([first, second].sort((a, b) => compareByRoastDate(a, b, false)).map((b) => b.id)).toEqual([first.id, second.id]);
+  });
+});

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { route } from "../../lib/client";
+  import { bagSubtitle, bagTitle } from "../../shared/bag-title";
   import type { Bag } from "../../lib/db/bags";
   import { restDaysTitle, upNextReason } from "../../lib/rest-ui";
   import Icon, { type IconName } from "../Icon.svelte";
@@ -8,16 +9,18 @@
 
   interface Props {
     bag: Bag;
+    coffeeName?: boolean;
     demoPreview?: boolean;
   }
 
-  let { bag, demoPreview = false }: Props = $props();
+  let { bag, coffeeName = true, demoPreview = false }: Props = $props();
 
+  const title = $derived(bagTitle(bag, coffeeName));
   const bagHref = $derived(demoPreview ? `/demo#/bags/${bag.id}` : route(`/bags/${bag.id}`));
   const frozen = $derived(bag.state === "frozen");
   const reasonInfo = $derived(upNextReason(bag));
   const waiting = $derived(bag.rest?.stage === "resting");
-  const place = $derived([bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / "));
+  const place = $derived(bagSubtitle(bag, coffeeName));
   const restTitle = $derived(restDaysTitle(bag));
 
   const urgencyClass = $derived(
@@ -46,7 +49,7 @@
   aria-labelledby="up-next"
   tabindex="-1"
   data-up-next=""
-  data-up-next-name={bag.name}
+  data-up-next-name={title}
   class="mb-4 flex flex-col gap-2 border-y border-line py-2.5 font-ui focus:outline-none md:py-3"
 >
   <div class="grid grid-cols-1 items-center max-sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
@@ -65,9 +68,9 @@
     <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 sm:col-span-2 md:col-span-1 md:col-start-3 md:row-start-1">
       <a
         href={bagHref}
-        title={bag.name}
+        title={title}
         class="line-clamp-2 min-w-0 text-[1.05rem] leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
-      >{bag.name}</a>
+      >{title}</a>
       {#if place}<span class="text-[0.9rem] text-muted max-sm:hidden">{place}</span>{/if}
       <span class="hidden items-center gap-1.5 self-center md:inline-flex">
         <StateChip state={bag.state} />
@@ -98,12 +101,12 @@
           data-up-next-action=""
           data-id={bag.id}
           data-prev-state={bag.state}
-          data-bag-name={bag.name}
+          data-bag-name={title}
         >
           <span class="grid place-items-center">
             <span data-action-label class="col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap">
               <Icon name={actionIcon} size={15} />
-              <span>{actionLabel}<span class="sr-only">{" "}({bag.name})</span></span>
+              <span>{actionLabel}<span class="sr-only">{" "}({title})</span></span>
             </span>
             <span data-action-busy aria-hidden="true" class="invisible col-start-1 row-start-1 whitespace-nowrap">Saving…</span>
           </span>

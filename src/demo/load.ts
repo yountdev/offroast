@@ -51,7 +51,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       return { view: "Settings", list, prices, rest: await getRestConfig(db), options: await listOptions(db) } as const;
     }
     if (path === "/rewind" && settings.rewind_enabled && rewindOn) {
-      const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking);
+      const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
       return { view: "Rewind", report, spend } as const;
     }
     return { view: "Queue", data: await loadQueue(db, today) } as const;

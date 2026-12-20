@@ -1,3 +1,4 @@
+import { bagTitle } from "../../shared/bag-title";
 import { addDays } from "../../shared/dates";
 import { formatMoney, splitOrder, type BagCost } from "../../shared/cost";
 import type { OrderChoice, OrderUpdate, SubscriptionFields, SubscriptionUpdate } from "../../shared/schemas";
@@ -61,17 +62,63 @@ const ORDER_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags
                         LEFT JOIN subscriptions sub ON sub.id = o.subscription_id`;
 
 async function readAll(db: D1Database) {
-  const [orders, bags] = await db.batch([
+  const [orders, bags, tags, setting] = await db.batch([
     db.prepare(`${ORDER_SELECT} ORDER BY o.ordered_on DESC, o.id DESC`),
     db.prepare(
-      `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, r.name AS roaster
-         FROM bags b LEFT JOIN roasters r ON r.id = b.roaster_id
+      `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+              r.name AS roaster, o.name AS origin
+         FROM bags b
+         LEFT JOIN roasters r ON r.id = b.roaster_id
+         LEFT JOIN origins o ON o.id = b.origin_id
         WHERE b.order_id IS NOT NULL
         ORDER BY b.id`,
     ),
+    db.prepare(
+      `SELECT bt.bag_id, t.kind, t.name
+         FROM bag_tags bt
+         JOIN tags t ON t.id = bt.tag_id
+         JOIN bags b ON b.id = bt.bag_id
+        WHERE b.order_id IS NOT NULL AND t.kind IN ('processing', 'varietal')
+        ORDER BY t.name COLLATE NOCASE`,
+    ),
+    db.prepare("SELECT value FROM settings WHERE key = 'coffee_name_enabled'"),
   ]);
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  const tagsByBag = Map.groupBy(
+    tags.results as unknown as { bag_id: number; kind: string; name: string }[],
+    (t) => t.bag_id,
+  );
+  type RawOrderBag = OrderBag & {
+    origin: string | null;
+    region: string | null;
+    producer: string | null;
+    farm: string | null;
+  };
+  const resolvedBags: OrderBag[] = (bags.results as unknown as RawOrderBag[]).map((b) => {
+    const bagTags = tagsByBag.get(b.id) ?? [];
+    return {
+      id: b.id,
+      name: bagTitle(
+        {
+          name: b.name,
+          roaster: b.roaster,
+          origin: b.origin,
+          region: b.region,
+          producer: b.producer,
+          farm: b.farm,
+          processing: bagTags.filter((t) => t.kind === "processing").map((t) => t.name),
+          varietals: bagTags.filter((t) => t.kind === "varietal").map((t) => t.name),
+        },
+        coffeeNameEnabled,
+      ),
+      amount_g: b.amount_g,
+      item_cents: b.item_cents,
+      order_id: b.order_id,
+      roaster: b.roaster,
+    };
+  });
   const rows = orders.results as unknown as OrderRow[];
-  const members = Map.groupBy(bags.results as unknown as OrderBag[], (b) => b.order_id);
+  const members = Map.groupBy(resolvedBags, (b) => b.order_id);
   const byOrder = new Map<number, PricedBag[]>();
   for (const o of rows) {
     const list = members.get(o.id) ?? [];
