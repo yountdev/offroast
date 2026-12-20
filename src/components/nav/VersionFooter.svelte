@@ -34,8 +34,8 @@
     <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
   </div>
   <nav aria-label="Footer" class="max-md:order-first max-md:mb-2">
-    <a href={route("/changelog")} aria-current={path === "/changelog" ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Changelog</span></a>
     <a href={route("/help")} aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Help</span></a>
+    <a href={route("/changelog")} aria-current={path === "/changelog" ? "page" : undefined} class="mr-4 inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>Changelog</span></a>
     <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener" class="inline-flex items-center text-[0.88rem] pointer-coarse:min-h-11"><span>GitHub</span></a>
   </nav>
 </footer>

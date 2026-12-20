@@ -1,5 +1,6 @@
 <script lang="ts">
   import { route } from "../../lib/client";
+  import FeedbackCards from "./FeedbackCards.svelte";
   import HelpNav from "./HelpNav.svelte";
   import { HELP_GROUPS, HELP_TOPICS, helpTopic } from "./topics";
   import Bags from "./topics/Bags.svelte";
@@ -55,6 +56,7 @@
   <p class="mt-0 mb-8 max-w-[62ch] font-ui text-pretty text-muted">
     The parts of Off Roast that work in ways the screens don’t show: how things are counted, sorted and estimated.
   </p>
+  <FeedbackCards />
   <div class="grid gap-8 md:grid-cols-2 md:gap-x-10">
     {#each HELP_GROUPS as group, g}
       <section aria-labelledby={`help-group-${g}`}>

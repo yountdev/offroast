@@ -1,6 +1,7 @@
 ---
 import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
+import FeedbackLinks from "../../components/FeedbackLinks.astro";
 import ExportData from "../../components/ExportData.svelte";
 import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
@@ -33,6 +34,12 @@ const exportBags = bagRows.results;
   <section id="export" class="settings-section">
     <h2>Data</h2>
     <ExportData client:visible bags={exportBags} roasters={counts?.roasters ?? 0} origins={counts?.origins ?? 0} tags={counts?.tags ?? 0} orders={counts?.orders ?? 0} today={todayIn()} />
+  </section>
+
+  <section id="feedback" class="settings-section">
+    <h2>Feedback</h2>
+    <p class="settings-intro">Both open GitHub, where you'll need an account.</p>
+    <FeedbackLinks />
   </section>
 
   <section id="sign-out" class="settings-section">
