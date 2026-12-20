@@ -198,7 +198,7 @@ describe("Off Roast Rewind", () => {
     const report = buildRewind([dated(1, 7, 19), dated(2, 14, 9), dated(3, 21, 30)], 2026, 200, 2026);
     expect(report.restAtOpen).toEqual({ count: 3, average: 14, median: 14 });
     expect(report.daysToFinish).toEqual({ count: 3, average: 19, median: 19 });
-    expect(report.highlights.fastestFinishBag).toMatchObject({ id: 2, metric: "9 days", detail: "Fastest to finish" });
+    expect(report.highlights.fastestFinishBag).toMatchObject({ id: 2, metric: "9 days", detail: "10 days faster than average" });
 
     const sparse = buildRewind([dated(1, 7, 19)], 2026, 200, 2026);
     expect(sparse.restAtOpen).toBeNull();

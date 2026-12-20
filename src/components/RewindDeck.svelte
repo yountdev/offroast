@@ -1030,7 +1030,7 @@
                     </div>
                     <dd class="m-0 shrink-0 text-left sm:text-right">
                       <span class="font-semibold text-ink">{row.item.metric}</span>
-                      <span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.82rem]">{row.item.detail}</span>
+                      {#if row.item.detail}<span class="ml-2 text-[0.8rem] text-muted sm:ml-0 sm:block sm:text-[0.82rem]">{row.item.detail}</span>{/if}
                     </dd>
                   </div>
                 {/each}

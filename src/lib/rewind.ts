@@ -193,6 +193,11 @@ export function bagAnchorDate(bag: Pick<Bag, "roast_date" | "created_at">): stri
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
+function dayOfYear(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `Day ${Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000) + 1} of the year`;
+}
+
 export function bagYear(bag: Pick<Bag, "roast_date" | "created_at">): number | null {
   const anchor = bagAnchorDate(bag);
   if (!anchor) return null;
@@ -548,6 +553,205 @@ export function buildRewind(
       ? byWeightDesc[byWeightDesc.length - 1]
       : null;
 
+  const avgBagGrams = totalBags ? Math.round(totalGrams / totalBags) : 0;
+
+  const months: MonthBucket[] = MONTH_SHORT.map((label, idx) => ({
+    month: idx + 1,
+    label,
+    fullLabel: MONTH_FULL[idx],
+    bags: 0,
+    grams: 0,
+    items: [],
+  }));
+  for (const bag of bags) {
+    const anchor = bagAnchorDate(bag);
+    if (!anchor) continue;
+    const m = Number(anchor.slice(5, 7));
+    if (m >= 1 && m <= 12) {
+      months[m - 1].bags += 1;
+      months[m - 1].grams += bag.amount_g;
+      months[m - 1].items.push({
+        id: bag.id,
+        name: bag.name,
+        roaster: bag.roaster?.name ?? null,
+        amount_g: bag.amount_g,
+        date: anchor,
+      });
+    }
+  }
+  for (const bucket of months) {
+    bucket.items.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  }
+  const activeMonths = months.filter((m) => m.bags > 0).length;
+  const avgBagsPerActiveMonth = activeMonths > 0 ? Math.round((totalBags / activeMonths) * 10) / 10 : 0;
+
+  const byRoastDate = new Map<string, { date: string; bags: number; grams: number }>();
+  for (const bag of bags) {
+    if (!bag.roast_date || !ISO_PREFIX.test(bag.roast_date)) continue;
+    const prev = byRoastDate.get(bag.roast_date) ?? { date: bag.roast_date, bags: 0, grams: 0 };
+    prev.bags += 1;
+    prev.grams += bag.amount_g;
+    byRoastDate.set(bag.roast_date, prev);
+  }
+  const busiestRoastDay =
+    [...byRoastDate.values()]
+      .filter((d) => d.bags >= 2)
+      .sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.date.localeCompare(b.date))[0] ?? null;
+  const peakMonth =
+    totalBags > 0
+      ? [...months].sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.month - b.month)[0]
+      : null;
+
+  const roasters = rankEntities(bags, (b) => b.roaster, 5);
+  const roasterBagCounts = new Map<number, number>();
+  for (const bag of bags) {
+    if (bag.roaster) roasterBagCounts.set(bag.roaster.id, (roasterBagCounts.get(bag.roaster.id) ?? 0) + 1);
+  }
+  const oneOffRoasters = [...roasterBagCounts.values()].filter((c) => c === 1).length;
+  const origins = rankEntities(bags, (b) => b.origin, 5);
+  const processes = rankTags(bags, (b) => b.processing, 5);
+  const varietals = rankTags(bags, (b) => b.varietals, 5);
+
+  // A seeded shuffle, so the top roaster isn't always the first choice.
+  const roasterTrivia: RoasterTriviaOption[] =
+    roasters.top.length >= 3 && roasters.top[0].bags > roasters.top[1].bags
+      ? (() => {
+          const candidates = roasters.top.slice(0, 4).map(({ id, name, bags: count }) => ({ id, name, bags: count }));
+          let seed = year * 31 + totalBags * 17 + candidates.length;
+          for (let i = candidates.length - 1; i > 0; i--) {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+            const j = seed % (i + 1);
+            [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+          }
+          return candidates;
+        })()
+      : [];
+
+  const seasonDefs: { season: SeasonPalate["season"]; months: Set<number> }[] = [
+    { season: "Winter", months: new Set([12, 1, 2]) },
+    { season: "Spring", months: new Set([3, 4, 5]) },
+    { season: "Summer", months: new Set([6, 7, 8]) },
+    { season: "Fall", months: new Set([9, 10, 11]) },
+  ];
+  const seasons: SeasonPalate[] = seasonDefs.map(({ season, months: mSet }) => {
+    const seasonBags = bags.filter((b) => {
+      const a = bagAnchorDate(b);
+      return a ? mSet.has(Number(a.slice(5, 7))) : false;
+    });
+    const famCounts = new Map<Family, Set<number>>();
+    for (const bag of seasonBags) {
+      for (const note of bag.tasting_notes) {
+        if (!note.family) continue;
+        let set = famCounts.get(note.family);
+        if (!set) {
+          set = new Set<number>();
+          famCounts.set(note.family, set);
+        }
+        set.add(bag.id);
+      }
+    }
+    const topFam =
+      [...famCounts.entries()].sort(
+        (a, b) => b[1].size - a[1].size || FAMILY_LABEL[a[0]].localeCompare(FAMILY_LABEL[b[0]]),
+      )[0]?.[0] ?? null;
+    return {
+      season,
+      bags: seasonBags.length,
+      dominantFamily: topFam,
+      dominantLabel: topFam ? FAMILY_LABEL[topFam] : null,
+    };
+  });
+
+  const noteMap = new Map<number, RankedNote>();
+  const familyBagSets = new Map<Family, Set<number>>();
+  for (const bag of bags) {
+    for (const note of bag.tasting_notes) {
+      const prev = noteMap.get(note.id) ?? { id: note.id, name: note.name, family: note.family, bags: 0 };
+      prev.bags += 1;
+      noteMap.set(note.id, prev);
+      if (note.family) {
+        let set = familyBagSets.get(note.family);
+        if (!set) {
+          set = new Set<number>();
+          familyBagSets.set(note.family, set);
+        }
+        set.add(bag.id);
+      }
+    }
+  }
+  const allNotesSorted = [...noteMap.values()].sort(
+    (a, b) => b.bags - a.bags || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
+  const topNotes = allNotesSorted.slice(0, 10);
+
+  const familyEntriesRaw = [...familyBagSets.entries()]
+    .map(([family, bagIds]) => ({
+      family,
+      label: FAMILY_LABEL[family],
+      bags: bagIds.size,
+    }))
+    .sort((a, b) => b.bags - a.bags || a.label.localeCompare(b.label));
+  const totalFamilyHits = familyEntriesRaw.reduce((sum, f) => sum + f.bags, 0);
+  const flavorFamilies: FlavorFamilyEntry[] = familyEntriesRaw.map((f) => ({
+    ...f,
+    share: totalFamilyHits > 0 ? Math.round((f.bags / totalFamilyHits) * 100) : 0,
+  }));
+
+  const states: Record<BagState, number> = { empty: 0, open: 0, sealed: 0, frozen: 0 };
+  let regular = 0;
+  let low_caf = 0;
+  let decaf = 0;
+  const decafMethods = new Map<string, number>();
+  let frozenBagsCount = 0;
+  let totalFreezeCycles = 0;
+  let totalDaysFrozen = 0;
+  const restedValues: number[] = [];
+
+  for (const bag of bags) {
+    states[bag.state] += 1;
+    if (bag.caffeine === "regular") regular += 1;
+    else if (bag.caffeine === "low_caf") low_caf += 1;
+    else decaf += 1;
+    if (bag.decaf_method) {
+      decafMethods.set(bag.decaf_method, (decafMethods.get(bag.decaf_method) ?? 0) + 1);
+    }
+    if (bag.freezes.length > 0) {
+      frozenBagsCount += 1;
+      totalFreezeCycles += bag.freezes.length;
+      totalDaysFrozen += bag.days_frozen;
+    }
+    // Rest on hand only means something for this year's Rewind; past years would be measured from today.
+    if (year === currentYear && bag.days_rested !== null && bag.days_rested >= 0) {
+      restedValues.push(bag.days_rested);
+    }
+  }
+
+  const topDecafMethod =
+    [...decafMethods.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+  const avgDaysRested =
+    restedValues.length >= 2
+      ? Math.round(restedValues.reduce((sum, v) => sum + v, 0) / restedValues.length)
+      : null;
+
+  const byDate = [...bags]
+    .map((bag) => ({ bag, date: bagAnchorDate(bag) ?? "" }))
+    .filter((x) => x.date)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.bag.id - b.bag.id);
+
+  const firstEntry = byDate[0] ?? null;
+  const lastEntry = byDate.length > 1 ? byDate[byDate.length - 1] : null;
+
+  const byWeightDesc = [...bags].sort((a, b) => b.amount_g - a.amount_g || a.id - b.id);
+  const heaviest = byWeightDesc[0] ?? null;
+  const medianG = byWeightDesc.length ? byWeightDesc[Math.floor(byWeightDesc.length / 2)].amount_g : 0;
+  const smallestBagCandidate = byWeightDesc.length > 1 ? byWeightDesc[byWeightDesc.length - 1] : null;
+  // Only a real outlier counts as a micro-lot.
+  const smallest = smallestBagCandidate && smallestBagCandidate.amount_g < medianG * 0.75 ? smallestBagCandidate : null;
+
+  const avgBagG = bags.length > 1 ? bags.reduce((n, b) => n + b.amount_g, 0) / bags.length : null;
+  const versusAvgG = (g: number, word: "above" | "below") =>
+    avgBagG !== null && Math.round(Math.abs(g - avgBagG)) > 0 ? `${formatGrams(Math.round(Math.abs(g - avgBagG)))} ${word} average` : "";
+
   const mostComplex =
     [...bags]
       .filter((b) => b.tasting_notes.length >= 2)
@@ -555,16 +759,21 @@ export function buildRewind(
 
   // Rest before opening; bags not opened yet count their rest so far, but only in this year's Rewind.
   const patience = (b: Bag) => b.rest_at_open ?? (year === currentYear && b.state !== "empty" ? b.days_rested : null);
+  const patient = bags
+    .map((bag) => ({ bag, days: patience(bag) }))
+    .filter((x): x is { bag: Bag; days: number } => x.days !== null && x.days > 0);
+  const avgPatience = patient.length > 1 ? patient.reduce((n, x) => n + x.days, 0) / patient.length : null;
   const longestRested =
-    bags
-      .map((bag) => ({ bag, days: patience(bag) }))
-      .filter((x): x is { bag: Bag; days: number } => x.days !== null && x.days > 0)
+    [...patient]
       .sort((a, b) => b.days - a.days || a.bag.id - b.bag.id)[0] ?? null;
 
   const deepestFreeze =
     [...bags]
       .filter((b) => b.days_frozen > 0)
       .sort((a, b) => b.days_frozen - a.days_frozen || b.freezes.length - a.freezes.length || a.id - b.id)[0] ?? null;
+
+  const frozen = bags.filter((b) => b.days_frozen > 0);
+  const avgFrozen = frozen.length > 1 ? frozen.reduce((n, b) => n + b.days_frozen, 0) / frozen.length : null;
 
   const opening = summarizeOpening(bags);
   const fastest = opening.fastest;
@@ -619,7 +828,7 @@ export function buildRewind(
             name: firstEntry.bag.name,
             roaster: firstEntry.bag.roaster?.name ?? null,
             metric: formatDate(firstEntry.date),
-            detail: firstEntry.bag.roast_date ? "First roast of the year" : "First bag logged",
+            detail: dayOfYear(firstEntry.date),
           }
         : null,
       latestBag: lastEntry
@@ -628,7 +837,7 @@ export function buildRewind(
             name: lastEntry.bag.name,
             roaster: lastEntry.bag.roaster?.name ?? null,
             metric: formatDate(lastEntry.date),
-            detail: lastEntry.bag.roast_date ? "Most recent roast" : "Latest bag logged",
+            detail: dayOfYear(lastEntry.date),
           }
         : null,
       heaviestBag: heaviest
@@ -637,7 +846,7 @@ export function buildRewind(
             name: heaviest.name,
             roaster: heaviest.roaster?.name ?? null,
             metric: formatGrams(heaviest.amount_g),
-            detail: "Biggest bag of the year",
+            detail: versusAvgG(heaviest.amount_g, "above"),
           }
         : null,
       smallestBag: smallest
@@ -646,7 +855,7 @@ export function buildRewind(
             name: smallest.name,
             roaster: smallest.roaster?.name ?? null,
             metric: formatGrams(smallest.amount_g),
-            detail: "Smallest micro-lot",
+            detail: versusAvgG(smallest.amount_g, "below"),
           }
         : null,
       mostComplexBag: mostComplex
@@ -670,7 +879,10 @@ export function buildRewind(
             name: longestRested.bag.name,
             roaster: longestRested.bag.roaster?.name ?? null,
             metric: plural(longestRested.days, "day"),
-            detail: "Most patient rest",
+            detail:
+              avgPatience !== null && Math.round(longestRested.days - avgPatience) > 0
+                ? `${plural(Math.round(longestRested.days - avgPatience), "day")} above average`
+                : "",
           }
         : null,
       deepestFreezeBag: deepestFreeze
@@ -682,7 +894,9 @@ export function buildRewind(
             detail:
               deepestFreeze.freezes.length > 1
                 ? `Frozen across ${plural(deepestFreeze.freezes.length, "cycle")}`
-                : "Longest time in the freezer",
+                : avgFrozen !== null && Math.round(deepestFreeze.days_frozen - avgFrozen) > 0
+                  ? `${plural(Math.round(deepestFreeze.days_frozen - avgFrozen), "day")} above average`
+                  : "",
           }
         : null,
       fastestFinishBag: fastest
@@ -691,7 +905,10 @@ export function buildRewind(
             name: fastest.name,
             roaster: fastest.roaster?.name ?? null,
             metric: plural(fastest.days_open ?? 0, "day"),
-            detail: "Fastest to finish",
+            detail:
+              opening.finish && Math.round(opening.finish.average - (fastest.days_open ?? 0)) > 0
+                ? `${plural(Math.round(opening.finish.average - (fastest.days_open ?? 0)), "day")} faster than average`
+                : "",
           }
         : null,
     },
