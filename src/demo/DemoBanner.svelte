@@ -39,6 +39,18 @@
     color: var(--color-bg);
   }
 
+  .demo-banner::selection,
+  .demo-banner :global(*)::selection {
+    background: color-mix(in srgb, var(--color-accent) 70%, var(--color-ink));
+    color: var(--color-bg);
+  }
+
+  .preview-banner::selection,
+  .preview-banner :global(*)::selection {
+    background: var(--color-ink);
+    color: var(--color-surface);
+  }
+
   .preview-banner {
     background: var(--color-accent);
     color: var(--color-surface);
