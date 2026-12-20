@@ -1,12 +1,27 @@
+<p align="center">
+  <img src="public/brand/preview.png" alt="Off Roast: which bag should you open next?" width="720">
+</p>
+
 # Off Roast
 
-A private tracker for coffee bags: roaster, origin, roast and rest dates, freezes, and how fast the stash is going. It runs as one Cloudflare Worker, with Astro and Svelte for the pages, D1 for data and R2 for nightly backups.
+Off Roast is a private ledger for specialty coffee bags. It tracks each bag from roast date to empty and answers one question: which bag should you open next?
 
-Signed-out visitors see the Off Roast preview at `/`. The calculator runs in the browser and the examples use fictional bags. Signing in opens the private Queue at the same URL. Registration is still closed.
+It runs as a single Cloudflare Worker. Astro and Svelte render the pages, D1 holds the data and R2 keeps nightly backups.
 
-## Develop
+## What it does
 
-Use Node 26 (see `.nvmrc`).
+- **Queue:** every sealed, open and frozen bag, with how long each has rested and an Up next pick.
+- **Rest windows:** optional ready and peak ranges by roast level, a minimum rest per roaster and a per-bag override, so you open a bag when it's ready and not the day it arrives.
+- **Freezing:** log freezes and thaws without losing track of rest time.
+- **Stats and Rewind:** how fast the stash goes, standout bags and a yearly look back.
+- **Price tracking:** optional and off by default (`price_tracking` in Settings).
+- **Sign-in:** passkeys, or a one-time link or code by email. Registration is closed.
+
+Signed-out visitors get a public preview at `/` with live rest and supply calculators that run in the browser on fictional bags. Help (`/help`) and the changelog (`/changelog`) are public too. Signing in opens the Queue at the same URL.
+
+## Run it locally
+
+You need Node 26 (see `.nvmrc`).
 
 ```sh
 npm install
@@ -15,29 +30,57 @@ npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
 
-With `RP_ID=localhost`, sign-in links are printed to the console instead of emailed.
+With `RP_ID=localhost`, sign-in links print to the console instead of being emailed.
 
-`npm run preview` builds and runs the Worker locally with Wrangler.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Astro dev server |
+| `npm run preview` | Builds, then runs the real Worker with Wrangler |
+| `npm run check` | `astro check` and TypeScript |
+| `npm test` | Vitest suite |
+| `npm run changelog:draft` | Lists commits since the latest changelog entry |
 
-To preview the signed-out page when local auth bypass is enabled, run `npm run preview -- --var DEV_BYPASS_AUTH:0 --infer-origin-from-routes=false` and open the local URL in a signed-out browser.
+To see the signed-out page while the local auth bypass is on:
+
+```sh
+npm run preview -- --var DEV_BYPASS_AUTH:0 --infer-origin-from-routes=false
+```
+
+Then open the local URL in a signed-out browser.
 
 ## Deploy
 
-Pushes to `main` deploy through GitHub Actions. The `production` environment needs five secrets:
+GitHub Actions checks, tests and builds every push and pull request. Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `coffee-tracker` Worker.
 
-- `CLOUDFLARE_API_TOKEN`: made from the "Edit Cloudflare Workers" template, with D1 Edit added
-- `CLOUDFLARE_ACCOUNT_ID`
-- `APP_DOMAIN`: custom domain for the Worker (e.g. `coffee.example.com`)
-- `OWNER_EMAIL`: email address allowed to receive backup sign-in links
-- `MAIL_FROM`: sender address for sign-in emails (e.g. `coffee@example.com`)
+The `production` environment needs these secrets:
+
+| Secret | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | From the "Edit Cloudflare Workers" template, with D1 Edit added |
+| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID |
+| `APP_DOMAIN` | The Worker's custom domain, such as `coffee.example.com` |
+| `OWNER_EMAIL` | The address allowed to receive backup sign-in links |
+| `MAIL_FROM` | Sender address for sign-in emails, such as `coffee@example.com` |
+
+Two cron triggers run daily: a nightly job at 08:00 UTC that writes the backup and prunes deleted records, and push rest reminders at 14:00 UTC, which are skipped unless APNs is set up.
 
 ## API
 
-The Worker exposes a bearer-token JSON API at `/api/v1` for a future iOS client. There is no iOS app yet; [docs/ios-api.md](docs/ios-api.md) documents the backend endpoints. These secrets are optional, set with `wrangler secret put`:
+The Worker serves a bearer-token JSON API at `/api/v1` for a future iOS client. No iOS app exists yet. [docs/ios-api.md](docs/ios-api.md) documents the endpoints.
 
-- `APPLE_APP_IDS`: `TEAMID.bundle.id`, comma-separated, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys
-- `APNS_KEY` (the `.p8` file's text), `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_TOPIC` (the bundle id) turn on rest reminders by push
+These Worker secrets are optional. Set them with `wrangler secret put`:
+
+| Secret | Purpose |
+| --- | --- |
+| `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
+| `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
 
 ## Backups
 
-The Worker saves a JSON backup to R2 every night. [docs/restore.md](docs/restore.md) has the restore steps.
+Every night the Worker writes a JSON backup to R2. [docs/restore.md](docs/restore.md) has the restore steps.
+
+## Project notes
+
+- [`DESIGN.md`](DESIGN.md) is the design system: colors, type and components.
+- [`AGENTS.md`](AGENTS.md) covers repo conventions, previews and the changelog rule.
+- User-facing release notes live in [`src/data/changelog.ts`](src/data/changelog.ts). Any `feat` PR adds an entry, and CI checks for it.
