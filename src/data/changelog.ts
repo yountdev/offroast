@@ -22,53 +22,36 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-19-names-and-sections",
     date: "2026-12-19",
-    title: "Optional coffee names and a sectioned Add bag form",
+    title: "Searchable Help, optional coffee names, and a sectioned Add bag form",
     highlights: [
       {
+        lead: "Overhauled Help",
+        body: "Help is now searchable, has a sidebar for jumping between sections, and shows live examples from your own bags. It's also public, so you can share links without signing in.",
+        href: "/help",
+        linkLabel: "Open Help",
+      },
+      {
         lead: "Coffee names are optional",
-        body: "Turn off Coffee name in Settings and bags are titled from their origin, process and variety instead. Lists, Up next, Rewind and reminders all follow, and a bag only needs one identifying detail to save.",
+        body: "If you turn off Coffee name in Settings, bags are titled from their origin, process and variety instead. Lists, Up next, Rewind and reminders follow suit, and a bag needs just one identifying detail to save.",
         href: "/settings",
         linkLabel: "Open Settings",
       },
       {
         lead: "Add bag, in sections",
-        body: "The form is split into Bag, Origin, Coffee, Roast and Order sections with a sticky jump rail, filled-field counts and error markers. Nothing is hidden behind More details anymore.",
+        body: "The form now has Bag, Origin, Coffee, Roast and Order sections, with a sticky jump rail, filled-field counts and error markers. Nothing sits behind More details anymore.",
         href: "/add",
         linkLabel: "Add a bag",
       },
     ],
     improvements: [
-      "The last-bag roast date chip on Add bag is tidier.",
-      "Add bag keeps the action bar in view so you can save from any section.",
-    ],
-  },
-  {
-    id: "2026-12-19",
-    date: "2026-12-19",
-    title: "Searchable Help, a redesigned Up next bar, and a cleaner Changelog",
-    highlights: [
-      {
-        lead: "Overhauled Help",
-        body: "Search every guide, jump between sections from the sidebar, and see live examples pulled from your own bags. Help is now public so you can share links without signing in.",
-        href: "/help",
-        linkLabel: "Open Help",
-      },
-      {
-        lead: "Redesigned Up next",
-        body: "The suggested bag to open next now sits in a compact ruled band across Queue tabs, with a one-tap Open or Thaw action and a tighter phone layout.",
-        href: "/",
-        linkLabel: "View Queue",
-      },
-      {
-        lead: "Interactive landing page",
-        body: "Added live rest-window and supply calculators on the public home page so visitors can try the math before starting a collection.",
-      },
-    ],
-    improvements: [
-      "Added a quiet update notification when a new release ships, linking straight to the changelog.",
+      "Up next is now a compact band across the Queue tabs, with a one-tap Open or Thaw action.",
+      "The public home page has live rest-window and supply calculators.",
+      "The last-bag roast date chip on Add bag looks tidier.",
+      "The Add bag action bar stays in view, so you can save from any section.",
+      "A notification now appears when a new release ships, linking to the changelog.",
       "Standout bags in Stats now compare directly against your averages.",
-      "Added Suggest a feature and Report an issue links in Settings and Help.",
-      "Switched the Changelog from a raw commit log to curated release notes.",
+      "Settings and Help now have Suggest a feature and Report an issue links.",
+      "The Changelog now shows curated release notes instead of a raw commit log.",
     ],
   },
   {
