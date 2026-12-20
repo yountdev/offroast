@@ -1,4 +1,5 @@
 import { z } from "astro/zod";
+import { hasBagIdentity } from "./bag-title";
 import { isIsoDate } from "./dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, TAG_KINDS } from "./enums";
 import { ROAST_LEVELS } from "./rest-window";
@@ -18,6 +19,7 @@ const agtron = z.number().int().min(0).max(150);
 const restDays = z.number().int().min(0).max(365);
 
 const name = z.string().trim().min(1).max(120);
+const bagName = z.string().trim().max(120);
 const optionalName = z.string().trim().max(120).nullable().optional().transform((v) => (v ? v : null));
 const patchName = z
   .string()
@@ -68,7 +70,7 @@ export const orderChoice = z.discriminatedUnion("kind", [
 export type OrderChoice = z.output<typeof orderChoice>;
 
 export const bagFields = z.object({
-  name,
+  name: bagName.default(""),
   state: settableState.default("sealed"),
   caffeine: caffeineLevel.default("regular"),
   decaf_method: optionalName,
@@ -91,11 +93,16 @@ export const bagFields = z.object({
   item_cents: cents.nullable().optional(),
 });
 
-export const bagCreate = bagFields.extend({ frozen: z.boolean().optional(), today: isoDate.optional() });
+export const bagCreate = bagFields
+  .extend({ frozen: z.boolean().optional(), today: isoDate.optional() })
+  .refine(hasBagIdentity, {
+    message: "Add a name, origin, process, variety, or roaster to identify this bag.",
+    path: ["name"],
+  });
 
 export const bagUpdate = z.object({
   id,
-  name: name.optional(),
+  name: bagName.optional(),
   state: settableState.optional(),
   caffeine: caffeineLevel.optional(),
   decaf_method: patchName,
@@ -149,6 +156,7 @@ export const settingsUpdate = z.object({
   rewind_dismissed: z.number().int().min(0).max(9999).optional(),
   rewind_enabled: z.boolean().optional(),
   up_next_enabled: z.boolean().optional(),
+  coffee_name_enabled: z.boolean().optional(),
   price_tracking: z.boolean().optional(),
   agtron_enabled: z.boolean().optional(),
 });

@@ -14,6 +14,12 @@
   <SettingToggles
     items={[
       {
+        key: "coffee_name_enabled",
+        title: "Coffee name",
+        hint: "Adds a Name field to bags. Turn it off to identify bags by origin, process, and variety.",
+        on: settings.coffee_name_enabled,
+      },
+      {
         key: "up_next_enabled",
         title: "Up next",
         hint: "Suggests the next bag to open at the top of Queue.",
