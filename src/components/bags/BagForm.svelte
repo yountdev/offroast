@@ -1,6 +1,6 @@
 <script lang="ts">
   import { guardUnsavedChanges } from "../../lib/unsaved";
-  import { demo, navigate } from "../../lib/client";
+  import { demo, navigate, route } from "../../lib/client";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
   import { formatShortDate } from "../../lib/ui";
@@ -10,10 +10,17 @@
   import { findRoaster } from "../../shared/roaster-catalog";
   import { foldText, sameText } from "../../shared/text-values";
   import Picker from "./Picker.svelte";
+  import Icon from "../Icon.svelte";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderChoices } from "../../lib/db/pricing";
   import type { OrderChoice } from "../../shared/schemas";
   import type { BagSubmit, BagValues, InitialOrder, PickerLists } from "./types";
+
+  interface ExtraSection {
+    key: string;
+    label: string;
+    body: Snippet;
+  }
 
   interface Props {
     initial: BagValues;
@@ -43,8 +50,10 @@
     onDirtyChange?: (dirty: boolean) => void;
     /** When set, persists unsaved form state in sessionStorage under this key. */
     draftKey?: string | null;
-    /** Renders section cards with a sticky section navigation rail (used on the standalone Add bag page). */
+    /** Renders section cards with a sticky section navigation rail. */
     sectionNav?: boolean;
+    /** More section cards after the form's own, listed in the section navigation. */
+    extraSections?: ExtraSection[];
     footerRight?: Snippet;
   }
 
@@ -64,6 +73,7 @@
     onDirtyChange,
     draftKey = null,
     sectionNav = false,
+    extraSections = [],
     footerRight,
     pricing = null,
     initialOrder = { order_id: null, item_cents: null },
@@ -196,57 +206,43 @@
   let agtron = $state(untrack(() => (initial.agtron == null ? "" : String(initial.agtron))));
   let restDays = $state(untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days))));
 
-  type SectionKey = "bag" | "origin" | "coffee" | "roast" | "order";
+  type SectionKey = string;
   interface FormSection {
     key: SectionKey;
     id: string;
     label: string;
-    filled: number;
+    /** Whether the section holds a required field right now, and whether one is still empty. */
+    required: boolean;
+    missing: boolean;
     hasError: boolean;
   }
 
   const simpleRoast = $derived(!showAgtron && !restOn);
 
+  const identified = $derived(
+    hasBagIdentity({
+      name: values.name,
+      origin: values.origin,
+      roaster: values.roaster,
+      region: values.region,
+      producer: values.producer,
+      farm: values.farm,
+      processing: values.processing,
+      varietals: values.varietals,
+    }),
+  );
+
   const sections = $derived.by<FormSection[]>(() => {
-    const bagFilled = [
-      coffeeName && values.name.trim(),
-      coffeeName && values.roaster,
-      values.roast_date && values.roast_date !== initial.roast_date,
-      amount.trim() && amount !== String(initial.amount_g),
-      values.state !== initial.state,
-      freezeOnArrival,
-      productUrl.trim(),
-    ].filter(Boolean).length;
-    const originFilled = [
-      coffeeName && values.origin,
-      values.region,
-      values.producer,
-      values.farm,
-    ].filter(Boolean).length;
-    const coffeeFilled = [
-      !coffeeName && values.roaster,
-      !coffeeName && values.origin,
-      values.processing.length > 0,
-      values.varietals.length > 0,
-      values.tasting_notes.length > 0,
-      values.caffeine !== "regular",
-      simpleRoast && values.roast_level,
-    ].filter(Boolean).length;
-    const roastFilled = [
-      values.roast_level,
-      showAgtron && agtron.trim(),
-      restOn && restDays.trim(),
-    ].filter(Boolean).length;
-    const orderFilled = [
-      orderKey !== "none",
-      itemPrice.trim(),
-    ].filter(Boolean).length;
+    const grams = Number(amount);
+    const bagMissing = (coffeeName && !values.name.trim()) || !Number.isInteger(grams) || grams <= 0;
+    const orderMissing = creatingOrder && ((!pickedSubscription && !orderSeller?.trim()) || !orderTotal.trim());
 
     const bagSection: FormSection = {
       key: "bag",
       id: `${formId}-sec-bag`,
       label: "Bag",
-      filled: bagFilled,
+      required: true,
+      missing: bagMissing,
       hasError: Boolean(
         fieldErrors.name ||
           fieldErrors.roast_date ||
@@ -259,28 +255,32 @@
       key: "origin",
       id: `${formId}-sec-origin`,
       label: coffeeName ? "Origin" : "Sourcing",
-      filled: originFilled,
+      required: false,
+      missing: false,
       hasError: false,
     };
     const coffeeSection: FormSection = {
       key: "coffee",
       id: `${formId}-sec-coffee`,
       label: "Coffee",
-      filled: coffeeFilled,
+      required: !coffeeName,
+      missing: !coffeeName && !identified,
       hasError: Boolean(!coffeeName && fieldErrors.identity),
     };
     const roastSection: FormSection = {
       key: "roast",
       id: `${formId}-sec-roast`,
       label: restOn ? "Roast & rest" : "Roast",
-      filled: roastFilled,
+      required: false,
+      missing: false,
       hasError: Boolean(fieldErrors.agtron || fieldErrors.rest_days),
     };
     const orderSection: FormSection = {
       key: "order",
       id: `${formId}-sec-order`,
       label: "Order & price",
-      filled: orderFilled,
+      required: creatingOrder,
+      missing: orderMissing,
       hasError: Boolean(
         fieldErrors.order_seller ||
           fieldErrors.order_date ||
@@ -295,6 +295,9 @@
       : [coffeeSection, originSection, bagSection];
     if (!simpleRoast) list.push(roastSection);
     if (pricing) list.push(orderSection);
+    for (const extra of extraSections) {
+      list.push({ key: extra.key, id: `${formId}-sec-${extra.key}`, label: extra.label, required: false, missing: false, hasError: false });
+    }
     return list;
   });
 
@@ -410,16 +413,7 @@
     if (
       !coffeeName &&
       fieldErrors.identity &&
-      hasBagIdentity({
-        name: values.name,
-        origin: values.origin,
-        roaster: values.roaster,
-        region: values.region,
-        producer: values.producer,
-        farm: values.farm,
-        processing: values.processing,
-        varietals: values.varietals,
-      })
+      identified
     ) {
       untrack(() => clearFieldError("identity"));
     }
@@ -618,7 +612,7 @@
       onCancel();
     } else if (cancelHref) {
       allowUnload = true;
-      if (!demo && location.pathname === "/add" && history.state?.index > 0) history.back();
+      if (!demo && route(cancelHref) !== location.pathname && history.state?.index > 0) history.back();
       else navigate(cancelHref);
     }
   }
@@ -658,18 +652,7 @@
     if (coffeeName) {
       if (!trimmedName) nextErrors.name = "Give the bag a name.";
       else if (trimmedName.length > 120) nextErrors.name = "Name can be at most 120 characters.";
-    } else if (
-      !hasBagIdentity({
-        name: values.name,
-        origin: values.origin,
-        roaster: values.roaster,
-        region: values.region,
-        producer: values.producer,
-        farm: values.farm,
-        processing: values.processing,
-        varietals: values.varietals,
-      })
-    ) {
+    } else if (!identified) {
       nextErrors.identity = "Add an origin, process, variety, or roaster to identify this bag.";
     }
 
@@ -889,9 +872,13 @@
             <span>{s.label}</span>
             {#if s.hasError}
               <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
-              <span class="sr-only">has error</span>
-            {:else if s.filled > 0}
-              <span class="text-label font-normal tabular-nums text-muted">{s.filled}</span>
+              <span class="sr-only">has an error</span>
+            {:else if s.missing}
+              <span class="size-2 shrink-0 rounded-full border-[1.5px] border-current" aria-hidden="true"></span>
+              <span class="sr-only">needs a required field</span>
+            {:else if s.required}
+              <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>
+              <span class="sr-only">required fields filled</span>
             {/if}
           </button>
         {/each}
@@ -1557,6 +1544,20 @@
       {/if}
       </section>
     {/if}
+
+    {#each extraSections as extra (extra.key)}
+      <section
+        id={`${formId}-sec-${extra.key}`}
+        tabindex="-1"
+        data-form-section={extra.key}
+        aria-labelledby={`${formId}-heading-${extra.key}`}
+        class={sectionClass}
+        onfocusin={() => (activeSection = extra.key)}
+      >
+        <h2 id={`${formId}-heading-${extra.key}`} class="panel-heading">{extra.label}</h2>
+        {@render extra.body()}
+      </section>
+    {/each}
   </fieldset>
 
   <div
@@ -1593,10 +1594,6 @@
       </div>
     </div>
   </div>
-  {#if footerRight}
-    <div class="flex justify-start md:justify-end">
-      {@render footerRight()}
-    </div>
-  {/if}
+  {#if footerRight}{@render footerRight()}{/if}
   </div>
 </form>

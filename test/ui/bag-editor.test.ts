@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BagEditor from "../../src/components/bags/BagEditor.svelte";
-import type { PickerLists } from "../../src/components/bags/types";
 import type { Bag } from "../../src/lib/db/bags";
 import { actions } from "../helpers/astro-actions";
 
@@ -15,7 +14,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const lists: PickerLists = { roasters: [], origins: [], regions: [], producers: [], farms: [], processing: [], varietals: [], tasting_notes: [] };
 
 function bag(overrides: Partial<Bag>): Bag {
   return {
@@ -64,7 +62,7 @@ const frozenFrom = (state_before: "sealed" | "open", overrides: Partial<Bag> = {
     ...overrides,
   });
 
-const setup = (b: Bag) => render(BagEditor, { props: { bag: b, lists, today: "2026-12-10" } });
+const setup = (b: Bag) => render(BagEditor, { props: { bag: b, today: "2026-12-10" } });
 const section = () => screen.queryByRole("heading", { name: "History" });
 const rowLabels = () =>
   [...(section()?.parentElement?.querySelectorAll("li > .chip") ?? [])].map((el) => el.textContent);
@@ -195,23 +193,9 @@ describe("today", () => {
   });
 });
 
-describe("edit mode photos", () => {
-  it("removes a photo in place without reloading or losing unsaved form edits", async () => {
-    sessionStorage.clear();
-    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
-    actions.bags.removeImage = vi.fn().mockResolvedValue({ data: { ok: true } });
-    setup(bag({ image_key: "images/bags/1-abc.webp" }));
-
-    await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
-    await fireEvent.input(nameInput, { target: { value: "Edited Kamwangi" } });
-
-    await fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
-
-    await vi.waitFor(() => expect(actions.bags.removeImage).toHaveBeenCalledWith({ id: 1 }));
-    expect(reload).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Edited Kamwangi");
+describe("edit link", () => {
+  it("links to the bag's edit page", () => {
+    setup(bag({}));
+    expect(screen.getByRole("link", { name: "Edit" }).getAttribute("href")).toBe("/bags/1/edit");
   });
 });

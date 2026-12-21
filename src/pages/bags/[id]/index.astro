@@ -1,9 +1,9 @@
 ---
-import App from "../../layouts/App.astro";
-import View from "../../views/Detail.svelte";
-import { loadDetail } from "../../views/Detail";
-import { bagTitle } from "../../shared/bag-title";
-import { todayIn } from "../../shared/dates";
+import App from "../../../layouts/App.astro";
+import View from "../../../views/Detail.svelte";
+import { loadDetail } from "../../../views/Detail";
+import { bagTitle } from "../../../shared/bag-title";
+import { todayIn } from "../../../shared/dates";
 import { env } from "cloudflare:workers";
 
 const { settings, ...data } = await loadDetail(env.DB, todayIn(), Astro.params.id ?? "");

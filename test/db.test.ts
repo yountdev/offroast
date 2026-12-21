@@ -578,7 +578,7 @@ describe("stats", () => {
     const bag = await add({ roaster: "Sey", roast_date: "2025-10-01" });
     await updateSettings(db(), { coffee_name_enabled: false, agtron_enabled: true, price_tracking: false });
     const detail = await loadDetail(db(), TODAY, String(bag.id));
-    expect(detail).toMatchObject({ bag: { id: bag.id }, coffeeName: false, agtron: true, pricing: null });
+    expect(detail).toMatchObject({ bag: { id: bag.id }, coffeeName: false, agtron: true, price: null });
     expect((await loadDetail(db(), TODAY, "999999")).bag).toBeNull();
     expect(await loadStats(db(), TODAY)).toMatchObject({ rewindInNav: true, pastYears: [], spend: null });
     expect(await loadStats(db(), "2026-06-01")).toMatchObject({ rewindInNav: false, pastYears: [2025] });

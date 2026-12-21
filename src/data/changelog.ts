@@ -34,6 +34,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The homepage demo is more interactive and easier to follow.",
       "The highlighted column outline is even all the way around when dragging a bag.",
       "The bag page is tidier on phones, with an easier-to-read history.",
+      "Editing a bag now looks and works like adding one.",
+      "The bag form shows which sections still need something before you can save.",
     ],
   },
   {

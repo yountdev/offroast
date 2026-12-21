@@ -1,0 +1,20 @@
+---
+import App from "../../../layouts/App.astro";
+import EditBag from "../../../components/bags/EditBag.svelte";
+import { loadEditBag } from "../../../views/Detail";
+import { todayIn } from "../../../shared/dates";
+import { env } from "cloudflare:workers";
+
+const { settings, bag, lists, ...data } = await loadEditBag(env.DB, todayIn(), Astro.params.id ?? "");
+if (!bag) Astro.response.status = 404;
+---
+<App settings={settings ?? undefined} title={bag ? "Edit bag" : "Not found"} back>
+  {bag && lists ? (
+    <EditBag client:load {bag} {lists} {...data} />
+  ) : (
+    <div class="page-head">
+      <h1 class="page-title">Bag not found</h1>
+      <a href="/all">History</a>
+    </div>
+  )}
+</App>

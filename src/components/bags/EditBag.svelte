@@ -1,0 +1,75 @@
+<script lang="ts">
+  import { actions, demo, navigate } from "../../lib/client";
+  import { untrack } from "svelte";
+  import { deviceToday } from "../../lib/device-today.svelte";
+  import type { Bag } from "../../lib/db/bags";
+  import type { OrderChoices } from "../../lib/db/pricing";
+  import { queueToast } from "../../lib/toast";
+  import { bagTitle } from "../../shared/bag-title";
+  import BagForm from "./BagForm.svelte";
+  import BagPhoto from "./BagPhoto.svelte";
+  import DeleteBag from "./DeleteBag.svelte";
+  import { bagValues, type BagSubmit, type PickerLists } from "./types";
+
+  let {
+    bag,
+    lists,
+    today: serverToday,
+    pricing = null,
+    agtron = false,
+    coffeeName = true,
+    rest = false,
+  }: {
+    bag: Bag;
+    lists: PickerLists;
+    today: string;
+    pricing?: OrderChoices | null;
+    agtron?: boolean;
+    coffeeName?: boolean;
+    rest?: boolean;
+  } = $props();
+  const day = deviceToday(untrack(() => serverToday));
+
+  let suppressUnload = $state(false);
+  const frozen = $derived(bag.state === "frozen");
+  const title = $derived(bagTitle(bag, coffeeName));
+
+  async function save(values: BagSubmit) {
+    const { state, ...fields } = values;
+    const { error } = await actions.bags.update({ id: bag.id, ...fields, ...(frozen ? {} : { state }), today: day.value });
+    if (error) return error.message;
+    queueToast({ message: "Saved." });
+    navigate(`/bags/${bag.id}`);
+    return null;
+  }
+</script>
+
+<div class="page-head">
+  <div class="grid min-w-0 gap-1">
+    <h1 class="page-title">Edit bag</h1>
+    <p class="m-0 font-ui text-base text-muted">{title}</p>
+  </div>
+</div>
+
+{#snippet photo()}<BagPhoto {bag} />{/snippet}
+{#snippet remove()}<DeleteBag id={bag.id} {title} onDeleting={() => (suppressUnload = true)} />{/snippet}
+
+<BagForm
+  initial={bagValues(bag)}
+  initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
+  {pricing}
+  {agtron}
+  {coffeeName}
+  {rest}
+  {lists}
+  today={day.value}
+  {frozen}
+  {suppressUnload}
+  draftKey={`${demo ? "demo" : "offroast"}:edit-draft:${bag.id}`}
+  sectionNav
+  extraSections={[{ key: "photo", label: "Photo", body: photo }]}
+  submitLabel="Save changes"
+  submit={save}
+  cancelHref={`/bags/${bag.id}`}
+  footerRight={remove}
+/>

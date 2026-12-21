@@ -15,7 +15,7 @@
   import { formatMoney } from "../shared/cost";
   import type { DetailData } from "./Detail";
   export let data: DetailData;
-  const { bag, lists, restConfig, today, imgSrc, price, pricing, agtron, roastLevel, coffeeName } = data;
+  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName } = data;
   const title = bag ? bagTitle(bag, coffeeName) : "";
   const showOriginRow = Boolean(bag?.origin && !usesExplicitName(bag, coffeeName));
   const since = bag ? dosesSince(bag) : null;
@@ -68,8 +68,8 @@
   }
 </script>
 
-{#if bag && lists}<div class="max-w-3xl lg:max-w-none">
-    <BagEditor {bag} {lists} {today} {pricing} {agtron} {coffeeName} rest={Boolean(restConfig?.enabled)}>
+{#if bag}<div class="max-w-3xl lg:max-w-none">
+    <BagEditor {bag} {today} {coffeeName}>
       {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <div class="grid min-w-0 gap-5">
         <section class="overflow-hidden rounded-md border border-line bg-surface">

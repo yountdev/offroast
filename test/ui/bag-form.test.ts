@@ -494,7 +494,7 @@ it("supports Save & add another without invoking the primary redirect submit", a
   expect(submit).not.toHaveBeenCalled();
 });
 
-it("renders section navigation with jump links, filled counts, and error state when sectionNav is enabled", async () => {
+it("renders section navigation with jump links, required-field markers, and error state when sectionNav is enabled", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
     props: {
@@ -513,19 +513,26 @@ it("renders section navigation with jump links, filled counts, and error state w
   const nav = screen.getByRole("navigation", { name: "Form sections" });
   const navLabels = within(nav)
     .getAllByRole("button")
-    .map((b) => b.textContent?.trim());
+    .map((b) => b.querySelector("span")?.textContent);
   expect(navLabels).toEqual(["Bag", "Origin", "Coffee", "Roast & rest", "Order & price"]);
+  const navButton = (name: string) => within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
+  expect(navButton("Bag").textContent).toContain("needs a required field");
+  expect(navButton("Origin").textContent?.trim()).toBe("Origin");
 
   const originBtn = within(nav).getByRole("button", { name: "Origin" });
   await user.click(originBtn);
   expect(originBtn.getAttribute("aria-current")).toBe("location");
 
-  await user.type(screen.getByRole("combobox", { name: "Origin" }), "Kenya{Enter}");
-  expect(within(nav).getByRole("button", { name: /Origin/ }).textContent).toContain("1");
-
   // Validation error marks the Bag section in the nav
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(within(nav).getByRole("button", { name: /Bag/ }).textContent).toContain("has error");
+  expect(navButton("Bag").textContent).toContain("has an error");
+
+  await user.type(screen.getByRole("textbox", { name: /Name/ }), "Kamwangi");
+  expect(navButton("Bag").textContent).toContain("required fields filled");
+
+  // A new order adds required fields to its section
+  await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "new");
+  expect(navButton("Order & price").textContent).toContain("needs a required field");
 
   // Nameless mode orders Coffee and Sourcing first
   cleanup();
@@ -544,8 +551,12 @@ it("renders section navigation with jump links, filled counts, and error state w
   });
   const namelessLabels = within(screen.getByRole("navigation", { name: "Form sections" }))
     .getAllByRole("button")
-    .map((b) => b.textContent?.trim());
+    .map((b) => b.querySelector("span")?.textContent);
   expect(namelessLabels).toEqual(["Coffee", "Sourcing", "Bag"]);
+  const namelessNav = within(screen.getByRole("navigation", { name: "Form sections" }));
+  expect(namelessNav.getByRole("button", { name: /^Coffee/ }).textContent).toContain("needs a required field");
+  await user.type(screen.getByRole("combobox", { name: "Region" }), "Kirinyaga{Enter}");
+  expect(namelessNav.getByRole("button", { name: /^Coffee/ }).textContent).toContain("required fields filled");
   expect(screen.getByRole("combobox", { name: "Roast level" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Roast" })).toBeNull();
 });

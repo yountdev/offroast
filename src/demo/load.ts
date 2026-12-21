@@ -2,7 +2,7 @@ import { isRewindSeason } from "../lib/rewind";
 import { loadQueue } from "../views/Queue";
 import { loadHistory } from "../views/History";
 import { loadBoard } from "../views/Board";
-import { loadDetail } from "../views/Detail";
+import { loadDetail, loadEditBag } from "../views/Detail";
 import { loadStats } from "../views/Stats";
 import { pickerLists } from "../components/bags/types";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
@@ -32,6 +32,8 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     if (path === "/all") return { view: "History", data: await loadHistory(db, today) } as const;
     if (path === "/board") return { view: "Board", data: await loadBoard(db, today) } as const;
     if (path === "/stats") return { view: "Stats", data: await loadStats(db, today) } as const;
+    const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);
+    if (editing) return { view: "Edit bag", data: await loadEditBag(db, today, editing[1]) } as const;
     if (path.startsWith("/bags/")) return { view: "Bag", data: await loadDetail(db, today, path.slice(6), store.image) } as const;
     if (path === "/") return { view: "Queue", data: await loadQueue(db, today) } as const;
     const settings = await readSettings();
