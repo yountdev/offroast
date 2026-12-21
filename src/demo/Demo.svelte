@@ -33,6 +33,7 @@
     OrderPage: () => import("../components/pricing/OrderPage.svelte"),
     PricesSettings: () => import("../components/pricing/PricesSettings.svelte"),
     AddBag: () => import("../components/bags/AddBag.svelte"),
+    EditBag: () => import("../components/bags/EditBag.svelte"),
     RewindDeck: () => import("../components/RewindDeck.svelte"),
     General: () => import("../components/settings/General.svelte"),
     RestWindowSettings: () => import("../components/rest/RestWindowSettings.svelte"),
@@ -59,6 +60,7 @@
       case "Bag": return ["Detail"];
       case "Order": return ["OrderPage"];
       case "Add a bag": return ["AddBag"];
+      case "Edit bag": return ["EditBag"];
       case "Rewind": return ["RewindDeck"];
       case "Settings":
         return [page.list ? "TagManager" : page.prices ? "PricesSettings" : path === "/settings/rest" ? "RestWindowSettings" : "General"];
@@ -226,7 +228,7 @@
   }
 </script>
 
-<AppHeader path={navPath} back={screenData?.page.view === "Bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
+<AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
@@ -237,6 +239,8 @@
       {:else if page.view === "History"}{@const History = mods.History!.default}<History data={page.data} search={screenData.search} />
       {:else if page.view === "Stats"}{@const Stats = mods.Stats!.default}<Stats data={page.data} />
       {:else if page.view === "Bag"}{@const Detail = mods.Detail!.default}<Detail data={page.data} />
+      {:else if page.view === "Edit bag"}{@const EditBag = mods.EditBag!.default}{@const { bag, lists, settings: _, ...rest } = page.data}
+        {#if bag && lists}<EditBag {bag} {lists} {...rest} />{:else}<div class="page-head"><h1 class="page-title">Bag not found</h1></div>{/if}
       {:else if page.view === "Order"}{@const OrderPage = mods.OrderPage!.default}<OrderPage {...page.data} today={screenData.today} />
       {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
         <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} coffeeName={screenData.settings.coffee_name_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />

@@ -4,22 +4,39 @@ import { listOptions } from "../lib/db/options";
 import { bagPrice, orderChoices } from "../lib/db/pricing";
 import { bagImageSrc } from "../lib/ui";
 
-export async function loadDetail(db: D1Database, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc) {
+async function loadBag(db: D1Database, today: string, idParam: string) {
   const id = Number(idParam);
-  const valid = Number.isInteger(id) && id > 0;
-  const [collection, lists] = valid
-    ? await Promise.all([loadCollection(db, today, { id }), listOptions(db).then(pickerLists)])
-    : [null, null];
+  const collection = Number.isInteger(id) && id > 0 ? await loadCollection(db, today, { id }) : null;
   const bag = collection?.bags[0] ?? null;
-  const settings = collection?.settings ?? null;
-  const restConfig = collection?.restConfig ?? null;
-  const priced = Boolean(bag && settings?.price_tracking);
-  const [price, pricing] = priced
-    ? await Promise.all([bagPrice(db, bag!.id), orderChoices(db, today, bag!.order_id)])
-    : [null, null];
+  return {
+    bag,
+    settings: collection?.settings ?? null,
+    restConfig: bag ? (collection?.restConfig ?? null) : null,
+  };
+}
 
+export async function loadDetail(db: D1Database, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc) {
+  const { bag, settings, restConfig } = await loadBag(db, today, idParam);
+  const price = bag && settings?.price_tracking ? await bagPrice(db, bag.id) : null;
   const imgSrc = bag ? image(bag) : null;
-  return { bag, lists: bag ? lists : null, restConfig: bag ? restConfig : null, settings, today, imgSrc, price, pricing, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level), coffeeName: settings ? settings.coffee_name_enabled : true };
+  return { bag, restConfig, settings, today, imgSrc, price, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level), coffeeName: settings ? settings.coffee_name_enabled : true };
 }
 
 export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings">;
+
+export async function loadEditBag(db: D1Database, today: string, idParam: string) {
+  const { bag, settings, restConfig } = await loadBag(db, today, idParam);
+  const [lists, pricing] = bag
+    ? await Promise.all([listOptions(db).then(pickerLists), settings?.price_tracking ? orderChoices(db, today, bag.order_id) : null])
+    : [null, null];
+  return {
+    bag,
+    lists,
+    pricing,
+    settings,
+    today,
+    agtron: Boolean(settings?.agtron_enabled),
+    coffeeName: settings ? settings.coffee_name_enabled : true,
+    rest: Boolean(restConfig?.enabled),
+  };
+}

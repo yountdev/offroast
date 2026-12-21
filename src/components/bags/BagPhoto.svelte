@@ -1,0 +1,159 @@
+<script lang="ts">
+  import { actions, demo, upload } from "../../lib/client";
+  import { tick, untrack } from "svelte";
+  import { toast } from "svelte-sonner";
+  import type { Bag } from "../../lib/db/bags";
+
+  let { bag, disabled = false }: { bag: Bag; disabled?: boolean } = $props();
+
+  let busyAction = $state<"pick" | "upload" | "remove" | null>(null);
+  let error = $state("");
+  let imageKey = $state<string | null>(untrack(() => bag.image_key));
+  let imageChoices = $state<string[]>([]);
+  let confirmRemove = $state(false);
+  let removeTrigger = $state<HTMLButtonElement>();
+  let keepBtn = $state<HTMLButtonElement>();
+  const busy = $derived(disabled || busyAction !== null);
+
+  async function pickProductImage() {
+    busyAction = "pick";
+    error = "";
+    const res = await actions.bags.listImages({ id: bag.id });
+    if (res.error) {
+      busyAction = null;
+      error = res.error.message;
+      return;
+    }
+    if (res.data.urls.length === 1) {
+      busyAction = null;
+      await selectImageChoice(res.data.urls[0]);
+      return;
+    }
+    imageChoices = res.data.urls;
+    busyAction = null;
+  }
+
+  async function selectImageChoice(imageUrl: string) {
+    busyAction = "pick";
+    error = "";
+    const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl });
+    busyAction = null;
+    if (saved.error) {
+      error = saved.error.message;
+      return;
+    }
+    imageKey = saved.data.image_key;
+    imageChoices = [];
+    toast.success("Photo updated.");
+  }
+
+  async function uploadPhoto(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    busyAction = "upload";
+    error = "";
+    const form = new FormData();
+    form.set("file", file);
+    const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
+    busyAction = null;
+    input.value = "";
+    if (!res.ok) {
+      error = (await res.text()) || "Upload failed.";
+      return;
+    }
+    let nextKey: string | null = `upload-${bag.id}`;
+    try {
+      const data = (await res.json()) as { image_key?: string };
+      if (data.image_key) nextKey = data.image_key;
+    } catch {}
+    imageKey = nextKey;
+    imageChoices = [];
+    toast.success("Photo uploaded.");
+  }
+
+  async function removePhoto() {
+    busyAction = "remove";
+    error = "";
+    const res = await actions.bags.removeImage({ id: bag.id });
+    busyAction = null;
+    if (res.error) {
+      error = res.error.message;
+      return;
+    }
+    imageKey = null;
+    confirmRemove = false;
+    toast.success("Photo removed.");
+  }
+
+  function keep() {
+    confirmRemove = false;
+    void tick().then(() => removeTrigger?.focus());
+  }
+</script>
+
+<div class="flex flex-wrap items-center gap-2 font-ui text-label">
+  {#if bag.product_url && !demo}
+    <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={pickProductImage}>
+      {busyAction === "pick" ? "Fetching…" : imageKey ? "Change image" : "Pick image"}
+    </button>
+  {/if}
+  <label class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "opacity-60" : ""}`}>
+    {busyAction === "upload" ? "Uploading…" : "Upload photo"}
+    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
+  </label>
+  {#if imageKey}
+    {#if confirmRemove}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <span class="inline-flex flex-wrap items-center gap-2" onkeydown={(e) => e.key === "Escape" && keep()}>
+        <span class="text-muted">Remove photo?</span>
+        <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={removePhoto}>Yes, remove</button>
+        <button bind:this={keepBtn} type="button" class="btn btn-small btn-quiet" onclick={keep}>Keep</button>
+      </span>
+    {:else}
+      <button
+        bind:this={removeTrigger}
+        type="button"
+        class="btn btn-small btn-danger"
+        disabled={busy}
+        onclick={() => {
+          confirmRemove = true;
+          void tick().then(() => keepBtn?.focus());
+        }}
+      >
+        Remove image
+      </button>
+    {/if}
+  {/if}
+</div>
+{#if error}
+  <p class="note note-error" role="alert">{error}</p>
+{:else}
+  <small class="muted font-ui text-label">
+    {bag.product_url && !demo ? "Pick one from the product page or upload your own. " : ""}Photo changes save right away.
+  </small>
+{/if}
+
+{#if imageChoices.length}
+  <div class="rounded-md border border-line bg-sunken/50 p-3">
+    <div class="mb-2 flex items-center justify-between gap-2 font-ui text-label text-muted">
+      <span>Choose a photo from the product page</span>
+      <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => (imageChoices = [])}>
+        Dismiss
+      </button>
+    </div>
+    <div class="flex gap-2.5 overflow-x-auto pb-1">
+      {#each imageChoices as url, i (url)}
+        <button
+          type="button"
+          aria-label={`Use photo ${i + 1}`}
+          disabled={busy}
+          class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+          onclick={() => selectImageChoice(url)}
+        >
+          <img src={url} alt="" class="size-20 object-cover" loading="lazy" />
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}

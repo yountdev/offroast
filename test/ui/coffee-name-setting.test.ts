@@ -203,12 +203,10 @@ describe("coffee_name_enabled UI", () => {
       props: {
         data: {
           bag,
-          lists,
           restConfig: null,
           today: "2026-12-10",
           imgSrc: null,
           price: null,
-          pricing: null,
           agtron: false,
           roastLevel: true,
           coffeeName: false,

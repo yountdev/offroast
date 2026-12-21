@@ -1,0 +1,60 @@
+<script lang="ts">
+  import { actions, navigate } from "../../lib/client";
+  import { tick } from "svelte";
+  import { queueToast } from "../../lib/toast";
+
+  let { id, title, onDeleted }: { id: number; title: string; onDeleted?: () => void } = $props();
+
+  let confirming = $state(false);
+  let busy = $state(false);
+  let error = $state("");
+  let trigger = $state<HTMLButtonElement>();
+  let keepBtn = $state<HTMLButtonElement>();
+
+  async function remove() {
+    busy = true;
+    error = "";
+    const res = await actions.bags.delete({ id });
+    if (res.error) {
+      busy = false;
+      error = res.error.message;
+      return;
+    }
+    onDeleted?.();
+    queueToast({ message: `Deleted ${title}.` });
+    navigate("/all");
+  }
+
+  function keep() {
+    confirming = false;
+    void tick().then(() => trigger?.focus());
+  }
+</script>
+
+<section class="mt-5 grid gap-3 rounded-md border border-line bg-surface p-5 sm:p-6" aria-labelledby="delete-bag-heading">
+  <h2 id="delete-bag-heading" class="panel-heading">Delete bag</h2>
+  {#if confirming}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="flex flex-wrap items-center gap-2 font-ui text-ui" onkeydown={(e) => e.key === "Escape" && keep()}>
+      <span class="text-muted">Delete permanently?</span>
+      <button type="button" class="btn btn-danger" disabled={busy} onclick={remove}>Yes, delete</button>
+      <button bind:this={keepBtn} type="button" class="btn btn-quiet" onclick={keep}>Keep</button>
+    </div>
+  {:else}
+    <p class="m-0 font-ui text-ui text-muted">Removes this bag and its history. This can’t be undone.</p>
+    <div>
+      <button
+        bind:this={trigger}
+        type="button"
+        class="btn btn-danger"
+        onclick={() => {
+          confirming = true;
+          void tick().then(() => keepBtn?.focus());
+        }}
+      >
+        Delete bag
+      </button>
+    </div>
+  {/if}
+  {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
+</section>
