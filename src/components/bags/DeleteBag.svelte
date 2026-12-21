@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { queueToast } from "../../lib/toast";
 
-  let { id, title, onDeleting }: { id: number; title: string; onDeleting?: () => void } = $props();
+  let { id, title, onDeleted }: { id: number; title: string; onDeleted?: () => void } = $props();
 
   let confirming = $state(false);
   let busy = $state(false);
@@ -14,13 +14,13 @@
   async function remove() {
     busy = true;
     error = "";
-    onDeleting?.();
     const res = await actions.bags.delete({ id });
     if (res.error) {
       busy = false;
       error = res.error.message;
       return;
     }
+    onDeleted?.();
     queueToast({ message: `Deleted ${title}.` });
     navigate("/all");
   }

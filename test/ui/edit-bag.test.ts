@@ -86,12 +86,43 @@ it("removes a photo in place without losing unsaved form edits", async () => {
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Edited Kamwangi");
 });
 
-it("saves and returns to the bag page", async () => {
+it("saves and replaces the edit page with the bag page", async () => {
   actions.bags.update = vi.fn().mockResolvedValue({ data: {} });
+  const replace = vi.spyOn(location, "replace").mockImplementation(() => {});
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   setup(bag({}));
   await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
   await fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await vi.waitFor(() => expect(actions.bags.update).toHaveBeenCalledWith(expect.objectContaining({ id: 1, name: "Renamed" })));
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/bags/1"));
+  await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/bags/1"));
+  expect(assign).not.toHaveBeenCalled();
+});
+
+it("goes back after saving when it was opened from inside the app", async () => {
+  actions.bags.update = vi.fn().mockResolvedValue({ data: {} });
+  const back = vi.spyOn(history, "back").mockImplementation(() => {});
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  history.replaceState({ index: 1 }, "");
+  try {
+    setup(bag({}));
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(back).toHaveBeenCalled());
+    expect(assign).not.toHaveBeenCalled();
+  } finally {
+    history.replaceState(null, "");
+  }
+});
+
+it("keeps warning about unsaved edits when deleting fails", async () => {
+  sessionStorage.clear();
+  actions.bags.delete = vi.fn().mockResolvedValue({ error: { message: "Nope" } });
+  setup(bag({}));
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Edited" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Delete bag" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+  await vi.waitFor(() => expect(screen.getByText("Nope")).toBeTruthy());
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, demo, navigate } from "../../lib/client";
+  import { actions, demo, navigate, route } from "../../lib/client";
   import { untrack } from "svelte";
   import { deviceToday } from "../../lib/device-today.svelte";
   import type { Bag } from "../../lib/db/bags";
@@ -39,7 +39,10 @@
     const { error } = await actions.bags.update({ id: bag.id, ...fields, ...(frozen ? {} : { state }), today: day.value });
     if (error) return error.message;
     queueToast({ message: "Saved." });
-    navigate(`/bags/${bag.id}`);
+    // Leave the edit page out of history so Back skips it.
+    const bagPath = `/bags/${bag.id}`;
+    if (!demo && route(bagPath) !== location.pathname && history.state?.index > 0) history.back();
+    else navigate(bagPath, { history: "replace" });
     return null;
   }
 </script>
@@ -52,7 +55,7 @@
 </div>
 
 {#snippet photo()}<BagPhoto {bag} />{/snippet}
-{#snippet remove()}<DeleteBag id={bag.id} {title} onDeleting={() => (suppressUnload = true)} />{/snippet}
+{#snippet remove()}<DeleteBag id={bag.id} {title} onDeleted={() => (suppressUnload = true)} />{/snippet}
 
 <BagForm
   initial={bagValues(bag)}

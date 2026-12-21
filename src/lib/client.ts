@@ -24,20 +24,24 @@ export function refresh() {
 }
 export const NAV_FROM_KEY = "nav-from-depth";
 /** Notes that the next page load comes from inside the app, so its Back button can use browser history. */
-export function markInAppNav() {
+export function markInAppNav(replace = false) {
   if (demo) return;
   const depth = history.state?.navDepth;
-  sessionStorage.setItem(NAV_FROM_KEY, String(typeof depth === "number" ? depth : 0));
+  const current = typeof depth === "number" ? depth : 0;
+  sessionStorage.setItem(NAV_FROM_KEY, String(replace ? current - 1 : current));
 }
-export function navigate(path: string) {
+export function navigate(path: string, options?: { history: "replace" }) {
   const target = route(path);
+  const replace = options?.history === "replace";
   if (demo && target === location.pathname + location.hash) refresh();
+  else if (demo && replace) location.replace(target);
   else if (routeTo) {
-    markInAppNav();
-    void routeTo(target);
+    markInAppNav(replace);
+    void routeTo(target, options);
   } else {
-    markInAppNav();
-    location.assign(target);
+    markInAppNav(replace);
+    if (replace) location.replace(target);
+    else location.assign(target);
   }
 }
 
