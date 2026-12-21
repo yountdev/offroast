@@ -245,7 +245,7 @@
       "refersTo": "field-input",
       "description": "Full-width 44px form input with warm hairline border and terracotta focus ring.",
       "html": "<label class=\"ds-field-stack\"><span>Bag name</span><input class=\"ds-field\" type=\"text\" value=\"Worka Sakaro\" /></label>",
-      "css": ".ds-field-stack { display: grid; gap: 0.35rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.9rem; color: var(--color-muted, #56514a); } .ds-field { min-height: 2.75rem; width: 100%; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: var(--color-surface, #ffffff); padding: 0 0.85rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; color: var(--color-ink, #14120f); } .ds-field:hover { border-color: var(--color-muted, #56514a); } .ds-field:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+      "css": ".ds-field-stack { display: grid; gap: 0.35rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.9rem; color: var(--color-muted, #56514a); } .ds-field { min-height: 2.75rem; width: 100%; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: var(--color-surface, #ffffff); padding: 0 0.85rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; color: var(--color-ink, #14120f); } .ds-field:hover { border-color: var(--color-muted, #56514a); } .ds-field:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: -1px; }"
     },
     {
       "name": "State & Tasting Chips",

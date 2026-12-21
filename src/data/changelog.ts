@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-21-fields",
+    date: "2026-12-21",
+    title: "Tidier form fields",
+    highlights: [
+      {
+        lead: "Tidier fields",
+        body: "Selected fields have a simpler outline, and number settings show a small check when they save.",
+      },
+    ],
+  },
+  {
     id: "2026-12-20-demo",
     date: "2026-12-20",
     title: "Performance improvements",

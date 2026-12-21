@@ -165,7 +165,7 @@
   </div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
-    class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger focus-within:outline-danger" : "focus-within:outline-accent"} focus-within:outline-2 focus-within:outline-offset-2`}
+    class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger focus-within:outline-danger" : "focus-within:outline-accent"} focus-within:outline-2 focus-within:-outline-offset-1`}
     onclick={(e) => {
       if (e.target === e.currentTarget) input?.focus();
     }}

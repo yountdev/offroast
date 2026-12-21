@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldStatus from "../FieldStatus.svelte";
   import Icon from "../Icon.svelte";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
@@ -234,31 +235,31 @@
           <span class="settings-row-hint">Decaf reaches Ready and Peak this much sooner.</span>
         </label>
         <div class="settings-row-control">
-          <span class="text-label text-muted empty:hidden" role="status">
-            {#if decafStatus === "saving"}Saving…{:else if decafStatus === "saved"}Saved{/if}
-          </span>
-          <input
-            id="decaf-start"
-            class="field w-20 text-right tabular-nums"
-            type="text"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            data-shortcut-safe
-            aria-invalid={decafStatus === "error"}
-            aria-describedby={decafStatus === "error" ? "decaf-error" : undefined}
-            readonly={decafStatus === "saving"}
-            bind:value={decaf}
-            oninput={() => {
-              if (decafStatus !== "saving") decafStatus = "idle";
-            }}
-            onkeydown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitDecaf();
-              }
-            }}
-            onchange={commitDecaf}
-          />
+          <div class="relative">
+            <input
+              id="decaf-start"
+              class="field w-20 text-right tabular-nums"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              data-shortcut-safe
+              aria-invalid={decafStatus === "error"}
+              aria-describedby={decafStatus === "error" ? "decaf-error" : undefined}
+              readonly={decafStatus === "saving"}
+              bind:value={decaf}
+              oninput={() => {
+                if (decafStatus !== "saving") decafStatus = "idle";
+              }}
+              onkeydown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitDecaf();
+                }
+              }}
+              onchange={commitDecaf}
+            />
+            <FieldStatus status={decafStatus} />
+          </div>
           <span class="settings-unit">%</span>
         </div>
       </div>

@@ -105,7 +105,7 @@
   {#if status === "saving"}
     <span role="status">Saving…</span>
   {:else if status === "saved"}
-    <span role="status">Saved</span>
+    <span class="sr-only" role="status">Saved</span>
   {/if}
 </span>
 {#if published?.rest_days != null && !hasError}

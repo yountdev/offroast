@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FieldStatus from "./FieldStatus.svelte";
   import { guardUnsavedChanges } from "../lib/unsaved";
   import { actions } from "../lib/client";
   import { untrack } from "svelte";
@@ -96,31 +97,31 @@
         <span class="settings-row-hint">{field.hint}</span>
       </label>
       <div class="settings-row-control">
-        <span class="text-label text-muted empty:hidden" role="status">
-          {#if s === "saving"}Saving…{:else if s === "saved"}Saved{/if}
-        </span>
-        <input
-          id={`setting-${field.key}`}
-          class="field w-24 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-          type="number"
-          min={field.min}
-          step="1"
-          inputmode="numeric"
-          aria-invalid={s === "error"}
-          aria-describedby={s === "error" ? `${field.key}-error` : undefined}
-          readonly={s === "saving"}
-          bind:value={values[field.key]}
-          oninput={() => {
-            if (status[field.key] !== "saving") status[field.key] = "idle";
-          }}
-          onkeydown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commit(field);
-            }
-          }}
-          onchange={() => commit(field)}
-        />
+        <div class="relative">
+          <input
+            id={`setting-${field.key}`}
+            class="field w-24 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+            type="number"
+            min={field.min}
+            step="1"
+            inputmode="numeric"
+            aria-invalid={s === "error"}
+            aria-describedby={s === "error" ? `${field.key}-error` : undefined}
+            readonly={s === "saving"}
+            bind:value={values[field.key]}
+            oninput={() => {
+              if (status[field.key] !== "saving") status[field.key] = "idle";
+            }}
+            onkeydown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit(field);
+              }
+            }}
+            onchange={() => commit(field)}
+          />
+          <FieldStatus status={s} />
+        </div>
         <span class="settings-unit">{field.unit}</span>
       </div>
       {#if s === "error"}
