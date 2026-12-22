@@ -31,7 +31,7 @@
         <Icon name="arrow-counter-clockwise" size={16} />
         <span>Reset <span class="long">demo</span></span>
       </button>
-      <a class="signup" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
+      <a class="signup" href="/signup">Sign up</a>
     </div>
   </aside>
 {/if}

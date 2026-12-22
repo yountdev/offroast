@@ -101,7 +101,11 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
         <div class="answers">
           <details name="offroast-faq" open>
             <summary>Can I track my own coffee?</summary>
-            <p>You can <a href="/demo#/add">add your own bags in the demo</a>. Changes stay in this browser, and you can reset the demo anytime. {mode === "closed" ? "Sign-ups are closed for now." : mode === "invite" ? <>To keep them for good, <a href="/signup">create an account</a> with an invite.</> : <>To keep them for good, <a href="/signup">create an account</a>.</>}</p>
+            {mode === "open" ? (
+              <p>Yes. <a href="/signup">Create an account</a> to keep your bags for good. You can also <a href="/demo#/add">add them in the demo</a> first and bring them along when you sign up.</p>
+            ) : (
+              <p>You can <a href="/demo#/add">add your own bags in the demo</a>. Changes stay in this browser, and you can reset the demo anytime. {mode === "closed" ? "Sign-ups are closed for now." : <>To keep them for good, <a href="/signup">create an account</a> with an invite.</>}</p>
+            )}
           </details>
           <details name="offroast-faq">
             <summary>Do I need to log every brew?</summary>
@@ -127,6 +131,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
           <h2 id="closing-title">Go on, open<br /> the good stuff.</h2>
           <p>We’ve stocked the demo with {onHand.length}&nbsp;bags. No&nbsp;account&nbsp;needed.</p>
           <a class="action" href="/demo">Try the demo <Icon name="arrow-right" /></a>
+          {mode !== "closed" && <p class="join">Ready to track your own? <a href="/signup">Create an account</a>{mode === "invite" && " with your invite"}</p>}
           <div class="fan" aria-hidden="true">
             <div class="left"><BagArt coffee="Nyeri" /></div>
             <div class="right"><BagArt coffee="Guji" /></div>
@@ -413,6 +418,8 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .closing h2 { font-size: min(6.3vw, 5.625rem); }
   .closing p { margin-block: 1.25rem 1.75rem; max-width: min(35ch, 43%); font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }
   .landing .closing .action { min-height: 3.75rem; padding-inline: 2rem; font-size: 1.125rem; }
+  .closing .join { margin-block: 0.75rem 0; }
+  .landing .closing .join a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .fan { position: absolute; bottom: 0.5rem; right: 0; width: 49%; aspect-ratio: 1.49; pointer-events: none; }
   .fan > div {
     position: absolute;
@@ -427,9 +434,9 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .fan .center { --x: 0%; --y: 0%; --angle: -1deg; }
   @media (prefers-reduced-motion: no-preference) {
     .fan > div { transition: transform 520ms var(--ease); }
-    .closing .action:is(:hover, :focus-visible) + .fan .left { --angle: -26deg; --y: 9%; }
-    .closing .action:is(:hover, :focus-visible) + .fan .right { --angle: 26deg; --y: 7%; }
-    .closing .action:is(:hover, :focus-visible) + .fan .center { --angle: 0deg; --y: -6%; }
+    .closing .action:is(:hover, :focus-visible) ~ .fan .left { --angle: -26deg; --y: 9%; }
+    .closing .action:is(:hover, :focus-visible) ~ .fan .right { --angle: 26deg; --y: 7%; }
+    .closing .action:is(:hover, :focus-visible) ~ .fan .center { --angle: 0deg; --y: -6%; }
   }
   @media (max-width: 62rem) {
     h1 { font-size: 7.25vw; }

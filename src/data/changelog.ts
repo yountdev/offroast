@@ -6,7 +6,7 @@ export interface ChangelogHighlight {
 }
 
 /** Links that open without an account. Everything else leads signed-out visitors to sign-in. */
-export const opensSignedOut = (href: string) => /^\/(?:help|demo|changelog|privacy|terms)(?:[/#?]|$)/.test(href);
+export const opensSignedOut = (href: string) => /^\/(?:help|demo|signup|changelog|privacy|terms)(?:[/#?]|$)/.test(href);
 
 export interface ChangelogEntry {
   /** Stable identifier (YYYY-MM-DD or YYYY-MM-DD-slug), newest first. */
@@ -22,6 +22,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: "2026-12-23",
+    date: "2026-12-23",
+    title: "Off Roast is open to everyone",
+    highlights: [
+      {
+        lead: "Create an account",
+        body: "Anyone can now sign up with an email address and bring along bags they added in the demo.",
+        href: "/signup",
+        linkLabel: "Sign up",
+      },
+    ],
+  },
   {
     id: "2026-12-22",
     date: "2026-12-22",
