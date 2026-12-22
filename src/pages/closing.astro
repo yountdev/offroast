@@ -17,8 +17,8 @@ const over = Date.parse(session.deletingAt) <= Date.now();
   <main class="grid min-h-dvh place-items-center p-6">
     <div class="card">
       <div class="mb-4 flex"><Wordmark /></div>
-      <h1 class="page-title mb-3">{over ? "Your account is being deleted" : `Your account will be deleted on ${date}`}</h1>
-      <p class="muted mb-4">{over ? "It can’t be kept anymore." : "Until then you can keep it, with everything still in it."}</p>
+      <h1 class="page-title mb-3">{over ? "Your account is being deleted" : "Account set to be deleted"}</h1>
+      <p class="muted mb-4">{over ? "It can’t be kept anymore." : `Everything in it goes on ${date}. Until then, you can still keep it.`}</p>
       {kept?.error && <p class="note note-error mb-4" role="alert">{kept.error.message}</p>}
       <div class="flex flex-wrap gap-2">
         {!over && <form data-astro-reload method="post" action={actions.account.keep}><button class="btn" type="submit">Keep my account</button></form>}

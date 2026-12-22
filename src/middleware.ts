@@ -17,6 +17,10 @@ function secure(response: Response) {
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("X-Frame-Options", "DENY");
     headers.set("Referrer-Policy", "no-referrer");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+    // The dev server adds inline scripts of its own.
+    if (import.meta.env.PROD) headers.set("Content-Security-Policy", __CSP__);
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
   } catch {
     // immutable headers on redirects
