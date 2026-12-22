@@ -36,7 +36,7 @@ describe.each(Object.entries(ALL))("%s email", (_, message) => {
   it("has at most one button and loads only our own pictures", () => {
     expect(html.match(/class="button-text"/g)?.length ?? 0).toBe(message.action ? 1 : 0);
     expect([...html.matchAll(/(?:src|srcset)="([^"]*)"/g)].map((m) => m[1])).toEqual(
-      ["logo/wordmark-email-dark", "logo/wordmark-email", ...(message.sunset ? ["sunset-email"] : [])].map((name) => `${ORIGIN}/brand/${name}.svg`),
+      ["logo/wordmark-email-dark", "logo/wordmark-email", ...(message.sunset ? ["sunset-email-dark", "sunset-email"] : [])].map((name) => `${ORIGIN}/brand/${name}.svg`),
     );
     expect(html).not.toMatch(/<script|<link|url\(|@import/i);
     expect(html).not.toMatch(/display:\s*none|visibility:\s*hidden|font-size:0[^<]*>[^<&]/i);
@@ -65,7 +65,7 @@ it("keeps the sunset to sign-in and sign-up", () => {
 });
 
 it("links to pictures that stand on their own", () => {
-  for (const name of ["logo/wordmark-email", "logo/wordmark-email-dark", "sunset-email"]) {
+  for (const name of ["logo/wordmark-email", "logo/wordmark-email-dark", "sunset-email", "sunset-email-dark"]) {
     const svg = readFileSync(`public/brand/${name}.svg`, "utf8");
     expect(svg).toMatch(/^<svg xmlns="[^"]+" width="\d+" height="\d+" viewBox=/);
     expect(svg).not.toMatch(/<script|<text|<style|href|url\(/i);

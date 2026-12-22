@@ -16,8 +16,8 @@ export interface Message {
 }
 
 // Brand direction F. The colors match DESIGN.md, since emails can't use the app's CSS.
-const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sky: "#d2482b" };
-const DARK = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715" };
+const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sunset: ["#d2482b", "#8a2338", "#5a1324"] };
+const DARK = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715", sunset: ["#7d2f1f", "#541726", "#320b16"] };
 const FONT = "font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
 const escape = (text: string) => text.replace(/'/g, "’").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -41,9 +41,13 @@ const button = ({ label, url }: NonNullable<Message["action"]>) => `
 const codeBox = (code: string) =>
   `<p class="page ink" style="margin:8px 0 24px;padding:16px 8px;border-radius:6px;background:${LIGHT.page};${FONT};font-size:28px;font-weight:700;line-height:1.25;letter-spacing:3px;text-align:center;color:${LIGHT.ink}">${escape(spaced(code))}</p>`;
 
-// The color behind it keeps the strip when images are blocked, and in Outlook 2016 and older, which can't show SVG.
-const sunset = (origin: string) =>
-  `<tr><td bgcolor="${LIGHT.sky}" height="56" style="height:56px;padding:0;background:${LIGHT.sky};font-size:0;line-height:0"><img src="${origin}/brand/sunset-email.svg" width="558" height="96" alt="" style="display:block;border:0;width:100%;height:auto"></td></tr>`;
+// Stripes show in the picture's place when images are blocked. They stop above its curved edge, which is see-through.
+const stripes = ([sky, hill, ground]: readonly string[]) => `linear-gradient(${sky} 60%,${hill} 60%,${hill} 76%,${ground} 76%,${ground} 86%,transparent 86%)`;
+// Outlook ignores the stripes, and 2016 and older can't show SVG, so it gets a plain color behind the picture.
+const sunset = (origin: string) => `<tr>
+<!--[if mso]><td bgcolor="${LIGHT.sunset[2]}" height="188" style="padding:0"><![endif]--><!--[if !mso]><!--><td style="padding:0;font-size:0;line-height:0"><!--<![endif]-->
+<picture><source srcset="${origin}/brand/sunset-email-dark.svg" media="(prefers-color-scheme:dark)"><img class="sunset" src="${origin}/brand/sunset-email.svg" width="558" height="188" alt="" style="display:block;border:0;width:100%;height:auto;background-image:${stripes(LIGHT.sunset)}"></picture>
+</td></tr>`;
 
 // Gmail ignores the dark version, so the light one sits on a white plate that shows only on dark backgrounds. The plate reaches 8px past the text edge.
 const logo = (origin: string) =>
@@ -56,7 +60,8 @@ const darkRules = `
 .ink{color:${DARK.ink}!important}
 .muted{color:${DARK.muted}!important}
 .button{background:${DARK.button}!important}
-.button-text{color:${DARK.onButton}!important}`;
+.button-text{color:${DARK.onButton}!important}
+.sunset{background-image:${stripes(DARK.sunset)}!important}`;
 
 export function renderHtml({ subject, heading, body, action, code, note, notYou, footer, sunset: showSunset }: Message, origin: string): string {
   const content = [
@@ -85,7 +90,7 @@ export function renderHtml({ subject, heading, body, action, code, note, notYou,
 <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.card}" style="max-width:560px;text-align:left;background:${LIGHT.card};border:1px solid ${LIGHT.line};border-radius:6px;border-collapse:separate;overflow:hidden">
 <tr><td class="logo${showSunset ? "" : " rule"}" style="padding:13px 24px${showSunset ? "" : `;border-bottom:1px solid ${LIGHT.line}`}">${logo(origin)}</td></tr>
 ${showSunset ? sunset(origin) : ""}
-<tr><td class="pad" style="padding:32px 32px 8px">
+<tr><td class="pad" style="padding:${showSunset ? 20 : 32}px 32px 8px">
 ${content.filter(Boolean).join("\n")}
 </td></tr>
 <tr><td class="pad" style="padding:0 32px 16px"><div class="rule" style="border-top:1px solid ${LIGHT.line};padding-top:18px">
