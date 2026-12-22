@@ -24,7 +24,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
     ) : (
       <>
         <noscript><p class="mb-4">Enable JavaScript to create an account.</p></noscript>
-        <Login client:load siteKey={siteKey(env)} signup={mode} {invite} />
+        <Login client:load siteKey={siteKey(env)} signup={mode} {invite} sender={env.MAIL_FROM} />
       </>
     )
   }
