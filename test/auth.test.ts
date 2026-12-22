@@ -31,7 +31,7 @@ beforeAll(async () => void (d1 = await localD1()), 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
-  await db().batch(["DELETE FROM login_tokens", "DELETE FROM invites", "DELETE FROM passkeys", "DELETE FROM sessions", "DELETE FROM settings WHERE user_id = 0", "DELETE FROM users WHERE id > 1"].map((sql) => db().prepare(sql)));
+  await db().batch(["DELETE FROM usage_counters", "DELETE FROM login_tokens", "DELETE FROM invites", "DELETE FROM passkeys", "DELETE FROM sessions", "DELETE FROM settings WHERE user_id = 0", "DELETE FROM users WHERE id > 1"].map((sql) => db().prepare(sql)));
 });
 
 const mode = (value: string) => db().prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(value).run();
