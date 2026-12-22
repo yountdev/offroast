@@ -1,8 +1,10 @@
 ---
+import { WORDMARK, WORDMARK_REVERSED } from "../../shared/brand";
+
 const { reversed = false } = Astro.props;
 ---
 
 <picture>
-  {!reversed && <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" />}
-  <img src={reversed ? "/brand/wordmark-reversed.svg" : "/brand/wordmark.svg"} width="145" height="31" alt="Off Roast" />
+  {!reversed && <source media="(prefers-color-scheme: dark)" srcset={WORDMARK_REVERSED} />}
+  <img src={reversed ? WORDMARK_REVERSED : WORDMARK} width="145" height="31" alt="Off Roast" />
 </picture>

@@ -6,22 +6,10 @@
   aria-hidden="true"
   class="block h-auto w-full"
 >
-  <defs>
-    <clipPath id="wordmark-bean-left" clipPathUnits="userSpaceOnUse">
-      <path d="M0 0 H12 C9 7.5 15 16.5 12 24 H0 Z" />
-    </clipPath>
-    <clipPath id="wordmark-bean-right" clipPathUnits="userSpaceOnUse">
-      <path d="M12 0 H24 V24 H12 C15 16.5 9 7.5 12 0 Z" />
-    </clipPath>
-    <mask id="wordmark-bean-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
-      <rect width="24" height="24" fill="#fff" />
-      <path d="M12 3 C9.3 8.4 14.7 15.6 12 21" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round" />
-    </mask>
-  </defs>
   <g transform="translate(-40 -630) scale(29.1667)">
-    <g transform="rotate(-16 12 12)" mask="url(#wordmark-bean-mask)">
-      <ellipse cx="12" cy="12" rx="8.3" ry="9.6" class="fill-ink dark:fill-bean-cream" clip-path="url(#wordmark-bean-left)" />
-      <ellipse cx="12" cy="12" rx="8.3" ry="9.6" fill="var(--color-accent)" clip-path="url(#wordmark-bean-right)" />
+    <g transform="rotate(-16 12 12)">
+      <path class="fill-ink dark:fill-bean-cream" d="M11.372 2.428A.85 .85 0 0 0 11.24 2.62C10.613 3.874 10.282 5.4 10.392 7.378C10.473 8.835 10.782 10.371 11.169 12.178C11.506 13.752 11.832 15.293 11.911 16.716C12.003 18.377 11.736 19.628 11.24 20.62A.85 .85 0 0 0 11.372 21.572A8.3 9.6 0 0 1 11.372 2.428Z" />
+      <path fill="var(--color-accent)" d="M12.628 2.428A.85 .85 0 0 1 12.76 3.38C12.264 4.372 11.997 5.623 12.089 7.284C12.168 8.707 12.494 10.248 12.831 11.822C13.218 13.629 13.527 15.165 13.608 16.622C13.718 18.6 13.387 20.126 12.76 21.38A.85 .85 0 0 1 12.628 21.572A8.3 9.6 0 0 0 12.628 2.428Z" />
     </g>
   </g>
   <g fill="var(--color-ink)">

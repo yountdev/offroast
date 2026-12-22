@@ -1,3 +1,4 @@
+import { WORDMARK } from "../shared/brand";
 import type { Family } from "../shared/schemas";
 import { houseLotHeadline, type RewindReport } from "./rewind";
 import { compareFamilies, FAMILY_TONE, type FamilyTone, formatWeight, plural } from "./ui";
@@ -27,7 +28,7 @@ const WORDMARK_RATIO = 4076 / 870;
 
 async function loadWordmark(height: number): Promise<HTMLImageElement | null> {
   try {
-    const res = await fetch("/brand/wordmark.svg");
+    const res = await fetch(WORDMARK);
     if (!res.ok) return null;
     const svg = (await res.text()).replace("<svg ", `<svg width="${Math.round(height * WORDMARK_RATIO)}" height="${height}" `);
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));

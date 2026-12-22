@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { WORDMARK, WORDMARK_REVERSED } from "../shared/brand";
   import { demo, route } from "../lib/client";
   import Icon from "./Icon.svelte";
   import { onMount, tick, untrack } from "svelte";
@@ -1206,8 +1207,8 @@
 
               <div class="mt-6 flex items-center justify-between gap-2 border-t border-line pt-4 font-ui text-label text-muted">
                 <picture>
-                  <source media="(prefers-color-scheme: dark)" srcset="/brand/wordmark-reversed.svg" />
-                  <img src="/brand/wordmark.svg" width="105" height="22" alt="Off Roast" class="block h-[1.35rem] w-auto" />
+                  <source media="(prefers-color-scheme: dark)" srcset={WORDMARK_REVERSED} />
+                  <img src={WORDMARK} width="105" height="22" alt="Off Roast" class="block h-[1.35rem] w-auto" />
                 </picture>
                 <span>offroast.app</span>
               </div>

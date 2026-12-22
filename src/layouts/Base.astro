@@ -3,6 +3,7 @@ import "@fontsource-variable/schibsted-grotesk/wght.css";
 import fontLatin from "@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url";
 import "../styles/global.css";
 
+import { FAVICON } from "../shared/brand";
 import { JS_FLAG } from "../shared/csp.mjs";
 
 interface Props {
@@ -61,7 +62,7 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
     {!landing && !listed && (!Astro.props.demo || Astro.props.preview) && <meta name="robots" content="noindex, nofollow" />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
-    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href={FAVICON} type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/brand/touch-icon.png" />
     {!publicBrand && <link rel="manifest" href="/manifest.webmanifest" />}
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />

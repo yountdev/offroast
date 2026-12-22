@@ -127,6 +127,11 @@
     accent-color: var(--color-accent);
     caret-color: var(--color-accent);
   }
+  /* Set at the end of public pages, whose own background covers the rest. Safari uses the body's color. */
+  html[data-at-footer],
+  html[data-at-footer] body {
+    background-color: var(--color-ground);
+  }
   body:has(#main-content) {
     display: flex;
     min-height: 100dvh;
