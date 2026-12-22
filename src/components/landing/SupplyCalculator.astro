@@ -203,6 +203,32 @@ const bars = Array.from({ length: count }, (_, i) => {
   less.addEventListener("click", () => nudge(less, () => weekly.stepDown()));
   more.addEventListener("click", () => nudge(more, () => weekly.stepUp()));
   weekly.addEventListener("input", updateEstimate);
+
+  // Native range inputs change while scrolling past them on Android, and only drag from the thumb on iOS.
+  const meter = weekly.closest<HTMLElement>(".meter")!;
+  let press: { id: number; x: number; y: number; dragging: boolean } | null = null;
+  function moveTo(x: number) {
+    const { left, width } = weekly.getBoundingClientRect();
+    weekly.valueAsNumber = min + (x - left) / width * (max - min);
+    updateEstimate();
+  }
+  meter.addEventListener("pointerdown", event => {
+    if (event.target === weekly || !event.isPrimary || event.button !== 0) return;
+    meter.setPointerCapture(event.pointerId);
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+  });
+  meter.addEventListener("pointermove", event => {
+    if (press?.id !== event.pointerId) return;
+    const dx = Math.abs(event.clientX - press.x);
+    press.dragging ||= dx > 4 && dx > Math.abs(event.clientY - press.y);
+    if (press.dragging) moveTo(event.clientX);
+  });
+  meter.addEventListener("pointerup", event => {
+    if (press?.id !== event.pointerId) return;
+    press = null;
+    moveTo(event.clientX);
+  });
+  meter.addEventListener("pointercancel", () => { press = null; });
   updateEstimate();
 
   if (motion.matches) {
@@ -341,6 +367,10 @@ const bars = Array.from({ length: count }, (_, i) => {
     cursor: pointer;
   }
   input:disabled { cursor: default; }
+  @media (pointer: coarse) {
+    .meter { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+    input { pointer-events: none; }
+  }
   input::-webkit-slider-runnable-track { height: 100%; }
   input::-webkit-slider-thumb { appearance: none; width: 0; height: 100%; }
   input::-moz-range-thumb { width: 0; height: 100%; border: none; }

@@ -6,7 +6,7 @@ import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueL
 import { authenticationOptions, deletePasskey, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
-import { LIMITS } from "../src/lib/limits";
+import { LIMITS, whenEmailWorks } from "../src/lib/limits";
 import { emailPurpose, findUserByEmail, hashInvite, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
 import { getSettings } from "../src/lib/db/stats";
 import { loadQueue } from "../src/views/Queue";
@@ -279,4 +279,17 @@ test("a failed activity log doesn't fail the sign-in", async () => {
   await expect(recordEvent(db(), 999, "signin_email")).resolves.toBeUndefined();
   expect(error).toHaveBeenCalledOnce();
   error.mockRestore();
+});
+
+test("people are told when the day's emails have run out, whoever they are", async () => {
+  await whenEmailWorks(db());
+  send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
+  await ask(OWNER);
+  await expect(whenEmailWorks(db())).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  await whenEmailWorks(db(), Date.now() + HOUR);
+  await db().prepare("DELETE FROM settings WHERE key = 'email_paused_until'").run();
+
+  send.mockRejectedValueOnce(Object.assign(new Error("bad address"), { code: "E_RECIPIENT_NOT_ALLOWED" }));
+  await ask(OWNER);
+  await whenEmailWorks(db());
 });
