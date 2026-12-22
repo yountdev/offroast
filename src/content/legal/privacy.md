@@ -1,35 +1,55 @@
-Off Roast is a small app run by one person. It has no ads and no analytics, and your data is never sold.
+Off Roast is a small app run by Matt Yount in the United States. It has no ads, it doesn’t track you across other sites, and your data is never sold.
+
+For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app).
 
 ## What it stores
 
 - Your email address and time zone.
-- The coffee you add: bags, dates, notes, photos, orders and settings.
+- The coffee you add: bags, dates, notes, photos, orders, prices if you track them, and settings.
 - For each passkey, its name and public key. Your fingerprint, face or screen lock never leaves your device.
 - For each signed-in device, a label such as “Safari on iPhone” and when it was last used.
-- Sign-ins and changes to your email or passkeys, for 90 days.
+- Sign-ins and changes to your account, for 90 days.
 
-## Cookies
+Location and camera details are removed from JPEG, PNG and WebP photos when you add them.
 
-Off Roast sets a cookie to keep you signed in, and a short-lived one while you sign in by email. The demo keeps its data in your browser.
+If you ask for a sign-up email but don’t finish, your address is removed within two days. Copies can stay in backups until they expire.
+
+## Why it’s used
+
+Your account and coffee data are used to run the app you signed up for. You need to give an email address to have an account. Sign-in history, spam checks, visit counts and backups are used to keep the app secure, working and recoverable, which is a legitimate interest.
+
+## Cookies and browser storage
+
+Off Roast sets a cookie to keep you signed in until you sign out or don’t use it for 30 days, and a short-lived one while you sign in by email. It also keeps unsaved drafts and display choices in your browser. The demo keeps its data in your browser.
 
 ## Who else handles it
 
-Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form. Cloudflare sees your IP address when you visit, and its server logs can include it for a few days. Off Roast doesn’t save IP addresses in its database.
+Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form, which looks at details such as your IP address and browser.
 
-An encrypted copy of the database and photos is also saved to GitHub once a month, in case something happens to the Cloudflare account. GitHub can’t open it.
+- **Server logs:** Cloudflare sees your IP address when you visit. Its logs can include it, along with your browser type and the pages you open, for 7 days. Off Roast doesn’t save IP addresses in its database.
+- **Visit counts:** on public pages, such as the home page, help and demo, Cloudflare Web Analytics counts visits and measures how fast pages load. It doesn’t use cookies or keep your IP address.
+- **Email records:** Cloudflare keeps a record of emails sent for about a month. It can keep addresses that bounce or report spam for longer.
 
-When you add a product link, Off Roast opens that page to look for photos. The photo choices then load in your browser from the shop’s own site.
+A copy of the database and photos is also saved to GitHub once a month, in case something happens to the Cloudflare account. It’s encrypted on a temporary GitHub machine before it’s saved, and GitHub doesn’t have the key to open the saved copy.
+
+When you add a product link, Off Roast opens that page and saves a photo from it. If you pick a different photo, the choices load in your browser from the shop or its image host, which can see your IP address.
+
+Off Roast is run from the United States. Your data may be handled there and in other countries where Cloudflare and GitHub operate. Cloudflare’s data terms include safeguards for data from the EU and UK.
 
 ## Your choices
 
-In [Settings, Account](/settings/account) you can change your email, sign out devices, delete your account or export your data as a file. The file has everything except your photos.
+In [Settings, Account](/settings/account) you can change your email, sign out devices, delete your account or export your data as a file. The file has your bags, orders, tags and settings. It leaves out photos, recently deleted bags and account details such as your email and devices.
 
-## Deleting your account
+You can also email to ask for a copy of all your data, including photos, or to have it corrected, deleted, limited or moved, or to object to how it’s used. You’ll get an answer within a month. If you’re in the EU or UK, you can also complain to your data protection regulator.
 
-Your account closes right away. You can change your mind for 7 days. After that, your bags, photos, settings and email address are removed from the app.
+## Deleting bags and accounts
 
-Backups can’t be edited, so copies of your bags, settings and email address stay in them until they expire. Daily backups expire after 35 days, monthly ones after about 13 months. The encrypted copies on GitHub, which also hold photos, are kept for about a year. They’re only used to recover from a failure.
+Bags you delete are kept with their photos for 30 days, so you can restore them.
 
-## Questions
+When you delete your account, you’re signed out everywhere right away. You can change your mind for 7 days. After that, your bags, photos, settings, passkeys, sign-in history and email address are removed from the app.
 
-[Open an issue on GitHub](https://github.com/yountdev/offroast/issues). Issues are public, so leave out anything private.
+Backups aren’t edited, so copies stay in them until they expire. Daily backups expire after 35 days, monthly ones after about 13 months. They hold everything except your photos. The encrypted copies on GitHub, which also hold photos, are kept for about a year. Backups are only used to recover from a failure.
+
+## Changes
+
+If this page changes in an important way, you’ll get an email before the change takes effect.

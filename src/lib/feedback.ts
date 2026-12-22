@@ -1,4 +1,6 @@
 export const ISSUES = "https://github.com/yountdev/offroast/issues/new";
+/** For anything private. Issues are public. */
+export const CONTACT = "privacy@offroast.app";
 
 export const feedbackUrl = (kind: "bug" | "feature") =>
   kind === "bug"

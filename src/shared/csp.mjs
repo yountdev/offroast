@@ -2,12 +2,17 @@
 export const JS_FLAG = 'document.documentElement.dataset.js="";';
 
 const TURNSTILE = "https://challenges.cloudflare.com";
+const ANALYTICS = "https://static.cloudflareinsights.com";
 
-/** @param {string[]} scriptHashes */
-export const contentSecurityPolicy = (scriptHashes) =>
+/**
+ * @param {string[]} scriptHashes
+ * @param {boolean} [analytics]
+ */
+export const contentSecurityPolicy = (scriptHashes, analytics = false) =>
   [
     "default-src 'self'",
-    `script-src 'self' ${TURNSTILE} ${scriptHashes.map((h) => `'sha256-${h}'`).join(" ")}`,
+    `script-src 'self' ${TURNSTILE} ${analytics ? `${ANALYTICS} ` : ""}${scriptHashes.map((h) => `'sha256-${h}'`).join(" ")}`,
+    `connect-src 'self'${analytics ? " https://cloudflareinsights.com" : ""}`,
     `frame-src ${TURNSTILE}`,
     // Charts set their sizes with style attributes.
     "style-src 'self' 'unsafe-inline'",

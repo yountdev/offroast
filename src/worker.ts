@@ -1,6 +1,7 @@
 import { handle } from "@astrojs/cloudflare/handler";
 import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-association";
 import { purgeAccounts } from "./lib/auth/account";
+import { pruneLoginTokens } from "./lib/auth/email-link";
 import { pruneEvents } from "./lib/auth/events";
 import { pruneSessions } from "./lib/auth/sessions";
 import { writeBackup } from "./lib/backup";
@@ -21,6 +22,7 @@ async function nightly(env: Env, time: Date) {
   await pruneTombstones(env.DB, time.getTime());
   await pruneSessions(env.DB, time.getTime());
   await pruneEvents(env.DB, time.getTime());
+  await pruneLoginTokens(env.DB, time.getTime());
   await pruneCounters(env.DB, time.getTime());
   await purgeDeletedBags(env.DB, env.BACKUPS, time.getTime());
   await purgeAccounts(env.DB, env.BACKUPS, time.getTime());

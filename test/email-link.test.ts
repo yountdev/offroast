@@ -6,6 +6,7 @@ import {
   issueLoginCode,
   issueLoginToken,
   newCode,
+  pruneLoginTokens,
   redeemLoginCode,
 } from "../src/lib/auth/email-link";
 import { localD1 } from "./helpers/d1";
@@ -77,4 +78,11 @@ describe("email sign-in", () => {
     expect(await redeemLoginCode(db(), late, "browser-a", T0 + 16 * MIN)).toBe("expired");
     expect(await issueLoginCode(db(), token, T0 + 16 * MIN)).toBeNull();
   });
+});
+
+it("removes addresses that never finished signing up after a day", async () => {
+  await issue("browser-a", T0 - 25 * 60 * MIN);
+  await issue("browser-b", T0 - 23 * 60 * MIN);
+  await pruneLoginTokens(db(), T0);
+  expect(await db().prepare("SELECT count(*) AS n FROM login_tokens").first("n")).toBe(1);
 });

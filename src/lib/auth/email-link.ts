@@ -25,6 +25,9 @@ export const withinAddressLimit = (email: string, now: number) => {
   return { sql: `${sent} < ? AND ${sent} < ?`, binds: [email, iso(now - HOUR), MAX_PER_HOUR, email, iso(now - DAY), MAX_PER_DAY] };
 };
 
+/** Addresses are kept for a day to limit emails, then removed. */
+export const pruneLoginTokens = (db: D1Database, now: number) => db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)).run();
+
 /** Null when the address has had too many emails lately. */
 export async function issueLoginToken(db: D1Database, to: VerifiedEmail, browser: string, now = Date.now()): Promise<string | null> {
   const token = randomToken();

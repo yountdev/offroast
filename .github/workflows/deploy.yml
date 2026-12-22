@@ -82,6 +82,8 @@ jobs:
       - name: Build
         env:
           SITE_URL: https://${{ secrets.APP_DOMAIN }}
+          # Public: it appears in the page source.
+          ANALYTICS_TOKEN: 4273976cd04d49a4be32766dbf278e99
         run: npm run build
       - name: Record a D1 restore point
         run: |

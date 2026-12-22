@@ -1,3 +1,4 @@
+import { stripPhotoMetadata } from "./photo-metadata";
 import { LIMITS } from "./limits";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -192,17 +193,18 @@ export async function storeBagImageBytes(
   db: D1Database,
   userId: number,
   bagId: number,
-  bytes: ArrayBuffer,
+  original: ArrayBuffer,
   contentType: string,
   oldKey?: string | null,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
-  if (isHeif(bytes, rawType)) return { ok: false, reason: HEIF_REASON };
+  if (isHeif(original, rawType)) return { ok: false, reason: HEIF_REASON };
   const ext = EXT_BY_TYPE[rawType];
   if (!ext) return { ok: false, reason: `Unsupported image type (${rawType || "unknown"}).` };
-  if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) {
+  if (!original.byteLength || original.byteLength > MAX_IMAGE_BYTES) {
     return { ok: false, reason: "Image must be under 5 MB." };
   }
+  const bytes = stripPhotoMetadata(original, rawType);
   const used = await db
     .prepare(
       `SELECT (SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
