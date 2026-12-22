@@ -2,6 +2,10 @@
 
 There are two kinds of backup. Use the SQL dump unless you only need the collection.
 
+If the Cloudflare account is gone, use the encrypted monthly copy in the private `offroast-offsite-backups` repository.
+Its README covers downloading and decrypting it, which needs the private key. Then continue here from step 2. Photos
+aren't in any of these backups.
+
 ## From a SQL dump
 
 The `offroast-backup` Worker saves the whole database every night at 07:30 UTC, including passkeys and sessions, as
@@ -27,8 +31,8 @@ The `offroast-backup` Worker saves the whole database every night at 07:30 UTC, 
    npx wrangler d1 execute offroast-restored --remote --file restore.sql
    ```
 
-4. Set the `DB` binding's `database_name` and `database_id` in `wrangler.jsonc`, and `DATABASE_ID` in
-   `workers/backup/wrangler.jsonc`, to the new database. Then commit and push.
+4. Set the `DB` binding's `database_name` and `database_id` in `wrangler.jsonc`, and `database_id` and
+   `DATABASE_ID` in `workers/backup/wrangler.jsonc`, to the new database. Then commit and push.
 
 The files hold sign-in data. Delete them from your computer when you're done.
 
@@ -63,7 +67,7 @@ you delete it.
    ```
 
 4. In `wrangler.jsonc`, set the `DB` binding's `database_name` and `database_id` to the new database.
-   Set `DATABASE_ID` in `workers/backup/wrangler.jsonc` to the same ID, so the nightly dumps follow it.
+   Set `database_id` and `DATABASE_ID` in `workers/backup/wrangler.jsonc` to the same ID, so the nightly dumps follow it.
 
 5. Create the tables, then load the backup:
 
