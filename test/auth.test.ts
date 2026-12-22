@@ -26,7 +26,7 @@ const OWNER = "owner@example.com";
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
 const send = vi.fn(async (_: { to: string; subject: string; text: string }) => ({}));
-const env = () => ({ DB: db(), EMAIL: { send } as unknown as SendEmail, MAIL_FROM: "coffee@example.com" });
+const env = () => ({ DB: db(), EMAIL: { send } as unknown as SendEmail, MAIL_FROM: "coffee@example.com", ORIGIN: "https://coffee.example.com" });
 
 beforeAll(async () => void (d1 = await localD1()), 60_000);
 afterAll(() => d1?.dispose());

@@ -1,5 +1,6 @@
 import { conflict, DbError } from "../db/errors";
-import { CONTACT } from "../feedback";
+import type { Message } from "../email/layout";
+import { deletionEmail, emailChangedEmail, newAddressCodeEmail, oldAddressEmail, passkeyAddedEmail, passkeyRemovedEmail } from "../email/messages";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
@@ -44,24 +45,17 @@ export async function accountOverview(db: D1Database, session: Session, now = Da
 
 const emailOf = (db: D1Database, userId: number) => db.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<string>("email");
 
-const NOTICES = {
-  passkey_added: ["A passkey was added to your Off Roast account", "A new passkey can now sign in to your account."],
-  passkey_removed: ["A passkey was removed from your Off Roast account", "A passkey was removed, and your other devices were signed out."],
-} as const;
+const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemovedEmail };
 
 /** Tells the owner of an account about a change to it. Run it after responding. */
 export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: keyof typeof NOTICES) {
   const email = await emailOf(env.DB, userId);
-  if (email) await notify(env, email, NOTICES[kind][0], [NOTICES[kind][1]]);
+  if (email) await notify(env, email, NOTICES[kind](env.ORIGIN));
 }
 
-const NOT_YOU = "If this wasn't you, sign in, remove any passkeys you don't recognize and sign out your other devices.";
-// The old address can no longer get a sign-in link.
-const NOT_YOU_OLD_ADDRESS = `If this wasn't you, sign in with a passkey and change the email back. If you don't have one, email ${CONTACT} for help.`;
-
-async function notify(env: MailEnv, to: string, subject: string, lines: string[], footer = NOT_YOU) {
+async function notify(env: MailEnv, to: string, message: Message) {
   try {
-    await sendMail(env, to, subject, lines, [footer]);
+    await sendMail(env, to, message);
   } catch (err) {
     console.error("Account notice failed", (err as { code?: string })?.code);
   }
@@ -96,7 +90,7 @@ export async function requestEmailChange(env: MailEnv, session: Session, input: 
   return async () => {
     try {
       if (await findUserByEmail(env.DB, email)) return;
-      await sendMail(env, email, `Off Roast code: ${code}`, [`Type this code in Off Roast to use this address for your account: ${code}`, "", "It works once and expires in 10 minutes."]);
+      await sendMail(env, email, newAddressCodeEmail(email, code));
     } catch (err) {
       console.error("Email change code failed", (err as { code?: string })?.code);
     }
@@ -131,10 +125,9 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
   if (moved.meta.changes === 0) throw expired();
   await endOtherSessions(db, session.userId, session.idHash);
   await recordEvent(db, session.userId, "email_changed", null, now);
-  const subject = "Your Off Roast email changed";
   return {
     email: row.email,
-    notices: () => Promise.all([notify(env, old!, subject, [`Your account now uses a different address, and your other devices were signed out.`], NOT_YOU_OLD_ADDRESS), notify(env, row.email, subject, ["Your account now uses this address."])]),
+    notices: () => Promise.all([notify(env, old!, oldAddressEmail(env.ORIGIN)), notify(env, row.email, emailChangedEmail(env.ORIGIN))]),
   };
 }
 
@@ -152,7 +145,7 @@ export async function scheduleDeletion(env: MailEnv, session: Session, typedEmai
   await recordEvent(db, session.userId, "deletion_started", null, now);
   return {
     deletingAt: at,
-    notice: () => notify(env, email, "Your Off Roast account will be deleted", [`Your account and everything in it will be deleted in ${GRACE_DAYS} days.`, "", "To keep it, sign in before then and choose Keep my account."]),
+    notice: () => notify(env, email, deletionEmail(env.ORIGIN, GRACE_DAYS)),
   };
 }
 

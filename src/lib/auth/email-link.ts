@@ -2,10 +2,12 @@ import type { AstroCookies } from "astro";
 import type { RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
+import { render, type Message } from "../email/layout";
+import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
 import { beforeEmail, pauseEmail } from "../limits";
 import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
 
-export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB">;
+export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN">;
 
 const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
@@ -146,11 +148,9 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
   return used ? verified(used) : "expired";
 }
 
-const FOOTER = (email: string) => ["", "If you didn't ask for this, you can ignore it.", "", `Sent to ${email} because someone entered it on Off Roast.`];
-
-async function deliver(env: MailEnv, to: string, subject: string, lines: string[], footer: string[] = FOOTER(to).slice(1)) {
+async function deliver(env: MailEnv, to: string, message: Message) {
   try {
-    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, "", ...footer].join("\n") });
+    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message) });
   } catch (err) {
     if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB);
     throw err;
@@ -158,29 +158,13 @@ async function deliver(env: MailEnv, to: string, subject: string, lines: string[
 }
 
 /** Counts every email to members, so a bug or abuse can't run through the quota. */
-export async function sendMail(env: MailEnv, ...mail: [to: string, subject: string, lines: string[], footer?: string[]]) {
+export async function sendMail(env: MailEnv, to: string, message: Message) {
   await beforeEmail(env.DB);
-  await deliver(env, ...mail);
+  await deliver(env, to, message);
 }
 
 /** Sign-up emails aren't counted, so a rush of them can't stop members from signing in. */
 const sender = (purpose: LoginPurpose) => (purpose === "signup" ? deliver : sendMail);
-
-const sendLink = (env: MailEnv, { email, purpose }: VerifiedEmail, link: string) =>
-  sender(purpose)(env, email, purpose === "signup" ? "Finish creating your Off Roast account" : "Sign in to Off Roast", [
-    `Open this link to ${purpose === "signup" ? "finish creating your account" : "sign in to Off Roast"}. It works once and expires in 15 minutes.`,
-    "",
-    link,
-    "",
-    "If it opens in a different browser from the one where you asked, it shows a code to type there instead.",
-  ]);
-
-const sendCode = (env: MailEnv, { email, purpose }: VerifiedEmail, code: string) =>
-  sender(purpose)(env, email, purpose === "signup" ? `Off Roast sign-up code: ${code}` : `Off Roast sign-in code: ${code}`, [
-    `Type this code in the Off Roast app to ${purpose === "signup" ? "finish creating your account" : "sign in"}: ${code}`,
-    "",
-    "It works once and expires in 10 minutes.",
-  ]);
 
 /** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
 export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: string, browser: string, now = Date.now()): Promise<boolean> {
@@ -189,7 +173,7 @@ export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: st
   const code = token && (await issueLoginCode(env.DB, token, now));
   if (!code) return false;
   if (rp.local) console.log(`Sign-in code: ${code}`);
-  else await sendCode(env, to, code);
+  else await sendMail(env, email, confirmCodeEmail(email, code));
   return true;
 }
 
@@ -220,12 +204,12 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
     if (request.via === "link") {
       const link = `${rp.origin}/login/email?t=${encodeURIComponent(token)}`;
       if (rp.local) console.log(`Sign-in link: ${link}`);
-      else await sendLink(env, to, link);
+      else await sender(to.purpose)(env, email, linkEmail(email, to.purpose, link));
     } else {
       const code = await issueLoginCode(env.DB, token, now);
       if (!code) return;
       if (rp.local) console.log(`Sign-in code: ${code}`);
-      else await sendCode(env, to, code);
+      else await sender(to.purpose)(env, email, signInCodeEmail(email, to.purpose, code));
     }
   } catch (err) {
     const { code, message } = (err ?? {}) as { code?: string; message?: string };
