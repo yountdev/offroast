@@ -11,10 +11,11 @@ import StateChip from "../bags/StateChip.svelte";
 import snapshot from "../../demo/queue-snapshot.json";
 import type { QueueSnapshot } from "../../demo/snapshot";
 import { env } from "cloudflare:workers";
-import { pageMode } from "../../lib/auth/users";
+import { signupMode } from "../../lib/auth/users";
 import { nextToOpen } from "../../lib/rest-ui";
 
-const mode = await pageMode(Astro.request, env.DB);
+// The homepage should load even when the database doesn't.
+const mode = await signupMode(env.DB).catch(() => "closed" as const);
 const signupLabel = mode === "invite" ? "Have an invite? Create an account" : "Create an account";
 
 const { onHand } = (snapshot as QueueSnapshot).data;
@@ -170,7 +171,11 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
 
 <style>
   .landing {
-    background: var(--color-bg);
+    --lemon: #ffdf48;
+    --supply-bg: light-dark(var(--espresso), #130f0b);
+    --action-bg: light-dark(var(--color-ink), var(--cream));
+    --action-fg: light-dark(var(--paper), var(--espresso));
+    background: var(--paper);
     color: var(--color-ink);
     --section-space: clamp(3rem, 5vw, 5rem);
     --heading-size: clamp(2.5rem, 4vw, 3.75rem);
@@ -186,14 +191,15 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     min-height: 3.25rem;
     padding-inline: 1.75rem;
     gap: 0.75rem;
-    border-radius: 6px;
-    background: var(--color-accent);
-    color: var(--color-surface);
+    border-radius: 8px;
+    background: var(--action-bg);
+    color: var(--action-fg);
     font-weight: 600;
   }
-  .landing .action:hover { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink)); }
-  .landing .action:active { background: color-mix(in srgb, var(--color-accent) 74%, var(--color-ink)); }
-  .landing :global(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+  .landing .action:hover { background: color-mix(in srgb, var(--action-bg) 85%, var(--action-fg)); }
+  .landing .action:active { background: color-mix(in srgb, var(--action-bg) 72%, var(--action-fg)); }
+  .landing :global(:focus-visible) { outline: 2px solid currentColor; outline-offset: 4px; }
+  .landing .action:focus-visible { outline-color: var(--action-bg); }
   @media (forced-colors: active) {
     .landing .action { border: 1px solid; }
   }
@@ -219,18 +225,21 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   }
   h1 { font-size: clamp(4rem, 7.25vw, 6.5rem); }
   h1 span { position: relative; white-space: nowrap; }
-  h1 svg { position: absolute; width: 100%; left: 0; bottom: -0.05em; color: var(--color-pen); }
+  h1 svg { position: absolute; width: 100%; left: 0; bottom: -0.05em; color: var(--lemon); }
   .lead { max-width: 28rem; margin-block: 1.5rem 2rem; font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }
   .preview { margin-top: 1rem; max-width: 23rem; font-size: 0.875rem; color: var(--color-muted); }
-  .landing .signup { min-height: 0; color: var(--color-accent); padding-block: 0.5rem 1rem; margin-block: -0.5rem -1rem; text-decoration: underline; text-underline-offset: 3px; }
+  .landing .signup { min-height: 0; padding-block: 0.5rem 1rem; margin-block: -0.5rem -1rem; text-decoration: underline; text-underline-offset: 3px; }
   .supply-section {
-    background: var(--color-river-tint);
+    background: var(--supply-bg);
+    color: var(--cream);
+    border-block: 1px solid light-dark(transparent, rgb(255 223 72 / 16%));
   }
   h2 { font-size: var(--heading-size); text-wrap: balance; }
   .faq { align-items: start; }
   .faq h2 { font-size: clamp(2.5rem, 4.9vw, 4.5rem); line-height: 1.08; }
-  .faq h2 span { margin-left: 0.12em; position: relative; isolation: isolate; white-space: nowrap; }
-  .faq h2 svg { position: absolute; z-index: -1; width: 108%; height: 108%; left: -4%; top: -1%; color: var(--color-highlight); }
+  .faq h2 span { margin-left: 0.12em; position: relative; isolation: isolate; white-space: nowrap; color: var(--espresso); }
+  .faq h2 span::selection { background: var(--espresso); color: var(--lemon); }
+  .faq h2 svg { position: absolute; z-index: -1; width: 108%; height: 108%; left: -4%; top: -1%; color: var(--lemon); }
   .probe { position: absolute; visibility: hidden; pointer-events: none; }
   .probe details::details-content { transition: none; }
   .answers { --divider: color-mix(in srgb, currentColor 24%, transparent); border-top: 1px solid var(--divider); }
@@ -261,10 +270,9 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   summary::after { transform: rotate(90deg); }
   details[open] summary::after { transform: rotate(0deg); }
   details p { max-width: 56ch; padding: 0 1rem 1.5rem 0; line-height: 1.6; text-wrap: pretty; }
-  .landing details a { display: inline; color: var(--color-accent); text-decoration: underline; text-underline-offset: 0.16em; }
+  .landing details a { display: inline; text-decoration: underline; text-underline-offset: 0.16em; }
   @media (hover: hover) {
-    summary:hover { color: var(--color-accent); }
-    .landing details a:hover { text-decoration-thickness: 2px; }
+    summary:hover, .landing details a:hover { color: var(--color-accent); }
   }
   @media (prefers-reduced-motion: no-preference) {
     summary { transition: color 160ms var(--ease); }
@@ -284,7 +292,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     grid-template-columns: 1.1fr 1fr;
     grid-template-areas: "list intro" "list more";
     row-gap: 0;
-    border-top: 1px solid var(--color-line);
+    border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   }
   .queue-preview .intro { grid-area: intro; align-self: end; }
   .queue-preview .sample { grid-area: list; }
@@ -295,8 +303,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     gap: 0.625rem;
     font-size: 1.125rem;
     font-weight: 600;
-    color: var(--color-accent);
-    text-decoration: underline;
+    text-decoration: underline solid var(--lemon) 0.15em;
     text-underline-offset: 0.25em;
     text-decoration-skip-ink: none;
   }
@@ -309,41 +316,41 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     inset: -24% -17%;
     width: 134%;
     height: 148%;
-    color: var(--color-pen);
+    color: var(--lemon);
     z-index: -1;
   }
   .queue-preview .lead strong {
     white-space: nowrap;
-    text-decoration: underline solid var(--color-pen) 0.1em;
+    text-decoration: underline solid var(--lemon) 0.1em;
     text-underline-offset: 0.12em;
     text-decoration-skip-ink: none;
   }
   .sample {
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: 6px;
+    background: light-dark(#fffaf0, var(--color-surface));
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 8px;
     container-type: inline-size;
     --inset: clamp(1rem, 1.8vw, 2rem);
     padding-inline: var(--inset);
     font-variant-numeric: tabular-nums;
   }
-  .sample li + li { border-top: 1px solid var(--color-line); }
+  .sample li + li { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
   .landing .sample-row { margin-inline: calc(-1 * var(--inset)); padding-inline: var(--inset); }
-  .sample li:last-child .sample-row { border-radius: 0 0 5px 5px; }
+  .sample li:last-child .sample-row { border-radius: 0 0 7px 7px; }
   .landing .sample-row:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
   .landing .sample-row.recommended {
     padding-top: 1.5rem;
-    border-radius: 5px 5px 0 0;
-    background: color-mix(in srgb, var(--color-highlight) 20%, var(--color-surface));
+    border-radius: 7px 7px 0 0;
+    background: color-mix(in srgb, var(--lemon) 16%, var(--color-surface));
   }
-  .landing .sample-row.recommended:hover { background: color-mix(in srgb, var(--color-highlight) 32%, var(--color-surface)); }
+  .landing .sample-row.recommended:hover { background: color-mix(in srgb, var(--lemon) 26%, var(--color-surface)); }
   .pick {
     position: absolute;
     top: 0;
     left: -0.5rem;
     transform: translateY(-60%) rotate(-6deg);
-    background: var(--color-highlight);
-    color: var(--color-ink);
+    background: var(--lemon);
+    color: var(--espresso);
     border-radius: 4px;
     padding: 0.125rem 0.5rem;
     white-space: nowrap;
@@ -404,7 +411,16 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .rest { grid-area: 3 / 2; display: block; text-align: left; }
     .rest strong { margin-right: 0.2em; font-size: 1.25em; }
   }
-  .closing { overflow: clip; border-top: 1px solid var(--color-line); }
+  .closing {
+    --color-ink: var(--espresso);
+    --paper: var(--cream);
+    --action-bg: var(--espresso);
+    --action-fg: var(--cream);
+    background: var(--band);
+    color: var(--color-ink);
+  }
+  .closing { overflow: clip; }
+  .closing ::selection { background: var(--color-ink); color: var(--paper); }
   .closing .wrap { position: relative; padding-block: var(--section-space); }
   .closing h2 { font-size: min(6.3vw, 5.625rem); }
   .closing p { margin-block: 1.25rem 1.75rem; max-width: min(35ch, 43%); font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }

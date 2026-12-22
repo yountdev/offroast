@@ -1,10 +1,11 @@
 ---
 import { env } from "cloudflare:workers";
-import { pageMode } from "../../lib/auth/users";
+import { signupMode } from "../../lib/auth/users";
 import Wordmark from "../landing/Wordmark.astro";
 import { normalizePath } from "./links";
 
-const open = (await pageMode(Astro.request, env.DB)) === "open";
+// The header should load even when the database doesn't.
+const open = (await signupMode(env.DB).catch(() => "closed")) === "open";
 const path = normalizePath(Astro.url.pathname);
 const links = [
   ...(open ? [{ href: "/demo", label: "Demo" }] : []),
@@ -64,10 +65,12 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
 
 <style>
   header {
+    --rule: color-mix(in srgb, currentColor 14%, transparent);
+    --soft: color-mix(in srgb, currentColor 78%, transparent);
     position: relative;
     z-index: 10;
-    border-bottom: 1px solid var(--color-line);
-    background: var(--color-bg);
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
     color: var(--color-ink);
     font-family: var(--font-ui);
   }
@@ -76,7 +79,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     align-items: center;
     gap: 1.5rem;
     max-width: 76rem;
-    min-height: 3.5rem;
+    min-height: 4rem;
     margin-inline: auto;
     padding-inline: max(1.25rem, env(safe-area-inset-left, 0px)) max(1.25rem, env(safe-area-inset-right, 0px));
   }
@@ -95,27 +98,25 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     padding-inline: 0.75rem;
     border-bottom: 2px solid transparent;
     white-space: nowrap;
-    color: var(--color-muted);
+    color: var(--soft);
   }
-  .links a:hover, .sign-in:hover { color: var(--color-ink); }
-  .links a[aria-current], .sign-in[aria-current] { color: var(--color-ink); font-weight: 600; }
+  .links a:hover, .sign-in:hover { color: inherit; }
+  .links a[aria-current], .sign-in[aria-current] { color: inherit; font-weight: 600; }
   .action {
-    position: relative;
     display: inline-flex;
     align-items: center;
-    min-height: 2.25rem;
-    padding-inline: 0.875rem;
-    border-radius: 6px;
-    background: var(--color-accent);
-    color: var(--color-surface);
-    font-size: 0.9375rem;
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    border-radius: 8px;
+    background: var(--color-ink);
+    color: var(--paper);
     font-weight: 600;
     white-space: nowrap;
   }
-  .action:hover { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink)); }
-  .action:active { background: color-mix(in srgb, var(--color-accent) 74%, var(--color-ink)); }
-  header :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-  .links a:focus-visible, .sign-in:focus-visible { outline-offset: -4px; }
+  .action:hover { background: color-mix(in srgb, var(--color-ink) 85%, var(--paper)); }
+  .action:active { background: color-mix(in srgb, var(--color-ink) 72%, var(--paper)); }
+  header :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .action:focus-visible { outline-color: var(--color-ink); }
   details { display: none; }
   summary { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-right: -0.625rem; cursor: pointer; list-style: none; }
   summary::-webkit-details-marker { display: none; }
@@ -124,23 +125,22 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     position: absolute;
     inset: calc(100% + 1px) 0 auto;
     padding: 0.25rem 1.25rem 0.75rem;
-    border-bottom: 1px solid var(--color-line);
-    background: var(--color-bg);
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
     box-shadow: var(--shadow-float);
   }
   .menu a { display: flex; align-items: center; min-height: 3.25rem; font-size: 1.125rem; font-weight: 500; }
-  .menu a + a { border-top: 1px solid var(--color-line); }
+  .menu a + a { border-top: 1px solid var(--rule); }
   .menu a[aria-current] { font-weight: 700; }
   @media (forced-colors: active) {
     .action { border: 1px solid; }
   }
-  /* A 44px touch target around a button that fits the bar. */
-  .action::after { content: ""; position: absolute; inset: -0.25rem 0; }
   @media (max-width: 47.99rem) {
     .links, .sign-in { display: none; }
     details { display: block; }
-    .bar { gap: 0.5rem; }
+    .bar { gap: 0.5rem; min-height: 3.75rem; }
     .mark { width: 7rem; }
+    .action { min-height: 2.75rem; padding-inline: 0.875rem; font-size: 0.9375rem; }
   }
   @media (max-width: 22rem) {
     .mark { width: 6rem; }
