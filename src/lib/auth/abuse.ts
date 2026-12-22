@@ -2,6 +2,8 @@ import { sha256 } from "./crypto";
 
 type LimiterEnv = Pick<Env, "SIGN_IN_LIMITER">;
 
+const networkKey = (request: Request) => sha256(networkOf(request.headers.get("cf-connecting-ip") ?? "unknown"));
+
 /** One IPv6 customer usually holds a whole /64, so those addresses count as one. */
 export function networkOf(ip: string): string {
   if (!ip.includes(":") || ip.includes(".")) return ip;
@@ -14,9 +16,13 @@ export function networkOf(ip: string): string {
 
 /** Approximate and per location. The limits per address in email-link.ts are the exact ones. */
 export async function withinSignInLimit(env: LimiterEnv, request: Request, kind: "email" | "passkey"): Promise<boolean> {
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const { success } = await env.SIGN_IN_LIMITER.limit({ key: `${kind}:${await sha256(networkOf(ip))}` });
+  const { success } = await env.SIGN_IN_LIMITER.limit({ key: `${kind}:${await networkKey(request)}` });
   return success;
+}
+
+/** Tighter, since a sign-up email can go to anyone. */
+export async function withinSignupLimit(env: Pick<Env, "SIGN_UP_LIMITER">, request: Request): Promise<boolean> {
+  return (await env.SIGN_UP_LIMITER.limit({ key: await networkKey(request) })).success;
 }
 
 /** Checks a Turnstile token. Skipped where no secret is set, such as local development. */

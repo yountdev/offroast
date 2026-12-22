@@ -11,9 +11,6 @@ const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
 const MAX_PER_HOUR = 5;
 const MAX_PER_DAY = 20;
-/** Across every address, so sign-up emails can't be used to flood strangers. Members' own sign-in emails don't count. */
-const MAX_SIGNUPS_PER_HOUR = 20;
-const MAX_SIGNUPS_PER_DAY = 60;
 export const MAX_CODE_ATTEMPTS = 5;
 export const LOGIN_COOKIE = "__Host-coffee_login";
 // No 0/O, 1/I/L, so a code reads the same on any screen.
@@ -31,20 +28,17 @@ export const withinAddressLimit = (email: string, now: number) => {
 /** Null when the address has had too many emails lately. */
 export async function issueLoginToken(db: D1Database, to: VerifiedEmail, browser: string, now = Date.now()): Promise<string | null> {
   const token = randomToken();
-  const signups = "(SELECT COUNT(*) FROM login_tokens WHERE purpose = 'signup' AND created_at > ?)";
   const limit = withinAddressLimit(to.email, now);
   const [, inserted] = await db.batch([
     db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)),
     db
       .prepare(
         `INSERT INTO login_tokens (token_hash, email, purpose, invite_hash, created_at, expires_at, browser_hash)
-         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${limit.sql}
-            AND (? != 'signup' OR (${signups} < ? AND ${signups} < ?))`,
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${limit.sql}`,
       )
       .bind(
         await sha256(token), to.email, to.purpose, to.inviteHash, iso(now), iso(now + TOKEN_TTL), await sha256(browser),
         ...limit.binds,
-        to.purpose, iso(now - HOUR), MAX_SIGNUPS_PER_HOUR, iso(now - DAY), MAX_SIGNUPS_PER_DAY,
       ),
   ]);
   return inserted.meta.changes === 1 ? token : null;
@@ -151,14 +145,20 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 
 const FOOTER = (email: string) => ["", "If you didn't ask for this, you can ignore it.", "", `Sent to ${email} because someone entered it on Off Roast.`];
 
-/** Counts every email the app sends, so a bug or abuse can't run through the quota. */
-export async function sendMail(env: MailEnv, to: string, subject: string, lines: string[], footer: string[] = FOOTER(to).slice(1)) {
+const deliver = (env: MailEnv, to: string, subject: string, lines: string[], footer: string[] = FOOTER(to).slice(1)) =>
+  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, "", ...footer].join("\n") });
+
+/** Counts every email to members, so a bug or abuse can't run through the quota. */
+export async function sendMail(env: MailEnv, ...mail: [to: string, subject: string, lines: string[], footer?: string[]]) {
   await beforeEmail(env.DB);
-  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, "", ...footer].join("\n") });
+  await deliver(env, ...mail);
 }
 
+/** Sign-up emails aren't counted, so a rush of them can't stop members from signing in. */
+const sender = (purpose: LoginPurpose) => (purpose === "signup" ? deliver : sendMail);
+
 const sendLink = (env: MailEnv, { email, purpose }: VerifiedEmail, link: string) =>
-  sendMail(env, email, purpose === "signup" ? "Finish creating your Off Roast account" : "Sign in to Off Roast", [
+  sender(purpose)(env, email, purpose === "signup" ? "Finish creating your Off Roast account" : "Sign in to Off Roast", [
     `Open this link to ${purpose === "signup" ? "finish creating your account" : "sign in to Off Roast"}. It works once and expires in 15 minutes.`,
     "",
     link,
@@ -167,7 +167,7 @@ const sendLink = (env: MailEnv, { email, purpose }: VerifiedEmail, link: string)
   ]);
 
 const sendCode = (env: MailEnv, { email, purpose }: VerifiedEmail, code: string) =>
-  sendMail(env, email, purpose === "signup" ? `Off Roast sign-up code: ${code}` : `Off Roast sign-in code: ${code}`, [
+  sender(purpose)(env, email, purpose === "signup" ? `Off Roast sign-up code: ${code}` : `Off Roast sign-in code: ${code}`, [
     `Type this code in the Off Roast app to ${purpose === "signup" ? "finish creating your account" : "sign in"}: ${code}`,
     "",
     "It works once and expires in 10 minutes.",
@@ -191,6 +191,8 @@ interface EmailRequest {
   browser: string;
   /** Apps get a code to type, since no link can open in them. */
   via: "link" | "app";
+  /** Asked only before a sign-up email. */
+  maySignUp: () => Promise<boolean>;
 }
 
 /**
@@ -202,6 +204,7 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
     const email = normalizeEmail(request.email);
     const allowed = await emailPurpose(env.DB, email, request.invite, now);
     if (!allowed) return;
+    if (allowed.purpose === "signup" && !(await request.maySignUp())) return console.warn("Sign-up email skipped: too many from one network");
     const to = { email, ...allowed };
     const token = await issueLoginToken(env.DB, to, request.browser, now);
     if (!token) return console.warn("Sign-in email skipped: too many for one address");

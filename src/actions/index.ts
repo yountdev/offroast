@@ -3,7 +3,7 @@ import { ActionError, defineAction, type ActionAPIContext } from "astro:actions"
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
 import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
-import { passesTurnstile, withinSignInLimit } from "../lib/auth/abuse";
+import { passesTurnstile, withinSignInLimit, withinSignupLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
 import { LOGIN_COOKIE, clearLoginBrowser, emailConfirmCode, emailSignIn, redeemLoginCode, setLoginBrowser } from "../lib/auth/email-link";
 import { recordEvent } from "../lib/auth/events";
@@ -104,7 +104,7 @@ export const server = {
           throw new ActionError({ code: "FORBIDDEN", message: "The spam check didn't go through. Try again, or use a passkey." });
         }
         const browser = setLoginBrowser(ctx.cookies);
-        waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, invite: input.invite || undefined, browser, via: "link" }));
+        waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, invite: input.invite || undefined, browser, via: "link", maySignUp: () => withinSignupLimit(env, ctx.request) }));
         return { sent: true };
       },
     }),
