@@ -9,6 +9,7 @@ colors:
   highlight-lilac-dark: "#4b3a78"
   pen-purple: "#8f68cf"
   pen-purple-dark: "#a98be0"
+  ground-text: "#dfeadf"
   hills-far: "#12452f"
   hills-far-dark: "#123527"
   hills-near: "#1f8a4c"
@@ -240,7 +241,7 @@ Off Roast is white (near-black in dark mode), and its color comes from the coffe
 
 | Color | Job |
 |---|---|
-| **Terracotta** (`accent`) | Buttons, links and focus rings, everywhere |
+| **Terracotta** (`accent`) | Buttons, links and focus rings, everywhere. The one exception is the homepage's reorder heading and chart |
 | **Purple** (`highlight`, `pen`) | Highlighted words, circled numbers and underlines |
 | **Green** (`ground` and the hills) | The ground every public page ends on, creating an account, and the end of the homepage |
 | **Red sunset** | Welcome moments: the empty queue and emails |
@@ -255,6 +256,7 @@ The hills and sunset are flat shapes redrawn from the Huila and Nyeri bags, with
 
 - **Pictures never stop at a straight cut on the page.** The public footer is the ground (`Ground.astro`): its curved top edge covers the end of the page, and pictures stand behind it. Inside a panel, the frame is the edge.
 - **Show the whole bag, or stand it behind a hill.** Never crop one with a straight line.
+- A page that shows one bag loads that bag's own file (`coffee-bag-huila.webp`, `coffee-bag-nyeri.webp`), not the sheet of three.
 - Never put text on a picture. The footer's links sit on its solid ground, in `#dfeadf`.
 - One picture per page.
 - Creating an account and "Your account is ready" share one layout (`HillsPanel.astro`): hills and the Huila bag on the left, the form on the right with no card around it. On phones the form comes first and the bag stands below it.
@@ -266,7 +268,7 @@ The homepage (`src/components/landing/`) uses the app's tokens. Only these are i
 
 - **Type:** headlines are weight 600 with -0.04em tracking and fluid sizes (h1 `clamp(4rem, 7.25vw, 6.5rem)`, h2 via `--heading-size`). These display sizes are landing-only and stay out of the app ramp.
 - **Spacing (phones):** `--section-space` (`3.5rem`) above and below every section, `1rem` from heading to text, `1.75rem` from text to content.
-- **Motion:** one ease, `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`), with no overshoot.
+- **Motion:** one ease, `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`), for movement, with no overshoot. Short color fades use `ease-out`.
 - **Receipt:** paper `#fffdf8`, ink `#14120f` and a red pen circle `#bd4223` in both modes, because it's a printed object.
 - **Illustration:** the rest comparison's frost blues and the bags' drop shadows belong to the bag artwork, not to UI chrome.
 
@@ -331,11 +333,11 @@ Every size is a token in `@theme` (`text-micro`, `text-label`, `text-ui`, `text-
 
 ## Layout
 
-The layout switches once, at the `wide` breakpoint (`64rem` / 1024px):
+The layout switches once, at the `md` breakpoint (`48rem` / 768px):
 
 - **Container:** centered, `max-width: 76rem`, with `1.25rem` (`px-5`) side gutters.
-- **Mobile (`< 64rem`):** a fixed bottom tab bar (`min-height: 3.5rem` plus `env(safe-area-inset-bottom)`) with five slots and a round Add Bag button in the middle. Main content leaves `6rem + safe-area-inset-bottom` of clearance at the bottom. Bag lists are stacks of cards with a `0.75rem` gap.
-- **Desktop (`>= 64rem`):** a top navigation bar (`min-height: 3.5rem`) with an active underline, a Settings link and a compact Add Bag button. The bottom tab bar is hidden, and bag lists become full-width bordered tables with sticky headers.
+- **Mobile (`< 48rem`):** a fixed bottom tab bar (`min-height: 3.5rem` plus `env(safe-area-inset-bottom)`) with five slots and a round Add Bag button in the middle. Main content leaves `6rem + safe-area-inset-bottom` of clearance at the bottom. Bag lists are stacks of cards with a `0.75rem` gap.
+- **Desktop (`>= 48rem`):** a top navigation bar (`min-height: 3.5rem`) with an active underline, a Settings link and a compact Add Bag button. The bottom tab bar is hidden, and bag lists become full-width bordered tables with sticky headers.
 - **Board Grid:** auto-fit columns (`repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`) with `1rem` gaps and `items-start`, so each column grows on its own.
 - **Stats Strip:** one line with the runway and grams on hand, directly below the header on every screen.
 - **Stats page:** Opening and finishing leads, with two donuts beside it (Bags on hand, which leaves out Empty, and Roast level); the three cards share one row from `xl`, and below that the donuts pair up under it. Origins and Processes also open as donuts of the top five plus an "N other" slice that switches to bars. Each donut card has a Donut / Bars segmented control (icon buttons with `aria-pressed`), remembered per card in localStorage. Donut legends list every slice's count and percent. Beside the donut they are sized to their content so counts sit next to their labels, and labels wrap only between words; on cards under `23rem` (phones and tablet pairs) the donut sits centered above a full-width legend with hairline dividers, so each count lines up at the right edge. Origin and process donuts are the one exception to the Signal-Only Color Rule: a single-hue terracotta ramp (the accent mixed into `--color-rank-fade` at 100, 82, 66, 52 and 40%, strongest for the largest; the fade is white in light mode and a warm mid-gray in dark mode so small slices never sink into the card) with "N other" in neutral stone, so they never read as a bag state or flavor. Then three headed sections (Roasters, Coffees, Flavors), with Spending last as the least important. Plain muted text links under the page title reach each one, in a single row that scrolls sideways on narrow screens so they never read as filter tabs. Bar rows put the label and count on one line with the bar below it, so long names wrap instead of truncating; the roasters chart switches to label, bar and count side by side once its container is `36rem` wide.
@@ -356,7 +358,7 @@ Corners are small, and nothing is pill-shaped except the mobile Add button:
 
 - **Controls, Cards, Tables & Menus:** `6px` (`rounded-md`) corners with 1px solid hairline borders.
 - **Chips & Menu Items:** `4px` (`rounded`) corners, so dense tag clusters look like cut labels.
-- **Mobile Add Button:** a circle (`9999px`) in the center slot of the bottom tab bar, the only round action in the app. Switch tracks, knobs and legend dots are also round, but they aren't actions.
+- **Mobile Add Button:** a circle (`9999px`) in the center slot of the bottom tab bar, the only round action in the app. The homepage's plus and minus buttons are round too. Switch tracks, knobs and legend dots are also round, but they aren't actions.
 - **Bottom Sheet:** the action menu becomes a bottom sheet on phones, with `0.9rem` top corners.
 - **Spelling:** write `rounded` (4px) and `rounded-md` (6px) in markup, and `4px` / `6px` in CSS.
 - **Active Navigation Indicators:** a flat 2px bottom border on desktop top links, and a 3px top pip (`2rem` wide, rounded at the bottom) on mobile tabs.
@@ -398,7 +400,7 @@ Two sizes, and every control in a row uses the same one:
 - **Hover / Focus:** the border turns `muted-roast` on hover. Focus draws a 2px `roasted-terracotta` outline directly over the border (offset -1px), so a field never shows two nested outlines. Buttons keep the 2px offset ring.
 
 ### Navigation
-- **Signed-out pages:** the homepage, help, changelog, legal and sign-in pages share `PublicHeader` and `PublicFooter`, with the same links in the same order. Both are the page color with a hairline, and the header is as tall as the app's (`3.5rem`) with a terracotta action button, so signing in doesn't change the frame. Below `48rem`, the links move into a menu. The demo uses the app navigation below.
+- **Signed-out pages:** the homepage, help, changelog, legal and sign-in pages share `PublicHeader` and `PublicFooter`, both starting with a skip link. The header is the page color with a hairline, as tall as the app's (`3.5rem`), with a terracotta action button, so signing in doesn't change the frame. The footer is the green ground (see Pictures). Below `48rem`, the links move into a menu. The demo uses the app navigation below.
 - **Desktop:** header with a 1px bottom hairline, the bold wordmark on the left, text links with a 2px `espresso-ink` underline for the active page, and Settings plus a compact Add Bag button on the right.
 - **Mobile:** a fixed bottom tab bar (`95%` surface with backdrop blur) with five equal columns, a 3px `espresso-ink` indicator on top of the active tab, and the round terracotta Add Bag button in the middle. The tabs are Queue, Stats, Add, History and Settings.
 - **Settings:** one `Settings` heading over sub-pages grouped as Preferences (General, Rest, Prices), Lists (Roasters, Origins, Processes, Varieties, Tasting notes) and Account. From `lg` up they sit in a sticky left rail with small muted group labels, the current page in semibold ink on a `warm-stone` fill, beside a content column capped at `46rem`. Below `lg` the same links form a horizontally scrolling row of tabs with a 2px `espresso-ink` underline on the current page and an edge fade on any side with more tabs.

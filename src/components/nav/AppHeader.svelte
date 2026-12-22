@@ -25,7 +25,7 @@
       </a>
     {/if}
     <a
-      class={`${back ? "hidden md:flex" : "flex"} min-h-11 w-[7.5rem] shrink-0 items-center text-ink no-underline md:w-[6rem] lg:w-[7.5rem]`}
+      class={`${back ? "hidden md:flex" : "flex"} min-h-11 w-[7.5rem] shrink-0 items-center text-ink no-underline md:w-[6rem] lg:w-[7.5rem] [&_img]:-translate-x-[2.8%]`}
       href={route("/")}
       aria-label="Off Roast home"
     >

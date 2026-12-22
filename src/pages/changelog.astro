@@ -18,13 +18,13 @@ const formatDate = (iso: string) =>
 
   <div class="font-ui lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-10">
     <nav aria-label="Releases" class="hidden lg:sticky lg:top-6 lg:block" data-changelog-nav>
-      <p class="m-0 mb-2 px-2.5 text-micro font-semibold uppercase tracking-[0.04em] text-muted">Releases</p>
+      <p class="m-0 mb-2 px-2.5 text-label text-muted">Releases</p>
       <ul class="relative m-0 grid list-none gap-0.5 p-0" data-changelog-nav-list>
-        <span
+        <li
           aria-hidden="true"
           data-changelog-pill
           class="pointer-events-none absolute inset-x-0 top-0 rounded-md bg-sunken transition-[transform,height] duration-200 ease-out motion-reduce:transition-none"
-        ></span>
+        ></li>
         {
           CHANGELOG.map((entry, i) => (
             <li class="relative z-1">
@@ -33,7 +33,7 @@ const formatDate = (iso: string) =>
                 data-nav-id={entry.id}
                 aria-current={i === 0 ? "true" : undefined}
                 class:list={[
-                  "block rounded-md px-2.5 py-1.5 text-ui tabular-nums no-underline transition-colors hover:text-ink",
+                  "block rounded-md px-2.5 py-1.5 text-ui no-underline transition-colors hover:text-ink",
                   i === 0 ? "font-semibold text-ink" : "text-muted",
                 ]}
               >
@@ -65,7 +65,7 @@ const formatDate = (iso: string) =>
                   New
                 </span>
               </div>
-              <time datetime={entry.date} class="shrink-0 text-label text-muted tabular-nums">
+              <time datetime={entry.date} class="shrink-0 text-label text-muted">
                 {formatDate(entry.date)}
               </time>
             </header>
@@ -80,7 +80,7 @@ const formatDate = (iso: string) =>
                       {" "}
                       <a
                         href={item.href}
-                        class="inline-flex items-center font-medium text-accent underline decoration-accent/40 underline-offset-3 hover:decoration-accent pointer-coarse:min-h-11"
+                        class="touch-link font-medium text-accent underline decoration-accent/40 underline-offset-3 hover:decoration-accent"
                       >
                         {item.linkLabel ?? "Open"}
                       </a>
@@ -115,7 +115,7 @@ const formatDate = (iso: string) =>
           href="https://github.com/yountdev/offroast/commits/main"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center text-accent underline decoration-accent/40 underline-offset-3 hover:decoration-accent pointer-coarse:min-h-11"
+          class="touch-link text-accent underline decoration-accent/40 underline-offset-3 hover:decoration-accent"
         >
           View full history on GitHub
         </a>

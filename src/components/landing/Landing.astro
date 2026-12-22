@@ -198,6 +198,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .landing :global(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 4px; }
   @media (forced-colors: active) {
     .landing .action { border: 1px solid; }
+    summary::before, summary::after { background: CanvasText !important; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .landing .action { transition: background-color 160ms var(--ease), transform 120ms var(--ease); }
@@ -369,7 +370,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .rest strong { font-size: 1.75rem; line-height: 1; }
   .landing .sample-row:focus-visible { outline-offset: -3px; }
   .sample-row:is(:hover, :focus-visible) .coffee strong { text-decoration: underline; text-underline-offset: 4px; }
-  @media (width > 48rem) and (height < 56rem) {
+  @media (width >= 48rem) and (height < 56rem) {
     .hero { padding-block: clamp(1.5rem, 25vh - 10rem, var(--section-space)); }
   }
   @media (max-width: 70rem) {
@@ -379,7 +380,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .go { grid-column: 4; align-self: center; }
     .sample-row :global(.chip) { justify-self: start; font-size: 0.875rem; }
   }
-  @media (max-width: 48rem) {
+  @media (max-width: 47.99rem) {
     .landing .queue-preview { grid-template-areas: "intro" "list" "more"; row-gap: 1.75rem; }
     .landing .more { margin-block: -0.75rem -0.5rem; }
     .queue-preview .intro { align-self: start; }
@@ -435,7 +436,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .lead { font-size: 1rem; }
     .landing .action { gap: 0.5rem; padding-inline: 1rem; }
   }
-  @media (max-width: 48rem) {
+  @media (max-width: 47.99rem) {
     .landing { --section-space: 3.5rem; }
     .wrap { width: min(calc(100% - 2.5rem), 34rem); }
     .hero, .queue-preview, .faq { grid-template-columns: 100%; gap: 1.75rem; }

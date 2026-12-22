@@ -22,7 +22,9 @@
   let emailError = $state("");
   let inviteError = $state("");
   let sent = $state(false);
-  let confirmation: HTMLParagraphElement;
+  let sentTo = $state("");
+  let heading: HTMLHeadingElement;
+  let emailField: HTMLInputElement;
   let checkSlot: HTMLDivElement;
   let check: ReturnType<typeof mountTurnstile> | undefined;
 
@@ -31,7 +33,22 @@
     if (siteKey) check = mountTurnstile(checkSlot, siteKey);
   });
 
-  async function signInWithPasskey() {
+  /** Buttons lose focus while they're disabled. */
+  async function refocus(button: HTMLElement | null) {
+    await tick();
+    if (document.activeElement === document.body) button?.focus();
+  }
+
+  async function changeEmail() {
+    sent = false;
+    error = "";
+    check?.reset();
+    await tick();
+    emailField.focus();
+  }
+
+  async function signInWithPasskey(event: MouseEvent) {
+    const button = event.currentTarget as HTMLButtonElement;
     busy = "passkey";
     error = "";
     try {
@@ -45,6 +62,7 @@
       error = passkeyErrorMessage(err);
     } finally {
       busy = null;
+      if (error) refocus(button);
     }
   }
 
@@ -67,18 +85,20 @@
       busy = null;
       check.reset();
       error = "The spam check didn’t load. Allow challenges.cloudflare.com if you block content, then try again.";
-      return;
+      return refocus(event.submitter);
     }
     const result = await actions.auth.requestEmailLink(new FormData(form));
     busy = null;
     if (result.error) {
       error = result.error.message;
       check?.reset();
+      refocus(event.submitter);
     }
     else {
+      sentTo = email.value;
       sent = true;
       await tick();
-      confirmation.focus();
+      heading.focus();
     }
   }
 
@@ -89,34 +109,38 @@
     const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
     const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     busy = null;
-    if (result.error) error = result.error.message;
+    if (result.error) {
+      error = result.error.message;
+      refocus(event.submitter);
+    }
     else window.location.assign(result.data.isNew ? "/welcome" : "/");
   }
 </script>
 
 <div class="card">
   <div class="mb-6">
-    <h1 class="page-title">{signup ? "Create an account" : "Sign in"}</h1>
-    {#if signup}<p class="muted mt-2">We’ll email you a link to finish. No password needed.</p>{/if}
+    <h1 class="page-title focus:outline-none" tabindex="-1" bind:this={heading}>{sent ? "Check your email" : signup ? "Create an account" : "Sign in"}</h1>
+    {#if signup && !sent}<p class="muted mt-2">We’ll email you a link to finish. No password needed.</p>{/if}
   </div>
 
-  {#if signup}
+  {#if signup || sent}
     <!-- Passkeys are added after the account exists. -->
   {:else if supported}
     <button class="btn w-full" onclick={signInWithPasskey} disabled={busy !== null}>
       {busy === "passkey" ? "Waiting for your passkey…" : "Sign in with a passkey"}
     </button>
-    {#if !sent}
-      <div class="muted my-6 flex items-center gap-3 text-label" aria-hidden="true">
-        <span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span>
-      </div>
-    {/if}
+    <div class="muted my-6 flex items-center gap-3 text-label" aria-hidden="true">
+      <span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span>
+    </div>
   {:else}
     <p class="muted mb-6">This browser doesn’t support passkeys. Use an email link to sign in.</p>
   {/if}
 
   {#if sent}
-    <p class="note mt-6" tabindex="-1" bind:this={confirmation}>{signup === "invite" ? "Check your email. If your invite code is valid, a link is on its way." : signup ? "Check your email for a link to finish." : "Check your email. If that address has an account, a sign-in link is on its way."} It works once and expires in 15 minutes.</p>
+    <p>
+      {#if signup === "invite"}If your invite code is valid, a link is on its way to <strong class="font-semibold wrap-anywhere">{sentTo}</strong>.{:else if signup}A link to finish is on its way to <strong class="font-semibold wrap-anywhere">{sentTo}</strong>.{:else}If <strong class="font-semibold wrap-anywhere">{sentTo}</strong> has an account, a sign-in link is on its way.{/if}
+      It works once and expires in 15 minutes.
+    </p>
     <p class="muted mt-3 text-ui">The email comes from <span class="break-words">{sender}</span>. If you don’t see it in a minute, check your spam or junk folder and mark it “Not spam”.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
       <label class="muted text-ui leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
@@ -135,12 +159,15 @@
         {busy === "code" ? "Checking…" : signup ? "Continue" : "Sign in with code"}
       </button>
     </form>
-  {:else}
-    <form method="post" class="grid gap-2" onsubmit={sendLink} novalidate>
+    <button type="button" class="btn btn-quiet mt-2 w-full" onclick={changeEmail} disabled={busy !== null}>Change email or send again</button>
+  {/if}
+    <!-- Kept while hidden, so the fields and the spam check are still there to send again. -->
+    <form method="post" class="grid gap-2" onsubmit={sendLink} novalidate hidden={sent}>
       <label class="muted text-ui" for="email">Email</label>
       <input
         class="field px-3"
         id="email"
+        bind:this={emailField}
         name="email"
         type="email"
         autocomplete="email"
@@ -179,15 +206,14 @@
         {busy === "email" ? "Sending…" : "Continue with email"}
       </button>
     </form>
-  {/if}
 
   {#if error}
     <p class="note note-error mt-5" role="alert">{error}</p>
   {/if}
 
   {#if signup}
-    <p class="muted mt-6 text-ui">Already have an account? <a href="/login">Sign in</a>.</p>
+    <p class="muted mt-6 text-ui">Already have an account? <a class="touch-link" href="/login">Sign in</a>.</p>
   {:else if canSignUp}
-    <p class="muted mt-6 text-ui">New here? <a href="/signup">Create an account</a>.</p>
+    <p class="muted mt-6 text-ui">New here? <a class="touch-link" href="/signup">Create an account</a>.</p>
   {/if}
 </div>
