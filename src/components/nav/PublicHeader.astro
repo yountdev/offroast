@@ -1,11 +1,10 @@
 ---
 import { env } from "cloudflare:workers";
-import { signupMode } from "../../lib/auth/users";
+import { pageMode } from "../../lib/auth/users";
 import Wordmark from "../landing/Wordmark.astro";
 import { normalizePath } from "./links";
 
-// The header should load even when the database doesn't.
-const open = (await signupMode(env.DB).catch(() => "closed")) === "open";
+const open = (await pageMode(Astro.request, env.DB)) === "open";
 const path = normalizePath(Astro.url.pathname);
 const links = [
   ...(open ? [{ href: "/demo", label: "Demo" }] : []),
