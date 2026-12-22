@@ -101,7 +101,7 @@ CLOUDFLARE_ZONE_ID=... CLOUDFLARE_API_TOKEN=... node scripts/cloudflare-rules.mj
 CLOUDFLARE_ZONE_ID=... CLOUDFLARE_API_TOKEN=... node scripts/cloudflare-rules.mjs apply
 ```
 
-The token needs Zone WAF Edit on this zone, or Read to only check. `apply` stops if Cloudflare has a rule that isn't in the file. To undo a change, revert the file and apply again.
+The token needs Zone WAF Edit on this zone, or Read to only check. `apply` never deletes a rule: it stops if Cloudflare has one that isn't in the file. To undo an edit, revert the file and apply again. To remove a rule, delete it in the dashboard as well as the file.
 
 ## Backups
 
