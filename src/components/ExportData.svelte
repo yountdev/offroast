@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { actions } from "astro:actions";
+  import { withRecentSignIn } from "../lib/confirm-identity";
   import Icon from "./Icon.svelte";
   import DateInput from "./DateInput.svelte";
   import { addDays } from "../shared/dates";
@@ -86,6 +88,17 @@
 
   const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
+  let error = $state("");
+
+  async function download(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+    event.preventDefault();
+    const { href } = event.currentTarget;
+    error = "";
+    const result = await withRecentSignIn(() => actions.account.checkRecent());
+    if (result?.error) error = result.error.message;
+    else if (result) location.assign(href);
+  }
+
   const tile =
     "flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent";
 </script>
@@ -97,7 +110,7 @@
       <span class="settings-row-hint">Every bag, freeze, tag and setting as one JSON file.</span>
     </div>
     <div class="settings-row-control">
-      <a class="btn btn-quiet" href="/api/export" download><Icon name="download-simple" /> Export everything</a>
+      <a class="btn btn-quiet" href="/api/export" download onclick={download}><Icon name="download-simple" /> Export everything</a>
     </div>
   </div>
 
@@ -192,9 +205,10 @@
         {#if blocked}
           <button class="btn" type="button" disabled><Icon name="download-simple" /> Export</button>
         {:else}
-          <a class="btn" {href} download><Icon name="download-simple" /> Export</a>
+          <a class="btn" {href} download onclick={download}><Icon name="download-simple" /> Export</a>
         {/if}
       </div>
     </div>
   {/if}
 </div>
+{#if error}<p class="note note-error mt-3" role="alert">{error}</p>{/if}

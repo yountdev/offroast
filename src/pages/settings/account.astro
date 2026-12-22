@@ -6,6 +6,14 @@ import ExportData from "../../components/ExportData.svelte";
 import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { listPasskeys } from "../../lib/auth/passkeys";
+import ConfirmIdentity from "../../components/account/ConfirmIdentity.svelte";
+import DeleteAccount from "../../components/account/DeleteAccount.svelte";
+import DeletedBags from "../../components/account/DeletedBags.svelte";
+import Devices from "../../components/account/Devices.svelte";
+import Profile from "../../components/account/Profile.svelte";
+import { accountOverview } from "../../lib/auth/account";
+import type { SecurityEvent } from "../../lib/auth/events";
+import { listDeletedBags } from "../../lib/db/trash";
 import { todayIn } from "../../shared/dates";
 import { exportSummary } from "../../lib/db/export";
 
@@ -15,10 +23,40 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys(env.DB, userId), exportSummary(env.DB, userId)]);
+const [passkeys, { bags: exportBags, counts }, account, deleted] = await Promise.all([
+  listPasskeys(env.DB, userId),
+  exportSummary(env.DB, userId),
+  accountOverview(env.DB, Astro.locals.session!),
+  listDeletedBags(env.DB, userId),
+]);
+
+const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone });
+const moment = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone });
+const devices = account.devices.map(({ id, label, current, lastUsedAt }) => ({ id, label, current, active: day.format(new Date(lastUsedAt)) }));
+const deletedBags = deleted.map((b) => ({
+  id: b.id,
+  title: b.name || b.origin || "Unnamed bag",
+  detail: `${b.roaster ? `${b.roaster}, deleted` : "Deleted"} ${day.format(new Date(b.deleted_at))}`,
+}));
+const EVENTS: Record<SecurityEvent, string> = {
+  signin_passkey: "Signed in with a passkey",
+  signin_email: "Signed in by email",
+  passkey_added: "Added a passkey",
+  passkey_removed: "Removed a passkey",
+  email_changed: "Changed email",
+  deletion_started: "Started deleting the account",
+  deletion_canceled: "Kept the account",
+};
 ---
 
 <SettingsShell page="account" title="Account settings">
+  <ConfirmIdentity client:load email={account.email} hasPasskey={passkeys.length > 0} />
+
+  <section id="profile" class="settings-section">
+    <h2>Profile</h2>
+    <Profile client:load email={account.email} timeZone={account.timeZone} />
+  </section>
+
   <section id="passkeys" class="settings-section">
     <h2>Passkeys</h2>
     <p class="settings-intro">If you lose your passkeys, you can sign in with a link sent to your email.</p>
@@ -28,6 +66,32 @@ const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys
   <section id="export" class="settings-section">
     <h2>Data</h2>
     <ExportData client:visible bags={exportBags} roasters={counts?.roasters ?? 0} origins={counts?.origins ?? 0} tags={counts?.tags ?? 0} orders={counts?.orders ?? 0} today={todayIn(timeZone)} />
+  </section>
+
+  <section id="deleted" class="settings-section">
+    <h2>Recently deleted</h2>
+    <DeletedBags client:visible initial={deletedBags} />
+  </section>
+
+  <section id="devices" class="settings-section">
+    <h2>Signed-in devices</h2>
+    <Devices client:visible initial={devices} />
+    {account.activity.length > 0 && (
+      <details class="group mt-3 font-ui">
+        <summary class="row-action list-none [&::-webkit-details-marker]:hidden"><span class="group-open:hidden">Show recent activity</span><span class="hidden group-open:inline">Hide recent activity</span></summary>
+        <ul class="settings-panel mt-2">
+          {account.activity.map((e) => (
+            <li class="settings-row settings-row-wrap gap-y-0.5">
+              <span class="settings-row-text text-ui">
+                <span>{EVENTS[e.kind]}</span>
+                {e.label && <span class="settings-row-hint">{e.label}</span>}
+              </span>
+              <time class="text-label text-muted tabular-nums" datetime={e.at}>{moment.format(new Date(e.at))}</time>
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
   </section>
 
   <section id="feedback" class="settings-section">
@@ -66,5 +130,10 @@ const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys
         </div>
       </details>
     </div>
+  </section>
+
+  <section id="delete-account" class="settings-section">
+    <h2>Delete account</h2>
+    <DeleteAccount client:visible email={account.email} />
   </section>
 </SettingsShell>
