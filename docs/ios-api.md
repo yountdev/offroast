@@ -21,9 +21,25 @@ Email code (no cookie, no link to open; off with a 404 until `APPLE_APP_IDS` is 
 
 Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client. Adding one needs a token from the last 15 minutes: on 403 `FORBIDDEN`, sign in again and retry with the new token.
 
+## Account
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/account` | `{ email, time_zone, deleting_at, sessions, activity }` |
+| PATCH | `/account` | `{ time_zone }`, an IANA name |
+| POST | `/account/email` | `{ email }`. Sends a code to the new address. Recent sign-in |
+| POST | `/account/email/verify` | `{ code }`, from the same session. Signs out the others |
+| DELETE | `/account/sessions/:id` | Signs out one device |
+| DELETE | `/account` | `{ email }`, the account's own, to confirm. Recent sign-in. Ends every session and returns `{ deleting_at }` |
+| POST | `/account/keep` | Cancels the deletion |
+
+Routes marked "Recent sign-in" need a token from the last 15 minutes. On 403 `FORBIDDEN`, sign in again and retry with the new token.
+
+A deleted account can be kept for 7 days. Signing in during that time works, but every route except `GET /account`, `POST /account/keep` and `POST /auth/signout` answers 403 until it's kept.
+
 ## Dates
 
-Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `today` (days rested, freeze dates) wherever the body or query doesn't give one. Without it the server uses New York time.
+Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `today` (days rested, freeze dates) wherever the body or query doesn't give one. Without it the server uses the account's time zone.
 
 ## Routes
 
@@ -32,6 +48,8 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | GET | `/bags` | Query: `state`, `caffeine`, `roaster`, `tag` |
 | POST | `/bags` | `201` with the bag |
 | GET, PATCH, DELETE | `/bags/:id` | |
+| GET | `/deleted-bags` | Deleted in the last 30 days |
+| POST | `/deleted-bags/:id/restore` | Uses the id from `/deleted-bags`, not the bag's |
 | POST | `/bags/:id/freeze` | `{ mode?: "bag" \| "doses" }` |
 | POST | `/bags/:id/thaw` | |
 | PATCH, DELETE | `/freezes/:id` | |
@@ -61,7 +79,7 @@ Uploads are raw bytes, not multipart: Astro refuses form posts that have no `Ori
 
 ## Errors
 
-Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, wait a minute), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
+Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later), `SERVICE_UNAVAILABLE` (503, read-only for now), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
 
 ## Sync
 
@@ -75,4 +93,4 @@ Store `cursor` and send it back as `since`. With `full: true` (first sync, or a 
 
 ## Push
 
-`POST /devices` after `registerForRemoteNotifications`. Every morning (14:00 UTC) the Worker sends one reminder per bag when a sealed bag is ready to open, when a sealed bag reaches its peak (open or freeze it), and when a sealed or open bag passes its peak. More than three on one day arrive as one summary. Alerts carry `bag_id` and `kind` next to `aps`. Push stays off until all four `APNS_*` secrets are set.
+`POST /devices` after `registerForRemoteNotifications`. At 9 AM in the account's time zone, the Worker sends one reminder per bag when a sealed bag is ready to open, when a sealed bag reaches its peak (open or freeze it), and when a sealed or open bag passes its peak. More than three on one day arrive as one summary. Alerts carry `bag_id` and `kind` next to `aps`. Push stays off until all four `APNS_*` secrets are set.

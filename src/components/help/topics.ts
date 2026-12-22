@@ -15,6 +15,10 @@ export const HELP_GROUPS: { label: string; topics: HelpTopic[] }[] = [
     ],
   },
   {
+    label: "Your account",
+    topics: [{ slug: "account", title: "Account", summary: "Signing in, changing your email, and getting back a deleted bag or account." }],
+  },
+  {
     label: "Prices, stats and terms",
     topics: [
       { slug: "prices", title: "Prices and orders", summary: "How an order’s total becomes a cost per bag." },

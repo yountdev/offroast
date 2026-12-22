@@ -20,6 +20,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-22",
+    date: "2026-12-22",
+    title: "More control of your account",
+    highlights: [
+      {
+        lead: "Manage your account",
+        body: "Change your email, set your time zone, see where you're signed in, or delete your account.",
+        href: "/settings/account",
+        linkLabel: "Account settings",
+      },
+      {
+        lead: "Restore deleted bags",
+        body: "Bags you delete can be brought back for 30 days.",
+        href: "/settings/account#deleted",
+        linkLabel: "Recently deleted",
+      },
+    ],
+    improvements: ["Large photos are made smaller before they upload."],
+  },
+  {
     id: "2026-12-21-fields",
     date: "2026-12-21",
     title: "Named subscriptions and tidier fields",
