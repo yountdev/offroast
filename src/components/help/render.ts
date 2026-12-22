@@ -6,6 +6,8 @@ import { HELP_TOPICS } from "./topics";
 const files = import.meta.glob("../../content/help/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const sources = new Map(Object.entries(files).map(([path, text]) => [path.split("/").pop()!.replace(/\.md$/, ""), text]));
 
+export const helpSource = (slug: string) => sources.get(slug) ?? "";
+
 export const slugify = (text: string) =>
   text
     .toLowerCase()

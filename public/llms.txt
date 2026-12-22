@@ -1,8 +1,31 @@
 # Off Roast
 
-> Off Roast tracks coffee bags, rest days and freezer time.
+> Off Roast is a free web app for people who buy more coffee than they can drink right away. It tracks each bag's rest days, pauses the count while a bag is in the freezer, suggests which bag to open next, and shows how many weeks of coffee are on hand.
 
-## Public pages
+- New sign-ups are closed for now. People with an account sign in with a passkey or an email link.
+- The demo uses fictional bags. Changes stay in the browser that made them.
+- There is no public API. Bags, prices and photos are private to each account and need a sign-in.
+- Rest windows are rough estimates from roast level and roaster guidance, not a measure of the coffee.
 
-- [Overview](/) explains how the rest tracker works.
-- [Demo](/demo) uses fictional bags. Changes stay in the current browser.
+## Pages
+
+- [Overview](/): how the rest tracker works, with live calculators
+- [Demo](/demo): the full app with sample coffees, no account needed
+- [Changelog](/changelog): what's new
+- [Privacy](/privacy) and [Terms](/terms)
+
+## Help
+
+- [Bags and dates](/help/bags.md): how days rested are counted, and what opening, freezing or finishing a bag changes
+- [Rest windows](/help/rest-windows.md): where Ready and Peak come from, with the default windows by roast level
+- [Freezing](/help/freezing.md): freezing a whole bag or single doses, and thawing
+- [Queue](/help/queue.md): how the next bag is picked, and where the weeks of coffee come from
+- [Prices and orders](/help/prices.md): how an order's total becomes a cost per bag
+- [Stats](/help/stats.md): what the numbers and charts count
+- [Rewind](/help/rewind.md): the yearly recap
+- [Glossary](/help/glossary.md): days rested, rest window and doses
+- [Account](/help/account.md): signing in, changing email, and deleting or restoring
+
+## Optional
+
+- [All help topics in one file](/llms-full.txt)

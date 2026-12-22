@@ -12,15 +12,21 @@ interface Props {
   page?: "app" | "landing" | "auth";
   /** Counts visits. Only for public pages, never sign-in links or signed-in pages. */
   counted?: boolean;
+  /** Lets search engines list this page, with this text under its title. */
+  description?: string;
+  /** Path of a Markdown copy of this page. */
+  markdown?: string;
 }
 
-const { title, page = "app", counted = false } = Astro.props;
+const { title, page = "app", counted = false, description: summary, markdown } = Astro.props;
 const landing = page === "landing";
 const publicBrand = page !== "app";
 const brand = "Off Roast";
 const pageTitle = landing ? "Off Roast: coffee bag and rest tracker" : title ? `${title} / ${brand}` : brand;
 const description = "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.";
 const site = Astro.site ?? Astro.url;
+const listed = !!summary && !__DEMO_PREVIEW__;
+const path = Astro.url.pathname.replace(/\/+$/, "");
 ---
 
 <!doctype html>
@@ -45,8 +51,14 @@ const site = Astro.site ?? Astro.url;
       </>
     ) : Astro.props.demo ? (
       <meta name="description" content="Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser." />
+    ) : listed ? (
+      <>
+        <link rel="canonical" href={new URL(path, site)} />
+        <meta name="description" content={summary} />
+      </>
     ) : null}
-    {!landing && (!Astro.props.demo || Astro.props.preview) && <meta name="robots" content="noindex, nofollow" />}
+    {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
+    {!landing && !listed && (!Astro.props.demo || Astro.props.preview) && <meta name="robots" content="noindex, nofollow" />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
