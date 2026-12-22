@@ -13,11 +13,12 @@ interface BackupEnv {
   DATABASE_ID: string;
   OWNER_EMAIL: string;
   MAIL_FROM: string;
+  ORIGIN: string;
   D1_EXPORT_TOKEN: string;
 }
 
 const emailOwner = (env: BackupEnv, subject: string, text: string) =>
-  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text)) });
+  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) });
 
 const USAGE_CRON = "15 * * * *";
 

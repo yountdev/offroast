@@ -18,6 +18,7 @@ export const linkEmail = (to: string, purpose: LoginPurpose, url: string): Messa
   note: "Open it in the browser where you asked for it. In any other browser, you'll see a code to type back where you asked.",
   notYou: IGNORE_LINK,
   reason: REQUESTED(to),
+  sunset: true,
 });
 
 const codeEmail = (to: string, code: string, words: Pick<Message, "subject" | "heading" | "body">): Message => ({
@@ -28,14 +29,16 @@ const codeEmail = (to: string, code: string, words: Pick<Message, "subject" | "h
   reason: REQUESTED(to),
 });
 
-export const signInCodeEmail = (to: string, purpose: LoginPurpose, code: string) =>
-  codeEmail(
+export const signInCodeEmail = (to: string, purpose: LoginPurpose, code: string): Message => ({
+  ...codeEmail(
     to,
     code,
     purpose === "signup"
       ? { subject: `Off Roast sign-up code: ${code}`, heading: "Your sign-up code", body: ["Type this code in the Off Roast app to finish creating your account."] }
       : { subject: `Off Roast sign-in code: ${code}`, heading: "Your sign-in code", body: ["Type this code in the Off Roast app to sign in."] },
-  );
+  ),
+  sunset: true,
+});
 
 export const confirmCodeEmail = (to: string, code: string): Message => ({
   ...codeEmail(to, code, { subject: `Off Roast code: ${code}`, heading: "Confirm it's you", body: ["Type this code in Off Roast to continue with a change to your account."] }),
@@ -57,7 +60,7 @@ export const passkeyAddedEmail = (origin: string) =>
   notice(origin, { subject: "A passkey was added to your Off Roast account", heading: "A passkey was added", body: ["A new passkey can now sign in to your account."] });
 
 export const passkeyRemovedEmail = (origin: string) =>
-  notice(origin, { subject: "A passkey was removed from your Off Roast account", heading: "A passkey was removed", body: ["A passkey was removed, and your other devices were signed out."] });
+  notice(origin, { subject: "A passkey was removed from your Off Roast account", heading: "A passkey was removed", body: ["It can no longer sign in to your account, and your other devices were signed out."] });
 
 const EMAIL_CHANGED = { subject: "Your Off Roast email changed", heading: "Your email changed" };
 
@@ -81,5 +84,5 @@ export const deletionEmail = (origin: string, days: number): Message => ({
 /** For whoever runs the app. Blank lines in the text start a new paragraph. */
 export const operatorEmail = (subject: string, text: string): Message => {
   const body = text.split("\n\n");
-  return { subject, heading: subject, body, reason: OPERATOR, plain: true };
+  return { subject, heading: subject, body, reason: OPERATOR };
 };

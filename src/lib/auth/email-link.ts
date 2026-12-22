@@ -1,5 +1,5 @@
 import type { AstroCookies } from "astro";
-import type { RelyingParty } from "./config";
+import { siteOrigin, type RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
 import { render, type Message } from "../email/layout";
@@ -150,7 +150,7 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 
 async function deliver(env: MailEnv, to: string, message: Message) {
   try {
-    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message) });
+    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message, siteOrigin(env)) });
   } catch (err) {
     if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB);
     throw err;

@@ -11,8 +11,8 @@ export interface Message {
   notYou?: string;
   /** Why they got it. */
   reason: string;
-  /** Leaves out the sunset, for alerts to whoever runs the app. */
-  plain?: boolean;
+  /** For sign-in and sign-up. Account and security notices leave it out. */
+  sunset?: boolean;
 }
 
 // Brand direction F. The colors match DESIGN.md, since emails can't use the app's CSS.
@@ -53,6 +53,10 @@ const SUNSET = `<tr><td style="padding:0"><table role="presentation" width="100%
 <tr>${band("hill", 20, slope("ground", 20, "0 100% 0 0"))}</tr>
 </table></td></tr>`;
 
+// Gmail ignores the dark version, so the light one sits on a white plate that shows only on dark backgrounds. The plate reaches 8px past the text edge.
+const logo = (origin: string) =>
+  `<picture><source srcset="${origin}/brand/logo/wordmark-email-dark.png" media="(prefers-color-scheme:dark)"><img class="ink" src="${origin}/brand/logo/wordmark-email.png" width="136" height="40" alt="Off Roast" style="display:block;border:0;${FONT};font-size:20px;font-weight:800;letter-spacing:-0.5px;line-height:40px;text-indent:8px;color:${LIGHT.ink}"></picture>`;
+
 const darkRules = `
 .page{background:${DARK.page}!important}
 .card{background:${DARK.card}!important;border-color:${DARK.line}!important}
@@ -63,7 +67,7 @@ const darkRules = `
 .button-text{color:${DARK.onButton}!important}
 ${(["sky", "sun", "hill", "ground"] as const).map((name) => `.${name}{background:${DARK[name]}!important}`).join("\n")}`;
 
-export function renderHtml({ subject, heading, body, action, code, note, notYou, reason, plain }: Message): string {
+export function renderHtml({ subject, heading, body, action, code, note, notYou, reason, sunset }: Message, origin: string): string {
   const content = [
     `<h1 class="ink" style="margin:0 0 14px;${FONT};font-size:28px;font-weight:700;letter-spacing:-0.5px;line-height:1.15;color:${LIGHT.ink}">${escape(heading)}</h1>`,
     ...body.map((line) => paragraph(line)),
@@ -80,7 +84,7 @@ export function renderHtml({ subject, heading, body, action, code, note, notYou,
 <meta name="supported-color-schemes" content="light dark">
 <title>${escape(subject)}</title>
 <style>:root{color-scheme:light dark}
-@media (max-width:480px){.gutter{padding:16px 12px!important}.pad{padding-left:20px!important;padding-right:20px!important}}
+@media (max-width:480px){.gutter{padding:16px 12px!important}.pad{padding-left:20px!important;padding-right:20px!important}.logo{padding-left:12px!important}}
 @media (prefers-color-scheme:dark){${darkRules}
 }</style>
 </head>
@@ -88,9 +92,9 @@ export function renderHtml({ subject, heading, body, action, code, note, notYou,
 <table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.page}" style="background:${LIGHT.page}"><tr><td class="gutter" align="center" style="padding:36px 20px">
 <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.card}" style="max-width:560px;text-align:left;background:${LIGHT.card};border:1px solid ${LIGHT.line};border-radius:6px;border-collapse:separate;overflow:hidden">
-<tr><td class="pad ink" style="padding:20px 32px;${FONT};font-size:20px;font-weight:800;letter-spacing:-0.5px;line-height:1.2;color:${LIGHT.ink}">Off Roast</td></tr>
-${plain ? "" : SUNSET}
-<tr><td class="pad" style="padding:${plain ? 4 : 32}px 32px 8px">
+<tr><td class="logo${sunset ? "" : " rule"}" style="padding:13px 24px${sunset ? "" : `;border-bottom:1px solid ${LIGHT.line}`}">${logo(origin)}</td></tr>
+${sunset ? SUNSET : ""}
+<tr><td class="pad" style="padding:32px 32px 8px">
 ${content.filter(Boolean).join("\n")}
 </td></tr>
 <tr><td class="pad" style="padding:0 32px 16px"><div class="rule" style="border-top:1px solid ${LIGHT.line};padding-top:18px">
@@ -104,4 +108,5 @@ ${[notYou, reason].filter((line) => line !== undefined).map(small).join("\n")}
 `;
 }
 
-export const render = (message: Message) => ({ subject: message.subject, text: renderText(message), html: renderHtml(message) });
+/** `origin` is where the logo loads from. */
+export const render = (message: Message, origin: string) => ({ subject: message.subject, text: renderText(message), html: renderHtml(message, origin) });
