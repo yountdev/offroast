@@ -22,11 +22,11 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-21-fields",
     date: "2026-12-21",
-    title: "Named subscriptions and tidier form fields",
+    title: "Named subscriptions and tidier fields",
     highlights: [
       {
         lead: "Name and end subscriptions",
-        body: "Name your subscriptions to tell two from the same seller apart, and end the ones you no longer get. Their past boxes stay in your history.",
+        body: "Tell similar subscriptions apart, and end the ones you no longer get.",
         href: "/settings/prices",
         linkLabel: "Open Prices",
       },
