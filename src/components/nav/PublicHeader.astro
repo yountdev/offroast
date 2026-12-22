@@ -5,8 +5,9 @@ import Wordmark from "../landing/Wordmark.astro";
 import SkipLink from "./SkipLink.astro";
 import { normalizePath } from "./links";
 
-const open = (await pageMode(Astro.request, env.DB)) === "open";
 const path = normalizePath(Astro.url.pathname);
+// The sign-up page gets the demo button instead of a link to itself.
+const open = path !== "/signup" && (await pageMode(Astro.request, env.DB)) === "open";
 const links = [
   ...(open ? [{ href: "/demo", label: "Demo" }] : []),
   { href: "/help", label: "Help" },
