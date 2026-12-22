@@ -45,6 +45,12 @@ test("signed-in, private and unusual requests always render", async () => {
   expect(store.size).toBe(0);
 });
 
+test("referral links share the homepage's copy", async () => {
+  await visits("/");
+  expect((await visits("/r/reddit")).renders).toBe(0);
+  expect(store.size).toBe(1);
+});
+
 test("the homepage follows the sign-up mode, and still renders when the database is down", async () => {
   await visits("/");
   mode = "invite";

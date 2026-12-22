@@ -1,0 +1,9 @@
+---
+import Landing from "../../components/landing/Landing.astro";
+import { referralCode } from "../../lib/referral";
+
+// The homepage under a path of its own, because Cloudflare Web Analytics counts paths but not ?ref= codes.
+if (Astro.locals.session || referralCode(Astro.params.code) !== Astro.params.code) return Astro.redirect("/");
+---
+
+<Landing />

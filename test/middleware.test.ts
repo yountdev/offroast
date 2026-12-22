@@ -146,6 +146,20 @@ describe("anonymous route and action guards", () => {
   );
 });
 
+describe("referral links", () => {
+  it("sends /?ref= to a page with a path of its own, which analytics can count", async () => {
+    const { next, response } = request("/?ref=Reddit");
+    const res = await response;
+    expect([res.status, res.headers.get("Location")]).toEqual([302, "/r/reddit"]);
+    expect(next).not.toHaveBeenCalled();
+    expect((await request("/r/reddit").response).status).toBe(200);
+  });
+
+  it.each(["/?ref=", "/?ref=%2F%2Fevil.example", "/?ref=a%20b"])("shows the homepage for %s", async (path) => {
+    expect((await request(path).response).status).toBe(200);
+  });
+});
+
 describe("native API", () => {
   it("leaves /api/v1 to its own bearer check without reading the cookie", async () => {
     const { context, next, response } = request("/api/v1/bags", { headers: { Cookie: SESSION_COOKIE + "=session-token" } });
