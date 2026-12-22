@@ -10,5 +10,5 @@ const canSignUp = (await signupMode(env.DB)) !== "closed";
 
 <AuthShell title="Sign in">
   <noscript><p class="mb-4">Enable JavaScript to sign in to Off Roast.</p></noscript>
-  <Login client:load siteKey={siteKey(env)} {canSignUp} />
+  <Login client:load siteKey={siteKey(env)} {canSignUp} sender={env.MAIL_FROM} />
 </AuthShell>
