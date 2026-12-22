@@ -108,7 +108,7 @@ describe("browser demo", () => {
       const before = await collection();
       await new Promise<void>((resolve) => {
         const tx = before.transaction("collection", "readwrite");
-        tx.objectStore("collection").put(new Uint8Array([1]), "v7-0016_sync");
+        tx.objectStore("collection").put(new Uint8Array([1]), "v8-0016_sync");
         tx.oncomplete = () => resolve();
       });
       const store = await open();
@@ -120,7 +120,7 @@ describe("browser demo", () => {
         req.onsuccess = () => resolve(req.result);
       });
       const latest = (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort().at(-1)!.replace(".sql", "");
-      expect(keys).toEqual([`v7-${latest}`]);
+      expect(keys).toEqual([`v8-${latest}`]);
     } finally {
       vi.unstubAllGlobals();
     }

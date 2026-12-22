@@ -13,7 +13,8 @@ const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.reque
 const CLOSING_PAGE = "/closing";
 const CLOSING_ACTIONS = new Set(["account.keep", "auth.signOut"]);
 
-function secure(response: Response) {
+/** `readsDemo` allows WebAssembly, which reads the demo's saved database. */
+function secure(response: Response, readsDemo = false) {
   const headers = response.headers;
   try {
     headers.set("X-Content-Type-Options", "nosniff");
@@ -22,7 +23,7 @@ function secure(response: Response) {
     headers.set("Cross-Origin-Opener-Policy", "same-origin");
     headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     // The dev server adds inline scripts of its own.
-    if (import.meta.env.PROD) headers.set("Content-Security-Policy", __CSP__);
+    if (import.meta.env.PROD) headers.set("Content-Security-Policy", readsDemo ? __CSP__.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : __CSP__);
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
   } catch {
     // immutable headers on redirects
@@ -103,5 +104,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (session && (path === "/login" || path === "/signup")) return context.redirect("/", 303);
 
-  return secure(await next());
+  return secure(await next(), path === "/welcome");
 });

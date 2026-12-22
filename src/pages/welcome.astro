@@ -1,0 +1,21 @@
+---
+import { env } from "cloudflare:workers";
+import Welcome from "../components/account/Welcome.svelte";
+import Wordmark from "../components/landing/Wordmark.astro";
+import Base from "../layouts/Base.astro";
+
+// Only for new accounts: once there's a bag, there's nothing left to set up.
+const started = await env.DB.prepare("SELECT 1 FROM bags WHERE user_id = ? LIMIT 1").bind(Astro.locals.session!.userId).first();
+if (started) return Astro.redirect("/", 303);
+---
+
+<Base title="Welcome" page="auth">
+  <main class="grid min-h-dvh place-items-center p-6">
+    <div class="card w-full max-w-[26rem]">
+      <div class="mb-4 flex"><Wordmark /></div>
+      <h1 class="page-title mb-2">Your account is ready</h1>
+      <p class="muted">Add a passkey to sign in with your fingerprint, face or screen lock instead of waiting for an email.</p>
+      <Welcome client:load />
+    </div>
+  </main>
+</Base>

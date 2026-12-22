@@ -23,7 +23,7 @@ if (Astro.request.method === "POST") {
     clearLoginBrowser(Astro.cookies);
     await createSession(env.DB, Astro.cookies, userId, "email", device);
     await recordEvent(env.DB, userId, "signin_email", device);
-    return Astro.redirect("/settings/account?from=email", 303);
+    return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
   }
 } else if (token) {
   const check = await checkLoginToken(env.DB, token, browser);

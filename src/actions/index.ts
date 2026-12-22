@@ -122,7 +122,7 @@ export const server = {
         const device = deviceName(ctx.request.headers.get("user-agent"));
         await createSession(env.DB, ctx.cookies, userId, "email", device);
         await recordEvent(env.DB, userId, "signin_email", device);
-        return { ok: true };
+        return { isNew: typeof result === "object" && result.purpose === "signup" };
       },
     }),
 

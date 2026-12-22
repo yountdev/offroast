@@ -89,7 +89,7 @@
     const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     busy = null;
     if (result.error) error = result.error.message;
-    else window.location.assign("/");
+    else window.location.assign(result.data.isNew ? "/welcome" : "/");
   }
 </script>
 
