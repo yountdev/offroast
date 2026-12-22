@@ -1,5 +1,5 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
-import { dumpKeys, saveExport, startExport } from "./dump";
+import { dumpKeys, saveDump } from "./dump";
 
 interface BackupEnv {
   DUMPS: R2Bucket;
@@ -11,7 +11,7 @@ interface BackupEnv {
   D1_EXPORT_TOKEN: string;
 }
 
-const RETRIES = { retries: { limit: 8, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" } as const;
+const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }, timeout: "5 minutes" } as const;
 
 export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
@@ -20,8 +20,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     const keys = dumpKeys(new Date(event.timestamp));
 
     try {
-      const bookmark = await step.do("Start the export", RETRIES, () => startExport(config));
-      const saved = await step.do("Save the dump", RETRIES, () => saveExport(config, bookmark, env.DUMPS, keys));
+      const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));
       console.log(`Dumps written: ${saved.join(", ") || "none, already saved"}`);
     } catch (error) {
       await step.do("Email the owner", async () => {

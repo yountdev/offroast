@@ -1,8 +1,9 @@
 import { gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
 import { reorderDump, splitStatements } from "../scripts/restore/reorder-dump.mjs";
-import { dumpKeys, saveExport, startExport } from "../workers/backup/dump";
+import { dumpKeys, saveDump } from "../workers/backup/dump";
 
 const config = { accountId: "acc", databaseId: "db", token: "secret" };
 const DUMP = "PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE a (id INTEGER);\n";
@@ -19,45 +20,63 @@ function fakeBucket(existing: string[] = []) {
   return { bucket, objects };
 }
 
-const api = (result: object, dump = DUMP) =>
-  vi.fn(async (url: string | URL | Request) =>
-    String(url).startsWith("https://api.cloudflare.com/") ? Response.json({ result }) : new Response(dump),
+/** Answers export calls with each state in turn, repeating the last one. */
+const api = (states: object[], dump = DUMP) => {
+  const queue = [...states];
+  return vi.fn(async (url: string | URL | Request) =>
+    String(url).startsWith("https://api.cloudflare.com/")
+      ? Response.json({ result: queue.length > 1 ? queue.shift() : queue[0] })
+      : new Response(dump),
   ) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
+};
+const READY = { status: "complete", result: { signed_url: "https://dump.test/x" } };
+const save = (bucket: R2Bucket, keys: string[], request: typeof fetch) => saveDump(config, bucket, keys, request, 0);
 
-it("adds a monthly dump on the first of the month", () => {
-  expect(dumpKeys(new Date("2027-01-02T07:30:00Z"))).toEqual(["daily/2027-01-02.sql.gz"]);
-  expect(dumpKeys(new Date("2027-02-01T07:30:00Z"))).toEqual(["daily/2027-02-01.sql.gz", "monthly/2027-02.sql.gz"]);
+it("offers the monthly dump every night, so a failed run on the 1st is made up later", () => {
+  expect(dumpKeys(new Date("2027-02-02T07:30:00Z"))).toEqual(["daily/2027-02-02.sql.gz", "monthly/2027-02.sql.gz"]);
 });
 
-it("starts an export and reports failures", async () => {
-  expect(await startExport(config, api({ at_bookmark: "b1" }))).toBe("b1");
-  await expect(startExport(config, api({ status: "error", error: "nope" }))).rejects.toThrow("nope");
-  await expect(startExport(config, (async () => new Response("", { status: 403 })) as typeof fetch)).rejects.toThrow("HTTP 403");
-});
-
-it("saves a gzipped dump under every key", async () => {
+it("follows the newest bookmark and saves a gzipped dump under every key", async () => {
   const { bucket, objects } = fakeBucket();
-  const request = api({ status: "complete", result: { signed_url: "https://dump.test/x" } });
+  const request = api([{ at_bookmark: "b1" }, { at_bookmark: "b2" }, READY]);
   const keys = ["daily/2027-02-01.sql.gz", "monthly/2027-02.sql.gz"];
-  expect(await saveExport(config, "b1", bucket, keys, request)).toEqual(keys);
+  expect(await save(bucket, keys, request)).toEqual(keys);
   for (const key of keys) expect(gunzipSync(Buffer.from(objects.get(key)!)).toString()).toBe(DUMP);
-  expect(JSON.parse(request.mock.calls[0]![1].body).current_bookmark).toBe("b1");
+  const bookmarks = request.mock.calls.slice(0, 3).map((call) => JSON.parse(call[1].body).current_bookmark);
+  expect(bookmarks).toEqual([undefined, "b1", "b2"]);
   // The API token must never go to the download host.
-  expect(request.mock.calls[1]![1]).toBeUndefined();
+  expect(request.mock.calls[3]![1]).toBeUndefined();
 });
 
-it("fails until the export is ready, and refuses a file that isn't SQL", async () => {
+it("starts a new export when retried after a failure", async () => {
+  const { bucket } = fakeBucket();
+  const request = api([{ at_bookmark: "b1" }, { status: "error", error: "cancelled" }, READY]);
+  await expect(save(bucket, ["daily/x"], request)).rejects.toThrow("cancelled");
+  expect(await save(bucket, ["daily/x"], request)).toEqual(["daily/x"]);
+  expect(JSON.parse(request.mock.calls[2]![1].body).current_bookmark).toBeUndefined();
+});
+
+it("saves nothing when the export fails, stalls or isn't SQL", async () => {
   const { bucket, objects } = fakeBucket();
-  await expect(saveExport(config, "b1", bucket, ["daily/x"], api({ status: "active" }))).rejects.toThrow("isn't ready");
-  await expect(saveExport(config, "b1", bucket, ["daily/x"], api({ signed_url: "https://dump.test/x" }, "<html>"))).rejects.toThrow("isn't SQL");
+  await expect(save(bucket, ["daily/x"], (async () => new Response("", { status: 403 })) as typeof fetch)).rejects.toThrow("HTTP 403");
+  await expect(save(bucket, ["daily/x"], api([{ at_bookmark: "b1" }]))).rejects.toThrow("too long");
+  await expect(save(bucket, ["daily/x"], api([READY], "<html>"))).rejects.toThrow("isn't SQL");
   expect(objects.size).toBe(0);
 });
 
-it("skips locked dumps on a retry", async () => {
+it("skips dumps that are already saved, since the bucket is locked", async () => {
   const { bucket } = fakeBucket(["daily/x"]);
-  const request = api({ signed_url: "https://dump.test/x" });
-  expect(await saveExport(config, "b1", bucket, ["daily/x", "monthly/x"], request)).toEqual(["monthly/x"]);
-  expect(await saveExport(config, "b1", bucket, ["daily/x", "monthly/x"], request)).toEqual([]);
+  expect(await save(bucket, ["daily/x", "monthly/x"], api([READY]))).toEqual(["monthly/x"]);
+  const request = api([READY]);
+  expect(await save(bucket, ["daily/x", "monthly/x"], request)).toEqual([]);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("backs up the database the app uses", () => {
+  const id = (file: string, key: string) => new RegExp(`"${key}": "([^"]+)"`).exec(readFileSync(file, "utf8"))?.[1];
+  const appDatabase = id("wrangler.jsonc", "database_id");
+  expect(appDatabase).toBeTruthy();
+  expect(id("workers/backup/wrangler.jsonc", "DATABASE_ID")).toBe(appDatabase);
 });
 
 const EXPORT = `PRAGMA defer_foreign_keys=TRUE;

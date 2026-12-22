@@ -5,7 +5,7 @@ There are two kinds of backup. Use the SQL dump unless you only need the collect
 ## From a SQL dump
 
 The `offroast-backup` Worker saves the whole database every night at 07:30 UTC, including passkeys and sessions, as
-`daily/YYYY-MM-DD.sql.gz` in the `offroast-dumps` bucket. On the 1st it also saves `monthly/YYYY-MM.sql.gz`.
+`daily/YYYY-MM-DD.sql.gz` in the `offroast-dumps` bucket. The first run each month also saves `monthly/YYYY-MM.sql.gz`.
 
 1. Download and unpack the dump:
 
@@ -63,6 +63,7 @@ you delete it.
    ```
 
 4. In `wrangler.jsonc`, set the `DB` binding's `database_name` and `database_id` to the new database.
+   Set `DATABASE_ID` in `workers/backup/wrangler.jsonc` to the same ID, so the nightly dumps follow it.
 
 5. Create the tables, then load the backup:
 
@@ -77,7 +78,7 @@ you delete it.
    npx wrangler d1 execute DB --remote --command "SELECT state, count(*) FROM bags GROUP BY state"
    ```
 
-7. Commit `wrangler.jsonc` and push. The deploy points the Worker at the restored database.
+7. Commit both files and push. The deploy points the Worker at the restored database.
 
 8. Sign in with the email link and add your passkey again in Settings.
 
