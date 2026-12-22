@@ -1,10 +1,18 @@
-import { actions } from "astro:actions";
-import { startAuthentication } from "@simplewebauthn/browser";
+type Result<T> = { data?: T; error?: { code: string; message: string } };
 
-/** Asks for a passkey again, so the server accepts a sensitive action for the next 15 minutes. */
-export async function confirmIdentity(): Promise<boolean> {
-  const options = await actions.auth.signInOptions();
-  if (options.error) return false;
-  const response = await startAuthentication({ optionsJSON: options.data }).catch(() => null);
-  return response !== null && !(await actions.auth.confirm({ response })).error;
+let ask: (() => Promise<boolean>) | null = null;
+
+/** ConfirmIdentity.svelte registers here, so any part of the account page can open it. */
+export function registerConfirm(open: () => Promise<boolean>) {
+  ask = open;
+  return () => {
+    ask = null;
+  };
+}
+
+/** Runs an action. If the server wants a recent sign-in, asks for one and runs it again. Null means the person backed out. */
+export async function withRecentSignIn<R extends Result<unknown>>(run: () => Promise<R>): Promise<R | null> {
+  const first = await run();
+  if (first.error?.code !== "FORBIDDEN" || !ask) return first;
+  return (await ask()) ? run() : null;
 }

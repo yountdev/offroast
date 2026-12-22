@@ -6,9 +6,9 @@ import { loadRewind } from "../views/Rewind";
 import { getSettings, rewindReady } from "../lib/db/stats";
 import { todayIn } from "../shared/dates";
 
-const { userId } = Astro.locals.session!;
+const { userId, timeZone } = Astro.locals.session!;
 const settings = await getSettings(env.DB, userId);
-const today = todayIn();
+const today = todayIn(timeZone);
 if (!settings.rewind_enabled || !(await rewindReady(env.DB, userId, today))) return Astro.redirect("/stats");
 const { report, spend } = await loadRewind(env.DB, userId, today, Astro.url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
 ---

@@ -1,26 +1,30 @@
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import type { z } from "astro/zod";
 import { env } from "cloudflare:workers";
-import { DbError } from "../lib/db/errors";
+import { asDbError, DbError } from "../lib/db/errors";
 import { dataContext } from "../lib/data-context";
-import { definitions, type ActionDef, type QueryDef } from "./definitions";
+import { beforeWrite } from "../lib/limits";
+import { definitions, type ActionDef, type DataContext, type QueryDef } from "./definitions";
 
-const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0);
+const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone);
 
-async function run<T>(work: () => Promise<T>) {
+async function run<T>(ctx: ActionAPIContext, writes: boolean, work: (data: DataContext) => Promise<T>) {
   try {
-    return await work();
-  } catch (err) {
+    const data = context(ctx);
+    if (writes) await beforeWrite(data.db, data.userId);
+    return await work(data);
+  } catch (thrown) {
+    const err = asDbError(thrown);
     if (err instanceof DbError) throw new ActionError({ code: err.code, message: err.message });
     throw err;
   }
 }
 
-function action<S extends z.ZodType, R>({ input, handler }: ActionDef<S, R>) {
-  return { input, handler: (value: z.output<S>, ctx: ActionAPIContext) => run(() => handler(value, context(ctx))) };
+function action<S extends z.ZodType, R>({ input, handler, writes }: ActionDef<S, R>) {
+  return { input, handler: (value: z.output<S>, ctx: ActionAPIContext) => run(ctx, writes, (data) => handler(value, data)) };
 }
-function query<R>({ handler }: QueryDef<R>) {
-  return defineAction({ handler: (_input, ctx) => run(() => handler(undefined, context(ctx))) });
+function query<R>({ handler, writes }: QueryDef<R>) {
+  return defineAction({ handler: (_input, ctx) => run(ctx, writes, (data) => handler(undefined, data)) });
 }
 export const bags = {
   list: defineAction(action(definitions.bags.list)),
@@ -32,6 +36,8 @@ export const bags = {
   refreshImage: defineAction(action(definitions.bags.refreshImage)),
   removeImage: defineAction(action(definitions.bags.removeImage)),
   delete: defineAction(action(definitions.bags.delete)),
+  deleted: query(definitions.bags.deleted),
+  restore: defineAction(action(definitions.bags.restore)),
   freeze: defineAction(action(definitions.bags.freeze)),
   thaw: defineAction(action(definitions.bags.thaw)),
   editFreeze: defineAction(action(definitions.bags.editFreeze)),

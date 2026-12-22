@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createBag, deleteBag, getBag, updateBag } from "../src/lib/db/bags";
+import { createBag, getBag, updateBag } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import {
   bagPrice,
@@ -19,6 +19,7 @@ import { buildExport } from "../src/lib/db/export";
 import { bagCreate, orderChoice, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
+import { deleteBag } from "../src/lib/db/trash";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;

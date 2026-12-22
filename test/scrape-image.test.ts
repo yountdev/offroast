@@ -25,5 +25,6 @@ describe("scrape-image", () => {
     expect(isSafePublicUrl("http://127.0.0.1/a")).toBeNull();
     expect(isSafePublicUrl("http://192.168.1.5/a")).toBeNull();
     expect(isSafePublicUrl("file:///etc/passwd")).toBeNull();
+    for (const url of ["http://2130706433/", "http://0x7f.1/", "http://[::1]/", "http://[::ffff:10.0.0.1]/", "http://8.8.8.8/", "http://intranet/", "http://db.internal./", "http://shop.com:8080/", "http://a:b@shop.com/"]) expect(isSafePublicUrl(url), url).toBeNull();
   });
 });

@@ -1,5 +1,10 @@
+import { LIMITS } from "./limits";
+
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_PAGE_BYTES = 3 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 8000;
+const IMAGE_TIMEOUT_MS = 25_000;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -12,14 +17,14 @@ const EXT_BY_TYPE: Record<string, string> = {
   "image/gif": "gif",
 };
 
-const PRIVATE_HOST =
-  /^(localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[?::1\]?|\[?(fc|fd|fe80):.*)$/i;
+// Shops have names. IP addresses, single labels and internal suffixes are never a product page.
+const PRIVATE_HOST = /^\[|^[\d.]+$|^[^.]+$|\.(?:local|localhost|internal|lan|home|arpa)$/i;
 
 export function isSafePublicUrl(raw: string): URL | null {
   try {
     const url = new URL(raw);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    if (!url.hostname || PRIVATE_HOST.test(url.hostname)) return null;
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.port || url.username || url.password) return null;
+    if (PRIVATE_HOST.test(url.hostname.replace(/\.$/, ""))) return null;
     return url;
   } catch {
     return null;
@@ -133,19 +138,38 @@ export function extractImageUrl(html: string, baseUrl: string): string | null {
   return extractImageUrls(html, baseUrl)[0] ?? null;
 }
 
-async function shortHash(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest).slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Fetches a public page or photo, checking every redirect the same way as the first address. */
+async function fetchPublic(raw: string, headers: Record<string, string>, timeout = TIMEOUT_MS): Promise<{ res: Response; url: string }> {
+  const signal = AbortSignal.timeout(timeout);
+  let url = isSafePublicUrl(raw);
+  for (let hops = 0; url && hops <= MAX_REDIRECTS; hops++) {
+    const res = await fetch(url.href, { headers, redirect: "manual", signal });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) return { res, url: url.href };
+    await res.body?.cancel();
+    url = isSafePublicUrl(new URL(next, url).href);
+  }
+  throw new Error("that link redirects somewhere it can't be followed");
 }
 
-async function fetchWithTimeout(url: string, headers: Record<string, string>): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    return await fetch(url, { headers, redirect: "follow", signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+/** The body, or null once it passes `max` bytes. */
+export async function readCapped(source: Request | Response, max: number): Promise<ArrayBuffer | null> {
+  if (Number(source.headers.get("content-length") ?? 0) > max) return null;
+  if (!source.body) return new ArrayBuffer(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of source.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    chunks.push(chunk);
   }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
 }
 
 const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis"]);
@@ -179,13 +203,22 @@ export async function storeBagImageBytes(
   if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) {
     return { ok: false, reason: "Image must be under 5 MB." };
   }
-  const key = `images/bags/${bagId}-${await shortHash(bytes)}.${ext}`;
+  const used = await db
+    .prepare(
+      `SELECT (SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
+            + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1) AS n`,
+    )
+    .bind(userId, bagId)
+    .first<{ n: number }>();
+  if (used!.n + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
+  // Random, because a deleted bag keeps its photo for 30 days and its id can go to a new bag.
+  const key = `users/${userId}/images/bags/${bagId}-${crypto.randomUUID()}.${ext}`;
   try {
     await bucket.put(key, bytes, { httpMetadata: { contentType: rawType } });
   } catch (err) {
     return { ok: false, reason: `R2 store failed (${err instanceof Error ? err.message : "storage error"}).` };
   }
-  await db.prepare("UPDATE bags SET image_key = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(key, userId, bagId).run();
+  await db.prepare("UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(key, bytes.byteLength, userId, bagId).run();
   if (oldKey && oldKey !== key) {
     await bucket.delete(oldKey).catch(() => {});
   }
@@ -195,12 +228,14 @@ export async function storeBagImageBytes(
 async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
   if (!/\/products\/[^/]+$/i.test(pageUrl.pathname)) return [];
   try {
-    const res = await fetchWithTimeout(`${pageUrl.origin}${pageUrl.pathname}.json`, {
+    const { res } = await fetchPublic(`${pageUrl.origin}${pageUrl.pathname}.json`, {
       "User-Agent": USER_AGENT,
       Accept: "application/json",
     });
     if (!res.ok) return [];
-    const data = (await res.json()) as { product?: { image?: { src?: string }; images?: { src?: string }[] } };
+    const body = await readCapped(res, MAX_PAGE_BYTES);
+    if (!body) return [];
+    const data = JSON.parse(new TextDecoder().decode(body)) as { product?: { image?: { src?: string }; images?: { src?: string }[] } };
     const srcs = [data.product?.image?.src, ...(data.product?.images?.map((i) => i.src) ?? [])].filter(
       (s): s is string => Boolean(s),
     );
@@ -244,7 +279,7 @@ export async function listProductImageUrls(
 
   let lastError = "No product images found on that page.";
   try {
-    const pageRes = await fetchWithTimeout(pageUrl.href, {
+    const { res: pageRes, url: finalUrl } = await fetchPublic(pageUrl.href, {
       "User-Agent": USER_AGENT,
       Accept: "text/html,application/xhtml+xml,image/*",
       "Accept-Language": "en-US,en;q=0.9",
@@ -252,8 +287,9 @@ export async function listProductImageUrls(
     const pageType = (pageRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (pageRes.ok && EXT_BY_TYPE[pageType]) return { ok: true, urls: [pageUrl.href] };
     if (pageRes.ok) {
-      const html = await pageRes.text();
-      add(extractImageUrls(html, pageRes.url || pageUrl.href));
+      const body = await readCapped(pageRes, MAX_PAGE_BYTES);
+      if (body) add(extractImageUrls(new TextDecoder().decode(body), finalUrl));
+      else lastError = "That page is too big to read.";
     } else {
       lastError = `Product page returned HTTP ${pageRes.status}.`;
     }
@@ -277,16 +313,16 @@ export async function storeBagImageFromUrl(
 ): Promise<ScrapeResult> {
   if (!isSafePublicUrl(imageUrl)) return { ok: false, reason: "Invalid or private image URL." };
   let imgRes: Response;
+  let bytes: ArrayBuffer | null;
   try {
-    imgRes = await fetchWithTimeout(imageUrl, {
-      "User-Agent": USER_AGENT,
-      Accept: "image/*",
-    });
+    ({ res: imgRes } = await fetchPublic(imageUrl, { "User-Agent": USER_AGENT, Accept: "image/*" }, IMAGE_TIMEOUT_MS));
+    if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
+    bytes = await readCapped(imgRes, MAX_IMAGE_BYTES);
   } catch (err) {
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
-  if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
-  return storeBagImageBytes(bucket, db, userId, bagId, await imgRes.arrayBuffer(), imgRes.headers.get("content-type") ?? "", oldKey);
+  if (!bytes) return { ok: false, reason: "Image must be under 5 MB." };
+  return storeBagImageBytes(bucket, db, userId, bagId, bytes, imgRes.headers.get("content-type") ?? "", oldKey);
 }
 
 export async function scrapeAndStoreBagImage(
@@ -303,7 +339,7 @@ export async function scrapeAndStoreBagImage(
 }
 
 export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number, oldKey?: string | null) {
-  await db.prepare("UPDATE bags SET image_key = NULL, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(userId, bagId).run();
+  await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(userId, bagId).run();
   if (oldKey) await bucket.delete(oldKey).catch(() => {});
 }
 
@@ -312,6 +348,6 @@ export async function readBagImage(bucket: R2Bucket, db: D1Database, userId: num
   const row = await db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
   const obj = await bucket.get(row.image_key);
-  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
+  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
   return obj;
 }

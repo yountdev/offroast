@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, navigate } from "../../lib/client";
+  import { actions, demo, navigate } from "../../lib/client";
   import { tick } from "svelte";
   import { queueToast } from "../../lib/toast";
 
@@ -36,12 +36,12 @@
   {#if confirming}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="flex flex-wrap items-center gap-2 font-ui text-ui" onkeydown={(e) => e.key === "Escape" && keep()}>
-      <span class="text-muted">Delete permanently?</span>
+      <span class="text-muted">Delete this bag?</span>
       <button type="button" class="btn btn-danger" disabled={busy} onclick={remove}>Yes, delete</button>
       <button bind:this={keepBtn} type="button" class="btn btn-quiet" onclick={keep}>Keep</button>
     </div>
   {:else}
-    <p class="m-0 font-ui text-ui text-muted">Removes this bag and its history. This can’t be undone.</p>
+    <p class="m-0 font-ui text-ui text-muted">{demo ? "Removes this bag and its history." : "Removes this bag and its history. You can restore it for 30 days in Settings, under Account."}</p>
     <div>
       <button
         bind:this={trigger}

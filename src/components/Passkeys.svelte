@@ -2,7 +2,7 @@
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
-  import { confirmIdentity } from "../lib/confirm-identity";
+  import { withRecentSignIn } from "../lib/confirm-identity";
   import { showToast } from "../lib/toast";
 
   interface Passkey {
@@ -21,8 +21,6 @@
   let editing = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
   let draft = $state("");
-
-  const CONFIRM_FIRST = "Confirm with a passkey to change this. Without one, sign out, then sign back in with an email link.";
 
   onMount(() => {
     supported = browserSupportsWebAuthn();
@@ -43,12 +41,10 @@
     error = "";
     let confirmed = false;
     try {
-      let options = await actions.auth.registerOptions();
-      if (options.error?.code === "FORBIDDEN") {
-        if (!(await confirmIdentity())) return void (error = CONFIRM_FIRST);
-        confirmed = true;
-        options = await actions.auth.registerOptions();
-      }
+      let tries = 0;
+      const options = await withRecentSignIn(() => (tries++, actions.auth.registerOptions()));
+      if (!options) return;
+      confirmed = tries > 1;
       if (options.error) throw new Error(options.error.message);
       const response = await startRegistration({ optionsJSON: options.data });
       const result = await actions.auth.register({ name: guessName(), response });
@@ -80,16 +76,9 @@
   async function remove(passkey: Passkey) {
     busyAction = "remove";
     error = "";
-    let result = await actions.auth.deletePasskey({ id: passkey.id });
-    if (result.error?.code === "FORBIDDEN") {
-      if (await confirmIdentity()) result = await actions.auth.deletePasskey({ id: passkey.id });
-      else {
-        busyAction = null;
-        error = CONFIRM_FIRST;
-        return;
-      }
-    }
+    const result = await withRecentSignIn(() => actions.auth.deletePasskey({ id: passkey.id }));
     busyAction = null;
+    if (!result) return;
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.filter((p) => p.id !== passkey.id);
     confirmRemove = null;

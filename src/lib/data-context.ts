@@ -1,21 +1,25 @@
 import type { DataContext } from "../actions/definitions";
+import { beforeScrape } from "./limits";
 import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "./scrape-image";
 import { todayIn } from "../shared/dates";
 
-export function dataContext(env: Pick<Env, "DB" | "BACKUPS">, userId: number): DataContext {
+export function dataContext(env: Pick<Env, "DB" | "BACKUPS">, userId: number, timeZone?: string): DataContext {
   if (!userId) throw new Error("A data context needs a user.");
+  const fetching = async <T>(work: () => Promise<T>) => {
+    await beforeScrape(env.DB, userId);
+    return work();
+  };
   return {
     userId,
     get db() {
       return env.DB;
     },
-    today: todayIn,
+    today: () => todayIn(timeZone),
     images: {
-      scrape: (...args) => scrapeAndStoreBagImage(env.BACKUPS, ...args),
-      listUrls: listProductImageUrls,
-      storeFromUrl: (...args) => storeBagImageFromUrl(env.BACKUPS, ...args),
+      scrape: (...args) => fetching(() => scrapeAndStoreBagImage(env.BACKUPS, ...args)),
+      listUrls: (url) => fetching(() => listProductImageUrls(url)),
+      storeFromUrl: (...args) => fetching(() => storeBagImageFromUrl(env.BACKUPS, ...args)),
       remove: (...args) => removeBagImage(env.BACKUPS, ...args),
-      delete: (key) => env.BACKUPS.delete(key),
     },
   };
 }

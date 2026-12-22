@@ -9,6 +9,7 @@ import {
   type ExportOptions,
   type ExportSection,
 } from "../../lib/db/export";
+import { signedInRecently } from "../../lib/auth/step-up";
 import { isIsoDate, todayIn } from "../../shared/dates";
 import { BAG_STATES } from "../../shared/schemas";
 
@@ -34,13 +35,14 @@ function readOptions(params: URLSearchParams): ExportOptions | string {
 }
 
 export const GET: APIRoute = async ({ url, locals }) => {
+  if (!signedInRecently(locals.session!)) return new Response("Sign in again to export your data.", { status: 403 });
   const opts = readOptions(url.searchParams);
   if (typeof opts === "string") return new Response(opts, { status: 400 });
   const file = await buildExport(env.DB, locals.session!.userId, new Date(), opts);
   return new Response(JSON.stringify(file, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${exportFileName(todayIn(), isPartialExport(opts))}"`,
+      "Content-Disposition": `attachment; filename="${exportFileName(todayIn(locals.session!.timeZone), isPartialExport(opts))}"`,
     },
   });
 };

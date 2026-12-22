@@ -1,0 +1,23 @@
+## How do I sign in?
+
+With a passkey or an email link. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
+
+## Why am I asked to confirm it’s me?
+
+Exporting data, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.
+
+## How do I change my email?
+
+In [Settings, Account](app:/settings/account), choose Change email and type the code sent to the new address. Your other devices are signed out, and both addresses get a note about the change.
+
+## How do I sign out a device I no longer have?
+
+Signed-in devices lists every browser and phone in use. Sign out one from the list, or all of them with Sign out everywhere. If you lost the device, remove its passkey too.
+
+## Can I get a deleted bag back?
+
+Yes, for 30 days. Deleted bags are under Recently deleted in [Settings, Account](app:/settings/account), and come back with their photo, notes and freezes.
+
+## What happens when I delete my account?
+
+You’re signed out everywhere, and 7 days later your bags, photos and settings are deleted. Sign in before then and choose Keep my account to stop it. [Export your data](app:/settings/account) first if you want a copy.

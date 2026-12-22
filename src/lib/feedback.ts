@@ -1,4 +1,4 @@
-const ISSUES = "https://github.com/yountdev/offroast/issues/new";
+export const ISSUES = "https://github.com/yountdev/offroast/issues/new";
 
 export const feedbackUrl = (kind: "bug" | "feature") =>
   kind === "bug"

@@ -225,7 +225,7 @@ test("signing out other devices leaves this one and other users alone", async ()
 });
 
 test("only a recent sign-in counts for sensitive actions", () => {
-  const session = { idHash: "", userId: 1, method: "email" as const, createdAt: new Date(T0).toISOString(), expiresAt: "" };
+  const session = { idHash: "", userId: 1, timeZone: "UTC", method: "email" as const, createdAt: new Date(T0).toISOString(), expiresAt: "" };
   expect(signedInRecently(session, T0 + 14 * MIN)).toBe(true);
   expect(signedInRecently(session, T0 + 16 * MIN)).toBe(false);
 });

@@ -13,6 +13,7 @@ import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 
 const TODAY = "2026-12-14";
+const NINE_AM = Date.parse("2026-12-14T09:00:00-05:00");
 let config: ApnsConfig;
 let publicKey: CryptoKey;
 
@@ -143,11 +144,11 @@ describe("sending rest reminders", () => {
     );
 
     const fetcher = vi.fn(async (url: string) => (url.includes("bbbb") ? Response.json({ reason: "BadDeviceToken" }, { status: 400 }) : new Response(null)));
-    const first = await sendRestReminders(db, config, TODAY, fetcher as unknown as typeof fetch);
+    const first = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
     expect(first).toEqual({ devices: 2, reminders: 1, delivered: 1 });
     expect((await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token)).toEqual(["aa".repeat(32)]);
 
-    const again = await sendRestReminders(db, config, TODAY, fetcher as unknown as typeof fetch);
+    const again = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
     expect(again.reminders).toBe(0);
   });
   it("records only the reminders that reached a device, so failed ones go out again", async () => {
@@ -171,13 +172,45 @@ describe("sending rest reminders", () => {
       (init.headers as Record<string, string>)["apns-collapse-id"] === `rest-${ids[1]}` ? new Response(null, { status: 500 }) : new Response(null),
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await sendRestReminders(db, config, TODAY, failSecond as unknown as typeof fetch)).toMatchObject({ reminders: 2, delivered: 1 });
+    expect(await sendRestReminders(db, config, NINE_AM, failSecond as unknown as typeof fetch)).toMatchObject({ reminders: 2, delivered: 1 });
     const sent = await db.prepare("SELECT bag_id FROM notifications_sent").all<{ bag_id: number }>();
     expect(sent.results.map((r) => r.bag_id)).toEqual([ids[0]]);
 
-    const retry = await sendRestReminders(db, config, TODAY, vi.fn(async () => new Response(null)) as unknown as typeof fetch);
+    const retry = await sendRestReminders(db, config, NINE_AM, vi.fn(async () => new Response(null)) as unknown as typeof fetch);
     expect(retry).toMatchObject({ reminders: 1, delivered: 1 });
     vi.restoreAllMocks();
+  });
+
+  it("reminds each user about their own bags, at 9 AM where they are", async () => {
+    const db = d1.db;
+    await d1.reset();
+    const other = 2;
+    await db.batch([
+      db.prepare("DELETE FROM devices"),
+      db.prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, 'b@example.com', X'02', 'Asia/Tokyo', '', '')").bind(other),
+    ]);
+    const now = new Date().toISOString();
+    for (const [userId, name, token] of [[OWNER_ID, "Mine", "aa"], [other, "Theirs", "bb"]] as const) {
+      await setRestEnabled(db, userId, true);
+      const { today: _t, ...input } = bagCreate.parse({ name, roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
+      await createBag(db, userId, input, TODAY);
+      const session = await createBearerSession(db, userId, "passkey", null);
+      await db
+        .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+        .bind(token.repeat(32), await sha256(session.token), now, now)
+        .run();
+    }
+    const sent = async (at: string) => {
+      const out: string[] = [];
+      await sendRestReminders(db, config, Date.parse(at), (async (url: string, init: RequestInit) => {
+        out.push(`${url.slice(-2)} ${JSON.parse(init.body as string).aps.alert.title}`);
+        return new Response(null);
+      }) as unknown as typeof fetch);
+      return out;
+    };
+    expect(await sent("2026-12-14T09:00:00+09:00")).toEqual(["bb Ready: Theirs"]);
+    expect(await sent("2026-12-14T12:00:00Z")).toEqual([]);
+    expect(await sent("2026-12-14T09:00:00-05:00")).toEqual(["aa Ready: Mine"]);
   });
 });
 

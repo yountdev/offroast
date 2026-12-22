@@ -28,7 +28,6 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
                     scrape: unavailable,
                     listUrls: unavailable,
                     storeFromUrl: unavailable,
-                    delete: remove,
                     async remove(db, userId, id, key) {
                       await db.prepare("UPDATE bags SET image_key=NULL WHERE user_id=? AND id=?").bind(userId, id).run();
                       if (key) await remove(key);

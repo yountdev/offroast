@@ -22,7 +22,7 @@ const TODAY = "2026-12-10";
 const B = 2;
 /** In every text field user A owns, so any leak shows up in the output. */
 const SECRET = "Zanzibar";
-const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_tags", "settings", "notifications_sent", "tombstones", "passkeys"];
+const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "tombstones", "passkeys"];
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 afterAll(() => d1.dispose());
 
-interface Ids { bag: number; frozen: number; freeze: number; past: number; roaster: number; roaster2: number; origin: number; note: number; note2: number; order: number; subscription: number; spare: number }
+interface Ids { bag: number; frozen: number; freeze: number; past: number; roaster: number; roaster2: number; origin: number; note: number; note2: number; order: number; subscription: number; spare: number; trashed: number }
 
 const run = (userId: number, name: string, input?: unknown) => {
   const [group, key] = name.split(".");
@@ -56,6 +56,8 @@ async function seed(userId: number, mark: string): Promise<Ids> {
   const thawed = await go<{ freezes: { id: number }[] }>("bags.thaw", { id: bag.id, today: "2026-11-08" });
   const open = await go<{ freezes: { id: number }[] }>("bags.get", { id: frozen.id });
   await go("settings.update", { price_tracking: true, weekly_grams: userId === OWNER_ID ? 777 : 150 });
+  const gone = await go<Made>("bags.create", { ...text, roaster: mark });
+  await go("bags.delete", { id: gone.id });
   await d1.db.batch([
     d1.db.prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, X'00', ?, '')").bind(`key-${userId}`, userId, mark),
     d1.db.prepare("UPDATE bags SET image_key = ? WHERE id = ?").bind(`images/bags/${mark}.jpg`, bag.id),
@@ -63,7 +65,7 @@ async function seed(userId: number, mark: string): Promise<Ids> {
     d1.db.prepare("INSERT INTO notifications_sent (user_id, bag_id, kind, sent_on) VALUES (?, ?, 'ready', '2026-12-01')").bind(userId, bag.id),
   ]);
   await d1.bucket.put(`images/bags/${mark}.jpg`, new Uint8Array([1]), { httpMetadata: { contentType: "image/jpeg" } });
-  return { bag: bag.id, frozen: frozen.id, freeze: open.freezes[0].id, past: thawed.freezes[0].id, roaster: bag.roaster.id, roaster2: frozen.roaster.id, origin: bag.origin.id, note: bag.tasting_notes[0].id, note2: frozen.tasting_notes[0].id, order: bag.order_id, subscription: sub.id, spare: spare.id };
+  return { bag: bag.id, frozen: frozen.id, freeze: open.freezes[0].id, past: thawed.freezes[0].id, roaster: bag.roaster.id, roaster2: frozen.roaster.id, origin: bag.origin.id, note: bag.tasting_notes[0].id, note2: frozen.tasting_notes[0].id, order: bag.order_id, subscription: sub.id, spare: spare.id, trashed: (await go<{ id: number }[]>("bags.deleted"))[0].id };
 }
 
 const ownedByA = async () =>
@@ -93,6 +95,8 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "bags.refreshImage": () => [{ id: a.bag }],
   "bags.removeImage": () => [{ id: a.bag }],
   "bags.delete": () => [{ id: a.bag }],
+  "bags.deleted": () => ({ ok: undefined }),
+  "bags.restore": () => [{ id: a.trashed }],
   "bags.freeze": () => [{ id: a.bag }],
   "bags.thaw": () => [{ id: a.frozen }],
   "bags.editFreeze": () => [{ id: a.past, started_on: "2026-11-06", ended_on: "2026-11-08" }],
@@ -176,16 +180,16 @@ describe("one user can't reach another's data", () => {
     expect((await changesSince(d1.db, OWNER_ID, null)).full).toBe(true);
     const since = "2026-01-01T00:00:00.000Z";
     const keys = async (user: number) => (await changesSince(d1.db, user, since, Date.parse("2026-01-02"))).deleted.filter((t) => t.table === "bags").map((t) => t.key);
-    expect(await keys(OWNER_ID)).toEqual([String(a.bag)]);
-    expect(await keys(B)).toEqual([]);
+    expect(await keys(OWNER_ID)).toContain(String(a.bag));
+    expect(await keys(B)).not.toContain(String(a.bag));
 
     // SQLite hands the deleted id to the next row, whoever adds it.
     const insert = d1.db.prepare("INSERT INTO bags (id, user_id, name, state) VALUES (?, ?, 'New', 'sealed')").bind(a.bag, B);
     await insert.run();
-    expect(await keys(OWNER_ID)).toEqual([String(a.bag)]);
+    expect(await keys(OWNER_ID)).toContain(String(a.bag));
     await d1.db.prepare("DELETE FROM bags WHERE id = ?").bind(a.bag).run();
-    expect(await keys(OWNER_ID)).toEqual([String(a.bag)]);
-    expect(await keys(B)).toEqual([String(a.bag)]);
+    expect(await keys(OWNER_ID)).toContain(String(a.bag));
+    expect(await keys(B)).toContain(String(a.bag));
   });
 
   test("every sync trigger clears only its own user's tombstones", async () => {

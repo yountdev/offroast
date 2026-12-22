@@ -22,7 +22,7 @@
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "offroast-backups" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["coffee@example.com"] }],
   "ratelimits": [{ "name": "SIGN_IN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
-  "triggers": { "crons": ["0 8 * * *", "0 14 * * *"] },
+  "triggers": { "crons": ["0 8 * * *", "0 * * * *"] },
   "vars": {
     "ORIGIN": "https://coffee.example.com",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG7odwoOFSBn5Cll",

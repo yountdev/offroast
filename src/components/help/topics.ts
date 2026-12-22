@@ -23,6 +23,10 @@ export const HELP_GROUPS: { label: string; topics: HelpTopic[] }[] = [
       { slug: "glossary", title: "Glossary", summary: "Days rested, rest window and doses in a sentence each." },
     ],
   },
+  {
+    label: "Your account",
+    topics: [{ slug: "account", title: "Account", summary: "Signing in, changing your email, and getting back a deleted bag or account." }],
+  },
 ];
 
 /** The questions people ask most, shown under the search box: [topic slug, section id]. */

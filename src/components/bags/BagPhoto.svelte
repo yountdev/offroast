@@ -2,6 +2,7 @@
   import { actions, demo, upload } from "../../lib/client";
   import { tick, untrack } from "svelte";
   import { toast } from "svelte-sonner";
+  import { shrinkPhoto } from "../../lib/shrink-photo";
   import type { Bag } from "../../lib/db/bags";
 
   let { bag, disabled = false }: { bag: Bag; disabled?: boolean } = $props();
@@ -49,10 +50,11 @@
 
   async function uploadPhoto(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
+    const picked = input.files?.[0];
+    if (!picked) return;
     busyAction = "upload";
     error = "";
+    const file = await shrinkPhoto(picked);
     const form = new FormData();
     form.set("file", file);
     const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });

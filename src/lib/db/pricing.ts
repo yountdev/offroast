@@ -275,8 +275,10 @@ export async function updateOrder(db: D1Database, userId: number, patch: OrderUp
 }
 
 export async function deleteOrder(db: D1Database, userId: number, id: number) {
-  const [, deleted] = await db.batch([
+  const [, , deleted] = await db.batch([
     db.prepare("UPDATE bags SET order_id = NULL WHERE user_id = ? AND order_id = ?").bind(userId, id),
+    // A later order can get this id, and a restored bag must not join it.
+    db.prepare("UPDATE deleted_bags SET bag = json_remove(bag, '$.order_id') WHERE user_id = ? AND bag ->> 'order_id' = ?").bind(userId, id),
     db.prepare("DELETE FROM orders WHERE user_id = ? AND id = ?").bind(userId, id),
   ]);
   if (deleted.meta.changes === 0) throw notFound("Order");
