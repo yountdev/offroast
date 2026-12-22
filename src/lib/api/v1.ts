@@ -5,11 +5,13 @@ import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
-import { issueAppLoginCode, redeemLoginCode, sendLoginCodeEmail } from "../auth/email-link";
+import { withinSignInLimit } from "../auth/abuse";
+import { emailSignIn, redeemLoginCode } from "../auth/email-link";
+import { recordEvent } from "../auth/events";
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
 import { createBearerSession, endSessionByHash, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
-import { OWNER_ID } from "../auth/users";
+import { userForEmail } from "../auth/users";
 import { changesSince } from "../db/changes";
 import { DbError } from "../db/errors";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
@@ -20,15 +22,16 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "OWNER_EMAIL" | "MAIL_FROM">;
+export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER">;
 
-type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "INTERNAL_SERVER_ERROR";
+type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
   NOT_FOUND: 404,
   CONFLICT: 409,
   UNSUPPORTED_MEDIA_TYPE: 415,
+  TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
 };
 
@@ -119,12 +122,19 @@ const query = <R>(def: QueryDef<R>, call: Call) => def.handler(undefined, call.d
 const webauthn = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
 const deviceLabel = z.string().trim().max(80).optional();
 
+async function limitSignIn(call: Call, kind: "email" | "passkey") {
+  if (!(await withinSignInLimit(call.env, call.request, kind))) throw new ApiError("TOO_MANY_REQUESTS", "Too many tries. Wait a minute and try again.");
+}
+
 on("GET", "", async () => ({ version: API_VERSION }), false);
 
 on(
   "POST",
   "auth/passkey/options",
-  (call) => authenticationOptions(call.env.DB, relyingParty(call.env as Env, call.request)),
+  async (call) => {
+    await limitSignIn(call, "passkey");
+    return authenticationOptions(call.env.DB, relyingParty(call.env as Env, call.request));
+  },
   false,
 );
 
@@ -140,6 +150,7 @@ on(
     if (!userId) {
       throw new ApiError("UNAUTHORIZED", "That passkey didn't work. Try again or use email.");
     }
+    await recordEvent(call.env.DB, userId, "signin_passkey", device ?? null);
     return new Created(await createBearerSession(call.env.DB, userId, "passkey", device ?? null));
   },
   false,
@@ -149,23 +160,11 @@ on(
   "POST",
   "auth/email",
   async (call) => {
-    const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
-    // Every caller gets a request id, so the answer doesn't reveal which address is the owner's.
-    // The owner's code is issued and mailed after the response, so timing doesn't reveal it either.
+    await limitSignIn(call, "email");
+    const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
+    // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
-    if (email.toLowerCase() !== call.env.OWNER_EMAIL.toLowerCase()) return { request };
-    const local = relyingParty(call.env as Env, call.request).local;
-    call.defer(
-      (async () => {
-        const code = await issueAppLoginCode(call.env.DB, request);
-        if (!code) return;
-        if (local) console.log(`Sign-in code: ${code}`);
-        else await sendLoginCodeEmail(call.env as Env, code);
-      })().catch((err) => {
-        const { code, message } = (err ?? {}) as { code?: string; message?: string };
-        console.error("Sign-in email failed", code, message);
-      }),
-    );
+    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app" }));
     return { request };
   },
   false,
@@ -175,14 +174,16 @@ on(
   "POST",
   "auth/email/verify",
   async (call) => {
-    const { request, code, device } = parse(
-      z.object({ request: z.string().min(20).max(200), code: z.string().trim().max(20), device: deviceLabel }),
+    const { request, code, device, time_zone } = parse(
+      z.object({ request: z.string().min(20).max(200), code: z.string().trim().max(20), device: deviceLabel, time_zone: z.string().max(60).optional() }),
       await bodyInput(call.request),
     );
     const result = await redeemLoginCode(call.env.DB, code, request);
     if (result === "wrong") throw new ApiError("UNAUTHORIZED", "That code didn't match. Check it and try again.");
-    if (result === "expired") throw new ApiError("UNAUTHORIZED", "That code expired or had too many tries. Ask for a new one.");
-    return new Created(await createBearerSession(call.env.DB, OWNER_ID, "email", device ?? null));
+    const userId = result === "expired" ? null : await userForEmail(call.env.DB, result, time_zone);
+    if (!userId) throw new ApiError("UNAUTHORIZED", "That code expired or had too many tries. Ask for a new one.");
+    await recordEvent(call.env.DB, userId, "signin_email", device ?? null);
+    return new Created(await createBearerSession(call.env.DB, userId, "email", device ?? null));
   },
   false,
 );
@@ -207,6 +208,7 @@ on("POST", "auth/passkeys", async (call) => {
   );
   const passkey = await registerPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response, name, call.session!.userId);
   if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
+  await recordEvent(call.env.DB, call.session!.userId, "passkey_added", name);
   return new Created(passkey);
 });
 

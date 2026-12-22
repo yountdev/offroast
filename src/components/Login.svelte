@@ -3,8 +3,9 @@
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick, type Snippet } from "svelte";
   import { passkeyErrorMessage } from "../lib/passkey-error";
+  import { mountTurnstile } from "../lib/turnstile";
 
-  let { children }: { children?: Snippet } = $props();
+  let { children, siteKey }: { children?: Snippet; siteKey?: string } = $props();
 
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
@@ -12,9 +13,12 @@
   let emailError = $state("");
   let sent = $state(false);
   let confirmation: HTMLParagraphElement;
+  let checkSlot: HTMLDivElement;
+  let check: ReturnType<typeof mountTurnstile> | undefined;
 
   onMount(() => {
     supported = browserSupportsWebAuthn();
+    if (siteKey) check = mountTurnstile(checkSlot, siteKey);
   });
 
   async function signInWithPasskey() {
@@ -46,9 +50,18 @@
         : "Enter a full email address, like name@example.com.";
     if (emailError) return email.focus();
     busy = "email";
+    if (check && !(await check.ready())) {
+      busy = null;
+      check.reset();
+      error = "The spam check didn’t load. Allow challenges.cloudflare.com if you block content, or use a passkey.";
+      return;
+    }
     const result = await actions.auth.requestEmailLink(new FormData(form));
     busy = null;
-    if (result.error) error = result.error.message;
+    if (result.error) {
+      error = result.error.message;
+      check?.reset();
+    }
     else {
       sent = true;
       await tick();
@@ -61,7 +74,7 @@
     busy = "code";
     error = "";
     const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
-    const result = await actions.auth.redeemEmailCode({ code });
+    const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     busy = null;
     if (result.error) error = result.error.message;
     else window.location.assign("/");
@@ -91,7 +104,7 @@
   {/if}
 
   {#if sent}
-    <p class="note mt-6" tabindex="-1" bind:this={confirmation}>If that address has access, you’ll get a sign-in link by email. It works once and expires in 15 minutes.</p>
+    <p class="note mt-6" tabindex="-1" bind:this={confirmation}>Check your email. If that address has an account, a sign-in link is on its way. It works once and expires in 15 minutes.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
       <label class="muted text-ui leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
       <input
@@ -126,8 +139,9 @@
         oninput={() => (emailError = "")}
       />
       {#if emailError}<p class="note note-error" id="email-error">{emailError}</p>{/if}
+      <div bind:this={checkSlot} class="empty:hidden"></div>
       <button class="btn btn-quiet mt-2 w-full" type="submit" disabled={busy !== null}>
-        {busy === "email" ? "Sending…" : "Email me a link"}
+        {busy === "email" ? "Sending…" : "Continue with email"}
       </button>
     </form>
   {/if}

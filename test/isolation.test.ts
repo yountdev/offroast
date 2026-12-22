@@ -30,7 +30,7 @@ const as = (userId: number): DataContext => ({ ...dataContext(env, userId), toda
 
 beforeAll(async () => {
   d1 = await localD1();
-  env = { DB: d1.db, BACKUPS: d1.bucket, ORIGIN: "https://coffee.example.com", RP_ID: "coffee.example.com", OWNER_EMAIL: "owner@example.com" } as ApiEnv;
+  env = { DB: d1.db, BACKUPS: d1.bucket, ORIGIN: "https://coffee.example.com", RP_ID: "coffee.example.com" } as unknown as ApiEnv;
   await d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')").bind(B).run();
 });
 afterAll(() => d1.dispose());
@@ -151,7 +151,7 @@ describe("one user can't reach another's data", () => {
     expect((await exportSummary(db, B)).bags).toHaveLength(2);
     expect(await readBagImage(d1.bucket, db, B, a.bag)).toBeNull();
     expect(await renamePasskey(db, B, `key-${OWNER_ID}`, "x")).toBe(false);
-    expect(await deletePasskey(db, B, `key-${OWNER_ID}`)).toBe(false);
+    expect(await deletePasskey(db, B, `key-${OWNER_ID}`)).toBeNull();
     expect(await ownedByA()).toEqual(before);
   });
 

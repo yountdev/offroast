@@ -21,7 +21,7 @@ const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys
 <SettingsShell page="account" title="Account settings">
   <section id="passkeys" class="settings-section">
     <h2>Passkeys</h2>
-    <p class="settings-intro">If you lose your passkeys, a sign-in link goes to the owner's email.</p>
+    <p class="settings-intro">If you lose your passkeys, you can sign in with a link sent to your email.</p>
     <Passkeys client:load initial={passkeys} prompt={fromEmail} />
   </section>
 

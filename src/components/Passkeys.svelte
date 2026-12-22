@@ -2,6 +2,7 @@
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
+  import { confirmIdentity } from "../lib/confirm-identity";
   import { showToast } from "../lib/toast";
 
   interface Passkey {
@@ -69,12 +70,20 @@
   async function remove(passkey: Passkey) {
     busyAction = "remove";
     error = "";
-    const result = await actions.auth.deletePasskey({ id: passkey.id });
+    let result = await actions.auth.deletePasskey({ id: passkey.id });
+    if (result.error?.code === "FORBIDDEN") {
+      if (await confirmIdentity()) result = await actions.auth.deletePasskey({ id: passkey.id });
+      else {
+        busyAction = null;
+        error = "Confirm with your passkey to remove it. If you’ve lost it, sign out, then sign back in with an email link.";
+        return;
+      }
+    }
     busyAction = null;
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.filter((p) => p.id !== passkey.id);
     confirmRemove = null;
-    showToast(`Removed passkey "${passkey.name}".`);
+    showToast(`Removed passkey "${passkey.name}" and signed out your other devices.`);
   }
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });

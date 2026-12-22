@@ -23,7 +23,7 @@ beforeAll(async () => {
     EMAIL: { send: vi.fn() } as unknown as SendEmail,
     ORIGIN: "https://offroast.example",
     RP_ID: "localhost",
-    OWNER_EMAIL: "owner@example.com",
+    SIGN_IN_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     MAIL_FROM: "app@example.com",
   };
 }, 60_000);
@@ -86,7 +86,7 @@ describe("api v1 auth", () => {
     expect((await api("/auth/session", { auth: session.token })).status).toBe(401);
   });
 
-  it("answers any email the same way and only mails the owner", async () => {
+  it("answers any email the same way and only mails addresses with an account", async () => {
     const res = await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com" } });
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveProperty("request");

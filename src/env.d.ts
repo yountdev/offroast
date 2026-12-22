@@ -22,7 +22,12 @@ interface NativeAppEnv {
   APNS_TEAM_ID?: string;
   APNS_TOPIC?: string;
 }
-interface Env extends NativeAppEnv {}
+interface TurnstileEnv {
+  /** The email form is only checked for bots when the secret is set. */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+}
+interface Env extends NativeAppEnv, TurnstileEnv {}
 declare namespace Cloudflare {
-  interface Env extends NativeAppEnv {}
+  interface Env extends NativeAppEnv, TurnstileEnv {}
 }

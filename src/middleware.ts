@@ -52,7 +52,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
           idHash: "dev",
           userId: OWNER_ID,
           method: "passkey" as const,
-          createdAt: new Date(0).toISOString(),
+          createdAt: new Date().toISOString(),
           expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
         }
       : null);

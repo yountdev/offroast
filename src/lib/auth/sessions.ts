@@ -110,6 +110,14 @@ export async function endAllSessions(db: D1Database, cookies: AstroCookies, user
   cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
 }
 
+/** Signs the user out everywhere except the session they're using. */
+export async function endOtherSessions(db: D1Database, userId: number, keep: string) {
+  await db.batch([
+    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ? AND id_hash != ?)").bind(userId, keep),
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND id_hash != ?").bind(userId, keep),
+  ]);
+}
+
 function setCookie(cookies: AstroCookies, id: string, expiresAt: number) {
   cookies.set(SESSION_COOKIE, id, {
     path: "/",
