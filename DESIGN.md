@@ -242,6 +242,7 @@ The river, hills and sunset are flat shapes redrawn from the Guji, Huila and Nye
 
 - Never put text on a picture. Words sit on white, `river-tint` or the dark surfaces.
 - One picture per section, at an edge of the page or panel. The homepage has two: the river and the hills.
+- Creating an account and "Your account is ready" share one layout (`HillsPanel.astro`): hills and the Huila bag on the left, the form on the right with no card around it. On phones the picture is a `12rem` strip on top.
 - Everyday signed-in screens have no pictures. The empty queue is the only one.
 - State chips keep their own blue, green and purple. Don't use a picture color to mean a bag state.
 

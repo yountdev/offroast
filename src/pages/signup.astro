@@ -10,7 +10,7 @@ const invite = (Astro.url.searchParams.get("invite") ?? "").slice(0, 40);
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
 
-<AuthShell title="Create an account">
+<AuthShell title="Create an account" hills>
   {
     mode === "closed" ? (
       <div class="card">
