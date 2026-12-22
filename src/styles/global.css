@@ -103,6 +103,22 @@
   }
 }
 
+/* Signed-out pages sit on the homepage's cream. */
+:root[data-paper] {
+  --color-bg: #fff4d6;
+  --color-surface: #fffaf0;
+  --color-sunken: #f8e9c3;
+  --color-line: #e4d5ad;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-paper] {
+    --color-bg: #231e19;
+    --color-surface: #2b2520;
+    --color-sunken: #352e27;
+    --color-line: #463e35;
+  }
+}
+
 @layer base {
   :root {
     color-scheme: light dark;
