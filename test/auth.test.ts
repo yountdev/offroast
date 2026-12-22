@@ -253,9 +253,10 @@ test("IPv6 addresses are limited by network", () => {
 
 test("sign-up emails have no overall cap, and don't use up members' sign-in emails", async () => {
   await mode("open");
-  await db().prepare("DELETE FROM usage_counters").run();
-  for (let i = 0; i < LIMITS.emailsPerHour + 1; i++) await ask(`s${i}@example.com`);
-  expect(send).toHaveBeenCalledTimes(LIMITS.emailsPerHour + 1);
+  // One email short of the limit members share.
+  await db().prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)").bind(`email:0:${new Date().toISOString().slice(0, 13)}`, LIMITS.emailsPerHour - 1).run();
+  for (let i = 0; i < 25; i++) await ask(`s${i}@example.com`);
+  expect(send).toHaveBeenCalledTimes(25);
   await ask(OWNER);
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: OWNER }));
 });
