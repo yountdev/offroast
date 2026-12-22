@@ -198,10 +198,6 @@ function closeOpenMenus() {
   }
 }
 
-function pluralEmpty(count: number): string {
-  return `${count} ${count === 1 ? "empty bag" : "empty bags"}`;
-}
-
 function adjustCount(column: HTMLElement, delta: number, bump = false): number {
   const el = column.querySelector<HTMLElement>("[data-count]");
   const current = Number(el?.textContent ?? "0");
@@ -215,17 +211,7 @@ function adjustCount(column: HTMLElement, delta: number, bump = false): number {
       setTimeout(() => delete el.dataset.bumped, 380);
     }
   }
-  const showSpan = column.querySelector<HTMLElement>("[data-empty-show]");
-  const hideSpan = column.querySelector<HTMLElement>("[data-empty-hide]");
-  if (showSpan) showSpan.textContent = `Show ${pluralEmpty(next)}`;
-  if (hideSpan) hideSpan.textContent = `Hide ${pluralEmpty(next)}`;
   return next;
-}
-
-function isEmptyCollapsed(column: HTMLElement): boolean {
-  if (column.dataset.boardColumn !== "empty") return false;
-  const details = column.querySelector<HTMLDetailsElement>("[data-empty-details]");
-  return !details || !details.open;
 }
 
 function captureFocusKey(board: HTMLElement): string | null {
@@ -235,7 +221,6 @@ function captureFocusKey(board: HTMLElement): string | null {
   if (popoverTarget) return `[popovertarget="${CSS.escape(popoverTarget)}"]`;
   const href = active.getAttribute("href");
   if (href) return `a[href="${CSS.escape(href)}"]`;
-  if (active.tagName === "SUMMARY") return "[data-empty-details] > summary";
   return null;
 }
 
@@ -250,10 +235,7 @@ export async function fetchAndSyncBoard(board: HTMLElement, shouldAbort?: () => 
     if (!freshBoard || shouldAbort?.()) return false;
 
     const focusKey = captureFocusKey(board);
-    const emptyWasOpen = board.querySelector<HTMLDetailsElement>("[data-empty-details]")?.open ?? false;
     board.replaceChildren(...freshBoard.children);
-    const nextDetails = board.querySelector<HTMLDetailsElement>("[data-empty-details]");
-    if (nextDetails && emptyWasOpen) nextDetails.open = true;
     if (focusKey) {
       board.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
     }
@@ -278,7 +260,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   let fromState: BagState | null = null;
   let sourceCol: HTMLElement | null = null;
   let activeCol: HTMLElement | null = null;
-  let blockedCol: HTMLElement | null = null;
   let ghost: HTMLElement | null = null;
   let dropSlot: HTMLElement | null = null;
   let dropSlotParent: HTMLElement | null = null;
@@ -356,12 +337,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
 
   function placeDropSlot(targetCol: HTMLElement, to: BagState) {
     if (!card) return;
-    if (isEmptyCollapsed(targetCol)) {
-      removeDropSlot();
-      showDropCue(targetCol, "Drop to tuck into Empty");
-      return;
-    }
-
     let list = targetCol.querySelector<HTMLElement>("[data-column-list]");
     if (!list) {
       const placeholder = targetCol.querySelector<HTMLElement>("[data-empty-placeholder]");
@@ -408,30 +383,11 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     }
   }
 
-  function clearBlockedColumn() {
-    if (!blockedCol) return;
-    delete blockedCol.dataset.dropBlocked;
-    removeDropCue();
-    blockedCol = null;
-  }
-
-  function setBlockedColumn(col: HTMLElement | null) {
-    if (blockedCol === col) return;
-    clearBlockedColumn();
-    if (!col || !fromState) return;
-    const to = col.dataset.boardColumn as BagState | undefined;
-    if (!to) return;
-    blockedCol = col;
-    col.dataset.dropBlocked = "true";
-    showDropCue(col, dropWhisper(fromState, to), true);
-  }
-
   function setActiveColumn(col: HTMLElement | null) {
     if (activeCol === col) return;
     if (activeCol) delete activeCol.dataset.dropActive;
     activeCol = col;
     if (activeCol && fromState) {
-      clearBlockedColumn();
       activeCol.dataset.dropActive = "true";
       const to = activeCol.dataset.boardColumn as BagState | undefined;
       if (to) {
@@ -457,11 +413,9 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   function clearColumnDecorations() {
     if (activeCol) delete activeCol.dataset.dropActive;
     activeCol = null;
-    clearBlockedColumn();
     for (const col of columns()) {
       delete col.dataset.dropTarget;
       delete col.dataset.dropActive;
-      delete col.dataset.dropBlocked;
     }
   }
 
@@ -546,23 +500,13 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const dockTarget = dockTargetAtPoint(pointerX, pointerY);
     if (dockTarget) {
       setActiveColumn(null);
-      clearBlockedColumn();
       setDockHover(dockTarget);
       return;
     }
     setDockHover(null);
     const col = columnAtPoint(pointerX, pointerY);
     const to = col?.dataset.boardColumn as BagState | undefined;
-    if (col && to && canDrop(fromState, to)) {
-      setActiveColumn(col);
-    } else {
-      setActiveColumn(null);
-      if (col && to && fromState === "empty" && to === "frozen") {
-        setBlockedColumn(col);
-      } else {
-        clearBlockedColumn();
-      }
-    }
+    setActiveColumn(col && to && canDrop(fromState, to) ? col : null);
   }
 
   function updateGhostTransform(x: number, y: number, tilt: number, scale: number) {
@@ -799,41 +743,18 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     delete draggedCard.dataset.dragging;
     draggedCard.dataset.saving = "true";
 
-    const tuckedIntoEmpty = isEmptyCollapsed(tgtCol);
+    const tuckedIntoEmpty = to === "empty";
     let flyPromise: Promise<void> = Promise.resolve();
 
     if (tuckedIntoEmpty) {
-      slotEl?.remove();
-      let targetList = tgtCol.querySelector<HTMLElement>("[data-column-list]");
-      if (!targetList) {
-        const ph = tgtCol.querySelector<HTMLElement>("[data-empty-placeholder]");
-        if (ph && !hiddenPlaceholders.includes(ph)) {
-          ph.hidden = true;
-          hiddenPlaceholders.push(ph);
-        }
-        const details = document.createElement("details");
-        details.dataset.emptyDetails = "";
-        details.className = "group";
-        details.innerHTML = `
-          <summary class="muted inline-flex cursor-pointer items-center text-ui hover:text-ink group-open:mb-[0.6rem] pointer-coarse:min-h-11">
-            <span data-empty-show class="group-open:hidden">Show 0 empty bags</span>
-            <span data-empty-hide class="hidden group-open:inline">Hide 0 empty bags</span>
-          </summary>
-          <ul data-column-list class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] items-start gap-2 p-0"></ul>
-        `;
-        tgtCol.appendChild(details);
-        tempNodes.push(details);
-        targetList = details.querySelector<HTMLElement>("[data-column-list]")!;
-      }
+      const targetList = tgtCol.querySelector<HTMLElement>("[data-column-list]")!;
       const ref = findInsertionRef(targetList, draggedCard, to);
       targetList.insertBefore(draggedCard, ref);
 
-      if (ghostEl) {
-        const anchor = tgtCol.querySelector<HTMLElement>("summary, h2") ?? tgtCol;
-        const rect = dockRect ?? anchor.getBoundingClientRect();
+      if (ghostEl && dockRect) {
         flyPromise = animateGhostTo(
           ghostEl,
-          `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(0.86)`,
+          `translate3d(${dockRect.left}px, ${dockRect.top}px, 0) rotate(0deg) scale(0.45)`,
           { opacity: "0", duration: 210, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
         );
       }
@@ -882,7 +803,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const remaining = adjustCount(srcCol, -1);
     adjustCount(tgtCol, 1, true);
 
-    if (remaining === 0 && srcCol.dataset.boardColumn !== "empty" && !srcCol.querySelector("[data-empty-placeholder]")) {
+    if (remaining === 0 && !srcCol.querySelector("[data-empty-placeholder]")) {
       const srcList = srcCol.querySelector<HTMLElement>("[data-column-list]");
       if (srcList && srcList.children.length === 0) {
         srcList.remove();

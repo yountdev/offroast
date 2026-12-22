@@ -10,8 +10,6 @@ function initBoardTabs(board: HTMLElement) {
   const select = (state: string) => {
     board.dataset.active = state;
     for (const t of tabs) t.setAttribute("aria-pressed", String(t.dataset.boardTab === state));
-    const details = board.querySelector<HTMLDetailsElement>("[data-empty-details]");
-    if (state === "empty" && details && matchMedia("(max-width: 63.99rem)").matches) details.open = true;
   };
   const saved = sessionStorage.getItem(TAB_KEY);
   if (saved && tabs.some((t) => t.dataset.boardTab === saved)) select(saved);

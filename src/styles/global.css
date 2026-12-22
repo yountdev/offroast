@@ -626,10 +626,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   user-select: none;
   -webkit-user-select: none;
 }
-.board-is-dragging [data-board-column][data-drop-blocked="true"],
-.board-is-dragging [data-board-column][data-drop-blocked="true"] * {
-  cursor: not-allowed !important;
-}
 [data-board-card] {
   cursor: grab;
   -webkit-touch-callout: none;
@@ -665,10 +661,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   background-color: color-mix(in srgb, var(--tone-bg) 58%, var(--color-bg));
   box-shadow: 0 0 0 1px var(--tone-bar);
 }
-[data-board-column][data-drop-blocked="true"] {
-  border-style: dashed;
-  border-color: var(--color-muted);
-}
 .board-drop-slot {
   list-style: none;
   display: flex;
@@ -700,11 +692,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 }
 .board-drop-cue:not(:last-child) {
   margin: 0 0 0.5rem;
-}
-[data-board-column][data-drop-blocked="true"] .board-drop-cue {
-  color: var(--color-muted);
-  border-color: var(--color-line);
-  background: var(--color-surface);
 }
 .board-dock {
   position: fixed;
@@ -805,9 +792,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 [data-board-card][data-landed="frozen"] {
   animation: board-land-frozen 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-[data-board-card][data-landed="empty"] {
-  animation: board-land-empty 380ms cubic-bezier(0.22, 1, 0.36, 1);
-}
 [data-count][data-bumped="true"] {
   display: inline-block;
   animation: board-count-bump 300ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -856,16 +840,6 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     border-color: var(--color-line);
     background-color: var(--color-surface);
     transform: scale(1);
-  }
-}
-@keyframes board-land-empty {
-  0% {
-    border-color: var(--color-mark-empty);
-    background-color: color-mix(in srgb, var(--color-mark-empty) 12%, var(--color-surface));
-  }
-  100% {
-    border-color: var(--color-line);
-    background-color: var(--color-surface);
   }
 }
 @keyframes board-count-bump {
@@ -1176,8 +1150,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 @media (max-width: 63.99rem) {
   [data-board][data-active="open"] > :not([data-board-column="open"]),
   [data-board][data-active="sealed"] > :not([data-board-column="sealed"]),
-  [data-board][data-active="frozen"] > :not([data-board-column="frozen"]),
-  [data-board][data-active="empty"] > :not([data-board-column="empty"]) {
+  [data-board][data-active="frozen"] > :not([data-board-column="frozen"]) {
     display: none;
   }
 }

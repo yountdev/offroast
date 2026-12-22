@@ -35,6 +35,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Selected fields have a simpler outline, and number settings show a small check when they save.",
       },
     ],
+    improvements: ["The Board now shows only the bags you still have. Finished bags are in History."],
   },
   {
     id: "2026-12-20-demo",

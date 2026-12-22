@@ -21,8 +21,7 @@ function makeDeps(overrides: Partial<BoardDragDeps> = {}): BoardDragDeps {
   };
 }
 
-function buildBoard(opts: { emptyHasBags?: boolean } = {}): HTMLElement {
-  const emptyHasBags = opts.emptyHasBags ?? true;
+function buildBoard(): HTMLElement {
   const live = document.createElement("div");
   live.dataset.boardLive = "";
   document.body.appendChild(live);
@@ -57,26 +56,7 @@ function buildBoard(opts: { emptyHasBags?: boolean } = {}): HTMLElement {
         </li>
       </ul>
     </section>
-    <section data-board-column="empty">
-      <h2>
-        <span data-count>${emptyHasBags ? 1 : 0}</span>
-      </h2>
-      ${
-        emptyHasBags
-          ? `<details data-empty-details>
-              <summary>
-                <span data-empty-show>Show 1 empty bag</span>
-                <span data-empty-hide>Hide 1 empty bag</span>
-              </summary>
-              <ul data-column-list>
-                <li data-board-card data-id="3" data-state="empty" data-bag-name="Benti Nenka" data-days-rested="" data-roast-date="2026-10-01" class="relative">
-                  <a draggable="false" href="/bags/3">Benti Nenka</a>
-                </li>
-              </ul>
-            </details>`
-          : `<p data-empty-placeholder>No empty bags</p>`
-      }
-    </section>
+    <section data-board-column="empty" hidden><ul data-column-list></ul></section>
   `;
   document.body.appendChild(board);
   return board;
@@ -285,79 +265,62 @@ describe("initBoardDrag", () => {
     stop();
   });
 
-  it("leaves columns already on screen out of the drop dock, and skips the dock when every target is in reach", () => {
+  it("leaves columns already on screen out of the drop dock, but always offers Empty", () => {
     mockReducedMotion();
     const board = buildBoard();
     const stop = initBoardDrag(board, makeDeps());
-    const onScreen = () => ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
     document.elementsFromPoint = vi.fn().mockReturnValue([]);
+    for (const col of board.querySelectorAll<HTMLElement>("[data-board-column]:not([hidden])")) {
+      col.getBoundingClientRect = () => ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
+    }
 
-    board.querySelector<HTMLElement>('[data-board-column="open"]')!.getBoundingClientRect = onScreen;
     const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
     firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
     firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
-    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual([
-      "frozen",
-      "empty",
-    ]);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-
-    for (const col of board.querySelectorAll<HTMLElement>("[data-board-column]")) col.getBoundingClientRect = onScreen;
-    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
-    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
-    expect(document.querySelector(".board-drag-ghost")).toBeTruthy();
-    expect(document.querySelector(".board-dock")).toBeNull();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual(["empty"]);
 
     stop();
   });
 
-  it("renders a temporary Empty details summary when dropping into a 0-bag Empty column", async () => {
+  function dropOnEmpty(board: HTMLElement) {
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+    const target = document.querySelector<HTMLElement>('[data-dock-target="empty"]')!;
+    target.getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
+    firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
+    firePointer(window, "pointerup", { clientX: 150, clientY: 30 });
+    return card;
+  }
+
+  it("takes a card off the board when it drops on Empty", async () => {
     mockReducedMotion();
-    const board = buildBoard({ emptyHasBags: false });
+    const board = buildBoard();
     const deps = makeDeps();
     const stop = initBoardDrag(board, deps);
+    const card = dropOnEmpty(board);
 
-    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
-    const emptyCol = board.querySelector<HTMLElement>('[data-board-column="empty"]')!;
-    document.elementsFromPoint = vi.fn().mockReturnValue([emptyCol]);
-
-    firePointer(card, "pointerdown", { clientX: 10, clientY: 10 });
-    firePointer(window, "pointermove", { clientX: 30, clientY: 10 });
-    firePointer(window, "pointermove", { clientX: 30, clientY: 200 });
-    expect(emptyCol.querySelector(".board-drop-cue")?.textContent).toBe("Drop to tuck into Empty");
-
-    firePointer(window, "pointerup", { clientX: 30, clientY: 200 });
-
-    expect(emptyCol.querySelector("[data-count]")?.textContent).toBe("1");
-    expect(emptyCol.querySelector("[data-empty-show]")?.textContent).toBe("Show 1 empty bag");
-
+    expect(card.closest("[hidden]")).toBeTruthy();
+    expect(board.querySelector('[data-board-column="sealed"] [data-count]')?.textContent).toBe("0");
     await vi.waitFor(() => {
       expect(deps.update).toHaveBeenCalledWith({ id: 1, state: "empty", today: "2026-12-12" });
+      expect(deps.syncBoard).toHaveBeenCalled();
     });
 
     stop();
   });
 
-  it("shows blocked explanation when hovering an Empty bag over Frozen", () => {
+  it("puts the card back when marking it empty fails", async () => {
     mockReducedMotion();
     const board = buildBoard();
-    const deps = makeDeps();
+    const deps = makeDeps({ update: vi.fn().mockResolvedValue({ error: { message: "Could not save." } }) });
     const stop = initBoardDrag(board, deps);
+    const card = dropOnEmpty(board);
 
-    const emptyCard = board.querySelector<HTMLElement>('[data-board-card][data-id="3"]')!;
-    const frozenCol = board.querySelector<HTMLElement>('[data-board-column="frozen"]')!;
-    document.elementsFromPoint = vi.fn().mockReturnValue([frozenCol]);
-
-    firePointer(emptyCard, "pointerdown", { clientX: 10, clientY: 10 });
-    firePointer(window, "pointermove", { clientX: 30, clientY: 10 });
-    firePointer(window, "pointermove", { clientX: 30, clientY: 100 });
-
-    expect(frozenCol.dataset.dropBlocked).toBe("true");
-    expect(frozenCol.querySelector(".board-drop-cue")?.textContent).toBe("Empty bags can't be frozen");
-
-    firePointer(window, "pointerup", { clientX: 30, clientY: 100 });
-    expect(deps.freeze).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(deps.showToast).toHaveBeenCalled());
+    expect(card.closest("[data-board-column]")?.getAttribute("data-board-column")).toBe("sealed");
+    expect(board.querySelector('[data-board-column="sealed"] [data-count]')?.textContent).toBe("1");
 
     stop();
   });
