@@ -338,7 +338,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   /* Narrow for its text size: large text or tiny screens. */
   @container (max-width: 14em) {
     .rest-days { white-space: normal; }
-    .bag .rest-days, .bag + .bag .rest-days { transform: none; }
+    .bag:first-child .rest-days, .bag + .bag .rest-days { transform: none; }
     .choices { flex-wrap: wrap; }
     .choices > span { width: 100%; }
     .targets { flex: 1 0 100%; grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
