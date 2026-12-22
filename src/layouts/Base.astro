@@ -21,7 +21,6 @@ interface Props {
 const { title, page = "app", counted = false, description: summary, markdown } = Astro.props;
 const landing = page === "landing";
 const publicBrand = page !== "app";
-const cream = landing || page === "public";
 const brand = "Off Roast";
 const pageTitle = landing ? "Off Roast: coffee bag and rest tracker" : title ? `${title} / ${brand}` : brand;
 const description = "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.";
@@ -65,8 +64,8 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/brand/touch-icon.png" />
     {!publicBrand && <link rel="manifest" href="/manifest.webmanifest" />}
-    <meta name="theme-color" content={cream ? "#fff4d6" : "#ffffff"} media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content={cream ? "#231e19" : "#121110"} media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-title" content={brand} />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
