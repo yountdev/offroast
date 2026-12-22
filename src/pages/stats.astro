@@ -5,8 +5,8 @@ import { loadStats } from "../views/Stats";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const { userId } = Astro.locals.session!;
-const data = await loadStats(env.DB, userId, todayIn());
+const { userId, timeZone } = Astro.locals.session!;
+const data = await loadStats(env.DB, userId, todayIn(timeZone));
 ---
 <App settings={data.settings} rewindInNav={data.rewindInNav} title="Stats">
   <View {data} />

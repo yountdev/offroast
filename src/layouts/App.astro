@@ -11,7 +11,7 @@ import { todayIn } from "../shared/dates";
 import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
 
-const { userId } = Astro.locals.session!;
+const { userId, timeZone } = Astro.locals.session!;
 interface Props {
   title?: string;
   back?: boolean;
@@ -20,7 +20,7 @@ interface Props {
 }
 
 const { title, back = false, settings } = Astro.props;
-const today = todayIn();
+const today = todayIn(timeZone);
 const rewindYear = rewindYearFor(today);
 const rewindSettings = isRewindSeason(today) ? settings ?? await getSettings(env.DB, userId) : null;
 const showRewind = Astro.props.rewindInNav ?? Boolean(

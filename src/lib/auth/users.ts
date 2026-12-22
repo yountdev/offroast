@@ -1,4 +1,5 @@
 import { z } from "astro/zod";
+import { HOME_TIME_ZONE } from "../../shared/dates";
 import { randomBytes, sha256 } from "./crypto";
 import { iso } from "./time";
 
@@ -45,7 +46,7 @@ export async function emailPurpose(db: D1Database, email: string, invite: string
   return allowed ? { purpose: "signup", inviteHash } : null;
 }
 
-function validTimeZone(timeZone: string | undefined) {
+export function validTimeZone(timeZone: string | undefined) {
   if (!timeZone) return null;
   try {
     return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone;
@@ -63,15 +64,15 @@ export async function userForEmail(db: D1Database, verified: VerifiedEmail, time
   if (existing || verified.purpose !== "signup") return existing?.id ?? null;
 
   const webauthnId = randomBytes(32);
-  const zone = validTimeZone(timeZone);
+  const zone = validTimeZone(timeZone) ?? HOME_TIME_ZONE;
   await db.batch([
     db
       .prepare(
-        `INSERT INTO users (email, webauthn_user_id, created_at, verified_at${zone ? ", time_zone" : ""})
-         SELECT ?, ?, ?, ?${zone ? ", ?" : ""} WHERE ${MAY_SIGN_UP}
+        `INSERT INTO users (email, webauthn_user_id, created_at, verified_at, time_zone)
+         SELECT ?, ?, ?, ?, ? WHERE ${MAY_SIGN_UP}
          ON CONFLICT (email) DO NOTHING`,
       )
-      .bind(verified.email, webauthnId, iso(now), iso(now), ...(zone ? [zone] : []), verified.inviteHash, iso(now)),
+      .bind(verified.email, webauthnId, iso(now), iso(now), zone, verified.inviteHash, iso(now)),
     // Only spends the invite if the insert above happened.
     db
       .prepare("UPDATE invites SET uses = uses + 1 WHERE code_hash = ? AND EXISTS (SELECT 1 FROM users WHERE webauthn_user_id = ?)")

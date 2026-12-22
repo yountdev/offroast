@@ -5,8 +5,8 @@ import { loadHistory } from "../views/History";
 import { todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const { userId } = Astro.locals.session!;
-const data = await loadHistory(env.DB, userId, todayIn());
+const { userId, timeZone } = Astro.locals.session!;
+const data = await loadHistory(env.DB, userId, todayIn(timeZone));
 ---
 <App settings={data.settings} title="History">
   <View {data} search={Astro.url.search} />

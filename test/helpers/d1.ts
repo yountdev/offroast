@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { getPlatformProxy } from "wrangler";
 
-const DATA_TABLES = ["notifications_sent", "bag_tags", "freezes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins"];
+const DATA_TABLES = ["deleted_bags", "usage_counters", "notifications_sent", "bag_tags", "freezes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins"];
 
 export async function localD1() {
   const proxy = await getPlatformProxy<Env>({ configPath: "wrangler.jsonc", persist: false, remoteBindings: false });

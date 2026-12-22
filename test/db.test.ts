@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   compareByRoastDate,
   createBag,
-  deleteBag,
   deleteFreeze,
   editFreeze,
   freezeBag,
@@ -28,6 +27,7 @@ import { loadDetail } from "../src/views/Detail";
 import { loadQueue } from "../src/views/Queue";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
+import { deleteBag } from "../src/lib/db/trash";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;

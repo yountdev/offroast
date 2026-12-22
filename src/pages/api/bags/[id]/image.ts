@@ -1,5 +1,7 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
+import { DbError } from "../../../../lib/db/errors";
+import { beforeWrite } from "../../../../lib/limits";
 import { readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
 
 export const GET: APIRoute = async ({ params, locals }) => {
@@ -24,6 +26,13 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
 
   const row = await env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(locals.session!.userId, id).first<{ image_key: string | null }>();
   if (!row) return new Response("Not found", { status: 404 });
+
+  try {
+    await beforeWrite(env.DB, locals.session!.userId);
+  } catch (err) {
+    if (err instanceof DbError) return new Response(err.message, { status: err.code === "SERVICE_UNAVAILABLE" ? 503 : 429 });
+    throw err;
+  }
 
   const form = await request.formData();
   const file = form.get("file");

@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   return new Response(JSON.stringify(file, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${exportFileName(todayIn(), isPartialExport(opts))}"`,
+      "Content-Disposition": `attachment; filename="${exportFileName(todayIn(locals.session!.timeZone), isPartialExport(opts))}"`,
     },
   });
 };

@@ -14,8 +14,9 @@ import { signedInRecently } from "../auth/step-up";
 import { iso } from "../auth/time";
 import { userForEmail } from "../auth/users";
 import { changesSince } from "../db/changes";
-import { DbError } from "../db/errors";
-import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
+import { asDbError, DbError } from "../db/errors";
+import { beforeWrite } from "../limits";
+import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, readCapped, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
 export const API_PREFIX = "/api/v1";
@@ -25,7 +26,7 @@ export const CLIENT_DATE_HEADER = "x-client-date";
 
 export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "APPLE_APP_IDS">;
 
-type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_SERVER_ERROR";
+type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
@@ -34,6 +35,7 @@ const STATUS: Record<ErrorCode, number> = {
   CONFLICT: 409,
   UNSUPPORTED_MEDIA_TYPE: 415,
   TOO_MANY_REQUESTS: 429,
+  SERVICE_UNAVAILABLE: 503,
   INTERNAL_SERVER_ERROR: 500,
 };
 
@@ -117,9 +119,15 @@ function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   return schema.parse(value);
 }
 
-const run = async <S extends z.ZodType, R>(def: ActionDef<S, R>, call: Call, extra: Record<string, unknown> = {}) =>
-  def.handler(parse(def.input, await input(call, extra)), call.data);
-const query = <R>(def: QueryDef<R>, call: Call) => def.handler(undefined, call.data);
+const run = async <S extends z.ZodType, R>(def: ActionDef<S, R>, call: Call, extra: Record<string, unknown> = {}) => {
+  const value = parse(def.input, await input(call, extra));
+  if (def.writes) await beforeWrite(call.env.DB, call.data.userId);
+  return def.handler(value, call.data);
+};
+const query = async <R>(def: QueryDef<R>, call: Call) => {
+  if (def.writes) await beforeWrite(call.env.DB, call.data.userId);
+  return def.handler(undefined, call.data);
+};
 
 const webauthn = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
 const deviceLabel = z.string().trim().max(80).optional();
@@ -258,6 +266,11 @@ on("DELETE", "bags/:id", async (call) => {
 on("POST", "bags/:id/freeze", (call) => run(bags.freeze, call, { id: idParam(call) }));
 on("POST", "bags/:id/thaw", (call) => run(bags.thaw, call, { id: idParam(call) }));
 on("PATCH", "freezes/:id", (call) => run(bags.editFreeze, call, { id: idParam(call) }));
+on("GET", "deleted-bags", (call) => query(bags.deleted, call));
+on("POST", "deleted-bags/:id/restore", async (call) => {
+  await run(bags.restore, call, { id: idParam(call) });
+  return new NoContent();
+});
 on("DELETE", "freezes/:id", (call) => run(bags.deleteFreeze, call, { id: idParam(call) }));
 
 on("GET", "bags/:id/image", async (call) => {
@@ -271,33 +284,15 @@ on("GET", "bags/:id/image", async (call) => {
 
 const TOO_BIG = "Image must be under 5 MB.";
 
-/** The body, refused once it passes `max` bytes instead of buffering all of it. */
-async function readCapped(request: Request, max: number): Promise<ArrayBuffer> {
-  if (Number(request.headers.get("content-length") ?? 0) > max) throw new ApiError("BAD_REQUEST", TOO_BIG);
-  if (!request.body) return new ArrayBuffer(0);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > max) throw new ApiError("BAD_REQUEST", TOO_BIG);
-    chunks.push(chunk);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out.buffer;
-}
-
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
   const id = idParam(call);
   const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(call.session!.userId, id).first<{ image_key: string | null }>();
   if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
+  await beforeWrite(call.env.DB, call.session!.userId);
   const type = call.request.headers.get("content-type") ?? "";
   const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
+  if (!bytes) throw new ApiError("BAD_REQUEST", TOO_BIG);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
   const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, call.session!.userId, id, bytes, type, row.image_key);
   if (!res.ok) throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
@@ -388,7 +383,7 @@ function errorResponse(code: ErrorCode, message: string, issues?: unknown, heade
   return Response.json({ error: { code, message, ...(issues ? { issues } : {}) } }, { status: STATUS[code], headers });
 }
 
-export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId: number) => DataContext, defer: Defer = () => {}): Promise<Response> {
+export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId: number, timeZone?: string) => DataContext, defer: Defer = () => {}): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== API_PREFIX && !url.pathname.startsWith(API_PREFIX + "/")) return errorResponse("NOT_FOUND", "Not found.");
   const found = match(request.method, url.pathname.slice(API_PREFIX.length));
@@ -406,7 +401,7 @@ export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId:
       params: found.params,
       env,
       get data() {
-        return dataFor(session?.userId ?? 0);
+        return dataFor(session?.userId ?? 0, session?.timeZone);
       },
       session,
       defer,
@@ -415,7 +410,8 @@ export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId:
     if (result instanceof NoContent) return new Response(null, { status: 204 });
     if (result instanceof Created) return Response.json(result.body, { status: 201 });
     return Response.json(result ?? null);
-  } catch (err) {
+  } catch (thrown) {
+    const err = asDbError(thrown);
     if (err instanceof ApiError) return errorResponse(err.code, err.message, err.issues);
     if (err instanceof DbError) return errorResponse(err.code, err.message);
     if (err instanceof ZodError) return errorResponse("BAD_REQUEST", err.issues[0]?.message ?? "Invalid input.", err.issues);

@@ -13,6 +13,7 @@ export type SessionKind = "cookie" | "bearer";
 export interface Session {
   idHash: string;
   userId: number;
+  timeZone: string;
   method: SessionMethod;
   createdAt: string;
   expiresAt: string;
@@ -21,6 +22,7 @@ export interface Session {
 interface SessionRow {
   id_hash: string;
   user_id: number;
+  time_zone: string;
   method: SessionMethod;
   created_at: string;
   expires_at: string;
@@ -42,7 +44,7 @@ async function insertSession(db: D1Database, userId: number, method: SessionMeth
 async function lookupSession(db: D1Database, id: string, kind: SessionKind, now: number) {
   const idHash = await sha256(id);
   const row = await db
-    .prepare("SELECT id_hash, user_id, method, created_at, expires_at FROM sessions WHERE id_hash = ? AND kind = ? AND expires_at > ? AND user_id IS NOT NULL")
+    .prepare("SELECT s.id_hash, s.user_id, u.time_zone, s.method, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?")
     .bind(idHash, kind, iso(now))
     .first<SessionRow>();
   if (!row) return null;
@@ -53,7 +55,7 @@ async function lookupSession(db: D1Database, id: string, kind: SessionKind, now:
     await db.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(expiresAt, idHash).run();
     refreshed = true;
   }
-  return { session: { idHash, userId: row.user_id, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
+  return { session: { idHash, userId: row.user_id, timeZone: row.time_zone, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
 }
 
 export async function createSession(db: D1Database, cookies: AstroCookies, userId: number, method: SessionMethod, now = Date.now()) {

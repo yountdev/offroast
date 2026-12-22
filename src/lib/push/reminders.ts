@@ -3,6 +3,7 @@ import { iso } from "../auth/time";
 import { listBags, type Bag } from "../db/bags";
 import { getSettings } from "../db/stats";
 import { sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
+import { todayIn } from "../../shared/dates";
 
 export type ReminderKind = "ready" | "freeze" | "fading";
 
@@ -62,20 +63,25 @@ function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; cove
 
 interface DeviceRow {
   user_id: number;
+  time_zone: string;
   token: string;
   environment: ApnsEnvironment;
 }
 
-/** Sends today's rest reminders to every signed-in device. A reminder counts as sent once any device takes its alert. */
-export async function sendRestReminders(db: D1Database, config: ApnsConfig, today: string, fetcher: typeof fetch = fetch, now = Date.now()) {
-  const { results: devices } = await db
-    .prepare("SELECT s.user_id, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash WHERE s.expires_at > ? AND s.user_id IS NOT NULL")
+const REMIND_AT = 9;
+const localHour = (timeZone: string, now: number) => Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
+
+/** Runs hourly and sends rest reminders wherever it's now 9 AM. A reminder counts as sent once any device takes its alert. */
+export async function sendRestReminders(db: D1Database, config: ApnsConfig, now = Date.now(), fetcher: typeof fetch = fetch) {
+  const { results } = await db
+    .prepare("SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?")
     .bind(iso(now))
     .all<DeviceRow>();
+  const devices = results.filter((d) => localHour(d.time_zone, now) === REMIND_AT);
   const totals = { devices: devices.length, reminders: 0, delivered: 0 };
   for (const [userId, own] of Map.groupBy(devices, (d) => d.user_id)) {
     // One user's failure shouldn't cost the others their reminders.
-    const sent = await remindUser(db, userId, own, config, today, fetcher).catch((err: unknown) => {
+    const sent = await remindUser(db, userId, own, config, todayIn(own[0].time_zone, new Date(now)), fetcher).catch((err: unknown) => {
       console.error("Rest reminders failed for a user", err instanceof Error ? err.message : err);
       return null;
     });

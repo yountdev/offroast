@@ -3,25 +3,28 @@ import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-associa
 import { pruneEvents } from "./lib/auth/events";
 import { writeBackup } from "./lib/backup";
 import { pruneTombstones } from "./lib/db/changes";
+import { purgeDeletedBags } from "./lib/db/trash";
+import { pruneCounters } from "./lib/limits";
 import { withModulePreloads } from "./lib/module-preloads";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
-import { todayIn } from "./shared/dates";
 
-/** Morning in the home time zone (9 or 10 AM), so reminders don't arrive overnight. */
-const REMINDER_CRON = "0 14 * * *";
+/** Hourly, so everyone gets theirs at 9 AM local time. */
+const REMINDER_CRON = "0 * * * *";
 
 async function nightly(env: Env, time: Date) {
   const key = await writeBackup(env.DB, env.BACKUPS, time);
   console.log(`Backup written: ${key}`);
   await pruneTombstones(env.DB, time.getTime());
   await pruneEvents(env.DB, time.getTime());
+  await pruneCounters(env.DB, time.getTime());
+  await purgeDeletedBags(env.DB, env.BACKUPS, time.getTime());
 }
 
 async function reminders(env: Env, time: Date) {
   const config = apnsConfig(env);
   if (!config) return console.log("Rest reminders skipped: APNs isn't configured.");
-  const result = await sendRestReminders(env.DB, config, todayIn(undefined, time), fetch, time.getTime());
+  const result = await sendRestReminders(env.DB, config, time.getTime());
   console.log("Rest reminders", JSON.stringify(result));
 }
 

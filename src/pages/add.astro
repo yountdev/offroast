@@ -10,8 +10,8 @@ import { getRestConfig } from "../lib/db/rest";
 import { addDays, todayIn } from "../shared/dates";
 import { env } from "cloudflare:workers";
 
-const { userId } = Astro.locals.session!;
-const today = todayIn();
+const { userId, timeZone } = Astro.locals.session!;
+const today = todayIn(timeZone);
 const since = addDays(today, -60);
 const orderParam = Number(Astro.url.searchParams.get("order"));
 const requestedOrder = Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;

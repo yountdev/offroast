@@ -3,6 +3,7 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID } from "./lib/auth/users";
+import { HOME_TIME_ZONE } from "./shared/dates";
 
 const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
@@ -51,6 +52,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ? {
           idHash: "dev",
           userId: OWNER_ID,
+          timeZone: HOME_TIME_ZONE,
           method: "passkey" as const,
           createdAt: new Date().toISOString(),
           expiresAt: new Date(Date.now() + 86_400_000).toISOString(),

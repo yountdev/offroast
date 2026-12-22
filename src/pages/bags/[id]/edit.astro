@@ -5,8 +5,8 @@ import { loadEditBag } from "../../../views/Detail";
 import { todayIn } from "../../../shared/dates";
 import { env } from "cloudflare:workers";
 
-const { userId } = Astro.locals.session!;
-const { settings, bag, lists, ...data } = await loadEditBag(env.DB, userId, todayIn(), Astro.params.id ?? "");
+const { userId, timeZone } = Astro.locals.session!;
+const { settings, bag, lists, ...data } = await loadEditBag(env.DB, userId, todayIn(timeZone), Astro.params.id ?? "");
 if (!bag) Astro.response.status = 404;
 ---
 <App settings={settings ?? undefined} title={bag ? "Edit bag" : "Not found"} back>

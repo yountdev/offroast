@@ -542,15 +542,6 @@ export async function updateBag(db: D1Database, userId: number, input: BagPatch,
   return { ...(await getBag(db, userId, input.id, today)), previous };
 }
 
-export async function deleteBag(db: D1Database, userId: number, id: number): Promise<void> {
-  const [, , deleted] = await db.batch([
-    db.prepare("DELETE FROM bag_tags WHERE user_id = ? AND bag_id = ?").bind(userId, id),
-    db.prepare("DELETE FROM freezes WHERE user_id = ? AND bag_id = ?").bind(userId, id),
-    db.prepare("DELETE FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
-  ]);
-  if (deleted.meta.changes === 0) throw notFound("Bag");
-}
-
 export async function freezeBag(db: D1Database, userId: number, id: number, today: string, mode: FreezeMode = "bag"): Promise<Bag> {
   const { state, doses_since, opened_on, roast_date } = await currentRow(db, userId, id);
   if (doses_since) throw conflict("Thaw the frozen doses first.");

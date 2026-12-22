@@ -14,7 +14,7 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
-const { userId } = Astro.locals.session!;
+const { userId, timeZone } = Astro.locals.session!;
 const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys(env.DB, userId), exportSummary(env.DB, userId)]);
 ---
 
@@ -27,7 +27,7 @@ const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys
 
   <section id="export" class="settings-section">
     <h2>Data</h2>
-    <ExportData client:visible bags={exportBags} roasters={counts?.roasters ?? 0} origins={counts?.origins ?? 0} tags={counts?.tags ?? 0} orders={counts?.orders ?? 0} today={todayIn()} />
+    <ExportData client:visible bags={exportBags} roasters={counts?.roasters ?? 0} origins={counts?.origins ?? 0} tags={counts?.tags ?? 0} orders={counts?.orders ?? 0} today={todayIn(timeZone)} />
   </section>
 
   <section id="feedback" class="settings-section">

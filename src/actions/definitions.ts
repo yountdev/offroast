@@ -1,7 +1,8 @@
 // The data actions, written once against a plain database and image store. The server wraps them in
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
-import { createBag, deleteBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import { createBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
 import { badRequest, notFound } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../lib/db/options";
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
@@ -42,7 +43,6 @@ export interface ImageStore {
   listUrls(productUrl: string): Promise<{ ok: true; urls: string[] } | { ok: false; reason: string }>;
   storeFromUrl(db: D1Database, userId: number, bagId: number, imageUrl: string, oldKey: string | null): Promise<ImageResult>;
   remove(db: D1Database, userId: number, bagId: number, oldKey: string | null): Promise<void>;
-  delete(key: string): Promise<void>;
 }
 
 export interface DataContext {
@@ -54,16 +54,20 @@ export interface DataContext {
 }
 
 export interface ActionDef<S extends z.ZodType, R> {
+  /** Counts toward the hourly limit and stops in read-only mode. */
+  writes: boolean;
   input: S;
   handler: (input: z.output<S>, ctx: DataContext) => Promise<R>;
 }
 export interface QueryDef<R> {
+  writes: boolean;
   input: undefined;
   handler: (input: undefined, ctx: DataContext) => Promise<R>;
 }
 
-const action = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({ input, handler });
-const query = <R>(handler: (ctx: DataContext) => Promise<R>): QueryDef<R> => ({ input: undefined, handler: (_, ctx) => handler(ctx) });
+const action = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({ writes: true, input, handler });
+const read = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({ writes: false, input, handler });
+const query = <R>(handler: (ctx: DataContext) => Promise<R>, writes = false): QueryDef<R> => ({ writes, input: undefined, handler: (_, ctx) => handler(ctx) });
 
 const byId = z.object({ id });
 const byIdOnDay = z.object({ id, today: isoDate.optional() });
@@ -85,8 +89,8 @@ async function requireNameWhenEnabled(db: D1Database, userId: number, name: stri
 }
 
 export const bags = {
-  list: action(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, ctx.userId, filters, today ?? ctx.today())),
-  get: action(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
+  list: read(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, ctx.userId, filters, today ?? ctx.today())),
+  get: read(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
   create: action(bagCreate, async ({ today, ...bag }, ctx) => {
     await requireNameWhenEnabled(ctx.db, ctx.userId, bag.name);
     const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
@@ -112,7 +116,7 @@ export const bags = {
     }
     return updated;
   }),
-  listImages: action(byId, async ({ id }, ctx) => {
+  listImages: read(byId, async ({ id }, ctx) => {
     const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
     const res = await ctx.images.listUrls(row.product_url);
@@ -138,9 +142,12 @@ export const bags = {
     return { ok: true };
   }),
   delete: action(byId, async ({ id }, ctx) => {
-    const row = await ctx.db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(ctx.userId, id).first<{ image_key: string | null }>();
     await deleteBag(ctx.db, ctx.userId, id);
-    if (row?.image_key) await ctx.images.delete(row.image_key).catch(() => {});
+    return { ok: true };
+  }),
+  deleted: query((ctx) => listDeletedBags(ctx.db, ctx.userId)),
+  restore: action(byId, async ({ id }, ctx) => {
+    await restoreBag(ctx.db, ctx.userId, id);
     return { ok: true };
   }),
   freeze: action(byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }), ({ id, today, mode }, ctx) =>
@@ -180,7 +187,7 @@ export const settings = {
   update: action(settingsUpdate, (patch, ctx) => updateSettings(ctx.db, ctx.userId, patch)),
   rest: query((ctx) => getRestSettings(ctx.db, ctx.userId)),
   updateRest: action(restSettingsUpdate, (patch, ctx) => saveRestConfig(ctx.db, ctx.userId, patch)),
-  resetRest: query((ctx) => resetRestConfig(ctx.db, ctx.userId)),
+  resetRest: query((ctx) => resetRestConfig(ctx.db, ctx.userId), true),
   setRestEnabled: action(z.object({ enabled: z.boolean() }), async ({ enabled }, ctx) => {
     await setRestEnabled(ctx.db, ctx.userId, enabled);
     return { ok: true };
@@ -193,7 +200,7 @@ export const settings = {
 
 export const pricing = {
   orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
-  getOrder: action(byId, async ({ id }, ctx) => {
+  getOrder: read(byId, async ({ id }, ctx) => {
     const order = await getOrder(ctx.db, ctx.userId, id);
     if (!order) throw notFound("Order");
     return order;

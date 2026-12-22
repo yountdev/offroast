@@ -62,7 +62,7 @@ The `production` environment needs these secrets:
 
 The `preview` environment needs its own `CLOUDFLARE_API_TOKEN`, without D1 access. The Cloudflare account ID is set in [`deploy.yml`](.github/workflows/deploy.yml).
 
-Two cron triggers run daily: a nightly job at 08:00 UTC that writes the backup and prunes deleted records, and push rest reminders at 14:00 UTC, which are skipped unless APNs is set up.
+Two cron triggers run: a nightly job at 08:00 UTC that writes the backup and prunes deleted records, and hourly push rest reminders at 9 AM in each user's time zone, which are skipped unless APNs is set up.
 
 ## API
 
