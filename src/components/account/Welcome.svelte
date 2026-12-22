@@ -69,7 +69,7 @@
   {#if done}
     <a class="btn" href="/">See your {noun}</a>
   {:else}
-    <button type="button" class="btn" onclick={() => finish("/")} disabled={checking || !!progress}>{progress || (checking ? "Checking for demo bags…" : copy ? `Copy ${noun} and continue` : "Continue")}</button>
-    <button type="button" class="btn btn-quiet" onclick={() => finish("/settings/account?from=email#passkeys")} disabled={checking || !!progress}>{copy ? `Copy ${noun} and add a passkey` : "Add a passkey"}</button>
+    <button type="button" class="btn" onclick={() => finish("/settings/account?from=email#passkeys")} disabled={checking || !!progress}>{progress || (checking ? "Checking for demo bags…" : copy ? `Copy ${noun} and add a passkey` : "Add a passkey")}</button>
+    <button type="button" class="btn btn-quiet" onclick={() => finish("/")} disabled={checking || !!progress}>{copy ? `Copy ${noun} only` : "Not now"}</button>
   {/if}
 </div>
