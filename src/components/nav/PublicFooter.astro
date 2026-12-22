@@ -1,5 +1,6 @@
 ---
 import Icon from "../Icon.svelte";
+import Ground from "../pictures/Ground.astro";
 import Wordmark from "../landing/Wordmark.astro";
 import { normalizePath } from "./links";
 
@@ -13,8 +14,9 @@ const links = [
 ---
 
 <footer>
+  <div class="edge"><Ground /></div>
   <div class="bar">
-    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark /></a>
+    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark reversed /></a>
     <nav aria-label="Footer">
       {links.map((l) => <a href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</a>)}
       <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">GitHub <Icon name="arrow-up-right" size={14} /></a>
@@ -24,12 +26,14 @@ const links = [
 
 <style>
   footer {
-    border-top: 1px solid var(--color-line);
+    position: relative;
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--color-bg);
-    color: var(--color-muted);
+    background: var(--color-ground);
+    color: #dfeadf;
     font-family: var(--font-ui);
   }
+  /* Rises over the end of the page, so pictures stand behind it. */
+  .edge { position: absolute; inset: auto 0 100%; pointer-events: none; }
   .bar {
     display: flex;
     align-items: center;
@@ -44,9 +48,9 @@ const links = [
   .mark { flex-shrink: 0; width: 7rem; }
   .mark :global(img) { translate: -2.8%; }
   nav { display: flex; gap: 0 1.5rem; font-size: var(--text-ui); }
-  nav a:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 4px; }
-  nav a[aria-current] { color: var(--color-ink); font-weight: 600; }
-  footer :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+  nav a[aria-current] { color: #fff; font-weight: 600; }
+  footer :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   @media (max-width: 47.99rem) {
     .bar { display: block; padding-block: 1.25rem; }
     nav { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: 0.25rem; }

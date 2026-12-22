@@ -1,7 +1,6 @@
 ---
 import PublicFooter from "../components/nav/PublicFooter.astro";
 import PublicHeader from "../components/nav/PublicHeader.astro";
-import River from "../components/pictures/River.astro";
 import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
 
@@ -9,22 +8,20 @@ interface Props {
   title?: string;
   description?: string;
   markdown?: string;
-  river?: boolean;
 }
 
-const { title, description, markdown, river = false } = Astro.props;
+const { title, description, markdown } = Astro.props;
 ---
 
 <Base {title} {description} {markdown} page="public" counted>
   <AppRouter slot="head" />
   <div class="flex min-h-dvh flex-col font-ui">
     <PublicHeader />
-    <div class="mx-auto flex w-full max-w-[76rem] flex-1 flex-col px-5 pt-6 pb-16">
+    <div class="mx-auto flex w-full max-w-[76rem] flex-1 flex-col px-5 pt-6 pb-24 sm:pb-36">
       <main id="main-content" tabindex="-1" class="focus:outline-none">
         <slot />
       </main>
     </div>
-    {river && <div style="--river-height: 6rem; --river-height-phone: 3.5rem"><River /></div>}
     <PublicFooter />
   </div>
 </Base>

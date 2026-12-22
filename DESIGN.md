@@ -9,24 +9,20 @@ colors:
   highlight-lilac-dark: "#4b3a78"
   pen-purple: "#8f68cf"
   pen-purple-dark: "#a98be0"
-  river-blue: "#0f36b0"
-  river-blue-dark: "#c3b0ee"
-  river-tint: "#f2eef9"
-  river-tint-dark: "#17151d"
-  river-near: "#0f36b0"
-  river-near-dark: "#1b2f78"
-  river-far: "#a77bd6"
-  river-far-dark: "#6a4d9b"
   hills-far: "#12452f"
   hills-far-dark: "#123527"
   hills-near: "#1f8a4c"
   hills-near-dark: "#1b6039"
-  hills-ground: "#edf3ec"
-  hills-ground-dark: "#17211b"
+  hills-pale: "#b9d6bf"
+  hills-pale-dark: "#1f3d2d"
+  hills-sky: "#edf3ec"
+  hills-sky-dark: "#17211b"
   sunset-sky: "#d2482b"
   sunset-sky-dark: "#7d2f1f"
   sunset-sun: "#f5e6c8"
   sunset-sun-dark: "#d8c49c"
+  sunset-ridge: "#b23a2c"
+  sunset-ridge-dark: "#6a2620"
   sunset-far: "#8a2338"
   sunset-far-dark: "#541726"
   sunset-near: "#5a1324"
@@ -245,22 +241,23 @@ Off Roast is white (near-black in dark mode), and its color comes from the coffe
 | Color | Job |
 |---|---|
 | **Terracotta** (`accent`) | Buttons, links and focus rings, everywhere |
-| **Purple and blue** (`highlight`, `pen`, `river`, `river-tint`) | Highlighted words, circled numbers and underlines, and the river on the homepage and help pages |
-| **Green hills** | Creating an account, and the end of the homepage |
+| **Purple** (`highlight`, `pen`) | Highlighted words, circled numbers and underlines |
+| **Green** (`ground` and the hills) | The ground every public page ends on, creating an account, and the end of the homepage |
 | **Red sunset** | Welcome moments: the empty queue and emails |
 
 ### Pictures
-The river, hills and sunset are flat shapes redrawn from the Guji, Huila and Nyeri bags. They are decorative (`aria-hidden`), and every shape has a darker value in dark mode.
+The hills and sunset are flat shapes redrawn from the Huila and Nyeri bags, with the bag standing in them. They are decorative (`aria-hidden`), and every shape has a darker value in dark mode.
 
 | Picture | Light | Dark |
 |---|---|---|
-| River: near, far | `#0f36b0`, `#a77bd6` | `#1b2f78`, `#6a4d9b` |
-| Hills: far, near, ground | `#12452f`, `#1f8a4c`, `#edf3ec` | `#123527`, `#1b6039`, `#17211b` |
-| Sunset: sky, sun, far hill, near hill | `#d2482b`, `#f5e6c8`, `#8a2338`, `#5a1324` | `#7d2f1f`, `#d8c49c`, `#541726`, `#320b16` |
+| Hills: pale, near, far and ground, sky | `#b9d6bf`, `#1f8a4c`, `#12452f`, `#edf3ec` | `#1f3d2d`, `#1b6039`, `#123527`, `#17211b` |
+| Sunset: sky, sun, ridge, far hill, near hill | `#d2482b`, `#f5e6c8`, `#b23a2c`, `#8a2338`, `#5a1324` | `#7d2f1f`, `#d8c49c`, `#6a2620`, `#541726`, `#320b16` |
 
-- Never put text on a picture. Words sit on white, `river-tint` or the dark surfaces.
-- One picture per section, at an edge of the page or panel. The homepage has two: the river and the hills.
-- Creating an account and "Your account is ready" share one layout (`HillsPanel.astro`): hills and the Huila bag on the left, the form on the right with no card around it. On phones the picture is a `12rem` strip on top.
+- **Pictures never stop at a straight cut on the page.** The public footer is the ground (`Ground.astro`): its curved top edge covers the end of the page, and pictures stand behind it. Inside a panel, the frame is the edge.
+- **Show the whole bag, or stand it behind a hill.** Never crop one with a straight line.
+- Never put text on a picture. The footer's links sit on its solid ground, in `#dfeadf`.
+- One picture per page.
+- Creating an account and "Your account is ready" share one layout (`HillsPanel.astro`): hills and the Huila bag on the left, the form on the right with no card around it. On phones the form comes first and the bag stands below it.
 - Everyday signed-in screens have no pictures. The empty queue is the only one.
 - State chips keep their own blue, green and purple. Don't use a picture color to mean a bag state.
 
@@ -284,8 +281,6 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 ### Highlight
 - **Highlight Lilac** (`highlight-lilac` / `highlight-lilac-dark`): the marker behind a word or a short label, always with ink text.
 - **Pen Purple** (`pen-purple` / `pen-purple-dark`): hand-drawn circles and underlines. Never text.
-- **River Blue** (`river-blue` / `river-blue-dark`): the second line of the homepage's reorder heading and its chart bars.
-- **River Tint** (`river-tint` / `river-tint-dark`): the background of that section.
 
 ### Neutral
 - **Paper White** (`paper-white` light) / **Roast Charcoal** (`roast-charcoal-bg`, `roast-charcoal-surface` dark): page canvas and card surfaces.

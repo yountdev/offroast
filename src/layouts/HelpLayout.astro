@@ -15,5 +15,5 @@ const signedIn = Boolean(Astro.locals.session);
 {signedIn ? (
   <App title={title}><slot /></App>
 ) : (
-  <PublicShell {title} {description} {markdown} river><slot /></PublicShell>
+  <PublicShell {title} {description} {markdown}><slot /></PublicShell>
 )}

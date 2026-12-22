@@ -256,7 +256,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     padding-block: var(--section-space);
   }
   h2 { color: inherit; font-size: clamp(2.5rem, 5.4vw, 4.875rem); line-height: 1; letter-spacing: -0.04em; font-weight: 600; }
-  h2 span { display: block; color: var(--color-river); }
+  h2 span { display: block; color: var(--color-accent); }
   p { max-width: 27rem; margin-top: 1.5rem; line-height: 1.5; font-size: 1.125rem; text-wrap: balance; }
   p strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .control {
@@ -295,9 +295,9 @@ const bars = Array.from({ length: count }, (_, i) => {
   .adjust button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
   .adjust button:disabled { opacity: 0.35; }
   @media (hover: hover) {
-    .adjust button:enabled:hover { border-color: var(--color-river); color: var(--color-river); }
+    .adjust button:enabled:hover { border-color: var(--color-accent); color: var(--color-accent); }
   }
-  .adjust button:enabled:active { background: var(--color-river); border-color: var(--color-river); color: var(--color-river-tint); }
+  .adjust button:enabled:active { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-surface); }
   @media (prefers-reduced-motion: no-preference) {
     .adjust button { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 120ms var(--ease); }
     .adjust button:enabled:active { transform: scale(0.92); }
@@ -313,7 +313,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     border-radius: 3px;
     background: color-mix(in srgb, currentColor 20%, transparent);
   }
-  .bars span[data-on] { background: var(--color-river); }
+  .bars span[data-on] { background: var(--color-accent); }
   .bars span[data-now] { height: calc(var(--h) + 14px); background: currentColor; }
   .bars i {
     position: absolute;

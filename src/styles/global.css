@@ -24,8 +24,7 @@
   --color-danger: #b3261e;
   --color-highlight: #dfd2f4;
   --color-pen: #8f68cf;
-  --color-river: #0f36b0;
-  --color-river-tint: #f2eef9;
+  --color-ground: #12452f;
 
   --color-mark-sealed: #2f6db5;
   --color-mark-open: #47a36b;
@@ -91,8 +90,7 @@
     --color-danger: #f08078;
     --color-highlight: #4b3a78;
     --color-pen: #a98be0;
-    --color-river: #c3b0ee;
-    --color-river-tint: #17151d;
+    --color-ground: #123527;
 
     --color-mark-sealed: #5f9ce2;
     --color-mark-open: #4fb07a;

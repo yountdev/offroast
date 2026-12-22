@@ -109,80 +109,20 @@
           "oklch(95% 0.018 298)"
         ]
       },
-      "river-blue": {
-        "role": "accent",
-        "displayName": "River Blue",
-        "canonical": "#0f36b0",
-        "tonalRamp": [
-          "oklch(22% 0.09 266)",
-          "oklch(34% 0.14 266)",
-          "oklch(46% 0.18 266)",
-          "oklch(56% 0.2 266)",
-          "oklch(68% 0.17 266)",
-          "oklch(79% 0.12 266)",
-          "oklch(89% 0.064 266)",
-          "oklch(95% 0.028 266)"
-        ]
-      },
-      "river-blue-dark": {
-        "role": "accent",
-        "displayName": "River Blue (Dark)",
-        "canonical": "#c3b0ee",
-        "tonalRamp": [
-          "oklch(22% 0.045 298)",
-          "oklch(34% 0.07 298)",
-          "oklch(46% 0.09 298)",
-          "oklch(56% 0.1 298)",
-          "oklch(68% 0.085 298)",
-          "oklch(79% 0.06 298)",
-          "oklch(89% 0.032 298)",
-          "oklch(95% 0.014 298)"
-        ]
-      },
-      "river-tint": {
-        "role": "accent",
-        "displayName": "River Tint",
-        "canonical": "#f2eef9",
-        "tonalRamp": [
-          "oklch(22% 0.018 302)",
-          "oklch(34% 0.028 302)",
-          "oklch(46% 0.036 302)",
-          "oklch(56% 0.04 302)",
-          "oklch(68% 0.034 302)",
-          "oklch(79% 0.024 302)",
-          "oklch(89% 0.013 302)",
-          "oklch(95% 0.006 302)"
-        ]
-      },
-      "river-tint-dark": {
-        "role": "accent",
-        "displayName": "River Tint (Dark)",
-        "canonical": "#17151d",
-        "tonalRamp": [
-          "oklch(22% 0.013 295)",
-          "oklch(34% 0.021 295)",
-          "oklch(46% 0.027 295)",
-          "oklch(56% 0.03 295)",
-          "oklch(68% 0.025 295)",
-          "oklch(79% 0.018 295)",
-          "oklch(89% 0.01 295)",
-          "oklch(95% 0.004 295)"
-        ]
-      },
-      "river-near": {"role": "illustration", "displayName": "River, Near", "canonical": "#0f36b0"},
-      "river-near-dark": {"role": "illustration", "displayName": "River, Near (Dark)", "canonical": "#1b2f78"},
-      "river-far": {"role": "illustration", "displayName": "River, Far", "canonical": "#a77bd6"},
-      "river-far-dark": {"role": "illustration", "displayName": "River, Far (Dark)", "canonical": "#6a4d9b"},
       "hills-far": {"role": "illustration", "displayName": "Hills, Far", "canonical": "#12452f"},
       "hills-far-dark": {"role": "illustration", "displayName": "Hills, Far (Dark)", "canonical": "#123527"},
       "hills-near": {"role": "illustration", "displayName": "Hills, Near", "canonical": "#1f8a4c"},
       "hills-near-dark": {"role": "illustration", "displayName": "Hills, Near (Dark)", "canonical": "#1b6039"},
-      "hills-ground": {"role": "illustration", "displayName": "Hills, Ground", "canonical": "#edf3ec"},
-      "hills-ground-dark": {"role": "illustration", "displayName": "Hills, Ground (Dark)", "canonical": "#17211b"},
+      "hills-pale": {"role": "illustration", "displayName": "Hills, Pale", "canonical": "#b9d6bf"},
+      "hills-pale-dark": {"role": "illustration", "displayName": "Hills, Pale (Dark)", "canonical": "#1f3d2d"},
+      "hills-sky": {"role": "illustration", "displayName": "Hills, Sky", "canonical": "#edf3ec"},
+      "hills-sky-dark": {"role": "illustration", "displayName": "Hills, Sky (Dark)", "canonical": "#17211b"},
       "sunset-sky": {"role": "illustration", "displayName": "Sunset, Sky", "canonical": "#d2482b"},
       "sunset-sky-dark": {"role": "illustration", "displayName": "Sunset, Sky (Dark)", "canonical": "#7d2f1f"},
       "sunset-sun": {"role": "illustration", "displayName": "Sunset, Sun", "canonical": "#f5e6c8"},
       "sunset-sun-dark": {"role": "illustration", "displayName": "Sunset, Sun (Dark)", "canonical": "#d8c49c"},
+      "sunset-ridge": {"role": "illustration", "displayName": "Sunset, Ridge", "canonical": "#b23a2c"},
+      "sunset-ridge-dark": {"role": "illustration", "displayName": "Sunset, Ridge (Dark)", "canonical": "#6a2620"},
       "sunset-far": {"role": "illustration", "displayName": "Sunset, Far Hill", "canonical": "#8a2338"},
       "sunset-far-dark": {"role": "illustration", "displayName": "Sunset, Far Hill (Dark)", "canonical": "#541726"},
       "sunset-near": {"role": "illustration", "displayName": "Sunset, Near Hill", "canonical": "#5a1324"},
@@ -427,12 +367,12 @@
       },
       {
         "name": "The Color Jobs Rule",
-        "body": "Terracotta is for buttons, links and focus. Purple and blue are for highlights and the river on the homepage and help pages. Green hills mark creating an account and the end of the homepage. The red sunset marks welcome moments: the empty queue and emails.",
+        "body": "Terracotta is for buttons, links and focus. Purple is for highlights. Green is the ground every public page ends on, and its hills mark creating an account and the end of the homepage. The red sunset marks welcome moments: the empty queue and emails.",
         "section": "colors"
       },
       {
         "name": "The Picture Rule",
-        "body": "Pictures are flat shapes from the bags, one per section, at an edge, with darker values in dark mode. No text ever sits on one, and everyday signed-in screens have none.",
+        "body": "Pictures are flat shapes from the bags, one per page, with darker values in dark mode. They end in the footer's curved ground or a panel's frame, never a straight cut, and bags are whole or stand behind a hill. No text ever sits on one, and everyday signed-in screens have none.",
         "section": "colors"
       },
       {
