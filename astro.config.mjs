@@ -15,6 +15,8 @@ const scripts = await Promise.all(["server/astro-island", "client/load", "client
 const scriptHashes = [JS_FLAG, ...scripts].map(sha256);
 
 const preview = process.env.PREVIEW_PR ? { pr: process.env.PREVIEW_PR, sha: process.env.PREVIEW_SHA ?? "" } : null;
+/** Set only for the live site, so previews and other copies aren't counted. */
+const analyticsToken = process.env.ANALYTICS_TOKEN ?? "";
 
 export default defineConfig({
   output: "server",
@@ -26,7 +28,8 @@ export default defineConfig({
     // Keeps small page scripts in files, which the content security policy allows.
     build: { assetsInlineLimit: 0 },
     define: {
-      __CSP__: JSON.stringify(contentSecurityPolicy(scriptHashes)),
+      __CSP__: JSON.stringify(contentSecurityPolicy(scriptHashes, !!analyticsToken)),
+      __ANALYTICS_TOKEN__: JSON.stringify(analyticsToken),
       __APP_VERSION__: JSON.stringify(info.version),
       __APP_COMMIT__: JSON.stringify(info.commit),
       __APP_BUILD__: JSON.stringify(info.build),

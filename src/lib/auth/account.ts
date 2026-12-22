@@ -1,5 +1,5 @@
 import { conflict, DbError } from "../db/errors";
-import { ISSUES } from "../feedback";
+import { CONTACT } from "../feedback";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
@@ -57,7 +57,7 @@ export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: ke
 
 const NOT_YOU = "If this wasn't you, sign in, remove any passkeys you don't recognize and sign out your other devices.";
 // The old address can no longer get a sign-in link.
-const NOT_YOU_OLD_ADDRESS = `If this wasn't you, sign in with a passkey and change the email back. If you don't have one, ask for help at ${ISSUES}. Issues are public, so leave out your email address.`;
+const NOT_YOU_OLD_ADDRESS = `If this wasn't you, sign in with a passkey and change the email back. If you don't have one, email ${CONTACT} for help.`;
 
 async function notify(env: MailEnv, to: string, subject: string, lines: string[], footer = NOT_YOU) {
   try {

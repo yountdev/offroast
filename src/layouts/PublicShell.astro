@@ -16,7 +16,7 @@ const isHelp = path === "/help" || path.startsWith("/help/");
 const isChangelog = path === "/changelog";
 ---
 
-<Base title={title} page="auth">
+<Base title={title} page="auth" counted>
   <AppRouter slot="head" />
   <div class="flex min-h-dvh flex-col font-ui">
     <header data-site-header class="border-b border-line bg-bg">

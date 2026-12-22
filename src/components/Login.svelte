@@ -173,6 +173,9 @@
         {#if inviteError}<p class="note note-error" id="invite-error">{inviteError}</p>{/if}
       {/if}
       <div bind:this={checkSlot} class="empty:hidden"></div>
+      {#if signup}
+        <p class="mt-2 text-ui">By choosing Continue with email, you agree to the <a href="/terms">terms</a>. Here’s how your <a href="/privacy">data is handled</a>.</p>
+      {/if}
       <button class={["btn mt-2 w-full", !signup && "btn-quiet"]} type="submit" disabled={busy !== null}>
         {busy === "email" ? "Sending…" : "Continue with email"}
       </button>
@@ -184,8 +187,7 @@
   {/if}
 
   {#if signup}
-    <p class="muted mt-6 text-ui">By creating an account you agree to the <a href="/terms">terms</a>. Here’s how your <a href="/privacy">data is handled</a>.</p>
-    <p class="muted mt-3 text-ui">Already have an account? <a href="/login">Sign in</a>.</p>
+    <p class="muted mt-6 text-ui">Already have an account? <a href="/login">Sign in</a>.</p>
   {:else if canSignUp}
     <p class="muted mt-6 text-ui">New here? <a href="/signup">Create an account</a>.</p>
   {/if}
