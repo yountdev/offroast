@@ -3,6 +3,7 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID } from "./lib/auth/users";
+import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
 const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup"]);
@@ -82,11 +83,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isLandingPath = context.url.pathname === "/";
   const isPublicPage = PUBLIC_PAGES.has(path);
   const isHelpPath = path === "/help" || path.startsWith("/help/");
-  const isOpenPath = OPEN_PAGES.has(path);
+  const isOpenPath = OPEN_PAGES.has(path) || /^\/r\/[^/]+$/.test(path);
   // Form actions continue to render the target route after the action runs.
   const isPublic = isActionRequest
     ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
     : isDemo || isPublicPage || ((isLandingPath || isHelpPath || isOpenPath) && (method === "GET" || method === "HEAD"));
+
+  const ref = !session && isLandingPath && !isActionRequest && referralCode(context.url.searchParams.get("ref"));
+  if (ref) return secure(context.redirect(`/r/${ref}`, 302));
 
   if (!session && !isPublic) {
     if (isActionRequest || path === "/api" || path.startsWith("/api/")) {

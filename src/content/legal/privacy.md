@@ -1,3 +1,15 @@
+## TL;DR
+
+- Your coffee data is yours. It’s never sold, and there are no ads.
+- Off Roast stores your email address, the coffee you add, and which devices you sign in on.
+- Cloudflare runs the servers. Once a month, a locked backup copy goes to GitHub.
+- Visits to public pages are counted, but nobody follows you around the web.
+- You can delete your account whenever you like. It’s gone from the app after 7 days, and from the last backup about 13 months later.
+
+The rest of this page has the details.
+
+## Who runs it
+
 Off Roast is a small app run by Matt Yount in the United States. It has no ads, it doesn’t track you across other sites, and your data is never sold.
 
 For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app).
@@ -12,7 +24,7 @@ For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@o
 
 Location and camera details are removed from JPEG, PNG and WebP photos when you add them.
 
-If you ask for a sign-up email but don’t finish, your address is removed within two days. Copies can stay in backups until they expire.
+If you ask for a sign-up email but don’t finish, your address is removed within two days. Copies stay in backups until they expire.
 
 ## Why it’s used
 
@@ -26,15 +38,15 @@ Off Roast sets a cookie to keep you signed in until you sign out or don’t use 
 
 Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form, which looks at details such as your IP address and browser.
 
-- **Server logs:** Cloudflare sees your IP address when you visit. Its logs can include it, along with your browser type and the pages you open, for 7 days. Off Roast doesn’t save IP addresses in its database.
-- **Visit counts:** on public pages, such as the home page, help and demo, Cloudflare Web Analytics counts visits and measures how fast pages load. It doesn’t use cookies or keep your IP address.
-- **Email records:** Cloudflare keeps a record of emails sent for about a month. It can keep addresses that bounce or report spam for longer.
+- **Server logs:** Cloudflare sees your IP address when you visit. Its logs keep it, along with your browser type and the pages you open, for 7 days. Off Roast doesn’t save IP addresses in its database.
+- **Visit counts:** on public pages, such as the home page, help and demo, Cloudflare Web Analytics counts visits and measures how fast pages load. It doesn’t use cookies or keep your IP address. If you arrive from a link with a referral code, that visit is counted under the code.
+- **Email records:** Cloudflare keeps a record of emails sent for about a month. It keeps addresses that bounce or report spam for longer.
 
 A copy of the database and photos is also saved to GitHub once a month, in case something happens to the Cloudflare account. It’s encrypted on a temporary GitHub machine before it’s saved, and GitHub doesn’t have the key to open the saved copy.
 
 When you add a product link, Off Roast opens that page and saves a photo from it. If you pick a different photo, the choices load in your browser from the shop or its image host, which can see your IP address.
 
-Off Roast is run from the United States. Your data may be handled there and in other countries where Cloudflare and GitHub operate. Cloudflare’s data terms include safeguards for data from the EU and UK.
+Off Roast is run from the United States. Your data is handled there and in other countries where Cloudflare and GitHub operate. Cloudflare’s data terms include safeguards for data from the EU and UK.
 
 ## Your choices
 
