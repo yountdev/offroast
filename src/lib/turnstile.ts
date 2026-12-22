@@ -5,6 +5,8 @@ interface Turnstile {
 
 const SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const WAIT = 20_000;
+/** The server only accepts tokens made for this form. */
+export const TURNSTILE_ACTION = "sign-in";
 
 /** Shows the spam check inside a form. Turnstile adds its token to the form as `cf-turnstile-response`. */
 export function mountTurnstile(el: HTMLElement, siteKey: string) {
@@ -21,7 +23,7 @@ export function mountTurnstile(el: HTMLElement, siteKey: string) {
   script.onload = () => {
     id = api()?.render(el, {
       sitekey: siteKey,
-      action: "sign-in",
+      action: TURNSTILE_ACTION,
       appearance: "interaction-only",
       "before-interactive-callback": () => (solving = true),
       "after-interactive-callback": () => (solving = false),

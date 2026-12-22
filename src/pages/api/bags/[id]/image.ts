@@ -1,8 +1,13 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
+import { readForm } from "../../../../lib/body";
 import { DbError } from "../../../../lib/db/errors";
 import { beforeWrite } from "../../../../lib/limits";
-import { readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
+import { MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
+
+/** Room for the form around the photo. */
+const FORM_BYTES = 16 * 1024;
+const tooBig = () => new Response("Image must be under 5 MB.", { status: 413 });
 
 export const GET: APIRoute = async ({ params, locals }) => {
   const id = Number(params.id);
@@ -34,9 +39,11 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
     throw err;
   }
 
-  const form = await request.formData();
+  const form = await readForm(request, MAX_IMAGE_BYTES + FORM_BYTES);
+  if (!form) return tooBig();
   const file = form.get("file");
   if (!(file instanceof File)) return new Response("Missing image file.", { status: 400 });
+  if (file.size > MAX_IMAGE_BYTES) return tooBig();
 
   const res = await storeBagImageBytes(env.BACKUPS, env.DB, locals.session!.userId, id, await file.arrayBuffer(), file.type, row.image_key);
   if (!res.ok) return new Response(res.reason, { status: 400 });

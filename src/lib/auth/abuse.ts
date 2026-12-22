@@ -1,3 +1,5 @@
+import { TURNSTILE_ACTION } from "../turnstile";
+import type { RelyingParty } from "./config";
 import { sha256 } from "./crypto";
 
 type LimiterEnv = Pick<Env, "SIGN_IN_LIMITER">;
@@ -25,9 +27,17 @@ export async function withinSignupLimit(env: Pick<Env, "SIGN_UP_LIMITER">, reque
   return (await env.SIGN_UP_LIMITER.limit({ key: await networkKey(request) })).success;
 }
 
-/** Checks a Turnstile token. Skipped where no secret is set, such as local development. */
-export async function passesTurnstile(secret: string | undefined, token: string | undefined, fetcher: typeof fetch = fetch): Promise<boolean> {
-  if (!secret) return true;
+/** Checks that a Turnstile token came from this site's sign-in form. Only local development can go without a secret. */
+export async function passesTurnstile(
+  secret: string | undefined,
+  token: string | undefined,
+  rp: Pick<RelyingParty, "origins" | "local">,
+  fetcher: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!secret) {
+    if (!rp.local) console.error("Turnstile check failed: TURNSTILE_SECRET_KEY isn't set");
+    return rp.local;
+  }
   if (!token) return false;
   try {
     const res = await fetcher("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -36,7 +46,11 @@ export async function passesTurnstile(secret: string | undefined, token: string 
       body: JSON.stringify({ secret, response: token }),
       signal: AbortSignal.timeout(5000),
     });
-    return ((await res.json()) as { success?: boolean }).success === true;
+    const { success, hostname, action } = (await res.json()) as { success?: boolean; hostname?: string; action?: string };
+    if (success !== true) return false;
+    const ours = action === TURNSTILE_ACTION && rp.origins.some((origin) => new URL(origin).hostname === hostname);
+    if (!ours) console.warn("Turnstile token refused: made for another site or form");
+    return ours;
   } catch (err) {
     console.error("Turnstile check failed", err instanceof Error ? err.message : err);
     return false;

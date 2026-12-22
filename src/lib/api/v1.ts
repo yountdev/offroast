@@ -14,10 +14,11 @@ import { signedInRecently } from "../auth/step-up";
 import { createBearerSession, endSessionByHash, endUserSession, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
 import { userForEmail } from "../auth/users";
+import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
 import { beforeWrite, whenEmailWorks } from "../limits";
-import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, readCapped, storeBagImageBytes } from "../scrape-image";
+import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
 export const API_PREFIX = "/api/v1";
@@ -27,13 +28,14 @@ export const CLIENT_DATE_HEADER = "x-client-date";
 
 export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "SIGN_UP_LIMITER" | "APPLE_APP_IDS">;
 
-type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
+type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   TOO_MANY_REQUESTS: 429,
   SERVICE_UNAVAILABLE: 503,
@@ -92,8 +94,14 @@ function queryInput(url: URL) {
   return out;
 }
 
-async function bodyInput(request: Request): Promise<Record<string, unknown>> {
-  const text = await request.text();
+const MAX_BODY_BYTES = 64 * 1024;
+/** Undoing a merge sends back up to 20,000 bag ids. */
+const MAX_UNDO_BYTES = 256 * 1024;
+
+async function bodyInput(request: Request, max = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
+  const body = await readCapped(request, max);
+  if (!body) throw new ApiError("PAYLOAD_TOO_LARGE", "That request is too big.");
+  const text = new TextDecoder().decode(body);
   if (!text.trim()) return {};
   try {
     const value = JSON.parse(text);
@@ -104,8 +112,8 @@ async function bodyInput(request: Request): Promise<Record<string, unknown>> {
   throw new ApiError("BAD_REQUEST", "Send a JSON object.");
 }
 
-async function input(call: Call, extra: Record<string, unknown> = {}) {
-  const base = ["GET", "HEAD", "DELETE"].includes(call.request.method) ? queryInput(call.url) : await bodyInput(call.request);
+async function input(call: Call, extra: Record<string, unknown> = {}, max?: number) {
+  const base = ["GET", "HEAD", "DELETE"].includes(call.request.method) ? queryInput(call.url) : await bodyInput(call.request, max);
   const today = call.request.headers.get(CLIENT_DATE_HEADER);
   return { ...(today && isIsoDate(today) ? { today } : {}), ...base, ...extra };
 }
@@ -120,8 +128,8 @@ function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   return schema.parse(value);
 }
 
-const run = async <S extends z.ZodType, R>(def: ActionDef<S, R>, call: Call, extra: Record<string, unknown> = {}) => {
-  const value = parse(def.input, await input(call, extra));
+const run = async <S extends z.ZodType, R>(def: ActionDef<S, R>, call: Call, extra: Record<string, unknown> = {}, max?: number) => {
+  const value = parse(def.input, await input(call, extra, max));
   if (def.writes) await beforeWrite(call.env.DB, call.data.userId);
   return def.handler(value, call.data);
 };
@@ -337,7 +345,7 @@ on("PUT", "bags/:id/image", async (call) => {
   await beforeWrite(call.env.DB, call.session!.userId);
   const type = call.request.headers.get("content-type") ?? "";
   const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
-  if (!bytes) throw new ApiError("BAD_REQUEST", TOO_BIG);
+  if (!bytes) throw new ApiError("PAYLOAD_TOO_LARGE", TOO_BIG);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
   const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, call.session!.userId, id, bytes, type, row.image_key);
   if (!res.ok) throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
@@ -354,7 +362,7 @@ on("POST", "bags/:id/image/refresh", (call) => run(bags.refreshImage, call, { id
 on("GET", "options", (call) => query(options.list, call));
 on("PATCH", "options/:table/:id", (call) => run(options.update, call, { table: call.params.table, id: idParam(call) }));
 on("POST", "options/:table/:id/merge", (call) => run(options.merge, call, { table: call.params.table, id: idParam(call) }));
-on("POST", "options/undo-merge", (call) => run(options.undoMerge, call));
+on("POST", "options/undo-merge", (call) => run(options.undoMerge, call, {}, MAX_UNDO_BYTES));
 on("DELETE", "options/:table/:id", async (call) => {
   await run(options.delete, call, { table: call.params.table, id: idParam(call) });
   return new NoContent();

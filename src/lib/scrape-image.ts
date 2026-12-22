@@ -1,3 +1,4 @@
+import { readCapped } from "./body";
 import { stripPhotoMetadata } from "./photo-metadata";
 import { LIMITS } from "./limits";
 
@@ -151,26 +152,6 @@ async function fetchPublic(raw: string, headers: Record<string, string>, timeout
     url = isSafePublicUrl(new URL(next, url).href);
   }
   throw new Error("that link redirects somewhere it can't be followed");
-}
-
-/** The body, or null once it passes `max` bytes. */
-export async function readCapped(source: Request | Response, max: number): Promise<ArrayBuffer | null> {
-  if (Number(source.headers.get("content-length") ?? 0) > max) return null;
-  if (!source.body) return new ArrayBuffer(0);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of source.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > max) return null;
-    chunks.push(chunk);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out.buffer;
 }
 
 const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis"]);

@@ -155,6 +155,32 @@ describe("api v1 bags", () => {
     expect(((await thawed.json()) as { state: string }).state).toBe("sealed");
   });
 
+  it("refuses oversized JSON, even with no token or no declared length", async () => {
+    const big = JSON.stringify({ response: { id: "x".repeat(64 * 1024) } });
+    const streamed = () =>
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(big));
+          c.close();
+        },
+      });
+    const json = { "Content-Type": "application/json" };
+    for (const path of ["/auth/passkey", "/auth/email", "/auth/email/verify"]) {
+      const declared = await api(path, { method: "POST", auth: null, body: big, headers: { ...json, "Content-Length": String(big.length) } });
+      expect(declared.status).toBe(413);
+      expect(((await declared.json()) as { error: { code: string } }).error.code).toBe("PAYLOAD_TOO_LARGE");
+      expect((await api(path, { method: "POST", auth: null, body: streamed(), headers: json, duplex: "half" } as RequestInit)).status).toBe(413);
+    }
+    expect((await api("/bags", { method: "POST", json: { name: "x".repeat(70_000) } })).status).toBe(413);
+  });
+
+  it("still takes the biggest merge undo", async () => {
+    const ids = Array.from({ length: 10_000 }, (_, i) => 10_000_000 + i);
+    const undo = { table: "roasters", into: 999, from: { id: 998, name: "Gone" }, bags: ids, added: ids };
+    expect(JSON.stringify(undo).length).toBeGreaterThan(64 * 1024);
+    expect((await api("/options/undo-merge", { method: "POST", json: undo })).status).not.toBe(413);
+  });
+
   it("takes a raw JPEG upload, serves it back, and turns HEIC away", async () => {
     const bag = (await (await api("/bags", { method: "POST", json: { name: "Photo bag" } })).json()) as { id: number };
     const heic = await api(`/bags/${bag.id}/image`, { method: "PUT", body: HEIC, headers: { "Content-Type": "application/octet-stream" } });
@@ -172,7 +198,7 @@ describe("api v1 bags", () => {
 
     const big = new Uint8Array(5 * 1024 * 1024 + 1);
     const tooBig = await api(`/bags/${bag.id}/image`, { method: "PUT", body: big, headers: { "Content-Type": "image/jpeg" } });
-    expect(tooBig.status).toBe(400);
+    expect(tooBig.status).toBe(413);
     const streamed = new ReadableStream({
       start(c) {
         c.enqueue(big);
@@ -180,7 +206,7 @@ describe("api v1 bags", () => {
       },
     });
     const noLength = await api(`/bags/${bag.id}/image`, { method: "PUT", body: streamed, headers: { "Content-Type": "image/jpeg" }, duplex: "half" } as RequestInit);
-    expect(noLength.status).toBe(400);
+    expect(noLength.status).toBe(413);
     expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
   });
 

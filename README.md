@@ -68,11 +68,11 @@ Two cron triggers run: a nightly job at 08:00 UTC that writes the backup and pru
 
 The Worker serves a bearer-token JSON API at `/api/v1` for a future iOS client. No iOS app exists yet. [docs/ios-api.md](docs/ios-api.md) documents the endpoints.
 
-These Worker secrets are optional. Set them with `wrangler secret put`:
+Set these Worker secrets with `wrangler secret put`. All but the first are optional:
 
 | Secret | Purpose |
 | --- | --- |
-| `TURNSTILE_SECRET_KEY` | Turns on the Turnstile check on the email sign-in form. Its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc` |
+| `TURNSTILE_SECRET_KEY` | Checks the Turnstile spam test on the email sign-in form. Without it, email sign-in is refused everywhere but `localhost`. Its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, and the widget has to allow the site's domain. Turnstile's test keys don't work, because they don't report the site or form |
 | `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
 
