@@ -1,4 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { render } from "../../src/lib/email/layout";
+import { operatorEmail } from "../../src/lib/email/messages";
 import { dumpKeys, saveDump } from "./dump";
 import { readUsage, watchUsage } from "./usage";
 
@@ -11,8 +13,12 @@ interface BackupEnv {
   DATABASE_ID: string;
   OWNER_EMAIL: string;
   MAIL_FROM: string;
+  ORIGIN: string;
   D1_EXPORT_TOKEN: string;
 }
+
+const emailOwner = (env: BackupEnv, subject: string, text: string) =>
+  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) });
 
 const USAGE_CRON = "15 * * * *";
 
@@ -29,12 +35,11 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
       console.log(`Dumps written: ${saved.join(", ") || "none, already saved"}`);
     } catch (error) {
       await step.do("Email the owner", async () => {
-        await env.EMAIL.send({
-          from: env.MAIL_FROM,
-          to: env.OWNER_EMAIL,
-          subject: "Off Roast backup failed",
-          text: `The database backup for ${keys[0]} failed: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
-        });
+        await emailOwner(
+          env,
+          "Off Roast backup failed",
+          `The database backup for ${keys[0]} failed: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
+        );
       });
       throw error;
     }
@@ -51,7 +56,7 @@ export default {
     const usage = await watchUsage(
       env.DB,
       () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
-      (subject, text) => env.EMAIL.send({ from: env.MAIL_FROM, to: env.OWNER_EMAIL, subject, text }),
+      (subject, text) => emailOwner(env, subject, text),
     );
     console.log("Usage", JSON.stringify(usage));
   },

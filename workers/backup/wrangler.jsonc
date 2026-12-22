@@ -23,7 +23,8 @@
     "ACCOUNT_ID": "02fc051406d93ebe7589c02d71b524db",
     "DATABASE_ID": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",
     "OWNER_EMAIL": "owner@example.com",
-    "MAIL_FROM": "coffee@example.com"
+    "MAIL_FROM": "coffee@example.com",
+    "ORIGIN": "https://coffee.example.com"
   },
   "observability": { "enabled": true }
 }

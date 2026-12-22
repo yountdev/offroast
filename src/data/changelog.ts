@@ -40,7 +40,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Recently deleted",
       },
     ],
-    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "The homepage, help and sign-in pages now match the app, with new artwork.", "An empty queue now has a proper welcome.", "The sign-in and sign-up pages now remind you to check your spam folder.", "After you ask for an email link, you can see where it went and send it again.", "Form fields are easier to see, in light and dark."],
+    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "The homepage, help and sign-in pages now match the app, with new artwork.", "An empty queue now has a proper welcome.", "The sign-in and sign-up pages now remind you to check your spam folder.", "After you ask for an email link, you can see where it went and send it again.", "Form fields are easier to see, in light and dark.", "Emails from Off Roast have a new look and are easier to read."],
   },
   {
     id: "2026-12-21-fields",
