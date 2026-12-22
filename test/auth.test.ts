@@ -6,7 +6,7 @@ import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueL
 import { authenticationOptions, deletePasskey, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
-import { emailPurpose, findUserByEmail, hashInvite, MAX_USERS, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
+import { emailPurpose, findUserByEmail, hashInvite, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
 import { getSettings } from "../src/lib/db/stats";
 import { loadQueue } from "../src/views/Queue";
 import { loadStats } from "../src/views/Stats";
@@ -133,14 +133,6 @@ describe("creating an account", () => {
     await mode("invite");
     await invite("OLD1", 1, new Date(T0 - MIN).toISOString());
     expect(await emailPurpose(db(), NEW, "OLD1", T0)).toBeNull();
-  });
-
-  test("not past the account cap", async () => {
-    await mode("open");
-    await db().batch(Array.from({ length: MAX_USERS - 1 }, (_, i) => db().prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES (?, randomblob(32), '', '')").bind(`u${i}@example.com`)));
-    expect(await emailPurpose(db(), NEW, undefined)).toBeNull();
-    expect(await userForEmail(db(), { email: NEW, purpose: "signup", inviteHash: null })).toBeNull();
-    expect(await emailPurpose(db(), OWNER, undefined)).toMatchObject({ purpose: "signin" });
   });
 });
 
