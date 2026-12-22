@@ -9,6 +9,7 @@ import { createSubscription, updateOrder } from "../src/lib/db/pricing";
 import { updateSettings } from "../src/lib/db/stats";
 import { bagCreate, orderChoice } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
+import { OWNER_ID } from "../src/lib/auth/users";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
@@ -23,12 +24,12 @@ beforeEach(() => d1.reset());
 
 const add = (fields: Record<string, unknown>) => {
   const { today: _today, ...bag } = bagCreate.parse({ name: "Test bag", ...fields });
-  return createBag(db(), bag, TODAY);
+  return createBag(db(), OWNER_ID, bag, TODAY);
 };
 
 it("restores a full backup, prices included", async () => {
-  await updateSettings(db(), { price_tracking: true, weekly_grams: 175 });
-  const { id: subscription } = await createSubscription(db(), {
+  await updateSettings(db(), OWNER_ID, { price_tracking: true, weekly_grams: 175 });
+  const { id: subscription } = await createSubscription(db(), OWNER_ID, {
     seller: "Hydrangea",
     bags_per_box: 2,
     price_cents: 5200,
@@ -41,7 +42,7 @@ it("restores a full backup, prices included", async () => {
   await add({ roaster: "Sey", amount_g: 250, item_cents: 1500, order: { kind: "existing", id: first.order_id } });
   await add({ roaster: "Hydrangea", state: "open", order: order({ subscription_id: subscription, total_cents: 5200 }) });
   const note = "Roaster's choice; café\nSecond delivery";
-  await updateOrder(db(), { id: first.order_id!, note });
+  await updateOrder(db(), OWNER_ID, { id: first.order_id!, note });
   await freezeBag(db(), first.id, TODAY);
 
   const backup = await buildExport(db(), NOW);

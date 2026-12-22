@@ -9,6 +9,7 @@ import { issueAppLoginCode, redeemLoginCode, sendLoginCodeEmail } from "../auth/
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
 import { createBearerSession, endSessionByHash, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
+import { OWNER_ID } from "../auth/users";
 import { changesSince } from "../db/changes";
 import { DbError } from "../db/errors";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
@@ -135,10 +136,11 @@ on(
       z.object({ response: webauthn<AuthenticationResponseJSON>(), device: deviceLabel }),
       await bodyInput(call.request),
     );
-    if (!(await verifyPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response))) {
+    const userId = await verifyPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response);
+    if (!userId) {
       throw new ApiError("UNAUTHORIZED", "That passkey didn't work. Try again or use email.");
     }
-    return new Created(await createBearerSession(call.env.DB, "passkey", device ?? null));
+    return new Created(await createBearerSession(call.env.DB, userId, "passkey", device ?? null));
   },
   false,
 );
@@ -180,7 +182,7 @@ on(
     const result = await redeemLoginCode(call.env.DB, code, request);
     if (result === "wrong") throw new ApiError("UNAUTHORIZED", "That code didn't match. Check it and try again.");
     if (result === "expired") throw new ApiError("UNAUTHORIZED", "That code expired or had too many tries. Ask for a new one.");
-    return new Created(await createBearerSession(call.env.DB, "email", device ?? null));
+    return new Created(await createBearerSession(call.env.DB, OWNER_ID, "email", device ?? null));
   },
   false,
 );
@@ -203,7 +205,7 @@ on("POST", "auth/passkeys", async (call) => {
     z.object({ name: z.string().trim().min(1).max(60), response: webauthn<RegistrationResponseJSON>() }),
     await bodyInput(call.request),
   );
-  const passkey = await registerPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response, name);
+  const passkey = await registerPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response, name, call.session!.userId);
   if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
   return new Created(passkey);
 });
@@ -371,7 +373,7 @@ function errorResponse(code: ErrorCode, message: string, issues?: unknown, heade
   return Response.json({ error: { code, message, ...(issues ? { issues } : {}) } }, { status: STATUS[code], headers });
 }
 
-export async function handleApi(request: Request, env: ApiEnv, data: DataContext, defer: Defer = () => {}): Promise<Response> {
+export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId: number) => DataContext, defer: Defer = () => {}): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== API_PREFIX && !url.pathname.startsWith(API_PREFIX + "/")) return errorResponse("NOT_FOUND", "Not found.");
   const found = match(request.method, url.pathname.slice(API_PREFIX.length));
@@ -383,7 +385,17 @@ export async function handleApi(request: Request, env: ApiEnv, data: DataContext
     if (found.route.auth && !session) {
       return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, { "WWW-Authenticate": 'Bearer realm="offroast"' });
     }
-    const result = await found.route.handler({ request, url, params: found.params, env, data, session, defer });
+    const result = await found.route.handler({
+      request,
+      url,
+      params: found.params,
+      env,
+      get data() {
+        return dataFor(session?.userId ?? 0);
+      },
+      session,
+      defer,
+    });
     if (result instanceof Response) return result;
     if (result instanceof NoContent) return new Response(null, { status: 204 });
     if (result instanceof Created) return Response.json(result.body, { status: 201 });

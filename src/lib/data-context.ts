@@ -2,8 +2,10 @@ import type { DataContext } from "../actions/definitions";
 import { listProductImageUrls, removeBagImage, scrapeAndStoreBagImage, storeBagImageFromUrl } from "./scrape-image";
 import { todayIn } from "../shared/dates";
 
-export function dataContext(env: Pick<Env, "DB" | "BACKUPS">): DataContext {
+export function dataContext(env: Pick<Env, "DB" | "BACKUPS">, userId: number): DataContext {
+  if (!userId) throw new Error("A data context needs a user.");
   return {
+    userId,
     get db() {
       return env.DB;
     },

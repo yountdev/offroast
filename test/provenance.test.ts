@@ -5,6 +5,7 @@ import { listOptions } from "../src/lib/db/options";
 import { getTagStats } from "../src/lib/db/stats";
 import { bagCreate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
+import { OWNER_ID } from "../src/lib/auth/users";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
@@ -18,14 +19,14 @@ beforeEach(() => d1.reset());
 
 const add = (fields: Record<string, unknown>) => {
   const { today: _today, ...bag } = bagCreate.parse({ name: "Test bag", ...fields });
-  return createBag(db(), bag, TODAY);
+  return createBag(db(), OWNER_ID, bag, TODAY);
 };
 
 it("saves, edits and clears region, producer and farm", async () => {
   const bag = await add({ origin: "Ecuador", region: " Loja ", producer: "Juan Peña", farm: "Hacienda La Papaya" });
   expect(bag).toMatchObject({ region: "Loja", producer: "Juan Peña", farm: "Hacienda La Papaya" });
 
-  const edited = await updateBag(db(), { id: bag.id, farm: "Yacuri", region: null }, TODAY);
+  const edited = await updateBag(db(), OWNER_ID, { id: bag.id, farm: "Yacuri", region: null }, TODAY);
   expect(edited).toMatchObject({ region: null, producer: "Juan Peña", farm: "Yacuri" });
   expect((await add({})).producer).toBeNull();
 });

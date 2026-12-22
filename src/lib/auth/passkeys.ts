@@ -18,6 +18,7 @@ type ChallengeKind = "register" | "authenticate";
 
 export interface PasskeyRow {
   id: string;
+  user_id: number;
   public_key: ArrayBuffer;
   counter: number;
   transports: string | null;
@@ -78,6 +79,7 @@ export async function registerPasskey(
   rp: RelyingParty,
   response: RegistrationResponseJSON,
   name: string,
+  userId: number,
   now = Date.now(),
 ): Promise<PasskeySummary | null> {
   let challengeOk = false;
@@ -93,8 +95,8 @@ export async function registerPasskey(
   const { credential } = verification.registrationInfo;
   const createdAt = iso(now);
   await db
-    .prepare("INSERT INTO passkeys (id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(credential.id, credential.publicKey, credential.counter, JSON.stringify(credential.transports ?? []), name, createdAt)
+    .prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(credential.id, userId, credential.publicKey, credential.counter, JSON.stringify(credential.transports ?? []), name, createdAt)
     .run();
   return { id: credential.id, name, createdAt, lastUsedAt: null };
 }
@@ -105,17 +107,18 @@ export async function authenticationOptions(db: D1Database, rp: RelyingParty, no
   return options;
 }
 
+/** The id of the user the passkey belongs to, or null if it does not check out. */
 export async function verifyPasskey(
   db: D1Database,
   rp: RelyingParty,
   response: AuthenticationResponseJSON,
   now = Date.now(),
-): Promise<boolean> {
+): Promise<number | null> {
   const row = await db
-    .prepare("SELECT id, public_key, counter, transports FROM passkeys WHERE id = ?")
+    .prepare("SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE id = ? AND user_id IS NOT NULL")
     .bind(response.id)
     .first<PasskeyRow>();
-  if (!row) return false;
+  if (!row) return null;
 
   let challengeOk = false;
   const verification = await verifyAuthenticationResponse({
@@ -131,13 +134,13 @@ export async function verifyPasskey(
       transports: parseTransports(row.transports),
     },
   }).catch(() => null);
-  if (!verification?.verified || !challengeOk) return false;
+  if (!verification?.verified || !challengeOk) return null;
 
   await db
     .prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?")
     .bind(verification.authenticationInfo.newCounter, iso(now), row.id)
     .run();
-  return true;
+  return row.user_id;
 }
 
 export async function renamePasskey(db: D1Database, id: string, name: string) {

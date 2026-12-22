@@ -1,5 +1,6 @@
 import { definitions, type DataContext } from "../actions/definitions";
 import { installDemo, type actions } from "../lib/client";
+import { OWNER_ID } from "../lib/auth/users";
 import { localToday } from "../shared/dates";
 import { StaleDemoError, type open } from "./database";
 
@@ -21,6 +22,7 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
                 };
                 const ctx: DataContext = {
                   db,
+                  userId: OWNER_ID,
                   today: localToday,
                   images: {
                     scrape: unavailable,

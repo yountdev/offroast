@@ -4,6 +4,7 @@ import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
 import { dataContext } from "../src/lib/data-context";
 import { localD1 } from "./helpers/d1";
+import { OWNER_ID } from "../src/lib/auth/users";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -30,7 +31,7 @@ afterAll(() => d1?.dispose());
 beforeEach(async () => {
   await d1.reset();
   await d1.db.batch([d1.db.prepare("DELETE FROM devices"), d1.db.prepare("DELETE FROM sessions"), d1.db.prepare("DELETE FROM login_tokens")]);
-  token = (await createBearerSession(d1.db, "passkey", "Test iPhone")).token;
+  token = (await createBearerSession(d1.db, OWNER_ID, "passkey", "Test iPhone")).token;
 });
 
 function api(path: string, init: RequestInit & { json?: unknown; auth?: string | null } = {}) {
@@ -39,7 +40,7 @@ function api(path: string, init: RequestInit & { json?: unknown; auth?: string |
   if (auth) headers.set("Authorization", `Bearer ${auth}`);
   if (json !== undefined) headers.set("Content-Type", "application/json");
   const request = new Request(`https://offroast.example/api/v1${path}`, { ...rest, headers, body: json !== undefined ? JSON.stringify(json) : rest.body });
-  return handleApi(request, env, dataContext(env), (work) => deferred.push(work));
+  return handleApi(request, env, (userId) => dataContext(env, userId), (work) => deferred.push(work));
 }
 
 describe("api v1 auth", () => {

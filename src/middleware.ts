@@ -2,6 +2,7 @@ import { getActionContext } from "astro:actions";
 import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
+import { OWNER_ID } from "./lib/auth/users";
 
 const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
@@ -49,6 +50,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     (devBypass
       ? {
           idHash: "dev",
+          userId: OWNER_ID,
           method: "passkey" as const,
           createdAt: new Date(0).toISOString(),
           expiresAt: new Date(Date.now() + 86_400_000).toISOString(),

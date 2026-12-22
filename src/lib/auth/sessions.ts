@@ -12,6 +12,7 @@ export type SessionKind = "cookie" | "bearer";
 
 export interface Session {
   idHash: string;
+  userId: number;
   method: SessionMethod;
   createdAt: string;
   expiresAt: string;
@@ -19,6 +20,7 @@ export interface Session {
 
 interface SessionRow {
   id_hash: string;
+  user_id: number;
   method: SessionMethod;
   created_at: string;
   expires_at: string;
@@ -26,12 +28,12 @@ interface SessionRow {
 
 const ttl = (kind: SessionKind) => (kind === "bearer" ? BEARER_TTL : SESSION_TTL);
 
-async function insertSession(db: D1Database, method: SessionMethod, kind: SessionKind, now: number, label: string | null = null) {
+async function insertSession(db: D1Database, userId: number, method: SessionMethod, kind: SessionKind, now: number, label: string | null = null) {
   const id = randomToken();
   const expiresAt = now + ttl(kind);
   await db
-    .prepare("INSERT INTO sessions (id_hash, method, created_at, expires_at, kind, label) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(await sha256(id), method, iso(now), iso(expiresAt), kind, label)
+    .prepare("INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind, label) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(await sha256(id), userId, method, iso(now), iso(expiresAt), kind, label)
     .run();
   return { id, expiresAt };
 }
@@ -40,7 +42,7 @@ async function insertSession(db: D1Database, method: SessionMethod, kind: Sessio
 async function lookupSession(db: D1Database, id: string, kind: SessionKind, now: number) {
   const idHash = await sha256(id);
   const row = await db
-    .prepare("SELECT id_hash, method, created_at, expires_at FROM sessions WHERE id_hash = ? AND kind = ? AND expires_at > ?")
+    .prepare("SELECT id_hash, user_id, method, created_at, expires_at FROM sessions WHERE id_hash = ? AND kind = ? AND expires_at > ? AND user_id IS NOT NULL")
     .bind(idHash, kind, iso(now))
     .first<SessionRow>();
   if (!row) return null;
@@ -51,11 +53,11 @@ async function lookupSession(db: D1Database, id: string, kind: SessionKind, now:
     await db.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(expiresAt, idHash).run();
     refreshed = true;
   }
-  return { session: { idHash, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
+  return { session: { idHash, userId: row.user_id, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
 }
 
-export async function createSession(db: D1Database, cookies: AstroCookies, method: SessionMethod, now = Date.now()) {
-  const { id, expiresAt } = await insertSession(db, method, "cookie", now);
+export async function createSession(db: D1Database, cookies: AstroCookies, userId: number, method: SessionMethod, now = Date.now()) {
+  const { id, expiresAt } = await insertSession(db, userId, method, "cookie", now);
   setCookie(cookies, id, expiresAt);
 }
 
@@ -72,8 +74,8 @@ export async function readSession(db: D1Database, cookies: AstroCookies, now = D
 }
 
 /** Issues a token for a native app. Only its hash is stored. */
-export async function createBearerSession(db: D1Database, method: SessionMethod, label: string | null, now = Date.now()) {
-  const { id, expiresAt } = await insertSession(db, method, "bearer", now, label);
+export async function createBearerSession(db: D1Database, userId: number, method: SessionMethod, label: string | null, now = Date.now()) {
+  const { id, expiresAt } = await insertSession(db, userId, method, "bearer", now, label);
   return { token: id, expires_at: iso(expiresAt) };
 }
 

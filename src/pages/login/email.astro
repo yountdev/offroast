@@ -4,6 +4,7 @@ import Wordmark from "../../components/landing/Wordmark.astro";
 import Base from "../../layouts/Base.astro";
 import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, issueLoginCode } from "../../lib/auth/email-link";
 import { createSession } from "../../lib/auth/sessions";
+import { OWNER_ID } from "../../lib/auth/users";
 
 let token = Astro.url.searchParams.get("t") ?? "";
 const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
@@ -15,7 +16,7 @@ if (Astro.request.method === "POST") {
   token = String(form.get("t") ?? "");
   if (token && (await consumeLoginToken(env.DB, token, browser))) {
     clearLoginBrowser(Astro.cookies);
-    await createSession(env.DB, Astro.cookies, "email");
+    await createSession(env.DB, Astro.cookies, OWNER_ID, "email");
     return Astro.redirect("/settings/account?from=email", 303);
   }
 } else if (token) {

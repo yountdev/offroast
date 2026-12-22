@@ -53,14 +53,14 @@ export async function rewindAvailable(
   return bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : rewindReady(db, today);
 }
 
-export async function updateSettings(db: D1Database, patch: SettingsUpdate): Promise<Settings> {
+export async function updateSettings(db: D1Database, userId: number, patch: SettingsUpdate): Promise<Settings> {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
   if (entries.length) {
     await db.batch(
       entries.map(([key, value]) =>
         db
-          .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
-          .bind(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
+          .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+          .bind(userId, key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
       ),
     );
   }

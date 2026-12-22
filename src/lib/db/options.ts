@@ -160,7 +160,7 @@ export async function mergeOption(
     added = bagIds.filter((b) => !already.has(b));
     await db.batch([
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (bag_id, tag_id) SELECT bag_id, ? FROM bag_tags WHERE tag_id = ?")
+        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT user_id, bag_id, ? FROM bag_tags WHERE tag_id = ?")
         .bind(input.into, input.id),
       db.prepare("DELETE FROM bag_tags WHERE tag_id = ?").bind(input.id),
       db.prepare("DELETE FROM tags WHERE id = ?").bind(input.id),
@@ -183,7 +183,7 @@ export async function mergeOption(
 }
 
 /** Puts back an option removed by a merge, and returns its bags to it. */
-export async function undoMerge(db: D1Database, undo: MergeUndo): Promise<void> {
+export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo): Promise<void> {
   const { table, from, into } = undo;
   const sameKind = table === "tags" ? " AND kind = ?" : "";
   const params = table === "tags" ? [from.name, from.kind] : [from.name];
@@ -198,9 +198,9 @@ export async function undoMerge(db: D1Database, undo: MergeUndo): Promise<void> 
   if (table === "tags") {
     if (!from.kind) throw badRequest("Missing tag kind.");
     statements.push(
-      db.prepare("INSERT INTO tags (id, kind, name, family) VALUES (?, ?, ?, ?)").bind(from.id, from.kind, from.name, from.family ?? null),
+      db.prepare("INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ?, ?, ?, ?)").bind(userId, from.id, from.kind, from.name, from.family ?? null),
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (bag_id, tag_id) SELECT b.id, ? FROM bags b WHERE b.id IN (SELECT value FROM json_each(?))")
+        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT b.user_id, b.id, ? FROM bags b WHERE b.id IN (SELECT value FROM json_each(?))")
         .bind(from.id, list),
       db
         .prepare("DELETE FROM bag_tags WHERE tag_id = ? AND bag_id IN (SELECT value FROM json_each(?))")
@@ -209,8 +209,8 @@ export async function undoMerge(db: D1Database, undo: MergeUndo): Promise<void> 
   } else {
     statements.push(
       table === "roasters"
-        ? db.prepare("INSERT INTO roasters (id, name, rest_min_days) VALUES (?, ?, ?)").bind(from.id, from.name, from.rest_min_days ?? null)
-        : db.prepare("INSERT INTO origins (id, name) VALUES (?, ?)").bind(from.id, from.name),
+        ? db.prepare("INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ?, ?, ?)").bind(userId, from.id, from.name, from.rest_min_days ?? null)
+        : db.prepare("INSERT INTO origins (user_id, id, name) VALUES (?, ?, ?)").bind(userId, from.id, from.name),
       db
         .prepare(
           `UPDATE bags SET ${BAG_COLUMN[table]} = ?, updated_at = datetime('now') WHERE ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,

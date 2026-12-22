@@ -14,6 +14,7 @@ import {
   verifyPasskey,
 } from "../lib/auth/passkeys";
 import { createSession, endAllSessions, endSession } from "../lib/auth/sessions";
+import { OWNER_ID } from "../lib/auth/users";
 import { bags, options, pricing, settings, stats } from "./data";
 
 const webauthnResponse = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v);
@@ -28,9 +29,9 @@ export const server = {
     signIn: defineAction({
       input: z.object({ response: webauthnResponse<AuthenticationResponseJSON>() }),
       handler: async ({ response }, ctx) => {
-        const ok = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
-        if (!ok) throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again or use email." });
-        await createSession(env.DB, ctx.cookies, "passkey");
+        const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
+        if (!userId) throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again or use email." });
+        await createSession(env.DB, ctx.cookies, userId, "passkey");
         return { ok: true };
       },
     }),
@@ -69,7 +70,7 @@ export const server = {
           throw new ActionError({ code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new link." });
         }
         clearLoginBrowser(ctx.cookies);
-        await createSession(env.DB, ctx.cookies, "email");
+        await createSession(env.DB, ctx.cookies, OWNER_ID, "email");
         return { ok: true };
       },
     }),
@@ -85,7 +86,7 @@ export const server = {
     register: defineAction({
       input: z.object({ name: passkeyName, response: webauthnResponse<RegistrationResponseJSON>() }),
       handler: async ({ name, response }, ctx) => {
-        const passkey = await registerPasskey(env.DB, relyingParty(env, ctx.request), response, name);
+        const passkey = await registerPasskey(env.DB, relyingParty(env, ctx.request), response, name, ctx.locals.session!.userId);
         if (!passkey) throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
         return passkey;
       },
