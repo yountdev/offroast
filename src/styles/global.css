@@ -20,6 +20,7 @@
   --color-ink: #14120f;
   --color-muted: #56514a;
   --color-line: #dedcd7;
+  --color-field: #8a8379;
   --color-accent: #9a4a1f;
   --color-danger: #b3261e;
   --color-highlight: #dfd2f4;
@@ -81,6 +82,7 @@
     --color-ink: #f1eee9;
     --color-muted: #b6b0a6;
     --color-line: #34312c;
+    --color-field: #7a746a;
     --color-rest-track: #1e1c19;
     --color-rest-border: #6b655c;
     --color-rest-ready: #6e675d;
@@ -302,7 +304,7 @@
     @apply translate-x-3;
   }
   .field {
-    @apply min-h-11 w-full rounded-md border border-line bg-surface px-[0.85rem] font-ui text-base text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))] *:placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))] hover:border-muted;
+    @apply min-h-11 w-full rounded-md border border-field bg-surface px-[0.85rem] font-ui text-base text-ink transition-colors duration-150 motion-reduce:transition-none placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))] *:placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))] hover:border-muted;
     @apply focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-accent;
     @apply disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted disabled:opacity-75;
     @apply aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger;

@@ -33,12 +33,14 @@ colors:
   espresso-ink: "#14120f"
   muted-roast: "#56514a"
   hairline-stone: "#dedcd7"
+  field-stone: "#8a8379"
   roast-charcoal-bg: "#121110"
   roast-charcoal-surface: "#181715"
   roast-charcoal-sunken: "#23211e"
   ink-dark: "#f1eee9"
   muted-stone-dark: "#b6b0a6"
   hairline-dark: "#34312c"
+  field-dark: "#7a746a"
   mark-sealed: "#2f6db5"
   mark-open: "#47a36b"
   mark-frozen: "#9b6fd6"
@@ -289,7 +291,8 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 - **Warm Stone** (`warm-stone` light) / **Roast Charcoal Sunken** (`roast-charcoal-sunken` dark): hover fills for quiet buttons and menu items, and recessed areas.
 - **Espresso Ink** (`espresso-ink` light) / **Dark Ink** (`ink-dark` dark): headings, bag names, rest-day numerals and active navigation.
 - **Muted Roast** (`muted-roast` light) / **Muted Stone Dark** (`muted-stone-dark` dark): secondary metadata such as roaster, origin, roast dates, table headers and inactive navigation labels.
-- **Hairline Stone** (`hairline-stone` light) / **Hairline Dark** (`hairline-dark` dark): every 1px structural border, table divider, form field outline and plain chip outline.
+- **Hairline Stone** (`hairline-stone` light) / **Hairline Dark** (`hairline-dark` dark): every 1px structural border, table divider and plain chip outline.
+- **Field Stone** (`field-stone` light) / **Field Dark** (`field-dark` dark): the outline of form fields and of radio or checkbox tiles. At least 3:1 on every surface, because the outline is what shows where the control is.
 
 ### Semantic State & Tasting Tones
 - **State Marks** (`mark-sealed`, `mark-open`, `mark-frozen`, `mark-empty`): one per bag state, Sealed (blue), Open (green), Frozen (purple) and Empty (warm gray). They drive the chip fills and the board column backgrounds, which mix 35% of the state tone into the page.
@@ -396,7 +399,7 @@ Two sizes, and every control in a row uses the same one:
 - **Internal Padding:** `1.75rem` on standalone form and auth cards (`.card`), `1rem 1.1rem` on mobile bag cards, `0.75rem 0.85rem` on compact board cards.
 
 ### Inputs / Fields
-- **Style:** full width, `2.75rem` tall, `6px` radius, 1px `hairline-stone` border, `paper-white` background, `0 0.85rem` padding. `select` fields draw a two-stroke CSS chevron in `muted-roast`.
+- **Style:** full width, `2.75rem` tall, `6px` radius, 1px `field-stone` border, `paper-white` background, `0 0.85rem` padding. `select` fields draw a two-stroke CSS chevron in `muted-roast`.
 - **Hover / Focus:** the border turns `muted-roast` on hover. Focus draws a 2px `roasted-terracotta` outline directly over the border (offset -1px), so a field never shows two nested outlines. Buttons keep the 2px offset ring.
 
 ### Navigation
