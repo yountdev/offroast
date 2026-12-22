@@ -15,7 +15,7 @@ It runs as a single Cloudflare Worker. Astro and Svelte render the pages, D1 hol
 - **Freezing:** log freezes and thaws without losing track of rest time.
 - **Stats and Rewind:** how fast the stash goes, standout bags and a yearly look back.
 - **Price tracking:** optional and off by default (`price_tracking` in Settings).
-- **Sign-in:** passkeys, or a one-time link or code by email. Registration is closed.
+- **Sign-in:** passkeys, or a one-time link or code by email. Anyone can create an account.
 
 Signed-out visitors get a public preview at `/` with live rest and supply calculators that run in the browser on fictional bags. Help (`/help`) and the changelog (`/changelog`) are public too. Signing in opens the Queue at the same URL.
 
@@ -78,13 +78,21 @@ Set these Worker secrets with `wrangler secret put`. All but the first are optio
 
 ## Sign-ups
 
-New accounts are off until `signup_mode` says otherwise. It lives in the database, so it changes without a deploy: `closed`, `invite` or `open`.
+Anyone can create an account on offroast.app. The `signup_mode` setting decides that. It lives in the database, so it changes without a deploy:
+
+| Mode | Who can create an account |
+| --- | --- |
+| `open` | Anyone with an email address. offroast.app uses this |
+| `invite` | Anyone with an invite link |
+| `closed` | Nobody. A new database starts this way |
+
+To change it, set the value in this command:
 
 ```sh
-npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
+npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
 ```
 
-`node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
+In `invite` mode, `node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
 
 ## Pausing changes
 

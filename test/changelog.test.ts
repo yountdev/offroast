@@ -3,7 +3,7 @@ import { CHANGELOG, opensSignedOut, LATEST_CHANGELOG_ENTRY } from "../src/data/c
 
 describe("changelog data", () => {
   it("knows which links need an account", () => {
-    for (const href of ["/help", "/help/freezing", "/demo", "/demo#/add"]) expect(opensSignedOut(href), href).toBe(true);
+    for (const href of ["/help", "/help/freezing", "/demo", "/demo#/add", "/signup"]) expect(opensSignedOut(href), href).toBe(true);
     for (const href of ["/", "/add", "/stats", "/settings/account#deleted", "/helpful"]) expect(opensSignedOut(href), href).toBe(false);
   });
 

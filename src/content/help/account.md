@@ -1,3 +1,7 @@
+## How do I create an account?
+
+[Sign up](/signup) with your email address, then open the link we send you. If you added bags in the demo, open the link in the same browser to bring them along.
+
 ## How do I sign in?
 
 With a passkey or an email link. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
