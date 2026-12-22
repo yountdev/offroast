@@ -92,6 +92,17 @@ Set `service_mode` to `read_only` the same way to stop sign-ups and changes to b
 
 The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and never pauses anything. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
 
+## Cloudflare rules
+
+[`cloudflare/rules.json`](cloudflare/rules.json) holds the zone's firewall and rate limiting rules. Merging or deploying doesn't apply them. Edit the file, not the dashboard, then compare and apply:
+
+```sh
+CLOUDFLARE_ZONE_ID=... CLOUDFLARE_API_TOKEN=... node scripts/cloudflare-rules.mjs check
+CLOUDFLARE_ZONE_ID=... CLOUDFLARE_API_TOKEN=... node scripts/cloudflare-rules.mjs apply
+```
+
+The token needs Zone WAF Edit on this zone, or Read to only check. `apply` never deletes a rule: it stops if Cloudflare has one that isn't in the file. To undo an edit, revert the file and apply again. To remove a rule, delete it in the dashboard as well as the file.
+
 ## Backups
 
 Two backups run every night:
