@@ -5,6 +5,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "offroast", "database_id": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8" }
+  ],
   "r2_buckets": [{ "binding": "DUMPS", "bucket_name": "offroast-dumps" }],
   "send_email": [{ "name": "EMAIL", "destination_address": "owner@example.com" }],
   "workflows": [
@@ -15,7 +18,7 @@
     }
   ],
   // Workflow schedules need Workers Paid, so a Cron Trigger starts it.
-  "triggers": { "crons": ["30 7 * * *"] },
+  "triggers": { "crons": ["30 7 * * *", "15 * * * *"] },
   "vars": {
     "ACCOUNT_ID": "02fc051406d93ebe7589c02d71b524db",
     "DATABASE_ID": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",

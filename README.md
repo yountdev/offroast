@@ -90,11 +90,13 @@ npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT IN
 
 Set `service_mode` to `read_only` the same way to stop sign-ups and changes to bags, orders and settings, for example during a restore. Everyone can still sign in, see their data and manage their account and passkeys. Delete the row to turn changes back on.
 
+The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75%, then sets `service_mode` to `read_only` and emails again at 95%. It never turns changes back on, and it won't pause again for the same limit until use falls below 70%. Reads and sign-in emails still count while paused. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
+
 ## Backups
 
 Two backups run every night:
 
-- The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 400. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret that can export the database.
+- The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 400. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret with D1 Edit, plus Account Analytics Read for the usage check.
 - The app Worker writes a JSON backup of the collection to `offroast-backups`.
 
 [docs/restore.md](docs/restore.md) has the restore steps for both.

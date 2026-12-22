@@ -1,8 +1,10 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { dumpKeys, saveDump } from "./dump";
+import { readUsage, watchUsage } from "./usage";
 
 interface BackupEnv {
   BACKUP: Workflow;
+  DB: D1Database;
   DUMPS: R2Bucket;
   EMAIL: SendEmail;
   ACCOUNT_ID: string;
@@ -11,6 +13,8 @@ interface BackupEnv {
   MAIL_FROM: string;
   D1_EXPORT_TOKEN: string;
 }
+
+const USAGE_CRON = "15 * * * *";
 
 const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }, timeout: "5 minutes" } as const;
 
@@ -39,7 +43,16 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 
 export default {
   fetch: () => new Response("Not found", { status: 404 }),
-  async scheduled(_controller, env) {
-    await env.BACKUP.create();
+  async scheduled(controller, env) {
+    if (controller.cron !== USAGE_CRON) {
+      await env.BACKUP.create();
+      return;
+    }
+    const usage = await watchUsage(
+      env.DB,
+      () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
+      (subject, text) => env.EMAIL.send({ from: env.MAIL_FROM, to: env.OWNER_EMAIL, subject, text }),
+    );
+    console.log("Usage", JSON.stringify(usage));
   },
 } satisfies ExportedHandler<BackupEnv>;
