@@ -16,7 +16,7 @@ import { iso } from "../auth/time";
 import { userForEmail } from "../auth/users";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
-import { beforeWrite } from "../limits";
+import { beforeWrite, whenEmailWorks } from "../limits";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, readCapped, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
@@ -174,6 +174,7 @@ on(
     // There's no spam check here, so it stays off until there's an app to use it.
     if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     await limitSignIn(call, "email");
+    await whenEmailWorks(call.env.DB);
     const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();

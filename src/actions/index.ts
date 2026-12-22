@@ -18,6 +18,7 @@ import {
 } from "../lib/auth/passkeys";
 import { createSession, endAllSessions, endSession, endSessionByHash, type Session, type SessionMethod } from "../lib/auth/sessions";
 import { findUserByEmail, userForEmail } from "../lib/auth/users";
+import { whenEmailWorks } from "../lib/limits";
 import { deviceName } from "../lib/device-name";
 import { account, needsRecentSignIn } from "./account";
 import { bags, options, pricing, settings, stats } from "./data";
@@ -103,6 +104,9 @@ export const server = {
         if (!(await passesTurnstile(env.TURNSTILE_SECRET_KEY, input["cf-turnstile-response"]))) {
           throw new ActionError({ code: "FORBIDDEN", message: "The spam check didn't go through. Try again, or use a passkey." });
         }
+        await whenEmailWorks(env.DB).catch((err: Error) => {
+          throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: err.message });
+        });
         const browser = setLoginBrowser(ctx.cookies);
         waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, invite: input.invite || undefined, browser, via: "link", maySignUp: () => withinSignupLimit(env, ctx.request) }));
         return { sent: true };

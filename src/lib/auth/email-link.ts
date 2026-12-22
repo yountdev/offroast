@@ -2,7 +2,7 @@ import type { AstroCookies } from "astro";
 import type { RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
-import { beforeEmail } from "../limits";
+import { beforeEmail, pauseEmail } from "../limits";
 import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
 
 export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB">;
@@ -148,8 +148,14 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 
 const FOOTER = (email: string) => ["", "If you didn't ask for this, you can ignore it.", "", `Sent to ${email} because someone entered it on Off Roast.`];
 
-const deliver = (env: MailEnv, to: string, subject: string, lines: string[], footer: string[] = FOOTER(to).slice(1)) =>
-  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, "", ...footer].join("\n") });
+async function deliver(env: MailEnv, to: string, subject: string, lines: string[], footer: string[] = FOOTER(to).slice(1)) {
+  try {
+    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, "", ...footer].join("\n") });
+  } catch (err) {
+    if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB);
+    throw err;
+  }
+}
 
 /** Counts every email to members, so a bug or abuse can't run through the quota. */
 export async function sendMail(env: MailEnv, ...mail: [to: string, subject: string, lines: string[], footer?: string[]]) {

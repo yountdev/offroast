@@ -43,5 +43,22 @@ export async function beforeEmail(db: D1Database, now = Date.now()) {
   if (uses!.value > LIMITS.emailsPerHour) throw new Error("Hourly email limit reached");
 }
 
+const EMAIL_PAUSE = 30 * 60_000;
+
+/** Remembers that Cloudflare's daily email quota ran out, so people hear about it instead of waiting for an email. */
+export const pauseEmail = (db: D1Database, now = Date.now()) =>
+  db
+    .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, 'email_paused_until', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+    .bind(SYSTEM_ID, new Date(now + EMAIL_PAUSE).toISOString())
+    .run();
+
+/** The answer is the same for every address, so it doesn't reveal who has an account. */
+export async function whenEmailWorks(db: D1Database, now = Date.now()) {
+  const until = await db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'email_paused_until'").bind(SYSTEM_ID).first<string>("value");
+  if (until && until > new Date(now).toISOString()) {
+    throw new DbError("SERVICE_UNAVAILABLE", "Off Roast has sent all the emails it can for now. Try again in a few hours. If you have a passkey, you can sign in with that.");
+  }
+}
+
 export const pruneCounters = (db: D1Database, now = Date.now()) =>
   db.prepare("DELETE FROM usage_counters WHERE substr(key, -13) < ?").bind(hour(now - 2 * 3_600_000)).run();
