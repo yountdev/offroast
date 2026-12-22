@@ -32,6 +32,8 @@
     "RP_ID": "coffee.example.com",
     "MAIL_FROM": "coffee@example.com"
   },
+  // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
+  "limits": { "cpu_ms": 5000 },
   "observability": { "enabled": true },
   "previews": {
     "vars": { "PREVIEW": "1" }

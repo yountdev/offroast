@@ -32,6 +32,12 @@ function secure(response: Response, readsDemo = false) {
   return response;
 }
 
+const notFound = () =>
+  new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page not found / Off Roast</title><p>Page not found. <a href="/">Go to Off Roast</a></p></html>', {
+    status: 404,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+
 const isNativeApi = (pathname: string) => pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -46,6 +52,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if ("PREVIEW" in env && env.PREVIEW === "1" && !previewPublicPath) {
     return secure(context.redirect("/demo", 302));
   }
+
+  // Mostly scanners looking for other software. Answering here saves a session lookup and a trip to /login.
+  if (context.routePattern === "/404") return secure(notFound());
 
   // The native API checks its own bearer tokens and never reads the session cookie.
   if (isNativeApi(context.url.pathname)) {
