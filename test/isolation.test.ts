@@ -22,6 +22,8 @@ const TODAY = "2026-12-10";
 const B = 2;
 /** In every text field user A owns, so any leak shows up in the output. */
 const SECRET = "Zanzibar";
+/** User A's weekly_grams. The only four digits in a row in an ISO timestamp are its year, so this can't match one. */
+const SECRET_GRAMS = 9973;
 const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "tombstones", "passkeys"];
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -55,7 +57,7 @@ async function seed(userId: number, mark: string): Promise<Ids> {
   await go("bags.freeze", { id: bag.id, today: "2026-11-05" });
   const thawed = await go<{ freezes: { id: number }[] }>("bags.thaw", { id: bag.id, today: "2026-11-08" });
   const open = await go<{ freezes: { id: number }[] }>("bags.get", { id: frozen.id });
-  await go("settings.update", { price_tracking: true, weekly_grams: userId === OWNER_ID ? 777 : 150 });
+  await go("settings.update", { price_tracking: true, weekly_grams: userId === OWNER_ID ? SECRET_GRAMS : 150 });
   const gone = await go<Made>("bags.create", { ...text, roaster: mark });
   await go("bags.delete", { id: gone.id });
   await d1.db.batch([
@@ -131,11 +133,17 @@ const every = Object.entries(definitions).flatMap(([group, defs]) => Object.keys
 function expectNothingOfA(value: unknown) {
   const text = JSON.stringify(value) ?? "";
   expect(text).not.toContain(SECRET);
-  expect(text).not.toContain("777");
+  expect(text).not.toContain(String(SECRET_GRAMS));
 }
 
 describe("one user can't reach another's data", () => {
   test("every action has a case here", () => expect(Object.keys(attempts).sort()).toEqual([...every].sort()));
+
+  test("the leak check catches A's settings, not timestamps", async () => {
+    const settings = await run(OWNER_ID, "settings.get");
+    expect(() => expectNothingOfA([{ nested: settings }])).toThrow(String(SECRET_GRAMS));
+    expect(() => expectNothingOfA({ changed_at: "2026-12-22T13:25:18.777Z" })).not.toThrow();
+  });
 
   test.each(every)("%s", async (name) => {
     const attempt = attempts[name]();
