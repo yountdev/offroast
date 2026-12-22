@@ -8,13 +8,15 @@ import {
   deleteSubscription,
   getOrder,
   listOrders,
+  listSubscriptions,
   loadSpend,
   orderChoices,
+  updateSubscription,
   updateOrder,
 } from "../src/lib/db/pricing";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
-import { bagCreate, orderChoice } from "../src/shared/schemas";
+import { bagCreate, orderChoice, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -73,6 +75,38 @@ describe("price tracking", () => {
     expect(choices.subscriptions).toEqual([]);
     expect((await orderChoices(db(), "2027-01-05")).subscriptions).toEqual([expect.objectContaining({ id: sub })]);
     await expect(deleteSubscription(db(), sub)).rejects.toBeInstanceOf(DbError);
+  });
+
+  it("names a subscription and ends it", async () => {
+    const { id } = await createSubscription(db(), { seller: "Airworks", name: "Decaf", bags_per_box: 1, price_cents: 2000, shipping_cents: 0, tax_cents: 0, active: true });
+    const bag = await add({ order: newOrder({ subscription_id: id, total_cents: 2000 }) });
+    expect((await getOrder(db(), bag.order_id!))!.title).toBe("Airworks Decaf box, December 2026");
+    await updateSubscription(db(), { id, ended: true });
+    expect((await listSubscriptions(db()))[0]).toMatchObject({ name: "Decaf", active: false, ended: true });
+    expect((await orderChoices(db(), "2027-01-05")).subscriptions).toEqual([]);
+    await updateSubscription(db(), { id, active: true });
+    expect((await listSubscriptions(db()))[0]).toMatchObject({ active: true, ended: false });
+  });
+
+  it("changes only the subscription fields it is sent", async () => {
+    const { id } = await createSubscription(
+      db(),
+      subscriptionFields.parse({ seller: "Airworks", bags_per_box: 2, price_cents: 3500, shipping_cents: 678, tax_cents: 120 }),
+    );
+    const update = (patch: Record<string, unknown>) => updateSubscription(db(), subscriptionUpdate.parse({ id, ...patch }));
+    const current = async () => (await listSubscriptions(db()))[0];
+    const amounts = { price_cents: 3500, shipping_cents: 678, tax_cents: 120 };
+
+    await update({ active: false });
+    expect(await current()).toMatchObject({ ...amounts, active: false, ended: false });
+    await update({ name: "Washed" });
+    expect(await current()).toMatchObject({ ...amounts, name: "Washed", active: false, ended: false });
+    await update({ ended: true });
+    expect(await current()).toMatchObject({ ...amounts, name: "Washed", active: false, ended: true });
+    await update({ price_cents: 3600 });
+    expect(await current()).toMatchObject({ ...amounts, price_cents: 3600, active: false, ended: true });
+    await update({ active: true });
+    expect(await current()).toMatchObject({ ...amounts, price_cents: 3600, active: true, ended: false });
   });
 
   it("names an order without a seller by its date", async () => {

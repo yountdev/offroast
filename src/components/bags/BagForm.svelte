@@ -1427,7 +1427,7 @@
           {#if pricing.subscriptions.length > 0}
             <optgroup label="New box from a subscription">
               {#each pricing.subscriptions as s (s.id)}<option value={`sub:${s.id}`}>
-                  {boxName(s.seller)} ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true })})
+                  {boxName(s.name ? `${s.seller} ${s.name}` : s.seller)} ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true })})
                 </option>{/each}
             </optgroup>
           {/if}

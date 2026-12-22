@@ -26,7 +26,6 @@ You need Node 26 (see `.nvmrc`).
 ```sh
 npm install
 cp .dev.vars.example .dev.vars
-npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
 
@@ -34,7 +33,7 @@ With `RP_ID=localhost`, sign-in links print to the console instead of being emai
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Astro dev server |
+| `npm run dev` | Applies pending migrations to the local database, then starts the Astro dev server |
 | `npm run preview` | Builds, then runs the real Worker with Wrangler |
 | `npm run check` | `astro check` and TypeScript |
 | `npm test` | Vitest suite |

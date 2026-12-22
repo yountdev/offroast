@@ -9,6 +9,7 @@ interface OrderRow {
   seller: string | null;
   subscription_id: number | null;
   bags_per_box: number | null;
+  subscription_name: string | null;
   ordered_on: string;
   items_cents: number | null;
   shipping_cents: number;
@@ -35,12 +36,13 @@ const dayMonthYear = new Intl.DateTimeFormat("en-US", { month: "short", day: "nu
 const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 const utc = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
+export const subscriptionTitle = (seller: string, name: string | null) => (name ? `${seller} ${name}` : seller);
 const isBox = (o: OrderRow) => o.subscription_id !== null;
 const expectedBags = (o: OrderRow, added: number) => Math.max(added, o.bags_per_box ?? 0);
 
 function orderLabel(o: OrderRow, long = false) {
   if (isBox(o)) {
-    const seller = o.seller ?? "Subscription";
+    const seller = subscriptionTitle(o.seller ?? "Subscription", o.subscription_name);
     return `${/box$/i.test(seller) ? seller : `${seller} box`}, ${(long ? longMonthYear : monthYear).format(utc(o.ordered_on))}`;
   }
   if (!o.seller) return `Order, ${dayMonthYear.format(utc(o.ordered_on))}`;
@@ -55,7 +57,7 @@ function orderSummary(o: OrderRow, added: number) {
   return `${count}, ${formatMoney(o.total_cents, { whole: true })}${extra}`;
 }
 
-const ORDER_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags_per_box, o.ordered_on, o.items_cents, o.shipping_cents,
+const ORDER_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name, o.ordered_on, o.items_cents, o.shipping_cents,
                              o.tax_cents, o.discount_cents, o.total_cents, o.note
                         FROM orders o
                         LEFT JOIN sellers s ON s.id = o.seller_id
@@ -282,16 +284,17 @@ export async function listSubscriptions(db: D1Database, ordersPromise: Promise<O
   const [{ results }, orders] = await Promise.all([
     db
       .prepare(
-        `SELECT sub.id, s.name AS seller, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active
+        `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active, sub.ended
            FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
-          ORDER BY sub.active DESC, s.name COLLATE NOCASE`,
+          ORDER BY sub.active DESC, s.name COLLATE NOCASE, sub.name COLLATE NOCASE`,
       )
-      .all<{ id: number; seller: string; bags_per_box: number; price_cents: number; shipping_cents: number; tax_cents: number; active: number }>(),
+      .all<{ id: number; seller: string; name: string | null; bags_per_box: number; price_cents: number; shipping_cents: number; tax_cents: number; active: number; ended: number }>(),
     ordersPromise,
   ]);
   return results.map((sub) => ({
     ...sub,
     active: sub.active === 1,
+    ended: sub.ended === 1,
     box_cents: sub.price_cents + sub.shipping_cents + sub.tax_cents,
     boxes: orders.filter((o) => o.subscription_id === sub.id),
   }));
@@ -303,10 +306,10 @@ export async function createSubscription(db: D1Database, input: SubscriptionFiel
     db.prepare("INSERT INTO sellers (name) VALUES (?) ON CONFLICT (name) DO NOTHING").bind(input.seller),
     db
       .prepare(
-        `INSERT INTO subscriptions (seller_id, bags_per_box, price_cents, shipping_cents, tax_cents, active)
-         VALUES ((SELECT id FROM sellers WHERE name = ?), ?, ?, ?, ?, ?)`,
+        `INSERT INTO subscriptions (seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active)
+         VALUES ((SELECT id FROM sellers WHERE name = ?), ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(input.seller, input.bags_per_box, input.price_cents, input.shipping_cents, input.tax_cents, input.active ? 1 : 0),
+      .bind(input.seller, input.name ?? null, input.bags_per_box, input.price_cents, input.shipping_cents, input.tax_cents, input.active ? 1 : 0),
   ]);
   return { id: inserted.meta.last_row_id };
 }
@@ -320,15 +323,22 @@ export async function updateSubscription(db: D1Database, patch: SubscriptionUpda
     sets.push("seller_id = (SELECT id FROM sellers WHERE name = ?)");
     params.push(patch.seller);
   }
-  for (const key of ["bags_per_box", "price_cents", "shipping_cents", "tax_cents"] as const) {
+  for (const key of ["name", "bags_per_box", "price_cents", "shipping_cents", "tax_cents"] as const) {
     if (patch[key] !== undefined) {
       sets.push(`${key} = ?`);
       params.push(patch[key]);
     }
   }
-  if (patch.active !== undefined) {
+  // Ending stops new boxes; resuming brings an ended subscription back.
+  const ended = patch.ended ?? (patch.active ? false : undefined);
+  const active = patch.ended ? false : patch.active;
+  if (ended !== undefined) {
+    sets.push("ended = ?");
+    params.push(ended ? 1 : 0);
+  }
+  if (active !== undefined) {
     sets.push("active = ?");
-    params.push(patch.active ? 1 : 0);
+    params.push(active ? 1 : 0);
   }
   if (!sets.length) return;
   statements.push(db.prepare(`UPDATE subscriptions SET ${sets.join(", ")} WHERE id = ?`).bind(...params, patch.id));
@@ -338,7 +348,7 @@ export async function updateSubscription(db: D1Database, patch: SubscriptionUpda
 
 export async function deleteSubscription(db: D1Database, id: number) {
   const used = await db.prepare("SELECT count(*) AS n FROM orders WHERE subscription_id = ?").bind(id).first<{ n: number }>();
-  if (used?.n) throw conflict("This subscription has boxes. Pause it instead, so its boxes keep their history.");
+  if (used?.n) throw conflict("This subscription has boxes. End it instead, so its boxes keep their history.");
   const res = await db.prepare("DELETE FROM subscriptions WHERE id = ?").bind(id).run();
   if (res.meta.changes === 0) throw notFound("Subscription");
 }
@@ -360,7 +370,7 @@ export async function orderChoices(db: D1Database, today: string, currentOrderId
     // A subscription whose box for this month is already open is offered through that box instead, so it isn't started twice.
     subscriptions: subscriptions
       .filter((s) => s.active && !s.boxes.some((b) => b.open && b.ordered_on.slice(0, 7) === today.slice(0, 7)))
-      .map((s) => ({ id: s.id, seller: s.seller, bags_per_box: s.bags_per_box, box_cents: s.box_cents, shipping_cents: s.shipping_cents, tax_cents: s.tax_cents })),
+      .map((s) => ({ id: s.id, seller: s.seller, name: s.name, bags_per_box: s.bags_per_box, box_cents: s.box_cents, shipping_cents: s.shipping_cents, tax_cents: s.tax_cents })),
     sellers: sellers.results.map((s) => s.name),
   };
 }

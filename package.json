@@ -6,6 +6,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "predev": "CI=1 wrangler d1 migrations apply DB --local --config wrangler.jsonc",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro build && wrangler dev",

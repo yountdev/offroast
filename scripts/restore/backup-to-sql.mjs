@@ -8,7 +8,7 @@ const TABLES = [
   ["origins", ["id", "name"]],
   ["tags", ["id", "kind", "name", "family"]],
   ["sellers", ["id", "name"]],
-  ["subscriptions", ["id", "seller_id", "bags_per_box", "price_cents", "shipping_cents", "tax_cents", "active"]],
+  ["subscriptions", ["id", "seller_id", "name", "bags_per_box", "price_cents", "shipping_cents", "tax_cents", "active", "ended"]],
   ["orders", ["id", "seller_id", "subscription_id", "ordered_on", "items_cents", "shipping_cents", "tax_cents", "discount_cents", "total_cents", "note"]],
   ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "order_id", "item_cents", "created_at", "updated_at"]],
   ["bag_tags", ["bag_id", "tag_id"]],
@@ -28,6 +28,7 @@ export function backupToSql(file) {
       const value = (c) => {
         if (table === "bags" && c === "caffeine") return row[c] ?? "regular";
         if (table === "freezes" && c === "mode") return row[c] ?? "bag";
+        if (table === "subscriptions" && c === "ended") return row[c] ?? 0;
         return row[c];
       };
       lines.push(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => literal(value(c))).join(", ")});`);

@@ -2,7 +2,7 @@ import { defineConfig } from "astro/config";
 import cloudflare from "@astrojs/cloudflare";
 import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
-import { buildInfo } from "./scripts/version.mjs";
+import { buildInfo, latestMigration } from "./scripts/version.mjs";
 import { moduleGraph } from "./src/integrations/module-graph.mjs";
 
 const info = buildInfo();
@@ -20,6 +20,7 @@ export default defineConfig({
       __APP_COMMIT__: JSON.stringify(info.commit),
       __APP_BUILD__: JSON.stringify(info.build),
       __APP_BUILT_AT__: JSON.stringify(info.builtAt),
+      __DEMO_SCHEMA__: JSON.stringify(latestMigration()),
       __DEMO_PREVIEW__: JSON.stringify(preview),
     },
   },

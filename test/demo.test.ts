@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
 import init from "sql.js";
@@ -92,6 +93,38 @@ describe("browser demo", () => {
     }
   });
 
+  it("reseeds a demo saved before the latest migration", async () => {
+    const factory = new IDBFactory();
+    vi.stubGlobal("indexedDB", factory);
+    const collection = () =>
+      new Promise<IDBDatabase>((resolve, reject) => {
+        const req = factory.open("offroast-demo", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("collection");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    try {
+      const before = await collection();
+      await new Promise<void>((resolve) => {
+        const tx = before.transaction("collection", "readwrite");
+        tx.objectStore("collection").put(new Uint8Array([1]), "v7-0016_sync");
+        tx.oncomplete = () => resolve();
+      });
+      const store = await open();
+      expect(store.seededToday).toBeDefined();
+      expect((await listSubscriptions(store.db)).some((s) => s.ended)).toBe(true);
+      const after = await collection();
+      const keys = await new Promise<IDBValidKey[]>((resolve) => {
+        const req = after.transaction("collection").objectStore("collection").getAllKeys();
+        req.onsuccess = () => resolve(req.result);
+      });
+      const latest = (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort().at(-1)!.replace(".sql", "");
+      expect(keys).toEqual([`v7-${latest}`]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("falls back when workers are blocked and requests the sample Queue only on first open", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const worker = vi.fn(class {
@@ -143,7 +176,10 @@ describe("browser demo", () => {
       ["Sey", 1, 2700, true],
       ["Shoebox", 2, 3200, true],
       ["Hydrangea", 1, 3100, false],
+      ["Onyx", 1, 3000, false],
     ]);
+    const named = (await listSubscriptions(db)).filter((s) => s.name).map((s) => [s.seller, s.name, s.ended]);
+    expect(named).toEqual([["Sey", "Filter", false], ["Onyx", "Explorer", true]]);
     const orders = await listOrders(db);
     expect(orders.every((o) => !o.summary.startsWith("No bags") && !o.summary.includes(" of "))).toBe(true);
     expect(await db.prepare("SELECT count(*) AS n FROM bags WHERE order_id IS NULL").first()).toEqual({ n: 1 });

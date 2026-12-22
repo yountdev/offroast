@@ -40,7 +40,8 @@ export function adapter(sql: Database): D1Database {
   } as unknown as D1Database;
 }
 
-const SNAPSHOT = "v6";
+// A new migration reseeds saved demos. Bump the number when only the sample data changes.
+const SNAPSHOT = `v7-${__DEMO_SCHEMA__}`;
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -120,7 +121,10 @@ export async function open(onFresh?: () => void) {
   const tx = db.transaction("collection", "readwrite");
   const store = tx.objectStore("collection");
   const current = store.get("revision");
-  for (const old of ["v1", "v2", "v3", "v4", "v5"]) store.delete(old);
+  const keys = store.getAllKeys();
+  keys.onsuccess = () => {
+    for (const key of keys.result) if (key !== SNAPSHOT && key !== "revision") store.delete(key);
+  };
   const bytes = store.get(SNAPSHOT);
   await complete(tx);
   let revision = current.result as string | undefined;
