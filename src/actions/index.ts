@@ -97,14 +97,14 @@ export const server = {
 
     requestEmailLink: defineAction({
       accept: "form",
-      input: z.object({ email: z.string().trim().max(320), "cf-turnstile-response": z.string().max(4096).optional() }),
+      input: z.object({ email: z.string().trim().max(320), invite: z.string().trim().max(40).optional(), "cf-turnstile-response": z.string().max(4096).optional() }),
       handler: async (input, ctx) => {
         await limitSignIn(ctx.request, "email");
         if (!(await passesTurnstile(env.TURNSTILE_SECRET_KEY, input["cf-turnstile-response"]))) {
           throw new ActionError({ code: "FORBIDDEN", message: "The spam check didn't go through. Try again, or use a passkey." });
         }
         const browser = setLoginBrowser(ctx.cookies);
-        waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, browser, via: "link" }));
+        waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, invite: input.invite || undefined, browser, via: "link" }));
         return { sent: true };
       },
     }),

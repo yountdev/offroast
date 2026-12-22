@@ -17,7 +17,7 @@ if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   token = String(form.get("t") ?? "");
   const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
-  const userId = verified && (await userForEmail(env.DB, verified));
+  const userId = verified && (await userForEmail(env.DB, verified, String(form.get("tz") ?? "")));
   if (userId) {
     const device = deviceName(Astro.request.headers.get("user-agent"));
     clearLoginBrowser(Astro.cookies);
@@ -49,6 +49,7 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
           <form method="post">
             <h1 class="page-title mb-4">Confirm sign-in</h1>
             <input type="hidden" name="t" value={token} />
+            <input type="hidden" name="tz" data-time-zone />
             <button class="btn" type="submit">Sign in</button>
           </form>
         ) : view === "code" ? (
@@ -77,3 +78,8 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
     </div>
   </main>
 </Base>
+
+<script>
+  const zone = document.querySelector<HTMLInputElement>("[data-time-zone]");
+  if (zone) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+</script>

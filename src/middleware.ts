@@ -5,7 +5,7 @@ import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID } from "./lib/auth/users";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
-const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
+const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
 
 const CLOSING_PAGE = "/closing";
@@ -99,7 +99,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  if (session && path === "/login") return context.redirect("/", 303);
+  if (session && (path === "/login" || path === "/signup")) return context.redirect("/", 303);
 
   return secure(await next());
 });

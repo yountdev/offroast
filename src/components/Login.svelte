@@ -5,12 +5,21 @@
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
 
-  let { children, siteKey }: { children?: Snippet; siteKey?: string } = $props();
+  interface Props {
+    children?: Snippet;
+    siteKey?: string;
+    /** Set on the sign-up page. */
+    signup?: "invite" | "open";
+    invite?: string;
+    canSignUp?: boolean;
+  }
+  let { children, siteKey, signup, invite = "", canSignUp = false }: Props = $props();
 
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
   let error = $state("");
   let emailError = $state("");
+  let inviteError = $state("");
   let sent = $state(false);
   let confirmation: HTMLParagraphElement;
   let checkSlot: HTMLDivElement;
@@ -48,12 +57,15 @@
       : email.validity.valid
         ? ""
         : "Enter a full email address, like name@example.com.";
+    const code = form.elements.namedItem("invite") as HTMLInputElement | null;
+    inviteError = code && !code.value.trim() ? "Enter your invite code." : "";
     if (emailError) return email.focus();
+    if (inviteError) return code!.focus();
     busy = "email";
     if (check && !(await check.ready())) {
       busy = null;
       check.reset();
-      error = "The spam check didn’t load. Allow challenges.cloudflare.com if you block content, or use a passkey.";
+      error = "The spam check didn’t load. Allow challenges.cloudflare.com if you block content, then try again.";
       return;
     }
     const result = await actions.auth.requestEmailLink(new FormData(form));
@@ -86,11 +98,13 @@
     {#if children}
       {@render children()}
     {/if}
-    <h1 class="page-title mt-8">Sign in</h1>
-    <p class="muted mt-2">Private preview for existing accounts</p>
+    <h1 class="page-title mt-8">{signup ? "Create an account" : "Sign in"}</h1>
+    {#if signup}<p class="muted mt-2">We’ll email you a link to finish. No password needed.</p>{/if}
   </div>
 
-  {#if supported}
+  {#if signup}
+    <!-- Passkeys are added after the account exists. -->
+  {:else if supported}
     <button class="btn w-full" onclick={signInWithPasskey} disabled={busy !== null}>
       {busy === "passkey" ? "Waiting for your passkey…" : "Sign in with a passkey"}
     </button>
@@ -104,7 +118,7 @@
   {/if}
 
   {#if sent}
-    <p class="note mt-6" tabindex="-1" bind:this={confirmation}>Check your email. If that address has an account, a sign-in link is on its way. It works once and expires in 15 minutes.</p>
+    <p class="note mt-6" tabindex="-1" bind:this={confirmation}>{signup === "invite" ? "Check your email. If your invite code is valid, a link is on its way." : signup ? "Check your email for a link to finish." : "Check your email. If that address has an account, a sign-in link is on its way."} It works once and expires in 15 minutes.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
       <label class="muted text-ui leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
       <input
@@ -119,7 +133,7 @@
         required
       />
       <button class="btn mt-2 w-full" type="submit" disabled={busy !== null}>
-        {busy === "code" ? "Checking…" : "Sign in with code"}
+        {busy === "code" ? "Checking…" : signup ? "Continue" : "Sign in with code"}
       </button>
     </form>
   {:else}
@@ -139,6 +153,25 @@
         oninput={() => (emailError = "")}
       />
       {#if emailError}<p class="note note-error" id="email-error">{emailError}</p>{/if}
+      {#if signup === "invite"}
+        <label class="muted mt-2 text-ui" for="invite">Invite code</label>
+        <input
+          class="field px-3 uppercase placeholder:normal-case"
+          id="invite"
+          name="invite"
+          value={invite}
+          maxlength="40"
+          autocomplete="off"
+          autocapitalize="characters"
+          autocorrect="off"
+          spellcheck="false"
+          required
+          aria-invalid={inviteError ? "true" : undefined}
+          aria-describedby={inviteError ? "invite-error" : undefined}
+          oninput={() => (inviteError = "")}
+        />
+        {#if inviteError}<p class="note note-error" id="invite-error">{inviteError}</p>{/if}
+      {/if}
       <div bind:this={checkSlot} class="empty:hidden"></div>
       <button class="btn btn-quiet mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "email" ? "Sending…" : "Continue with email"}
@@ -148,5 +181,11 @@
 
   {#if error}
     <p class="note note-error mt-5" role="alert">{error}</p>
+  {/if}
+
+  {#if signup}
+    <p class="muted mt-6 text-ui">Already have an account? <a href="/login">Sign in</a>.</p>
+  {:else if canSignUp}
+    <p class="muted mt-6 text-ui">New here? <a href="/signup">Create an account</a>.</p>
   {/if}
 </div>
