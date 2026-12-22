@@ -2,6 +2,7 @@
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import RestLegend from "../components/bags/RestLegend.svelte";
+  import Sunset from "../components/pictures/Sunset.svelte";
   import UpNext from "../components/bags/UpNext.svelte";
   import { compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
@@ -39,9 +40,9 @@
 
 <div class="page-head">
   <h1 class="page-title">Queue</h1>
-  <span class="muted text-ui" title={tooltip}>
+  {#if onHand.length}<span class="muted text-ui" title={tooltip}>
     {`${plural(onHand.length, "bag")} / ${formatWeight(grams)} / ${formatRunway(runway)}`}
-  </span>
+  </span>{/if}
 </div>
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
 {#if next}
@@ -74,8 +75,12 @@
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
-    </p>{:else}<div class="my-4 max-w-[34rem]">
-      <p class="muted m-0 mb-4">No bags on hand. Add one with its roast date, and Off Roast counts the days it rests.</p>
-      <a class="btn" href={route("/add")}>Add a bag</a>
-    </div>{/if}{/if}
+    </p>{:else}<section class="mt-2 overflow-hidden rounded-md border border-line bg-surface">
+      <div class="h-24 sm:h-[8.25rem]"><Sunset /></div>
+      <div class="px-5 py-6 sm:p-8">
+        <h2 class="m-0 text-section font-bold">{data.isNew ? "Add your first bag" : "No bags on hand"}</h2>
+        <p class="muted mt-1.5 mb-5 max-w-[42ch]">{data.isNew ? "Enter its roast date and Off Roast starts counting the days rested." : "Add your next bag with its roast date and Off Roast starts counting the days rested."}</p>
+        <a class="btn" href={route("/add")}>Add a bag</a>
+      </div>
+    </section>{/if}{/if}
 </div>

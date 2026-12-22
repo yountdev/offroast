@@ -97,7 +97,7 @@ describe("creating an account", () => {
     const row = await db().prepare("SELECT time_zone, length(webauthn_user_id) AS n FROM users WHERE id = ?").bind(id).first();
     expect(row).toEqual({ time_zone: "Europe/Paris", n: 32 });
     expect((await getSettings(db(), id)).price_tracking).toBe(false);
-    expect((await loadQueue(db(), id, "2026-12-10")).onHand).toEqual([]);
+    expect(await loadQueue(db(), id, "2026-12-10")).toMatchObject({ onHand: [], isNew: true });
     await expect(loadStats(db(), id, "2026-12-10")).resolves.toBeTruthy();
 
     await ask(NEW);

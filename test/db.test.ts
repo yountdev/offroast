@@ -600,6 +600,12 @@ describe("stats", () => {
     expect(queue).toMatchObject({ grams: 350, weeks: 2.3 });
   });
 
+  it("tells a new account's empty Queue from one with only finished bags", async () => {
+    expect((await loadQueue(db(), OWNER_ID, TODAY)).isNew).toBe(true);
+    await add({ roaster: "Sey", state: "empty", amount_g: 500 });
+    expect((await loadQueue(db(), OWNER_ID, TODAY)).isNew).toBeUndefined();
+  });
+
   it("counts grams on hand, runway and per-roaster totals", async () => {
     for (let i = 0; i < 3; i++) await add({ roaster: "Onyx", amount_g: 250 });
     await add({ roaster: "Onyx", state: "empty" });

@@ -4,10 +4,10 @@
 </svg>
 
 <style>
-  .river { display: block; width: 100%; height: 7.5rem; pointer-events: none; }
+  .river { display: block; width: 100%; height: var(--river-height, 7.5rem); pointer-events: none; }
   .far { fill: light-dark(#a77bd6, #6a4d9b); }
   .near { fill: light-dark(#0f36b0, #1b2f78); }
   @media (max-width: 48rem) {
-    .river { height: 4rem; }
+    .river { height: var(--river-height-phone, 4rem); }
   }
 </style>
