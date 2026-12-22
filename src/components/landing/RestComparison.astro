@@ -183,7 +183,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     transform: translateY(calc(var(--offset, 0%) + var(--drop, -2%))) rotate(calc(var(--angle) + var(--turn, 0deg) + var(--tilt, 0deg)));
     filter: drop-shadow(0.7cqw 2cqw 1.4cqw rgb(0 0 0 / 18%));
   }
-  .rays { position: absolute; width: 27%; left: -12%; top: 0; color: var(--color-pen); transform: rotate(-25deg); }
+  .rays { position: absolute; width: 27%; left: -12%; top: 0; color: light-dark(#ca3e22, var(--lemon)); transform: rotate(-25deg); }
   .bag + .bag .rays { left: auto; right: -12%; transform: scaleX(-1) rotate(-25deg); }
   .bag[data-next="false"] { --drop: 3%; --turn: var(--fan); }
   .bag[data-next="false"] .rays { opacity: 0; scale: 0.35; }
@@ -229,8 +229,8 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     padding: 0.1em 0.18em;
     margin: -0.1em -0.06em;
     letter-spacing: -0.02em;
-    color: var(--color-ink);
-    background: linear-gradient(var(--color-highlight), var(--color-highlight)) left center / 100% 100% no-repeat color-mix(in srgb, var(--color-highlight) 45%, var(--color-bg));
+    color: var(--espresso);
+    background: linear-gradient(var(--lemon), var(--lemon)) left center / 100% 100% no-repeat #fff0a8;
     clip-path: polygon(1% 9%, 99% 0, 97% 34%, 100% 44%, 98% 80%, 99% 94%, 0 100%, 2% 73%, 0 66%, 3% 28%);
   }
   fieldset { min-width: 0; }
@@ -263,7 +263,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     width: 100%;
     height: 100%;
     pointer-events: none;
-    stroke: var(--color-pen);
+    stroke: light-dark(#bd4223, var(--lemon));
     stroke-width: 2.6;
     stroke-linecap: round;
     opacity: 0;
@@ -273,7 +273,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   label:hover, label:has(:checked) { color: var(--color-ink); }
   label:has(:checked) { font-weight: 650; }
   label:has(:checked) svg { opacity: 1; stroke-dashoffset: 0; }
-  label:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  label:has(:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 2px; }
   @media (forced-colors: active) {
     label:has(:checked) { text-decoration: underline; }
   }
@@ -317,7 +317,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   .freeze[aria-checked="true"] .track { background: var(--color-mark-frozen); }
   .freeze[aria-checked="true"] .track::before { transform: translateX(20px); }
   .freeze:hover .track { outline: 3px solid var(--rule); }
-  .freeze:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  .freeze:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
   @media (forced-colors: active) {
     .track { outline: 1px solid; }
     .track::before { background: ButtonText; }
@@ -347,7 +347,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     .freeze { text-align: left; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .track::before { transition: transform 300ms var(--ease); }
+    .track::before { transition: transform 300ms cubic-bezier(0.28, 1.35, 0.48, 1); }
     .freeze:active .track { scale: 0.95; }
     .track { transition: background-color 180ms ease-out, scale 120ms ease-out; }
     .freeze { transition: opacity 180ms ease-out, visibility 180ms; }
@@ -368,7 +368,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     [data-frozen="true"] .frost > :global(:nth-child(2)) { transition-delay: 45ms; }
     [data-frozen="true"] .frost > :global(:last-child) { transition-delay: 200ms; }
     [data-frozen="false"] .frost > :global(*) { opacity: 0; transform: translateY(-40%) rotate(-25deg); }
-    .artwork { transition: transform 480ms var(--ease); }
+    .artwork { transition: transform 480ms cubic-bezier(0.24, 1.14, 0.4, 1); }
     .rays { transition: opacity 140ms ease-out, scale 290ms var(--ease); }
     .rays path { stroke-dasharray: 40; transition: stroke-dashoffset 230ms ease-out; }
     [data-next="false"] .rays path { stroke-dashoffset: 40; }

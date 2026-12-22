@@ -39,15 +39,6 @@ export async function signupMode(db: D1Database): Promise<SignupMode> {
   return mode === "open" || mode === "invite" ? mode : "closed";
 }
 
-const pageModes = new WeakMap<Request, SignupMode>();
-
-/** Fixes the mode a public page renders with, so it matches the key its copy is saved under. */
-export const setPageMode = (request: Request, mode: SignupMode) => void pageModes.set(request, mode);
-
-/** Public pages should load even when the database doesn't. */
-export const pageMode = async (request: Request, db: D1Database): Promise<SignupMode> =>
-  pageModes.get(request) ?? (await signupMode(db).catch(() => "closed" as const));
-
 export const findUserByEmail = (db: D1Database, email: string) =>
   db.prepare("SELECT id, email FROM users WHERE email = ? AND id > ?").bind(normalizeEmail(email), SYSTEM_ID).first<User>();
 

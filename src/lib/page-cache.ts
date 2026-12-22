@@ -1,5 +1,5 @@
 import { SESSION_COOKIE } from "./auth/sessions";
-import { setPageMode, signupMode } from "./auth/users";
+import { signupMode } from "./auth/users";
 import { referralCode } from "./referral";
 
 const PAGES = /^\/(?:help(?:\/[\w-]+)?|changelog|privacy|terms|r\/[a-z0-9][a-z0-9_-]{0,31})?$/;
@@ -30,7 +30,6 @@ export async function withPageCache(request: Request, env: Env, ctx: Pick<Execut
     return response;
   }
 
-  setPageMode(request, mode ?? "closed");
   const response = await render();
   if (!mode || head || response.status !== 200 || response.headers.has("Set-Cookie")) return response;
   const copy = new Response(response.clone().body, response);
