@@ -31,11 +31,13 @@ export const hashInvite = (code: string) => sha256(code.toUpperCase().replace(/[
 
 const MODE = `COALESCE((SELECT value FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'signup_mode'), 'closed')`;
 const HAS_ROOM = `(SELECT count(*) FROM users WHERE id > ${SYSTEM_ID}) < ${MAX_USERS}`;
+const PAUSED = `EXISTS (SELECT 1 FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'service_mode' AND value = 'read_only')`;
 const VALID_INVITE = "EXISTS (SELECT 1 FROM invites WHERE code_hash = ? AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?))";
-const MAY_SIGN_UP = `${HAS_ROOM} AND (${MODE} = 'open' OR (${MODE} = 'invite' AND ${VALID_INVITE}))`;
+const MAY_SIGN_UP = `${HAS_ROOM} AND NOT ${PAUSED} AND (${MODE} = 'open' OR (${MODE} = 'invite' AND ${VALID_INVITE}))`;
 
+/** Closed also when every account is taken or changes are paused. */
 export async function signupMode(db: D1Database): Promise<SignupMode> {
-  const mode = await db.prepare(`SELECT ${MODE} AS mode`).first<string>("mode");
+  const mode = await db.prepare(`SELECT CASE WHEN ${HAS_ROOM} AND NOT ${PAUSED} THEN ${MODE} END AS mode`).first<string>("mode");
   return mode === "open" || mode === "invite" ? mode : "closed";
 }
 

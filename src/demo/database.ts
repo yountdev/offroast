@@ -53,8 +53,8 @@ async function storage() {
   return db;
 }
 
-/** The saved demo, without starting one. */
-export function readSnapshot(key: string) {
+/** The saved demo, without starting one. It can be from an older release if the demo hasn't been opened since. */
+export function readSnapshot() {
   return new Promise<Uint8Array | undefined>((resolve, reject) => {
     const req = indexedDB.open("offroast-demo", 1);
     // Only runs when there's no demo yet. Aborting leaves nothing behind.
@@ -62,12 +62,18 @@ export function readSnapshot(key: string) {
     req.onerror = () => (req.error?.name === "AbortError" ? resolve(undefined) : reject(req.error));
     req.onsuccess = () => {
       const db = req.result;
-      const read = db.transaction("collection").objectStore("collection").get(key);
-      read.onsuccess = () => {
-        db.close();
-        resolve(read.result);
+      const store = db.transaction("collection").objectStore("collection");
+      const keys = store.getAllKeys();
+      keys.onerror = () => reject(keys.error);
+      keys.onsuccess = () => {
+        const saved = keys.result.filter((key) => key !== "revision");
+        const read = store.get(saved.includes(SNAPSHOT) ? SNAPSHOT : (saved[0] ?? SNAPSHOT));
+        read.onsuccess = () => {
+          db.close();
+          resolve(read.result);
+        };
+        read.onerror = () => reject(read.error);
       };
-      read.onerror = () => reject(read.error);
     };
   });
 }

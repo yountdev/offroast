@@ -9,38 +9,42 @@
   let progress = $state("");
   let error = $state("");
   let done = $state(false);
+  let checking = $state(true);
 
   onMount(async () => {
-    try {
-      found = await (await import("../../demo/added")).readAddedBags();
-    } catch {
-      // No demo here, or it can't be read. There's nothing to offer.
-    }
+    const read = import("../../demo/added").then((demo) => demo.readAddedBags()).then((bags) => void (found = bags));
+    // A slow download shouldn't hold anyone here for long.
+    const limit = new Promise((resolve) => setTimeout(resolve, 10_000));
+    // It fails when there's no demo here or it can't be read. There's nothing to offer then.
+    await Promise.race([read, limit]).catch(() => {});
+    checking = false;
   });
 
   const count = $derived(found?.bags.length ?? 0);
   const noun = $derived(count === 1 ? "bag" : "bags");
 
-  async function finish() {
-    if (!copy || !found) return window.location.assign("/");
+  async function finish(next: string) {
+    if (!copy || !found) return window.location.assign(next);
     error = "";
     progress = "Copying…";
-    const { data, error: failed } = await actions.account.importDemoBags({ bags: found.bags.map(({ title: _, ...bag }) => bag) });
-    if (failed) {
+    const result = await actions.account.importDemoBags({ bags: found.bags.map(({ title: _, ...bag }) => bag) }).catch(() => null);
+    if (!result || result.error) {
       progress = "";
-      error = failed.message;
+      error = result?.error?.message ?? "The connection dropped. Try again.";
       return;
     }
     let missed = 0;
-    for (const { id, key } of data.bags) {
+    for (const { id, key } of result.data.bags) {
       const photo = found.photo(key);
       if (!photo) continue;
       progress = "Copying photos…";
-      const sent = await shrinkPhoto(photo).then((body) => fetch(`/api/bags/${id}/image`, { method: "POST", headers: { "Content-Type": body.type }, body })).catch(() => null);
+      const form = new FormData();
+      form.set("file", await shrinkPhoto(photo));
+      const sent = await fetch(`/api/bags/${id}/image`, { method: "POST", body: form }).catch(() => null);
       if (!sent?.ok) missed++;
     }
     progress = "";
-    if (!missed) return window.location.assign("/");
+    if (!missed) return window.location.assign(next);
     done = true;
     error = `Your bags are here, but ${missed === 1 ? "a photo" : `${missed} photos`} didn’t copy. You can add ${missed === 1 ? "it" : "them"} from each bag’s page.`;
   }
@@ -65,7 +69,7 @@
   {#if done}
     <a class="btn" href="/">See your {noun}</a>
   {:else}
-    <button type="button" class="btn" onclick={finish} disabled={!!progress}>{progress || (copy ? `Copy ${noun} and continue` : "Continue")}</button>
-    <a class="btn btn-quiet" href="/settings/account?from=email#passkeys">Add a passkey</a>
+    <button type="button" class="btn" onclick={() => finish("/")} disabled={checking || !!progress}>{progress || (checking ? "Checking for demo bags…" : copy ? `Copy ${noun} and continue` : "Continue")}</button>
+    <button type="button" class="btn btn-quiet" onclick={() => finish("/settings/account?from=email#passkeys")} disabled={checking || !!progress}>{copy ? `Copy ${noun} and add a passkey` : "Add a passkey"}</button>
   {/if}
 </div>

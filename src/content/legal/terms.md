@@ -14,7 +14,7 @@ Don’t try to reach other people’s data, get around the limits, or upload any
 
 ## No guarantees
 
-Off Roast is provided as is. It’s backed up every night, but it can have bugs, go offline or lose data, so export a copy of anything you’d hate to lose. As far as the law allows, its maker isn’t liable for losses from using it.
+Off Roast is provided as is. It’s backed up every night, but it can have bugs, go offline or lose data, so export a copy of your data now and then. Exports don’t include photos, so keep your own copies of those. As far as the law allows, its maker isn’t liable for losses from using it.
 
 ## Changes
 

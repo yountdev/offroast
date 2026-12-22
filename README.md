@@ -88,7 +88,7 @@ npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT IN
 
 ## Pausing changes
 
-Set `service_mode` to `read_only` the same way to stop all changes, for example during a restore. Everyone can still sign in and see their data. Delete the row to turn changes back on.
+Set `service_mode` to `read_only` the same way to stop sign-ups and changes to bags, orders and settings, for example during a restore. Everyone can still sign in, see their data and manage their account and passkeys. Delete the row to turn changes back on.
 
 ## Backups
 

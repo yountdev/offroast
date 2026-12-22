@@ -13,7 +13,8 @@ import { env } from "cloudflare:workers";
 import { signupMode } from "../../lib/auth/users";
 import { nextToOpen } from "../../lib/rest-ui";
 
-const mode = await signupMode(env.DB);
+// The homepage should load even when the database doesn't.
+const mode = await signupMode(env.DB).catch(() => "closed" as const);
 const signupLabel = mode === "invite" ? "Have an invite? Create an account" : "Create an account";
 
 const { onHand } = (snapshot as QueueSnapshot).data;

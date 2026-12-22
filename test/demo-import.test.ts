@@ -28,7 +28,8 @@ test("only bags added in the demo come along, with their roaster, tags and freez
   const sql = await demo();
   expect(addedBags(sql)).toEqual([]);
   const last = Number(sql.exec("SELECT max(id) FROM bags")[0].values[0][0]);
-  const roaster = sql.exec("SELECT id, name FROM roasters LIMIT 1")[0].values[0];
+  sql.run("UPDATE roasters SET rest_min_days = 33 WHERE id = (SELECT min(id) FROM roasters)");
+  const roaster = sql.exec("SELECT id, name FROM roasters ORDER BY id LIMIT 1")[0].values[0];
   sql.run("UPDATE bags SET name = 'Edited sample' WHERE id = 1");
   // A new bag can get a deleted sample's id.
   sql.run(`DELETE FROM bag_tags WHERE bag_id = ${last}`);
@@ -46,17 +47,24 @@ test("only bags added in the demo come along, with their roaster, tags and freez
   const mine = await getBag(d1.db, NEW, made[0].id, TODAY);
   expect(mine).toMatchObject({ name: "Mine", state: "frozen", amount_g: 250, days_rested: 4, roaster: { name: roaster[1] } });
   expect(mine.tasting_notes).toHaveLength(2);
+  const kept = (table: string, column: string) => `SELECT name, ${column} FROM ${table} WHERE name IN (SELECT value FROM json_each(?)) ORDER BY name`;
+  for (const [table, column, names] of [["roasters", "rest_min_days", [String(roaster[1])]], ["tags", "family", mine.tasting_notes.map((t) => t.name)]] as const) {
+    const copied = (await d1.db.prepare(kept(table, column)).bind(JSON.stringify(names)).raw());
+    expect(copied, table).toEqual(sql.exec(kept(table, column), [JSON.stringify(names)])[0].values);
+  }
   expect((await getBag(d1.db, NEW, made[1].id, TODAY)).tasting_notes).toEqual([]);
   for (const table of ["bags", "bag_tags", "freezes", "roasters", "tags"]) expect(await d1.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE user_id <> ?`).bind(NEW).first("n"), table).toBe(0);
 });
 
 const bag = (over: Partial<DemoBag> = {}) => ({ key: "1", name: "A", state: "sealed", opened_on: null, emptied_on: null, tags: [], freezes: [], ...over });
 
-test("an account that has bags is refused, even when two requests race", async () => {
+test("copying twice, even at once, makes one set of bags, and other bags block it", async () => {
   const bags = demoBags.parse([bag(), bag({ key: "2", freezes: [{ started_on: "2026-12-01", ended_on: "2026-12-02", state_before: "sealed", mode: "bag" }] })]);
   const results = await Promise.allSettled([importDemoBags(d1.db, NEW, bags), importDemoBags(d1.db, NEW, bags)]);
-  expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
-  await expect(importDemoBags(d1.db, NEW, bags)).rejects.toMatchObject({ code: "CONFLICT" });
+  const made = await importDemoBags(d1.db, NEW, bags);
+  expect(made.map((m) => m.key)).toEqual(["1", "2"]);
+  expect(results).toEqual(Array(2).fill({ status: "fulfilled", value: made }));
+  await expect(importDemoBags(d1.db, NEW, bags.slice(0, 1))).rejects.toMatchObject({ code: "CONFLICT" });
   expect(await d1.db.prepare("SELECT (SELECT count(*) FROM bags) || '/' || (SELECT count(*) FROM freezes) AS n").first("n")).toBe("2/1");
 });
 

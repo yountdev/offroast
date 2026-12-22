@@ -1,6 +1,6 @@
 import type { Database } from "sql.js";
 import type { DemoBag } from "../shared/demo-bags";
-import { SNAPSHOT, readSnapshot } from "./database";
+import { readSnapshot } from "./database";
 
 export interface AddedBags {
   bags: (DemoBag & { title: string })[];
@@ -16,7 +16,7 @@ const rows = (sql: Database, query: string) => {
 export function addedBags(sql: Database): AddedBags["bags"] {
   const bags = rows(
     sql,
-    `SELECT CAST(b.id AS TEXT) AS key, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, r.name AS roaster, o.name AS origin,
+    `SELECT CAST(b.id AS TEXT) AS key, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, r.name AS roaster, r.rest_min_days AS roaster_rest, o.name AS origin,
             b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on
        FROM bags b LEFT JOIN roasters r ON r.id = b.roaster_id LEFT JOIN origins o ON o.id = b.origin_id
       WHERE NOT EXISTS (SELECT 1 FROM sample_bags s WHERE s.id = b.id AND s.created_at = b.created_at)
@@ -27,7 +27,7 @@ export function addedBags(sql: Database): AddedBags["bags"] {
     return {
       ...bag,
       title: String(bag.name || [bag.roaster, bag.origin].filter(Boolean).join(", ") || "Unnamed bag"),
-      tags: rows(sql, `SELECT t.kind, t.name FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id}`),
+      tags: rows(sql, `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id}`),
       freezes: rows(sql, `SELECT started_on, ended_on, state_before, mode FROM freezes WHERE bag_id = ${id} ORDER BY id`),
     } as unknown as AddedBags["bags"][number];
   });
@@ -35,7 +35,7 @@ export function addedBags(sql: Database): AddedBags["bags"] {
 
 /** Reads this browser's demo, or null when there's nothing to bring along. Never creates or changes it. */
 export async function readAddedBags(): Promise<AddedBags | null> {
-  const snapshot = await readSnapshot(SNAPSHOT);
+  const snapshot = await readSnapshot();
   if (!snapshot) return null;
   const [{ default: init }, { default: wasm }] = await Promise.all([import("sql.js"), import("sql.js/dist/sql-wasm.wasm?url")]);
   const SQL = await init({ locateFile: () => wasm });

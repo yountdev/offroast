@@ -20,7 +20,7 @@ When you add a product link, Off Roast opens that page to look for photos. The p
 
 ## Your choices
 
-In [Settings, Account](/settings/account) you can export everything, change your email, sign out devices or delete your account.
+In [Settings, Account](/settings/account) you can change your email, sign out devices, delete your account or export your data as a file. The file has everything except your photos.
 
 ## Deleting your account
 

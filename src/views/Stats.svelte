@@ -197,7 +197,8 @@
   </div>
 </section>{/if}
 
+{/if}
+
 {#if spend}<section id="spending" tabindex="-1" class="scroll-mt-4 outline-none">
     <Spend {spend} />
   </section>{/if}
-{/if}
