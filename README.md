@@ -77,7 +77,12 @@ These Worker secrets are optional. Set them with `wrangler secret put`:
 
 ## Backups
 
-Every night the Worker writes a JSON backup to R2. [docs/restore.md](docs/restore.md) has the restore steps.
+Two backups run every night:
+
+- The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 400. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret that can export the database.
+- The app Worker writes a JSON backup of the collection to `offroast-backups`.
+
+[docs/restore.md](docs/restore.md) has the restore steps for both.
 
 ## Project notes
 

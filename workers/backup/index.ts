@@ -1,0 +1,42 @@
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { dumpKeys, saveExport, startExport } from "./dump";
+
+interface BackupEnv {
+  DUMPS: R2Bucket;
+  EMAIL: SendEmail;
+  ACCOUNT_ID: string;
+  DATABASE_ID: string;
+  OWNER_EMAIL: string;
+  MAIL_FROM: string;
+  D1_EXPORT_TOKEN: string;
+}
+
+const RETRIES = { retries: { limit: 8, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" } as const;
+
+export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
+  async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
+    const { env } = this;
+    const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN };
+    const keys = dumpKeys(new Date(event.timestamp));
+
+    try {
+      const bookmark = await step.do("Start the export", RETRIES, () => startExport(config));
+      const saved = await step.do("Save the dump", RETRIES, () => saveExport(config, bookmark, env.DUMPS, keys));
+      console.log(`Dumps written: ${saved.join(", ") || "none, already saved"}`);
+    } catch (error) {
+      await step.do("Email the owner", async () => {
+        await env.EMAIL.send({
+          from: env.MAIL_FROM,
+          to: env.OWNER_EMAIL,
+          subject: "Off Roast backup failed",
+          text: `The database backup for ${keys[0]} failed: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
+        });
+      });
+      throw error;
+    }
+  }
+}
+
+export default {
+  fetch: () => new Response("Not found", { status: 404 }),
+} satisfies ExportedHandler<BackupEnv>;

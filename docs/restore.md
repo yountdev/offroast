@@ -1,5 +1,39 @@
 # Restore a backup
 
+There are two kinds of backup. Use the SQL dump unless you only need the collection.
+
+## From a SQL dump
+
+The `offroast-backup` Worker saves the whole database every night at 07:30 UTC, including passkeys and sessions, as
+`daily/YYYY-MM-DD.sql.gz` in the `offroast-dumps` bucket. On the 1st it also saves `monthly/YYYY-MM.sql.gz`.
+
+1. Download and unpack the dump:
+
+   ```sh
+   npx wrangler r2 object get offroast-dumps/daily/2027-01-15.sql.gz --remote --file dump.sql.gz
+   gunzip dump.sql.gz
+   ```
+
+2. Reorder it. D1 can't import its own export as it is, because some rows load before the tables they reference exist:
+
+   ```sh
+   node scripts/restore/reorder-dump.mjs dump.sql > restore.sql
+   ```
+
+3. Make a new, empty database and load the dump. Don't run migrations first, since the dump includes the tables:
+
+   ```sh
+   npx wrangler d1 create offroast-restored
+   npx wrangler d1 execute offroast-restored --remote --file restore.sql
+   ```
+
+4. Set the `DB` binding's `database_name` and `database_id` in `wrangler.jsonc`, and `DATABASE_ID` in
+   `workers/backup/wrangler.jsonc`, to the new database. Then commit and push.
+
+The files hold sign-in data. Delete them from your computer when you're done.
+
+## From a JSON backup
+
 Every night at 3 AM Eastern (08:00 UTC) the Worker writes the whole collection to R2 as
 `nightly/offroast-YYYY-MM-DD.json` in the `offroast-backups` bucket. Export JSON in Settings
 gives the same file on demand.

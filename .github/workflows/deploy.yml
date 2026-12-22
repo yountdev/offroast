@@ -71,12 +71,13 @@ jobs:
             for (const k of ["APP_DOMAIN", "OWNER_EMAIL", "MAIL_FROM"]) {
               if (!process.env[k]) throw new Error(`Missing secret: ${k}`);
             }
-            let cfg = fs.readFileSync("wrangler.jsonc", "utf8");
-            cfg = cfg
-              .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
-              .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
-              .replaceAll("coffee@example.com", process.env.MAIL_FROM);
-            fs.writeFileSync("wrangler.jsonc", cfg);
+            for (const file of ["wrangler.jsonc", "workers/backup/wrangler.jsonc"]) {
+              const cfg = fs.readFileSync(file, "utf8")
+                .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
+                .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
+                .replaceAll("coffee@example.com", process.env.MAIL_FROM);
+              fs.writeFileSync(file, cfg);
+            }
           '
       - name: Build
         env:
@@ -92,6 +93,7 @@ jobs:
           '
       - run: npx wrangler d1 migrations apply offroast --remote --config wrangler.jsonc
       - run: npx wrangler deploy
+      - run: npx wrangler deploy --config workers/backup/wrangler.jsonc
 
   preview:
     needs: check
