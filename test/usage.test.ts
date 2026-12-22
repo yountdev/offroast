@@ -55,49 +55,35 @@ it("never mistakes missing data for no usage", async () => {
   await expect(readUsage(config, NOW, answer({ data: { viewer: { accounts: [partial] } } }))).rejects.toThrow("left out r2");
 });
 
-it("warns at 75%, pauses at 95% and does each once", async () => {
+it("emails once at 75% and once at 100%, and never pauses the app", async () => {
   const notify = vi.fn(async () => {});
   const at = (share: number) => watchUsage(local.db, async () => emails(share), notify);
 
   await at(0.74);
   expect(notify).not.toHaveBeenCalled();
-  await at(0.8);
-  await at(0.85);
+  for (const share of [0.8, 0.72, 0.85]) await at(share);
   expect(notify).toHaveBeenCalledTimes(1);
-  expect(await isReadOnly(local.db)).toBe(false);
 
-  await at(0.95);
-  await at(0.99);
+  for (const share of [1, 0.9, 1.5]) await at(share);
   expect(notify).toHaveBeenCalledTimes(2);
-  expect(notify).toHaveBeenLastCalledWith("Off Roast is now read-only", expect.stringContaining("Emails sent: 95%"));
-  expect(await isReadOnly(local.db)).toBe(true);
-});
+  expect(notify).toHaveBeenLastCalledWith("Off Roast went over its Cloudflare plan", expect.stringContaining("Emails sent: 100%"));
 
-it("leaves changes on after the owner turns them back on, until usage drops and climbs again", async () => {
-  const notify = vi.fn(async () => {});
-  const at = (share: number) => watchUsage(local.db, async () => emails(share), notify);
-  await at(1.2);
-  await local.db.prepare("DELETE FROM settings WHERE user_id = 0 AND key = 'service_mode'").run();
-  await at(1.3);
-  await at(0.9);
-  await at(0.96);
-  expect(await isReadOnly(local.db)).toBe(false);
   await at(0.1);
-  await at(0.96);
-  expect(await isReadOnly(local.db)).toBe(true);
+  await at(0.8);
+  expect(notify).toHaveBeenCalledTimes(3);
+  expect(await isReadOnly(local.db)).toBe(false);
 });
 
-it("pauses even when the email fails, and sends it an hour later", async () => {
+it("sends a failed email again an hour later", async () => {
   const notify = vi.fn().mockRejectedValueOnce(new Error("mail down")).mockResolvedValue(undefined);
   const run = () => watchUsage(local.db, async () => emails(1), notify);
   await expect(run()).rejects.toThrow("mail down");
-  expect(await isReadOnly(local.db)).toBe(true);
   await run();
   await run();
   expect(notify).toHaveBeenCalledTimes(2);
 });
 
-it("tells the owner when usage can't be read, without pausing", async () => {
+it("tells the owner when usage can't be read", async () => {
   const notify = vi.fn(async () => {});
   const fail = () => watchUsage(local.db, async () => { throw new Error("HTTP 403"); }, notify);
   for (let i = 0; i < 26; i++) await expect(fail()).rejects.toThrow("HTTP 403");
