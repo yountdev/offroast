@@ -1,6 +1,7 @@
 import { conflict, DbError } from "../db/errors";
 import type { Message } from "../email/layout";
 import { deletionEmail, emailChangedEmail, newAddressCodeEmail, oldAddressEmail, passkeyAddedEmail, passkeyRemovedEmail } from "../email/messages";
+import { siteOrigin } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
@@ -50,7 +51,7 @@ const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemo
 /** Tells the owner of an account about a change to it. Run it after responding. */
 export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: keyof typeof NOTICES) {
   const email = await emailOf(env.DB, userId);
-  if (email) await notify(env, email, NOTICES[kind](env.ORIGIN));
+  if (email) await notify(env, email, NOTICES[kind](siteOrigin(env)));
 }
 
 async function notify(env: MailEnv, to: string, message: Message) {
@@ -127,7 +128,7 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
   await recordEvent(db, session.userId, "email_changed", null, now);
   return {
     email: row.email,
-    notices: () => Promise.all([notify(env, old!, oldAddressEmail(env.ORIGIN)), notify(env, row.email, emailChangedEmail(env.ORIGIN))]),
+    notices: () => Promise.all([notify(env, old!, oldAddressEmail(siteOrigin(env))), notify(env, row.email, emailChangedEmail(siteOrigin(env)))]),
   };
 }
 
@@ -145,7 +146,7 @@ export async function scheduleDeletion(env: MailEnv, session: Session, typedEmai
   await recordEvent(db, session.userId, "deletion_started", null, now);
   return {
     deletingAt: at,
-    notice: () => notify(env, email, deletionEmail(env.ORIGIN, GRACE_DAYS)),
+    notice: () => notify(env, email, deletionEmail(siteOrigin(env), GRACE_DAYS)),
   };
 }
 
