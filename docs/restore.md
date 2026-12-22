@@ -32,7 +32,8 @@ The `offroast-backup` Worker saves the whole database every night at 07:30 UTC, 
    ```
 
 4. Set the `DB` binding's `database_name` and `database_id` in `wrangler.jsonc`, and `database_id` and
-   `DATABASE_ID` in `workers/backup/wrangler.jsonc`, to the new database. Then commit and push.
+   `DATABASE_ID` in `workers/backup/wrangler.jsonc`, to the new database. Then commit and push. If the dump is older than the code, that deploy also runs the
+   migrations it's missing.
 
 The files hold sign-in data. Delete them from your computer when you're done.
 
