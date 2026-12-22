@@ -67,11 +67,19 @@ test("referral links share the homepage's copy", async () => {
   expect(store.size).toBe(1);
 });
 
-test("the homepage follows the sign-up mode, and still renders when the database is down", async () => {
-  await visits("/");
-  mode = "invite";
-  expect((await visits("/")).renders).toBe(1);
+test.each(["/", "/help"])("%s follows the sign-up mode", async (path) => {
+  await visits(path);
+  mode = "open";
+  expect((await visits(path)).renders).toBe(1);
   expect(store.size).toBe(2);
+});
+
+test("when the database is down, pages use the closed copy and never save one", async () => {
   mode = "down";
-  expect((await visits("/")).renders).toBe(2);
+  expect((await visits("/help")).renders).toBe(2);
+  expect(store.size).toBe(0);
+  mode = "closed";
+  await visits("/help");
+  mode = "down";
+  expect((await visits("/help")).renders).toBe(0);
 });

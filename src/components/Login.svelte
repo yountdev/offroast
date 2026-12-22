@@ -1,19 +1,18 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
-  import { onMount, tick, type Snippet } from "svelte";
+  import { onMount, tick } from "svelte";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
 
   interface Props {
-    children?: Snippet;
     siteKey?: string;
     /** Set on the sign-up page. */
     signup?: "invite" | "open";
     invite?: string;
     canSignUp?: boolean;
   }
-  let { children, siteKey, signup, invite = "", canSignUp = false }: Props = $props();
+  let { siteKey, signup, invite = "", canSignUp = false }: Props = $props();
 
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
@@ -94,11 +93,8 @@
 </script>
 
 <div class="card">
-  <div class="mb-8">
-    {#if children}
-      {@render children()}
-    {/if}
-    <h1 class="page-title mt-8">{signup ? "Create an account" : "Sign in"}</h1>
+  <div class="mb-6">
+    <h1 class="page-title">{signup ? "Create an account" : "Sign in"}</h1>
     {#if signup}<p class="muted mt-2">We’ll email you a link to finish. No password needed.</p>{/if}
   </div>
 
