@@ -13,7 +13,7 @@ if (!topic) return new Response(null, { status: 404 });
 // Public readers see the rules only; signed-in readers also see one of their own bags.
 let sample = NO_SAMPLE;
 if (topic.slug === "rest-windows" && Astro.locals.session) {
-  const { bags, restConfig, settings } = await loadCollection(env.DB, todayIn(), "onHand");
+  const { bags, restConfig, settings } = await loadCollection(env.DB, Astro.locals.session.userId, todayIn(), "onHand");
   sample = helpSample(bags, restConfig, settings.coffee_name_enabled);
 }
 ---

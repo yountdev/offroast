@@ -5,7 +5,8 @@ import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { loadPrices } from "../../views/Prices";
 import { getSettings } from "../../lib/db/stats";
 
-const [settings, data] = await Promise.all([getSettings(env.DB), loadPrices(env.DB)]);
+const { userId } = Astro.locals.session!;
+const [settings, data] = await Promise.all([getSettings(env.DB, userId), loadPrices(env.DB, userId)]);
 ---
 
 <SettingsShell page="prices" title="Prices" {settings}>

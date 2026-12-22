@@ -5,8 +5,9 @@ import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { getSettings, rewindReady } from "../../lib/db/stats";
 import { todayIn } from "../../shared/dates";
 
-const settings = await getSettings(env.DB);
-const rewindOn = await rewindReady(env.DB, todayIn());
+const { userId } = Astro.locals.session!;
+const settings = await getSettings(env.DB, userId);
+const rewindOn = await rewindReady(env.DB, userId, todayIn());
 ---
 
 <SettingsShell page="general" title="Settings" {settings}>

@@ -7,21 +7,15 @@ import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { listPasskeys } from "../../lib/auth/passkeys";
 import { todayIn } from "../../shared/dates";
-import type { BagState } from "../../lib/db/export";
+import { exportSummary } from "../../lib/db/export";
 
 const signedOut = Astro.getActionResult(actions.auth.signOut) ?? Astro.getActionResult(actions.auth.signOutEverywhere);
 if (signedOut?.data) return Astro.redirect("/login", 303);
 
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
-const [passkeys, bagRows, counts] = await Promise.all([
-  listPasskeys(env.DB),
-  env.DB.prepare("SELECT state, roast_date FROM bags").all<{ state: BagState; roast_date: string | null }>(),
-  env.DB
-    .prepare("SELECT (SELECT COUNT(*) FROM roasters) AS roasters, (SELECT COUNT(*) FROM origins) AS origins, (SELECT COUNT(*) FROM tags) AS tags, (SELECT COUNT(*) FROM orders) AS orders")
-    .first<{ roasters: number; origins: number; tags: number; orders: number }>(),
-]);
-const exportBags = bagRows.results;
+const { userId } = Astro.locals.session!;
+const [passkeys, { bags: exportBags, counts }] = await Promise.all([listPasskeys(env.DB, userId), exportSummary(env.DB, userId)]);
 ---
 
 <SettingsShell page="account" title="Account settings">

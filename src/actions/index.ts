@@ -76,11 +76,11 @@ export const server = {
     }),
 
     passkeys: defineAction({
-      handler: () => listPasskeys(env.DB),
+      handler: (_input, ctx) => listPasskeys(env.DB, ctx.locals.session!.userId),
     }),
 
     registerOptions: defineAction({
-      handler: (_input, ctx) => registrationOptions(env.DB, relyingParty(env, ctx.request)),
+      handler: (_input, ctx) => registrationOptions(env.DB, ctx.locals.session!.userId, relyingParty(env, ctx.request)),
     }),
 
     register: defineAction({
@@ -94,16 +94,16 @@ export const server = {
 
     renamePasskey: defineAction({
       input: z.object({ id: z.string(), name: passkeyName }),
-      handler: async ({ id, name }) => {
-        if (!(await renamePasskey(env.DB, id, name))) throw new ActionError({ code: "NOT_FOUND" });
+      handler: async ({ id, name }, ctx) => {
+        if (!(await renamePasskey(env.DB, ctx.locals.session!.userId, id, name))) throw new ActionError({ code: "NOT_FOUND" });
         return { ok: true };
       },
     }),
 
     deletePasskey: defineAction({
       input: z.object({ id: z.string() }),
-      handler: async ({ id }) => {
-        if (!(await deletePasskey(env.DB, id))) throw new ActionError({ code: "NOT_FOUND" });
+      handler: async ({ id }, ctx) => {
+        if (!(await deletePasskey(env.DB, ctx.locals.session!.userId, id))) throw new ActionError({ code: "NOT_FOUND" });
         return { ok: true };
       },
     }),
@@ -119,7 +119,7 @@ export const server = {
     signOutEverywhere: defineAction({
       accept: "form",
       handler: async (_input, ctx) => {
-        await endAllSessions(env.DB, ctx.cookies);
+        await endAllSessions(env.DB, ctx.cookies, ctx.locals.session!.userId);
         return { ok: true };
       },
     }),

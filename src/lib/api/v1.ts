@@ -198,8 +198,8 @@ on("POST", "auth/signout", async ({ env, session }) => {
   return new NoContent();
 });
 
-on("GET", "auth/passkeys", ({ env }) => listPasskeys(env.DB));
-on("POST", "auth/passkeys/options", (call) => registrationOptions(call.env.DB, relyingParty(call.env as Env, call.request)));
+on("GET", "auth/passkeys", ({ env, session }) => listPasskeys(env.DB, session!.userId));
+on("POST", "auth/passkeys/options", (call) => registrationOptions(call.env.DB, call.session!.userId, relyingParty(call.env as Env, call.request)));
 on("POST", "auth/passkeys", async (call) => {
   const { name, response } = parse(
     z.object({ name: z.string().trim().min(1).max(60), response: webauthn<RegistrationResponseJSON>() }),
@@ -225,8 +225,10 @@ on("POST", "devices", async ({ request, env, session }) => {
   return new NoContent();
 });
 
-on("DELETE", "devices/:token", async ({ env, params }) => {
-  await env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(params.token.toLowerCase()).run();
+on("DELETE", "devices/:token", async ({ env, params, session }) => {
+  await env.DB.prepare("DELETE FROM devices WHERE token = ? AND session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)")
+    .bind(params.token.toLowerCase(), session!.userId)
+   .run();
   return new NoContent();
 });
 
@@ -246,7 +248,7 @@ on("PATCH", "freezes/:id", (call) => run(bags.editFreeze, call, { id: idParam(ca
 on("DELETE", "freezes/:id", (call) => run(bags.deleteFreeze, call, { id: idParam(call) }));
 
 on("GET", "bags/:id/image", async (call) => {
-  const obj = await readBagImage(call.env.BACKUPS, call.env.DB, idParam(call));
+  const obj = await readBagImage(call.env.BACKUPS, call.env.DB, call.session!.userId, idParam(call));
   if (!obj) throw new ApiError("NOT_FOUND", "This bag has no photo.");
   // The URL stays the same when the photo changes, so clients revalidate with the ETag every time.
   const headers = { "Cache-Control": "private, no-cache", ETag: obj.httpEtag };
@@ -279,12 +281,12 @@ async function readCapped(request: Request, max: number): Promise<ArrayBuffer> {
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
   const id = idParam(call);
-  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE id = ?").bind(id).first<{ image_key: string | null }>();
+  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(call.session!.userId, id).first<{ image_key: string | null }>();
   if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
   const type = call.request.headers.get("content-type") ?? "";
   const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
-  const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, id, bytes, type, row.image_key);
+  const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, call.session!.userId, id, bytes, type, row.image_key);
   if (!res.ok) throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
   return { image_key: res.key };
 });
@@ -342,7 +344,7 @@ on("DELETE", "subscriptions/:id", async (call) => {
   return new NoContent();
 });
 
-on("GET", "changes", ({ env, url }) => changesSince(env.DB, url.searchParams.get("since")));
+on("GET", "changes", ({ env, url, session }) => changesSince(env.DB, session!.userId, url.searchParams.get("since")));
 
 function match(method: string, path: string) {
   const parts = path.split("/").filter(Boolean);

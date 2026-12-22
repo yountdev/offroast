@@ -38,9 +38,9 @@ export const isPartialExport = (opts: ExportOptions) =>
   !!opts.roastedFrom ||
   !!opts.roastedTo;
 
-function bagFilter(opts: ExportOptions): { where: string; binds: unknown[] } {
-  const clauses: string[] = [];
-  const binds: unknown[] = [];
+function bagFilter(userId: number, opts: ExportOptions): { where: string; binds: unknown[] } {
+  const clauses = ["user_id = ?"];
+  const binds: unknown[] = [userId];
   if (opts.states) {
     clauses.push(opts.states.length ? `state IN (${opts.states.map(() => "?").join(", ")})` : "0");
     binds.push(...opts.states);
@@ -53,14 +53,14 @@ function bagFilter(opts: ExportOptions): { where: string; binds: unknown[] } {
     clauses.push("roast_date <= ?");
     binds.push(opts.roastedTo);
   }
-  return { where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", binds };
+  return { where: `WHERE ${clauses.join(" AND ")}`, binds };
 }
 
 export type FullExportFile = ExportFile & Required<Omit<ExportFile, "partial">>;
 
-export function buildExport(db: D1Database, now?: Date): Promise<FullExportFile>;
-export function buildExport(db: D1Database, now: Date, opts: ExportOptions): Promise<ExportFile>;
-export async function buildExport(db: D1Database, now = new Date(), opts: ExportOptions = {}): Promise<ExportFile> {
+export function buildExport(db: D1Database, userId: number, now?: Date): Promise<FullExportFile>;
+export function buildExport(db: D1Database, userId: number, now: Date, opts: ExportOptions): Promise<ExportFile>;
+export async function buildExport(db: D1Database, userId: number, now = new Date(), opts: ExportOptions = {}): Promise<ExportFile> {
   const has = (s: ExportSection) => !opts.sections || opts.sections.includes(s);
   const rows = <T>(r: D1Result) => r.results as unknown as T[];
   const file: ExportFile = { format: "offroast", version: 1, exported_at: now.toISOString() };
@@ -68,13 +68,13 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
 
   const queries: [keyof ExportFile, D1PreparedStatement][] = [];
   if (has("places")) {
-    queries.push(["roasters", db.prepare("SELECT id, name, rest_min_days FROM roasters ORDER BY id")]);
-    queries.push(["origins", db.prepare("SELECT id, name FROM origins ORDER BY id")]);
+    queries.push(["roasters", db.prepare("SELECT id, name, rest_min_days FROM roasters WHERE user_id = ? ORDER BY id").bind(userId)]);
+    queries.push(["origins", db.prepare("SELECT id, name FROM origins WHERE user_id = ? ORDER BY id").bind(userId)]);
   }
-  if (has("tags")) queries.push(["tags", db.prepare("SELECT id, kind, name, family FROM tags ORDER BY id")]);
+  if (has("tags")) queries.push(["tags", db.prepare("SELECT id, kind, name, family FROM tags WHERE user_id = ? ORDER BY id").bind(userId)]);
   if (has("bags")) {
-    const { where, binds } = bagFilter(opts);
-    const inBags = where ? `WHERE bag_id IN (SELECT id FROM bags ${where})` : "";
+    const { where, binds } = bagFilter(userId, opts);
+    const inBags = `WHERE bag_id IN (SELECT id FROM bags ${where})`;
     queries.push([
       "bags",
       db
@@ -94,22 +94,22 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
   }
 
   if (has("prices")) {
-    queries.push(["sellers", db.prepare("SELECT id, name FROM sellers ORDER BY id")]);
+    queries.push(["sellers", db.prepare("SELECT id, name FROM sellers WHERE user_id = ? ORDER BY id").bind(userId)]);
     queries.push([
       "subscriptions",
-      db.prepare("SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions ORDER BY id"),
+      db.prepare("SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions WHERE user_id = ? ORDER BY id").bind(userId),
     ]);
     queries.push([
       "orders",
       db.prepare(
-        "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders ORDER BY id",
-      ),
+        "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders WHERE user_id = ? ORDER BY id",
+      ).bind(userId),
     ]);
   }
 
   const [settings, rest, results] = await Promise.all([
-    has("settings") ? getSettings(db) : undefined,
-    has("settings") ? getRestConfig(db) : undefined,
+    has("settings") ? getSettings(db, userId) : undefined,
+    has("settings") ? getRestConfig(db, userId) : undefined,
     queries.length ? db.batch(queries.map(([, q]) => q)) : [],
   ]);
   if (settings) file.settings = settings;
@@ -119,3 +119,16 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
 }
 
 export const exportFileName = (date: string, partial = false) => `offroast-${date}${partial ? "-partial" : ""}.json`;
+
+/** What the export form needs to preview a file: each bag's state and roast date, and how many of everything else. */
+export async function exportSummary(db: D1Database, userId: number) {
+  const count = (table: string) => `(SELECT count(*) FROM ${table} WHERE user_id = ?1) AS ${table}`;
+  const [bags, counts] = await db.batch([
+    db.prepare("SELECT state, roast_date FROM bags WHERE user_id = ?").bind(userId),
+    db.prepare(`SELECT ${["roasters", "origins", "tags", "orders"].map(count).join(", ")}`).bind(userId),
+  ]);
+  return {
+    bags: bags.results as unknown as { state: BagState; roast_date: string | null }[],
+    counts: counts.results[0] as { roasters: number; origins: number; tags: number; orders: number },
+  };
+}

@@ -5,8 +5,7 @@ import { addDays, daysBetween } from "../shared/dates";
 import { OWNER_ID } from "../lib/auth/users";
 import { SEED_DAY } from "./snapshot";
 
-// Parents first, so the ownership triggers can check each row.
-const OWNED = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_tags", "settings"];
+const owned = (text: string) => text.replace(/^(INSERT INTO \w+ \()(.*?\) VALUES \()/gm, `$1user_id, $2${OWNER_ID}, `);
 
 const migrations = import.meta.glob("../../migrations/*.sql", { query: "?raw", import: "default", eager: true }) as Record<
   string,
@@ -17,8 +16,7 @@ export function populate(sql: Database, today: string) {
   for (const key of Object.keys(migrations).sort()) sql.run(migrations[key]);
   const shift = daysBetween(SEED_DAY, today);
   const shifted = (text: string) => text.replace(/'([0-9]{4}-[0-9]{2}-[0-9]{2})\b/g, (_, date) => "'" + addDays(date, shift));
-  sql.run(shifted(seed));
-  sql.run(shifted(pricing));
-  for (const table of OWNED) sql.run(`UPDATE ${table} SET user_id = ${OWNER_ID} WHERE user_id IS NULL`);
+  sql.run(shifted(owned(seed)));
+  sql.run(shifted(owned(pricing)));
   sql.run("CREATE TABLE photos (key TEXT PRIMARY KEY, data BLOB, mime TEXT)");
 }

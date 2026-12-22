@@ -39,7 +39,7 @@ it("suggests earlier values once each, with regions tied to their origin", async
   await add({ producer: "Ñame Coop" });
   await add({ producer: "ñame coop" });
 
-  const options = await listOptions(db());
+  const options = await listOptions(db(), OWNER_ID);
   expect(options.producers).toEqual([
     { name: "Juan Peña", bags: 3 },
     { name: "Ñame Coop", bags: 2 },
@@ -58,7 +58,7 @@ it("counts regions and producers for stats and includes them in exports", async 
   await add({ origin: "Honduras", region: "Santa Barbara" });
   await add({ origin: "Colombia", region: "santa barbara" });
 
-  const stats = await getTagStats(db());
+  const stats = await getTagStats(db(), OWNER_ID);
   expect(stats.regions.map(({ name, origin, bags, label }) => [name, origin, bags, label])).toEqual([
     ["Kirinyaga", "Kenya", 2, "Kirinyaga"],
     ["Nyeri", "Kenya", 1, "Nyeri"],
@@ -66,5 +66,5 @@ it("counts regions and producers for stats and includes them in exports", async 
     ["santa barbara", "Colombia", 1, "santa barbara, Colombia"],
   ]);
   expect(stats.producers).toEqual([{ name: "New Ngariama FCS", bags: 1 }]);
-  expect((await buildExport(db())).bags?.[0]).toMatchObject({ region: "Kirinyaga", producer: "New Ngariama FCS", farm: null });
+  expect((await buildExport(db(), OWNER_ID)).bags?.[0]).toMatchObject({ region: "Kirinyaga", producer: "New Ngariama FCS", farm: null });
 });

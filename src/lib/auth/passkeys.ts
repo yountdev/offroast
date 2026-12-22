@@ -51,15 +51,16 @@ async function takeChallenge(db: D1Database, kind: ChallengeKind, challenge: str
   return result.meta.changes === 1;
 }
 
-export async function listPasskeys(db: D1Database): Promise<PasskeySummary[]> {
+export async function listPasskeys(db: D1Database, userId: number): Promise<PasskeySummary[]> {
   const { results } = await db
-    .prepare("SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at")
+    .prepare("SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at")
+    .bind(userId)
     .all<Pick<PasskeyRow, "id" | "name" | "created_at" | "last_used_at">>();
   return results.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at }));
 }
 
-export async function registrationOptions(db: D1Database, rp: RelyingParty, now = Date.now()) {
-  const { results } = await db.prepare("SELECT id, transports FROM passkeys").all<Pick<PasskeyRow, "id" | "transports">>();
+export async function registrationOptions(db: D1Database, userId: number, rp: RelyingParty, now = Date.now()) {
+  const { results } = await db.prepare("SELECT id, transports FROM passkeys WHERE user_id = ?").bind(userId).all<Pick<PasskeyRow, "id" | "transports">>();
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
     rpID: rp.rpID,
@@ -143,13 +144,13 @@ export async function verifyPasskey(
   return row.user_id;
 }
 
-export async function renamePasskey(db: D1Database, id: string, name: string) {
-  const r = await db.prepare("UPDATE passkeys SET name = ? WHERE id = ?").bind(name, id).run();
+export async function renamePasskey(db: D1Database, userId: number, id: string, name: string) {
+  const r = await db.prepare("UPDATE passkeys SET name = ? WHERE user_id = ? AND id = ?").bind(name, userId, id).run();
   return r.meta.changes === 1;
 }
 
-export async function deletePasskey(db: D1Database, id: string) {
-  const r = await db.prepare("DELETE FROM passkeys WHERE id = ?").bind(id).run();
+export async function deletePasskey(db: D1Database, userId: number, id: string) {
+  const r = await db.prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ?").bind(userId, id).run();
   return r.meta.changes === 1;
 }
 

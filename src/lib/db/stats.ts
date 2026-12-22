@@ -22,8 +22,8 @@ export interface Settings {
 
 const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false, up_next_enabled: true, coffee_name_enabled: true };
 
-export async function getSettings(db: D1Database): Promise<Settings> {
-  const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
+export async function getSettings(db: D1Database, userId: number): Promise<Settings> {
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId).all<{ key: string; value: string }>();
   return parseSettings(results);
 }
 
@@ -37,20 +37,21 @@ export function parseSettings(results: { key: string; value: string }[]): Settin
 }
 
 /** Whether there's enough history for Rewind: the earliest roast date is more than a month ago. */
-export async function rewindReady(db: D1Database, today: string): Promise<boolean> {
-  const row = await db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE roast_date IS NOT NULL").first<{ first: string | null }>();
+export async function rewindReady(db: D1Database, userId: number, today: string): Promise<boolean> {
+  const row = await db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL").bind(userId).first<{ first: string | null }>();
   return hasRewindHistory(row?.first ?? null, today);
 }
 
 /** Rewind is enabled and there is roast history. Loaded bags skip the query. Season is the caller's call. */
 export async function rewindAvailable(
   db: D1Database,
+  userId: number,
   settings: { rewind_enabled: boolean },
   today: string,
   bags?: { roast_date: string | null }[] | null,
 ): Promise<boolean> {
   if (!settings.rewind_enabled) return false;
-  return bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : rewindReady(db, today);
+  return bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : rewindReady(db, userId, today);
 }
 
 export async function updateSettings(db: D1Database, userId: number, patch: SettingsUpdate): Promise<Settings> {
@@ -59,12 +60,12 @@ export async function updateSettings(db: D1Database, userId: number, patch: Sett
     await db.batch(
       entries.map(([key, value]) =>
         db
-          .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+          .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
           .bind(userId, key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
       ),
     );
   }
-  return getSettings(db);
+  return getSettings(db, userId);
 }
 
 export type StateCounts = Record<BagState, number>;
@@ -124,44 +125,45 @@ export interface TagStats {
   unclassifiedNotes: TastingNoteCount[];
 }
 
-export async function getTagStats(db: D1Database): Promise<TagStats> {
+export async function getTagStats(db: D1Database, userId: number): Promise<TagStats> {
   const byCount = (a: TextCount, b: TextCount) => b.bags - a.bags || byName(a, b);
   const [originsRes, procRes, varRes, notesRes, famBagsRes, regionsRes, producersRes] = await db.batch([
     db.prepare(
       `SELECT o.id, o.name, count(b.id) AS bags
          FROM origins o JOIN bags b ON b.origin_id = o.id
+        WHERE o.user_id = ?
         GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
-    ),
+    ).bind(userId),
     db.prepare(
       `SELECT t.id, t.name, count(bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.kind = 'processing'
+        WHERE t.user_id = ? AND t.kind = 'processing'
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
-    ),
+    ).bind(userId),
     db.prepare(
       `SELECT t.id, t.name, count(bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.kind = 'varietal'
+        WHERE t.user_id = ? AND t.kind = 'varietal'
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
-    ),
+    ).bind(userId),
     db.prepare(
       `SELECT t.id, t.name, t.family, count(bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.kind = 'tasting_note'
+        WHERE t.user_id = ? AND t.kind = 'tasting_note'
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
-    ),
+    ).bind(userId),
     db.prepare(
       `SELECT t.family, count(DISTINCT bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.kind = 'tasting_note' AND t.family IS NOT NULL
+        WHERE t.user_id = ? AND t.kind = 'tasting_note' AND t.family IS NOT NULL
         GROUP BY t.family ORDER BY bags DESC, t.family`,
-    ),
+    ).bind(userId),
     db.prepare(
       `SELECT b.region AS name, b.origin_id, o.name AS origin, count(*) AS bags FROM bags b
          LEFT JOIN origins o ON o.id = b.origin_id
-        WHERE b.region IS NOT NULL GROUP BY b.region, b.origin_id ORDER BY b.region`,
-    ),
-    db.prepare("SELECT producer AS name, count(*) AS bags FROM bags WHERE producer IS NOT NULL GROUP BY producer ORDER BY producer"),
+        WHERE b.user_id = ? AND b.region IS NOT NULL GROUP BY b.region, b.origin_id ORDER BY b.region`,
+    ).bind(userId),
+    db.prepare("SELECT producer AS name, count(*) AS bags FROM bags WHERE user_id = ? AND producer IS NOT NULL GROUP BY producer ORDER BY producer").bind(userId),
   ]);
 
   const notes = notesRes.results as unknown as TastingNoteCount[];
@@ -196,16 +198,17 @@ export function runwayWeeks(grams: number, weeklyGrams: number) {
   return Math.round((grams / weeklyGrams) * 10) / 10;
 }
 
-export async function getStats(db: D1Database, settingsPromise: Promise<Settings> = getSettings(db)): Promise<Stats> {
+export async function getStats(db: D1Database, userId: number, settingsPromise: Promise<Settings> = getSettings(db, userId)): Promise<Stats> {
   const [settings, [onHand, perRoaster]] = await Promise.all([
     settingsPromise,
     db.batch([
-      db.prepare("SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE state != 'empty'"),
+      db.prepare("SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE user_id = ? AND state != 'empty'").bind(userId),
       db.prepare(
         `SELECT b.roaster_id AS id, r.name, b.state, count(*) AS n FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
+          WHERE b.user_id = ?
           GROUP BY b.roaster_id, b.state`,
-      ),
+      ).bind(userId),
     ]),
   ]);
 

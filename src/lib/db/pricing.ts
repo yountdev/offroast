@@ -63,27 +63,27 @@ const ORDER_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags
                         LEFT JOIN sellers s ON s.id = o.seller_id
                         LEFT JOIN subscriptions sub ON sub.id = o.subscription_id`;
 
-async function readAll(db: D1Database) {
+async function readAll(db: D1Database, userId: number) {
   const [orders, bags, tags, setting] = await db.batch([
-    db.prepare(`${ORDER_SELECT} ORDER BY o.ordered_on DESC, o.id DESC`),
+    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC`).bind(userId),
     db.prepare(
       `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
               r.name AS roaster, o.name AS origin
          FROM bags b
          LEFT JOIN roasters r ON r.id = b.roaster_id
          LEFT JOIN origins o ON o.id = b.origin_id
-        WHERE b.order_id IS NOT NULL
+        WHERE b.user_id = ? AND b.order_id IS NOT NULL
         ORDER BY b.id`,
-    ),
+    ).bind(userId),
     db.prepare(
       `SELECT bt.bag_id, t.kind, t.name
          FROM bag_tags bt
          JOIN tags t ON t.id = bt.tag_id
          JOIN bags b ON b.id = bt.bag_id
-        WHERE b.order_id IS NOT NULL AND t.kind IN ('processing', 'varietal')
+        WHERE b.user_id = ? AND b.order_id IS NOT NULL AND t.kind IN ('processing', 'varietal')
         ORDER BY t.name COLLATE NOCASE`,
-    ),
-    db.prepare("SELECT value FROM settings WHERE key = 'coffee_name_enabled'"),
+    ).bind(userId),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
   ]);
   const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
   const tagsByBag = Map.groupBy(
@@ -142,7 +142,7 @@ export async function prepareOrder(
   if (!choice) return null;
   if (choice.kind === "none") return { statements: [], idSql: "?", params: [null] };
   if (choice.kind === "existing") {
-    const found = await db.prepare("SELECT id FROM orders WHERE id = ?").bind(choice.id).first();
+    const found = await db.prepare("SELECT id FROM orders WHERE user_id = ? AND id = ?").bind(userId, choice.id).first();
     if (!found) throw notFound("Order");
     return { statements: [], idSql: "?", params: [choice.id] };
   }
@@ -150,14 +150,14 @@ export async function prepareOrder(
   let sellerSql = "NULL";
   const sellerParams: unknown[] = [];
   if (choice.subscription_id !== null) {
-    const sub = await db.prepare("SELECT id FROM subscriptions WHERE id = ?").bind(choice.subscription_id).first();
+    const sub = await db.prepare("SELECT id FROM subscriptions WHERE user_id = ? AND id = ?").bind(userId, choice.subscription_id).first();
     if (!sub) throw notFound("Subscription");
-    sellerSql = "(SELECT seller_id FROM subscriptions WHERE id = ?)";
-    sellerParams.push(choice.subscription_id);
+    sellerSql = "(SELECT seller_id FROM subscriptions WHERE user_id = ? AND id = ?)";
+    sellerParams.push(userId, choice.subscription_id);
   } else if (choice.seller) {
-    statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, choice.seller));
-    sellerSql = "(SELECT id FROM sellers WHERE name = ?)";
-    sellerParams.push(choice.seller);
+    statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING").bind(userId, choice.seller));
+    sellerSql = "(SELECT id FROM sellers WHERE user_id = ? AND name = ?)";
+    sellerParams.push(userId, choice.seller);
   }
   statements.push(
     db
@@ -179,10 +179,10 @@ export async function prepareOrder(
   return { statements, idSql: "(SELECT max(id) FROM orders)", params: [] };
 }
 
-export async function bagPrice(db: D1Database, bagId: number) {
-  const row = await db.prepare("SELECT order_id FROM bags WHERE id = ?").bind(bagId).first<{ order_id: number | null }>();
+export async function bagPrice(db: D1Database, userId: number, bagId: number) {
+  const row = await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>();
   if (!row?.order_id) return null;
-  const { orders, byOrder } = await readAll(db);
+  const { orders, byOrder } = await readAll(db, userId);
   const order = orders.find((o) => o.id === row.order_id);
   const bags = byOrder.get(row.order_id) ?? [];
   const bag = bags.find((b) => b.id === bagId);
@@ -195,8 +195,8 @@ export async function bagPrice(db: D1Database, bagId: number) {
   };
 }
 
-export async function getOrder(db: D1Database, id: number) {
-  const { orders, byOrder } = await readAll(db);
+export async function getOrder(db: D1Database, userId: number, id: number) {
+  const { orders, byOrder } = await readAll(db, userId);
   const order = orders.find((o) => o.id === id);
   if (!order) return null;
   const bags = byOrder.get(id) ?? [];
@@ -232,8 +232,8 @@ export async function getOrder(db: D1Database, id: number) {
 }
 export type OrderView = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 
-export async function listOrders(db: D1Database) {
-  const { orders, byOrder } = await readAll(db);
+export async function listOrders(db: D1Database, userId: number) {
+  const { orders, byOrder } = await readAll(db, userId);
   return orders.map((o) => {
     const added = byOrder.get(o.id)?.length ?? 0;
     return {
@@ -251,16 +251,16 @@ export async function listOrders(db: D1Database) {
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
 export async function updateOrder(db: D1Database, userId: number, patch: OrderUpdate) {
-  const found = await db.prepare("SELECT id FROM orders WHERE id = ?").bind(patch.id).first();
+  const found = await db.prepare("SELECT id FROM orders WHERE user_id = ? AND id = ?").bind(userId, patch.id).first();
   if (!found) throw notFound("Order");
   const sets: string[] = [];
   const params: unknown[] = [];
   const statements: D1PreparedStatement[] = [];
   if (patch.seller !== undefined) {
     if (patch.seller) {
-      statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, patch.seller));
-      sets.push("seller_id = (SELECT id FROM sellers WHERE name = ?)");
-      params.push(patch.seller);
+      statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING").bind(userId, patch.seller));
+      sets.push("seller_id = (SELECT id FROM sellers WHERE user_id = ? AND name = ?)");
+      params.push(userId, patch.seller);
     } else sets.push("seller_id = NULL");
   }
   for (const key of ["ordered_on", "items_cents", "shipping_cents", "tax_cents", "discount_cents", "total_cents", "note"] as const) {
@@ -270,26 +270,28 @@ export async function updateOrder(db: D1Database, userId: number, patch: OrderUp
     }
   }
   if (!sets.length) return;
-  statements.push(db.prepare(`UPDATE orders SET ${sets.join(", ")} WHERE id = ?`).bind(...params, patch.id));
+  statements.push(db.prepare(`UPDATE orders SET ${sets.join(", ")} WHERE user_id = ? AND id = ?`).bind(...params, userId, patch.id));
   await db.batch(statements);
 }
 
-export async function deleteOrder(db: D1Database, id: number) {
+export async function deleteOrder(db: D1Database, userId: number, id: number) {
   const [, deleted] = await db.batch([
-    db.prepare("UPDATE bags SET order_id = NULL WHERE order_id = ?").bind(id),
-    db.prepare("DELETE FROM orders WHERE id = ?").bind(id),
+    db.prepare("UPDATE bags SET order_id = NULL WHERE user_id = ? AND order_id = ?").bind(userId, id),
+    db.prepare("DELETE FROM orders WHERE user_id = ? AND id = ?").bind(userId, id),
   ]);
   if (deleted.meta.changes === 0) throw notFound("Order");
 }
 
-export async function listSubscriptions(db: D1Database, ordersPromise: Promise<OrderListItem[]> = listOrders(db)) {
+export async function listSubscriptions(db: D1Database, userId: number, ordersPromise: Promise<OrderListItem[]> = listOrders(db, userId)) {
   const [{ results }, orders] = await Promise.all([
     db
       .prepare(
         `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active, sub.ended
            FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
+          WHERE sub.user_id = ?
           ORDER BY sub.active DESC, s.name COLLATE NOCASE, sub.name COLLATE NOCASE`,
       )
+      .bind(userId)
       .all<{ id: number; seller: string; name: string | null; bags_per_box: number; price_cents: number; shipping_cents: number; tax_cents: number; active: number; ended: number }>(),
     ordersPromise,
   ]);
@@ -305,13 +307,13 @@ export type SubscriptionView = Awaited<ReturnType<typeof listSubscriptions>>[num
 
 export async function createSubscription(db: D1Database, userId: number, input: SubscriptionFields) {
   const [, inserted] = await db.batch([
-    db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, input.seller),
+    db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING").bind(userId, input.seller),
     db
       .prepare(
         `INSERT INTO subscriptions (user_id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active)
-         VALUES (?, (SELECT id FROM sellers WHERE name = ?), ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, (SELECT id FROM sellers WHERE user_id = ? AND name = ?), ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(userId, input.seller, input.name ?? null, input.bags_per_box, input.price_cents, input.shipping_cents, input.tax_cents, input.active ? 1 : 0),
+      .bind(userId, userId, input.seller, input.name ?? null, input.bags_per_box, input.price_cents, input.shipping_cents, input.tax_cents, input.active ? 1 : 0),
   ]);
   return { id: inserted.meta.last_row_id };
 }
@@ -321,9 +323,9 @@ export async function updateSubscription(db: D1Database, userId: number, patch: 
   const params: unknown[] = [];
   const statements: D1PreparedStatement[] = [];
   if (patch.seller !== undefined) {
-    statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, patch.seller));
-    sets.push("seller_id = (SELECT id FROM sellers WHERE name = ?)");
-    params.push(patch.seller);
+    statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING").bind(userId, patch.seller));
+    sets.push("seller_id = (SELECT id FROM sellers WHERE user_id = ? AND name = ?)");
+    params.push(userId, patch.seller);
   }
   for (const key of ["name", "bags_per_box", "price_cents", "shipping_cents", "tax_cents"] as const) {
     if (patch[key] !== undefined) {
@@ -343,25 +345,25 @@ export async function updateSubscription(db: D1Database, userId: number, patch: 
     params.push(active ? 1 : 0);
   }
   if (!sets.length) return;
-  statements.push(db.prepare(`UPDATE subscriptions SET ${sets.join(", ")} WHERE id = ?`).bind(...params, patch.id));
+  statements.push(db.prepare(`UPDATE subscriptions SET ${sets.join(", ")} WHERE user_id = ? AND id = ?`).bind(...params, userId, patch.id));
   const results = await db.batch(statements);
   if (results.at(-1)!.meta.changes === 0) throw notFound("Subscription");
 }
 
-export async function deleteSubscription(db: D1Database, id: number) {
-  const used = await db.prepare("SELECT count(*) AS n FROM orders WHERE subscription_id = ?").bind(id).first<{ n: number }>();
+export async function deleteSubscription(db: D1Database, userId: number, id: number) {
+  const used = await db.prepare("SELECT count(*) AS n FROM orders WHERE user_id = ? AND subscription_id = ?").bind(userId, id).first<{ n: number }>();
   if (used?.n) throw conflict("This subscription has boxes. End it instead, so its boxes keep their history.");
-  const res = await db.prepare("DELETE FROM subscriptions WHERE id = ?").bind(id).run();
+  const res = await db.prepare("DELETE FROM subscriptions WHERE user_id = ? AND id = ?").bind(userId, id).run();
   if (res.meta.changes === 0) throw notFound("Subscription");
 }
 
 /** What the bag form's Order field offers. */
-export async function orderChoices(db: D1Database, today: string, currentOrderId: number | null = null) {
-  const ordersPromise = listOrders(db);
+export async function orderChoices(db: D1Database, userId: number, today: string, currentOrderId: number | null = null) {
+  const ordersPromise = listOrders(db, userId);
   const [orders, subscriptions, sellers] = await Promise.all([
     ordersPromise,
-    listSubscriptions(db, ordersPromise),
-    db.prepare("SELECT name FROM sellers ORDER BY name COLLATE NOCASE").all<{ name: string }>(),
+    listSubscriptions(db, userId, ordersPromise),
+    db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId).all<{ name: string }>(),
   ]);
   const since = addDays(today, -60);
   const recent = orders
@@ -380,8 +382,8 @@ export type OrderChoices = Awaited<ReturnType<typeof orderChoices>>;
 
 const per100 = (cents: number, grams: number) => (grams > 0 ? Math.round((cents * 100) / grams) : 0);
 
-export async function loadSpend(db: D1Database, today: string, year = today.slice(0, 4)) {
-  const { orders, byOrder } = await readAll(db);
+export async function loadSpend(db: D1Database, userId: number, today: string, year = today.slice(0, 4)) {
+  const { orders, byOrder } = await readAll(db, userId);
   const inYear = orders.filter((o) => o.ordered_on.startsWith(year));
   const total = inYear.reduce((a, o) => a + o.total_cents, 0);
   const lastMonth = year === today.slice(0, 4) ? Number(today.slice(5, 7)) : 12;

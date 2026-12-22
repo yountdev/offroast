@@ -33,10 +33,10 @@ function readOptions(params: URLSearchParams): ExportOptions | string {
   return opts;
 }
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, locals }) => {
   const opts = readOptions(url.searchParams);
   if (typeof opts === "string") return new Response(opts, { status: 400 });
-  const file = await buildExport(env.DB, new Date(), opts);
+  const file = await buildExport(env.DB, locals.session!.userId, new Date(), opts);
   return new Response(JSON.stringify(file, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
