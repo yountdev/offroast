@@ -11,10 +11,11 @@
     {
       "name": "offroast-backup",
       "binding": "BACKUP",
-      "class_name": "BackupWorkflow",
-      "schedules": ["30 7 * * *"]
+      "class_name": "BackupWorkflow"
     }
   ],
+  // Workflow schedules need Workers Paid, so a Cron Trigger starts it.
+  "triggers": { "crons": ["30 7 * * *"] },
   "vars": {
     "ACCOUNT_ID": "02fc051406d93ebe7589c02d71b524db",
     "DATABASE_ID": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",
