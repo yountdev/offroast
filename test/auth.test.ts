@@ -1,5 +1,5 @@
 import { recordEvent } from "../src/lib/auth/events";
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
 import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
@@ -232,15 +232,39 @@ test("the network limit uses a hashed address", async () => {
   expect(limit.mock.calls[0][0].key).not.toContain("203.0.113.9");
 });
 
-test("Turnstile is skipped without a secret and fails closed with one", async () => {
-  const answer = (success: boolean) => vi.fn(async () => Response.json({ success })) as unknown as typeof fetch;
-  expect(await passesTurnstile(undefined, undefined)).toBe(true);
-  expect(await passesTurnstile("s", undefined, answer(true))).toBe(false);
-  expect(await passesTurnstile("s", "t", answer(true))).toBe(true);
-  expect(await passesTurnstile("s", "t", answer(false))).toBe(false);
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  expect(await passesTurnstile("s", "t", (async () => Promise.reject(new Error("down"))) as typeof fetch)).toBe(false);
-  error.mockRestore();
+describe("Turnstile", () => {
+  const answer = (body: object) => vi.fn(async () => Response.json(body)) as unknown as typeof fetch;
+  const good = { success: true, hostname: "coffee.example.com", action: "sign-in" };
+  const local = { origins: ["http://localhost:4321"], local: true };
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  test("without a secret, only local development gets through", async () => {
+    const fetcher = answer(good);
+    expect(await passesTurnstile(undefined, undefined, local, fetcher)).toBe(true);
+    expect(await passesTurnstile(undefined, "t", rp, fetcher)).toBe(false);
+    expect(await passesTurnstile("", "t", rp, fetcher)).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("TURNSTILE_SECRET_KEY"));
+  });
+
+  test("needs a token that passes", async () => {
+    expect(await passesTurnstile("s", undefined, rp, answer(good))).toBe(false);
+    expect(await passesTurnstile("s", "t", rp, answer(good))).toBe(true);
+    expect(await passesTurnstile("s", "t", rp, answer({ ...good, success: false }))).toBe(false);
+    expect(await passesTurnstile("s", "t", rp, (async () => Promise.reject(new Error("down"))) as typeof fetch)).toBe(false);
+  });
+
+  test("refuses a token from another site or form", async () => {
+    for (const wrong of [{ hostname: "evil.example.com" }, { hostname: undefined }, { action: "comment" }, { action: undefined }]) {
+      expect(await passesTurnstile("s", "t", rp, answer({ ...good, ...wrong }))).toBe(false);
+    }
+    const two = { ...rp, origins: ["https://other.example.com", ORIGIN] };
+    expect(await passesTurnstile("s", "t", two, answer(good))).toBe(true);
+  });
 });
 
 test("IPv6 addresses are limited by network", () => {

@@ -101,7 +101,7 @@ export const server = {
       input: z.object({ email: z.string().trim().max(320), invite: z.string().trim().max(40).optional(), "cf-turnstile-response": z.string().max(4096).optional() }),
       handler: async (input, ctx) => {
         await limitSignIn(ctx.request, "email");
-        if (!(await passesTurnstile(env.TURNSTILE_SECRET_KEY, input["cf-turnstile-response"]))) {
+        if (!(await passesTurnstile(env.TURNSTILE_SECRET_KEY, input["cf-turnstile-response"], relyingParty(env, ctx.request)))) {
           throw new ActionError({ code: "FORBIDDEN", message: "The spam check didn't go through. Try again, or use a passkey." });
         }
         await whenEmailWorks(env.DB).catch((err: Error) => {
