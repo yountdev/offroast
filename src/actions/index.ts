@@ -2,9 +2,10 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
+import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
 import { passesTurnstile, withinSignInLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
-import { LOGIN_COOKIE, clearLoginBrowser, emailSignIn, redeemLoginCode, setLoginBrowser } from "../lib/auth/email-link";
+import { LOGIN_COOKIE, clearLoginBrowser, emailConfirmCode, emailSignIn, redeemLoginCode, setLoginBrowser } from "../lib/auth/email-link";
 import { recordEvent } from "../lib/auth/events";
 import {
   authenticationOptions,
@@ -15,9 +16,10 @@ import {
   renamePasskey,
   verifyPasskey,
 } from "../lib/auth/passkeys";
-import { createSession, endAllSessions, endSession, endSessionByHash } from "../lib/auth/sessions";
-import { signedInRecently } from "../lib/auth/step-up";
-import { userForEmail } from "../lib/auth/users";
+import { createSession, endAllSessions, endSession, endSessionByHash, type Session, type SessionMethod } from "../lib/auth/sessions";
+import { findUserByEmail, userForEmail } from "../lib/auth/users";
+import { deviceName } from "../lib/device-name";
+import { account, needsRecentSignIn } from "./account";
 import { bags, options, pricing, settings, stats } from "./data";
 
 const webauthnResponse = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v);
@@ -28,11 +30,9 @@ async function limitSignIn(request: Request, kind: "email" | "passkey") {
   throw new ActionError({ code: "TOO_MANY_REQUESTS", message: "Too many tries. Wait a minute and try again." });
 }
 
-/** A borrowed or stolen session can't change how the account is signed in to. */
-function needsRecentSignIn(ctx: ActionAPIContext) {
-  const session = ctx.locals.session!;
-  if (!signedInRecently(session)) throw new ActionError({ code: "FORBIDDEN", message: "Confirm it's you first." });
-  return session;
+async function replaceSession(ctx: ActionAPIContext, session: Session, method: SessionMethod) {
+  await createSession(env.DB, ctx.cookies, session.userId, method, deviceName(ctx.request.headers.get("user-agent")));
+  await endSessionByHash(env.DB, session.idHash);
 }
 
 export const server = {
@@ -49,8 +49,9 @@ export const server = {
       handler: async ({ response }, ctx) => {
         const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
         if (!userId) throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again or use email." });
-        await createSession(env.DB, ctx.cookies, userId, "passkey");
-        await recordEvent(env.DB, userId, "signin_passkey");
+        const device = deviceName(ctx.request.headers.get("user-agent"));
+        await createSession(env.DB, ctx.cookies, userId, "passkey", device);
+        await recordEvent(env.DB, userId, "signin_passkey", device);
         return { ok: true };
       },
     }),
@@ -62,8 +63,34 @@ export const server = {
         const session = ctx.locals.session!;
         const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
         if (userId !== session.userId) throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again." });
-        await createSession(env.DB, ctx.cookies, userId, "passkey");
-        await endSessionByHash(env.DB, session.idHash);
+        await replaceSession(ctx, session, "passkey");
+        return { ok: true };
+      },
+    }),
+
+    /** The same, for people without a passkey at hand. */
+    sendConfirmCode: defineAction({
+      handler: async (_input, ctx) => {
+        await limitSignIn(ctx.request, "email");
+        const { email } = await accountOverview(env.DB, ctx.locals.session!);
+        const sent = await emailConfirmCode(env, relyingParty(env, ctx.request), email, setLoginBrowser(ctx.cookies)).catch(() => null);
+        if (sent === null) throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: "The code couldn't be sent. Try again in a minute." });
+        if (!sent) throw new ActionError({ code: "TOO_MANY_REQUESTS", message: "Too many codes sent. Try again later." });
+        return { email };
+      },
+    }),
+
+    confirmCode: defineAction({
+      input: z.object({ code: z.string().trim().max(20) }),
+      handler: async ({ code }, ctx) => {
+        const session = ctx.locals.session!;
+        const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
+        if (result === "wrong") throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't match. Check it and try again." });
+        if (result === "expired" || (await findUserByEmail(env.DB, result.email))?.id !== session.userId) {
+          throw new ActionError({ code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new one." });
+        }
+        clearLoginBrowser(ctx.cookies);
+        await replaceSession(ctx, session, "email");
         return { ok: true };
       },
     }),
@@ -92,8 +119,9 @@ export const server = {
           throw new ActionError({ code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new link." });
         }
         clearLoginBrowser(ctx.cookies);
-        await createSession(env.DB, ctx.cookies, userId, "email");
-        await recordEvent(env.DB, userId, "signin_email");
+        const device = deviceName(ctx.request.headers.get("user-agent"));
+        await createSession(env.DB, ctx.cookies, userId, "email", device);
+        await recordEvent(env.DB, userId, "signin_email", device);
         return { ok: true };
       },
     }),
@@ -113,6 +141,7 @@ export const server = {
         const passkey = await registerPasskey(env.DB, relyingParty(env, ctx.request), response, name, ctx.locals.session!.userId);
         if (!passkey) throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
         await recordEvent(env.DB, ctx.locals.session!.userId, "passkey_added", name);
+        waitUntil(notifyPasskeyChange(env, ctx.locals.session!.userId, "passkey_added"));
         return passkey;
       },
     }),
@@ -132,6 +161,7 @@ export const server = {
         const name = await deletePasskey(env.DB, session.userId, id, session.idHash);
         if (name === null) throw new ActionError({ code: "NOT_FOUND" });
         await recordEvent(env.DB, session.userId, "passkey_removed", name);
+        waitUntil(notifyPasskeyChange(env, session.userId, "passkey_removed"));
         return { ok: true };
       },
     }),
@@ -152,6 +182,7 @@ export const server = {
       },
     }),
   },
+  account,
   bags,
   options,
   stats,

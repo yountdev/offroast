@@ -4,12 +4,13 @@ import { DbError } from "./db/errors";
 export const LIMITS = {
   writesPerHour: 500,
   scrapesPerHour: 60,
+  emailsPerHour: 200,
   imageBytes: 30 * 1024 * 1024,
 };
 
 const hour = (now: number) => new Date(now).toISOString().slice(0, 13);
 
-const countUse = (db: D1Database, kind: "write" | "scrape", userId: number, now: number) =>
+const countUse = (db: D1Database, kind: "write" | "scrape" | "email", userId: number, now: number) =>
   db.prepare("INSERT INTO usage_counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1 RETURNING value").bind(`${kind}:${userId}:${hour(now)}`);
 
 const tooMany = () => new DbError("TOO_MANY_REQUESTS", "That's a lot of changes at once. Try again in an hour.");
@@ -30,6 +31,11 @@ export async function beforeWrite(db: D1Database, userId: number, now = Date.now
 export async function beforeScrape(db: D1Database, userId: number, now = Date.now()) {
   const uses = await countUse(db, "scrape", userId, now).first<{ value: number }>();
   if (uses!.value > LIMITS.scrapesPerHour) throw tooMany();
+}
+
+export async function beforeEmail(db: D1Database, now = Date.now()) {
+  const uses = await countUse(db, "email", SYSTEM_ID, now).first<{ value: number }>();
+  if (uses!.value > LIMITS.emailsPerHour) throw new Error("Hourly email limit reached");
 }
 
 export const pruneCounters = (db: D1Database, now = Date.now()) =>

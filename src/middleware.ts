@@ -8,6 +8,9 @@ import { HOME_TIME_ZONE } from "./shared/dates";
 const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
 
+const CLOSING_PAGE = "/closing";
+const CLOSING_ACTIONS = new Set(["account.keep", "auth.signOut"]);
+
 function secure(response: Response) {
   const headers = response.headers;
   try {
@@ -83,6 +86,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return new Response("Unauthorized", { status: 401 });
     }
     return context.redirect("/login", 303);
+  }
+
+  // An account waiting to be deleted can only be kept or signed out of.
+  if (session?.deletingAt && !isHelpPath && !isChangelogPath && !isDemo) {
+    if (isActionRequest ? !CLOSING_ACTIONS.has(actionName ?? "") : path !== CLOSING_PAGE) {
+      return isActionRequest || path.startsWith("/api/") ? new Response("This account is being deleted", { status: 403 }) : context.redirect(CLOSING_PAGE, 303);
+    }
   }
 
   if (session && path === "/login") return context.redirect("/", 303);

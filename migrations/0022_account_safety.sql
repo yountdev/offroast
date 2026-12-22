@@ -25,3 +25,6 @@ CREATE TRIGGER tags_limit BEFORE INSERT ON tags WHEN (SELECT count(*) FROM tags 
 CREATE TRIGGER roasters_limit BEFORE INSERT ON roasters WHEN (SELECT count(*) FROM roasters WHERE user_id = NEW.user_id) >= 1000 AND NOT EXISTS (SELECT 1 FROM roasters WHERE user_id = NEW.user_id AND name = NEW.name) BEGIN SELECT RAISE(ABORT, 'limit reached: 1,000 roasters'); END;
 CREATE TRIGGER origins_limit BEFORE INSERT ON origins WHEN (SELECT count(*) FROM origins WHERE user_id = NEW.user_id) >= 1000 AND NOT EXISTS (SELECT 1 FROM origins WHERE user_id = NEW.user_id AND name = NEW.name) BEGIN SELECT RAISE(ABORT, 'limit reached: 1,000 origins'); END;
 CREATE TRIGGER orders_limit BEFORE INSERT ON orders WHEN (SELECT count(*) FROM orders WHERE user_id = NEW.user_id) >= 5000 BEGIN SELECT RAISE(ABORT, 'limit reached: 5,000 orders'); END;
+
+-- Who asked to change their email. A code sent to the new address only works for them.
+ALTER TABLE login_tokens ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;

@@ -2,9 +2,10 @@ import type { AstroCookies } from "astro";
 import type { RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
+import { beforeEmail } from "../limits";
 import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
 
-type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM">;
+export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB">;
 
 const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
@@ -13,7 +14,7 @@ const MAX_PER_DAY = 20;
 /** Across every address, so sign-up emails can't be used to flood strangers. Members' own sign-in emails don't count. */
 const MAX_SIGNUPS_PER_HOUR = 20;
 const MAX_SIGNUPS_PER_DAY = 60;
-const MAX_CODE_ATTEMPTS = 5;
+export const MAX_CODE_ATTEMPTS = 5;
 export const LOGIN_COOKIE = "__Host-coffee_login";
 // No 0/O, 1/I/L, so a code reads the same on any screen.
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -21,23 +22,28 @@ export const CODE_LENGTH = 8;
 /** Tokens for anything else, such as confirming a new address, never sign anyone in. */
 const SIGNS_IN = "purpose IN ('signin', 'signup') AND email IS NOT NULL";
 
+/** A condition that holds while an address hasn't had too many emails lately. */
+export const withinAddressLimit = (email: string, now: number) => {
+  const sent = "(SELECT COUNT(*) FROM login_tokens WHERE email = ? AND created_at > ?)";
+  return { sql: `${sent} < ? AND ${sent} < ?`, binds: [email, iso(now - HOUR), MAX_PER_HOUR, email, iso(now - DAY), MAX_PER_DAY] };
+};
+
 /** Null when the address has had too many emails lately. */
 export async function issueLoginToken(db: D1Database, to: VerifiedEmail, browser: string, now = Date.now()): Promise<string | null> {
   const token = randomToken();
-  const sent = "(SELECT COUNT(*) FROM login_tokens WHERE email = ? AND created_at > ?)";
   const signups = "(SELECT COUNT(*) FROM login_tokens WHERE purpose = 'signup' AND created_at > ?)";
+  const limit = withinAddressLimit(to.email, now);
   const [, inserted] = await db.batch([
     db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)),
     db
       .prepare(
         `INSERT INTO login_tokens (token_hash, email, purpose, invite_hash, created_at, expires_at, browser_hash)
-         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${sent} < ? AND ${sent} < ?
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${limit.sql}
             AND (? != 'signup' OR (${signups} < ? AND ${signups} < ?))`,
       )
       .bind(
         await sha256(token), to.email, to.purpose, to.inviteHash, iso(now), iso(now + TOKEN_TTL), await sha256(browser),
-        to.email, iso(now - HOUR), MAX_PER_HOUR,
-        to.email, iso(now - DAY), MAX_PER_DAY,
+        ...limit.binds,
         to.purpose, iso(now - HOUR), MAX_SIGNUPS_PER_HOUR, iso(now - DAY), MAX_SIGNUPS_PER_DAY,
       ),
   ]);
@@ -141,12 +147,14 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 
 const FOOTER = (email: string) => ["", "If you didn't ask for this, you can ignore it.", "", `Sent to ${email} because someone entered it on Off Roast.`];
 
-async function send(env: MailEnv, to: string, subject: string, lines: string[]) {
-  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, ...FOOTER(to)].join("\n") });
+/** Counts every email the app sends, so a bug or abuse can't run through the quota. */
+export async function sendMail(env: MailEnv, to: string, subject: string, lines: string[], footer: string[] = FOOTER(to).slice(1)) {
+  await beforeEmail(env.DB);
+  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, "", ...footer].join("\n") });
 }
 
 const sendLink = (env: MailEnv, { email, purpose }: VerifiedEmail, link: string) =>
-  send(env, email, purpose === "signup" ? "Finish creating your Off Roast account" : "Sign in to Off Roast", [
+  sendMail(env, email, purpose === "signup" ? "Finish creating your Off Roast account" : "Sign in to Off Roast", [
     `Open this link to ${purpose === "signup" ? "finish creating your account" : "sign in to Off Roast"}. It works once and expires in 15 minutes.`,
     "",
     link,
@@ -155,11 +163,22 @@ const sendLink = (env: MailEnv, { email, purpose }: VerifiedEmail, link: string)
   ]);
 
 const sendCode = (env: MailEnv, { email, purpose }: VerifiedEmail, code: string) =>
-  send(env, email, purpose === "signup" ? `Off Roast sign-up code: ${code}` : `Off Roast sign-in code: ${code}`, [
+  sendMail(env, email, purpose === "signup" ? `Off Roast sign-up code: ${code}` : `Off Roast sign-in code: ${code}`, [
     `Type this code in the Off Roast app to ${purpose === "signup" ? "finish creating your account" : "sign in"}: ${code}`,
     "",
     "It works once and expires in 10 minutes.",
   ]);
+
+/** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
+export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: string, browser: string, now = Date.now()): Promise<boolean> {
+  const to: VerifiedEmail = { email, purpose: "signin", inviteHash: null };
+  const token = await issueLoginToken(env.DB, to, browser, now);
+  const code = token && (await issueLoginCode(env.DB, token, now));
+  if (!code) return false;
+  if (rp.local) console.log(`Sign-in code: ${code}`);
+  else await sendCode(env, to, code);
+  return true;
+}
 
 interface EmailRequest {
   email: string;

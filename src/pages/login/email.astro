@@ -5,6 +5,7 @@ import Base from "../../layouts/Base.astro";
 import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, issueLoginCode } from "../../lib/auth/email-link";
 import { createSession } from "../../lib/auth/sessions";
 import { recordEvent } from "../../lib/auth/events";
+import { deviceName } from "../../lib/device-name";
 import { userForEmail } from "../../lib/auth/users";
 
 let token = Astro.url.searchParams.get("t") ?? "";
@@ -18,9 +19,10 @@ if (Astro.request.method === "POST") {
   const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
   const userId = verified && (await userForEmail(env.DB, verified));
   if (userId) {
+    const device = deviceName(Astro.request.headers.get("user-agent"));
     clearLoginBrowser(Astro.cookies);
-    await createSession(env.DB, Astro.cookies, userId, "email");
-    await recordEvent(env.DB, userId, "signin_email");
+    await createSession(env.DB, Astro.cookies, userId, "email", device);
+    await recordEvent(env.DB, userId, "signin_email", device);
     return Astro.redirect("/settings/account?from=email", 303);
   }
 } else if (token) {

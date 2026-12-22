@@ -25,7 +25,7 @@ export interface VerifiedEmail {
 }
 
 export const normalizeEmail = (email: string) => email.trim().normalize("NFC").toLowerCase();
-const isEmail = (email: string) => email.length <= 254 && z.email().safeParse(email).success;
+export const isEmail = (email: string) => email.length <= 254 && z.email().safeParse(email).success;
 
 export const hashInvite = (code: string) => sha256(code.toUpperCase().replace(/[^0-9A-Z]/g, ""));
 

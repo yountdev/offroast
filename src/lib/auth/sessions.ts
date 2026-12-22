@@ -14,6 +14,8 @@ export interface Session {
   idHash: string;
   userId: number;
   timeZone: string;
+  /** Set while the account waits to be deleted. */
+  deletingAt?: string | null;
   method: SessionMethod;
   createdAt: string;
   expiresAt: string;
@@ -23,12 +25,16 @@ interface SessionRow {
   id_hash: string;
   user_id: number;
   time_zone: string;
+  deleting_at: string | null;
   method: SessionMethod;
   created_at: string;
   expires_at: string;
 }
 
 const ttl = (kind: SessionKind) => (kind === "bearer" ? BEARER_TTL : SESSION_TTL);
+
+/** Within a day, since that's how often a session in use is extended. */
+export const sessionLastUsed = (kind: SessionKind, expiresAt: string) => iso(Date.parse(expiresAt) - ttl(kind));
 
 async function insertSession(db: D1Database, userId: number, method: SessionMethod, kind: SessionKind, now: number, label: string | null = null) {
   const id = randomToken();
@@ -44,7 +50,7 @@ async function insertSession(db: D1Database, userId: number, method: SessionMeth
 async function lookupSession(db: D1Database, id: string, kind: SessionKind, now: number) {
   const idHash = await sha256(id);
   const row = await db
-    .prepare("SELECT s.id_hash, s.user_id, u.time_zone, s.method, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?")
+    .prepare("SELECT s.id_hash, s.user_id, u.time_zone, u.deleting_at, s.method, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?")
     .bind(idHash, kind, iso(now))
     .first<SessionRow>();
   if (!row) return null;
@@ -55,20 +61,22 @@ async function lookupSession(db: D1Database, id: string, kind: SessionKind, now:
     await db.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(expiresAt, idHash).run();
     refreshed = true;
   }
-  return { session: { idHash, userId: row.user_id, timeZone: row.time_zone, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
+  return { session: { idHash, userId: row.user_id, timeZone: row.time_zone, deletingAt: row.deleting_at, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
 }
 
-export async function createSession(db: D1Database, cookies: AstroCookies, userId: number, method: SessionMethod, now = Date.now()) {
-  const { id, expiresAt } = await insertSession(db, userId, method, "cookie", now);
+export async function createSession(db: D1Database, cookies: AstroCookies, userId: number, method: SessionMethod, label: string | null = null, now = Date.now()) {
+  const { id, expiresAt } = await insertSession(db, userId, method, "cookie", now, label);
   setCookie(cookies, id, expiresAt);
 }
+
+export const clearSessionCookie = (cookies: AstroCookies) => cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
 
 export async function readSession(db: D1Database, cookies: AstroCookies, now = Date.now()): Promise<Session | null> {
   const id = cookies.get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const found = await lookupSession(db, id, "cookie", now);
   if (!found) {
-    cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+    clearSessionCookie(cookies);
     return null;
   }
   if (found.refreshed) setCookie(cookies, id, Date.parse(found.session.expiresAt));
@@ -101,7 +109,7 @@ export async function endSessionByHash(db: D1Database, idHash: string) {
 
 export async function endSession(db: D1Database, cookies: AstroCookies, session: Session | null) {
   if (session) await endSessionByHash(db, session.idHash);
-  cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+  clearSessionCookie(cookies);
 }
 
 export async function endAllSessions(db: D1Database, cookies: AstroCookies, userId: number) {
@@ -109,7 +117,23 @@ export async function endAllSessions(db: D1Database, cookies: AstroCookies, user
     db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
   ]);
-  cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+  clearSessionCookie(cookies);
+}
+
+/** False when the user has no such session. */
+export async function endUserSession(db: D1Database, userId: number, idHash: string): Promise<boolean> {
+  const [, ended] = await db.batch([
+    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ? AND id_hash = ?)").bind(userId, idHash),
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND id_hash = ?").bind(userId, idHash),
+  ]);
+  return ended.meta.changes === 1;
+}
+
+export async function pruneSessions(db: D1Database, now = Date.now()) {
+  await db.batch([
+    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE expires_at < ?)").bind(iso(now)),
+    db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(iso(now)),
+  ]);
 }
 
 /** Signs the user out everywhere except the session they're using. */

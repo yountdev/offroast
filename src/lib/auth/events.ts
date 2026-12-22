@@ -2,7 +2,7 @@ import { DAY, iso } from "./time";
 
 const KEEP = 90 * DAY;
 
-export type SecurityEvent = "signin_passkey" | "signin_email" | "passkey_added" | "passkey_removed";
+export type SecurityEvent = "signin_passkey" | "signin_email" | "passkey_added" | "passkey_removed" | "email_changed" | "deletion_started" | "deletion_canceled";
 
 /**
  * `label` is a passkey or device name, never an IP address. Failures are only logged, since the sign-in

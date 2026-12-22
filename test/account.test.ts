@@ -1,0 +1,222 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { definitions } from "../src/actions/definitions";
+import { accountOverview, confirmEmailChange, GRACE_DAYS, keepAccount, purgeAccounts, requestEmailChange, scheduleDeletion, setTimeZone } from "../src/lib/auth/account";
+import { issueLoginToken, consumeLoginToken } from "../src/lib/auth/email-link";
+import { recordEvent } from "../src/lib/auth/events";
+import { createBearerSession, endUserSession, pruneSessions, readBearerSession, type Session } from "../src/lib/auth/sessions";
+import { findUserByEmail, OWNER_ID } from "../src/lib/auth/users";
+import { API_PREFIX, handleApi, type ApiEnv } from "../src/lib/api/v1";
+import { dataContext } from "../src/lib/data-context";
+import { deleteBag } from "../src/lib/db/trash";
+import { deviceName } from "../src/lib/device-name";
+import { storeBagImageBytes } from "../src/lib/scrape-image";
+import { localD1 } from "./helpers/d1";
+
+const T0 = Date.parse("2026-12-10T12:00:00Z");
+const DAY = 86_400_000;
+const OTHER = 2;
+const OWNER_EMAIL = "owner@example.com";
+let d1: Awaited<ReturnType<typeof localD1>>;
+const db = () => d1.db;
+
+interface Mail { to: string; subject: string; text: string }
+let sent: Mail[] = [];
+let env: ApiEnv;
+
+beforeAll(async () => {
+  d1 = await localD1();
+  env = {
+    DB: d1.db,
+    BACKUPS: d1.bucket,
+    MAIL_FROM: "coffee@example.com",
+    ORIGIN: "https://coffee.example.com",
+    RP_ID: "coffee.example.com",
+    EMAIL: { send: async (mail: Mail) => void sent.push(mail) },
+    SIGN_IN_LIMITER: { limit: async () => ({ success: true }) },
+  } as unknown as ApiEnv;
+}, 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(async () => {
+  sent = [];
+  await d1.reset();
+  await db().batch([
+    ...["devices", "sessions", "login_tokens", "security_events"].map((t) => db().prepare(`DELETE FROM ${t}`)),
+    db().prepare("DELETE FROM settings WHERE user_id > 1"),
+    db().prepare("DELETE FROM tombstones"),
+    db().prepare("DELETE FROM users WHERE id > 1"),
+    db().prepare("UPDATE users SET email = ?, deleting_at = NULL, time_zone = 'America/New_York' WHERE id = 1").bind(OWNER_EMAIL),
+    db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')").bind(OTHER),
+  ]);
+});
+
+async function signIn(userId: number, label = "iPhone", now = T0) {
+  const { token } = await createBearerSession(db(), userId, "email", label, now);
+  const request = new Request("https://coffee.example.com/", { headers: { Authorization: `Bearer ${token}` } });
+  return { token, session: (await readBearerSession(db(), request, now)) as Session };
+}
+const codeIn = (mail: Mail) => /code: ([A-Z0-9]{8})/.exec(mail.subject)![1];
+const count = (sql: string, ...binds: unknown[]) => db().prepare(sql).bind(...binds).first<number>("n");
+
+test("changing email needs the code from the new address, then signs out other devices", async () => {
+  const { session } = await signIn(OWNER_ID);
+  const other = await signIn(OWNER_ID, "iPad");
+  await requestEmailChange(env, session, " New@Example.com ", T0);
+  expect(sent.map((m) => m.to)).toEqual(["new@example.com"]);
+  const code = codeIn(sent[0]);
+
+  await expect(confirmEmailChange(env, session, "WRONGWRO", T0)).rejects.toThrow("didn't match");
+  await expect(confirmEmailChange(env, other.session, code, T0)).rejects.toThrow("expired");
+  await expect(confirmEmailChange(env, (await signIn(OTHER)).session, code, T0)).rejects.toThrow("expired");
+
+  const { email, notices } = await confirmEmailChange(env, session, code, T0);
+  expect(email).toBe("new@example.com");
+  await notices();
+  expect(sent.slice(1).map((m) => m.to).sort()).toEqual(["new@example.com", OWNER_EMAIL].sort());
+  expect(sent.slice(1).find((m) => m.to === OWNER_EMAIL)!.text).not.toContain("new@example.com");
+  expect((await findUserByEmail(db(), "new@example.com"))?.id).toBe(OWNER_ID);
+  expect(await findUserByEmail(db(), OWNER_EMAIL)).toBeNull();
+  const { devices, activity } = await accountOverview(db(), session, T0);
+  expect(devices).toMatchObject([{ label: "iPhone", current: true }]);
+  expect(activity[0].kind).toBe("email_changed");
+  await expect(confirmEmailChange(env, session, code, T0)).rejects.toThrow("expired");
+});
+
+test("an email change code never signs anyone in, and stops after 5 wrong tries", async () => {
+  const { session } = await signIn(OWNER_ID);
+  await requestEmailChange(env, session, "new@example.com", T0);
+  const row = await db().prepare("SELECT purpose, browser_hash FROM login_tokens").first();
+  expect(row).toEqual({ purpose: "change_email", browser_hash: session.idHash });
+  for (let i = 0; i < 5; i++) await expect(confirmEmailChange(env, session, "WRONGWRO", T0)).rejects.toThrow("didn't match");
+  await expect(confirmEmailChange(env, session, codeIn(sent[0]), T0)).rejects.toThrow("too many tries");
+});
+
+test("asking for an address that has an account looks the same but sends nothing", async () => {
+  const { session } = await signIn(OWNER_ID);
+  await expect(requestEmailChange(env, session, "b@example.com", T0)).resolves.toBeUndefined();
+  expect(sent).toEqual([]);
+  await expect(requestEmailChange(env, session, OWNER_EMAIL, T0)).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(requestEmailChange(env, session, "nope", T0)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});
+
+test("an address taken after the code was sent can't be claimed twice", async () => {
+  const { session } = await signIn(OWNER_ID);
+  await requestEmailChange(env, session, "new@example.com", T0);
+  await db().prepare("UPDATE users SET email = 'new@example.com' WHERE id = ?").bind(OTHER).run();
+  await expect(confirmEmailChange(env, session, codeIn(sent[0]), T0)).rejects.toThrow();
+  expect((await findUserByEmail(db(), OWNER_EMAIL))?.id).toBe(OWNER_ID);
+});
+
+test("a link sent to the old address stops working after a change", async () => {
+  const { session } = await signIn(OWNER_ID);
+  const link = (await issueLoginToken(db(), { email: OWNER_EMAIL, purpose: "signin", inviteHash: null }, "browser", T0))!;
+  await requestEmailChange(env, session, "new@example.com", T0);
+  await confirmEmailChange(env, session, codeIn(sent[0]), T0);
+  const verified = await consumeLoginToken(db(), link, "browser", T0);
+  expect(verified && (await findUserByEmail(db(), verified.email))).toBeNull();
+});
+
+test("devices are listed and ended only by their owner", async () => {
+  const mine = await signIn(OWNER_ID, "Chrome on Mac");
+  const theirs = await signIn(OTHER, "Theirs");
+  const phone = await signIn(OWNER_ID, "iPhone");
+  await signIn(OWNER_ID, "Expired", T0 - 100 * DAY);
+  const { devices } = await accountOverview(db(), mine.session, T0);
+  expect(devices.map((d) => [d.label, d.current])).toEqual([["Chrome on Mac", true], ["iPhone", false]]);
+  expect(devices[0].lastUsedAt).toBe(new Date(T0).toISOString());
+  expect(await endUserSession(db(), OWNER_ID, theirs.session.idHash)).toBe(false);
+  expect(await endUserSession(db(), OWNER_ID, phone.session.idHash)).toBe(true);
+  await pruneSessions(db(), T0);
+  expect(await count("SELECT count(*) AS n FROM sessions")).toBe(2);
+});
+
+test("time zones are checked", async () => {
+  expect(await setTimeZone(db(), OWNER_ID, "Asia/Tokyo")).toBe("Asia/Tokyo");
+  await expect(setTimeZone(db(), OWNER_ID, "Mars/Olympus")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});
+
+async function fill(userId: number) {
+  const ctx = { ...dataContext({ DB: d1.db, BACKUPS: d1.bucket }, userId), today: () => "2026-12-10" };
+  const make = (name: string) =>
+    definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name, roaster: "Sey", origin: "Peru", tasting_notes: ["Plum"], roast_date: "2026-11-01", order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-11-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2000 } }),
+      ctx,
+    );
+  const [bag, gone] = [await make("Kept"), await make("Gone")];
+  for (const { id } of [bag, gone]) expect(await storeBagImageBytes(d1.bucket, db(), userId, id, new Uint8Array(9).fill(id).buffer, "image/jpeg", null)).toMatchObject({ ok: true });
+  await definitions.bags.freeze.handler({ id: bag.id, today: "2026-11-05" }, ctx);
+  await deleteBag(db(), userId, gone.id);
+  await definitions.settings.update.handler({ weekly_grams: 300 } as never, ctx);
+  await recordEvent(db(), userId, "signin_email");
+}
+
+const TABLES = ["bags", "deleted_bags", "bag_tags", "freezes", "orders", "sellers", "tags", "roasters", "origins", "settings", "tombstones", "sessions", "security_events"];
+const rowsOf = async (userId: number) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count(`SELECT count(*) AS n FROM ${t} WHERE user_id = ?`, userId)])));
+const photosOf = async (userId: number) => (await d1.bucket.list({ prefix: `users/${userId}/` })).objects.length;
+
+test("a deleted account is purged after the grace period, and nobody else's data is touched", async () => {
+  await fill(OWNER_ID);
+  await fill(OTHER);
+  await signIn(OWNER_ID);
+  const { session } = await signIn(OTHER);
+  await db().prepare("UPDATE bags SET image_key = 'images/bags/old.jpg' WHERE user_id = ?").bind(OTHER).run();
+  await d1.bucket.put("images/bags/old.jpg", "x");
+  const [ownerRows, ownerPhotos] = [await rowsOf(OWNER_ID), await photosOf(OWNER_ID)];
+
+  await expect(scheduleDeletion(env, session, OWNER_EMAIL, T0)).rejects.toThrow("doesn't match");
+  const { notice } = await scheduleDeletion(env, session, "B@example.com", T0);
+  await notice();
+  expect(sent).toMatchObject([{ to: "b@example.com" }]);
+  expect(await count("SELECT count(*) AS n FROM sessions WHERE user_id = ?", OTHER)).toBe(0);
+
+  expect(await purgeAccounts(db(), d1.bucket, T0 + GRACE_DAYS * DAY - 1)).toBe(0);
+  expect(await purgeAccounts(db(), d1.bucket, T0 + GRACE_DAYS * DAY)).toBe(1);
+  expect(Object.values(await rowsOf(OTHER)).every((n) => n === 0)).toBe(true);
+  expect(await photosOf(OTHER)).toBe(0);
+  expect(await d1.bucket.head("images/bags/old.jpg")).toBeNull();
+  expect(await findUserByEmail(db(), "b@example.com")).toBeNull();
+  expect(await rowsOf(OWNER_ID)).toEqual(ownerRows);
+  expect(await photosOf(OWNER_ID)).toBe(ownerPhotos);
+});
+
+test("signing in during the grace period can keep the account, but not after", async () => {
+  const { session } = await signIn(OTHER);
+  await scheduleDeletion(env, session, "b@example.com", T0);
+  expect((await signIn(OTHER)).session.deletingAt).toBeTruthy();
+  expect(await keepAccount(db(), OTHER, T0 + 8 * DAY)).toBe(false);
+  expect(await keepAccount(db(), OTHER, T0 + DAY)).toBe(true);
+  expect((await signIn(OTHER)).session.deletingAt).toBeNull();
+  expect(await purgeAccounts(db(), d1.bucket, T0 + 30 * DAY)).toBe(0);
+});
+
+test("the API needs a recent sign-in to delete, and locks a closing account", async () => {
+  const call = async (token: string, method: string, path: string, body?: unknown) => {
+    const res = await handleApi(
+      new Request(`https://coffee.example.com${API_PREFIX}/${path}`, { method, headers: { Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined }),
+      env,
+      (userId, zone) => dataContext(env, userId, zone),
+    );
+    return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as Record<string, unknown>) };
+  };
+  const stale = await signIn(OTHER, "Old", Date.now() - 16 * 60_000);
+  const del = { email: "b@example.com" };
+  expect(await call(stale.token, "DELETE", "account", del)).toMatchObject({ status: 403 });
+  expect(await call(stale.token, "POST", "account/email", { email: "x@example.com" })).toMatchObject({ status: 403 });
+
+  const fresh = await signIn(OTHER, "New", Date.now());
+  expect(await call(fresh.token, "GET", "account")).toMatchObject({ status: 200, body: { email: "b@example.com", deleting_at: null } });
+  expect(await call(fresh.token, "DELETE", "account", del)).toMatchObject({ status: 200 });
+  expect(await call(fresh.token, "GET", "bags")).toMatchObject({ status: 401 });
+
+  const back = await signIn(OTHER, "Back", Date.now());
+  expect(await call(back.token, "GET", "bags")).toMatchObject({ status: 403 });
+  expect(await call(back.token, "GET", "account")).toMatchObject({ status: 200 });
+  expect(await call(back.token, "POST", "account/keep")).toMatchObject({ status: 204 });
+  expect(await call(back.token, "GET", "bags")).toMatchObject({ status: 200 });
+});
+
+test("device names come from the browser", () => {
+  expect(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1")).toBe("Safari on iPhone");
+  expect(deviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36")).toBe("Chrome on Mac");
+  expect(deviceName("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0")).toBe("Edge on Windows");
+  expect(deviceName(null)).toBeNull();
+});

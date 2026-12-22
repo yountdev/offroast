@@ -3,14 +3,15 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
+import { accountOverview, confirmEmailChange, keepAccount, notifyPasskeyChange, requestEmailChange, scheduleDeletion, setTimeZone } from "../auth/account";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
 import { withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
-import { createBearerSession, endSessionByHash, readBearerSession, type Session } from "../auth/sessions";
 import { signedInRecently } from "../auth/step-up";
+import { createBearerSession, endSessionByHash, endUserSession, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
 import { userForEmail } from "../auth/users";
 import { changesSince } from "../db/changes";
@@ -217,6 +218,51 @@ function needsRecentSignIn(call: Call) {
   return call.session!;
 }
 
+on("GET", "account", async ({ env, session }) => {
+  const { email, timeZone, devices, activity } = await accountOverview(env.DB, session!);
+  return {
+    email,
+    time_zone: timeZone,
+    deleting_at: session!.deletingAt ?? null,
+    sessions: devices.map((d) => ({ id: d.id, kind: d.kind, label: d.label, last_used_at: d.lastUsedAt, current: d.current })),
+    activity,
+  };
+});
+on("PATCH", "account", async (call) => {
+  const { time_zone } = parse(z.object({ time_zone: z.string().max(60) }), await bodyInput(call.request));
+  return { time_zone: await setTimeZone(call.env.DB, call.session!.userId, time_zone) };
+});
+on("DELETE", "account", async (call) => {
+  const session = needsRecentSignIn(call);
+  const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
+  const { deletingAt, notice } = await scheduleDeletion(call.env, session, email);
+  call.defer(notice());
+  return { deleting_at: deletingAt };
+});
+on("POST", "account/keep", async ({ env, session }) => {
+  if (!(await keepAccount(env.DB, session!.userId))) throw new ApiError("NOT_FOUND", "This account isn't being deleted, or it's too late to keep it.");
+  return new NoContent();
+});
+on("POST", "account/email", async (call) => {
+  const session = needsRecentSignIn(call);
+  const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
+  await requestEmailChange(call.env, session, email).catch((err) => {
+    if (err instanceof DbError) throw err;
+    throw new ApiError("BAD_REQUEST", "We couldn't send to that address. Check it and try again.");
+  });
+  return new NoContent();
+});
+on("POST", "account/email/verify", async (call) => {
+  const { code } = parse(z.object({ code: z.string().trim().max(20) }), await bodyInput(call.request));
+  const { email, notices } = await confirmEmailChange(call.env, call.session!, code);
+  call.defer(notices());
+  return { email };
+});
+on("DELETE", "account/sessions/:id", async ({ env, params, session }) => {
+  if (!(await endUserSession(env.DB, session!.userId, params.id))) throw new ApiError("NOT_FOUND", "Not found.");
+  return new NoContent();
+});
+
 on("GET", "auth/passkeys", ({ env, session }) => listPasskeys(env.DB, session!.userId));
 on("POST", "auth/passkeys/options", async (call) => registrationOptions(call.env.DB, needsRecentSignIn(call).userId, relyingParty(call.env as Env, call.request)));
 on("POST", "auth/passkeys", async (call) => {
@@ -228,6 +274,7 @@ on("POST", "auth/passkeys", async (call) => {
   const passkey = await registerPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response, name, call.session!.userId);
   if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
   await recordEvent(call.env.DB, call.session!.userId, "passkey_added", name);
+  call.defer(notifyPasskeyChange(call.env, call.session!.userId, "passkey_added"));
   return new Created(passkey);
 });
 
@@ -354,6 +401,8 @@ on("DELETE", "subscriptions/:id", async (call) => {
 
 on("GET", "changes", ({ env, url, session }) => changesSince(env.DB, session!.userId, url.searchParams.get("since")));
 
+const WHILE_CLOSING = new Set(["GET account", "POST account/keep", "POST auth/signout"]);
+
 function match(method: string, path: string) {
   const parts = path.split("/").filter(Boolean);
   let methodMismatch = false;
@@ -394,6 +443,9 @@ export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId:
     const session = found.route.auth ? await readBearerSession(env.DB, request) : null;
     if (found.route.auth && !session) {
       return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, { "WWW-Authenticate": 'Bearer realm="offroast"' });
+    }
+    if (session?.deletingAt && !WHILE_CLOSING.has(`${found.route.method} ${found.route.parts.join("/")}`)) {
+      return errorResponse("FORBIDDEN", "This account is being deleted. Keep it to go on using it.");
     }
     const result = await found.route.handler({
       request,

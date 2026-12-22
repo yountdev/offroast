@@ -1,6 +1,8 @@
 import { handle } from "@astrojs/cloudflare/handler";
 import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-association";
+import { purgeAccounts } from "./lib/auth/account";
 import { pruneEvents } from "./lib/auth/events";
+import { pruneSessions } from "./lib/auth/sessions";
 import { writeBackup } from "./lib/backup";
 import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
@@ -16,9 +18,11 @@ async function nightly(env: Env, time: Date) {
   const key = await writeBackup(env.DB, env.BACKUPS, time);
   console.log(`Backup written: ${key}`);
   await pruneTombstones(env.DB, time.getTime());
+  await pruneSessions(env.DB, time.getTime());
   await pruneEvents(env.DB, time.getTime());
   await pruneCounters(env.DB, time.getTime());
   await purgeDeletedBags(env.DB, env.BACKUPS, time.getTime());
+  await purgeAccounts(env.DB, env.BACKUPS, time.getTime());
 }
 
 async function reminders(env: Env, time: Date) {

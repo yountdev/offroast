@@ -1,0 +1,29 @@
+---
+import { actions } from "astro:actions";
+import Wordmark from "../components/landing/Wordmark.astro";
+import Base from "../layouts/Base.astro";
+
+const session = Astro.locals.session!;
+const kept = Astro.getActionResult(actions.account.keep);
+const signedOut = Astro.getActionResult(actions.auth.signOut);
+if (signedOut?.data) return Astro.redirect("/login", 303);
+if (kept?.data || !session.deletingAt) return Astro.redirect("/", 303);
+
+const date = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: session.timeZone }).format(new Date(session.deletingAt));
+const over = Date.parse(session.deletingAt) <= Date.now();
+---
+
+<Base title="Account being deleted" page="auth">
+  <main class="grid min-h-dvh place-items-center p-6">
+    <div class="card">
+      <div class="mb-4 flex"><Wordmark /></div>
+      <h1 class="page-title mb-3">{over ? "Your account is being deleted" : `Your account will be deleted on ${date}`}</h1>
+      <p class="muted mb-4">{over ? "It can’t be kept anymore." : "Until then you can keep it, with everything still in it."}</p>
+      {kept?.error && <p class="note note-error mb-4" role="alert">{kept.error.message}</p>}
+      <div class="flex flex-wrap gap-2">
+        {!over && <form data-astro-reload method="post" action={actions.account.keep}><button class="btn" type="submit">Keep my account</button></form>}
+        <form data-astro-reload method="post" action={actions.auth.signOut}><button class="btn btn-quiet" type="submit">Sign out</button></form>
+      </div>
+    </div>
+  </main>
+</Base>
