@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "offroast",
-      "database_id": "264d90a6-38d1-4c71-a400-80cfa05429af",
+      "database_id": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",
       "migrations_dir": "migrations"
     }
   ],
