@@ -3,8 +3,8 @@
 There are two kinds of backup. Use the SQL dump unless you only need the collection.
 
 If the Cloudflare account is gone, use the encrypted monthly copy in the private `offroast-offsite-backups` repository.
-Its README covers downloading and decrypting it, which needs the private key. Then continue here from step 2. Photos
-aren't in any of these backups.
+Its README covers downloading and decrypting it, which needs the private key, and putting the photos back. Then continue
+here from step 2. It's the only backup with photos.
 
 ## From a SQL dump
 
