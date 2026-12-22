@@ -120,7 +120,7 @@ describe("browser demo", () => {
         req.onsuccess = () => resolve(req.result);
       });
       const latest = (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort().at(-1)!.replace(".sql", "");
-      expect(keys).toEqual([`v8-${latest}`]);
+      expect(keys).toEqual([`v9-${latest}`]);
     } finally {
       vi.unstubAllGlobals();
     }

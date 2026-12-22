@@ -41,7 +41,7 @@ export function adapter(sql: Database): D1Database {
 }
 
 // A new migration reseeds saved demos. Bump the number when only the sample data changes.
-export const SNAPSHOT = `v8-${__DEMO_SCHEMA__}`;
+export const SNAPSHOT = `v9-${__DEMO_SCHEMA__}`;
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
