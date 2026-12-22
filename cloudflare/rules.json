@@ -1,0 +1,24 @@
+{
+  "http_request_firewall_custom": [
+    {
+      "description": "Block scanners looking for other software",
+      "action": "block",
+      "enabled": true,
+      "expression": "ends_with(http.request.uri.path, \".php\") or http.request.uri.path contains \"/.env\" or http.request.uri.path contains \"/.git/\" or starts_with(http.request.uri.path, \"/wp-\")"
+    }
+  ],
+  "http_ratelimit": [
+    {
+      "description": "Slow down floods from one visitor",
+      "action": "block",
+      "enabled": true,
+      "expression": "not starts_with(http.request.uri.path, \"/_astro/\") and not starts_with(http.request.uri.path, \"/demo-bags/\") and not starts_with(http.request.uri.path, \"/brand/\")",
+      "ratelimit": {
+        "characteristics": ["cf.colo.id", "ip.src"],
+        "period": 10,
+        "requests_per_period": 150,
+        "mitigation_timeout": 10
+      }
+    }
+  ]
+}
