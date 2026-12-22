@@ -71,12 +71,13 @@ jobs:
             for (const k of ["APP_DOMAIN", "OWNER_EMAIL", "MAIL_FROM"]) {
               if (!process.env[k]) throw new Error(`Missing secret: ${k}`);
             }
-            let cfg = fs.readFileSync("wrangler.jsonc", "utf8");
-            cfg = cfg
-              .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
-              .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
-              .replaceAll("coffee@example.com", process.env.MAIL_FROM);
-            fs.writeFileSync("wrangler.jsonc", cfg);
+            for (const file of ["wrangler.jsonc", "workers/backup/wrangler.jsonc"]) {
+              const cfg = fs.readFileSync(file, "utf8")
+                .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
+                .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
+                .replaceAll("coffee@example.com", process.env.MAIL_FROM);
+              fs.writeFileSync(file, cfg);
+            }
           '
       - name: Build
         env:
@@ -84,14 +85,15 @@ jobs:
         run: npm run build
       - name: Record a D1 restore point
         run: |
-          npx wrangler d1 time-travel info offroast --json --config wrangler.jsonc | tee bookmark.json
+          npx wrangler d1 time-travel info DB --json --config wrangler.jsonc | tee bookmark.json
           node -e '
             const { bookmark } = JSON.parse(require("node:fs").readFileSync("bookmark.json", "utf8"));
             if (!bookmark) throw new Error("No D1 bookmark");
             require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `D1 bookmark before migrations: \`${bookmark}\`\n`);
           '
-      - run: npx wrangler d1 migrations apply offroast --remote --config wrangler.jsonc
+      - run: npx wrangler d1 migrations apply DB --remote --config wrangler.jsonc
       - run: npx wrangler deploy
+      - run: npx wrangler deploy --config workers/backup/wrangler.jsonc
 
   preview:
     needs: check

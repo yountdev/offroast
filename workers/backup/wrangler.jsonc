@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "offroast-backup",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "DUMPS", "bucket_name": "offroast-dumps" }],
+  "send_email": [{ "name": "EMAIL", "destination_address": "owner@example.com" }],
+  "workflows": [
+    {
+      "name": "offroast-backup",
+      "binding": "BACKUP",
+      "class_name": "BackupWorkflow",
+      "schedules": ["30 7 * * *"]
+    }
+  ],
+  "vars": {
+    "ACCOUNT_ID": "02fc051406d93ebe7589c02d71b524db",
+    "DATABASE_ID": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",
+    "OWNER_EMAIL": "owner@example.com",
+    "MAIL_FROM": "coffee@example.com"
+  },
+  "observability": { "enabled": true }
+}
