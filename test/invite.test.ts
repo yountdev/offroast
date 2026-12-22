@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { newInvite } from "../scripts/invite.mjs";
-import { hashInvite, MAX_USERS, signupMode, userForEmail } from "../src/lib/auth/users";
+import { hashInvite, signupMode, userForEmail } from "../src/lib/auth/users";
 import { localD1 } from "./helpers/d1";
 
 test("the SQL holds the hash the sign-up check looks for, never the code", async () => {
@@ -11,7 +11,7 @@ test("the SQL holds the hash the sign-up check looks for, never the code", async
   expect(() => newInvite({ uses: 0 })).toThrow();
 });
 
-test("sign-ups close when the app is full or changes are paused", async () => {
+test("sign-ups close while changes are paused, however many accounts there are", async () => {
   const { db, dispose } = await localD1();
   const set = (key: string, value: string) => db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (0, ?, ?)").bind(key, value).run();
   const verified = { email: "new@example.com", purpose: "signup" as const, inviteHash: null };
@@ -21,8 +21,8 @@ test("sign-ups close when the app is full or changes are paused", async () => {
   expect(await signupMode(db)).toBe("closed");
   expect(await userForEmail(db, verified)).toBeNull();
   await set("service_mode", "normal");
-  await db.prepare(`INSERT INTO users (email, webauthn_user_id, created_at, verified_at) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${MAX_USERS - 1}) SELECT i || '@example.com', CAST(i AS BLOB), '', '' FROM n`).run();
-  expect(await signupMode(db)).toBe("closed");
-  expect(await userForEmail(db, verified)).toBeNull();
+  await db.prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100) SELECT i || '@example.com', CAST(i AS BLOB), '', '' FROM n").run();
+  expect(await signupMode(db)).toBe("open");
+  expect(await userForEmail(db, verified)).toBeGreaterThan(1);
   await dispose();
 }, 60_000);
