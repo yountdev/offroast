@@ -11,8 +11,10 @@
     signup?: "invite" | "open";
     invite?: string;
     canSignUp?: boolean;
+    /** The address sign-in emails come from. */
+    sender: string;
   }
-  let { siteKey, signup, invite = "", canSignUp = false }: Props = $props();
+  let { siteKey, signup, invite = "", canSignUp = false, sender }: Props = $props();
 
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
@@ -115,6 +117,7 @@
 
   {#if sent}
     <p class="note mt-6" tabindex="-1" bind:this={confirmation}>{signup === "invite" ? "Check your email. If your invite code is valid, a link is on its way." : signup ? "Check your email for a link to finish." : "Check your email. If that address has an account, a sign-in link is on its way."} It works once and expires in 15 minutes.</p>
+    <p class="muted mt-3 text-ui">The email comes from <span class="break-words">{sender}</span>. If you don’t see it in a minute, check your spam or junk folder and mark it “Not spam”.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
       <label class="muted text-ui leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
       <input
