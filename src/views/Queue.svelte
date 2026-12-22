@@ -74,7 +74,8 @@
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
-    </p>{:else}<p class="muted my-4">
-      Nothing in the queue. <a href={route("/add")}>Add a bag</a>.
-    </p>{/if}{/if}
+    </p>{:else}<div class="my-4 max-w-[34rem]">
+      <p class="muted m-0 mb-4">No bags on hand. Add one with its roast date, and Off Roast counts the days it rests.</p>
+      <a class="btn" href={route("/add")}>Add a bag</a>
+    </div>{/if}{/if}
 </div>

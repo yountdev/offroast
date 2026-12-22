@@ -41,7 +41,7 @@ export function adapter(sql: Database): D1Database {
 }
 
 // A new migration reseeds saved demos. Bump the number when only the sample data changes.
-const SNAPSHOT = `v7-${__DEMO_SCHEMA__}`;
+export const SNAPSHOT = `v8-${__DEMO_SCHEMA__}`;
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -51,6 +51,31 @@ async function storage() {
     req.onerror = () => reject(req.error);
   });
   return db;
+}
+
+/** The saved demo, without starting one. It can be from an older release if the demo hasn't been opened since. */
+export function readSnapshot() {
+  return new Promise<Uint8Array | undefined>((resolve, reject) => {
+    const req = indexedDB.open("offroast-demo", 1);
+    // Only runs when there's no demo yet. Aborting leaves nothing behind.
+    req.onupgradeneeded = () => req.transaction!.abort();
+    req.onerror = () => (req.error?.name === "AbortError" ? resolve(undefined) : reject(req.error));
+    req.onsuccess = () => {
+      const db = req.result;
+      const store = db.transaction("collection").objectStore("collection");
+      const keys = store.getAllKeys();
+      keys.onerror = () => reject(keys.error);
+      keys.onsuccess = () => {
+        const saved = keys.result.filter((key) => key !== "revision");
+        const read = store.get(saved.includes(SNAPSHOT) ? SNAPSHOT : (saved[0] ?? SNAPSHOT));
+        read.onsuccess = () => {
+          db.close();
+          resolve(read.result);
+        };
+        read.onerror = () => reject(read.error);
+      };
+    };
+  });
 }
 
 export class StaleDemoError extends Error {

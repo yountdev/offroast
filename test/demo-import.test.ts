@@ -1,0 +1,79 @@
+import initSqlJs from "sql.js";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { addedBags } from "../src/demo/added";
+import { populate } from "../src/demo/seed";
+import { importDemoBags } from "../src/lib/db/demo-import";
+import { getBag } from "../src/lib/db/bags";
+import { demoBags, type DemoBag } from "../src/shared/demo-bags";
+import { localD1 } from "./helpers/d1";
+
+const TODAY = "2026-12-13";
+const NEW = 2;
+let d1: Awaited<ReturnType<typeof localD1>>;
+beforeAll(async () => {
+  d1 = await localD1();
+  await d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')").bind(NEW).run();
+});
+afterAll(() => d1.dispose());
+beforeEach(() => d1.reset());
+
+async function demo() {
+  const sql = new (await initSqlJs()).Database();
+  populate(sql, TODAY);
+  return sql;
+}
+const send = (bags: ReturnType<typeof addedBags>) => demoBags.parse(bags.map(({ title: _, ...bag }) => bag));
+
+test("only bags added in the demo come along, with their roaster, tags and freezes", async () => {
+  const sql = await demo();
+  expect(addedBags(sql)).toEqual([]);
+  const last = Number(sql.exec("SELECT max(id) FROM bags")[0].values[0][0]);
+  sql.run("UPDATE roasters SET rest_min_days = 33 WHERE id = (SELECT min(id) FROM roasters)");
+  const roaster = sql.exec("SELECT id, name FROM roasters ORDER BY id LIMIT 1")[0].values[0];
+  sql.run("UPDATE bags SET name = 'Edited sample' WHERE id = 1");
+  // A new bag can get a deleted sample's id.
+  sql.run(`DELETE FROM bag_tags WHERE bag_id = ${last}`);
+  sql.run(`DELETE FROM freezes WHERE bag_id = ${last}`);
+  sql.run(`DELETE FROM bags WHERE id = ${last}`);
+  sql.run(`INSERT INTO bags (user_id, name, state, roaster_id, amount_g, roast_date) VALUES (1, 'Mine', 'frozen', ?, 250, '2026-12-01')`, [roaster[0]]);
+  sql.run(`INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (1, ${last}, '2026-12-05', 'sealed')`);
+  sql.run(`INSERT INTO bag_tags (user_id, bag_id, tag_id) SELECT 1, ${last}, id FROM tags WHERE kind = 'tasting_note' ORDER BY id LIMIT 2`);
+  sql.run("INSERT INTO bags (user_id, name, state) VALUES (1, 'Second', 'sealed')");
+
+  const added = addedBags(sql);
+  expect(added.map((b) => b.title)).toEqual(["Mine", "Second"]);
+  const made = await importDemoBags(d1.db, NEW, send(added));
+  expect(made.map((m) => m.key)).toEqual(added.map((b) => b.key));
+  const mine = await getBag(d1.db, NEW, made[0].id, TODAY);
+  expect(mine).toMatchObject({ name: "Mine", state: "frozen", amount_g: 250, days_rested: 4, roaster: { name: roaster[1] } });
+  expect(mine.tasting_notes).toHaveLength(2);
+  const kept = (table: string, column: string) => `SELECT name, ${column} FROM ${table} WHERE name IN (SELECT value FROM json_each(?)) ORDER BY name`;
+  for (const [table, column, names] of [["roasters", "rest_min_days", [String(roaster[1])]], ["tags", "family", mine.tasting_notes.map((t) => t.name)]] as const) {
+    const copied = (await d1.db.prepare(kept(table, column)).bind(JSON.stringify(names)).raw());
+    expect(copied, table).toEqual(sql.exec(kept(table, column), [JSON.stringify(names)])[0].values);
+  }
+  expect((await getBag(d1.db, NEW, made[1].id, TODAY)).tasting_notes).toEqual([]);
+  for (const table of ["bags", "bag_tags", "freezes", "roasters", "tags"]) expect(await d1.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE user_id <> ?`).bind(NEW).first("n"), table).toBe(0);
+});
+
+const bag = (over: Partial<DemoBag> = {}) => ({ key: "1", name: "A", state: "sealed", opened_on: null, emptied_on: null, tags: [], freezes: [], ...over });
+
+test("copying twice, even at once, makes one set of bags, and other bags block it", async () => {
+  const bags = demoBags.parse([bag(), bag({ key: "2", freezes: [{ started_on: "2026-12-01", ended_on: "2026-12-02", state_before: "sealed", mode: "bag" }] })]);
+  const results = await Promise.allSettled([importDemoBags(d1.db, NEW, bags), importDemoBags(d1.db, NEW, bags)]);
+  const made = await importDemoBags(d1.db, NEW, bags);
+  expect(made.map((m) => m.key)).toEqual(["1", "2"]);
+  expect(results).toEqual(Array(2).fill({ status: "fulfilled", value: made }));
+  await expect(importDemoBags(d1.db, NEW, bags.slice(0, 1))).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(await d1.db.prepare("SELECT (SELECT count(*) FROM bags) || '/' || (SELECT count(*) FROM freezes) AS n").first("n")).toBe("2/1");
+});
+
+test("the browser's data is checked", () => {
+  const ok = (over: Partial<DemoBag>) => demoBags.safeParse([bag(over)]).success;
+  expect(ok({})).toBe(true);
+  expect(ok({ name: "" })).toBe(false);
+  expect(ok({ state: "frozen" })).toBe(false);
+  expect(ok({ product_url: "javascript:alert(1)" })).toBe(false);
+  expect(ok({ freezes: [{ started_on: "2026-12-02", ended_on: "2026-12-01", state_before: "sealed", mode: "bag" }] })).toBe(false);
+  expect(demoBags.safeParse(Array(201).fill(bag())).success).toBe(false);
+});

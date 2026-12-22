@@ -1,0 +1,52 @@
+import type { Database } from "sql.js";
+import type { DemoBag } from "../shared/demo-bags";
+import { readSnapshot } from "./database";
+
+export interface AddedBags {
+  bags: (DemoBag & { title: string })[];
+  photo(key: string): File | null;
+}
+
+const rows = (sql: Database, query: string) => {
+  const [result] = sql.exec(query);
+  return result ? result.values.map((values) => Object.fromEntries(result.columns.map((c, i) => [c, values[i]]))) : [];
+};
+
+/** The bags someone added in the demo, without the samples it came with. SQLite can reuse a deleted sample's id, so its creation time has to match too. */
+export function addedBags(sql: Database): AddedBags["bags"] {
+  const bags = rows(
+    sql,
+    `SELECT CAST(b.id AS TEXT) AS key, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, r.name AS roaster, r.rest_min_days AS roaster_rest, o.name AS origin,
+            b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on
+       FROM bags b LEFT JOIN roasters r ON r.id = b.roaster_id LEFT JOIN origins o ON o.id = b.origin_id
+      WHERE NOT EXISTS (SELECT 1 FROM sample_bags s WHERE s.id = b.id AND s.created_at = b.created_at)
+      ORDER BY b.id LIMIT 200`,
+  );
+  return bags.map((bag) => {
+    const id = Number(bag.key);
+    return {
+      ...bag,
+      title: String(bag.name || [bag.roaster, bag.origin].filter(Boolean).join(", ") || "Unnamed bag"),
+      tags: rows(sql, `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id}`),
+      freezes: rows(sql, `SELECT started_on, ended_on, state_before, mode FROM freezes WHERE bag_id = ${id} ORDER BY id`),
+    } as unknown as AddedBags["bags"][number];
+  });
+}
+
+/** Reads this browser's demo, or null when there's nothing to bring along. Never creates or changes it. */
+export async function readAddedBags(): Promise<AddedBags | null> {
+  const snapshot = await readSnapshot();
+  if (!snapshot) return null;
+  const [{ default: init }, { default: wasm }] = await Promise.all([import("sql.js"), import("sql.js/dist/sql-wasm.wasm?url")]);
+  const SQL = await init({ locateFile: () => wasm });
+  const sql = new SQL.Database(snapshot);
+  const bags = addedBags(sql);
+  if (!bags.length) return null;
+  return {
+    bags,
+    photo(key) {
+      const [photo] = rows(sql, `SELECT p.data, p.mime FROM photos p JOIN bags b ON b.image_key = p.key WHERE b.id = ${Number(key)}`);
+      return photo ? new File([new Uint8Array(photo.data as Uint8Array)], "photo", { type: String(photo.mime) }) : null;
+    },
+  };
+}

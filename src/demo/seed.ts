@@ -18,5 +18,6 @@ export function populate(sql: Database, today: string) {
   const shifted = (text: string) => text.replace(/'([0-9]{4}-[0-9]{2}-[0-9]{2})\b/g, (_, date) => "'" + addDays(date, shift));
   sql.run(shifted(owned(seed)));
   sql.run(shifted(owned(pricing)));
+  sql.run("CREATE TABLE sample_bags AS SELECT id, created_at FROM bags");
   sql.run("CREATE TABLE photos (key TEXT PRIMARY KEY, data BLOB, mime TEXT)");
 }

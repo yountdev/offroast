@@ -8,7 +8,7 @@ import { asDbError } from "../src/lib/db/errors";
 import { deleteOption } from "../src/lib/db/options";
 import { deleteOrder } from "../src/lib/db/pricing";
 import { deleteBag, listDeletedBags, purgeDeletedBags, restoreBag } from "../src/lib/db/trash";
-import { beforeScrape, beforeWrite, LIMITS, pruneCounters } from "../src/lib/limits";
+import { beforeScrape, beforeWrite, isReadOnly, LIMITS, pruneCounters } from "../src/lib/limits";
 import { storeBagImageBytes, storeBagImageFromUrl } from "../src/lib/scrape-image";
 import { localD1 } from "./helpers/d1";
 
@@ -92,7 +92,9 @@ test("writes stop past the hourly limit or in read-only mode", async () => {
   await expect(beforeWrite(db(), OWNER_ID, T0)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   await beforeWrite(db(), OWNER_ID, T0 + 3_600_000);
 
+  expect(await isReadOnly(db())).toBe(false);
   await db().prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'service_mode', 'read_only')").run();
+  expect(await isReadOnly(db())).toBe(true);
   await expect(beforeWrite(db(), OWNER_ID, T0 + 3_600_000)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
   await pruneCounters(db(), T0 + 5 * 3_600_000);
   expect(await db().prepare("SELECT count(*) AS n FROM usage_counters").first("n")).toBe(0);

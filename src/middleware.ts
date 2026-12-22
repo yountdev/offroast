@@ -5,13 +5,16 @@ import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID } from "./lib/auth/users";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
-const PUBLIC_PAGES = new Set(["/login", "/login/email"]);
+const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup"]);
+/** Readable by anyone, signed in or not. */
+const OPEN_PAGES = new Set(["/changelog", "/privacy", "/terms"]);
 const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
 
 const CLOSING_PAGE = "/closing";
 const CLOSING_ACTIONS = new Set(["account.keep", "auth.signOut"]);
 
-function secure(response: Response) {
+/** `readsDemo` allows WebAssembly, which reads the demo's saved database. */
+function secure(response: Response, readsDemo = false) {
   const headers = response.headers;
   try {
     headers.set("X-Content-Type-Options", "nosniff");
@@ -20,7 +23,7 @@ function secure(response: Response) {
     headers.set("Cross-Origin-Opener-Policy", "same-origin");
     headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     // The dev server adds inline scripts of its own.
-    if (import.meta.env.PROD) headers.set("Content-Security-Policy", __CSP__);
+    if (import.meta.env.PROD) headers.set("Content-Security-Policy", readsDemo ? __CSP__.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : __CSP__);
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
   } catch {
     // immutable headers on redirects
@@ -79,11 +82,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isLandingPath = context.url.pathname === "/";
   const isPublicPage = PUBLIC_PAGES.has(path);
   const isHelpPath = path === "/help" || path.startsWith("/help/");
-  const isChangelogPath = path === "/changelog";
+  const isOpenPath = OPEN_PAGES.has(path);
   // Form actions continue to render the target route after the action runs.
   const isPublic = isActionRequest
     ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
-    : isDemo || isPublicPage || ((isLandingPath || isHelpPath || isChangelogPath) && (method === "GET" || method === "HEAD"));
+    : isDemo || isPublicPage || ((isLandingPath || isHelpPath || isOpenPath) && (method === "GET" || method === "HEAD"));
 
   if (!session && !isPublic) {
     if (isActionRequest || path === "/api" || path.startsWith("/api/")) {
@@ -93,13 +96,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // An account waiting to be deleted can only be kept or signed out of.
-  if (session?.deletingAt && !isHelpPath && !isChangelogPath && !isDemo) {
+  if (session?.deletingAt && !isHelpPath && !isOpenPath && !isDemo) {
     if (isActionRequest ? !CLOSING_ACTIONS.has(actionName ?? "") : path !== CLOSING_PAGE) {
       return isActionRequest || path.startsWith("/api/") ? new Response("This account is being deleted", { status: 403 }) : context.redirect(CLOSING_PAGE, 303);
     }
   }
 
-  if (session && path === "/login") return context.redirect("/", 303);
+  if (session && (path === "/login" || path === "/signup")) return context.redirect("/", 303);
 
-  return secure(await next());
+  return secure(await next(), path === "/welcome");
 });

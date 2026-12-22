@@ -2,7 +2,7 @@
 import { env } from "cloudflare:workers";
 import Wordmark from "../../components/landing/Wordmark.astro";
 import Base from "../../layouts/Base.astro";
-import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, issueLoginCode } from "../../lib/auth/email-link";
+import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink, issueLoginCode } from "../../lib/auth/email-link";
 import { createSession } from "../../lib/auth/sessions";
 import { recordEvent } from "../../lib/auth/events";
 import { deviceName } from "../../lib/device-name";
@@ -10,20 +10,21 @@ import { userForEmail } from "../../lib/auth/users";
 
 let token = Astro.url.searchParams.get("t") ?? "";
 const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
-let view: "sign-in" | "code" | "expired" | "missing" = "expired";
+let view: "sign-in" | "code" | "expired" | "missing" | "refused" = "expired";
 let code = "";
 
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   token = String(form.get("t") ?? "");
   const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
-  const userId = verified && (await userForEmail(env.DB, verified));
+  if (verified) view = "refused";
+  const userId = verified && (await userForEmail(env.DB, verified, String(form.get("tz") ?? "")));
   if (userId) {
     const device = deviceName(Astro.request.headers.get("user-agent"));
     clearLoginBrowser(Astro.cookies);
     await createSession(env.DB, Astro.cookies, userId, "email", device);
     await recordEvent(env.DB, userId, "signin_email", device);
-    return Astro.redirect("/settings/account?from=email", 303);
+    return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
   }
 } else if (token) {
   const check = await checkLoginToken(env.DB, token, browser);
@@ -34,6 +35,7 @@ if (Astro.request.method === "POST") {
   }
 }
 if (!token) view = "missing";
+const retry = view === "expired" && (await isSignupLink(env.DB, token)) ? "/signup" : "/login";
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
@@ -49,6 +51,7 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
           <form method="post">
             <h1 class="page-title mb-4">Confirm sign-in</h1>
             <input type="hidden" name="t" value={token} />
+            <input type="hidden" name="tz" data-time-zone />
             <button class="btn" type="submit">Sign in</button>
           </form>
         ) : view === "code" ? (
@@ -66,14 +69,25 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
             <p class="muted mb-5">This page needs the sign-in link from your email. If you don’t have one, request a new link.</p>
             <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
           </>
+        ) : view === "refused" ? (
+          <>
+            <h1 class="page-title mb-4">We couldn’t create your account</h1>
+            <p class="muted mb-5">Your invite may have expired or been used up, or sign-ups may have closed.</p>
+            <a class="btn btn-quiet" href="/signup">Back to sign-up</a>
+          </>
         ) : (
           <>
             <h1 class="page-title mb-4">Link expired</h1>
             <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
-            <a class="btn btn-quiet" href="/login">Get a new link</a>
+            <a class="btn btn-quiet" href={retry}>Get a new link</a>
           </>
         )
       }
     </div>
   </main>
 </Base>
+
+<script>
+  const zone = document.querySelector<HTMLInputElement>("[data-time-zone]");
+  if (zone) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+</script>

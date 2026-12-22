@@ -81,6 +81,10 @@
     if (!result) return;
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.filter((p) => p.id !== passkey.id);
+    // Lets the password manager drop it too, where the browser supports that.
+    (window.PublicKeyCredential as unknown as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined)
+      ?.signalUnknownCredential?.({ rpId: location.hostname, credentialId: passkey.id })
+      .catch(() => {});
     confirmRemove = null;
     showToast(`Removed passkey "${passkey.name}" and signed out your other devices.`);
   }

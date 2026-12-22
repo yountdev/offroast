@@ -71,6 +71,10 @@ export async function checkLoginToken(db: D1Database, token: string, browser: st
   return browser && row.browser_hash === (await sha256(browser)) ? "same-browser" : "other-browser";
 }
 
+/** Whether a link, even a dead one, was for creating an account. */
+export const isSignupLink = async (db: D1Database, token: string) =>
+  (await db.prepare("SELECT purpose FROM login_tokens WHERE token_hash = ?").bind(await sha256(token)).first("purpose")) === "signup";
+
 interface TokenRow {
   email: string;
   purpose: LoginPurpose;

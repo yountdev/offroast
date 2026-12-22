@@ -66,6 +66,7 @@
       </a>{:else}{null}{/if}{/if}
 </div>
 
+{#if allBags.length === 0}<p class="muted">Charts of your roasters, origins and flavors appear once you <a href={route("/add")}>add a bag</a>.</p>{:else}
 <nav aria-label="Sections" class="-mt-2 mb-6 -mx-5 flex gap-5 overflow-x-auto px-5 font-ui text-ui whitespace-nowrap [scrollbar-width:none] sm:mx-0 sm:px-0">
   {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(families.length > 0 ? [["flavors", "Flavors"]] : []), ...(spend ? [["spending", "Spending"]] : [])] as [id, label]}<a
       href={`#${id}`}
@@ -195,6 +196,8 @@
       </section>{/if}
   </div>
 </section>{/if}
+
+{/if}
 
 {#if spend}<section id="spending" tabindex="-1" class="scroll-mt-4 outline-none">
     <Spend {spend} />

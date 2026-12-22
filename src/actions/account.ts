@@ -4,10 +4,15 @@ import { env, waitUntil } from "cloudflare:workers";
 import { confirmEmailChange, keepAccount, requestEmailChange, scheduleDeletion, setTimeZone } from "../lib/auth/account";
 import { clearSessionCookie, endUserSession } from "../lib/auth/sessions";
 import { signedInRecently } from "../lib/auth/step-up";
+import { importDemoBags } from "../lib/db/demo-import";
 import { DbError } from "../lib/db/errors";
+import { beforeWrite } from "../lib/limits";
+import { demoBags } from "../shared/demo-bags";
 
-/** The page answers FORBIDDEN by asking for a passkey or an emailed code, then trying again. */
-/** A borrowed or stolen session can't change how the account is signed in to. */
+/**
+ * A borrowed or stolen session can't change how the account is signed in to.
+ * The page answers FORBIDDEN by asking for a passkey or an emailed code, then trying again.
+ */
 export function needsRecentSignIn(ctx: ActionAPIContext) {
   const session = ctx.locals.session!;
   if (!signedInRecently(session)) throw new ActionError({ code: "FORBIDDEN", message: "Confirm it's you first." });
@@ -30,6 +35,17 @@ export const account = {
       needsRecentSignIn(ctx);
       return { ok: true };
     },
+  }),
+
+  /** Brings along the bags someone added in the demo. Only an account with no bags can. */
+  importDemoBags: defineAction({
+    input: z.object({ bags: demoBags }),
+    handler: ({ bags }, ctx) =>
+      run(async () => {
+        const { userId } = ctx.locals.session!;
+        await beforeWrite(env.DB, userId);
+        return { bags: await importDemoBags(env.DB, userId, bags) };
+      }),
   }),
 
   setTimeZone: defineAction({
