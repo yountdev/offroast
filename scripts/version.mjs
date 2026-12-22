@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 
 const BASE = [1, 0, 0];
 export const TYPES = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"];
@@ -34,6 +35,12 @@ export function versionFrom(commits) {
 
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+}
+
+/** Name of the newest migration, such as "0017_subscription_name". */
+export function latestMigration() {
+  const files = readdirSync(new URL("../migrations/", import.meta.url)).filter((f) => f.endsWith(".sql"));
+  return files.sort().at(-1).replace(/\.sql$/, "");
 }
 
 export function buildInfo() {

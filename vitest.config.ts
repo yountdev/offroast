@@ -1,6 +1,7 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { latestMigration } from "./scripts/version.mjs";
 
 export default defineConfig({
   define: {
@@ -8,6 +9,7 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify("0000000"),
     __APP_BUILD__: JSON.stringify("1"),
     __APP_BUILT_AT__: JSON.stringify("2026-01-01T00:00:00.000Z"),
+    __DEMO_SCHEMA__: JSON.stringify(latestMigration()),
   },
   test: {
     projects: [
