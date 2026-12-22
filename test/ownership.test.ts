@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createBearerSession, readBearerSession } from "../src/lib/auth/sessions";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, freezeBag, updateBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, updateBag } from "../src/lib/db/bags";
 import { mergeOption, undoMerge } from "../src/lib/db/options";
 import { createSubscription, updateOrder } from "../src/lib/db/pricing";
 import { saveRestConfig, setRestEnabled } from "../src/lib/db/rest";
@@ -53,6 +53,21 @@ test("every write sets the owner", async () => {
     expect((await db.prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>())!.n, table).toBeGreaterThan(0);
     expect(await unowned(table, OTHER_ID), table).toBe(0);
   }
+});
+
+test("undoing a merge works after someone else got the old id", async () => {
+  const { db } = d1;
+  const a = await createBag(db, OTHER_ID, input({ roaster: "Sey", tasting_notes: ["Plum"] }), TODAY);
+  const b = await createBag(db, OTHER_ID, input({ roaster: "Sey Coffee", tasting_notes: ["Plums"] }), TODAY);
+  for (const [table, id, into] of [["roasters", b.roaster!.id, a.roaster!.id], ["tags", b.tasting_notes[0].id, a.tasting_notes[0].id]] as const) {
+    const { undo } = await mergeOption(db, OTHER_ID, { table, id, into });
+    await db.prepare(table === "tags" ? "INSERT INTO tags (id, user_id, kind, name) VALUES (?, ?, 'tasting_note', 'Taken')" : "INSERT INTO roasters (id, user_id, name) VALUES (?, ?, 'Taken')").bind(id, OWNER_ID).run();
+    await undoMerge(db, OTHER_ID, undo);
+    expect(await db.prepare(`SELECT name FROM ${table} WHERE id = ?`).bind(id).first("name")).toBe("Taken");
+  }
+  const after = await getBag(db, OTHER_ID, b.id, TODAY);
+  expect([after.roaster!.name, after.tasting_notes.map((t) => t.name)]).toEqual(["Sey Coffee", ["Plums"]]);
+  expect((await getBag(db, OTHER_ID, a.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
 });
 
 test("the database refuses a row that points at another user's row", async () => {

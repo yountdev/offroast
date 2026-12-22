@@ -14,12 +14,12 @@ Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` 
 2. Run them through `ASAuthorizationPlatformPublicKeyCredentialProvider`.
 3. `POST /auth/passkey` with `{ "response": <AuthenticationResponseJSON>, "device": "Matt's iPhone" }` returns `201 { token, expires_at }`.
 
-Email code (no cookie, no link to open):
+Email code (no cookie, no link to open; off with a 404 until `APPLE_APP_IDS` is set):
 
 1. `POST /auth/email` with `{ "email": "...", "invite"? }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. New addresses get one when sign-ups are open to them.
 2. `POST /auth/email/verify` with `{ request, code, device?, time_zone? }` returns `201 { token, expires_at }`.
 
-Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client.
+Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client. Adding one needs a token from the last 15 minutes: on 403 `FORBIDDEN`, sign in again and retry with the new token.
 
 ## Dates
 

@@ -151,7 +151,7 @@ describe("one user can't reach another's data", () => {
     expect((await exportSummary(db, B)).bags).toHaveLength(2);
     expect(await readBagImage(d1.bucket, db, B, a.bag)).toBeNull();
     expect(await renamePasskey(db, B, `key-${OWNER_ID}`, "x")).toBe(false);
-    expect(await deletePasskey(db, B, `key-${OWNER_ID}`)).toBeNull();
+    expect(await deletePasskey(db, B, `key-${OWNER_ID}`, "")).toBeNull();
     expect(await ownedByA()).toEqual(before);
   });
 
@@ -178,6 +178,32 @@ describe("one user can't reach another's data", () => {
     const keys = async (user: number) => (await changesSince(d1.db, user, since, Date.parse("2026-01-02"))).deleted.filter((t) => t.table === "bags").map((t) => t.key);
     expect(await keys(OWNER_ID)).toEqual([String(a.bag)]);
     expect(await keys(B)).toEqual([]);
+
+    // SQLite hands the deleted id to the next row, whoever adds it.
+    const insert = d1.db.prepare("INSERT INTO bags (id, user_id, name, state) VALUES (?, ?, 'New', 'sealed')").bind(a.bag, B);
+    await insert.run();
+    expect(await keys(OWNER_ID)).toEqual([String(a.bag)]);
+    await d1.db.prepare("DELETE FROM bags WHERE id = ?").bind(a.bag).run();
+    expect(await keys(OWNER_ID)).toEqual([String(a.bag)]);
+    expect(await keys(B)).toEqual([String(a.bag)]);
+  });
+
+  test("every sync trigger clears only its own user's tombstones", async () => {
+    const { results } = await d1.db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%_sync_insert'").all<{ sql: string }>();
+    expect(results).toHaveLength(10);
+    for (const { sql } of results) expect(sql).toContain("DELETE FROM tombstones WHERE user_id = NEW.user_id");
+  });
+
+  test("adding a passkey through the API needs a recent sign-in", async () => {
+    const env = { DB: d1.db, BACKUPS: d1.bucket, RP_ID: "coffee.example.com", ORIGIN: "https://coffee.example.com" } as unknown as ApiEnv;
+    const post = async (path: string, signedInAt: number) => {
+      const { token } = await createBearerSession(d1.db, B, "email", null, signedInAt);
+      return (await handleApi(new Request(`https://coffee.example.com/api/v1/${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}" }), env, (id) => dataContext(env, id))).status;
+    };
+    const old = Date.now() - 16 * 60_000;
+    expect(await post("auth/passkeys/options", old)).toBe(403);
+    expect(await post("auth/passkeys", old)).toBe(403);
+    expect(await post("auth/passkeys/options", Date.now())).toBe(200);
   });
 
   test("names are unique per user, not across users", async () => {

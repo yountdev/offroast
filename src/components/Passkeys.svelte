@@ -22,6 +22,8 @@
   let confirmRemove = $state<string | null>(null);
   let draft = $state("");
 
+  const CONFIRM_FIRST = "Confirm with a passkey to change this. Without one, sign out, then sign back in with an email link.";
+
   onMount(() => {
     supported = browserSupportsWebAuthn();
   });
@@ -39,8 +41,14 @@
   async function add() {
     busyAction = "add";
     error = "";
+    let confirmed = false;
     try {
-      const options = await actions.auth.registerOptions();
+      let options = await actions.auth.registerOptions();
+      if (options.error?.code === "FORBIDDEN") {
+        if (!(await confirmIdentity())) return void (error = CONFIRM_FIRST);
+        confirmed = true;
+        options = await actions.auth.registerOptions();
+      }
       if (options.error) throw new Error(options.error.message);
       const response = await startRegistration({ optionsJSON: options.data });
       const result = await actions.auth.register({ name: guessName(), response });
@@ -51,6 +59,8 @@
     } catch (err) {
       const name = err instanceof Error ? err.name : "";
       if (name === "InvalidStateError") error = "This device already has a passkey here.";
+      // Safari can refuse a second prompt from the same click.
+      else if (name === "NotAllowedError" && confirmed) error = "You’re confirmed. Choose Add a passkey again to finish.";
       else if (name !== "NotAllowedError") error = err instanceof Error ? err.message : "Couldn't add the passkey.";
     } finally {
       busyAction = null;
@@ -75,7 +85,7 @@
       if (await confirmIdentity()) result = await actions.auth.deletePasskey({ id: passkey.id });
       else {
         busyAction = null;
-        error = "Confirm with your passkey to remove it. If you’ve lost it, sign out, then sign back in with an email link.";
+        error = CONFIRM_FIRST;
         return;
       }
     }

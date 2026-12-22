@@ -2,10 +2,20 @@ import { sha256 } from "./crypto";
 
 type LimiterEnv = Pick<Env, "SIGN_IN_LIMITER">;
 
+/** One IPv6 customer usually holds a whole /64, so those addresses count as one. */
+export function networkOf(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? start : [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+}
+
 /** Approximate and per location. The limits per address in email-link.ts are the exact ones. */
 export async function withinSignInLimit(env: LimiterEnv, request: Request, kind: "email" | "passkey"): Promise<boolean> {
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const { success } = await env.SIGN_IN_LIMITER.limit({ key: `${kind}:${await sha256(ip)}` });
+  const { success } = await env.SIGN_IN_LIMITER.limit({ key: `${kind}:${await sha256(networkOf(ip))}` });
   return success;
 }
 

@@ -155,9 +155,15 @@ export async function renamePasskey(db: D1Database, userId: number, id: string, 
 }
 
 /** The removed passkey's name, or null if this user has no such passkey. */
-export async function deletePasskey(db: D1Database, userId: number, id: string) {
-  const row = await db.prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ? RETURNING name").bind(userId, id).first<{ name: string }>();
-  return row?.name ?? null;
+/** Also signs out every session but `keep`, in one step, so a failure can't leave a lost device signed in. */
+export async function deletePasskey(db: D1Database, userId: number, id: string, keep: string) {
+  const others = "user_id = ?1 AND id_hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?1 AND id = ?3)";
+  const [, , removed] = await db.batch<{ name: string }>([
+    db.prepare(`DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE ${others})`).bind(userId, keep, id),
+    db.prepare(`DELETE FROM sessions WHERE ${others}`).bind(userId, keep, id),
+    db.prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ? RETURNING name").bind(userId, id),
+  ]);
+  return removed.results[0]?.name ?? null;
 }
 
 function parseTransports(value: string | null): string[] | undefined {

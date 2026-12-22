@@ -57,7 +57,7 @@ The `production` environment needs these secrets:
 | --- | --- |
 | `OFFROAST_CLOUDFLARE_API_TOKEN` | Workers Scripts Edit, D1 Edit and Workers R2 Storage Read on the account, plus Workers Routes Edit and Zone Read on the domain |
 | `APP_DOMAIN` | The Worker's custom domain, such as `coffee.example.com` |
-| `OWNER_EMAIL` | The first account's email address, also used for backup alerts |
+| `OWNER_EMAIL` | The first account's email address when its database is created, also used for backup alerts. Changing it later doesn't change who can sign in |
 | `MAIL_FROM` | Sender address for sign-in emails, such as `coffee@example.com` |
 
 The `preview` environment needs its own `CLOUDFLARE_API_TOKEN`, without D1 access. The Cloudflare account ID is set in [`deploy.yml`](.github/workflows/deploy.yml).

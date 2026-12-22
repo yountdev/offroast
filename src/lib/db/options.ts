@@ -193,8 +193,8 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   const sameKind = table === "tags" ? " AND kind = ?" : "";
   const params = table === "tags" ? [from.name, from.kind] : [from.name];
   const clash = await db
-    .prepare(`SELECT id FROM ${table} WHERE id = ? OR (user_id = ? AND name = ?${sameKind})`)
-    .bind(from.id, userId, ...params)
+    .prepare(`SELECT id FROM ${table} WHERE user_id = ? AND (id = ? OR (name = ?${sameKind}))`)
+    .bind(userId, from.id, ...params)
     .first();
   if (clash) throw conflict(`"${from.name}" exists again, so the merge can't be undone.`);
   // The id comes from the client, so it has to be one this user deleted.
@@ -206,14 +206,17 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   await findOption(db, userId, table, into);
 
   const list = JSON.stringify(undo.bags);
+  // SQLite may have given the old id to someone else's row since. Null picks a new one.
+  const freeId = `(SELECT CASE WHEN EXISTS (SELECT 1 FROM ${table} WHERE id = ?) THEN NULL ELSE ? END)`;
+  const restoredId = `(SELECT id FROM ${table} WHERE user_id = ? AND name = ?${sameKind})`;
   const statements: D1PreparedStatement[] = [];
   if (table === "tags") {
     if (!from.kind) throw badRequest("Missing tag kind.");
     statements.push(
-      db.prepare("INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ?, ?, ?, ?)").bind(userId, from.id, from.kind, from.name, from.family ?? null),
+      db.prepare(`INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ${freeId}, ?, ?, ?)`).bind(userId, from.id, from.id, from.kind, from.name, from.family ?? null),
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT b.user_id, b.id, ? FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))")
-        .bind(from.id, userId, list),
+        .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT b.user_id, b.id, ${restoredId} FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`)
+        .bind(userId, ...params, userId, list),
       db
         .prepare("DELETE FROM bag_tags WHERE user_id = ? AND tag_id = ? AND bag_id IN (SELECT value FROM json_each(?))")
         .bind(userId, into, JSON.stringify(undo.added)),
@@ -221,13 +224,13 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   } else {
     statements.push(
       table === "roasters"
-        ? db.prepare("INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ?, ?, ?)").bind(userId, from.id, from.name, from.rest_min_days ?? null)
-        : db.prepare("INSERT INTO origins (user_id, id, name) VALUES (?, ?, ?)").bind(userId, from.id, from.name),
+        ? db.prepare(`INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ${freeId}, ?, ?)`).bind(userId, from.id, from.id, from.name, from.rest_min_days ?? null)
+        : db.prepare(`INSERT INTO origins (user_id, id, name) VALUES (?, ${freeId}, ?)`).bind(userId, from.id, from.id, from.name),
       db
         .prepare(
-          `UPDATE bags SET ${BAG_COLUMN[table]} = ?, updated_at = datetime('now') WHERE user_id = ? AND ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,
+          `UPDATE bags SET ${BAG_COLUMN[table]} = ${restoredId}, updated_at = datetime('now') WHERE user_id = ? AND ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,
         )
-        .bind(from.id, userId, into, list),
+        .bind(userId, ...params, userId, into, list),
     );
   }
   await db.batch(statements);

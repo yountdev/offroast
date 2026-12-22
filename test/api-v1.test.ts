@@ -25,6 +25,7 @@ beforeAll(async () => {
     RP_ID: "localhost",
     SIGN_IN_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     MAIL_FROM: "app@example.com",
+    APPLE_APP_IDS: "TEAM.app",
   };
 }, 60_000);
 afterAll(() => d1?.dispose());
@@ -76,6 +77,11 @@ describe("api v1 auth", () => {
 
     const wrong = await api("/auth/email/verify", { method: "POST", auth: null, json: { request, code: "AAAAAAAA" } });
     expect(wrong.status).toBe(401);
+    // Someone without an account never gets a code, and must not be told apart.
+    const { request: nobody } = (await (await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com" } })).json()) as { request: string };
+    await settle();
+    const none = await api("/auth/email/verify", { method: "POST", auth: null, json: { request: nobody, code: "AAAAAAAA" } });
+    expect([none.status, await none.json()]).toEqual([wrong.status, await wrong.json()]);
 
     const ok = await api("/auth/email/verify", { method: "POST", auth: null, json: { request, code, device: "iPhone" } });
     expect(ok.status).toBe(201);
@@ -84,6 +90,15 @@ describe("api v1 auth", () => {
 
     expect((await api("/auth/signout", { method: "POST", auth: session.token })).status).toBe(204);
     expect((await api("/auth/session", { auth: session.token })).status).toBe(401);
+  });
+
+  it("sends no email until an app is set up", async () => {
+    const { APPLE_APP_IDS } = env;
+    env.APPLE_APP_IDS = undefined;
+    const res = await api("/auth/email", { method: "POST", auth: null, json: { email: "owner@example.com" } });
+    env.APPLE_APP_IDS = APPLE_APP_IDS;
+    expect(res.status).toBe(404);
+    expect(deferred).toHaveLength(0);
   });
 
   it("answers any email the same way and only mails addresses with an account", async () => {

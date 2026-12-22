@@ -10,6 +10,9 @@ const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
 const MAX_PER_HOUR = 5;
 const MAX_PER_DAY = 20;
+/** Across every address, so sign-up emails can't be used to flood strangers. Members' own sign-in emails don't count. */
+const MAX_SIGNUPS_PER_HOUR = 20;
+const MAX_SIGNUPS_PER_DAY = 60;
 const MAX_CODE_ATTEMPTS = 5;
 export const LOGIN_COOKIE = "__Host-coffee_login";
 // No 0/O, 1/I/L, so a code reads the same on any screen.
@@ -22,17 +25,20 @@ const SIGNS_IN = "purpose IN ('signin', 'signup') AND email IS NOT NULL";
 export async function issueLoginToken(db: D1Database, to: VerifiedEmail, browser: string, now = Date.now()): Promise<string | null> {
   const token = randomToken();
   const sent = "(SELECT COUNT(*) FROM login_tokens WHERE email = ? AND created_at > ?)";
+  const signups = "(SELECT COUNT(*) FROM login_tokens WHERE purpose = 'signup' AND created_at > ?)";
   const [, inserted] = await db.batch([
     db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)),
     db
       .prepare(
         `INSERT INTO login_tokens (token_hash, email, purpose, invite_hash, created_at, expires_at, browser_hash)
-         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${sent} < ? AND ${sent} < ?`,
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${sent} < ? AND ${sent} < ?
+            AND (? != 'signup' OR (${signups} < ? AND ${signups} < ?))`,
       )
       .bind(
         await sha256(token), to.email, to.purpose, to.inviteHash, iso(now), iso(now + TOKEN_TTL), await sha256(browser),
         to.email, iso(now - HOUR), MAX_PER_HOUR,
         to.email, iso(now - DAY), MAX_PER_DAY,
+        to.purpose, iso(now - HOUR), MAX_SIGNUPS_PER_HOUR, iso(now - DAY), MAX_SIGNUPS_PER_DAY,
       ),
   ]);
   return inserted.meta.changes === 1 ? token : null;

@@ -4,9 +4,16 @@ const KEEP = 90 * DAY;
 
 export type SecurityEvent = "signin_passkey" | "signin_email" | "passkey_added" | "passkey_removed";
 
-/** `label` is a passkey or device name, never an IP address. */
+/**
+ * `label` is a passkey or device name, never an IP address. Failures are only logged, since the sign-in
+ * or change being recorded has already happened.
+ */
 export async function recordEvent(db: D1Database, userId: number, kind: SecurityEvent, label: string | null = null, now = Date.now()) {
-  await db.prepare("INSERT INTO security_events (user_id, kind, label, created_at) VALUES (?, ?, ?, ?)").bind(userId, kind, label, iso(now)).run();
+  try {
+    await db.prepare("INSERT INTO security_events (user_id, kind, label, created_at) VALUES (?, ?, ?, ?)").bind(userId, kind, label, iso(now)).run();
+  } catch (err) {
+    console.error("Security event not recorded", kind, err instanceof Error ? err.message : err);
+  }
 }
 
 export async function pruneEvents(db: D1Database, now = Date.now()) {

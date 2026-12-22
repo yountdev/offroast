@@ -4,8 +4,8 @@ import Wordmark from "../components/landing/Wordmark.astro";
 import Login from "../components/Login.svelte";
 import Base from "../layouts/Base.astro";
 
-// The key only works on the production domain.
-const siteKey = env.RP_ID === "localhost" ? undefined : env.TURNSTILE_SITE_KEY;
+// Only shown when the server checks it.
+const siteKey = env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY : undefined;
 ---
 
 <Base title="Sign in" page="auth">

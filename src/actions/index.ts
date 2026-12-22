@@ -1,5 +1,5 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import { ActionError, defineAction } from "astro:actions";
+import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
 import { passesTurnstile, withinSignInLimit } from "../lib/auth/abuse";
@@ -15,7 +15,7 @@ import {
   renamePasskey,
   verifyPasskey,
 } from "../lib/auth/passkeys";
-import { createSession, endAllSessions, endOtherSessions, endSession, endSessionByHash } from "../lib/auth/sessions";
+import { createSession, endAllSessions, endSession, endSessionByHash } from "../lib/auth/sessions";
 import { signedInRecently } from "../lib/auth/step-up";
 import { userForEmail } from "../lib/auth/users";
 import { bags, options, pricing, settings, stats } from "./data";
@@ -26,6 +26,13 @@ const passkeyName = z.string().trim().min(1).max(60);
 async function limitSignIn(request: Request, kind: "email" | "passkey") {
   if (await withinSignInLimit(env, request, kind)) return;
   throw new ActionError({ code: "TOO_MANY_REQUESTS", message: "Too many tries. Wait a minute and try again." });
+}
+
+/** A borrowed or stolen session can't change how the account is signed in to. */
+function needsRecentSignIn(ctx: ActionAPIContext) {
+  const session = ctx.locals.session!;
+  if (!signedInRecently(session)) throw new ActionError({ code: "FORBIDDEN", message: "Confirm it's you first." });
+  return session;
 }
 
 export const server = {
@@ -96,12 +103,13 @@ export const server = {
     }),
 
     registerOptions: defineAction({
-      handler: (_input, ctx) => registrationOptions(env.DB, ctx.locals.session!.userId, relyingParty(env, ctx.request)),
+      handler: async (_input, ctx) => registrationOptions(env.DB, needsRecentSignIn(ctx).userId, relyingParty(env, ctx.request)),
     }),
 
     register: defineAction({
       input: z.object({ name: passkeyName, response: webauthnResponse<RegistrationResponseJSON>() }),
       handler: async ({ name, response }, ctx) => {
+        needsRecentSignIn(ctx);
         const passkey = await registerPasskey(env.DB, relyingParty(env, ctx.request), response, name, ctx.locals.session!.userId);
         if (!passkey) throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
         await recordEvent(env.DB, ctx.locals.session!.userId, "passkey_added", name);
@@ -120,14 +128,9 @@ export const server = {
     deletePasskey: defineAction({
       input: z.object({ id: z.string() }),
       handler: async ({ id }, ctx) => {
-        const session = ctx.locals.session!;
-        const passkeys = await listPasskeys(env.DB, session.userId);
-        if (passkeys.length === 1 && passkeys[0].id === id && !signedInRecently(session)) {
-          throw new ActionError({ code: "FORBIDDEN", message: "Confirm it's you before removing your last passkey." });
-        }
-        const name = await deletePasskey(env.DB, session.userId, id);
+        const session = needsRecentSignIn(ctx);
+        const name = await deletePasskey(env.DB, session.userId, id, session.idHash);
         if (name === null) throw new ActionError({ code: "NOT_FOUND" });
-        await endOtherSessions(env.DB, session.userId, session.idHash);
         await recordEvent(env.DB, session.userId, "passkey_removed", name);
         return { ok: true };
       },

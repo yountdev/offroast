@@ -46,12 +46,7 @@ export async function changesSince(db: D1Database, userId: number, since: string
     cursor: (cursorRow.results[0] as { cursor: string }).cursor,
     full,
     changes: Object.fromEntries(SYNC_TABLES.map((t, i) => [t, (tables[i].results as Record<string, unknown>[]).map(({ user_id: _, ...row }) => row)])) as Changes["changes"],
-    deleted: (tombstones.results as { tbl: SyncTable; row_key: string; deleted_at: string }[]).map((r) => ({
-      table: r.tbl,
-      // Settings keys repeat across users, so their tombstones are stored as `user:key` (migrations/0020).
-      key: r.tbl === "settings" ? r.row_key.slice(r.row_key.indexOf(":") + 1) : r.row_key,
-      deleted_at: r.deleted_at,
-    })),
+    deleted: (tombstones.results as { tbl: SyncTable; row_key: string; deleted_at: string }[]).map((r) => ({ table: r.tbl, key: r.row_key, deleted_at: r.deleted_at })),
   };
 }
 

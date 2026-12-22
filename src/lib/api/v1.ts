@@ -10,6 +10,7 @@ import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
 import { createBearerSession, endSessionByHash, readBearerSession, type Session } from "../auth/sessions";
+import { signedInRecently } from "../auth/step-up";
 import { iso } from "../auth/time";
 import { userForEmail } from "../auth/users";
 import { changesSince } from "../db/changes";
@@ -22,12 +23,13 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER">;
+export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "APPLE_APP_IDS">;
 
-type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_SERVER_ERROR";
+type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
   UNSUPPORTED_MEDIA_TYPE: 415,
@@ -160,6 +162,8 @@ on(
   "POST",
   "auth/email",
   async (call) => {
+    // There's no spam check here, so it stays off until there's an app to use it.
+    if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     await limitSignIn(call, "email");
     const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
@@ -179,9 +183,9 @@ on(
       await bodyInput(call.request),
     );
     const result = await redeemLoginCode(call.env.DB, code, request);
-    if (result === "wrong") throw new ApiError("UNAUTHORIZED", "That code didn't match. Check it and try again.");
-    const userId = result === "expired" ? null : await userForEmail(call.env.DB, result, time_zone);
-    if (!userId) throw new ApiError("UNAUTHORIZED", "That code expired or had too many tries. Ask for a new one.");
+    const userId = typeof result === "string" ? null : await userForEmail(call.env.DB, result, time_zone);
+    // One answer for every failure: a wrong code only exists for addresses that got an email.
+    if (!userId) throw new ApiError("UNAUTHORIZED", "That code didn't work. Check it, or ask for a new one.");
     await recordEvent(call.env.DB, userId, "signin_email", device ?? null);
     return new Created(await createBearerSession(call.env.DB, userId, "email", device ?? null));
   },
@@ -199,9 +203,16 @@ on("POST", "auth/signout", async ({ env, session }) => {
   return new NoContent();
 });
 
+/** Sensitive actions need a token from the last 15 minutes. The app signs in again and retries with the new one. */
+function needsRecentSignIn(call: Call) {
+  if (!signedInRecently(call.session!)) throw new ApiError("FORBIDDEN", "Sign in again to do that.");
+  return call.session!;
+}
+
 on("GET", "auth/passkeys", ({ env, session }) => listPasskeys(env.DB, session!.userId));
-on("POST", "auth/passkeys/options", (call) => registrationOptions(call.env.DB, call.session!.userId, relyingParty(call.env as Env, call.request)));
+on("POST", "auth/passkeys/options", async (call) => registrationOptions(call.env.DB, needsRecentSignIn(call).userId, relyingParty(call.env as Env, call.request)));
 on("POST", "auth/passkeys", async (call) => {
+  needsRecentSignIn(call);
   const { name, response } = parse(
     z.object({ name: z.string().trim().min(1).max(60), response: webauthn<RegistrationResponseJSON>() }),
     await bodyInput(call.request),

@@ -57,9 +57,19 @@ DROP TRIGGER orders_owner_update;
 DROP TRIGGER subscriptions_owner_insert;
 DROP TRIGGER subscriptions_owner_update;
 
-ALTER TABLE tombstones ADD COLUMN user_id INTEGER REFERENCES users(id);
-UPDATE tombstones SET user_id = 1;
-UPDATE tombstones SET row_key = '1:' || row_key WHERE tbl = 'settings';
+-- The owner is part of the key: SQLite can give one user's deleted id to another user's new row.
+CREATE TABLE old_tombstones AS SELECT * FROM tombstones;
+DROP TABLE tombstones;
+CREATE TABLE tombstones (
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  tbl        TEXT NOT NULL,
+  row_key    TEXT NOT NULL,
+  deleted_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, tbl, row_key)
+);
+INSERT INTO tombstones (user_id, tbl, row_key, deleted_at) SELECT 1, tbl, row_key, deleted_at FROM old_tombstones;
+DROP TABLE old_tombstones;
+CREATE INDEX tombstones_deleted ON tombstones(deleted_at);
 CREATE INDEX tombstones_user ON tombstones(user_id, deleted_at);
 
 CREATE TABLE old_roasters AS SELECT * FROM roasters;
@@ -149,36 +159,36 @@ DROP TABLE old_orders;
 DROP TABLE old_bags;
 
 -- The same sync triggers as 0016, with the owner on each tombstone.
-CREATE TRIGGER subscriptions_sync_insert AFTER INSERT ON subscriptions BEGIN UPDATE subscriptions SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'subscriptions' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER subscriptions_sync_insert AFTER INSERT ON subscriptions BEGIN UPDATE subscriptions SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'subscriptions' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER subscriptions_sync_update AFTER UPDATE ON subscriptions WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE subscriptions SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER subscriptions_sync_delete AFTER DELETE ON subscriptions BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'subscriptions', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER orders_sync_insert AFTER INSERT ON orders BEGIN UPDATE orders SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'orders' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER orders_sync_insert AFTER INSERT ON orders BEGIN UPDATE orders SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'orders' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER orders_sync_update AFTER UPDATE ON orders WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE orders SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER orders_sync_delete AFTER DELETE ON orders BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'orders', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER bags_sync_insert AFTER INSERT ON bags BEGIN UPDATE bags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'bags' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER bags_sync_insert AFTER INSERT ON bags BEGIN UPDATE bags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'bags' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER bags_sync_update AFTER UPDATE ON bags WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE bags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER bags_sync_delete AFTER DELETE ON bags BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'bags', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER freezes_sync_insert AFTER INSERT ON freezes BEGIN UPDATE freezes SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'freezes' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER freezes_sync_insert AFTER INSERT ON freezes BEGIN UPDATE freezes SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'freezes' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER freezes_sync_update AFTER UPDATE ON freezes WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE freezes SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER freezes_sync_delete AFTER DELETE ON freezes BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'freezes', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER bag_tags_sync_insert AFTER INSERT ON bag_tags BEGIN UPDATE bag_tags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'bag_tags' AND row_key = NEW.bag_id || ':' || NEW.tag_id; END;
+CREATE TRIGGER bag_tags_sync_insert AFTER INSERT ON bag_tags BEGIN UPDATE bag_tags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'bag_tags' AND row_key = NEW.bag_id || ':' || NEW.tag_id; END;
 CREATE TRIGGER bag_tags_sync_update AFTER UPDATE ON bag_tags WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE bag_tags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER bag_tags_sync_delete AFTER DELETE ON bag_tags BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'bag_tags', OLD.bag_id || ':' || OLD.tag_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER roasters_sync_insert AFTER INSERT ON roasters BEGIN UPDATE roasters SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'roasters' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER roasters_sync_insert AFTER INSERT ON roasters BEGIN UPDATE roasters SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'roasters' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER roasters_sync_update AFTER UPDATE ON roasters WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE roasters SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER roasters_sync_delete AFTER DELETE ON roasters BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'roasters', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER origins_sync_insert AFTER INSERT ON origins BEGIN UPDATE origins SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'origins' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER origins_sync_insert AFTER INSERT ON origins BEGIN UPDATE origins SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'origins' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER origins_sync_update AFTER UPDATE ON origins WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE origins SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER origins_sync_delete AFTER DELETE ON origins BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'origins', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER sellers_sync_insert AFTER INSERT ON sellers BEGIN UPDATE sellers SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'sellers' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER sellers_sync_insert AFTER INSERT ON sellers BEGIN UPDATE sellers SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'sellers' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER sellers_sync_update AFTER UPDATE ON sellers WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE sellers SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER sellers_sync_delete AFTER DELETE ON sellers BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'sellers', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER tags_sync_insert AFTER INSERT ON tags BEGIN UPDATE tags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'tags' AND row_key = CAST(NEW.id AS TEXT); END;
+CREATE TRIGGER tags_sync_insert AFTER INSERT ON tags BEGIN UPDATE tags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'tags' AND row_key = CAST(NEW.id AS TEXT); END;
 CREATE TRIGGER tags_sync_update AFTER UPDATE ON tags WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE tags SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
 CREATE TRIGGER tags_sync_delete AFTER DELETE ON tags BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'tags', CAST(OLD.id AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-CREATE TRIGGER settings_sync_insert AFTER INSERT ON settings BEGIN UPDATE settings SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE tbl = 'settings' AND row_key = NEW.user_id || ':' || NEW.key; END;
+CREATE TRIGGER settings_sync_insert AFTER INSERT ON settings BEGIN UPDATE settings SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; DELETE FROM tombstones WHERE user_id = NEW.user_id AND tbl = 'settings' AND row_key = NEW.key; END;
 CREATE TRIGGER settings_sync_update AFTER UPDATE ON settings WHEN NEW.changed_at IS OLD.changed_at BEGIN UPDATE settings SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE rowid = NEW.rowid; END;
-CREATE TRIGGER settings_sync_delete AFTER DELETE ON settings BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'settings', OLD.user_id || ':' || OLD.key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+CREATE TRIGGER settings_sync_delete AFTER DELETE ON settings BEGIN INSERT OR REPLACE INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (OLD.user_id, 'settings', OLD.key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
 
 -- A row needs an owner and can't point at another user's row.
 CREATE TRIGGER bags_owner_insert BEFORE INSERT ON bags WHEN NEW.user_id IS NULL OR EXISTS (SELECT 1 FROM roasters WHERE id = NEW.roaster_id AND user_id <> NEW.user_id) OR EXISTS (SELECT 1 FROM origins WHERE id = NEW.origin_id AND user_id <> NEW.user_id) OR EXISTS (SELECT 1 FROM orders WHERE id = NEW.order_id AND user_id <> NEW.user_id) BEGIN SELECT RAISE(ABORT, 'owner mismatch'); END;

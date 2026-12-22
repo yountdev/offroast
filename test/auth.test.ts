@@ -1,5 +1,6 @@
+import { recordEvent } from "../src/lib/auth/events";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
+import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
 import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
 import { authenticationOptions, deletePasskey, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
@@ -180,8 +181,15 @@ describe("passkeys", () => {
     expect(await signIn(mine)).toBe(OWNER_ID);
     expect(await signIn(theirs)).toBe(other);
 
-    expect(await deletePasskey(db(), other, mine.id)).toBeNull();
-    expect(await deletePasskey(db(), OWNER_ID, mine.id)).toBe("Mac");
+    const read = (token: string) => readBearerSession(db(), new Request(ORIGIN, { headers: { Authorization: `Bearer ${token}` } }));
+    const [here, there] = await Promise.all([1, 2].map(() => createBearerSession(db(), OWNER_ID, "email", null)));
+    const keep = (await read(here.token))!.idHash;
+    expect(await deletePasskey(db(), other, mine.id, "")).toBeNull();
+    expect(await deletePasskey(db(), OWNER_ID, "missing", keep)).toBeNull();
+    expect(await read(there.token)).not.toBeNull();
+    expect(await deletePasskey(db(), OWNER_ID, mine.id, keep)).toBe("Mac");
+    expect(await read(there.token)).toBeNull();
+    expect(await read(here.token)).not.toBeNull();
     expect(await signIn(mine)).toBeNull();
   });
 
@@ -238,5 +246,30 @@ test("Turnstile is skipped without a secret and fails closed with one", async ()
   expect(await passesTurnstile("s", "t", answer(false))).toBe(false);
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await passesTurnstile("s", "t", (async () => Promise.reject(new Error("down"))) as typeof fetch)).toBe(false);
+  error.mockRestore();
+});
+
+test("IPv6 addresses are limited by network", () => {
+  expect(networkOf("203.0.113.9")).toBe("203.0.113.9");
+  expect(networkOf("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2");
+  expect(networkOf("2001:0DB8:0001:0002::ffff")).toBe("2001:db8:1:2");
+  expect(networkOf("2001:db8::1")).toBe("2001:db8:0:0");
+  expect(networkOf("::1")).toBe("0:0:0:0");
+});
+
+test("sign-up emails share one limit, and members can still sign in past it", async () => {
+  await db().prepare("DELETE FROM login_tokens").run();
+  const ask = (email: string, purpose: "signin" | "signup", now = T0) => issueLoginToken(db(), { email, purpose, inviteHash: null }, "b", now);
+  for (let i = 0; i < 20; i++) expect(await ask(`s${i}@example.com`, "signup")).toBeTruthy();
+  expect(await ask("late@example.com", "signup")).toBeNull();
+  expect(await ask("owner@example.com", "signin")).toBeTruthy();
+  for (const hour of [2, 4]) for (let i = 0; i < 20; i++) expect(await ask(`h${hour}-${i}@example.com`, "signup", T0 + hour * 60 * MIN)).toBeTruthy();
+  expect(await ask("tomorrow@example.com", "signup", T0 + 6 * 60 * MIN)).toBeNull();
+});
+
+test("a failed activity log doesn't fail the sign-in", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(recordEvent(db(), 999, "signin_email")).resolves.toBeUndefined();
+  expect(error).toHaveBeenCalledOnce();
   error.mockRestore();
 });

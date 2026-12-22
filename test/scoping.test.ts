@@ -14,6 +14,7 @@ const ALLOWED = [
   /^EXISTS \(SELECT 1 FROM bag_tags x/, // a clause inside bagWhere
   /^DELETE FROM tombstones WHERE deleted_at < \?$/, // nightly prune, for everyone
   /^UPDATE passkeys SET counter = \?/, // the passkey that just signed in
+  /^\(SELECT CASE WHEN EXISTS \(SELECT 1 FROM \$\{table\} WHERE id = \?\) THEN NULL/, // whether an id is free, which all users share
 ];
 
 test("every query on user data names its user", () => {
