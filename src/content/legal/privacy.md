@@ -10,7 +10,7 @@ The rest of this page has the details.
 
 ## Who runs it
 
-Off Roast is a small app run by Matt Yount in the United States. It has no ads, it doesn’t track you across other sites, and your data is never sold.
+Off Roast is a small app run by an independent developer in the United States. It has no ads, it doesn’t track you across other sites, and your data is never sold.
 
 For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app).
 

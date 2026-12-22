@@ -1,4 +1,4 @@
-Off Roast is a free app for keeping track of coffee, run by Matt Yount. By making an account, you agree to these terms.
+Off Roast is a free app for keeping track of coffee, run by an independent developer. By making an account, you agree to these terms.
 
 ## Your account
 
@@ -20,7 +20,7 @@ Don’t try to reach other people’s data, get around the limits, or upload any
 
 Backups normally run every night for the database and once a month for photos, but export a copy of your data now and then. Exports don’t include photos, so keep your own copies of those.
 
-As far as the law allows, Matt Yount isn’t liable for lost data or other losses from using Off Roast. Nothing here limits rights or liability that the law doesn’t allow to be limited.
+As far as the law allows, the developer of Off Roast isn’t liable for lost data or other losses from using Off Roast. Nothing here limits rights or liability that the law doesn’t allow to be limited.
 
 ## Changes
 
