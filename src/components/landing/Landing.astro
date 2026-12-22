@@ -11,11 +11,10 @@ import StateChip from "../bags/StateChip.svelte";
 import snapshot from "../../demo/queue-snapshot.json";
 import type { QueueSnapshot } from "../../demo/snapshot";
 import { env } from "cloudflare:workers";
-import { signupMode } from "../../lib/auth/users";
+import { pageMode } from "../../lib/auth/users";
 import { nextToOpen } from "../../lib/rest-ui";
 
-// The homepage should load even when the database doesn't.
-const mode = await signupMode(env.DB).catch(() => "closed" as const);
+const mode = await pageMode(Astro.request, env.DB);
 const signupLabel = mode === "invite" ? "Have an invite? Create an account" : "Create an account";
 
 const { onHand } = (snapshot as QueueSnapshot).data;
