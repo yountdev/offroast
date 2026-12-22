@@ -16,11 +16,12 @@ beforeEach(() => {
   getActionContext.mockReset().mockReturnValue({});
 });
 
-function request(path: string, init?: RequestInit) {
+function request(path: string, init?: RequestInit, routePattern = "") {
   const context = createContext({
     request: new Request(new URL(path, "https://offroast.example"), init),
     defaultLocale: "",
   });
+  Object.defineProperty(context, "routePattern", { value: routePattern });
   const next = vi.fn(async () => new Response("Rendered"));
   const response = Promise.resolve(onRequest(context, next)).then((result) => {
     if (!result) throw new Error("Expected a middleware response");
@@ -144,6 +145,18 @@ describe("anonymous route and action guards", () => {
       expect(next).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("unknown URLs", () => {
+  it.each([undefined, { headers: { Cookie: SESSION_COOKIE + "=session-token" } }, { method: "POST" }])("get a 404 without a session lookup (%j)", async (init) => {
+    const { next, response } = request("/wp-login.php", init, "/404");
+    const result = await response;
+
+    expect(result.status).toBe(404);
+    expect(next).not.toHaveBeenCalled();
+    expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(prepare).not.toHaveBeenCalled();
+  });
 });
 
 describe("referral links", () => {

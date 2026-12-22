@@ -38,11 +38,27 @@ test("signed-in, private and unusual requests always render", async () => {
   await always("/", { init: { headers: { Cookie: `a=b; ${SESSION_COOKIE}=token` } } });
   await always("/", { extra: { DEV_BYPASS_AUTH: "1" } });
   await always("/", { init: { method: "POST" } });
-  await always("/?view=frozen");
+  await always("/?ref=reddit");
   for (const path of ["/login", "/signup", "/all", "/settings/account", "/api/export"]) await always(path);
   await always("/help/nope", { page: () => new Response(null, { status: 404 }) });
   await always("/help", { page: () => new Response("x", { headers: { "Set-Cookie": "a=b" } }) });
   expect(store.size).toBe(0);
+});
+
+test.each(["/?x=1", "/?view=frozen", "/?ref=a%20b", "/help?x=1", "/help/freezing?a=1&b=2", "/changelog?", "/r/reddit?x=1"])("%s uses the saved copy", async (path) => {
+  await visits(path.split("?")[0]);
+  expect((await visits(path)).renders).toBe(0);
+  expect(store.size).toBe(1);
+});
+
+test("HEAD uses the saved copy without a body, and never saves one", async () => {
+  expect((await visits("/help", { init: { method: "HEAD" } })).renders).toBe(2);
+  expect(store.size).toBe(0);
+  await visits("/help");
+  const { renders, last } = await visits("/help", { init: { method: "HEAD" } });
+  expect(renders).toBe(0);
+  expect(await last.text()).toBe("");
+  expect(last.headers.get("X-Frame-Options")).toBe("DENY");
 });
 
 test("referral links share the homepage's copy", async () => {
