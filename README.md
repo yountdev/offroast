@@ -86,6 +86,10 @@ npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT IN
 
 `node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
 
+## Pausing changes
+
+Set `service_mode` to `read_only` the same way to stop all changes, for example during a restore. Everyone can still sign in and see their data. Delete the row to turn changes back on.
+
 ## Backups
 
 Two backups run every night:

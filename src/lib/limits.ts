@@ -15,10 +15,15 @@ const countUse = (db: D1Database, kind: "write" | "scrape" | "email", userId: nu
 
 const tooMany = () => new DbError("TOO_MANY_REQUESTS", "That's a lot of changes at once. Try again in an hour.");
 
+const serviceMode = (db: D1Database) => db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID);
+
+/** True while an operator has paused all changes, for example during a restore. */
+export const isReadOnly = async (db: D1Database) => (await serviceMode(db).first("value")) === "read_only";
+
 /** Runs before anything that changes data. */
 export async function beforeWrite(db: D1Database, userId: number, now = Date.now()) {
   const [mode, uses] = await db.batch<{ value: string | number }>([
-    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID),
+    serviceMode(db),
     countUse(db, "write", userId, now),
   ]);
   if (mode.results[0]?.value === "read_only") {
