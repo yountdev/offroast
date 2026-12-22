@@ -2,6 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { dumpKeys, saveDump } from "./dump";
 
 interface BackupEnv {
+  BACKUP: Workflow;
   DUMPS: R2Bucket;
   EMAIL: SendEmail;
   ACCOUNT_ID: string;
@@ -38,4 +39,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 
 export default {
   fetch: () => new Response("Not found", { status: 404 }),
+  async scheduled(_controller, env) {
+    await env.BACKUP.create();
+  },
 } satisfies ExportedHandler<BackupEnv>;
