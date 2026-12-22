@@ -1,0 +1,32 @@
+import { SESSION_COOKIE } from "./auth/sessions";
+import { signupMode } from "./auth/users";
+
+const PAGES = /^\/(?:help(?:\/[\w-]+)?|changelog|privacy|terms)?$/;
+
+/**
+ * Keeps finished copies of the public pages, which are the same for everyone who isn't signed in and cost
+ * the most CPU to render. A deploy starts over, and the homepage has one copy per sign-up mode.
+ */
+export async function withPageCache(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, render: () => Promise<Response>): Promise<Response> {
+  const url = new URL(request.url);
+  const signedIn = request.headers.get("Cookie")?.includes(SESSION_COOKIE) || ("DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1");
+  if (request.method !== "GET" || url.search || signedIn || !PAGES.test(url.pathname)) return render();
+
+  const mode = url.pathname === "/" ? await signupMode(env.DB).catch(() => null) : "any";
+  if (!mode) return render();
+  const key = new Request(`${url.origin}${url.pathname}?copy=${__APP_COMMIT__}-${__APP_BUILD__}-${mode}`);
+  const cache = (caches as unknown as { default: Cache }).default;
+  const saved = await cache.match(key).catch(() => undefined);
+  if (saved) {
+    const response = new Response(saved.body, saved);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
+  const response = await render();
+  if (response.status !== 200 || response.headers.has("Set-Cookie")) return response;
+  const copy = new Response(response.clone().body, response);
+  copy.headers.set("Cache-Control", "public, max-age=86400");
+  ctx.waitUntil(cache.put(key, copy).catch(() => {}));
+  return response;
+}
