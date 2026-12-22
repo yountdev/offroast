@@ -55,11 +55,12 @@ The `production` environment needs these secrets:
 
 | Secret | Value |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | From the "Edit Cloudflare Workers" template, with D1 Edit added |
-| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID |
+| `OFFROAST_CLOUDFLARE_API_TOKEN` | Workers Scripts Edit, D1 Edit and Workers R2 Storage Read on the account, plus Workers Routes Edit and Zone Read on the domain |
 | `APP_DOMAIN` | The Worker's custom domain, such as `coffee.example.com` |
 | `OWNER_EMAIL` | The address allowed to receive backup sign-in links |
 | `MAIL_FROM` | Sender address for sign-in emails, such as `coffee@example.com` |
+
+The `preview` environment needs its own `CLOUDFLARE_API_TOKEN`, without D1 access. The Cloudflare account ID is set in [`deploy.yml`](.github/workflows/deploy.yml).
 
 Two cron triggers run daily: a nightly job at 08:00 UTC that writes the backup and prunes deleted records, and push rest reminders at 14:00 UTC, which are skipped unless APNs is set up.
 

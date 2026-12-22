@@ -16,6 +16,7 @@ permissions:
 env:
   WRANGLER_SEND_METRICS: "false"
   ASTRO_TELEMETRY_DISABLED: "1"
+  CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
 
 jobs:
   check:
@@ -49,8 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,20 +82,27 @@ jobs:
         env:
           SITE_URL: https://${{ secrets.APP_DOMAIN }}
         run: npm run build
-      - run: npx wrangler d1 migrations apply DB --remote
+      - name: Record a D1 restore point
+        run: |
+          npx wrangler d1 time-travel info offroast --json --config wrangler.jsonc | tee bookmark.json
+          node -e '
+            const { bookmark } = JSON.parse(require("node:fs").readFileSync("bookmark.json", "utf8"));
+            if (!bookmark) throw new Error("No D1 bookmark");
+            require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `D1 bookmark before migrations: \`${bookmark}\`\n`);
+          '
+      - run: npx wrangler d1 migrations apply offroast --remote --config wrangler.jsonc
       - run: npx wrangler deploy
 
   preview:
     needs: check
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    environment: production
+    environment: preview
     permissions:
       contents: read
       pull-requests: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v7
