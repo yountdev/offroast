@@ -41,12 +41,12 @@ const button = ({ label, url }: NonNullable<Message["action"]>) => `
 const codeBox = (code: string) =>
   `<p class="page ink" style="margin:8px 0 24px;padding:16px 8px;border-radius:6px;background:${LIGHT.page};${FONT};font-size:28px;font-weight:700;line-height:1.25;letter-spacing:3px;text-align:center;color:${LIGHT.ink}">${escape(spaced(code))}</p>`;
 
-// Stripes show in the picture's place when images are blocked. They stop above its curved edge, which is see-through.
+// Stripes show in the picture's place when images are blocked. They stay clear of its sides and its see-through bottom edge, since Safari can leave a gap there.
 const stripes = ([sky, hill, ground]: readonly string[]) => `linear-gradient(${sky} 60%,${hill} 60%,${hill} 76%,${ground} 76%,${ground} 86%,transparent 86%)`;
 // Outlook ignores the stripes, and 2016 and older can't show SVG, so it gets a plain color behind the picture.
 const sunset = (origin: string) => `<tr>
 <!--[if mso]><td bgcolor="${LIGHT.sunset[2]}" height="188" style="padding:0"><![endif]--><!--[if !mso]><!--><td style="padding:0;font-size:0;line-height:0"><!--<![endif]-->
-<picture><source srcset="${origin}/brand/sunset-email-dark.svg" media="(prefers-color-scheme:dark)"><img class="sunset" src="${origin}/brand/sunset-email.svg" width="558" height="188" alt="" style="display:block;border:0;width:100%;height:auto;background-image:${stripes(LIGHT.sunset)}"></picture>
+<picture><source srcset="${origin}/brand/sunset-email-dark.svg" media="(prefers-color-scheme:dark)"><img class="sunset" src="${origin}/brand/sunset-email.svg" width="558" height="188" alt="" style="display:block;border:0;width:100%;height:auto;background:${stripes(LIGHT.sunset)} center/88% 100% no-repeat"></picture>
 </td></tr>`;
 
 // Gmail ignores the dark version, so the light one sits on a white plate that shows only on dark backgrounds. The plate reaches 8px past the text edge.

@@ -68,6 +68,7 @@ it("links to pictures that stand on their own", () => {
   for (const name of ["logo/wordmark-email", "logo/wordmark-email-dark", "sunset-email", "sunset-email-dark"]) {
     const svg = readFileSync(`public/brand/${name}.svg`, "utf8");
     expect(svg).toMatch(/^<svg xmlns="[^"]+" width="\d+" height="\d+" viewBox=/);
+    if (name.startsWith("sunset")) expect(svg).toContain('preserveAspectRatio="none"');
     expect(svg).not.toMatch(/<script|<text|<style|href|url\(/i);
   }
 });
