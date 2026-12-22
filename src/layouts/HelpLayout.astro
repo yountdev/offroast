@@ -4,14 +4,16 @@ import PublicShell from "./PublicShell.astro";
 
 interface Props {
   title: string;
+  description?: string;
+  markdown?: string;
 }
 
-const { title } = Astro.props;
+const { title, description, markdown } = Astro.props;
 const signedIn = Boolean(Astro.locals.session);
 ---
 
 {signedIn ? (
   <App title={title}><slot /></App>
 ) : (
-  <PublicShell title={title}><slot /></PublicShell>
+  <PublicShell {title} {description} {markdown}><slot /></PublicShell>
 )}

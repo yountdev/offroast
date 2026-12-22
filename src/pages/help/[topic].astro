@@ -18,6 +18,6 @@ if (topic.slug === "rest-windows" && Astro.locals.session) {
 }
 ---
 
-<HelpLayout title={`${topic.title} help`}>
+<HelpLayout title={`${topic.title} help`} description={topic.summary} markdown={`/help/${topic.slug}.md`}>
   <HelpPage client:load slug={topic.slug} {sample} />
 </HelpLayout>

@@ -1,8 +1,18 @@
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /$
 Allow: /demo$
 Allow: /demo-bags/
+Allow: /help$
+Allow: /help/
+Allow: /changelog$
+Allow: /privacy$
+Allow: /terms$
 Allow: /llms.txt$
+Allow: /llms-full.txt$
+Allow: /sitemap.xml$
 Allow: /brand/
 Allow: /_astro/
 Disallow: /
+
+Sitemap: https://offroast.app/sitemap.xml
