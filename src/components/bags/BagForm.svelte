@@ -1060,7 +1060,7 @@
         <div class="flex gap-[0.4rem]">
           {#each states as s (s.value)}
             <label
-              class={`tone-${s.tone} grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+              class={`tone-${s.tone} grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${values.state === s.value ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-field bg-surface text-muted hover:border-muted hover:text-ink"}`}
             >
               <input type="radio" name="state" value={s.value} bind:group={values.state} class="sr-only" />
               {s.label}
@@ -1116,7 +1116,7 @@
       <div class="flex gap-[0.4rem]">
         {#each caffeineLevels as c (c.value)}
           <label
-            class={`grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${values.caffeine === c.value ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+            class={`grid min-h-11 flex-1 cursor-pointer place-items-center rounded-md border font-ui transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${values.caffeine === c.value ? "border-ink bg-sunken font-semibold text-ink" : "border-field bg-surface text-muted hover:border-muted hover:text-ink"}`}
           >
             <input type="radio" name="caffeine" value={c.value} bind:group={values.caffeine} class="sr-only" />
             {c.label}

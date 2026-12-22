@@ -134,7 +134,7 @@
         <div class="grid gap-2 sm:grid-cols-2">
           {#each sectionDefs as d (d.key)}
             {@const on = sections.includes(d.key)}
-            <label class={`${tile} ${on ? "border-ink bg-surface text-ink" : "border-line bg-surface/60 text-muted hover:border-muted hover:text-ink"}`}>
+            <label class={`${tile} ${on ? "border-ink bg-surface text-ink" : "border-field bg-surface/60 text-muted hover:border-muted hover:text-ink"}`}>
               <input type="checkbox" class="sr-only" checked={on} onchange={() => (sections = toggle(sections, d.key))} />
               <span
                 class={`grid size-5 shrink-0 place-items-center rounded border transition-colors duration-150 motion-reduce:transition-none ${on ? "border-accent bg-accent text-surface" : "border-muted/60"}`}
@@ -157,7 +157,7 @@
           <div class="flex flex-wrap gap-1.5" role="radiogroup">
             {#each presets as p (p.key)}
               <label
-                class={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent pointer-coarse:min-h-11 ${preset === p.key ? "border-ink bg-surface font-semibold text-ink" : "border-line text-muted hover:border-muted hover:text-ink"}`}
+                class={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent pointer-coarse:min-h-11 ${preset === p.key ? "border-ink bg-surface font-semibold text-ink" : "border-field text-muted hover:border-muted hover:text-ink"}`}
               >
                 <input type="radio" name="export-range" value={p.key} class="sr-only" bind:group={preset} />
                 {p.label}
@@ -183,7 +183,7 @@
             {#each BAG_STATES as s (s)}
               {@const on = states.includes(s)}
               <label
-                class={`tone-${STATE_TONE[s]} flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${on ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-line text-muted hover:border-muted hover:text-ink"}`}
+                class={`tone-${STATE_TONE[s]} flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${on ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-field text-muted hover:border-muted hover:text-ink"}`}
               >
                 <input type="checkbox" class="sr-only" checked={on} onchange={() => (states = toggle(states, s))} />
                 {STATE_LABEL[s]}

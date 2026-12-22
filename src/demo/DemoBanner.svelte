@@ -2,15 +2,18 @@
   import Icon from "../components/Icon.svelte";
 
   let { preview = null }: { preview?: { pr: string; sha: string } | null } = $props();
-  const note = "All data is randomly generated and not affiliated with any roaster.";
 </script>
+
+{#snippet note()}
+  <span class="made-up"><span class="long">All data is randomly generated and</span><span class="short">Made-up data,</span> not affiliated with any roaster.</span>
+{/snippet}
 
 {#if preview}
   <aside aria-label="Development preview" class="preview-banner">
     <div class="demo-bar">
       <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
       <span class="privacy">{preview.sha ? `Build ${preview.sha}` : "Not the live app"}</span>
-      <span class="made-up">{note}</span>
+      {@render note()}
       <button type="button" data-demo-reset disabled aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
         <span>Reset <span class="long">demo</span></span>
@@ -22,7 +25,7 @@
   <aside aria-label="Demo mode" class="demo-banner">
     <div class="demo-bar">
       <strong>Demo mode</strong>
-      <span class="made-up">{note}</span>
+      {@render note()}
       <span class="privacy">Edits stay in this browser.</span>
       <button type="button" data-demo-reset disabled aria-label="Reset demo">
         <Icon name="arrow-counter-clockwise" size={16} />
@@ -145,6 +148,10 @@
     border-radius: 6px;
   }
 
+  .short {
+    display: none;
+  }
+
   @media (max-width: 72rem) {
     .privacy {
       position: absolute;
@@ -177,6 +184,7 @@
     }
 
     .made-up {
+      padding-bottom: 0.5rem;
       font-size: var(--text-micro);
     }
 
@@ -186,6 +194,10 @@
 
     .long {
       display: none;
+    }
+
+    .short {
+      display: inline;
     }
   }
 </style>

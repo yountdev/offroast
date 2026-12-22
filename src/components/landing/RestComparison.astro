@@ -69,7 +69,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     </fieldset>
     <button type="button" class="freeze" role="switch" aria-checked={frozen ? "true" : "false"} disabled>
       <Icon name="snowflake" size={20} />
-      Freeze Guji for 7 days
+      <span>Freeze Guji for 7 days <span class="why" hidden>Guji still needs to rest.</span></span>
       <span class="track" aria-hidden="true"></span>
     </button>
   </figcaption>
@@ -87,6 +87,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   const detail = result.querySelector<HTMLElement>("[data-detail]")!;
   const controls = figure.querySelector("fieldset")!;
   const freeze = figure.querySelector<HTMLButtonElement>("button.freeze")!;
+  const why = freeze.querySelector<HTMLElement>(".why")!;
   const [nyeri, guji] = bags;
   const gujiDays = Number(guji.dataset.rested);
   const nyeriDays = Number(nyeri.dataset.rested);
@@ -122,11 +123,14 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     ], { duration: 220, easing: "ease-out" });
   }
 
-  function update(keepFrozen: boolean) {
+  // Kept while a longer target turns the freezer off, so a shorter one brings it back.
+  let wanted = freeze.getAttribute("aria-checked") === "true";
+
+  function update() {
     const choice = controls.querySelector<HTMLInputElement>("input:checked")!;
     const target = Number(choice.value);
     const ready = target <= gujiDays;
-    const frozen = keepFrozen && target <= gujiDays - 7;
+    const frozen = wanted && target <= gujiDays - 7;
     const gujiNow = gujiDays - (frozen ? 7 : 0);
     const next = nyeriDays > gujiNow ? nyeri : guji;
     const name = next.querySelector("[data-name]")!.textContent;
@@ -160,13 +164,17 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     const cannotFreeze = target > gujiDays - 7;
     if (cannotFreeze && document.activeElement === freeze) controls.querySelector<HTMLInputElement>("input:checked")!.focus();
     freeze.disabled = cannotFreeze;
+    why.hidden = !cannotFreeze;
     freeze.setAttribute("aria-checked", String(frozen));
   }
 
-  update(freeze.getAttribute("aria-checked") === "true");
+  update();
   controls.disabled = false;
-  controls.addEventListener("change", () => update(guji.dataset.frozen === "true"));
-  freeze.addEventListener("click", () => update(guji.dataset.frozen !== "true"));
+  controls.addEventListener("change", () => update());
+  freeze.addEventListener("click", () => {
+    wanted = !wanted;
+    update();
+  });
 </script>
 
 <style>
@@ -296,8 +304,11 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     border-top: 1px solid var(--rule);
     cursor: pointer;
     font-weight: 600;
+    text-align: left;
   }
-  .freeze:disabled { opacity: 0; visibility: hidden; pointer-events: none; }
+  .freeze:has(.why:not([hidden])) { cursor: not-allowed; color: var(--color-muted); }
+  .why:not([hidden]) { display: block; font-size: 0.875em; font-weight: 400; }
+  .freeze:has(.why:not([hidden])) .track { opacity: 0.45; }
   .track {
     margin-left: auto;
     flex: none;
@@ -316,7 +327,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   }
   .freeze[aria-checked="true"] .track { background: var(--color-mark-frozen); }
   .freeze[aria-checked="true"] .track::before { transform: translateX(20px); }
-  .freeze:hover .track { outline: 3px solid var(--rule); }
+  .freeze:enabled:hover .track { outline: 3px solid var(--rule); }
   .freeze:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
   @media (forced-colors: active) {
     .track { outline: 1px solid; }
@@ -344,13 +355,11 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     .choices { flex-wrap: wrap; }
     .choices > span { width: 100%; }
     .targets { flex: 1 0 100%; grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
-    .freeze { text-align: left; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .track::before { transition: transform 300ms var(--ease); }
-    .freeze:active .track { scale: 0.95; }
-    .track { transition: background-color 180ms ease-out, scale 120ms ease-out; }
-    .freeze { transition: opacity 180ms ease-out, visibility 180ms; }
+    .freeze:enabled:active .track { scale: 0.95; }
+    .track { transition: background-color 180ms ease-out, scale 120ms ease-out, opacity 180ms ease-out; }
     label svg { transition: opacity 120ms ease-out, stroke-dashoffset 0s 120ms; }
     label:has(:checked) svg { transition: opacity 80ms ease-out, stroke-dashoffset 300ms ease-out; }
     @keyframes arrive {
