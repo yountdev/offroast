@@ -8,6 +8,7 @@ import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
 import { pruneCounters } from "./lib/limits";
 import { withModulePreloads } from "./lib/module-preloads";
+import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
 
@@ -38,7 +39,7 @@ export default {
     if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
       return appleAppSiteAssociation(env.APPLE_APP_IDS);
     }
-    return withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin);
+    return withPageCache(request, env, ctx, async () => withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin));
   },
   async scheduled(controller, env, ctx) {
     const time = new Date(controller.scheduledTime);
