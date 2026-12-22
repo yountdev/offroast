@@ -21,7 +21,10 @@
   ],
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "offroast-backups" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["coffee@example.com"] }],
-  "ratelimits": [{ "name": "SIGN_IN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  "ratelimits": [
+    { "name": "SIGN_IN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "SIGN_UP_LIMITER", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }
+  ],
   "triggers": { "crons": ["0 8 * * *", "0 * * * *"] },
   "vars": {
     "ORIGIN": "https://coffee.example.com",

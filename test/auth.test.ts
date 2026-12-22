@@ -6,6 +6,7 @@ import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueL
 import { authenticationOptions, deletePasskey, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
+import { LIMITS } from "../src/lib/limits";
 import { emailPurpose, findUserByEmail, hashInvite, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
 import { getSettings } from "../src/lib/db/stats";
 import { loadQueue } from "../src/views/Queue";
@@ -30,14 +31,15 @@ beforeAll(async () => void (d1 = await localD1()), 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
-  await db().batch(["DELETE FROM login_tokens", "DELETE FROM invites", "DELETE FROM passkeys", "DELETE FROM sessions", "DELETE FROM settings WHERE user_id = 0", "DELETE FROM users WHERE id > 1"].map((sql) => db().prepare(sql)));
+  await db().batch(["DELETE FROM usage_counters", "DELETE FROM login_tokens", "DELETE FROM invites", "DELETE FROM passkeys", "DELETE FROM sessions", "DELETE FROM settings WHERE user_id = 0", "DELETE FROM users WHERE id > 1"].map((sql) => db().prepare(sql)));
 });
 
 const mode = (value: string) => db().prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(value).run();
 const invite = async (code: string, uses = 1, expires: string | null = null) =>
   db().prepare("INSERT INTO invites (code_hash, max_uses, expires_at, created_at) VALUES (?, ?, ?, '')").bind(await hashInvite(code), uses, expires).run();
 const users = async () => (await db().prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>())!.n;
-const ask = (email: string, extra: { invite?: string } = {}, now = T0) => emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
+const ask = (email: string, extra: { invite?: string; maySignUp?: () => Promise<boolean> } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", maySignUp: async () => true, ...extra }, now);
 const linkToken = () => decodeURIComponent(/t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
 const follow = async (now = T0) => (await consumeLoginToken(db(), linkToken(), "browser", now))!;
 
@@ -249,14 +251,27 @@ test("IPv6 addresses are limited by network", () => {
   expect(networkOf("::1")).toBe("0:0:0:0");
 });
 
-test("sign-up emails share one limit, and members can still sign in past it", async () => {
-  await db().prepare("DELETE FROM login_tokens").run();
-  const ask = (email: string, purpose: "signin" | "signup", now = T0) => issueLoginToken(db(), { email, purpose, inviteHash: null }, "b", now);
-  for (let i = 0; i < 20; i++) expect(await ask(`s${i}@example.com`, "signup")).toBeTruthy();
-  expect(await ask("late@example.com", "signup")).toBeNull();
-  expect(await ask("owner@example.com", "signin")).toBeTruthy();
-  for (const hour of [2, 4]) for (let i = 0; i < 20; i++) expect(await ask(`h${hour}-${i}@example.com`, "signup", T0 + hour * 60 * MIN)).toBeTruthy();
-  expect(await ask("tomorrow@example.com", "signup", T0 + 6 * 60 * MIN)).toBeNull();
+test("sign-up emails have no overall cap, and don't use up members' sign-in emails", async () => {
+  await mode("open");
+  // One email short of the limit members share.
+  await db().prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)").bind(`email:0:${new Date().toISOString().slice(0, 13)}`, LIMITS.emailsPerHour - 1).run();
+  for (let i = 0; i < 25; i++) await ask(`s${i}@example.com`);
+  expect(send).toHaveBeenCalledTimes(25);
+  await ask(OWNER);
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: OWNER }));
+});
+
+test("the sign-up limit per network stops new addresses, never members", async () => {
+  await mode("open");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const maySignUp = vi.fn(async () => false);
+  await ask(NEW, { maySignUp });
+  expect(send).not.toHaveBeenCalled();
+  expect(await db().prepare("SELECT count(*) n FROM login_tokens").first("n")).toBe(0);
+  await ask(OWNER, { maySignUp });
+  expect(send).toHaveBeenCalledOnce();
+  expect(maySignUp).toHaveBeenCalledOnce();
+  warn.mockRestore();
 });
 
 test("a failed activity log doesn't fail the sign-in", async () => {

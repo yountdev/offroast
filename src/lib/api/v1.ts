@@ -6,7 +6,7 @@ import { definitions, type ActionDef, type DataContext, type QueryDef } from "..
 import { accountOverview, confirmEmailChange, keepAccount, notifyPasskeyChange, requestEmailChange, scheduleDeletion, setTimeZone } from "../auth/account";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
-import { withinSignInLimit } from "../auth/abuse";
+import { withinSignInLimit, withinSignupLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
@@ -25,7 +25,7 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "APPLE_APP_IDS">;
+export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "SIGN_UP_LIMITER" | "APPLE_APP_IDS">;
 
 type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
@@ -177,7 +177,7 @@ on(
     const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
-    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app" }));
+    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app", maySignUp: () => withinSignupLimit(call.env, call.request) }));
     return { request };
   },
   false,

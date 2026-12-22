@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	DB: D1Database;
 	EMAIL: SendEmail;
 	SIGN_IN_LIMITER: RateLimit;
+	SIGN_UP_LIMITER: RateLimit;
 	ASSETS: Fetcher;
 	ORIGIN: string;
 	MAIL_FROM: string;
