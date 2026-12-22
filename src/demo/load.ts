@@ -11,6 +11,7 @@ import { listOptions } from "../lib/db/options";
 import { getRestConfig } from "../lib/db/rest";
 import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { loadRewind } from "../views/Rewind";
+import { OWNER_ID } from "../lib/auth/users";
 import { addDays, localToday } from "../shared/dates";
 import type { open } from "./database";
 import { loadOrderPage, loadPrices } from "../views/Prices";
@@ -25,29 +26,29 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   const today = localToday();
   const season = isRewindSeason(today);
   let savedSettings: ReturnType<typeof getSettings> | undefined;
-  const readSettings = () => savedSettings ??= getSettings(db);
+  const readSettings = () => savedSettings ??= getSettings(db, OWNER_ID);
   let eligibility: ReturnType<typeof rewindReady> | undefined;
-  const ready = () => eligibility ??= rewindReady(db, today);
+  const ready = () => eligibility ??= rewindReady(db, OWNER_ID, today);
   async function page() {
-    if (path === "/all") return { view: "History", data: await loadHistory(db, today) } as const;
-    if (path === "/board") return { view: "Board", data: await loadBoard(db, today) } as const;
-    if (path === "/stats") return { view: "Stats", data: await loadStats(db, today) } as const;
+    if (path === "/all") return { view: "History", data: await loadHistory(db, OWNER_ID, today) } as const;
+    if (path === "/board") return { view: "Board", data: await loadBoard(db, OWNER_ID, today) } as const;
+    if (path === "/stats") return { view: "Stats", data: await loadStats(db, OWNER_ID, today) } as const;
     const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);
-    if (editing) return { view: "Edit bag", data: await loadEditBag(db, today, editing[1]) } as const;
-    if (path.startsWith("/bags/")) return { view: "Bag", data: await loadDetail(db, today, path.slice(6), store.image) } as const;
-    if (path === "/") return { view: "Queue", data: await loadQueue(db, today) } as const;
+    if (editing) return { view: "Edit bag", data: await loadEditBag(db, OWNER_ID, today, editing[1]) } as const;
+    if (path.startsWith("/bags/")) return { view: "Bag", data: await loadDetail(db, OWNER_ID, today, path.slice(6), store.image) } as const;
+    if (path === "/") return { view: "Queue", data: await loadQueue(db, OWNER_ID, today) } as const;
     const settings = await readSettings();
-    if (path.startsWith("/orders/") && settings.price_tracking) return { view: "Order", data: await loadOrderPage(db, path.slice(8)) } as const;
+    if (path.startsWith("/orders/") && settings.price_tracking) return { view: "Order", data: await loadOrderPage(db, OWNER_ID, path.slice(8)) } as const;
     if (path === "/add") {
       const order = Number(url.searchParams.get("order"));
       const fromOrder = settings.price_tracking && Number.isInteger(order) && order > 0 ? order : null;
-      const pricing = settings.price_tracking ? await orderChoices(db, today, fromOrder) : null;
+      const pricing = settings.price_tracking ? await orderChoices(db, OWNER_ID, today, fromOrder) : null;
       const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrder) ? fromOrder : null;
       return {
         view: "Add a bag",
-        lists: pickerLists(await listOptions(db)),
-        rest: (await getRestConfig(db)).enabled,
-        lastRoastDate: await lastRoastDate(db, { orderId: known, since: addDays(today, -60) }),
+        lists: pickerLists(await listOptions(db, OWNER_ID)),
+        rest: (await getRestConfig(db, OWNER_ID)).enabled,
+        lastRoastDate: await lastRoastDate(db, OWNER_ID, { orderId: known, since: addDays(today, -60) }),
         pricing,
         fromOrder: known,
         roaster: known ? url.searchParams.get("roaster") : null,
@@ -55,14 +56,14 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);
-      const prices = path === "/settings/prices" ? await loadPrices(db) : null;
-      return { view: "Settings", list, prices, rest: await getRestConfig(db), options: await listOptions(db) } as const;
+      const prices = path === "/settings/prices" ? await loadPrices(db, OWNER_ID) : null;
+      return { view: "Settings", list, prices, rest: await getRestConfig(db, OWNER_ID), options: await listOptions(db, OWNER_ID) } as const;
     }
     if (path === "/rewind" && settings.rewind_enabled && await ready()) {
-      const { report, spend } = await loadRewind(db, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
+      const { report, spend } = await loadRewind(db, OWNER_ID, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
       return { view: "Rewind", report, spend } as const;
     }
-    return { view: "Queue", data: await loadQueue(db, today) } as const;
+    return { view: "Queue", data: await loadQueue(db, OWNER_ID, today) } as const;
   }
   const screen = await page();
   const settings = ("data" in screen && screen.view !== "Order" ? screen.data?.settings : null) ?? await readSettings();
@@ -72,7 +73,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   else if (season && !rewindOn) {
     const bags = screen.view === "History" ? screen.data.all
       : screen.view === "Board" ? screen.data.bags : null;
-    rewindOn = await rewindAvailable(db, settings, today, bags);
+    rewindOn = await rewindAvailable(db, OWNER_ID, settings, today, bags);
   }
   return { path, search, today, settings, rewindOn, page: screen };
 }

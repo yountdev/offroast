@@ -6,13 +6,14 @@ import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
 import { listOptions } from "../../lib/db/options";
 import { getRestConfig } from "../../lib/db/rest";
 
+const { userId } = Astro.locals.session!;
 const entry = (Object.entries(LIST_PAGES) as [ListKey, (typeof LIST_PAGES)[ListKey]][]).find(
   ([, p]) => p.href === `/settings/${Astro.params.list}`,
 );
 if (!entry) return new Response(null, { status: 404 });
 const [list, meta] = entry;
 
-const [options, rest] = await Promise.all([listOptions(env.DB), list === "roasters" ? getRestConfig(env.DB) : null]);
+const [options, rest] = await Promise.all([listOptions(env.DB, userId), list === "roasters" ? getRestConfig(env.DB, userId) : null]);
 ---
 
 <SettingsShell page={list} title={`${meta.label} settings`}>

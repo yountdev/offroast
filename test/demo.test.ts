@@ -20,7 +20,7 @@ async function queueOn(today: string) {
   const sql = new SQL.Database();
   populate(sql, today);
   const db = adapter(sql);
-  const [settings, data] = await Promise.all([getSettings(db), loadQueue(db, today)]);
+  const [settings, data] = await Promise.all([getSettings(db, OWNER_ID), loadQueue(db, OWNER_ID, today)]);
   sql.close();
   return { today, settings, data };
 }
@@ -42,18 +42,18 @@ describe("browser demo", () => {
     const today = "2028-02-29";
     populate(first, today);
     const db = adapter(first);
-    const bags = await listBags(db, {}, today);
+    const bags = await listBags(db, OWNER_ID, {}, today);
     expect(bags).toHaveLength(96);
     expect(bags.every((b) => b.image_key && existsSync("public/demo-bags/" + b.image_key.split("/").pop()))).toBe(true);
     expect(daysBetween(bags.find((b) => b.id === 1)!.roast_date!, today)).toBe(daysBetween("2026-01-12", "2026-12-13"));
     const sealed = bags.find((b) => b.state === "sealed")!;
     const second = new SQL.Database(first.export());
-    await freezeBag(db, sealed.id, today);
-    expect((await getBag(adapter(second), sealed.id, today)).state).toBe("sealed");
+    await freezeBag(db, OWNER_ID, sealed.id, today);
+    expect((await getBag(adapter(second), OWNER_ID, sealed.id, today)).state).toBe("sealed");
     const restored = new SQL.Database(first.export());
-    expect((await getBag(adapter(restored), sealed.id, today)).state).toBe("frozen");
-    await thawBag(adapter(restored), sealed.id, today);
-    expect((await getBag(adapter(restored), sealed.id, today)).state).toBe("sealed");
+    expect((await getBag(adapter(restored), OWNER_ID, sealed.id, today)).state).toBe("frozen");
+    await thawBag(adapter(restored), OWNER_ID, sealed.id, today);
+    expect((await getBag(adapter(restored), OWNER_ID, sealed.id, today)).state).toBe("sealed");
     first.close();
     second.close();
     restored.close();
@@ -113,7 +113,7 @@ describe("browser demo", () => {
       });
       const store = await open();
       expect(store.seededToday).toBeDefined();
-      expect((await listSubscriptions(store.db)).some((s) => s.ended)).toBe(true);
+      expect((await listSubscriptions(store.db, OWNER_ID)).some((s) => s.ended)).toBe(true);
       const after = await collection();
       const keys = await new Promise<IDBValidKey[]>((resolve) => {
         const req = after.transaction("collection").objectStore("collection").getAllKeys();
@@ -172,19 +172,19 @@ describe("browser demo", () => {
     const sql = new SQL.Database();
     populate(sql, "2026-12-13");
     const db = adapter(sql);
-    expect((await listSubscriptions(db)).map((s) => [s.seller, s.bags_per_box, s.box_cents, s.active])).toEqual([
+    expect((await listSubscriptions(db, OWNER_ID)).map((s) => [s.seller, s.bags_per_box, s.box_cents, s.active])).toEqual([
       ["H&S", 2, 3200, true],
       ["Sey", 1, 2700, true],
       ["Shoebox", 2, 3200, true],
       ["Hydrangea", 1, 3100, false],
       ["Onyx", 1, 3000, false],
     ]);
-    const named = (await listSubscriptions(db)).filter((s) => s.name).map((s) => [s.seller, s.name, s.ended]);
+    const named = (await listSubscriptions(db, OWNER_ID)).filter((s) => s.name).map((s) => [s.seller, s.name, s.ended]);
     expect(named).toEqual([["Sey", "Filter", false], ["Onyx", "Explorer", true]]);
-    const orders = await listOrders(db);
+    const orders = await listOrders(db, OWNER_ID);
     expect(orders.every((o) => !o.summary.startsWith("No bags") && !o.summary.includes(" of "))).toBe(true);
     expect(await db.prepare("SELECT count(*) AS n FROM bags WHERE order_id IS NULL").first()).toEqual({ n: 1 });
-    const spend = await loadSpend(db, "2026-12-13");
+    const spend = await loadSpend(db, OWNER_ID, "2026-12-13");
     expect(spend.orders).toBe(orders.length);
     expect(spend.box.orders).toBeGreaterThan(0);
     expect(spend.oneOff.orders).toBeGreaterThan(0);

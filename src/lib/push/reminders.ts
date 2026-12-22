@@ -61,6 +61,7 @@ function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; cove
 }
 
 interface DeviceRow {
+  user_id: number;
   token: string;
   environment: ApnsEnvironment;
 }
@@ -68,18 +69,30 @@ interface DeviceRow {
 /** Sends today's rest reminders to every signed-in device. A reminder counts as sent once any device takes its alert. */
 export async function sendRestReminders(db: D1Database, config: ApnsConfig, today: string, fetcher: typeof fetch = fetch, now = Date.now()) {
   const { results: devices } = await db
-    .prepare("SELECT d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash WHERE s.expires_at > ?")
+    .prepare("SELECT s.user_id, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash WHERE s.expires_at > ? AND s.user_id IS NOT NULL")
     .bind(iso(now))
     .all<DeviceRow>();
-  if (!devices.length) return { devices: 0, reminders: 0, delivered: 0 };
+  const totals = { devices: devices.length, reminders: 0, delivered: 0 };
+  for (const [userId, own] of Map.groupBy(devices, (d) => d.user_id)) {
+    // One user's failure shouldn't cost the others their reminders.
+    const sent = await remindUser(db, userId, own, config, today, fetcher).catch((err: unknown) => {
+      console.error("Rest reminders failed for a user", err instanceof Error ? err.message : err);
+      return null;
+    });
+    totals.reminders += sent?.reminders ?? 0;
+    totals.delivered += sent?.delivered ?? 0;
+  }
+  return totals;
+}
 
+async function remindUser(db: D1Database, userId: number, devices: DeviceRow[], config: ApnsConfig, today: string, fetcher: typeof fetch) {
   const [bags, sentRows, settings] = await Promise.all([
-    listBags(db, {}, today),
-    db.prepare("SELECT bag_id, kind FROM notifications_sent").all<{ bag_id: number; kind: ReminderKind }>(),
-    getSettings(db),
+    listBags(db, userId, {}, today),
+    db.prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?").bind(userId).all<{ bag_id: number; kind: ReminderKind }>(),
+    getSettings(db, userId),
   ]);
   const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
-  if (!reminders.length) return { devices: devices.length, reminders: 0, delivered: 0 };
+  if (!reminders.length) return { reminders: 0, delivered: 0 };
 
   let delivered = 0;
   const sent = new Set<Reminder>();
@@ -105,9 +118,9 @@ export async function sendRestReminders(db: D1Database, config: ApnsConfig, toda
   const writes = gone.map((token) => db.prepare("DELETE FROM devices WHERE token = ?").bind(token));
   writes.push(
     ...[...sent].map((r) =>
-      db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE id = ?").bind(r.kind, today, r.bag_id),
+      db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, today, userId, r.bag_id),
     ),
   );
   if (writes.length) await db.batch(writes);
-  return { devices: devices.length, reminders: reminders.length, delivered };
+  return { reminders: reminders.length, delivered };
 }

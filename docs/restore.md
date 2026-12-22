@@ -72,6 +72,12 @@ you delete it.
    npx wrangler d1 execute DB --remote --file restore.sql
    ```
 
+   The migrations give your account a placeholder address. Set the one you sign in with, or no email will arrive:
+
+   ```sh
+   npx wrangler d1 execute DB --remote --command "UPDATE users SET email = 'you@example.com' WHERE id = 1"
+   ```
+
 6. Check the counts against the backup (`jq '.bags | length' backup.json`):
 
    ```sh

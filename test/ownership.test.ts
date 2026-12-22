@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createBearerSession, readBearerSession } from "../src/lib/auth/sessions";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, freezeBag, updateBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, updateBag } from "../src/lib/db/bags";
 import { mergeOption, undoMerge } from "../src/lib/db/options";
 import { createSubscription, updateOrder } from "../src/lib/db/pricing";
 import { saveRestConfig, setRestEnabled } from "../src/lib/db/rest";
@@ -38,13 +38,13 @@ test("every write sets the owner", async () => {
   const order = { kind: "new", seller: null, subscription_id: subscription, ordered_on: TODAY, shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 4000 };
   const a = await createBag(db, OTHER_ID, input({ roaster: "Sey", origin: "Ethiopia", processing: ["Washed"], tasting_notes: ["Plum"], order }), TODAY);
   const b = await createBag(db, OTHER_ID, input({ roaster: "Sey Coffee", frozen: true, tasting_notes: ["Plums"] }), TODAY);
-  await freezeBag(db, a.id, TODAY);
+  await freezeBag(db, OTHER_ID, a.id, TODAY);
   await updateBag(db, OTHER_ID, { id: b.id, origin: "Peru", varietals: ["Gesha"] }, TODAY);
   await updateOrder(db, OTHER_ID, { id: a.order_id!, seller: "Onyx", note: null });
   for (const merge of [
     { table: "tags" as const, id: b.tasting_notes[0].id, into: a.tasting_notes[0].id },
     { table: "roasters" as const, id: b.roaster!.id, into: a.roaster!.id },
-  ]) await undoMerge(db, OTHER_ID, (await mergeOption(db, merge)).undo);
+  ]) await undoMerge(db, OTHER_ID, (await mergeOption(db, OTHER_ID, merge)).undo);
   await updateSettings(db, OTHER_ID, { weekly_grams: 150 });
   await saveRestConfig(db, OTHER_ID, { windows: DEFAULT_REST_CONFIG.windows, decaf: DEFAULT_REST_CONFIG.decaf });
   await setRestEnabled(db, OTHER_ID, true);
@@ -53,6 +53,21 @@ test("every write sets the owner", async () => {
     expect((await db.prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>())!.n, table).toBeGreaterThan(0);
     expect(await unowned(table, OTHER_ID), table).toBe(0);
   }
+});
+
+test("undoing a merge works after someone else got the old id", async () => {
+  const { db } = d1;
+  const a = await createBag(db, OTHER_ID, input({ roaster: "Sey", tasting_notes: ["Plum"] }), TODAY);
+  const b = await createBag(db, OTHER_ID, input({ roaster: "Sey Coffee", tasting_notes: ["Plums"] }), TODAY);
+  for (const [table, id, into] of [["roasters", b.roaster!.id, a.roaster!.id], ["tags", b.tasting_notes[0].id, a.tasting_notes[0].id]] as const) {
+    const { undo } = await mergeOption(db, OTHER_ID, { table, id, into });
+    await db.prepare(table === "tags" ? "INSERT INTO tags (id, user_id, kind, name) VALUES (?, ?, 'tasting_note', 'Taken')" : "INSERT INTO roasters (id, user_id, name) VALUES (?, ?, 'Taken')").bind(id, OWNER_ID).run();
+    await undoMerge(db, OTHER_ID, undo);
+    expect(await db.prepare(`SELECT name FROM ${table} WHERE id = ?`).bind(id).first("name")).toBe("Taken");
+  }
+  const after = await getBag(db, OTHER_ID, b.id, TODAY);
+  expect([after.roaster!.name, after.tasting_notes.map((t) => t.name)]).toEqual(["Sey Coffee", ["Plums"]]);
+  expect((await getBag(db, OTHER_ID, a.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
 });
 
 test("the database refuses a row that points at another user's row", async () => {
@@ -105,6 +120,17 @@ test("the migrations give existing rows to the owner and still accept the old co
   expect(count("SELECT count(*) AS n FROM users WHERE id = 1 AND webauthn_user_id = CAST('owner' AS BLOB)")).toBe(1);
   oldInserts(2);
   expect(count("SELECT count(*) AS n FROM bags WHERE user_id IS NULL")).toBe(1);
+
+  // 0020 rebuilds the lookup tables. Nothing may be lost, and the stragglers get an owner.
+  const links = "SELECT b.name, r.name AS roaster, s.name AS seller, t.name AS tag FROM bags b JOIN roasters r ON r.id = b.roaster_id JOIN orders o ON o.id = b.order_id JOIN sellers s ON s.id = o.seller_id JOIN bag_tags bt ON bt.bag_id = b.id JOIN tags t ON t.id = bt.tag_id ORDER BY b.id";
+  const linked = db.prepare(links).all();
+  expect(linked).toHaveLength(2);
+  run(files.filter((f) => f >= "0020"));
+  expect(db.prepare(links).all()).toEqual(linked);
+  for (const table of OWNED) expect(count(`SELECT count(*) AS n FROM ${table} WHERE user_id IS NOT 1`), table).toBe(0);
+  expect(count("SELECT count(*) AS n FROM tombstones")).toBe(0);
+  expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  expect(() => db.exec("INSERT INTO bags (name) VALUES ('x')")).toThrow("owner mismatch");
   db.close();
 });
 

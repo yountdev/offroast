@@ -1,31 +1,47 @@
 import type { AstroCookies } from "astro";
+import type { RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
-import { HOUR, MINUTE, iso } from "./time";
+import { DAY, HOUR, MINUTE, iso } from "./time";
+import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
+
+type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM">;
 
 const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
 const MAX_PER_HOUR = 5;
+const MAX_PER_DAY = 20;
+/** Across every address, so sign-up emails can't be used to flood strangers. Members' own sign-in emails don't count. */
+const MAX_SIGNUPS_PER_HOUR = 20;
+const MAX_SIGNUPS_PER_DAY = 60;
 const MAX_CODE_ATTEMPTS = 5;
 export const LOGIN_COOKIE = "__Host-coffee_login";
 // No 0/O, 1/I/L, so a code reads the same on any screen.
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const CODE_LENGTH = 8;
+/** Tokens for anything else, such as confirming a new address, never sign anyone in. */
+const SIGNS_IN = "purpose IN ('signin', 'signup') AND email IS NOT NULL";
 
-export async function issueLoginToken(db: D1Database, browser: string, now = Date.now()): Promise<string | null> {
-  const recent = await db
-    .prepare("SELECT COUNT(*) AS n FROM login_tokens WHERE created_at > ?")
-    .bind(iso(now - HOUR))
-    .first<{ n: number }>();
-  if ((recent?.n ?? 0) >= MAX_PER_HOUR) return null;
-
+/** Null when the address has had too many emails lately. */
+export async function issueLoginToken(db: D1Database, to: VerifiedEmail, browser: string, now = Date.now()): Promise<string | null> {
   const token = randomToken();
-  await db.batch([
-    db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - 24 * HOUR)),
+  const sent = "(SELECT COUNT(*) FROM login_tokens WHERE email = ? AND created_at > ?)";
+  const signups = "(SELECT COUNT(*) FROM login_tokens WHERE purpose = 'signup' AND created_at > ?)";
+  const [, inserted] = await db.batch([
+    db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)),
     db
-      .prepare("INSERT INTO login_tokens (token_hash, created_at, expires_at, browser_hash) VALUES (?, ?, ?, ?)")
-      .bind(await sha256(token), iso(now), iso(now + TOKEN_TTL), await sha256(browser)),
+      .prepare(
+        `INSERT INTO login_tokens (token_hash, email, purpose, invite_hash, created_at, expires_at, browser_hash)
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${sent} < ? AND ${sent} < ?
+            AND (? != 'signup' OR (${signups} < ? AND ${signups} < ?))`,
+      )
+      .bind(
+        await sha256(token), to.email, to.purpose, to.inviteHash, iso(now), iso(now + TOKEN_TTL), await sha256(browser),
+        to.email, iso(now - HOUR), MAX_PER_HOUR,
+        to.email, iso(now - DAY), MAX_PER_DAY,
+        to.purpose, iso(now - HOUR), MAX_SIGNUPS_PER_HOUR, iso(now - DAY), MAX_SIGNUPS_PER_DAY,
+      ),
   ]);
-  return token;
+  return inserted.meta.changes === 1 ? token : null;
 }
 
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "lax" } as const;
@@ -42,20 +58,32 @@ export type LinkCheck = "same-browser" | "other-browser" | "expired";
 
 export async function checkLoginToken(db: D1Database, token: string, browser: string | undefined, now = Date.now()): Promise<LinkCheck> {
   const row = await db
-    .prepare("SELECT browser_hash FROM login_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+    .prepare(`SELECT browser_hash FROM login_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND ${SIGNS_IN}`)
     .bind(await sha256(token), iso(now))
     .first<{ browser_hash: string | null }>();
   if (!row) return "expired";
   return browser && row.browser_hash === (await sha256(browser)) ? "same-browser" : "other-browser";
 }
 
-export async function consumeLoginToken(db: D1Database, token: string, browser: string | undefined, now = Date.now()): Promise<boolean> {
-  if (!browser) return false;
-  const result = await db
-    .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND browser_hash = ? AND used_at IS NULL AND expires_at > ?")
+interface TokenRow {
+  email: string;
+  purpose: LoginPurpose;
+  invite_hash: string | null;
+}
+const verified = (row: TokenRow): VerifiedEmail => ({ email: row.email, purpose: row.purpose, inviteHash: row.invite_hash });
+
+/** The address the link was sent to, or null if it can't be used here. */
+export async function consumeLoginToken(db: D1Database, token: string, browser: string | undefined, now = Date.now()): Promise<VerifiedEmail | null> {
+  if (!browser) return null;
+  const row = await db
+    .prepare(
+      `UPDATE login_tokens SET used_at = ?
+        WHERE token_hash = ? AND browser_hash = ? AND used_at IS NULL AND expires_at > ? AND ${SIGNS_IN}
+        RETURNING email, purpose, invite_hash`,
+    )
     .bind(iso(now), await sha256(token), await sha256(browser), iso(now))
-    .run();
-  return result.meta.changes === 1;
+    .first<TokenRow>();
+  return row && verified(row);
 }
 
 export function newCode(): string {
@@ -83,70 +111,89 @@ export async function issueLoginCode(db: D1Database, token: string, now = Date.n
   return result.meta.changes === 1 ? code : null;
 }
 
-export type CodeResult = "ok" | "wrong" | "expired";
+export type CodeResult = VerifiedEmail | "wrong" | "expired";
 
 export async function redeemLoginCode(db: D1Database, input: string, browser: string | undefined, now = Date.now()): Promise<CodeResult> {
   if (!browser) return "expired";
-  const browserHash = await sha256(browser);
+  // Counts the try before checking it, so parallel guesses can't get past the limit.
   const row = await db
     .prepare(
-      `SELECT token_hash, code_hash FROM login_tokens
-        WHERE browser_hash = ? AND used_at IS NULL AND expires_at > ? AND code_hash IS NOT NULL
-          AND code_expires_at > ? AND code_attempts < ?
-        ORDER BY created_at DESC LIMIT 1`,
+      `UPDATE login_tokens SET code_attempts = code_attempts + 1
+        WHERE token_hash = (
+          SELECT token_hash FROM login_tokens
+           WHERE browser_hash = ? AND used_at IS NULL AND expires_at > ? AND code_hash IS NOT NULL
+             AND code_expires_at > ? AND code_attempts < ? AND ${SIGNS_IN}
+           ORDER BY created_at DESC LIMIT 1)
+          AND code_attempts < ?
+        RETURNING token_hash, code_hash`,
     )
-    .bind(browserHash, iso(now), iso(now), MAX_CODE_ATTEMPTS)
+    .bind(await sha256(browser), iso(now), iso(now), MAX_CODE_ATTEMPTS, MAX_CODE_ATTEMPTS)
     .first<{ token_hash: string; code_hash: string }>();
   if (!row) return "expired";
   const code = normalizeCode(input);
-  if (code.length === CODE_LENGTH && (await sha256(code)) === row.code_hash) {
-    const used = await db
-      .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL")
-      .bind(iso(now), row.token_hash)
-      .run();
-    return used.meta.changes === 1 ? "ok" : "expired";
-  }
-  await db.prepare("UPDATE login_tokens SET code_attempts = code_attempts + 1 WHERE token_hash = ?").bind(row.token_hash).run();
-  return "wrong";
+  if (code.length !== CODE_LENGTH || (await sha256(code)) !== row.code_hash) return "wrong";
+  const used = await db
+    .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL RETURNING email, purpose, invite_hash")
+    .bind(iso(now), row.token_hash)
+    .first<TokenRow>();
+  return used ? verified(used) : "expired";
 }
 
-export async function sendLoginEmail(env: Env, link: string) {
-  await env.EMAIL.send({
-    from: { email: env.MAIL_FROM, name: "Off Roast" },
-    to: env.OWNER_EMAIL,
-    subject: "Sign in to Off Roast",
-    text: [
-      "Open this link to sign in to Off Roast. It works once and expires in 15 minutes.",
-      "",
-      link,
-      "",
-      "If it opens in a different browser from the one where you asked, it shows a code to type there instead.",
-      "",
-      "If you didn't ask for this, you can ignore it.",
-    ].join("\n"),
-  });
+const FOOTER = (email: string) => ["", "If you didn't ask for this, you can ignore it.", "", `Sent to ${email} because someone entered it on Off Roast.`];
+
+async function send(env: MailEnv, to: string, subject: string, lines: string[]) {
+  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, subject, text: [...lines, ...FOOTER(to)].join("\n") });
+}
+
+const sendLink = (env: MailEnv, { email, purpose }: VerifiedEmail, link: string) =>
+  send(env, email, purpose === "signup" ? "Finish creating your Off Roast account" : "Sign in to Off Roast", [
+    `Open this link to ${purpose === "signup" ? "finish creating your account" : "sign in to Off Roast"}. It works once and expires in 15 minutes.`,
+    "",
+    link,
+    "",
+    "If it opens in a different browser from the one where you asked, it shows a code to type there instead.",
+  ]);
+
+const sendCode = (env: MailEnv, { email, purpose }: VerifiedEmail, code: string) =>
+  send(env, email, purpose === "signup" ? `Off Roast sign-up code: ${code}` : `Off Roast sign-in code: ${code}`, [
+    `Type this code in the Off Roast app to ${purpose === "signup" ? "finish creating your account" : "sign in"}: ${code}`,
+    "",
+    "It works once and expires in 10 minutes.",
+  ]);
+
+interface EmailRequest {
+  email: string;
+  invite?: string;
+  /** The browser cookie, or the request id of an app that can't hold one. */
+  browser: string;
+  /** Apps get a code to type, since no link can open in them. */
+  via: "link" | "app";
 }
 
 /**
- * Sign-in for apps that can't hold a cookie: the app keeps `request` (in place of the browser cookie)
- * and the email carries a code to type in, so no link has to open in the app.
+ * Emails a way in, if the address should get one. Run it after responding and never report the outcome:
+ * a different answer, error or delay would reveal who has an account.
  */
-export async function issueAppLoginCode(db: D1Database, request: string, now = Date.now()): Promise<string | null> {
-  const token = await issueLoginToken(db, request, now);
-  return token ? issueLoginCode(db, token, now) : null;
-}
-
-export async function sendLoginCodeEmail(env: Env, code: string) {
-  await env.EMAIL.send({
-    from: { email: env.MAIL_FROM, name: "Off Roast" },
-    to: env.OWNER_EMAIL,
-    subject: `Off Roast sign-in code: ${code}`,
-    text: [
-      `Type this code in the Off Roast app to sign in: ${code}`,
-      "",
-      "It works once and expires in 10 minutes.",
-      "",
-      "If you didn't ask for this, you can ignore it.",
-    ].join("\n"),
-  });
+export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingParty, request: EmailRequest, now = Date.now()): Promise<void> {
+  try {
+    const email = normalizeEmail(request.email);
+    const allowed = await emailPurpose(env.DB, email, request.invite, now);
+    if (!allowed) return;
+    const to = { email, ...allowed };
+    const token = await issueLoginToken(env.DB, to, request.browser, now);
+    if (!token) return console.warn("Sign-in email skipped: too many for one address");
+    if (request.via === "link") {
+      const link = `${rp.origin}/login/email?t=${encodeURIComponent(token)}`;
+      if (rp.local) console.log(`Sign-in link: ${link}`);
+      else await sendLink(env, to, link);
+    } else {
+      const code = await issueLoginCode(env.DB, token, now);
+      if (!code) return;
+      if (rp.local) console.log(`Sign-in code: ${code}`);
+      else await sendCode(env, to, code);
+    }
+  } catch (err) {
+    const { code, message } = (err ?? {}) as { code?: string; message?: string };
+    console.error("Sign-in email failed", code, message);
+  }
 }

@@ -5,11 +5,14 @@ import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
-import { issueAppLoginCode, redeemLoginCode, sendLoginCodeEmail } from "../auth/email-link";
+import { withinSignInLimit } from "../auth/abuse";
+import { emailSignIn, redeemLoginCode } from "../auth/email-link";
+import { recordEvent } from "../auth/events";
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
 import { createBearerSession, endSessionByHash, readBearerSession, type Session } from "../auth/sessions";
+import { signedInRecently } from "../auth/step-up";
 import { iso } from "../auth/time";
-import { OWNER_ID } from "../auth/users";
+import { userForEmail } from "../auth/users";
 import { changesSince } from "../db/changes";
 import { DbError } from "../db/errors";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
@@ -20,15 +23,17 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "OWNER_EMAIL" | "MAIL_FROM">;
+export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "APPLE_APP_IDS">;
 
-type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "INTERNAL_SERVER_ERROR";
+type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
   UNSUPPORTED_MEDIA_TYPE: 415,
+  TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
 };
 
@@ -119,12 +124,19 @@ const query = <R>(def: QueryDef<R>, call: Call) => def.handler(undefined, call.d
 const webauthn = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
 const deviceLabel = z.string().trim().max(80).optional();
 
+async function limitSignIn(call: Call, kind: "email" | "passkey") {
+  if (!(await withinSignInLimit(call.env, call.request, kind))) throw new ApiError("TOO_MANY_REQUESTS", "Too many tries. Wait a minute and try again.");
+}
+
 on("GET", "", async () => ({ version: API_VERSION }), false);
 
 on(
   "POST",
   "auth/passkey/options",
-  (call) => authenticationOptions(call.env.DB, relyingParty(call.env as Env, call.request)),
+  async (call) => {
+    await limitSignIn(call, "passkey");
+    return authenticationOptions(call.env.DB, relyingParty(call.env as Env, call.request));
+  },
   false,
 );
 
@@ -140,6 +152,7 @@ on(
     if (!userId) {
       throw new ApiError("UNAUTHORIZED", "That passkey didn't work. Try again or use email.");
     }
+    await recordEvent(call.env.DB, userId, "signin_passkey", device ?? null);
     return new Created(await createBearerSession(call.env.DB, userId, "passkey", device ?? null));
   },
   false,
@@ -149,23 +162,13 @@ on(
   "POST",
   "auth/email",
   async (call) => {
-    const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
-    // Every caller gets a request id, so the answer doesn't reveal which address is the owner's.
-    // The owner's code is issued and mailed after the response, so timing doesn't reveal it either.
+    // There's no spam check here, so it stays off until there's an app to use it.
+    if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+    await limitSignIn(call, "email");
+    const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
+    // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
-    if (email.toLowerCase() !== call.env.OWNER_EMAIL.toLowerCase()) return { request };
-    const local = relyingParty(call.env as Env, call.request).local;
-    call.defer(
-      (async () => {
-        const code = await issueAppLoginCode(call.env.DB, request);
-        if (!code) return;
-        if (local) console.log(`Sign-in code: ${code}`);
-        else await sendLoginCodeEmail(call.env as Env, code);
-      })().catch((err) => {
-        const { code, message } = (err ?? {}) as { code?: string; message?: string };
-        console.error("Sign-in email failed", code, message);
-      }),
-    );
+    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app" }));
     return { request };
   },
   false,
@@ -175,14 +178,16 @@ on(
   "POST",
   "auth/email/verify",
   async (call) => {
-    const { request, code, device } = parse(
-      z.object({ request: z.string().min(20).max(200), code: z.string().trim().max(20), device: deviceLabel }),
+    const { request, code, device, time_zone } = parse(
+      z.object({ request: z.string().min(20).max(200), code: z.string().trim().max(20), device: deviceLabel, time_zone: z.string().max(60).optional() }),
       await bodyInput(call.request),
     );
     const result = await redeemLoginCode(call.env.DB, code, request);
-    if (result === "wrong") throw new ApiError("UNAUTHORIZED", "That code didn't match. Check it and try again.");
-    if (result === "expired") throw new ApiError("UNAUTHORIZED", "That code expired or had too many tries. Ask for a new one.");
-    return new Created(await createBearerSession(call.env.DB, OWNER_ID, "email", device ?? null));
+    const userId = typeof result === "string" ? null : await userForEmail(call.env.DB, result, time_zone);
+    // One answer for every failure: a wrong code only exists for addresses that got an email.
+    if (!userId) throw new ApiError("UNAUTHORIZED", "That code didn't work. Check it, or ask for a new one.");
+    await recordEvent(call.env.DB, userId, "signin_email", device ?? null);
+    return new Created(await createBearerSession(call.env.DB, userId, "email", device ?? null));
   },
   false,
 );
@@ -198,15 +203,23 @@ on("POST", "auth/signout", async ({ env, session }) => {
   return new NoContent();
 });
 
-on("GET", "auth/passkeys", ({ env }) => listPasskeys(env.DB));
-on("POST", "auth/passkeys/options", (call) => registrationOptions(call.env.DB, relyingParty(call.env as Env, call.request)));
+/** Sensitive actions need a token from the last 15 minutes. The app signs in again and retries with the new one. */
+function needsRecentSignIn(call: Call) {
+  if (!signedInRecently(call.session!)) throw new ApiError("FORBIDDEN", "Sign in again to do that.");
+  return call.session!;
+}
+
+on("GET", "auth/passkeys", ({ env, session }) => listPasskeys(env.DB, session!.userId));
+on("POST", "auth/passkeys/options", async (call) => registrationOptions(call.env.DB, needsRecentSignIn(call).userId, relyingParty(call.env as Env, call.request)));
 on("POST", "auth/passkeys", async (call) => {
+  needsRecentSignIn(call);
   const { name, response } = parse(
     z.object({ name: z.string().trim().min(1).max(60), response: webauthn<RegistrationResponseJSON>() }),
     await bodyInput(call.request),
   );
   const passkey = await registerPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response, name, call.session!.userId);
   if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
+  await recordEvent(call.env.DB, call.session!.userId, "passkey_added", name);
   return new Created(passkey);
 });
 
@@ -225,8 +238,10 @@ on("POST", "devices", async ({ request, env, session }) => {
   return new NoContent();
 });
 
-on("DELETE", "devices/:token", async ({ env, params }) => {
-  await env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(params.token.toLowerCase()).run();
+on("DELETE", "devices/:token", async ({ env, params, session }) => {
+  await env.DB.prepare("DELETE FROM devices WHERE token = ? AND session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)")
+    .bind(params.token.toLowerCase(), session!.userId)
+   .run();
   return new NoContent();
 });
 
@@ -246,7 +261,7 @@ on("PATCH", "freezes/:id", (call) => run(bags.editFreeze, call, { id: idParam(ca
 on("DELETE", "freezes/:id", (call) => run(bags.deleteFreeze, call, { id: idParam(call) }));
 
 on("GET", "bags/:id/image", async (call) => {
-  const obj = await readBagImage(call.env.BACKUPS, call.env.DB, idParam(call));
+  const obj = await readBagImage(call.env.BACKUPS, call.env.DB, call.session!.userId, idParam(call));
   if (!obj) throw new ApiError("NOT_FOUND", "This bag has no photo.");
   // The URL stays the same when the photo changes, so clients revalidate with the ETag every time.
   const headers = { "Cache-Control": "private, no-cache", ETag: obj.httpEtag };
@@ -279,12 +294,12 @@ async function readCapped(request: Request, max: number): Promise<ArrayBuffer> {
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
   const id = idParam(call);
-  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE id = ?").bind(id).first<{ image_key: string | null }>();
+  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(call.session!.userId, id).first<{ image_key: string | null }>();
   if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
   const type = call.request.headers.get("content-type") ?? "";
   const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
-  const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, id, bytes, type, row.image_key);
+  const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, call.session!.userId, id, bytes, type, row.image_key);
   if (!res.ok) throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
   return { image_key: res.key };
 });
@@ -342,7 +357,7 @@ on("DELETE", "subscriptions/:id", async (call) => {
   return new NoContent();
 });
 
-on("GET", "changes", ({ env, url }) => changesSince(env.DB, url.searchParams.get("since")));
+on("GET", "changes", ({ env, url, session }) => changesSince(env.DB, session!.userId, url.searchParams.get("since")));
 
 function match(method: string, path: string) {
   const parts = path.split("/").filter(Boolean);

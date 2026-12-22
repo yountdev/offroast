@@ -29,8 +29,8 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
                     listUrls: unavailable,
                     storeFromUrl: unavailable,
                     delete: remove,
-                    async remove(db, id, key) {
-                      await db.prepare("UPDATE bags SET image_key=NULL WHERE id=?").bind(id).run();
+                    async remove(db, userId, id, key) {
+                      await db.prepare("UPDATE bags SET image_key=NULL WHERE user_id=? AND id=?").bind(userId, id).run();
                       if (key) await remove(key);
                     },
                   },
@@ -57,7 +57,7 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
           .prepare("INSERT OR REPLACE INTO photos VALUES(?,?,?)")
           .bind(key, new Uint8Array(await file.arrayBuffer()), file.type)
           .run();
-        await db.prepare("UPDATE bags SET image_key=? WHERE id=?").bind(key, id).run();
+        await db.prepare("UPDATE bags SET image_key=? WHERE user_id=? AND id=?").bind(key, OWNER_ID, id).run();
       });
       return Response.json({ image_key: key });
     } catch (error) {

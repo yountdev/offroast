@@ -38,11 +38,11 @@ export function backupToSql(file) {
     }
   }
   for (const [key, value] of Object.entries(file.settings ?? {})) {
-    lines.push(`INSERT INTO settings (user_id, key, value) VALUES (${OWNER_ID}, ${literal(key)}, ${literal(typeof value === "boolean" ? (value ? "1" : "0") : String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value, user_id = excluded.user_id;`);
+    lines.push(`INSERT INTO settings (user_id, key, value) VALUES (${OWNER_ID}, ${literal(key)}, ${literal(typeof value === "boolean" ? (value ? "1" : "0") : String(value))}) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value;`);
   }
   if (file.rest) {
     for (const [key, value] of [["rest_windows", file.rest.windows], ["rest_decaf", file.rest.decaf], ["rest_enabled", file.rest.enabled === false ? 0 : 1]]) {
-      lines.push(`INSERT INTO settings (user_id, key, value) VALUES (${OWNER_ID}, ${literal(key)}, ${literal(JSON.stringify(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value, user_id = excluded.user_id;`);
+      lines.push(`INSERT INTO settings (user_id, key, value) VALUES (${OWNER_ID}, ${literal(key)}, ${literal(JSON.stringify(value))}) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value;`);
     }
   }
   return lines.join("\n") + "\n";

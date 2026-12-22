@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
   import "../styles/navigation.css";
   import { pageMotion } from "../lib/motion";
@@ -176,7 +177,7 @@
         // Only the tab that seeded this database can reuse the rendered sample Queue.
         if (previewing && screenData && store.seededToday === screenData.today && isQueueHash()) {
           const current = screenData;
-          const ready = isRewindSeason(current.today) && await rewindAvailable(store.db, current.settings, current.today);
+          const ready = isRewindSeason(current.today) && await rewindAvailable(store.db, OWNER_ID, current.settings, current.today);
           if (screenData !== current || !isQueueHash()) return;
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };

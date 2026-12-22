@@ -1,2 +1,81 @@
-/** The account every sign-in belongs to until signup opens (migrations/0018_users.sql). */
+import { z } from "astro/zod";
+import { randomBytes, sha256 } from "./crypto";
+import { iso } from "./time";
+
+/** Holds app-wide settings such as `signup_mode`. Nobody can sign in as it. */
+export const SYSTEM_ID = 0;
+/** The first account (migrations/0018_users.sql). */
 export const OWNER_ID = 1;
+export const MAX_USERS = 25;
+
+export type SignupMode = "closed" | "invite" | "open";
+export type LoginPurpose = "signin" | "signup";
+
+export interface User {
+  id: number;
+  email: string;
+}
+
+/** Someone who proved they can read this address's email. */
+export interface VerifiedEmail {
+  email: string;
+  purpose: LoginPurpose;
+  inviteHash: string | null;
+}
+
+export const normalizeEmail = (email: string) => email.trim().normalize("NFC").toLowerCase();
+const isEmail = (email: string) => email.length <= 254 && z.email().safeParse(email).success;
+
+export const hashInvite = (code: string) => sha256(code.toUpperCase().replace(/[^0-9A-Z]/g, ""));
+
+const MODE = `COALESCE((SELECT value FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'signup_mode'), 'closed')`;
+const HAS_ROOM = `(SELECT count(*) FROM users WHERE id > ${SYSTEM_ID}) < ${MAX_USERS}`;
+const VALID_INVITE = "EXISTS (SELECT 1 FROM invites WHERE code_hash = ? AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?))";
+const MAY_SIGN_UP = `${HAS_ROOM} AND (${MODE} = 'open' OR (${MODE} = 'invite' AND ${VALID_INVITE}))`;
+
+export const findUserByEmail = (db: D1Database, email: string) =>
+  db.prepare("SELECT id, email FROM users WHERE email = ? AND id > ?").bind(normalizeEmail(email), SYSTEM_ID).first<User>();
+
+/** What an email to this address should do, or null when it shouldn't get one. */
+export async function emailPurpose(db: D1Database, email: string, invite: string | undefined, now = Date.now()): Promise<Omit<VerifiedEmail, "email"> | null> {
+  if (await findUserByEmail(db, email)) return { purpose: "signin", inviteHash: null };
+  if (!isEmail(email)) return null;
+  const inviteHash = invite ? await hashInvite(invite) : null;
+  const allowed = await db.prepare(`SELECT 1 WHERE ${MAY_SIGN_UP}`).bind(inviteHash, iso(now)).first();
+  return allowed ? { purpose: "signup", inviteHash } : null;
+}
+
+function validTimeZone(timeZone: string | undefined) {
+  if (!timeZone) return null;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The account behind a verified address, created on first use. Null when signup closed, filled up
+ * or ran out of invites after the email went out.
+ */
+export async function userForEmail(db: D1Database, verified: VerifiedEmail, timeZone?: string, now = Date.now()): Promise<number | null> {
+  const existing = await findUserByEmail(db, verified.email);
+  if (existing || verified.purpose !== "signup") return existing?.id ?? null;
+
+  const webauthnId = randomBytes(32);
+  const zone = validTimeZone(timeZone);
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO users (email, webauthn_user_id, created_at, verified_at${zone ? ", time_zone" : ""})
+         SELECT ?, ?, ?, ?${zone ? ", ?" : ""} WHERE ${MAY_SIGN_UP}
+         ON CONFLICT (email) DO NOTHING`,
+      )
+      .bind(verified.email, webauthnId, iso(now), iso(now), ...(zone ? [zone] : []), verified.inviteHash, iso(now)),
+    // Only spends the invite if the insert above happened.
+    db
+      .prepare("UPDATE invites SET uses = uses + 1 WHERE code_hash = ? AND EXISTS (SELECT 1 FROM users WHERE webauthn_user_id = ?)")
+      .bind(verified.inviteHash, webauthnId),
+  ]);
+  return (await findUserByEmail(db, verified.email))?.id ?? null;
+}

@@ -57,7 +57,7 @@ The `production` environment needs these secrets:
 | --- | --- |
 | `OFFROAST_CLOUDFLARE_API_TOKEN` | Workers Scripts Edit, D1 Edit and Workers R2 Storage Read on the account, plus Workers Routes Edit and Zone Read on the domain |
 | `APP_DOMAIN` | The Worker's custom domain, such as `coffee.example.com` |
-| `OWNER_EMAIL` | The address allowed to receive backup sign-in links |
+| `OWNER_EMAIL` | The first account's email address when its database is created, also used for backup alerts. Changing it later doesn't change who can sign in |
 | `MAIL_FROM` | Sender address for sign-in emails, such as `coffee@example.com` |
 
 The `preview` environment needs its own `CLOUDFLARE_API_TOKEN`, without D1 access. The Cloudflare account ID is set in [`deploy.yml`](.github/workflows/deploy.yml).
@@ -72,6 +72,7 @@ These Worker secrets are optional. Set them with `wrangler secret put`:
 
 | Secret | Purpose |
 | --- | --- |
+| `TURNSTILE_SECRET_KEY` | Turns on the Turnstile check on the email sign-in form. Its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc` |
 | `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
 

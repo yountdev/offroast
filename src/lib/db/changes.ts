@@ -31,26 +31,22 @@ export interface Changes {
  * The bound is inclusive because a write can land in the same millisecond as the cursor; rows at the cursor may
  * come back twice, which clients handle by upserting.
  */
-export async function changesSince(db: D1Database, since: string | null, now = Date.now()): Promise<Changes> {
+export async function changesSince(db: D1Database, userId: number, since: string | null, now = Date.now()): Promise<Changes> {
   if (since !== null && !SINCE.test(since)) throw badRequest("Use the cursor from the last sync as `since`.");
   const full = since === null || Date.parse(since) < now - TOMBSTONE_RETENTION;
   const after = full ? "" : since!;
 
   const [cursorRow, tombstones, ...tables] = await db.batch([
     db.prepare(`SELECT ${SYNC_NOW} AS cursor`),
-    db.prepare("SELECT tbl, row_key, deleted_at FROM tombstones WHERE deleted_at >= ? ORDER BY deleted_at").bind(full ? "9" : after),
-    ...SYNC_TABLES.map((t) => db.prepare(`SELECT * FROM ${t} WHERE changed_at >= ? ORDER BY changed_at`).bind(after)),
+    db.prepare("SELECT tbl, row_key, deleted_at FROM tombstones WHERE user_id = ? AND deleted_at >= ? ORDER BY deleted_at").bind(userId, full ? "9" : after),
+    ...SYNC_TABLES.map((t) => db.prepare(`SELECT * FROM ${t} WHERE user_id = ? AND changed_at >= ? ORDER BY changed_at`).bind(userId, after)),
   ]);
 
   return {
     cursor: (cursorRow.results[0] as { cursor: string }).cursor,
     full,
-    changes: Object.fromEntries(SYNC_TABLES.map((t, i) => [t, tables[i].results as Record<string, unknown>[]])) as Changes["changes"],
-    deleted: (tombstones.results as { tbl: SyncTable; row_key: string; deleted_at: string }[]).map((r) => ({
-      table: r.tbl,
-      key: r.row_key,
-      deleted_at: r.deleted_at,
-    })),
+    changes: Object.fromEntries(SYNC_TABLES.map((t, i) => [t, (tables[i].results as Record<string, unknown>[]).map(({ user_id: _, ...row }) => row)])) as Changes["changes"],
+    deleted: (tombstones.results as { tbl: SyncTable; row_key: string; deleted_at: string }[]).map((r) => ({ table: r.tbl, key: r.row_key, deleted_at: r.deleted_at })),
   };
 }
 

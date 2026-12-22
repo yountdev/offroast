@@ -166,6 +166,7 @@ export type ScrapeResult = { ok: true; key: string } | { ok: false; reason: stri
 export async function storeBagImageBytes(
   bucket: R2Bucket,
   db: D1Database,
+  userId: number,
   bagId: number,
   bytes: ArrayBuffer,
   contentType: string,
@@ -184,7 +185,7 @@ export async function storeBagImageBytes(
   } catch (err) {
     return { ok: false, reason: `R2 store failed (${err instanceof Error ? err.message : "storage error"}).` };
   }
-  await db.prepare("UPDATE bags SET image_key = ?, updated_at = datetime('now') WHERE id = ?").bind(key, bagId).run();
+  await db.prepare("UPDATE bags SET image_key = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(key, userId, bagId).run();
   if (oldKey && oldKey !== key) {
     await bucket.delete(oldKey).catch(() => {});
   }
@@ -269,6 +270,7 @@ export async function listProductImageUrls(
 export async function storeBagImageFromUrl(
   bucket: R2Bucket,
   db: D1Database,
+  userId: number,
   bagId: number,
   imageUrl: string,
   oldKey?: string | null,
@@ -284,31 +286,32 @@ export async function storeBagImageFromUrl(
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
   if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
-  return storeBagImageBytes(bucket, db, bagId, await imgRes.arrayBuffer(), imgRes.headers.get("content-type") ?? "", oldKey);
+  return storeBagImageBytes(bucket, db, userId, bagId, await imgRes.arrayBuffer(), imgRes.headers.get("content-type") ?? "", oldKey);
 }
 
 export async function scrapeAndStoreBagImage(
   bucket: R2Bucket,
   db: D1Database,
+  userId: number,
   bagId: number,
   productUrl: string,
   oldKey?: string | null,
 ): Promise<ScrapeResult> {
   const found = await listProductImageUrls(productUrl);
   if (!found.ok) return found;
-  return storeBagImageFromUrl(bucket, db, bagId, found.urls[0], oldKey);
+  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey);
 }
 
-export async function removeBagImage(bucket: R2Bucket, db: D1Database, bagId: number, oldKey?: string | null) {
-  await db.prepare("UPDATE bags SET image_key = NULL, updated_at = datetime('now') WHERE id = ?").bind(bagId).run();
+export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number, oldKey?: string | null) {
+  await db.prepare("UPDATE bags SET image_key = NULL, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(userId, bagId).run();
   if (oldKey) await bucket.delete(oldKey).catch(() => {});
 }
 
 /** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */
-export async function readBagImage(bucket: R2Bucket, db: D1Database, bagId: number): Promise<R2ObjectBody | null> {
-  const row = await db.prepare("SELECT image_key FROM bags WHERE id = ?").bind(bagId).first<{ image_key: string | null }>();
+export async function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null> {
+  const row = await db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
   const obj = await bucket.get(row.image_key);
-  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL WHERE id = ? AND image_key = ?").bind(bagId, row.image_key).run();
+  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
   return obj;
 }

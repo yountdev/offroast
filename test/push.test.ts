@@ -131,7 +131,7 @@ describe("sending rest reminders", () => {
     await setRestEnabled(db, OWNER_ID, true);
     const { today: _t, ...input } = bagCreate.parse({ name: "Lot 9", roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
     const created = await createBag(db, OWNER_ID, input, TODAY);
-    expect((await getBag(db, created.id, TODAY)).rest?.stage).toBe("ready");
+    expect((await getBag(db, OWNER_ID, created.id, TODAY)).rest?.stage).toBe("ready");
 
     const { token } = await createBearerSession(db, OWNER_ID, "passkey", null);
     const now = new Date().toISOString();

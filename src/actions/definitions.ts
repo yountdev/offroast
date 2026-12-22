@@ -38,10 +38,10 @@ export type ImageResult = { ok: true; key: string } | { ok: false; reason: strin
 
 /** Where bag photos live: R2 on the server, IndexedDB in the demo. */
 export interface ImageStore {
-  scrape(db: D1Database, bagId: number, productUrl: string, oldKey?: string | null): Promise<ImageResult>;
+  scrape(db: D1Database, userId: number, bagId: number, productUrl: string, oldKey?: string | null): Promise<ImageResult>;
   listUrls(productUrl: string): Promise<{ ok: true; urls: string[] } | { ok: false; reason: string }>;
-  storeFromUrl(db: D1Database, bagId: number, imageUrl: string, oldKey: string | null): Promise<ImageResult>;
-  remove(db: D1Database, bagId: number, oldKey: string | null): Promise<void>;
+  storeFromUrl(db: D1Database, userId: number, bagId: number, imageUrl: string, oldKey: string | null): Promise<ImageResult>;
+  remove(db: D1Database, userId: number, bagId: number, oldKey: string | null): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
@@ -69,29 +69,29 @@ const byId = z.object({ id });
 const byIdOnDay = z.object({ id, today: isoDate.optional() });
 const optionName = z.string().trim().min(1).max(120);
 
-async function imageRow(db: D1Database, bagId: number) {
+async function imageRow(db: D1Database, userId: number, bagId: number) {
   const row = await db
-    .prepare("SELECT product_url, image_key FROM bags WHERE id = ?")
-    .bind(bagId)
+    .prepare("SELECT product_url, image_key FROM bags WHERE user_id = ? AND id = ?")
+    .bind(userId, bagId)
     .first<{ product_url: string | null; image_key: string | null }>();
   if (!row) throw notFound("Bag");
   return row;
 }
 
-async function requireNameWhenEnabled(db: D1Database, name: string) {
+async function requireNameWhenEnabled(db: D1Database, userId: number, name: string) {
   if (name.trim()) return;
-  const row = await db.prepare("SELECT value FROM settings WHERE key = 'coffee_name_enabled'").first<{ value: string }>();
+  const row = await db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId).first<{ value: string }>();
   if ((row?.value ?? "1") === "1") throw badRequest("Give the bag a name.");
 }
 
 export const bags = {
-  list: action(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, filters, today ?? ctx.today())),
-  get: action(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, id, today ?? ctx.today())),
+  list: action(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, ctx.userId, filters, today ?? ctx.today())),
+  get: action(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
   create: action(bagCreate, async ({ today, ...bag }, ctx) => {
-    await requireNameWhenEnabled(ctx.db, bag.name);
+    await requireNameWhenEnabled(ctx.db, ctx.userId, bag.name);
     const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
     if (created.product_url) {
-      const res = await ctx.images.scrape(ctx.db, created.id, created.product_url).catch(() => null);
+      const res = await ctx.images.scrape(ctx.db, ctx.userId, created.id, created.product_url).catch(() => null);
       if (res?.ok) return { ...created, image_key: res.key };
     }
     return created;
@@ -100,101 +100,101 @@ export const bags = {
     const before =
       patch.product_url !== undefined
         ? await ctx.db
-            .prepare("SELECT product_url, image_key FROM bags WHERE id = ?")
-            .bind(patch.id)
+            .prepare("SELECT product_url, image_key FROM bags WHERE user_id = ? AND id = ?")
+            .bind(ctx.userId, patch.id)
             .first<{ product_url: string | null; image_key: string | null }>()
         : null;
-    if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, patch.name);
+    if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, ctx.userId, patch.name);
     const updated = await updateBag(ctx.db, ctx.userId, patch, today ?? ctx.today());
     if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
-      const res = await ctx.images.scrape(ctx.db, updated.id, patch.product_url, before?.image_key).catch(() => null);
+      const res = await ctx.images.scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before?.image_key).catch(() => null);
       if (res?.ok) return { ...updated, image_key: res.key };
     }
     return updated;
   }),
   listImages: action(byId, async ({ id }, ctx) => {
-    const row = await imageRow(ctx.db, id);
+    const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
     const res = await ctx.images.listUrls(row.product_url);
     if (!res.ok) throw badRequest(res.reason);
     return { urls: res.urls };
   }),
   setImageFromUrl: action(z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }), async ({ id, imageUrl }, ctx) => {
-    const row = await imageRow(ctx.db, id);
-    const res = await ctx.images.storeFromUrl(ctx.db, id, imageUrl, row.image_key);
+    const row = await imageRow(ctx.db, ctx.userId, id);
+    const res = await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key);
     if (!res.ok) throw badRequest(res.reason);
     return { image_key: res.key };
   }),
   refreshImage: action(byId, async ({ id }, ctx) => {
-    const row = await imageRow(ctx.db, id);
+    const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
-    const res = await ctx.images.scrape(ctx.db, id, row.product_url, row.image_key);
+    const res = await ctx.images.scrape(ctx.db, ctx.userId, id, row.product_url, row.image_key);
     if (!res.ok) throw badRequest(res.reason);
     return { image_key: res.key };
   }),
   removeImage: action(byId, async ({ id }, ctx) => {
-    const row = await imageRow(ctx.db, id);
-    await ctx.images.remove(ctx.db, id, row.image_key);
+    const row = await imageRow(ctx.db, ctx.userId, id);
+    await ctx.images.remove(ctx.db, ctx.userId, id, row.image_key);
     return { ok: true };
   }),
   delete: action(byId, async ({ id }, ctx) => {
-    const row = await ctx.db.prepare("SELECT image_key FROM bags WHERE id = ?").bind(id).first<{ image_key: string | null }>();
-    await deleteBag(ctx.db, id);
+    const row = await ctx.db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(ctx.userId, id).first<{ image_key: string | null }>();
+    await deleteBag(ctx.db, ctx.userId, id);
     if (row?.image_key) await ctx.images.delete(row.image_key).catch(() => {});
     return { ok: true };
   }),
   freeze: action(byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }), ({ id, today, mode }, ctx) =>
-    freezeBag(ctx.db, id, today ?? ctx.today(), mode),
+    freezeBag(ctx.db, ctx.userId, id, today ?? ctx.today(), mode),
   ),
-  thaw: action(byIdOnDay, ({ id, today }, ctx) => thawBag(ctx.db, id, today ?? ctx.today())),
-  editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) => editFreeze(ctx.db, freeze, today ?? ctx.today())),
-  deleteFreeze: action(byIdOnDay, ({ id, today }, ctx) => deleteFreeze(ctx.db, id, today ?? ctx.today())),
+  thaw: action(byIdOnDay, ({ id, today }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
+  editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) => editFreeze(ctx.db, ctx.userId, freeze, today ?? ctx.today())),
+  deleteFreeze: action(byIdOnDay, ({ id, today }, ctx) => deleteFreeze(ctx.db, ctx.userId, id, today ?? ctx.today())),
 };
 
 export const options = {
-  list: query((ctx) => listOptions(ctx.db)),
+  list: query((ctx) => listOptions(ctx.db, ctx.userId)),
   update: action(
     z.object({ table: optionTable, id, name: optionName.optional(), family: family.nullable().optional() }),
     async (input, ctx) => {
-      await updateOption(ctx.db, input);
+      await updateOption(ctx.db, ctx.userId, input);
       return { ok: true };
     },
   ),
-  merge: action(z.object({ table: optionTable, id, into: id }), (input, ctx) => mergeOption(ctx.db, input)),
+  merge: action(z.object({ table: optionTable, id, into: id }), (input, ctx) => mergeOption(ctx.db, ctx.userId, input)),
   undoMerge: action(mergeUndo, async (input, ctx) => {
     await undoMerge(ctx.db, ctx.userId, input);
     return { ok: true };
   }),
   delete: action(z.object({ table: optionTable, id }), async (input, ctx) => {
-    await deleteOption(ctx.db, input);
+    await deleteOption(ctx.db, ctx.userId, input);
     return { ok: true };
   }),
 };
 
 export const stats = {
-  get: query((ctx) => getStats(ctx.db)),
+  get: query((ctx) => getStats(ctx.db, ctx.userId)),
 };
 
 export const settings = {
-  get: query((ctx) => getSettings(ctx.db)),
+  get: query((ctx) => getSettings(ctx.db, ctx.userId)),
   update: action(settingsUpdate, (patch, ctx) => updateSettings(ctx.db, ctx.userId, patch)),
-  rest: query((ctx) => getRestSettings(ctx.db)),
+  rest: query((ctx) => getRestSettings(ctx.db, ctx.userId)),
   updateRest: action(restSettingsUpdate, (patch, ctx) => saveRestConfig(ctx.db, ctx.userId, patch)),
-  resetRest: query((ctx) => resetRestConfig(ctx.db)),
+  resetRest: query((ctx) => resetRestConfig(ctx.db, ctx.userId)),
   setRestEnabled: action(z.object({ enabled: z.boolean() }), async ({ enabled }, ctx) => {
     await setRestEnabled(ctx.db, ctx.userId, enabled);
     return { ok: true };
   }),
   setRoasterRest: action(roasterRestUpdate, async ({ id, rest_min_days }, ctx) => {
-    await setRoasterRest(ctx.db, id, rest_min_days);
+    await setRoasterRest(ctx.db, ctx.userId, id, rest_min_days);
     return { ok: true };
   }),
 };
 
 export const pricing = {
-  orders: query((ctx) => listOrders(ctx.db)),
+  orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
   getOrder: action(byId, async ({ id }, ctx) => {
-    const order = await getOrder(ctx.db, id);
+    const order = await getOrder(ctx.db, ctx.userId, id);
     if (!order) throw notFound("Order");
     return order;
   }),
@@ -203,17 +203,17 @@ export const pricing = {
     return { ok: true };
   }),
   deleteOrder: action(byId, async ({ id }, ctx) => {
-    await deleteOrder(ctx.db, id);
+    await deleteOrder(ctx.db, ctx.userId, id);
     return { ok: true };
   }),
-  subscriptions: query((ctx) => listSubscriptions(ctx.db)),
+  subscriptions: query((ctx) => listSubscriptions(ctx.db, ctx.userId)),
   createSubscription: action(subscriptionFields, (input, ctx) => createSubscription(ctx.db, ctx.userId, input)),
   updateSubscription: action(subscriptionUpdate, async (patch, ctx) => {
     await updateSubscription(ctx.db, ctx.userId, patch);
     return { ok: true };
   }),
   deleteSubscription: action(byId, async ({ id }, ctx) => {
-    await deleteSubscription(ctx.db, id);
+    await deleteSubscription(ctx.db, ctx.userId, id);
     return { ok: true };
   }),
 };

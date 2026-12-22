@@ -1,14 +1,18 @@
 ---
+import { env } from "cloudflare:workers";
 import Wordmark from "../components/landing/Wordmark.astro";
 import Login from "../components/Login.svelte";
 import Base from "../layouts/Base.astro";
+
+// Only shown when the server checks it.
+const siteKey = env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY : undefined;
 ---
 
 <Base title="Sign in" page="auth">
   <main class="grid min-h-dvh place-items-center p-6">
     <div class="w-full max-w-[26rem]">
       <noscript><p class="mb-4">Enable JavaScript to sign in to Off Roast.</p></noscript>
-      <Login client:load>
+      <Login client:load {siteKey}>
         <a href="/" aria-label="Off Roast home" class="inline-flex min-h-11 items-center"><Wordmark /></a>
       </Login>
     </div>

@@ -40,36 +40,38 @@ type LookupTable = keyof typeof BAG_COLUMN;
 
 const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Origin", tags: "Tag" };
 
-const lookupCounts = (db: D1Database, table: LookupTable) =>
+const lookupCounts = (db: D1Database, userId: number, table: LookupTable) =>
   db.prepare(
     `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""} count(b.id) AS bags FROM ${table} o
        LEFT JOIN bags b ON b.${BAG_COLUMN[table]} = o.id
+      WHERE o.user_id = ?
       GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
-  );
+  ).bind(userId);
 
-const textValues = (db: D1Database, column: "producer" | "farm") =>
+const textValues = (db: D1Database, userId: number, column: "producer" | "farm") =>
   db.prepare(
     `SELECT ${column} AS name, count(*) AS bags FROM bags
-      WHERE ${column} IS NOT NULL GROUP BY ${column} ORDER BY ${column}`,
-  );
+      WHERE user_id = ? AND ${column} IS NOT NULL GROUP BY ${column} ORDER BY ${column}`,
+  ).bind(userId);
 
-export async function listOptions(db: D1Database): Promise<Options> {
+export async function listOptions(db: D1Database, userId: number): Promise<Options> {
   const [roasters, origins, tags, producers, farms, regions] = await db.batch([
-    lookupCounts(db, "roasters"),
-    lookupCounts(db, "origins"),
+    lookupCounts(db, userId, "roasters"),
+    lookupCounts(db, userId, "origins"),
     db.prepare(
       `SELECT t.id, t.kind, t.name, t.family, count(bt.bag_id) AS bags FROM tags t
          LEFT JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.user_id = ?
         GROUP BY t.id ORDER BY t.kind, t.name COLLATE NOCASE`,
-    ),
-    textValues(db, "producer"),
-    textValues(db, "farm"),
+    ).bind(userId),
+    textValues(db, userId, "producer"),
+    textValues(db, userId, "farm"),
     db.prepare(
       `SELECT b.region AS name, o.name AS origin, count(*) AS bags FROM bags b
          LEFT JOIN origins o ON o.id = b.origin_id
-        WHERE b.region IS NOT NULL
+        WHERE b.user_id = ? AND b.region IS NOT NULL
         GROUP BY b.region, b.origin_id ORDER BY b.region`,
-    ),
+    ).bind(userId),
   ]);
   return {
     roasters: roasters.results as unknown as RoasterOption[],
@@ -81,22 +83,22 @@ export async function listOptions(db: D1Database): Promise<Options> {
   };
 }
 
-async function findOption(db: D1Database, table: OptionTable, id: number) {
+async function findOption(db: D1Database, userId: number, table: OptionTable, id: number) {
   const columns = table === "tags" ? "id, name, kind" : "id, name";
   const row = await db
-    .prepare(`SELECT ${columns} FROM ${table} WHERE id = ?`)
-    .bind(id)
+    .prepare(`SELECT ${columns} FROM ${table} WHERE user_id = ? AND id = ?`)
+    .bind(userId, id)
     .first<{ id: number; name: string; kind?: TagKind }>();
   if (!row) throw notFound(LABEL[table]);
   return row;
 }
 
-async function usage(db: D1Database, table: OptionTable, id: number): Promise<number> {
+async function usage(db: D1Database, userId: number, table: OptionTable, id: number): Promise<number> {
   const sql =
     table === "tags"
-      ? "SELECT count(*) AS n FROM bag_tags WHERE tag_id = ?"
-      : `SELECT count(*) AS n FROM bags WHERE ${BAG_COLUMN[table]} = ?`;
-  const row = await db.prepare(sql).bind(id).first<{ n: number }>();
+      ? "SELECT count(*) AS n FROM bag_tags WHERE user_id = ? AND tag_id = ?"
+      : `SELECT count(*) AS n FROM bags WHERE user_id = ? AND ${BAG_COLUMN[table]} = ?`;
+  const row = await db.prepare(sql).bind(userId, id).first<{ n: number }>();
   return row?.n ?? 0;
 }
 
@@ -104,9 +106,10 @@ const bags = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 
 export async function updateOption(
   db: D1Database,
+  userId: number,
   input: { table: OptionTable; id: number; name?: string; family?: Family | null },
 ): Promise<void> {
-  const option = await findOption(db, input.table, input.id);
+  const option = await findOption(db, userId, input.table, input.id);
   if (input.family !== undefined && (input.table !== "tags" || option.kind !== "tasting_note")) {
     throw badRequest("Only tasting notes have a flavor family.");
   }
@@ -114,34 +117,35 @@ export async function updateOption(
   const statements: D1PreparedStatement[] = [];
   if (input.name !== undefined && input.name !== option.name) {
     const sameKind = input.table === "tags" ? " AND kind = ?" : "";
-    const params = input.table === "tags" ? [input.name, input.id, option.kind] : [input.name, input.id];
+    const params = input.table === "tags" ? [userId, input.name, input.id, option.kind] : [userId, input.name, input.id];
     const clash = await db
-      .prepare(`SELECT id FROM ${input.table} WHERE name = ? AND id != ?${sameKind}`)
+      .prepare(`SELECT id FROM ${input.table} WHERE user_id = ? AND name = ? AND id != ?${sameKind}`)
       .bind(...params)
       .first();
     if (clash) throw conflict(`"${input.name}" already exists. Merge them instead.`);
-    statements.push(db.prepare(`UPDATE ${input.table} SET name = ? WHERE id = ?`).bind(input.name, input.id));
+    statements.push(db.prepare(`UPDATE ${input.table} SET name = ? WHERE user_id = ? AND id = ?`).bind(input.name, userId, input.id));
   }
   if (input.family !== undefined) {
-    statements.push(db.prepare("UPDATE tags SET family = ? WHERE id = ?").bind(input.family, input.id));
+    statements.push(db.prepare("UPDATE tags SET family = ? WHERE user_id = ? AND id = ?").bind(input.family, userId, input.id));
   }
   if (statements.length) await db.batch(statements);
 }
 
 export async function mergeOption(
   db: D1Database,
+  userId: number,
   input: { table: OptionTable; id: number; into: number },
 ): Promise<{ moved: number; undo: MergeUndo }> {
   if (input.id === input.into) throw badRequest("Pick a different option to merge into.");
   const [from, into] = await Promise.all([
-    findOption(db, input.table, input.id),
-    findOption(db, input.table, input.into),
+    findOption(db, userId, input.table, input.id),
+    findOption(db, userId, input.table, input.into),
   ]);
   if (from.kind !== into.kind) throw badRequest("Tags can only merge into a tag of the same kind.");
 
   const snapshot = await db
-    .prepare(`SELECT * FROM ${input.table} WHERE id = ?`)
-    .bind(input.id)
+    .prepare(`SELECT * FROM ${input.table} WHERE user_id = ? AND id = ?`)
+    .bind(userId, input.id)
     .first<{ id: number; name: string; kind?: TagKind; family?: Family | null; rest_min_days?: number | null }>();
   const ids = async (sql: string, ...params: unknown[]) =>
     ((await db.prepare(sql).bind(...params).all<{ id: number }>()).results ?? []).map((r) => r.id);
@@ -149,10 +153,11 @@ export async function mergeOption(
   let bagIds: number[];
   let added: number[] = [];
   if (input.table === "tags") {
-    bagIds = await ids("SELECT bag_id AS id FROM bag_tags WHERE tag_id = ?", input.id);
+    bagIds = await ids("SELECT bag_id AS id FROM bag_tags WHERE user_id = ? AND tag_id = ?", userId, input.id);
     const already = new Set(
       await ids(
-        "SELECT bag_id AS id FROM bag_tags WHERE tag_id = ? AND bag_id IN (SELECT bag_id FROM bag_tags WHERE tag_id = ?)",
+        "SELECT bag_id AS id FROM bag_tags WHERE user_id = ? AND tag_id = ? AND bag_id IN (SELECT bag_id FROM bag_tags WHERE tag_id = ?)",
+        userId,
         input.into,
         input.id,
       ),
@@ -160,19 +165,19 @@ export async function mergeOption(
     added = bagIds.filter((b) => !already.has(b));
     await db.batch([
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT user_id, bag_id, ? FROM bag_tags WHERE tag_id = ?")
-        .bind(input.into, input.id),
-      db.prepare("DELETE FROM bag_tags WHERE tag_id = ?").bind(input.id),
-      db.prepare("DELETE FROM tags WHERE id = ?").bind(input.id),
+        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT user_id, bag_id, ? FROM bag_tags WHERE user_id = ? AND tag_id = ?")
+        .bind(input.into, userId, input.id),
+      db.prepare("DELETE FROM bag_tags WHERE user_id = ? AND tag_id = ?").bind(userId, input.id),
+      db.prepare("DELETE FROM tags WHERE user_id = ? AND id = ?").bind(userId, input.id),
     ]);
   } else {
     const column = BAG_COLUMN[input.table];
-    bagIds = await ids(`SELECT id FROM bags WHERE ${column} = ?`, input.id);
+    bagIds = await ids(`SELECT id FROM bags WHERE user_id = ? AND ${column} = ?`, userId, input.id);
     await db.batch([
       db
-        .prepare(`UPDATE bags SET ${column} = ?, updated_at = datetime('now') WHERE ${column} = ?`)
-        .bind(input.into, input.id),
-      db.prepare(`DELETE FROM ${input.table} WHERE id = ?`).bind(input.id),
+        .prepare(`UPDATE bags SET ${column} = ?, updated_at = datetime('now') WHERE user_id = ? AND ${column} = ?`)
+        .bind(input.into, userId, input.id),
+      db.prepare(`DELETE FROM ${input.table} WHERE user_id = ? AND id = ?`).bind(userId, input.id),
     ]);
   }
 
@@ -188,42 +193,52 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   const sameKind = table === "tags" ? " AND kind = ?" : "";
   const params = table === "tags" ? [from.name, from.kind] : [from.name];
   const clash = await db
-    .prepare(`SELECT id FROM ${table} WHERE id = ? OR (name = ?${sameKind})`)
-    .bind(from.id, ...params)
+    .prepare(`SELECT id FROM ${table} WHERE user_id = ? AND (id = ? OR (name = ?${sameKind}))`)
+    .bind(userId, from.id, ...params)
     .first();
   if (clash) throw conflict(`"${from.name}" exists again, so the merge can't be undone.`);
+  // The id comes from the client, so it has to be one this user deleted.
+  const deleted = await db
+    .prepare("SELECT 1 FROM tombstones WHERE user_id = ? AND tbl = ? AND row_key = ?")
+    .bind(userId, table, String(from.id))
+    .first();
+  if (!deleted) throw notFound(LABEL[table]);
+  await findOption(db, userId, table, into);
 
   const list = JSON.stringify(undo.bags);
+  // SQLite may have given the old id to someone else's row since. Null picks a new one.
+  const freeId = `(SELECT CASE WHEN EXISTS (SELECT 1 FROM ${table} WHERE id = ?) THEN NULL ELSE ? END)`;
+  const restoredId = `(SELECT id FROM ${table} WHERE user_id = ? AND name = ?${sameKind})`;
   const statements: D1PreparedStatement[] = [];
   if (table === "tags") {
     if (!from.kind) throw badRequest("Missing tag kind.");
     statements.push(
-      db.prepare("INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ?, ?, ?, ?)").bind(userId, from.id, from.kind, from.name, from.family ?? null),
+      db.prepare(`INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ${freeId}, ?, ?, ?)`).bind(userId, from.id, from.id, from.kind, from.name, from.family ?? null),
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT b.user_id, b.id, ? FROM bags b WHERE b.id IN (SELECT value FROM json_each(?))")
-        .bind(from.id, list),
+        .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT b.user_id, b.id, ${restoredId} FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`)
+        .bind(userId, ...params, userId, list),
       db
-        .prepare("DELETE FROM bag_tags WHERE tag_id = ? AND bag_id IN (SELECT value FROM json_each(?))")
-        .bind(into, JSON.stringify(undo.added)),
+        .prepare("DELETE FROM bag_tags WHERE user_id = ? AND tag_id = ? AND bag_id IN (SELECT value FROM json_each(?))")
+        .bind(userId, into, JSON.stringify(undo.added)),
     );
   } else {
     statements.push(
       table === "roasters"
-        ? db.prepare("INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ?, ?, ?)").bind(userId, from.id, from.name, from.rest_min_days ?? null)
-        : db.prepare("INSERT INTO origins (user_id, id, name) VALUES (?, ?, ?)").bind(userId, from.id, from.name),
+        ? db.prepare(`INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ${freeId}, ?, ?)`).bind(userId, from.id, from.id, from.name, from.rest_min_days ?? null)
+        : db.prepare(`INSERT INTO origins (user_id, id, name) VALUES (?, ${freeId}, ?)`).bind(userId, from.id, from.id, from.name),
       db
         .prepare(
-          `UPDATE bags SET ${BAG_COLUMN[table]} = ?, updated_at = datetime('now') WHERE ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,
+          `UPDATE bags SET ${BAG_COLUMN[table]} = ${restoredId}, updated_at = datetime('now') WHERE user_id = ? AND ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,
         )
-        .bind(from.id, into, list),
+        .bind(userId, ...params, userId, into, list),
     );
   }
   await db.batch(statements);
 }
 
-export async function deleteOption(db: D1Database, input: { table: OptionTable; id: number }): Promise<void> {
-  await findOption(db, input.table, input.id);
-  const used = await usage(db, input.table, input.id);
+export async function deleteOption(db: D1Database, userId: number, input: { table: OptionTable; id: number }): Promise<void> {
+  await findOption(db, userId, input.table, input.id);
+  const used = await usage(db, userId, input.table, input.id);
   if (used) throw conflict(`Used by ${bags(used)}. Merge it or remove it from those bags first.`);
-  await db.prepare(`DELETE FROM ${input.table} WHERE id = ?`).bind(input.id).run();
+  await db.prepare(`DELETE FROM ${input.table} WHERE user_id = ? AND id = ?`).bind(userId, input.id).run();
 }

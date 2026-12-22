@@ -4,8 +4,10 @@ export function base64url(bytes: Uint8Array): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+export const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
+
 export function randomToken(byteLength = 32): string {
-  return base64url(crypto.getRandomValues(new Uint8Array(byteLength)));
+  return base64url(randomBytes(byteLength));
 }
 
 export async function sha256(value: string): Promise<string> {

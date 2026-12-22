@@ -81,23 +81,23 @@ describe("bags", () => {
     const b = await add({ roaster: "ONYX", tasting_notes: ["jasmine"] });
     expect(b.roaster).toEqual(a.roaster);
     expect(b.tasting_notes).toEqual(a.tasting_notes);
-    expect((await listOptions(db())).roasters).toEqual([{ id: a.roaster!.id, name: "Onyx", bags: 2, rest_min_days: null }]);
+    expect((await listOptions(db(), OWNER_ID)).roasters).toEqual([{ id: a.roaster!.id, name: "Onyx", bags: 2, rest_min_days: null }]);
   });
 
   it("allows bags with the same name", async () => {
     await add({ name: "Mulish" });
     await add({ name: "Mulish" });
-    expect(await listBags(db(), {}, TODAY)).toHaveLength(2);
+    expect(await listBags(db(), OWNER_ID, {}, TODAY)).toHaveLength(2);
   });
 
   it("lists by days rested, most rested first, with filters", async () => {
     const old = await add({ name: "Old", roast_date: "2026-10-01", roaster: "Sey", tasting_notes: ["Plum"] });
     await add({ name: "New", roast_date: "2026-12-01", roaster: "Onyx" });
     await add({ name: "Undated" });
-    expect((await listBags(db(), {}, TODAY)).map((b) => b.name)).toEqual(["Old", "New", "Undated"]);
-    expect((await listBags(db(), { roaster: old.roaster!.id }, TODAY)).map((b) => b.name)).toEqual(["Old"]);
-    expect((await listBags(db(), { tag: old.tasting_notes[0].id }, TODAY)).map((b) => b.name)).toEqual(["Old"]);
-    expect(await listBags(db(), { state: "open" }, TODAY)).toEqual([]);
+    expect((await listBags(db(), OWNER_ID, {}, TODAY)).map((b) => b.name)).toEqual(["Old", "New", "Undated"]);
+    expect((await listBags(db(), OWNER_ID, { roaster: old.roaster!.id }, TODAY)).map((b) => b.name)).toEqual(["Old"]);
+    expect((await listBags(db(), OWNER_ID, { tag: old.tasting_notes[0].id }, TODAY)).map((b) => b.name)).toEqual(["Old"]);
+    expect(await listBags(db(), OWNER_ID, { state: "open" }, TODAY)).toEqual([]);
   });
 
   it("sorts by roast date, newest first, undated last, breaking ties by name and id", async () => {
@@ -105,7 +105,7 @@ describe("bags", () => {
     await add({ name: "Beta", roast_date: "2026-12-01", state: "sealed" });
     await add({ name: "alpha", roast_date: "2026-12-01", state: "empty" });
     await add({ name: "Undated", state: "open" });
-    const sorted = (await listBags(db(), {}, TODAY)).sort(compareByRoastDate);
+    const sorted = (await listBags(db(), OWNER_ID, {}, TODAY)).sort(compareByRoastDate);
     expect(sorted.map((b) => b.name)).toEqual(["alpha", "Beta", "Old", "Undated"]);
   });
 
@@ -124,7 +124,7 @@ describe("bags", () => {
     const cleared = await updateBag(db(), OWNER_ID, { id: bag.id, origin: null, tasting_notes: [] }, TODAY);
     expect(cleared.origin).toBeNull();
     expect(cleared.tasting_notes).toEqual([]);
-    expect((await listOptions(db())).origins.map((o) => o.name)).toEqual(["Kenya"]);
+    expect((await listOptions(db(), OWNER_ID)).origins.map((o) => o.name)).toEqual(["Kenya"]);
   });
 
   it("stores caffeine level, decaf method, and low-caf reason", async () => {
@@ -133,7 +133,7 @@ describe("bags", () => {
 
     const lowCaf = await add({ name: "Half Caf", caffeine: "low_caf", decaf_method: "Swiss Water", low_caf_reason: "Blend" });
     expect(lowCaf).toMatchObject({ caffeine: "low_caf", decaf_method: "Swiss Water", low_caf_reason: "Blend" });
-    expect((await listBags(db(), { caffeine: "low_caf" }, TODAY)).map((b) => b.name)).toEqual(["Half Caf"]);
+    expect((await listBags(db(), OWNER_ID, { caffeine: "low_caf" }, TODAY)).map((b) => b.name)).toEqual(["Half Caf"]);
 
     const backToReg = await updateBag(db(), OWNER_ID, { id: lowCaf.id, caffeine: "regular" }, TODAY);
     expect(backToReg).toMatchObject({ caffeine: "regular", decaf_method: null, low_caf_reason: null });
@@ -141,15 +141,15 @@ describe("bags", () => {
 
   it("deletes a bag with its tags and freezes", async () => {
     const bag = await add({ tasting_notes: ["Plum"] });
-    await freezeBag(db(), bag.id, TODAY);
-    await deleteBag(db(), bag.id);
-    await rejects(getBag(db(), bag.id, TODAY), "NOT_FOUND");
-    await rejects(deleteBag(db(), bag.id), "NOT_FOUND");
-    expect((await listOptions(db())).tags[0].bags).toBe(0);
+    await freezeBag(db(), OWNER_ID, bag.id, TODAY);
+    await deleteBag(db(), OWNER_ID, bag.id);
+    await rejects(getBag(db(), OWNER_ID, bag.id, TODAY), "NOT_FOUND");
+    await rejects(deleteBag(db(), OWNER_ID, bag.id), "NOT_FOUND");
+    expect((await listOptions(db(), OWNER_ID)).tags[0].bags).toBe(0);
   });
 
   it("returns the most recently added roast date, scoped to an order or capped by recency", async () => {
-    expect(await lastRoastDate(db())).toBeNull();
+    expect(await lastRoastDate(db(), OWNER_ID)).toBeNull();
     const orderBag = await add({
       name: "Order bag",
       roast_date: "2026-08-15",
@@ -168,11 +168,11 @@ describe("bags", () => {
     await add({ name: "Recent", roast_date: "2026-11-10" });
     await add({ name: "Undated", roast_date: null });
 
-    expect(await lastRoastDate(db())).toBe("2026-11-10");
-    expect(await lastRoastDate(db(), { since: "2026-10-11" })).toBe("2026-11-10");
-    expect(await lastRoastDate(db(), { since: "2026-11-15" })).toBeNull();
-    expect(await lastRoastDate(db(), { orderId: orderBag.order_id, since: "2026-11-15" })).toBe("2026-08-15");
-    expect(await lastRoastDate(db(), { orderId: 9999, since: "2026-10-11" })).toBe("2026-11-10");
+    expect(await lastRoastDate(db(), OWNER_ID)).toBe("2026-11-10");
+    expect(await lastRoastDate(db(), OWNER_ID, { since: "2026-10-11" })).toBe("2026-11-10");
+    expect(await lastRoastDate(db(), OWNER_ID, { since: "2026-11-15" })).toBeNull();
+    expect(await lastRoastDate(db(), OWNER_ID, { orderId: orderBag.order_id, since: "2026-11-15" })).toBe("2026-08-15");
+    expect(await lastRoastDate(db(), OWNER_ID, { orderId: 9999, since: "2026-10-11" })).toBe("2026-11-10");
   });
 });
 
@@ -180,70 +180,70 @@ describe("freeze and thaw", () => {
   it("pauses aging while doses stay open and in rotation through the last cup", async () => {
     const { id } = await add({ state: "open", roast_date: "2026-11-01" });
     await updateBag(db(), OWNER_ID, { id, opened_on: "2026-11-10" }, TODAY);
-    await freezeBag(db(), id, "2026-11-12");
-    await thawBag(db(), id, "2026-11-15");
-    await freezeBag(db(), id, "2026-11-15", "doses");
-    expect(await getBag(db(), id, TODAY)).toMatchObject({ state: "open", days_rested: 11, days_open: 27 });
-    await rejects(freezeBag(db(), id, TODAY), "CONFLICT");
+    await freezeBag(db(), OWNER_ID, id, "2026-11-12");
+    await thawBag(db(), OWNER_ID, id, "2026-11-15");
+    await freezeBag(db(), OWNER_ID, id, "2026-11-15", "doses");
+    expect(await getBag(db(), OWNER_ID, id, TODAY)).toMatchObject({ state: "open", days_rested: 11, days_open: 27 });
+    await rejects(freezeBag(db(), OWNER_ID, id, TODAY), "CONFLICT");
     await rejects(updateBag(db(), OWNER_ID, { id, state: "empty", emptied_on: "2026-11-14" }, TODAY), "BAD_REQUEST");
     const finished = await updateBag(db(), OWNER_ID, { id, state: "empty" }, TODAY);
     expect(finished).toMatchObject({ state: "empty", days_open: 27, previous: { doses: true } });
     expect(finished.freezes[1]).toMatchObject({ mode: "doses", ended_on: TODAY });
-    expect((await buildExport(db())).freezes[1].mode).toBe("doses");
+    expect((await buildExport(db(), OWNER_ID)).freezes[1].mode).toBe("doses");
     await updateBag(db(), OWNER_ID, { id, state: "open", opened_on: finished.previous.opened_on }, TODAY);
-    expect((await freezeBag(db(), id, TODAY, "doses")).freezes).toHaveLength(2);
+    expect((await freezeBag(db(), OWNER_ID, id, TODAY, "doses")).freezes).toHaveLength(2);
   });
 
   it("requires an open bag and allows undated openings and same-day dose changes", async () => {
     const { id } = await add({ state: "sealed" });
-    await rejects(freezeBag(db(), id, TODAY, "doses"), "CONFLICT");
+    await rejects(freezeBag(db(), OWNER_ID, id, TODAY, "doses"), "CONFLICT");
     await updateBag(db(), OWNER_ID, { id, state: "open", opened_on: null }, TODAY);
-    await freezeBag(db(), id, TODAY, "doses");
-    expect(await thawBag(db(), id, TODAY)).toMatchObject({ state: "open", freezes: [] });
-    await freezeBag(db(), id, TODAY, "doses");
+    await freezeBag(db(), OWNER_ID, id, TODAY, "doses");
+    expect(await thawBag(db(), OWNER_ID, id, TODAY)).toMatchObject({ state: "open", freezes: [] });
+    await freezeBag(db(), OWNER_ID, id, TODAY, "doses");
     expect(await updateBag(db(), OWNER_ID, { id, state: "empty" }, TODAY)).toMatchObject({ state: "empty", freezes: [] });
   });
 
   it("freezes, thaws back to the earlier state, and refreezes", async () => {
     const bag = await add({ state: "open", roast_date: "2026-11-01" });
 
-    const frozen = await freezeBag(db(), bag.id, "2026-11-05");
+    const frozen = await freezeBag(db(), OWNER_ID, bag.id, "2026-11-05");
     expect(frozen.state).toBe("frozen");
     expect(frozen.freezes).toEqual([expect.objectContaining({ started_on: "2026-11-05", ended_on: null, state_before: "open" })]);
 
-    const thawed = await thawBag(db(), bag.id, "2026-11-15");
+    const thawed = await thawBag(db(), OWNER_ID, bag.id, "2026-11-15");
     expect(thawed.state).toBe("open");
 
-    await freezeBag(db(), bag.id, "2026-12-01");
-    const again = await getBag(db(), bag.id, TODAY);
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-12-01");
+    const again = await getBag(db(), OWNER_ID, bag.id, TODAY);
     expect(again.freezes).toHaveLength(2);
     expect(again).toMatchObject({ state: "frozen", days_frozen: 19, days_rested: 20 });
   });
 
   it("refuses moves that break the rules", async () => {
     const bag = await add({});
-    await rejects(thawBag(db(), bag.id, TODAY), "CONFLICT");
-    await freezeBag(db(), bag.id, "2026-12-05");
-    await rejects(freezeBag(db(), bag.id, TODAY), "CONFLICT");
+    await rejects(thawBag(db(), OWNER_ID, bag.id, TODAY), "CONFLICT");
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-12-05");
+    await rejects(freezeBag(db(), OWNER_ID, bag.id, TODAY), "CONFLICT");
     await rejects(updateBag(db(), OWNER_ID, { id: bag.id, state: "open" }, TODAY), "CONFLICT");
-    await rejects(thawBag(db(), bag.id, "2026-12-01"), "BAD_REQUEST");
-    await thawBag(db(), bag.id, "2026-12-08");
-    await rejects(freezeBag(db(), bag.id, "2026-12-07"), "BAD_REQUEST");
+    await rejects(thawBag(db(), OWNER_ID, bag.id, "2026-12-01"), "BAD_REQUEST");
+    await thawBag(db(), OWNER_ID, bag.id, "2026-12-08");
+    await rejects(freezeBag(db(), OWNER_ID, bag.id, "2026-12-07"), "BAD_REQUEST");
 
     const empty = await add({ state: "empty" });
-    await rejects(freezeBag(db(), empty.id, TODAY), "CONFLICT");
-    await rejects(freezeBag(db(), 9999, TODAY), "NOT_FOUND");
+    await rejects(freezeBag(db(), OWNER_ID, empty.id, TODAY), "CONFLICT");
+    await rejects(freezeBag(db(), OWNER_ID, 9999, TODAY), "NOT_FOUND");
   });
 
   it("adds a bag straight into the freezer", async () => {
     const sealed = await add({ roast_date: "2026-12-01", frozen: true });
     expect(sealed).toMatchObject({ state: "frozen", opened_on: null, days_rested: 9 });
     expect(sealed.freezes).toEqual([expect.objectContaining({ started_on: TODAY, ended_on: null, state_before: "sealed", mode: "bag" })]);
-    expect(await thawBag(db(), sealed.id, TODAY)).toMatchObject({ state: "sealed", freezes: [] });
+    expect(await thawBag(db(), OWNER_ID, sealed.id, TODAY)).toMatchObject({ state: "sealed", freezes: [] });
 
     const open = await add({ state: "open", frozen: true });
     expect(open).toMatchObject({ state: "frozen", opened_on: TODAY, freezes: [expect.objectContaining({ state_before: "open" })] });
-    expect((await thawBag(db(), open.id, TODAY)).state).toBe("open");
+    expect((await thawBag(db(), OWNER_ID, open.id, TODAY)).state).toBe("open");
 
     await rejects(add({ state: "empty", frozen: true }), "BAD_REQUEST");
     expect((await add({ frozen: false })).state).toBe("sealed");
@@ -251,95 +251,95 @@ describe("freeze and thaw", () => {
 
   it("allows thawing and refreezing on the same day", async () => {
     const bag = await add({});
-    await freezeBag(db(), bag.id, TODAY);
-    await thawBag(db(), bag.id, TODAY);
-    expect((await freezeBag(db(), bag.id, TODAY)).state).toBe("frozen");
+    await freezeBag(db(), OWNER_ID, bag.id, TODAY);
+    await thawBag(db(), OWNER_ID, bag.id, TODAY);
+    expect((await freezeBag(db(), OWNER_ID, bag.id, TODAY)).state).toBe("frozen");
   });
 
   it("edits past freeze dates and refuses overlaps or future dates", async () => {
     const bag = await add({ state: "open", roast_date: "2026-08-14" });
-    await freezeBag(db(), bag.id, "2026-10-25");
-    await thawBag(db(), bag.id, "2026-11-30");
-    await freezeBag(db(), bag.id, TODAY);
-    const [first, current] = (await getBag(db(), bag.id, TODAY)).freezes;
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-10-25");
+    await thawBag(db(), OWNER_ID, bag.id, "2026-11-30");
+    await freezeBag(db(), OWNER_ID, bag.id, TODAY);
+    const [first, current] = (await getBag(db(), OWNER_ID, bag.id, TODAY)).freezes;
 
-    const fixed = await editFreeze(db(), { id: first.id, started_on: "2026-10-25", ended_on: "2026-11-20" }, TODAY);
+    const fixed = await editFreeze(db(), OWNER_ID, { id: first.id, started_on: "2026-10-25", ended_on: "2026-11-20" }, TODAY);
     expect(fixed.freezes[0]).toMatchObject({ started_on: "2026-10-25", ended_on: "2026-11-20" });
     expect(fixed.days_frozen).toBe(26);
 
-    await rejects(editFreeze(db(), { id: first.id, started_on: "2026-10-25", ended_on: "2026-12-11" }, TODAY), "BAD_REQUEST");
-    await rejects(editFreeze(db(), { id: first.id, started_on: "2026-11-21", ended_on: "2026-11-20" }, TODAY), "BAD_REQUEST");
-    await rejects(editFreeze(db(), { id: first.id, started_on: "2026-10-25", ended_on: null }, TODAY), "BAD_REQUEST");
-    await rejects(editFreeze(db(), { id: current.id, started_on: "2026-12-01", ended_on: TODAY }, TODAY), "BAD_REQUEST");
-    await rejects(editFreeze(db(), { id: current.id, started_on: "2026-11-15" }, TODAY), "CONFLICT");
+    await rejects(editFreeze(db(), OWNER_ID, { id: first.id, started_on: "2026-10-25", ended_on: "2026-12-11" }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), OWNER_ID, { id: first.id, started_on: "2026-11-21", ended_on: "2026-11-20" }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), OWNER_ID, { id: first.id, started_on: "2026-10-25", ended_on: null }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), OWNER_ID, { id: current.id, started_on: "2026-12-01", ended_on: TODAY }, TODAY), "BAD_REQUEST");
+    await rejects(editFreeze(db(), OWNER_ID, { id: current.id, started_on: "2026-11-15" }, TODAY), "CONFLICT");
 
-    const moved = await editFreeze(db(), { id: current.id, started_on: "2026-12-01" }, TODAY);
+    const moved = await editFreeze(db(), OWNER_ID, { id: current.id, started_on: "2026-12-01" }, TODAY);
     expect(moved.freezes[1]).toMatchObject({ started_on: "2026-12-01", ended_on: null });
-    await rejects(editFreeze(db(), { id: 9999, started_on: TODAY }, TODAY), "NOT_FOUND");
+    await rejects(editFreeze(db(), OWNER_ID, { id: 9999, started_on: TODAY }, TODAY), "NOT_FOUND");
   });
 
   it("keeps freezes after the roast date", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
-    await freezeBag(db(), bag.id, "2026-11-10");
-    await thawBag(db(), bag.id, "2026-11-20");
-    const [freeze] = (await getBag(db(), bag.id, TODAY)).freezes;
-    await rejects(editFreeze(db(), { id: freeze.id, started_on: "2026-10-30", ended_on: "2026-11-20" }, TODAY), "BAD_REQUEST");
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-10");
+    await thawBag(db(), OWNER_ID, bag.id, "2026-11-20");
+    const [freeze] = (await getBag(db(), OWNER_ID, bag.id, TODAY)).freezes;
+    await rejects(editFreeze(db(), OWNER_ID, { id: freeze.id, started_on: "2026-10-30", ended_on: "2026-11-20" }, TODAY), "BAD_REQUEST");
     await rejects(updateBag(db(), OWNER_ID, { id: bag.id, roast_date: "2026-11-12" }, TODAY), "BAD_REQUEST");
     expect((await updateBag(db(), OWNER_ID, { id: bag.id, roast_date: "2026-11-10" }, TODAY)).roast_date).toBe("2026-11-10");
   });
 
   it("keeps no freeze when thawed on the day it started", async () => {
     const bag = await add({ state: "open", roast_date: "2026-11-01" });
-    await freezeBag(db(), bag.id, TODAY);
-    const thawed = await thawBag(db(), bag.id, TODAY);
+    await freezeBag(db(), OWNER_ID, bag.id, TODAY);
+    const thawed = await thawBag(db(), OWNER_ID, bag.id, TODAY);
     expect(thawed).toMatchObject({ state: "open", freezes: [], days_frozen: 0 });
   });
 
   it("leaves no zero-day freeze when a freeze is undone the same day", async () => {
     const bag = await add({ state: "open", roast_date: "2026-11-01", opened_on: "2026-11-20" });
-    await freezeBag(db(), bag.id, TODAY);
-    expect(await thawBag(db(), bag.id, TODAY)).toMatchObject({ state: "open", freezes: [], days_frozen: 0, days_rested: 39 });
-    await freezeBag(db(), bag.id, TODAY, "doses");
-    expect(await thawBag(db(), bag.id, TODAY)).toMatchObject({ state: "open", freezes: [], days_frozen: 0 });
+    await freezeBag(db(), OWNER_ID, bag.id, TODAY);
+    expect(await thawBag(db(), OWNER_ID, bag.id, TODAY)).toMatchObject({ state: "open", freezes: [], days_frozen: 0, days_rested: 39 });
+    await freezeBag(db(), OWNER_ID, bag.id, TODAY, "doses");
+    expect(await thawBag(db(), OWNER_ID, bag.id, TODAY)).toMatchObject({ state: "open", freezes: [], days_frozen: 0 });
   });
 
   it("restores the same freeze when a thaw is undone the same day", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
-    const frozen = await freezeBag(db(), bag.id, "2026-11-20");
-    await thawBag(db(), bag.id, TODAY);
-    const undone = await freezeBag(db(), bag.id, TODAY);
+    const frozen = await freezeBag(db(), OWNER_ID, bag.id, "2026-11-20");
+    await thawBag(db(), OWNER_ID, bag.id, TODAY);
+    const undone = await freezeBag(db(), OWNER_ID, bag.id, TODAY);
     expect(undone).toMatchObject({ state: "frozen", days_frozen: frozen.days_frozen + 20, days_rested: frozen.days_rested });
     expect(undone.freezes).toEqual([expect.objectContaining({ id: frozen.freezes[0].id, started_on: "2026-11-20", ended_on: null })]);
   });
 
   it("continues the last freeze when refrozen on the day it was thawed", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
-    await freezeBag(db(), bag.id, "2026-11-20");
-    await thawBag(db(), bag.id, TODAY);
-    const refrozen = await freezeBag(db(), bag.id, TODAY);
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-20");
+    await thawBag(db(), OWNER_ID, bag.id, TODAY);
+    const refrozen = await freezeBag(db(), OWNER_ID, bag.id, TODAY);
     expect(refrozen.freezes).toHaveLength(1);
     expect(refrozen.freezes[0]).toMatchObject({ started_on: "2026-11-20", ended_on: null, state_before: "sealed" });
   });
 
   it("starts a new freeze when the bag changed state since the last thaw", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
-    await freezeBag(db(), bag.id, "2026-11-20");
-    await thawBag(db(), bag.id, TODAY);
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-20");
+    await thawBag(db(), OWNER_ID, bag.id, TODAY);
     await updateBag(db(), OWNER_ID, { id: bag.id, state: "open" }, TODAY);
-    const refrozen = await freezeBag(db(), bag.id, TODAY);
+    const refrozen = await freezeBag(db(), OWNER_ID, bag.id, TODAY);
     expect(refrozen.freezes).toHaveLength(2);
     expect(refrozen.freezes[1]).toMatchObject({ started_on: TODAY, ended_on: null, state_before: "open" });
   });
 
   it("removes past freezes but not the current one", async () => {
     const bag = await add({});
-    await freezeBag(db(), bag.id, "2026-11-01");
-    await thawBag(db(), bag.id, "2026-11-10");
-    await freezeBag(db(), bag.id, "2026-12-01");
-    const [past, current] = (await getBag(db(), bag.id, TODAY)).freezes;
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-01");
+    await thawBag(db(), OWNER_ID, bag.id, "2026-11-10");
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-12-01");
+    const [past, current] = (await getBag(db(), OWNER_ID, bag.id, TODAY)).freezes;
 
-    await rejects(deleteFreeze(db(), current.id, TODAY), "CONFLICT");
-    const after = await deleteFreeze(db(), past.id, TODAY);
+    await rejects(deleteFreeze(db(), OWNER_ID, current.id, TODAY), "CONFLICT");
+    const after = await deleteFreeze(db(), OWNER_ID, past.id, TODAY);
     expect(after.freezes).toHaveLength(1);
     expect(after.days_frozen).toBe(9);
   });
@@ -376,8 +376,8 @@ describe("opened and emptied dates", () => {
   it("keeps the opened date through a freeze and leaves frozen days out of days open", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
     await updateBag(db(), OWNER_ID, { id: bag.id, state: "open" }, "2026-11-20");
-    await freezeBag(db(), bag.id, "2026-11-22");
-    const thawed = await thawBag(db(), bag.id, "2026-11-25");
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-22");
+    const thawed = await thawBag(db(), OWNER_ID, bag.id, "2026-11-25");
     expect(thawed).toMatchObject({ state: "open", opened_on: "2026-11-20" });
     const emptied = await updateBag(db(), OWNER_ID, { id: bag.id, state: "empty" }, "2026-11-30");
     expect(emptied.days_open).toBe(7);
@@ -469,26 +469,26 @@ describe("lifecycle date undo", () => {
 describe("frozen lifecycle dates", () => {
   it("rejects opened_on on a bag frozen while sealed", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
-    await freezeBag(db(), bag.id, "2026-11-10");
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-10");
     await rejects(updateBag(db(), OWNER_ID, { id: bag.id, opened_on: "2026-11-05" }, TODAY), "BAD_REQUEST");
   });
 
   it("accepts opened_on on a bag frozen while open", async () => {
     const bag = await add({ roast_date: "2026-11-01" });
     await updateBag(db(), OWNER_ID, { id: bag.id, state: "open" }, "2026-11-20");
-    await freezeBag(db(), bag.id, "2026-11-22");
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-11-22");
     const edited = await updateBag(db(), OWNER_ID, { id: bag.id, opened_on: "2026-11-18" }, TODAY);
     expect(edited).toMatchObject({ state: "frozen", opened_on: "2026-11-18" });
   });
 
   it("rejects emptied_on on any frozen bag", async () => {
     const sealed = await add({ roast_date: "2026-11-01" });
-    await freezeBag(db(), sealed.id, "2026-11-10");
+    await freezeBag(db(), OWNER_ID, sealed.id, "2026-11-10");
     await rejects(updateBag(db(), OWNER_ID, { id: sealed.id, emptied_on: "2026-12-01" }, TODAY), "BAD_REQUEST");
 
     const open = await add({ roast_date: "2026-11-01" });
     await updateBag(db(), OWNER_ID, { id: open.id, state: "open" }, "2026-11-20");
-    await freezeBag(db(), open.id, "2026-11-22");
+    await freezeBag(db(), OWNER_ID, open.id, "2026-11-22");
     await rejects(updateBag(db(), OWNER_ID, { id: open.id, emptied_on: "2026-12-01" }, TODAY), "BAD_REQUEST");
   });
 
@@ -512,16 +512,16 @@ describe("options", () => {
   it("renames, refusing a name already taken", async () => {
     const a = await add({ roaster: "Onix" });
     await add({ roaster: "Sey" });
-    await updateOption(db(), { table: "roasters", id: a.roaster!.id, name: "Onyx" });
-    expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx");
-    await rejects(updateOption(db(), { table: "roasters", id: a.roaster!.id, name: "sey" }), "CONFLICT");
+    await updateOption(db(), OWNER_ID, { table: "roasters", id: a.roaster!.id, name: "Onyx" });
+    expect((await getBag(db(), OWNER_ID, a.id, TODAY)).roaster!.name).toBe("Onyx");
+    await rejects(updateOption(db(), OWNER_ID, { table: "roasters", id: a.roaster!.id, name: "sey" }), "CONFLICT");
   });
 
   it("sets a flavor family on tasting notes only", async () => {
     const bag = await add({ processing: ["Natural"], tasting_notes: ["Plum"] });
-    await updateOption(db(), { table: "tags", id: bag.tasting_notes[0].id, family: "purple" });
-    expect((await getBag(db(), bag.id, TODAY)).tasting_notes[0].family).toBe("purple");
-    await rejects(updateOption(db(), { table: "tags", id: bag.processing[0].id, family: "red" }), "BAD_REQUEST");
+    await updateOption(db(), OWNER_ID, { table: "tags", id: bag.tasting_notes[0].id, family: "purple" });
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).tasting_notes[0].family).toBe("purple");
+    await rejects(updateOption(db(), OWNER_ID, { table: "tags", id: bag.processing[0].id, family: "red" }), "BAD_REQUEST");
   });
 
   it("merges lookups and tags, keeping each bag's tags unique", async () => {
@@ -529,50 +529,50 @@ describe("options", () => {
     const b = await add({ roaster: "Onyx", tasting_notes: ["Plums"] });
     const [plum, plums] = a.tasting_notes;
 
-    expect(await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id })).toMatchObject({ moved: 1 });
-    expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx");
+    expect(await mergeOption(db(), OWNER_ID, { table: "roasters", id: a.roaster!.id, into: b.roaster!.id })).toMatchObject({ moved: 1 });
+    expect((await getBag(db(), OWNER_ID, a.id, TODAY)).roaster!.name).toBe("Onyx");
 
-    expect(await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id })).toMatchObject({ moved: 2 });
-    expect((await getBag(db(), a.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
-    expect((await getBag(db(), b.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
-    expect((await listOptions(db())).roasters.map((r) => r.name)).toEqual(["Onyx"]);
+    expect(await mergeOption(db(), OWNER_ID, { table: "tags", id: plums.id, into: plum.id })).toMatchObject({ moved: 2 });
+    expect((await getBag(db(), OWNER_ID, a.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
+    expect((await getBag(db(), OWNER_ID, b.id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum"]);
+    expect((await listOptions(db(), OWNER_ID)).roasters.map((r) => r.name)).toEqual(["Onyx"]);
   });
 
   it("undoes a merge, putting back the option and only the links it added", async () => {
     const a = await add({ roaster: "Onyx Coffee", tasting_notes: ["Plum", "Plums"] });
     const b = await add({ roaster: "Onyx", tasting_notes: ["Plums"] });
     const [plum, plums] = a.tasting_notes;
-    await updateOption(db(), { table: "tags", id: plums.id, family: "purple" });
-    await setRoasterRest(db(), a.roaster!.id, 30);
+    await updateOption(db(), OWNER_ID, { table: "tags", id: plums.id, family: "purple" });
+    await setRoasterRest(db(), OWNER_ID, a.roaster!.id, 30);
 
-    const roaster = await mergeOption(db(), { table: "roasters", id: a.roaster!.id, into: b.roaster!.id });
+    const roaster = await mergeOption(db(), OWNER_ID, { table: "roasters", id: a.roaster!.id, into: b.roaster!.id });
     await undoMerge(db(), OWNER_ID, roaster.undo);
-    expect((await getBag(db(), a.id, TODAY)).roaster!.name).toBe("Onyx Coffee");
-    expect((await getBag(db(), b.id, TODAY)).roaster!.name).toBe("Onyx");
-    expect((await listOptions(db())).roasters.find((r) => r.name === "Onyx Coffee")?.rest_min_days).toBe(30);
+    expect((await getBag(db(), OWNER_ID, a.id, TODAY)).roaster!.name).toBe("Onyx Coffee");
+    expect((await getBag(db(), OWNER_ID, b.id, TODAY)).roaster!.name).toBe("Onyx");
+    expect((await listOptions(db(), OWNER_ID)).roasters.find((r) => r.name === "Onyx Coffee")?.rest_min_days).toBe(30);
 
-    const tag = await mergeOption(db(), { table: "tags", id: plums.id, into: plum.id });
+    const tag = await mergeOption(db(), OWNER_ID, { table: "tags", id: plums.id, into: plum.id });
     await undoMerge(db(), OWNER_ID, tag.undo);
-    expect((await getBag(db(), a.id, TODAY)).tasting_notes.map((t) => t.name).sort()).toEqual(["Plum", "Plums"]);
-    expect((await getBag(db(), b.id, TODAY)).tasting_notes.map((t) => [t.name, t.family])).toEqual([["Plums", "purple"]]);
+    expect((await getBag(db(), OWNER_ID, a.id, TODAY)).tasting_notes.map((t) => t.name).sort()).toEqual(["Plum", "Plums"]);
+    expect((await getBag(db(), OWNER_ID, b.id, TODAY)).tasting_notes.map((t) => [t.name, t.family])).toEqual([["Plums", "purple"]]);
     await rejects(undoMerge(db(), OWNER_ID, tag.undo), "CONFLICT");
   });
 
   it("refuses merges across tag kinds", async () => {
     const bag = await add({ processing: ["Honey"], tasting_notes: ["Honey"] });
     await rejects(
-      mergeOption(db(), { table: "tags", id: bag.processing[0].id, into: bag.tasting_notes[0].id }),
+      mergeOption(db(), OWNER_ID, { table: "tags", id: bag.processing[0].id, into: bag.tasting_notes[0].id }),
       "BAD_REQUEST",
     );
   });
 
   it("deletes only unused options, and keeps unused ones until asked", async () => {
     const bag = await add({ origin: "Kenya" });
-    await rejects(deleteOption(db(), { table: "origins", id: bag.origin!.id }), "CONFLICT");
+    await rejects(deleteOption(db(), OWNER_ID, { table: "origins", id: bag.origin!.id }), "CONFLICT");
     await updateBag(db(), OWNER_ID, { id: bag.id, origin: null }, TODAY);
-    expect((await listOptions(db())).origins).toEqual([{ id: bag.origin!.id, name: "Kenya", bags: 0 }]);
-    await deleteOption(db(), { table: "origins", id: bag.origin!.id });
-    expect((await listOptions(db())).origins).toEqual([]);
+    expect((await listOptions(db(), OWNER_ID)).origins).toEqual([{ id: bag.origin!.id, name: "Kenya", bags: 0 }]);
+    await deleteOption(db(), OWNER_ID, { table: "origins", id: bag.origin!.id });
+    expect((await listOptions(db(), OWNER_ID)).origins).toEqual([]);
   });
 });
 
@@ -580,13 +580,13 @@ describe("stats", () => {
   it("uses bag settings for details and keeps Rewind seasonal on Stats", async () => {
     const bag = await add({ roaster: "Sey", roast_date: "2025-10-01" });
     await updateSettings(db(), OWNER_ID, { coffee_name_enabled: false, agtron_enabled: true, price_tracking: false });
-    const detail = await loadDetail(db(), TODAY, String(bag.id));
+    const detail = await loadDetail(db(), OWNER_ID, TODAY, String(bag.id));
     expect(detail).toMatchObject({ bag: { id: bag.id }, coffeeName: false, agtron: true, price: null });
-    expect((await loadDetail(db(), TODAY, "999999")).bag).toBeNull();
-    expect(await loadStats(db(), TODAY)).toMatchObject({ rewindInNav: true, pastYears: [], spend: null });
-    expect(await loadStats(db(), "2026-06-01")).toMatchObject({ rewindInNav: false, pastYears: [2025] });
+    expect((await loadDetail(db(), OWNER_ID, TODAY, "999999")).bag).toBeNull();
+    expect(await loadStats(db(), OWNER_ID, TODAY)).toMatchObject({ rewindInNav: true, pastYears: [], spend: null });
+    expect(await loadStats(db(), OWNER_ID, "2026-06-01")).toMatchObject({ rewindInNav: false, pastYears: [2025] });
     await updateSettings(db(), OWNER_ID, { rewind_enabled: false });
-    expect((await loadStats(db(), "2026-06-01")).pastYears).toEqual([]);
+    expect((await loadStats(db(), OWNER_ID, "2026-06-01")).pastYears).toEqual([]);
   });
 
   it("loads only on-hand bags for Queue", async () => {
@@ -595,7 +595,7 @@ describe("stats", () => {
     await add({ roaster: "Sey", state: "empty", amount_g: 500 });
     await updateSettings(db(), OWNER_ID, { weekly_grams: 150 });
 
-    const queue = await loadQueue(db(), TODAY);
+    const queue = await loadQueue(db(), OWNER_ID, TODAY);
     expect(queue.onHand.map((bag) => bag.id).sort()).toEqual([sealed.id, open.id].sort());
     expect(queue).toMatchObject({ grams: 350, weeks: 2.3 });
   });
@@ -607,7 +607,7 @@ describe("stats", () => {
     await add({ roaster: "Prodigal", state: "open" });
     await add({});
 
-    const stats = await getStats(db());
+    const stats = await getStats(db(), OWNER_ID);
     expect(stats).toMatchObject({ grams_on_hand: 1050, bags_on_hand: 6, weekly_grams: 200, runway_weeks: 5.3 });
     expect(stats.roasters).toEqual([
       { id: expect.any(Number), name: "Onyx", counts: { sealed: 3, frozen: 0, open: 0, empty: 1 }, total: 4 },
@@ -617,14 +617,14 @@ describe("stats", () => {
     ]);
 
     await updateSettings(db(), OWNER_ID, { weekly_grams: 250, other_threshold: 0 });
-    const after = await getStats(db());
+    const after = await getStats(db(), OWNER_ID);
     expect(after.runway_weeks).toBe(4.2);
     expect(after.settings.other_threshold).toBe(0);
     expect(after.roasters.map((r) => r.name)).toEqual(["Onyx", "No roaster", "Prodigal", "Sey"]);
   });
 
   it("keeps roast level hidden until turned on", async () => {
-    expect((await getStats(db())).settings.show_roast_level).toBe(true);
+    expect((await getStats(db(), OWNER_ID)).settings.show_roast_level).toBe(true);
     expect((await updateSettings(db(), OWNER_ID, { show_roast_level: false })).show_roast_level).toBe(false);
     expect((await updateSettings(db(), OWNER_ID, { show_roast_level: true })).show_roast_level).toBe(true);
   });
@@ -634,8 +634,8 @@ describe("export", () => {
   it("dumps every table and writes the nightly backup to R2", async () => {
     const bag = await add({ roaster: "Onyx", tasting_notes: ["Cherry"], amount_g: 250 });
     await updateBag(db(), OWNER_ID, { id: bag.id, state: "open" }, "2026-11-28");
-    await freezeBag(db(), bag.id, "2026-12-01");
-    const file = await buildExport(db(), new Date("2026-12-10T08:00:00Z"));
+    await freezeBag(db(), OWNER_ID, bag.id, "2026-12-01");
+    const file = await buildExport(db(), OWNER_ID, new Date("2026-12-10T08:00:00Z"));
     expect(file.format).toBe("offroast");
     expect(file.bags).toHaveLength(1);
     expect(file.bags[0]).toMatchObject({ opened_on: "2026-11-28", emptied_on: null });
@@ -654,10 +654,10 @@ describe("export", () => {
     const kept = await add({ roaster: "Onyx", tasting_notes: ["Cherry"], roast_date: "2026-11-20" });
     const old = await add({ roaster: "Onyx", tasting_notes: ["Plum"], roast_date: "2026-10-01" });
     await updateBag(db(), OWNER_ID, { id: kept.id, state: "open" }, "2026-11-28");
-    await freezeBag(db(), old.id, "2026-12-01");
+    await freezeBag(db(), OWNER_ID, old.id, "2026-12-01");
     const now = new Date("2026-12-10T08:00:00Z");
 
-    const bagsOnly = await buildExport(db(), now, { sections: ["bags"], states: ["open", "sealed"] });
+    const bagsOnly = await buildExport(db(), OWNER_ID, now, { sections: ["bags"], states: ["open", "sealed"] });
     expect(bagsOnly).toMatchObject({ partial: true });
     expect(bagsOnly).not.toHaveProperty("settings");
     expect(bagsOnly).not.toHaveProperty("tags");
@@ -665,14 +665,14 @@ describe("export", () => {
     expect(bagsOnly.bag_tags!.map((t) => t.bag_id)).toEqual([kept.id]);
     expect(bagsOnly.freezes).toEqual([]);
 
-    const dated = await buildExport(db(), now, { roastedFrom: "2026-09-01", roastedTo: "2026-10-31" });
+    const dated = await buildExport(db(), OWNER_ID, now, { roastedFrom: "2026-09-01", roastedTo: "2026-10-31" });
     expect(dated.bags!.map((b) => b.id)).toEqual([old.id]);
     expect(dated.freezes).toHaveLength(1);
     expect(dated.tags).toHaveLength(2);
 
-    const settingsOnly = await buildExport(db(), now, { sections: ["settings"] });
+    const settingsOnly = await buildExport(db(), OWNER_ID, now, { sections: ["settings"] });
     expect(Object.keys(settingsOnly).sort()).toEqual(["exported_at", "format", "partial", "rest", "settings", "version"]);
-    expect(await buildExport(db(), now, {})).not.toHaveProperty("partial");
+    expect(await buildExport(db(), OWNER_ID, now, {})).not.toHaveProperty("partial");
   });
 });
 
@@ -681,7 +681,7 @@ describe("rest windows", () => {
 
   it("is off until turned on", async () => {
     await d1.reset();
-    expect((await getRestConfig(db())).enabled).toBe(false);
+    expect((await getRestConfig(db(), OWNER_ID)).enabled).toBe(false);
   });
 
   it("shows no window without a roast level", async () => {
@@ -694,21 +694,21 @@ describe("rest windows", () => {
     expect(bag).toMatchObject({ roast_level: "light", agtron: 101, days_rested: 39 });
     expect(bag.rest).toMatchObject({ stage: "peak", alert: "freeze", window: { ready: 21, source: "level" } });
 
-    await setRoasterRest(db(), bag.roaster!.id, 30);
-    expect((await getBag(db(), bag.id, TODAY)).rest).toMatchObject({ stage: "ready", window: { ready: 30, peak_start: 50, source: "roaster" } });
+    await setRoasterRest(db(), OWNER_ID, bag.roaster!.id, 30);
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).rest).toMatchObject({ stage: "ready", window: { ready: 30, peak_start: 50, source: "roaster" } });
 
     await updateBag(db(), OWNER_ID, { id: bag.id, rest_days: 45 }, TODAY);
-    expect((await getBag(db(), bag.id, TODAY)).rest).toMatchObject({ stage: "resting", days_to_next: 6, window: { ready: 45, source: "bag" } });
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).rest).toMatchObject({ stage: "resting", days_to_next: 6, window: { ready: 45, source: "bag" } });
 
     await updateBag(db(), OWNER_ID, { id: bag.id, roast_level: null }, TODAY);
-    expect((await getBag(db(), bag.id, TODAY)).rest).toBeNull();
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).rest).toBeNull();
   });
 
   it("nudges the window by Agtron only when Agtron is turned on", async () => {
     const bag = await add({ roast_date: "2026-11-01", roast_level: "light", agtron: 112 });
     expect(bag.rest).toMatchObject({ agtronAdjustment: null });
     await updateSettings(db(), OWNER_ID, { agtron_enabled: true });
-    expect((await getBag(db(), bag.id, TODAY)).rest).toMatchObject({ agtronAdjustment: 112 });
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).rest).toMatchObject({ agtronAdjustment: 112 });
     await updateSettings(db(), OWNER_ID, { agtron_enabled: false });
   });
 
@@ -717,57 +717,57 @@ describe("rest windows", () => {
     await saveRestConfig(db(), OWNER_ID, { windows, decaf: { start: 10 } });
     const bag = await add({ roast_date: "2026-11-01", roast_level: "light" });
     expect(bag.rest).toMatchObject({ stage: "resting", window: { ready: 50 } });
-    expect((await getRestConfig(db())).decaf).toEqual({ start: 10 });
-    await resetRestConfig(db());
-    expect(await getRestConfig(db())).toEqual({ ...DEFAULT_REST_CONFIG, enabled: true });
+    expect((await getRestConfig(db(), OWNER_ID)).decaf).toEqual({ start: 10 });
+    await resetRestConfig(db(), OWNER_ID);
+    expect(await getRestConfig(db(), OWNER_ID)).toEqual({ ...DEFAULT_REST_CONFIG, enabled: true });
   });
 
   it("hides every window while the timeline is off", async () => {
     const bag = await add({ roast_date: "2026-11-01", roast_level: "light" });
     await setRestEnabled(db(), OWNER_ID, false);
-    expect((await getBag(db(), bag.id, TODAY)).rest).toBeNull();
-    expect((await getRestConfig(db())).enabled).toBe(false);
-    await resetRestConfig(db());
-    expect((await getRestConfig(db())).enabled).toBe(false);
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).rest).toBeNull();
+    expect((await getRestConfig(db(), OWNER_ID)).enabled).toBe(false);
+    await resetRestConfig(db(), OWNER_ID);
+    expect((await getRestConfig(db(), OWNER_ID)).enabled).toBe(false);
     await setRestEnabled(db(), OWNER_ID, true);
-    expect((await getBag(db(), bag.id, TODAY)).rest).not.toBeNull();
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).rest).not.toBeNull();
   });
 
   it("gives a new roaster its published rest and keeps an existing roaster's own", async () => {
     const sey = await add({ roaster: "Sey" });
-    expect((await getBag(db(), sey.id, TODAY)).roaster_rest_days).toBe(14);
-    await setRoasterRest(db(), sey.roaster!.id, null);
+    expect((await getBag(db(), OWNER_ID, sey.id, TODAY)).roaster_rest_days).toBe(14);
+    await setRoasterRest(db(), OWNER_ID, sey.roaster!.id, null);
     await add({ roaster: "sey" });
-    expect((await listOptions(db())).roasters.find((r) => r.name === "Sey")?.rest_min_days).toBeNull();
+    expect((await listOptions(db(), OWNER_ID)).roasters.find((r) => r.name === "Sey")?.rest_min_days).toBeNull();
     expect((await add({ roaster: "Klover" })).roaster_rest_days).toBeNull();
   });
 
   it("fills published rests only where none is set, and sets Big Sur to six weeks", async () => {
     for (const name of ["Flower Child", "September", "Hydrangea", "Big Sur", "Klover"]) await add({ roaster: name });
-    const hydrangea = (await listOptions(db())).roasters.find((r) => r.name === "Hydrangea")!;
-    await setRoasterRest(db(), hydrangea.id, 28);
+    const hydrangea = (await listOptions(db(), OWNER_ID)).roasters.find((r) => r.name === "Hydrangea")!;
+    await setRoasterRest(db(), OWNER_ID, hydrangea.id, 28);
     await db().batch(
       ["Flower Child", "September", "Big Sur"].map((n) => db().prepare("UPDATE roasters SET rest_min_days = NULL WHERE name = ?").bind(n)),
     );
     const sql = await readFile("migrations/0012_roaster_rest_catalog.sql", "utf8");
     const statements = sql.split(/;\s*(?:\n|$)/).map((s) => s.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
     await db().batch(statements.map((s) => db().prepare(s)));
-    const rests = Object.fromEntries((await listOptions(db())).roasters.map((r) => [r.name, r.rest_min_days]));
+    const rests = Object.fromEntries((await listOptions(db(), OWNER_ID)).roasters.map((r) => [r.name, r.rest_min_days]));
     expect(rests).toEqual({ "Flower Child": 14, September: 45, Hydrangea: 28, "Big Sur": 42, Klover: null });
   });
 
   it("keeps a Big Sur rest that was changed from the seeded 30 days", async () => {
     await add({ roaster: "Big Sur" });
-    const bigSur = (await listOptions(db())).roasters.find((r) => r.name === "Big Sur")!;
-    await setRoasterRest(db(), bigSur.id, 35);
+    const bigSur = (await listOptions(db(), OWNER_ID)).roasters.find((r) => r.name === "Big Sur")!;
+    await setRoasterRest(db(), OWNER_ID, bigSur.id, 35);
     const sql = await readFile("migrations/0012_roaster_rest_catalog.sql", "utf8");
     const statements = sql.split(/;\s*(?:\n|$)/).map((s) => s.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
     await db().batch(statements.map((s) => db().prepare(s)));
-    expect((await listOptions(db())).roasters.find((r) => r.name === "Big Sur")?.rest_min_days).toBe(35);
+    expect((await listOptions(db(), OWNER_ID)).roasters.find((r) => r.name === "Big Sur")?.rest_min_days).toBe(35);
   });
 
   it("refuses a rest for an unknown roaster", async () => {
-    await rejects(setRoasterRest(db(), 9999, 10), "NOT_FOUND");
+    await rejects(setRoasterRest(db(), OWNER_ID, 9999, 10), "NOT_FOUND");
   });
 });
 
@@ -775,15 +775,15 @@ describe("bag images", () => {
   it("clears an image key whose stored object is missing", async () => {
     const bag = await add({});
     const setKey = (key: string) => db().prepare("UPDATE bags SET image_key = ? WHERE id = ?").bind(key, bag.id).run();
-    const key = async () => (await getBag(db(), bag.id, TODAY)).image_key;
+    const key = async () => (await getBag(db(), OWNER_ID, bag.id, TODAY)).image_key;
 
     await setKey("images/bags/kept.jpg");
     await d1.bucket.put("images/bags/kept.jpg", new Uint8Array([1, 2, 3]), { httpMetadata: { contentType: "image/jpeg" } });
-    expect(await readBagImage(d1.bucket, db(), bag.id)).not.toBeNull();
+    expect(await readBagImage(d1.bucket, db(), OWNER_ID, bag.id)).not.toBeNull();
     expect(await key()).toBe("images/bags/kept.jpg");
 
     await setKey("images/bags/missing.jpg");
-    expect(await readBagImage(d1.bucket, db(), bag.id)).toBeNull();
+    expect(await readBagImage(d1.bucket, db(), OWNER_ID, bag.id)).toBeNull();
     expect(await key()).toBeNull();
   });
 });
@@ -800,11 +800,11 @@ describe("nameless bag validation and sorting", () => {
     const first = await add({ name: "Zebra", origin: "Ethiopia", processing: ["Natural"], roast_date: "2026-11-20" });
     const second = await add({ name: "Alpha", origin: "Kenya", processing: ["Washed"], roast_date: "2026-11-20" });
 
-    expect((await listBags(db(), {}, TODAY)).map((b) => b.id)).toEqual([second.id, first.id]);
+    expect((await listBags(db(), OWNER_ID, {}, TODAY)).map((b) => b.id)).toEqual([second.id, first.id]);
     expect([first, second].sort((a, b) => compareByRoastDate(a, b, true)).map((b) => b.id)).toEqual([second.id, first.id]);
 
     await updateSettings(db(), OWNER_ID, { coffee_name_enabled: false });
-    expect((await listBags(db(), {}, TODAY)).map((b) => b.id)).toEqual([first.id, second.id]);
+    expect((await listBags(db(), OWNER_ID, {}, TODAY)).map((b) => b.id)).toEqual([first.id, second.id]);
     expect([first, second].sort((a, b) => compareByRoastDate(a, b, false)).map((b) => b.id)).toEqual([first.id, second.id]);
   });
 });

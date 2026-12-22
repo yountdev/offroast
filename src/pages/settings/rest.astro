@@ -5,7 +5,8 @@ import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { getRestConfig } from "../../lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../../shared/rest-window";
 
-const rest = await getRestConfig(env.DB);
+const { userId } = Astro.locals.session!;
+const rest = await getRestConfig(env.DB, userId);
 ---
 
 <SettingsShell page="rest" title="Rest settings">

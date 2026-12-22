@@ -43,9 +43,9 @@ it("restores a full backup, prices included", async () => {
   await add({ roaster: "Hydrangea", state: "open", order: order({ subscription_id: subscription, total_cents: 5200 }) });
   const note = "Roaster's choice; café\nSecond delivery";
   await updateOrder(db(), OWNER_ID, { id: first.order_id!, note });
-  await freezeBag(db(), first.id, TODAY);
+  await freezeBag(db(), OWNER_ID, first.id, TODAY);
 
-  const backup = await buildExport(db(), NOW);
+  const backup = await buildExport(db(), OWNER_ID, NOW);
   expect(backup.orders).toHaveLength(2);
 
   expect(backup.orders[0].note).toBe(note);
@@ -58,7 +58,7 @@ it("restores a full backup, prices included", async () => {
       restored.run(await readFile(`migrations/${file}`, "utf8"));
     }
     restored.run(backupToSql(backup));
-    expect(await buildExport(adapter(restored), NOW)).toEqual(backup);
+    expect(await buildExport(adapter(restored), OWNER_ID, NOW)).toEqual(backup);
   } finally {
     restored.close();
   }
