@@ -1,6 +1,7 @@
 import init, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import { localToday } from "../shared/dates";
+import { REPLACED_IMAGES } from "./replaced-images";
 
 export function adapter(sql: Database): D1Database {
   function prepare(query: string, args: SqlValue[] = []) {
@@ -41,7 +42,7 @@ export function adapter(sql: Database): D1Database {
 }
 
 // A new migration reseeds saved demos. Bump the number when only the sample data changes.
-export const SNAPSHOT = `v9-${__DEMO_SCHEMA__}`;
+export const SNAPSHOT = `v8-${__DEMO_SCHEMA__}`;
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -136,6 +137,19 @@ async function fresh(sqlReady: Promise<SqlJsStatic>, today: string) {
   }
 }
 
+/** Points a saved demo at the current sample images. Returns whether anything changed. */
+function updateImages(sql: Database) {
+  const key = (name: string) => `images/bags/${name}.webp`;
+  let changed = 0;
+  for (const table of ["bags", "deleted_bags"]) {
+    for (const [from, to] of Object.entries(REPLACED_IMAGES)) {
+      sql.run(`UPDATE ${table} SET image_key = ? WHERE image_key = ?`, [key(to), key(from)]);
+      changed += sql.getRowsModified();
+    }
+  }
+  return changed > 0;
+}
+
 export async function open(onFresh?: () => void) {
   // Compile sql.js while IndexedDB opens and the saved demo is read.
   const sqlReady = init({ locateFile: () => wasm });
@@ -175,6 +189,7 @@ export async function open(onFresh?: () => void) {
   }
   const SQL = await sqlReady;
   let sql = new SQL.Database(snapshot);
+  if (!seededToday && updateImages(sql)) snapshot = sql.export();
 
   async function save(value: Uint8Array, resetting = false) {
     const tx = db.transaction("collection", "readwrite");
