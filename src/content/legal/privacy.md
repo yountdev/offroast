@@ -16,7 +16,7 @@ Off Roast sets a cookie to keep you signed in, and a short-lived one while you s
 
 Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form. Cloudflare sees your IP address when you visit, and its server logs can include it for a few days. Off Roast doesn’t save IP addresses in its database.
 
-An encrypted copy of the database is also saved to GitHub once a month, in case something happens to the Cloudflare account. GitHub can’t open it. Photos aren’t included.
+An encrypted copy of the database and photos is also saved to GitHub once a month, in case something happens to the Cloudflare account. GitHub can’t open it.
 
 When you add a product link, Off Roast opens that page to look for photos. The photo choices then load in your browser from the shop’s own site.
 
@@ -28,7 +28,7 @@ In [Settings, Account](/settings/account) you can change your email, sign out de
 
 Your account closes right away. You can change your mind for 7 days. After that, your bags, photos, settings and email address are removed from the app.
 
-Backups can’t be edited, so copies of your bags, settings and email address stay in them until they expire. Daily backups expire after 35 days, monthly ones after about 13 months. The encrypted copies on GitHub are kept for about a year. They’re only used to recover from a failure.
+Backups can’t be edited, so copies of your bags, settings and email address stay in them until they expire. Daily backups expire after 35 days, monthly ones after about 13 months. The encrypted copies on GitHub, which also hold photos, are kept for about a year. They’re only used to recover from a failure.
 
 ## Questions
 

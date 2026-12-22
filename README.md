@@ -99,7 +99,7 @@ Two backups run every night:
 - The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 400. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret with D1 Edit, plus Account Analytics Read for the usage check.
 - The app Worker writes a JSON backup of the collection to `offroast-backups`.
 
-Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and keeps it on GitHub, in case the Cloudflare account is lost.
+Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and the photos, and keeps them on GitHub, in case the Cloudflare account is lost.
 
 [docs/restore.md](docs/restore.md) has the restore steps.
 
