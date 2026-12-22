@@ -16,7 +16,7 @@ import {
 } from "../src/lib/db/pricing";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
-import { bagCreate, orderChoice } from "../src/shared/schemas";
+import { bagCreate, orderChoice, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -86,6 +86,27 @@ describe("price tracking", () => {
     expect((await orderChoices(db(), "2027-01-05")).subscriptions).toEqual([]);
     await updateSubscription(db(), { id, active: true });
     expect((await listSubscriptions(db()))[0]).toMatchObject({ active: true, ended: false });
+  });
+
+  it("changes only the subscription fields it is sent", async () => {
+    const { id } = await createSubscription(
+      db(),
+      subscriptionFields.parse({ seller: "Airworks", bags_per_box: 2, price_cents: 3500, shipping_cents: 678, tax_cents: 120 }),
+    );
+    const update = (patch: Record<string, unknown>) => updateSubscription(db(), subscriptionUpdate.parse({ id, ...patch }));
+    const current = async () => (await listSubscriptions(db()))[0];
+    const amounts = { price_cents: 3500, shipping_cents: 678, tax_cents: 120 };
+
+    await update({ active: false });
+    expect(await current()).toMatchObject({ ...amounts, active: false, ended: false });
+    await update({ name: "Washed" });
+    expect(await current()).toMatchObject({ ...amounts, name: "Washed", active: false, ended: false });
+    await update({ ended: true });
+    expect(await current()).toMatchObject({ ...amounts, name: "Washed", active: false, ended: true });
+    await update({ price_cents: 3600 });
+    expect(await current()).toMatchObject({ ...amounts, price_cents: 3600, active: false, ended: true });
+    await update({ active: true });
+    expect(await current()).toMatchObject({ ...amounts, price_cents: 3600, active: true, ended: false });
   });
 
   it("names an order without a seller by its date", async () => {

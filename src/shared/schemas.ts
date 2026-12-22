@@ -208,15 +208,21 @@ export const orderUpdate = z.object({
 });
 export type OrderUpdate = z.output<typeof orderUpdate>;
 
-export const subscriptionFields = z.object({
+const subscriptionBase = z.object({
   seller: sellerName,
   name: z.string().trim().max(40).nullable().transform((v) => v || null).optional(),
   bags_per_box: z.number().int().min(1).max(50),
   price_cents: cents,
+  shipping_cents: cents,
+  tax_cents: cents,
+  active: z.boolean(),
+});
+export const subscriptionFields = subscriptionBase.extend({
   shipping_cents: cents.default(0),
   tax_cents: cents.default(0),
   active: z.boolean().default(true),
 });
-export const subscriptionUpdate = subscriptionFields.partial().extend({ id, ended: z.boolean().optional() });
+// partial() keeps defaults, so updates build on the fields without them.
+export const subscriptionUpdate = subscriptionBase.partial().extend({ id, ended: z.boolean().optional() });
 export type SubscriptionFields = z.output<typeof subscriptionFields>;
 export type SubscriptionUpdate = z.output<typeof subscriptionUpdate>;

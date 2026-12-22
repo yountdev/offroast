@@ -40,7 +40,7 @@ export function adapter(sql: Database): D1Database {
   } as unknown as D1Database;
 }
 
-const SNAPSHOT = "v6";
+const SNAPSHOT = "v7";
 
 async function storage() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -120,7 +120,7 @@ export async function open(onFresh?: () => void) {
   const tx = db.transaction("collection", "readwrite");
   const store = tx.objectStore("collection");
   const current = store.get("revision");
-  for (const old of ["v1", "v2", "v3", "v4", "v5"]) store.delete(old);
+  for (const old of ["v1", "v2", "v3", "v4", "v5", "v6"]) store.delete(old);
   const bytes = store.get(SNAPSHOT);
   await complete(tx);
   let revision = current.result as string | undefined;
