@@ -1,8 +1,6 @@
 ---
-import Wordmark from "../components/landing/Wordmark.astro";
-import VersionFooter from "../components/nav/VersionFooter.svelte";
-import { normalizePath } from "../components/nav/links";
-import { route } from "../lib/client";
+import PublicFooter from "../components/nav/PublicFooter.astro";
+import PublicHeader from "../components/nav/PublicHeader.astro";
 import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
 
@@ -13,52 +11,17 @@ interface Props {
 }
 
 const { title, description, markdown } = Astro.props;
-const path = normalizePath(Astro.url.pathname);
-const isHelp = path === "/help" || path.startsWith("/help/");
-const isChangelog = path === "/changelog";
 ---
 
-<Base {title} {description} {markdown} page="auth" counted>
+<Base {title} {description} {markdown} page="public" counted>
   <AppRouter slot="head" />
   <div class="flex min-h-dvh flex-col font-ui">
-    <header data-site-header class="border-b border-line bg-bg">
-      <div class="mx-auto flex max-w-[76rem] items-center gap-3 px-4 py-2 md:gap-2 md:py-0 lg:gap-6 lg:px-5">
-        <a
-          href={route("/")}
-          aria-label="Off Roast home"
-          class="flex min-h-11 w-[7.5rem] shrink-0 items-center text-ink no-underline md:w-[6rem] lg:w-[7.5rem]"
-        >
-          <Wordmark />
-        </a>
-        <nav aria-label="Documentation" class="hidden flex-1 items-stretch gap-0.5 self-stretch sm:flex md:text-ui lg:gap-1 lg:text-base">
-          <a
-            href={route("/help")}
-            aria-current={isHelp ? "page" : undefined}
-            class="relative flex min-h-14 items-center border-b-2 border-transparent px-2 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:px-3"
-          >
-            <span class="bold-reserve" data-label="Help">Help</span>
-            <span data-nav-marker></span>
-          </a>
-          <a
-            href={route("/changelog")}
-            aria-current={isChangelog ? "page" : undefined}
-            class="relative flex min-h-14 items-center border-b-2 border-transparent px-2 whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:px-3"
-          >
-            <span class="bold-reserve" data-label="Changelog">Changelog</span>
-            <span data-nav-marker></span>
-          </a>
-        </nav>
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          <a href={route("/demo")} class="btn btn-quiet btn-small whitespace-nowrap no-underline">Try the demo</a>
-          <a href="/login" class="btn btn-small whitespace-nowrap no-underline">Sign in</a>
-        </div>
-      </div>
-    </header>
-    <div class="mx-auto flex w-full max-w-[76rem] flex-1 flex-col px-4 pt-6 pb-10 lg:px-5">
+    <PublicHeader />
+    <div class="mx-auto flex w-full max-w-[76rem] flex-1 flex-col px-5 pt-6 pb-16">
       <main id="main-content" tabindex="-1" class="focus:outline-none">
         <slot />
       </main>
-      <VersionFooter {path} alwaysVisible client:load />
     </div>
+    <PublicFooter />
   </div>
 </Base>

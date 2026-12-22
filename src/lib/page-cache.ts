@@ -6,7 +6,7 @@ const PAGES = /^\/(?:help(?:\/[\w-]+)?|changelog|privacy|terms|r\/[a-z0-9][a-z0-
 
 /**
  * Keeps finished copies of the public pages, which are the same for everyone who isn't signed in and cost
- * the most CPU to render. A deploy starts over, and the homepage has one copy per sign-up mode.
+ * the most CPU to render. A deploy starts over, and there is one copy per sign-up mode because the header changes with it.
  * Query strings don't change these pages, so they can't be used to skip the copy.
  */
 export async function withPageCache(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, render: () => Promise<Response>): Promise<Response> {
@@ -19,9 +19,9 @@ export async function withPageCache(request: Request, env: Env, ctx: Pick<Execut
 
   // Referral links show the homepage, so they share its copy.
   const path = url.pathname.startsWith("/r/") ? "/" : url.pathname;
-  const mode = path === "/" ? await signupMode(env.DB).catch(() => null) : "any";
-  if (!mode) return render();
-  const key = new Request(`${url.origin}${path}?copy=${__APP_COMMIT__}-${__APP_BUILD__}-${mode}`);
+  // Pages render as closed when the database is down.
+  const mode = await signupMode(env.DB).catch(() => null);
+  const key = new Request(`${url.origin}${path}?copy=${__APP_COMMIT__}-${__APP_BUILD__}-${mode ?? "closed"}`);
   const cache = (caches as unknown as { default: Cache }).default;
   const saved = await cache.match(key).catch(() => undefined);
   if (saved) {
@@ -31,7 +31,7 @@ export async function withPageCache(request: Request, env: Env, ctx: Pick<Execut
   }
 
   const response = await render();
-  if (head || response.status !== 200 || response.headers.has("Set-Cookie")) return response;
+  if (!mode || head || response.status !== 200 || response.headers.has("Set-Cookie")) return response;
   const copy = new Response(response.clone().body, response);
   copy.headers.set("Cache-Control", "public, max-age=86400");
   ctx.waitUntil(cache.put(key, copy).catch(() => {}));

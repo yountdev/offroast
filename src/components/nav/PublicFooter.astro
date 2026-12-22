@@ -1,0 +1,59 @@
+---
+import Icon from "../Icon.svelte";
+import Wordmark from "../landing/Wordmark.astro";
+import { normalizePath } from "./links";
+
+const path = normalizePath(Astro.url.pathname);
+const links = [
+  { href: "/demo", label: "Demo" },
+  { href: "/help", label: "Help" },
+  { href: "/changelog", label: "Changelog" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
+];
+---
+
+<footer>
+  <div class="bar">
+    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark ink /></a>
+    <nav aria-label="Footer">
+      {links.map((l) => <a href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</a>)}
+      <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">GitHub <Icon name="arrow-up-right" size={14} /></a>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  footer {
+    border-top: 3px solid var(--espresso);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--band);
+    color: var(--espresso);
+    font-family: var(--font-ui);
+  }
+  footer ::selection { background: var(--espresso); color: var(--cream); }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    max-width: 76rem;
+    min-height: 5rem;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  a { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.75rem; color: inherit; text-decoration: none; }
+  .mark { flex-shrink: 0; width: 7rem; }
+  .mark :global(img) { translate: -2.8%; }
+  nav { display: flex; gap: 0 1.5rem; font-size: 0.9375rem; }
+  nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  nav a[aria-current] { font-weight: 600; }
+  footer :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (max-width: 47.99rem) {
+    .bar { display: block; padding-block: 1.25rem; }
+    nav { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: 0.25rem; }
+  }
+  @media (max-width: 17em) {
+    nav { grid-template-columns: repeat(2, auto); }
+  }
+</style>

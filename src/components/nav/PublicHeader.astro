@@ -1,0 +1,153 @@
+---
+import { env } from "cloudflare:workers";
+import { signupMode } from "../../lib/auth/users";
+import Wordmark from "../landing/Wordmark.astro";
+import { normalizePath } from "./links";
+
+// The header should load even when the database doesn't.
+const open = (await signupMode(env.DB).catch(() => "closed")) === "open";
+const path = normalizePath(Astro.url.pathname);
+const links = [
+  ...(open ? [{ href: "/demo", label: "Demo" }] : []),
+  { href: "/help", label: "Help" },
+  { href: "/changelog", label: "Changelog" },
+];
+const signIn = { href: "/login", label: "Sign in" };
+const action = open ? { href: "/signup", label: "Create account" } : { href: "/demo", label: "Try the demo" };
+const current = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined);
+---
+
+<header data-site-header>
+  <div class="bar">
+    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark /></a>
+    <nav aria-label="Main" class="links">
+      {links.map((l) => (
+        <a href={l.href} aria-current={current(l.href)}>
+          <span class="bold-reserve" data-label={l.label}>{l.label}</span>
+          <span data-nav-marker></span>
+        </a>
+      ))}
+    </nav>
+    <div class="end">
+      <a href={signIn.href} aria-current={current(signIn.href)} class="sign-in">
+        <span class="bold-reserve" data-label={signIn.label}>{signIn.label}</span>
+        <span data-nav-marker></span>
+      </a>
+      <a href={action.href} class="action">{action.label}</a>
+      <details data-site-menu>
+        <summary aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path class="closed" d="M4 7h16M4 12h16M4 17h16" />
+            <path class="opened" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </summary>
+        <nav aria-label="Menu" class="menu">
+          {[...links, signIn].map((l) => <a href={l.href} aria-current={current(l.href)}>{l.label}</a>)}
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  const menu = () => document.querySelector<HTMLDetailsElement>("[data-site-menu][open]");
+  document.addEventListener("click", (event) => {
+    const open = menu();
+    if (open && !open.contains(event.target as Node)) open.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    const open = menu();
+    if (event.key !== "Escape" || !open) return;
+    open.open = false;
+    open.querySelector("summary")?.focus();
+  });
+</script>
+
+<style>
+  header {
+    --rule: color-mix(in srgb, currentColor 14%, transparent);
+    --soft: color-mix(in srgb, currentColor 78%, transparent);
+    position: relative;
+    z-index: 10;
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    max-width: 76rem;
+    min-height: 4rem;
+    margin-inline: auto;
+    padding-inline: max(1.25rem, env(safe-area-inset-left, 0px)) max(1.25rem, env(safe-area-inset-right, 0px));
+  }
+  a { color: inherit; text-decoration: none; }
+  .mark { display: flex; align-items: center; flex-shrink: 0; width: 7.5rem; min-height: 2.75rem; }
+  /* The wordmark file has clear space on its left. */
+  .mark :global(img) { translate: -2.8%; }
+  .links, .end { display: flex; align-items: center; align-self: stretch; }
+  .links { gap: 0.25rem; }
+  .end { gap: 0.5rem; margin-left: auto; }
+  .links a, .sign-in {
+    position: relative;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    padding-inline: 0.75rem;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    color: var(--soft);
+  }
+  .links a:hover, .sign-in:hover { color: inherit; }
+  .links a[aria-current], .sign-in[aria-current] { color: inherit; font-weight: 600; }
+  .action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    border-radius: 8px;
+    background: var(--color-ink);
+    color: var(--paper);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .action:hover { background: color-mix(in srgb, var(--color-ink) 85%, var(--paper)); }
+  .action:active { background: color-mix(in srgb, var(--color-ink) 72%, var(--paper)); }
+  header :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .action:focus-visible { outline-color: var(--color-ink); }
+  details { display: none; }
+  summary { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-right: -0.625rem; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  details:not([open]) .opened, details[open] .closed { display: none; }
+  .menu {
+    position: absolute;
+    inset: calc(100% + 1px) 0 auto;
+    padding: 0.25rem 1.25rem 0.75rem;
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+    box-shadow: var(--shadow-float);
+  }
+  .menu a { display: flex; align-items: center; min-height: 3.25rem; font-size: 1.125rem; font-weight: 500; }
+  .menu a + a { border-top: 1px solid var(--rule); }
+  .menu a[aria-current] { font-weight: 700; }
+  @media (forced-colors: active) {
+    .action { border: 1px solid; }
+  }
+  @media (max-width: 47.99rem) {
+    .links, .sign-in { display: none; }
+    details { display: block; }
+    .bar { gap: 0.5rem; min-height: 3.75rem; }
+    .mark { width: 7rem; }
+    .action { min-height: 2.75rem; padding-inline: 0.875rem; font-size: 0.9375rem; }
+  }
+  @media (max-width: 22rem) {
+    .mark { width: 6rem; }
+    .action { padding-inline: 0.75rem; font-size: 0.875rem; }
+  }
+  /* Large text on a small screen. */
+  @media (max-width: 17em) {
+    .bar { flex-wrap: wrap; padding-block: 0.5rem; }
+  }
+</style>

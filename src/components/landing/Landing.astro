@@ -2,7 +2,8 @@
 import Icon from "../Icon.svelte";
 import Base from "../../layouts/Base.astro";
 import BagArt from "./BagArt.astro";
-import Wordmark from "./Wordmark.astro";
+import PublicFooter from "../nav/PublicFooter.astro";
+import PublicHeader from "../nav/PublicHeader.astro";
 import RestComparison from "./RestComparison.astro";
 import SupplyCalculator from "./SupplyCalculator.astro";
 
@@ -27,15 +28,8 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
 ---
 
 <Base page="landing" counted>
-  <div class="landing" id="top">
-    <header>
-      <nav class="wrap flex items-center justify-between" aria-label="Main">
-        <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark /></a>
-        <div class="links flex items-center">
-          <a href="/login" class="sign-in">Sign in</a>
-        </div>
-      </nav>
-    </header>
+  <div class="landing">
+    <PublicHeader />
 
     <main id="main-content">
       <div class="hero wrap">
@@ -141,23 +135,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
       </section>
     </main>
 
-    <footer>
-      <div class="wrap flex items-center justify-between">
-        <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark ink /></a>
-        <div class="site-links flex items-center gap-6">
-          <a class="back" href="/privacy">Privacy</a>
-          <a class="back" href="/terms">Terms</a>
-          <a class="back" href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">
-            GitHub
-            <Icon name="arrow-up-right" />
-          </a>
-        </div>
-        <a class="back" href="#top">
-          Back to top
-          <Icon name="arrow-up" />
-        </a>
-      </div>
-    </footer>
+    <PublicFooter />
   </div>
 </Base>
 
@@ -193,13 +171,8 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
 
 <style>
   .landing {
-    --cream: #fff4d6;
-    --espresso: #1c1a15;
-    --paper: light-dark(var(--cream), #231e19);
     --lemon: #ffdf48;
-    --closing-bg: light-dark(#ffdf48, #f2c230);
     --supply-bg: light-dark(var(--espresso), #130f0b);
-    --rule: color-mix(in srgb, currentColor 10%, transparent);
     --action-bg: light-dark(var(--color-ink), var(--cream));
     --action-fg: light-dark(var(--paper), var(--espresso));
     background: var(--paper);
@@ -209,27 +182,11 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
   .wrap {
-    width: min(88%, 78rem);
+    width: min(100% - 2.5rem, 73.5rem);
     max-width: calc(100% - 2 * max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
     margin-inline: auto;
   }
-  nav, footer .wrap { min-height: 5.5rem; border-bottom: 1px solid var(--rule); }
   .landing a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
-  /* The wordmark file has clear space on its left. */
-  .logo :global(img) { translate: -2.8%; }
-  .back:hover { text-decoration: underline; text-underline-offset: 4px; }
-  .landing .sign-in {
-    min-height: 2.75rem;
-    padding-inline: 1.25rem;
-    border: 1.5px solid currentColor;
-    border-radius: 8px;
-    font-weight: 600;
-  }
-  .landing .sign-in:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-  .landing .sign-in:active { background: color-mix(in srgb, currentColor 16%, transparent); }
-  @media (prefers-reduced-motion: no-preference) {
-    .sign-in { transition: background-color 160ms var(--ease); }
-  }
   .landing .action {
     min-height: 3.25rem;
     padding-inline: 1.75rem;
@@ -454,16 +411,16 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .rest { grid-area: 3 / 2; display: block; text-align: left; }
     .rest strong { margin-right: 0.2em; font-size: 1.25em; }
   }
-  .closing, footer {
+  .closing {
     --color-ink: var(--espresso);
     --paper: var(--cream);
     --action-bg: var(--espresso);
     --action-fg: var(--cream);
-    background: var(--closing-bg);
+    background: var(--band);
     color: var(--color-ink);
   }
   .closing { overflow: clip; }
-  .closing ::selection, footer ::selection { background: var(--color-ink); color: var(--paper); }
+  .closing ::selection { background: var(--color-ink); color: var(--paper); }
   .closing .wrap { position: relative; padding-block: var(--section-space); }
   .closing h2 { font-size: min(6.3vw, 5.625rem); }
   .closing p { margin-block: 1.25rem 1.75rem; max-width: min(35ch, 43%); font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }
@@ -486,12 +443,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .closing .action:is(:hover, :focus-visible) + .fan .right { --angle: 26deg; --y: 7%; }
     .closing .action:is(:hover, :focus-visible) + .fan .center { --angle: 0deg; --y: -6%; }
   }
-  footer { border-top: 3px solid var(--espresso); padding-bottom: env(safe-area-inset-bottom, 0px); }
-  footer .wrap { gap: 1.5rem; border: none; }
-  .site-links { margin-left: auto; }
-  .landing .back { gap: 0.5rem; min-width: 44px; white-space: nowrap; }
   @media (max-width: 62rem) {
-    .wrap { width: 92%; }
     h1 { font-size: 7.25vw; }
     .lead { font-size: 1rem; }
     .landing .action { gap: 0.5rem; padding-inline: 1rem; }
@@ -499,9 +451,6 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   @media (max-width: 48rem) {
     .landing { --section-space: 3.5rem; }
     .wrap { width: min(calc(100% - 2.5rem), 34rem); }
-    nav, footer .wrap { min-height: 4.5rem; }
-    .landing .sign-in { padding-inline: 1rem; font-size: 0.875rem; }
-    .logo { width: 7rem; }
     .hero, .queue-preview, .faq { grid-template-columns: 100%; gap: 1.75rem; }
     .hero { gap: 1.5rem; padding-block: 2rem 2.625rem; }
     .preview { margin-top: 0.75rem; }
@@ -516,12 +465,6 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .closing p { margin: 1rem auto 1.75rem; max-width: 34ch; font-size: 1rem; text-wrap: balance; }
     .landing .closing .action { padding-inline: 1.5rem; font-size: 1rem; min-height: 3.25rem; }
     .fan { position: relative; width: min(91%, 25rem); margin: 2.5rem auto 0; aspect-ratio: 1.85; }
-    footer .wrap { font-size: 0.875rem; }
-  }
-  @media (max-width: 36rem) {
-    footer .wrap { flex-wrap: wrap; gap: 0.25rem 1rem; padding-block: 1.25rem; }
-    .site-links { order: 1; flex-wrap: wrap; width: 100%; margin-left: 0; gap: 0 1.5rem; }
-    .landing .site-links .back { min-width: 0; padding-inline: 0.25rem; margin-inline: -0.25rem; }
   }
   @media (max-width: 22rem) {
     .landing .action { padding-inline: 0.875rem; gap: 0.5rem; }

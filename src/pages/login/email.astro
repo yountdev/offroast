@@ -1,7 +1,6 @@
 ---
 import { env } from "cloudflare:workers";
-import Wordmark from "../../components/landing/Wordmark.astro";
-import Base from "../../layouts/Base.astro";
+import AuthShell from "../../layouts/AuthShell.astro";
 import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink, issueLoginCode } from "../../lib/auth/email-link";
 import { readForm } from "../../lib/body";
 import { createSession } from "../../lib/auth/sessions";
@@ -42,52 +41,47 @@ Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
 
-<Base title="Sign in" page="auth">
-  <main class="grid min-h-dvh place-items-center p-6">
-    <div class="card">
-      <div class="mb-4 flex">
-        <a href="/" aria-label="Off Roast home" class="inline-flex min-h-11 items-center"><Wordmark /></a>
-      </div>
-      {
-        view === "sign-in" ? (
-          <form method="post">
-            <h1 class="page-title mb-4">Confirm sign-in</h1>
-            <input type="hidden" name="t" value={token} />
-            <input type="hidden" name="tz" data-time-zone />
-            <button class="btn" type="submit">Sign in</button>
-          </form>
-        ) : view === "code" ? (
-          <>
-            <h1 class="page-title mb-3">Your sign-in code</h1>
-            <p class="muted mb-4">Enter this code in the browser where you requested the link.</p>
-            <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-hero font-semibold tracking-[0.18em] tabular-nums select-all">
-              {code.slice(0, 4)} {code.slice(4)}
-            </p>
-            <p class="muted text-ui">It works once and expires in 10 minutes. Never give it to anyone else.</p>
-          </>
-        ) : view === "missing" ? (
-          <>
-            <h1 class="page-title mb-4">Open the link from your email</h1>
-            <p class="muted mb-5">This page needs the sign-in link from your email. If you don’t have one, request a new link.</p>
-            <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
-          </>
-        ) : view === "refused" ? (
-          <>
-            <h1 class="page-title mb-4">We couldn’t create your account</h1>
-            <p class="muted mb-5">Your invite may have expired or been used up, or sign-ups may have closed.</p>
-            <a class="btn btn-quiet" href="/signup">Back to sign-up</a>
-          </>
-        ) : (
-          <>
-            <h1 class="page-title mb-4">Link expired</h1>
-            <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
-            <a class="btn btn-quiet" href={retry}>Get a new link</a>
-          </>
-        )
-      }
-    </div>
-  </main>
-</Base>
+<AuthShell title="Sign in">
+  <div class="card">
+    {
+      view === "sign-in" ? (
+        <form method="post">
+          <h1 class="page-title mb-4">Confirm sign-in</h1>
+          <input type="hidden" name="t" value={token} />
+          <input type="hidden" name="tz" data-time-zone />
+          <button class="btn" type="submit">Sign in</button>
+        </form>
+      ) : view === "code" ? (
+        <>
+          <h1 class="page-title mb-3">Your sign-in code</h1>
+          <p class="muted mb-4">Enter this code in the browser where you requested the link.</p>
+          <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-hero font-semibold tracking-[0.18em] tabular-nums select-all">
+            {code.slice(0, 4)} {code.slice(4)}
+          </p>
+          <p class="muted text-ui">It works once and expires in 10 minutes. Never give it to anyone else.</p>
+        </>
+      ) : view === "missing" ? (
+        <>
+          <h1 class="page-title mb-4">Open the link from your email</h1>
+          <p class="muted mb-5">This page needs the sign-in link from your email. If you don’t have one, request a new link.</p>
+          <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
+        </>
+      ) : view === "refused" ? (
+        <>
+          <h1 class="page-title mb-4">We couldn’t create your account</h1>
+          <p class="muted mb-5">Your invite may have expired or been used up, or sign-ups may have closed.</p>
+          <a class="btn btn-quiet" href="/signup">Back to sign-up</a>
+        </>
+      ) : (
+        <>
+          <h1 class="page-title mb-4">Link expired</h1>
+          <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
+          <a class="btn btn-quiet" href={retry}>Get a new link</a>
+        </>
+      )
+    }
+  </div>
+</AuthShell>
 
 <script>
   const zone = document.querySelector<HTMLInputElement>("[data-time-zone]");

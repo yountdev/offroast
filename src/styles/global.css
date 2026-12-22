@@ -106,6 +106,10 @@
 @layer base {
   :root {
     color-scheme: light dark;
+    --cream: #fff4d6;
+    --espresso: #1c1a15;
+    --paper: light-dark(var(--cream), #231e19);
+    --band: light-dark(#ffdf48, #f2c230);
     scrollbar-gutter: stable;
   }
   @supports not (scrollbar-gutter: stable) {
