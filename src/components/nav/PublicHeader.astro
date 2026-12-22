@@ -142,6 +142,10 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     .mark { width: 7rem; }
     .action { min-height: 2.75rem; padding-inline: 0.875rem; font-size: 0.9375rem; }
   }
+  @media (max-width: 22rem) {
+    .mark { width: 6rem; }
+    .action { padding-inline: 0.75rem; font-size: 0.875rem; }
+  }
   /* Large text on a small screen. */
   @media (max-width: 17em) {
     .bar { flex-wrap: wrap; padding-block: 0.5rem; }
