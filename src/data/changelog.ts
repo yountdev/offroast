@@ -37,7 +37,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Recently deleted",
       },
     ],
-    improvements: ["Large photos are made smaller before they upload."],
+    improvements: ["Large photos are made smaller before they upload.", "With an invite, you can create an account and bring along bags you added in the demo."],
   },
   {
     id: "2026-12-21-fields",

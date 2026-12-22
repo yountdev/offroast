@@ -142,7 +142,7 @@
 <div>
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} />{:else}<p class="muted my-4">
-    No bags match these filters.
+    {#if all.length}No bags match these filters.{:else}Every bag you add shows up here, including empty ones. <a href={route("/add")}>Add a bag</a>.{/if}
   </p>{/if}
 
 <footer class="muted mt-4 text-right">

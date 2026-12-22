@@ -173,7 +173,7 @@
         {#if inviteError}<p class="note note-error" id="invite-error">{inviteError}</p>{/if}
       {/if}
       <div bind:this={checkSlot} class="empty:hidden"></div>
-      <button class="btn btn-quiet mt-2 w-full" type="submit" disabled={busy !== null}>
+      <button class={["btn mt-2 w-full", !signup && "btn-quiet"]} type="submit" disabled={busy !== null}>
         {busy === "email" ? "Sending…" : "Continue with email"}
       </button>
     </form>
