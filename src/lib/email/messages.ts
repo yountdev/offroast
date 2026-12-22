@@ -8,21 +8,20 @@ const OPERATOR = "You got this because you run Off Roast.";
 const NOT_YOU = "If this wasn't you, sign in, remove any passkeys you don't recognize and sign out your other devices.";
 const IGNORE_LINK = "If you didn't ask for this, you can ignore it. Don't forward this email or share the link.";
 const IGNORE_CODE = "If you didn't ask for this, you can ignore it. Never give the code to anyone else.";
+const LINK_NOTE = "This link works once and expires in 15 minutes.";
 const CODE_NOTE = "It works once and expires in 10 minutes.";
 
 export const linkEmail = (to: string, purpose: LoginPurpose, url: string): Message => ({
   ...(purpose === "signup"
-    ? { subject: "Finish creating your Off Roast account", heading: "Finish creating your account", body: ["Confirm your email to create your account."], action: { label: "Create account", url } }
-    : { subject: "Sign in to Off Roast", heading: "Sign in to Off Roast", body: ["Here's the link you asked for."], action: { label: "Sign in", url } }),
-  preview: "This link works once and expires in 15 minutes.",
-  note: "It works once and expires in 15 minutes. Open it in the same browser where you asked for it. Anywhere else, you'll get a code to type there.",
+    ? { subject: "Finish creating your Off Roast account", heading: "Finish creating your account", body: [LINK_NOTE], action: { label: "Create account", url } }
+    : { subject: "Sign in to Off Roast", heading: "Sign in to Off Roast", body: [LINK_NOTE], action: { label: "Sign in", url } }),
+  note: "Open it in the browser where you asked for it. In any other browser, you'll see a code to type back where you asked.",
   notYou: IGNORE_LINK,
   reason: REQUESTED(to),
 });
 
 const codeEmail = (to: string, code: string, words: Pick<Message, "subject" | "heading" | "body">): Message => ({
   ...words,
-  preview: CODE_NOTE,
   code,
   note: CODE_NOTE,
   notYou: IGNORE_CODE,
@@ -49,7 +48,6 @@ export const newAddressCodeEmail = (to: string, code: string) =>
 
 const notice = (origin: string, words: Pick<Message, "subject" | "heading" | "body">): Message => ({
   ...words,
-  preview: words.body[0]!,
   action: { label: "Review your account", url: `${origin}/settings/account` },
   notYou: NOT_YOU,
   reason: ACCOUNT,
@@ -73,7 +71,6 @@ export const oldAddressEmail = (origin: string): Message => ({
 
 export const deletionEmail = (origin: string, days: number): Message => ({
   subject: "Your Off Roast account will be deleted",
-  preview: `Everything in it will be deleted in ${days} days.`,
   heading: "Your account will be deleted",
   body: [`Your account and everything in it will be deleted in ${days} days.`, "To keep it, sign in before then and choose Keep my account."],
   action: { label: "Sign in", url: `${origin}/login` },
@@ -84,5 +81,5 @@ export const deletionEmail = (origin: string, days: number): Message => ({
 /** For whoever runs the app. Blank lines in the text start a new paragraph. */
 export const operatorEmail = (subject: string, text: string): Message => {
   const body = text.split("\n\n");
-  return { subject, preview: body[0]!, heading: subject, body, reason: OPERATOR };
+  return { subject, heading: subject, body, reason: OPERATOR, plain: true };
 };

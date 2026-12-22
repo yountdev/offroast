@@ -1,26 +1,26 @@
 /** What an email says. The HTML and plain-text versions are both built from this. */
 export interface Message {
   subject: string;
-  /** The line inboxes show after the subject. */
-  preview: string;
   heading: string;
   body: string[];
   action?: { label: string; url: string };
   code?: string;
-  /** Shown below the button or code, such as when it expires. */
+  /** Shown below the button or code. */
   note?: string;
   /** What to do if it wasn't them. */
   notYou?: string;
   /** Why they got it. */
   reason: string;
+  /** Leaves out the sunset, for alerts to whoever runs the app. */
+  plain?: boolean;
 }
 
-// Placeholder neutrals until the brand direction is chosen.
-const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#14120f", onButton: "#ffffff" };
-const DARK = { page: "#121110", card: "#181715", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#f1eee9", onButton: "#14120f" };
+// Brand direction F. The colors match DESIGN.md, since emails can't use the app's CSS.
+const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sky: "#d2482b", sun: "#f5e6c8", hill: "#8a2338", ground: "#5a1324" };
+const DARK: typeof LIGHT = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#14120f", sky: "#7d2f1f", sun: "#d8c49c", hill: "#541726", ground: "#320b16" };
 const FONT = "font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const escape = (text: string) => text.replace(/'/g, "’").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 export function renderText({ heading, body, action, code, note, notYou, reason }: Message): string {
@@ -41,26 +41,35 @@ const button = ({ label, url }: NonNullable<Message["action"]>) => `
 const codeBox = (code: string) =>
   `<p class="page ink" style="margin:8px 0 24px;padding:16px 8px;border-radius:6px;background:${LIGHT.page};${FONT};font-size:28px;font-weight:700;line-height:1.25;letter-spacing:3px;text-align:center;color:${LIGHT.ink}">${escape(spaced(code))}</p>`;
 
-const fallback = (url: string) =>
-  `<p class="muted" style="margin:0 0 16px;${FONT};font-size:14px;line-height:1.5;color:${LIGHT.muted};word-break:break-all">If the button doesn't work, open this link:<br><a class="muted" href="${escape(url)}" style="color:${LIGHT.muted}">${escape(url)}</a></p>`;
+const band = (color: "sky" | "hill" | "ground", height: number, inner = "&nbsp;") =>
+  `<td class="${color}" bgcolor="${LIGHT[color]}" height="${height}" valign="bottom" style="height:${height}px;padding:0;background:${LIGHT[color]};font-size:0;line-height:0">${inner}</td>`;
+const slope = (color: "hill" | "ground", height: number, radius: string) =>
+  `<div class="${color}" style="height:${height}px;background:${LIGHT[color]};border-radius:${radius};font-size:0;line-height:0">&nbsp;</div>`;
+
+// Drawn without an image, so it can't be blocked. Outlook ignores the curves and shows flat stripes.
+const SUNSET = `<tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>${band("sky", 44, `<!--[if !mso]><!--><div class="sun" style="width:56px;height:28px;margin:0 0 0 76%;background:${LIGHT.sun};border-radius:28px 28px 0 0"></div><!--<![endif]-->`)}</tr>
+<tr>${band("sky", 24, slope("hill", 24, "100% 0 0 0"))}</tr>
+<tr>${band("hill", 20, slope("ground", 20, "0 100% 0 0"))}</tr>
+</table></td></tr>`;
 
 const darkRules = `
 .page{background:${DARK.page}!important}
 .card{background:${DARK.card}!important;border-color:${DARK.line}!important}
+.rule{border-color:${DARK.line}!important}
 .ink{color:${DARK.ink}!important}
 .muted{color:${DARK.muted}!important}
 .button{background:${DARK.button}!important}
-.button-text{color:${DARK.onButton}!important}`;
+.button-text{color:${DARK.onButton}!important}
+${(["sky", "sun", "hill", "ground"] as const).map((name) => `.${name}{background:${DARK[name]}!important}`).join("\n")}`;
 
-export function renderHtml({ subject, preview, heading, body, action, code, note, notYou, reason }: Message): string {
+export function renderHtml({ subject, heading, body, action, code, note, notYou, reason, plain }: Message): string {
   const content = [
-    `<h1 class="ink" style="margin:0 0 16px;${FONT};font-size:24px;font-weight:700;line-height:1.25;color:${LIGHT.ink}">${escape(heading)}</h1>`,
+    `<h1 class="ink" style="margin:0 0 14px;${FONT};font-size:28px;font-weight:700;letter-spacing:-0.5px;line-height:1.15;color:${LIGHT.ink}">${escape(heading)}</h1>`,
     ...body.map((line) => paragraph(line)),
     action && button(action),
     code && codeBox(code),
     note && small(note),
-    action && fallback(action.url),
-    notYou && small(notYou),
   ];
   return `<!DOCTYPE html>
 <html lang="en">
@@ -71,19 +80,22 @@ export function renderHtml({ subject, preview, heading, body, action, code, note
 <meta name="supported-color-schemes" content="light dark">
 <title>${escape(subject)}</title>
 <style>:root{color-scheme:light dark}
+@media (max-width:480px){.gutter{padding:16px 12px!important}.pad{padding-left:20px!important;padding-right:20px!important}}
 @media (prefers-color-scheme:dark){${darkRules}
 }</style>
 </head>
 <body class="page" style="margin:0;padding:0;background:${LIGHT.page}">
-<div style="display:none;max-height:0;overflow:hidden">${escape(preview)}</div>
-<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.page}" style="background:${LIGHT.page}"><tr><td align="center" style="padding:32px 16px">
-<!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;text-align:left">
-<tr><td class="ink" style="padding:0 0 16px;${FONT};font-size:22px;font-weight:800;letter-spacing:-1px;color:${LIGHT.ink}">off roast</td></tr>
-<tr><td class="card" bgcolor="${LIGHT.card}" style="padding:28px 28px 12px;background:${LIGHT.card};border:1px solid ${LIGHT.line};border-radius:6px">
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.page}" style="background:${LIGHT.page}"><tr><td class="gutter" align="center" style="padding:36px 20px">
+<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.card}" style="max-width:560px;text-align:left;background:${LIGHT.card};border:1px solid ${LIGHT.line};border-radius:6px;border-collapse:separate;overflow:hidden">
+<tr><td class="pad ink" style="padding:20px 32px;${FONT};font-size:20px;font-weight:800;letter-spacing:-0.5px;line-height:1.2;color:${LIGHT.ink}">Off Roast</td></tr>
+${plain ? "" : SUNSET}
+<tr><td class="pad" style="padding:${plain ? 4 : 32}px 32px 8px">
 ${content.filter(Boolean).join("\n")}
 </td></tr>
-<tr><td class="muted" style="padding:16px 0 0;${FONT};font-size:13px;line-height:1.5;color:${LIGHT.muted}">${escape(reason)}</td></tr>
+<tr><td class="pad" style="padding:0 32px 16px"><div class="rule" style="border-top:1px solid ${LIGHT.line};padding-top:18px">
+${[notYou, reason].filter((line) => line !== undefined).map(small).join("\n")}
+</div></td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table>

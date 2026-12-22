@@ -27,13 +27,14 @@ describe.each(Object.entries(ALL))("%s email", (_, message) => {
 
   it("says why it was sent in both versions", () => {
     expect(text).toContain(message.reason);
-    expect(html).toContain(message.heading.replaceAll("'", "&#39;"));
+    expect(html).toContain(message.heading.replaceAll("'", "’"));
     expect(text).toContain(message.heading);
   });
 
   it("has at most one button and loads nothing", () => {
     expect(html.match(/class="button-text"/g)?.length ?? 0).toBe(message.action ? 1 : 0);
     expect(html).not.toMatch(/<img|<script|<link|url\(|@import|src=/i);
+    expect(html).not.toMatch(/display:\s*none|visibility:\s*hidden|font-size:0[^<]*>[^<&]/i);
     expect(text).not.toMatch(/<\/?[a-z]/i);
   });
 });
@@ -42,6 +43,7 @@ it("carries the link and the code in both versions", () => {
   const link = render(ALL.signInLink!);
   expect(link.text).toContain(LINK);
   expect(link.html).toContain(`href="${LINK.replace("&", "&#38;")}"`);
+  expect(link.html.split(LINK.replace("&", "&#38;"))).toHaveLength(2);
   const code = render(ALL.signInCode!);
   expect(code.text).toContain(CODE);
   expect(code.html).toContain("ABCD 2345");
