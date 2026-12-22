@@ -1,4 +1,5 @@
 import { conflict, DbError } from "../db/errors";
+import { ISSUES } from "../feedback";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
@@ -54,9 +55,13 @@ export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: ke
   if (email) await notify(env, email, NOTICES[kind][0], [NOTICES[kind][1]]);
 }
 
-async function notify(env: MailEnv, to: string, subject: string, lines: string[]) {
+const NOT_YOU = "If this wasn't you, sign in, remove any passkeys you don't recognize and sign out your other devices.";
+// The old address can no longer get a sign-in link.
+const NOT_YOU_OLD_ADDRESS = `If this wasn't you, sign in with a passkey and change the email back. If you don't have one, ask for help at ${ISSUES}. Issues are public, so leave out your email address.`;
+
+async function notify(env: MailEnv, to: string, subject: string, lines: string[], footer = NOT_YOU) {
   try {
-    await sendMail(env, to, subject, lines, ["If this wasn't you, sign in, remove any passkeys you don't recognize and sign out your other devices."]);
+    await sendMail(env, to, subject, lines, [footer]);
   } catch (err) {
     console.error("Account notice failed", (err as { code?: string })?.code);
   }
@@ -70,8 +75,8 @@ export async function setTimeZone(db: D1Database, userId: number, timeZone: stri
 }
 
 /**
- * Sends a code to the new address. An address that already has an account gets nothing, and the answer
- * is the same either way, so this can't be used to find out who has one.
+ * Saves a code for the new address and returns the step that emails it, to run after responding. An address
+ * that already has an account gets nothing, and neither the answer nor its timing gives that away.
  */
 export async function requestEmailChange(env: MailEnv, session: Session, input: string, now = Date.now()) {
   const email = normalizeEmail(input);
@@ -88,8 +93,14 @@ export async function requestEmailChange(env: MailEnv, session: Session, input: 
     .bind(await sha256(randomToken()), email, session.userId, iso(now), iso(now + CODE_TTL), session.idHash, await sha256(code), iso(now + CODE_TTL), ...limit.binds, session.userId, iso(now - DAY))
     .run();
   if (saved.meta.changes === 0) throw new DbError("TOO_MANY_REQUESTS", "Too many codes sent. Try again later.");
-  if (await findUserByEmail(env.DB, email)) return;
-  await sendMail(env, email, `Off Roast code: ${code}`, [`Type this code in Off Roast to use this address for your account: ${code}`, "", "It works once and expires in 10 minutes."]);
+  return async () => {
+    try {
+      if (await findUserByEmail(env.DB, email)) return;
+      await sendMail(env, email, `Off Roast code: ${code}`, [`Type this code in Off Roast to use this address for your account: ${code}`, "", "It works once and expires in 10 minutes."]);
+    } catch (err) {
+      console.error("Email change code failed", (err as { code?: string })?.code);
+    }
+  };
 }
 
 /** Moves the account to the new address and signs out every other device. */
@@ -123,7 +134,7 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
   const subject = "Your Off Roast email changed";
   return {
     email: row.email,
-    notices: () => Promise.all([notify(env, old!, subject, [`Your account now uses a different address, and your other devices were signed out.`]), notify(env, row.email, subject, ["Your account now uses this address."])]),
+    notices: () => Promise.all([notify(env, old!, subject, [`Your account now uses a different address, and your other devices were signed out.`], NOT_YOU_OLD_ADDRESS), notify(env, row.email, subject, ["Your account now uses this address."])]),
   };
 }
 

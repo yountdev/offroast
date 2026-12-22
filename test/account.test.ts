@@ -60,7 +60,7 @@ const count = (sql: string, ...binds: unknown[]) => db().prepare(sql).bind(...bi
 test("changing email needs the code from the new address, then signs out other devices", async () => {
   const { session } = await signIn(OWNER_ID);
   const other = await signIn(OWNER_ID, "iPad");
-  await requestEmailChange(env, session, " New@Example.com ", T0);
+  await (await requestEmailChange(env, session, " New@Example.com ", T0))();
   expect(sent.map((m) => m.to)).toEqual(["new@example.com"]);
   const code = codeIn(sent[0]);
 
@@ -73,6 +73,7 @@ test("changing email needs the code from the new address, then signs out other d
   await notices();
   expect(sent.slice(1).map((m) => m.to).sort()).toEqual(["new@example.com", OWNER_EMAIL].sort());
   expect(sent.slice(1).find((m) => m.to === OWNER_EMAIL)!.text).not.toContain("new@example.com");
+  expect(sent.slice(1).find((m) => m.to === OWNER_EMAIL)!.text).toContain("sign in with a passkey");
   expect((await findUserByEmail(db(), "new@example.com"))?.id).toBe(OWNER_ID);
   expect(await findUserByEmail(db(), OWNER_EMAIL)).toBeNull();
   const { devices, activity } = await accountOverview(db(), session, T0);
@@ -83,7 +84,7 @@ test("changing email needs the code from the new address, then signs out other d
 
 test("an email change code never signs anyone in, and stops after 5 wrong tries", async () => {
   const { session } = await signIn(OWNER_ID);
-  await requestEmailChange(env, session, "new@example.com", T0);
+  await (await requestEmailChange(env, session, "new@example.com", T0))();
   const row = await db().prepare("SELECT purpose, browser_hash FROM login_tokens").first();
   expect(row).toEqual({ purpose: "change_email", browser_hash: session.idHash });
   for (let i = 0; i < 5; i++) await expect(confirmEmailChange(env, session, "WRONGWRO", T0)).rejects.toThrow("didn't match");
@@ -92,15 +93,21 @@ test("an email change code never signs anyone in, and stops after 5 wrong tries"
 
 test("asking for an address that has an account looks the same but sends nothing", async () => {
   const { session } = await signIn(OWNER_ID);
-  await expect(requestEmailChange(env, session, "b@example.com", T0)).resolves.toBeUndefined();
+  await (await requestEmailChange(env, session, "b@example.com", T0))();
   expect(sent).toEqual([]);
   await expect(requestEmailChange(env, session, OWNER_EMAIL, T0)).rejects.toMatchObject({ code: "CONFLICT" });
   await expect(requestEmailChange(env, session, "nope", T0)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
+test("a failed send gives the same answer as a sent one", async () => {
+  const { session } = await signIn(OWNER_ID);
+  const failing = { ...env, EMAIL: { send: async () => { throw new Error("down"); } } } as unknown as ApiEnv;
+  await expect((await requestEmailChange(failing, session, "new@example.com", T0))()).resolves.toBeUndefined();
+});
+
 test("an address taken after the code was sent can't be claimed twice", async () => {
   const { session } = await signIn(OWNER_ID);
-  await requestEmailChange(env, session, "new@example.com", T0);
+  await (await requestEmailChange(env, session, "new@example.com", T0))();
   await db().prepare("UPDATE users SET email = 'new@example.com' WHERE id = ?").bind(OTHER).run();
   await expect(confirmEmailChange(env, session, codeIn(sent[0]), T0)).rejects.toThrow();
   expect((await findUserByEmail(db(), OWNER_EMAIL))?.id).toBe(OWNER_ID);
@@ -109,7 +116,7 @@ test("an address taken after the code was sent can't be claimed twice", async ()
 test("a link sent to the old address stops working after a change", async () => {
   const { session } = await signIn(OWNER_ID);
   const link = (await issueLoginToken(db(), { email: OWNER_EMAIL, purpose: "signin", inviteHash: null }, "browser", T0))!;
-  await requestEmailChange(env, session, "new@example.com", T0);
+  await (await requestEmailChange(env, session, "new@example.com", T0))();
   await confirmEmailChange(env, session, codeIn(sent[0]), T0);
   const verified = await consumeLoginToken(db(), link, "browser", T0);
   expect(verified && (await findUserByEmail(db(), verified.email))).toBeNull();

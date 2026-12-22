@@ -10,12 +10,19 @@ export async function shrinkPhoto(file: File): Promise<File> {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(image.width * scale);
     canvas.height = Math.round(image.height * scale);
-    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
     const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85));
     // Safari can't write WebP and hands back a PNG instead.
     let blob = await encode("image/webp");
-    if (blob?.type !== "image/webp") blob = await encode("image/jpeg");
+    if (blob?.type !== "image/webp") {
+      // JPEG turns transparent areas black without something behind them.
+      context.globalCompositeOperation = "destination-over";
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      blob = await encode("image/jpeg");
+    }
     return blob && blob.size < file.size ? new File([blob], "photo", { type: blob.type }) : file;
   } catch {
     return file;

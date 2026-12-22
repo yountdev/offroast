@@ -246,10 +246,7 @@ on("POST", "account/keep", async ({ env, session }) => {
 on("POST", "account/email", async (call) => {
   const session = needsRecentSignIn(call);
   const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
-  await requestEmailChange(call.env, session, email).catch((err) => {
-    if (err instanceof DbError) throw err;
-    throw new ApiError("BAD_REQUEST", "We couldn't send to that address. Check it and try again.");
-  });
+  call.defer((await requestEmailChange(call.env, session, email))());
   return new NoContent();
 });
 on("POST", "account/email/verify", async (call) => {

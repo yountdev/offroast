@@ -1,5 +1,5 @@
 -- The app has always used New York time, so the owner keeps it. New accounts bring their own.
-UPDATE users SET time_zone = 'America/New_York' WHERE time_zone = 'America/Los_Angeles';
+UPDATE users SET time_zone = 'America/New_York' WHERE id IN (0, 1) AND time_zone = 'America/Los_Angeles';
 
 -- A deleted bag moves here for 30 days, with everything needed to put it back.
 -- `bag_id` isn't unique: SQLite can give a deleted bag's id to a new one.

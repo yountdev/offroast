@@ -4,6 +4,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PAGE_BYTES = 3 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 8000;
+const IMAGE_TIMEOUT_MS = 25_000;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -137,14 +138,9 @@ export function extractImageUrl(html: string, baseUrl: string): string | null {
   return extractImageUrls(html, baseUrl)[0] ?? null;
 }
 
-async function shortHash(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest).slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /** Fetches a public page or photo, checking every redirect the same way as the first address. */
-async function fetchPublic(raw: string, headers: Record<string, string>): Promise<{ res: Response; url: string }> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+async function fetchPublic(raw: string, headers: Record<string, string>, timeout = TIMEOUT_MS): Promise<{ res: Response; url: string }> {
+  const signal = AbortSignal.timeout(timeout);
   let url = isSafePublicUrl(raw);
   for (let hops = 0; url && hops <= MAX_REDIRECTS; hops++) {
     const res = await fetch(url.href, { headers, redirect: "manual", signal });
@@ -215,7 +211,8 @@ export async function storeBagImageBytes(
     .bind(userId, bagId)
     .first<{ n: number }>();
   if (used!.n + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
-  const key = `users/${userId}/images/bags/${bagId}-${await shortHash(bytes)}.${ext}`;
+  // Random, because a deleted bag keeps its photo for 30 days and its id can go to a new bag.
+  const key = `users/${userId}/images/bags/${bagId}-${crypto.randomUUID()}.${ext}`;
   try {
     await bucket.put(key, bytes, { httpMetadata: { contentType: rawType } });
   } catch (err) {
@@ -316,16 +313,14 @@ export async function storeBagImageFromUrl(
 ): Promise<ScrapeResult> {
   if (!isSafePublicUrl(imageUrl)) return { ok: false, reason: "Invalid or private image URL." };
   let imgRes: Response;
+  let bytes: ArrayBuffer | null;
   try {
-    ({ res: imgRes } = await fetchPublic(imageUrl, {
-      "User-Agent": USER_AGENT,
-      Accept: "image/*",
-    }));
+    ({ res: imgRes } = await fetchPublic(imageUrl, { "User-Agent": USER_AGENT, Accept: "image/*" }, IMAGE_TIMEOUT_MS));
+    if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
+    bytes = await readCapped(imgRes, MAX_IMAGE_BYTES);
   } catch (err) {
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
-  if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
-  const bytes = await readCapped(imgRes, MAX_IMAGE_BYTES);
   if (!bytes) return { ok: false, reason: "Image must be under 5 MB." };
   return storeBagImageBytes(bucket, db, userId, bagId, bytes, imgRes.headers.get("content-type") ?? "", oldKey);
 }

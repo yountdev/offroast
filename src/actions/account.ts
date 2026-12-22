@@ -42,13 +42,7 @@ export const account = {
     handler: ({ email }, ctx) => {
       const session = needsRecentSignIn(ctx);
       return run(async () => {
-        try {
-          await requestEmailChange(env, session, email);
-        } catch (err) {
-          if (err instanceof DbError) throw err;
-          console.error("Email change code failed", (err as { code?: string })?.code);
-          throw new DbError("BAD_REQUEST", "We couldn't send to that address. Check it and try again.");
-        }
+        waitUntil((await requestEmailChange(env, session, email))());
         return { ok: true };
       });
     },

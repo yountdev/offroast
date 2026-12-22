@@ -6,6 +6,7 @@ import { getBag } from "../src/lib/db/bags";
 import { changesSince } from "../src/lib/db/changes";
 import { asDbError } from "../src/lib/db/errors";
 import { deleteOption } from "../src/lib/db/options";
+import { deleteOrder } from "../src/lib/db/pricing";
 import { deleteBag, listDeletedBags, purgeDeletedBags, restoreBag } from "../src/lib/db/trash";
 import { beforeScrape, beforeWrite, LIMITS, pruneCounters } from "../src/lib/limits";
 import { storeBagImageBytes, storeBagImageFromUrl } from "../src/lib/scrape-image";
@@ -117,4 +118,35 @@ test("a photo link can't redirect somewhere private, and huge files are refused"
   expect(visit).toHaveBeenCalledOnce();
   vi.stubGlobal("fetch", async () => new Response(new Uint8Array(6 * 1024 * 1024), { headers: { "Content-Type": "image/jpeg" } }));
   expect(await storeBagImageFromUrl(d1.bucket, db(), OWNER_ID, id, "https://shop.example.com/a.jpg")).toEqual({ ok: false, reason: "Image must be under 5 MB." });
+});
+
+test("purging a deleted bag leaves the same photo on a new bag with its old id", async () => {
+  const old = await make();
+  await store(old.id);
+  await deleteBag(db(), OWNER_ID, old.id, T0 - 31 * 86_400_000);
+  const newer = await make();
+  expect(newer.id).toBe(old.id);
+  const { key } = (await store(newer.id)) as { key: string };
+  await purgeDeletedBags(db(), d1.bucket, T0);
+  expect(await d1.bucket.head(key)).not.toBeNull();
+});
+
+test("a restored bag doesn't join a newer order that got its old order's id", async () => {
+  const order = { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-11-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2000 };
+  const bag = await getBag(db(), OWNER_ID, (await make({ order })).id, TODAY);
+  await deleteBag(db(), OWNER_ID, bag.id);
+  await deleteOrder(db(), OWNER_ID, bag.order_id!);
+  const other = await getBag(db(), OWNER_ID, (await make({ name: "Other", order })).id, TODAY);
+  expect(other.order_id).toBe(bag.order_id);
+  const [trashed] = await listDeletedBags(db(), OWNER_ID);
+  await restoreBag(db(), OWNER_ID, trashed.id);
+  const restored = (await definitions.bags.list.handler({}, ctx())).find((b) => b.name === "Lot 1")!;
+  expect((await getBag(db(), OWNER_ID, restored.id, TODAY)).order_id).toBeNull();
+});
+
+test("a photo that stalls partway gives a reason instead of an error", async () => {
+  const { id } = await make();
+  const body = new ReadableStream({ pull: (c) => c.error(new DOMException("timed out", "TimeoutError")) });
+  vi.stubGlobal("fetch", async () => new Response(body, { headers: { "Content-Type": "image/jpeg" } }));
+  expect(await storeBagImageFromUrl(d1.bucket, db(), OWNER_ID, id, "https://shop.example.com/a.jpg")).toMatchObject({ ok: false, reason: expect.stringContaining("Couldn't download image") });
 });
