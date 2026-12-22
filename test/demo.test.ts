@@ -5,10 +5,12 @@ import init from "sql.js";
 import { describe, expect, it, vi } from "vitest";
 import { adapter, open } from "../src/demo/database";
 import { load } from "../src/demo/load";
+import { REPLACED_IMAGES } from "../src/demo/replaced-images";
 import { populate } from "../src/demo/seed";
 import { SEED_DAY, shiftDates } from "../src/demo/snapshot";
 import { loadQueue } from "../src/views/Queue";
 import { createBag, freezeBag, getBag, listBags, thawBag } from "../src/lib/db/bags";
+import { deleteBag } from "../src/lib/db/trash";
 import { bagCreate } from "../src/shared/schemas";
 import { daysBetween } from "../src/shared/dates";
 import { listOrders, listSubscriptions, loadSpend } from "../src/lib/db/pricing";
@@ -121,6 +123,42 @@ describe("browser demo", () => {
       });
       const latest = (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort().at(-1)!.replace(".sql", "");
       expect(keys).toEqual([`v8-${latest}`]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("updates redrawn images in a saved demo and keeps its changes", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const file = (name: string) => `images/bags/${name}.webp`;
+    try {
+      const saved = await open();
+      let added = 0;
+      await saved.write(async (db) => {
+        for (const [from, to] of Object.entries(REPLACED_IMAGES))
+          await db.prepare("UPDATE bags SET image_key=? WHERE image_key=?").bind(file(from), file(to)).run();
+        await db.prepare("UPDATE bags SET name='Renamed' WHERE id=4").run();
+        await db.prepare("UPDATE bags SET image_key='upload-5' WHERE id=5").run();
+        await db.prepare("UPDATE bags SET image_key=NULL WHERE id=7").run();
+        await deleteBag(db, OWNER_ID, 13);
+        added = (await createBag(db, OWNER_ID, bagCreate.parse({ name: "Mine", state: "sealed" }), "2026-12-13")).id;
+      });
+
+      const store = await open();
+      expect(store.seededToday).toBeUndefined();
+      const check = async () => {
+        const bags = await listBags(store.db, OWNER_ID, {}, "2026-12-13");
+        const image = (id: number) => bags.find((b) => b.id === id)!.image_key;
+        expect(bags.filter((b) => b.image_key && b.image_key !== "upload-5" && !existsSync("public/demo-bags/" + b.image_key.split("/").pop()))).toEqual([]);
+        expect(bags.find((b) => b.id === 4)).toMatchObject({ name: "Renamed", image_key: file("4-5c14f4bf8289") });
+        expect(image(5)).toBe("upload-5");
+        expect(image(7)).toBeNull();
+        expect(bags.find((b) => b.id === added)!.name).toBe("Mine");
+      };
+      await check();
+      await expect(store.write(async () => { throw new Error("failed edit"); })).rejects.toThrow("failed edit");
+      await check();
+      expect(await store.db.prepare("SELECT image_key FROM deleted_bags").first()).toEqual({ image_key: file("13-9bd4610356b9") });
     } finally {
       vi.unstubAllGlobals();
     }

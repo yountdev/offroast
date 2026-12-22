@@ -271,9 +271,10 @@ const bars = Array.from({ length: count }, (_, i) => {
     font-weight: 600;
   }
   dl > div { display: flex; align-items: baseline; justify-content: space-between; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 1.5rem; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 1.5rem; }
   #amount {
     display: inline-block;
+    white-space: nowrap;
     color: var(--cream);
     font-size: clamp(3.5rem, 6vw, 5.5rem);
     letter-spacing: -0.04em;
@@ -325,6 +326,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     font-style: normal;
     color: #d2c9b4;
   }
+  .bars span:last-child i { left: auto; right: 0; transform: none; }
   @media (prefers-reduced-motion: no-preference) {
     .bars span { transition: background-color 120ms ease-out, height 180ms var(--ease); }
   }
@@ -380,7 +382,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     transform: rotate(-3deg);
     background: var(--cream);
     color: var(--espresso);
-    padding: 2rem clamp(1.25rem, 3vw, 2.5rem);
+    padding: 2rem min(clamp(1.25rem, 3vw, 2.5rem), 6vw);
     mask: conic-gradient(from 135deg at top, #000 90deg, transparent 0) top / 14px 8px repeat-x,
       linear-gradient(#000 0 0) center / 100% calc(100% - 14px) no-repeat,
       conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 14px 8px repeat-x;
@@ -399,7 +401,7 @@ const bars = Array.from({ length: count }, (_, i) => {
   dl > div:last-child { margin-top: 0.4rem; padding-top: 0.65rem; border-top: 1px dashed; font-weight: 700; }
   dl > div:last-child dt { text-transform: uppercase; }
   .barcode {
-    width: 9rem;
+    width: min(9rem, 100%);
     height: 1.625rem;
     margin: 1rem auto 0;
     background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 7px, currentColor 7px 11px, transparent 11px 12px, currentColor 12px 13px, transparent 13px 16px, currentColor 16px 19px, transparent 19px 21px, currentColor 21px 22px, transparent 22px 23px);
@@ -421,8 +423,8 @@ const bars = Array.from({ length: count }, (_, i) => {
     .receipt { font-size: 0.875rem; }
   }
   @media (max-width: 48rem) {
-    .supply { grid-template-columns: 100%; gap: 2rem; padding-block: 3rem; }
-    h2 { font-size: clamp(2.25rem, 10vw, 3.75rem); }
+    .supply { grid-template-columns: 100%; gap: 2.5rem; }
+    h2 { font-size: clamp(2.25rem, 10vw, 3.5rem); }
     p { font-size: 1rem; margin-top: 1rem; }
     .control { margin-top: 1.75rem; max-width: none; }
     .estimate { font-size: clamp(1.25rem, 6.5vw, 1.875rem); }
