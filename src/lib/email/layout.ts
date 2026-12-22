@@ -17,7 +17,7 @@ export interface Message {
 
 // Brand direction F. The colors match DESIGN.md, since emails can't use the app's CSS.
 const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sky: "#d2482b", sun: "#f5e6c8", hill: "#8a2338", ground: "#5a1324" };
-const DARK: typeof LIGHT = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#14120f", sky: "#7d2f1f", sun: "#d8c49c", hill: "#541726", ground: "#320b16" };
+const DARK: typeof LIGHT = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715", sky: "#7d2f1f", sun: "#d8c49c", hill: "#541726", ground: "#320b16" };
 const FONT = "font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
 const escape = (text: string) => text.replace(/'/g, "’").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
