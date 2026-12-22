@@ -77,6 +77,7 @@ it("backs up the database the app uses", () => {
   const appDatabase = id("wrangler.jsonc", "database_id");
   expect(appDatabase).toBeTruthy();
   expect(id("workers/backup/wrangler.jsonc", "DATABASE_ID")).toBe(appDatabase);
+  expect(id("workers/backup/wrangler.jsonc", "database_id")).toBe(appDatabase);
 });
 
 const EXPORT = `PRAGMA defer_foreign_keys=TRUE;
