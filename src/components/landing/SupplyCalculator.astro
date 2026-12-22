@@ -1,4 +1,5 @@
 ---
+import { WORDMARK } from "../../shared/brand";
 import type { Bag } from "../../lib/db/bags";
 import Icon from "../Icon.svelte";
 
@@ -58,7 +59,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     </div>
   </div>
   <div class="receipt">
-    <img src="/brand/wordmark.svg" width="104" height="22" alt="Off Roast" />
+    <img src={WORDMARK} width="104" height="22" alt="Off Roast" />
     <div class="ticket"><span>Stock check</span><span id="stock-date"></span></div>
     <dl>
       {bags.map(bag => (
