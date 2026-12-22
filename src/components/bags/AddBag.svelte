@@ -81,7 +81,7 @@
           : undefined;
       const sellerLabel =
         values.order?.kind === "new"
-          ? (values.order.seller ?? (pickedSub ? `${pickedSub.seller} box` : "New order"))
+          ? (values.order.seller ?? (pickedSub ? `${[pickedSub.seller, pickedSub.name].filter(Boolean).join(" ")} box` : "New order"))
           : "Order";
       const totalSummary =
         values.order?.kind === "new" ? `${formatMoney(values.order.total_cents)}, 1 bag` : "1 bag";

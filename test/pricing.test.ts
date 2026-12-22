@@ -8,8 +8,10 @@ import {
   deleteSubscription,
   getOrder,
   listOrders,
+  listSubscriptions,
   loadSpend,
   orderChoices,
+  updateSubscription,
   updateOrder,
 } from "../src/lib/db/pricing";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
@@ -73,6 +75,17 @@ describe("price tracking", () => {
     expect(choices.subscriptions).toEqual([]);
     expect((await orderChoices(db(), "2027-01-05")).subscriptions).toEqual([expect.objectContaining({ id: sub })]);
     await expect(deleteSubscription(db(), sub)).rejects.toBeInstanceOf(DbError);
+  });
+
+  it("names a subscription and ends it", async () => {
+    const { id } = await createSubscription(db(), { seller: "Airworks", name: "Decaf", bags_per_box: 1, price_cents: 2000, shipping_cents: 0, tax_cents: 0, active: true });
+    const bag = await add({ order: newOrder({ subscription_id: id, total_cents: 2000 }) });
+    expect((await getOrder(db(), bag.order_id!))!.title).toBe("Airworks Decaf box, December 2026");
+    await updateSubscription(db(), { id, ended: true });
+    expect((await listSubscriptions(db()))[0]).toMatchObject({ name: "Decaf", active: false, ended: true });
+    expect((await orderChoices(db(), "2027-01-05")).subscriptions).toEqual([]);
+    await updateSubscription(db(), { id, active: true });
+    expect((await listSubscriptions(db()))[0]).toMatchObject({ active: true, ended: false });
   });
 
   it("names an order without a seller by its date", async () => {

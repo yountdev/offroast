@@ -29,6 +29,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Selected fields have a simpler outline, and number settings show a small check when they save.",
       },
     ],
+    improvements: ["You can name a subscription, or end one you no longer get."],
   },
   {
     id: "2026-12-20-demo",

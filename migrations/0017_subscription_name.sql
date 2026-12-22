@@ -1,0 +1,2 @@
+ALTER TABLE subscriptions ADD COLUMN name TEXT;
+ALTER TABLE subscriptions ADD COLUMN ended INTEGER NOT NULL DEFAULT 0;

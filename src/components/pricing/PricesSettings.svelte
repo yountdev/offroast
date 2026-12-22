@@ -16,8 +16,8 @@
   }: { subscriptions: SubscriptionView[]; orders: OrderListItem[]; sellers: string[]; tracking: boolean } = $props();
   let tracking = $state(untrack(() => trackingInitial));
 
-  type Draft = { seller: string | null; bags: string; price: string; shipping: string; tax: string };
-  const blank: Draft = { seller: null, bags: "2", price: "", shipping: "", tax: "" };
+  type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
+  const blank: Draft = { seller: null, name: "", bags: "2", price: "", shipping: "", tax: "" };
   let editing = $state<number | "new" | null>(null);
   let draft = $state<Draft>({ ...blank });
   let busy = $state(false);
@@ -27,7 +27,13 @@
   let formEl = $state<HTMLFormElement>();
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
+  let showEnded = $state(false);
+  const current = $derived(subscriptions.filter((s) => !s.ended));
+  const ended = $derived(subscriptions.filter((s) => s.ended));
+  const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const shownOrders = $derived(showAllOrders ? orders : orders.slice(0, 12));
+
+  const title = (sub: SubscriptionView) => (sub.name ? `${sub.seller} ${sub.name}` : sub.seller);
 
   function billing(sub: SubscriptionView) {
     const extras = [
@@ -45,6 +51,7 @@
     draft = sub
       ? {
           seller: sub.seller,
+          name: sub.name ?? "",
           bags: String(sub.bags_per_box),
           price: moneyInput(sub.price_cents),
           shipping: moneyInput(sub.shipping_cents || null),
@@ -83,7 +90,7 @@
     if (shipping === undefined) return fail("shipping", "Shipping needs to be an amount like 6 or 6.50.");
     if (tax === undefined) return fail("tax", "Tax needs to be an amount like 2 or 2.40.");
     invalid = null;
-    const fields = { seller, bags_per_box: bags, price_cents: price, shipping_cents: shipping ?? 0, tax_cents: tax ?? 0 };
+    const fields = { seller, name: draft.name.trim(), bags_per_box: bags, price_cents: price, shipping_cents: shipping ?? 0, tax_cents: tax ?? 0 };
     const id = editing;
     void run(
       () => (id === "new" ? actions.pricing.createSubscription({ ...fields, active: true }) : actions.pricing.updateSubscription({ id: id!, ...fields })),
@@ -120,11 +127,11 @@
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
   <ul class="settings-panel">
-    {#each subscriptions as sub (sub.id)}<li class="settings-row settings-row-wrap">
+    {#each shownSubs as sub (sub.id)}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
             <span class="settings-row-title">
-              {sub.seller}{#if !sub.active}<span class="muted font-normal">, paused</span>{/if}
+              {title(sub)}{#if !sub.active}<span class="muted font-normal">, {sub.ended ? "ended" : "paused"}</span>{/if}
             </span>
             <span class="settings-row-hint">{billing(sub)}</span>
             {#if sub.boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
@@ -143,19 +150,22 @@
               type="button"
               class="row-action min-w-[4.75rem] justify-center"
               disabled={busy}
-              onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${sub.seller}.` : `Resumed ${sub.seller}.`)}
+              onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`)}
             >
               {sub.active ? "Pause" : "Resume"}
             </button>
+            {#if !sub.ended}<button type="button" class="row-action" disabled={busy} onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`)}>
+                End
+              </button>{/if}
             {#if sub.boxes.length === 0}
               {#if confirmDelete === sub.id}
-                <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${sub.seller}.`)}>
+                <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}>
                   Remove
                 </button>
               {:else}
                 <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
               {/if}
-            {:else if subscriptions.some((s) => s.boxes.length === 0 && s.id !== editing)}
+            {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
               <span class="row-action invisible" aria-hidden="true">Remove</span>
             {/if}
           </div>
@@ -164,7 +174,7 @@
     <li class="settings-row settings-row-wrap">
       {#if editing === "new"}{@render form()}{:else}
         <div class="settings-row-text">
-          <span class="settings-row-hint">{subscriptions.length ? "Subscribe somewhere else too?" : "No subscriptions yet."}</span>
+          <span class="settings-row-hint">{current.length ? "Subscribe somewhere else too?" : "No current subscriptions."}</span>
         </div>
         <div class="settings-row-control">
           <button type="button" class="btn btn-small" onclick={() => edit(null)}>Add subscription</button>
@@ -172,6 +182,9 @@
       {/if}
     </li>
   </ul>
+  {#if ended.length > 0}<button type="button" class="row-action mt-2" onclick={() => (showEnded = !showEnded)}>
+      {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
+    </button>{/if}
   {#if error && editing === null}<p class="note note-error mt-2" role="alert">{error}</p>{/if}
 </section>
 
@@ -199,6 +212,10 @@
   <form bind:this={formEl} class="grid w-full gap-3" onsubmit={save} novalidate>
     <div class="grid gap-3 min-[420px]:grid-cols-[minmax(0,1fr)_8rem]">
       <Picker label="Seller" options={sellerOptions} placeholder="Shoebox, Airworks…" bind:value={draft.seller} />
+      <label class="stack min-[420px]:col-span-2 min-[420px]:row-start-2">
+        Name
+        <input class="field" maxlength="40" bind:value={draft.name} placeholder="Optional, such as Decaf" />
+      </label>
       <label class="stack">
         Bags per box
         <input id="sub-bags" class="field" inputmode="numeric" bind:value={draft.bags} aria-invalid={invalid === "bags" ? "true" : undefined} />

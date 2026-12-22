@@ -97,7 +97,7 @@ export async function buildExport(db: D1Database, now = new Date(), opts: Export
     queries.push(["sellers", db.prepare("SELECT id, name FROM sellers ORDER BY id")]);
     queries.push([
       "subscriptions",
-      db.prepare("SELECT id, seller_id, bags_per_box, price_cents, shipping_cents, tax_cents, active FROM subscriptions ORDER BY id"),
+      db.prepare("SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions ORDER BY id"),
     ]);
     queries.push([
       "orders",
