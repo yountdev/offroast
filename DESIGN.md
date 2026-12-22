@@ -220,6 +220,7 @@ The marketing page (`src/components/landing/`) is its own softer world on top of
 - **Highlight:** `--lemon` (`#ffdf48`) for underline swashes, the closing band and focus rings on the dark supply band.
 - **Espresso:** `--espresso` (`#1c1a15`) for the supply band, the closing band's ink and the receipt text.
 - **Type:** headlines are weight 600 with -0.04em tracking and fluid sizes (h1 `clamp(4rem, 7.25vw, 6.5rem)`, h2 via `--heading-size`). These display sizes are landing-only and stay out of the app ramp.
+- **Spacing (phones):** `--section-space` (`3.5rem`) above and below every section, `1rem` from heading to text, `1.75rem` from text to content.
 - **Shape:** panels and buttons use `8px` corners (rows inside a panel use `7px`, the inner radius of a 1px border).
 - **Motion:** one ease, `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`), with no overshoot.
 - **Illustration:** the rest comparison's frost blues, sticker shadow and drop shadows belong to the bag artwork, not to UI chrome.
