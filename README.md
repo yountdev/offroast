@@ -76,6 +76,16 @@ These Worker secrets are optional. Set them with `wrangler secret put`:
 | `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
 
+## Sign-ups
+
+New accounts are off until `signup_mode` says otherwise. It lives in the database, so it changes without a deploy: `closed`, `invite` or `open`, up to 25 accounts.
+
+```sh
+npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
+```
+
+`node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
+
 ## Backups
 
 Two backups run every night:

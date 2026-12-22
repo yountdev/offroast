@@ -1,0 +1,26 @@
+---
+import { marked } from "marked";
+import HelpLayout from "../layouts/HelpLayout.astro";
+
+interface Props {
+  title: string;
+  updated: string;
+  text: string;
+}
+const { title, updated, text } = Astro.props;
+---
+
+<HelpLayout title={title}>
+  <article class="legal max-w-[42rem] font-ui">
+    <h1 class="page-title">{title}</h1>
+    <p class="muted mt-1 mb-6 text-ui">Last updated {updated}</p>
+    <Fragment set:html={marked.parse(text)} />
+  </article>
+</HelpLayout>
+
+<style>
+  .legal :global(h2) { margin: 2rem 0 0.5rem; font-size: var(--text-section); }
+  .legal :global(p), .legal :global(ul) { margin: 0 0 0.875rem; line-height: 1.6; }
+  .legal :global(ul) { padding-inline-start: 1.25rem; list-style: disc; }
+  .legal :global(li) { margin-bottom: 0.375rem; }
+</style>

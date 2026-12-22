@@ -9,7 +9,12 @@ import SupplyCalculator from "./SupplyCalculator.astro";
 import StateChip from "../bags/StateChip.svelte";
 import snapshot from "../../demo/queue-snapshot.json";
 import type { QueueSnapshot } from "../../demo/snapshot";
+import { env } from "cloudflare:workers";
+import { signupMode } from "../../lib/auth/users";
 import { nextToOpen } from "../../lib/rest-ui";
+
+const mode = await signupMode(env.DB);
+const signupLabel = mode === "invite" ? "Have an invite? Create an account" : "Create an account";
 
 const { onHand } = (snapshot as QueueSnapshot).data;
 const next = nextToOpen(onHand);
@@ -39,7 +44,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
             </svg></span></h1>
           <p class="lead">Two bags on the shelf. Three behind the ice cubes. Know what’s ready to brew, what needs more rest, and when to order more.</p>
           <a class="action" href="/demo">Try the demo <Icon name="arrow-right" /></a>
-          <p class="preview">Sample bags. No account needed.</p>
+          <p class="preview">Sample bags. No account needed.{mode !== "closed" && <> <a class="signup" href="/signup">{signupLabel}</a></>}</p>
         </div>
         <RestComparison />
       </div>
@@ -101,7 +106,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
         <div class="answers">
           <details name="offroast-faq" open>
             <summary>Can I track my own coffee?</summary>
-            <p>You can <a href="/demo#/add">add your own bags in the demo</a>. Changes stay in this browser, and you can reset the demo anytime. Sign-ups are closed during the private preview.</p>
+            <p>You can <a href="/demo#/add">add your own bags in the demo</a>. Changes stay in this browser, and you can reset the demo anytime. {mode === "closed" ? "Sign-ups are closed for now." : mode === "invite" ? <>To keep them for good, <a href="/signup">create an account</a> with an invite.</> : <>To keep them for good, <a href="/signup">create an account</a>.</>}</p>
           </details>
           <details name="offroast-faq">
             <summary>Do I need to log every brew?</summary>
@@ -139,6 +144,8 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
       <div class="wrap flex items-center justify-between">
         <a href="#top" class="logo" aria-label="Off Roast home"><Wordmark ink /></a>
         <div class="flex items-center gap-6">
+          <a class="back" href="/privacy">Privacy</a>
+          <a class="back" href="/terms">Terms</a>
           <a class="back" href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">
             GitHub
             <Icon name="arrow-up-right" />
@@ -257,6 +264,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   h1 svg { position: absolute; width: 100%; left: 0; bottom: -0.05em; color: var(--lemon); }
   .lead { max-width: 28rem; margin-block: 1.5rem 2rem; font-size: 1.125rem; line-height: 1.5; text-wrap: pretty; }
   .preview { margin-top: 1rem; max-width: 23rem; font-size: 0.875rem; color: var(--color-muted); }
+  .landing .signup { min-height: 0; text-decoration: underline; text-underline-offset: 3px; }
   .supply-section {
     background: var(--supply-bg);
     color: var(--cream);

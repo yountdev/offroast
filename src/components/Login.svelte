@@ -184,7 +184,8 @@
   {/if}
 
   {#if signup}
-    <p class="muted mt-6 text-ui">Already have an account? <a href="/login">Sign in</a>.</p>
+    <p class="muted mt-6 text-ui">By creating an account you agree to the <a href="/terms">terms</a>. Here’s how your <a href="/privacy">data is handled</a>.</p>
+    <p class="muted mt-3 text-ui">Already have an account? <a href="/login">Sign in</a>.</p>
   {:else if canSignUp}
     <p class="muted mt-6 text-ui">New here? <a href="/signup">Create an account</a>.</p>
   {/if}
