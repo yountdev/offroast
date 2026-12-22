@@ -256,14 +256,14 @@ const bars = Array.from({ length: count }, (_, i) => {
     padding-block: var(--section-space);
   }
   h2 { color: inherit; font-size: clamp(2.5rem, 5.4vw, 4.875rem); line-height: 1; letter-spacing: -0.04em; font-weight: 600; }
-  h2 span { display: block; color: var(--lemon); }
+  h2 span { display: block; color: var(--color-accent); }
   p { max-width: 27rem; margin-top: 1.5rem; line-height: 1.5; font-size: 1.125rem; text-wrap: balance; }
   p strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .control {
     max-width: 32rem;
     margin-top: 2.5rem;
     padding-top: 1.5rem;
-    border-top: 1px solid color-mix(in srgb, var(--cream) 22%, transparent);
+    border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   }
   label {
     display: block;
@@ -275,7 +275,6 @@ const bars = Array.from({ length: count }, (_, i) => {
   #amount {
     display: inline-block;
     white-space: nowrap;
-    color: var(--cream);
     font-size: clamp(3.5rem, 6vw, 5.5rem);
     letter-spacing: -0.04em;
     line-height: 1;
@@ -290,21 +289,21 @@ const bars = Array.from({ length: count }, (_, i) => {
     width: 3rem;
     height: 3rem;
     border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--cream) 60%, transparent);
+    border: 1.5px solid color-mix(in srgb, currentColor 60%, transparent);
     touch-action: manipulation;
   }
-  .adjust button:focus-visible { outline: 2px solid var(--lemon); outline-offset: 3px; }
+  .adjust button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
   .adjust button:disabled { opacity: 0.35; }
   @media (hover: hover) {
-    .adjust button:enabled:hover { border-color: var(--lemon); color: var(--lemon); }
+    .adjust button:enabled:hover { border-color: var(--color-accent); color: var(--color-accent); }
   }
-  .adjust button:enabled:active { background: var(--lemon); border-color: var(--lemon); color: var(--espresso); }
+  .adjust button:enabled:active { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-surface); }
   @media (prefers-reduced-motion: no-preference) {
     .adjust button { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 120ms var(--ease); }
     .adjust button:enabled:active { transform: scale(0.92); }
   }
   .meter { --bar: 8px; position: relative; padding-bottom: 2rem; }
-  .meter:has(input:focus-visible) .bars { outline: 2px solid var(--lemon); outline-offset: 8px; border-radius: 4px; }
+  .meter:has(input:focus-visible) .bars { outline: 2px solid var(--color-accent); outline-offset: 8px; border-radius: 4px; }
   .bars { display: flex; align-items: flex-end; justify-content: space-between; height: 6rem; pointer-events: none; }
   .bars span {
     position: relative;
@@ -312,10 +311,10 @@ const bars = Array.from({ length: count }, (_, i) => {
     width: var(--bar);
     height: var(--h);
     border-radius: 3px;
-    background: color-mix(in srgb, var(--cream) 20%, transparent);
+    background: color-mix(in srgb, currentColor 20%, transparent);
   }
-  .bars span[data-on] { background: var(--lemon); }
-  .bars span[data-now] { height: calc(var(--h) + 14px); background: var(--cream); }
+  .bars span[data-on] { background: var(--color-accent); }
+  .bars span[data-now] { height: calc(var(--h) + 14px); background: currentColor; }
   .bars i {
     position: absolute;
     top: calc(100% + 0.75rem);
@@ -324,7 +323,7 @@ const bars = Array.from({ length: count }, (_, i) => {
     font-family: ui-monospace, monospace;
     font-size: 0.75rem;
     font-style: normal;
-    color: #d2c9b4;
+    color: var(--color-muted);
   }
   .bars span:last-child i { left: auto; right: 0; transform: none; }
   @media (prefers-reduced-motion: no-preference) {
@@ -380,16 +379,16 @@ const bars = Array.from({ length: count }, (_, i) => {
     width: min(100%, 26rem);
     justify-self: center;
     transform: rotate(-3deg);
-    background: var(--cream);
-    color: var(--espresso);
+    background: #fffdf8;
+    color: #14120f;
     padding: 2rem min(clamp(1.25rem, 3vw, 2.5rem), 6vw);
     mask: conic-gradient(from 135deg at top, #000 90deg, transparent 0) top / 14px 8px repeat-x,
       linear-gradient(#000 0 0) center / 100% calc(100% - 14px) no-repeat,
       conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 14px 8px repeat-x;
   }
   .receipt::selection, .receipt *::selection {
-    background: var(--espresso);
-    color: var(--cream);
+    background: #14120f;
+    color: #fffdf8;
   }
   .receipt img::selection { background: transparent; }
   img { margin: 0 auto 0.875rem; filter: grayscale(1); }

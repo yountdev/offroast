@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
+import { pageMode } from "../src/lib/auth/users";
 import { withPageCache } from "../src/lib/page-cache";
 
 const store = new Map<string, Response>();
@@ -82,4 +83,19 @@ test("when the database is down, pages use the closed copy and never save one", 
   await visits("/help");
   mode = "down";
   expect((await visits("/help")).renders).toBe(0);
+});
+
+test("a page renders with the mode its copy is saved under, even if the mode changes or the database fails meanwhile", async () => {
+  mode = "open";
+  const request = new Request("https://a.example/help");
+  const waits: Promise<unknown>[] = [];
+  const render = async () => {
+    mode = "down";
+    return new Response(await pageMode(request, env().DB));
+  };
+  await withPageCache(request, env(), { waitUntil: (p) => void waits.push(p) }, render);
+  await Promise.all(waits);
+  const [[key, saved]] = [...store];
+  expect(key).toContain("-open");
+  expect(await saved.text()).toBe("open");
 });

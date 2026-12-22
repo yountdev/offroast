@@ -37,7 +37,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Recently deleted",
       },
     ],
-    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "Every page you can see without signing in has the same menu and footer.", "The sign-in and sign-up pages now remind you to check your spam folder."],
+    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "The homepage, help and sign-in pages now match the app, with new artwork.", "An empty queue now has a proper welcome.", "The sign-in and sign-up pages now remind you to check your spam folder."],
   },
   {
     id: "2026-12-21-fields",

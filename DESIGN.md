@@ -5,6 +5,28 @@ colors:
   roasted-terracotta: "#9a4a1f"
   roasted-terracotta-dark: "#e08a55"
   danger-crimson: "#b3261e"
+  highlight-lilac: "#dfd2f4"
+  highlight-lilac-dark: "#4b3a78"
+  pen-purple: "#8f68cf"
+  pen-purple-dark: "#a98be0"
+  hills-far: "#12452f"
+  hills-far-dark: "#123527"
+  hills-near: "#1f8a4c"
+  hills-near-dark: "#1b6039"
+  hills-pale: "#b9d6bf"
+  hills-pale-dark: "#1f3d2d"
+  hills-sky: "#edf3ec"
+  hills-sky-dark: "#17211b"
+  sunset-sky: "#d2482b"
+  sunset-sky-dark: "#7d2f1f"
+  sunset-sun: "#f5e6c8"
+  sunset-sun-dark: "#d8c49c"
+  sunset-ridge: "#b23a2c"
+  sunset-ridge-dark: "#6a2620"
+  sunset-far: "#8a2338"
+  sunset-far-dark: "#541726"
+  sunset-near: "#5a1324"
+  sunset-near-dark: "#320b16"
   paper-white: "#ffffff"
   warm-stone: "#f2f1ee"
   espresso-ink: "#14120f"
@@ -165,12 +187,12 @@ components:
 
 Off Roast should look like the printed tasting card tucked inside a specialty coffee bag. Screens carry little chrome, so the first things you see are what's on hand, how many days each bag has rested, and its tasting notes. Desktop and mobile get equal attention: wide screens use tables, and narrow screens stack cards.
 
-It avoids café kitsch (steaming mugs, latte art, rustic wood), heavy dashboard chrome and decorative gradients. Surfaces are warm neutrals divided by 1px hairlines, everything is set in one neo-grotesque typeface, and color appears only when it means something.
+It avoids café kitsch (steaming mugs, latte art, rustic wood), heavy dashboard chrome and decorative gradients. Surfaces are warm neutrals divided by 1px hairlines, everything is set in one neo-grotesque typeface, and every color has one job.
 
 **Key Characteristics:**
 - Quiet controls with 44px touch targets on coarse pointers.
 - Flat surfaces separated by warm 1px hairline borders instead of drop shadows.
-- Color only for bag state, tasting-note flavor families, primary actions and destructive warnings.
+- In the app, color only for bag state, tasting-note flavor families, primary actions and destructive warnings. Public pages add highlights and pictures (see Color jobs).
 - Light and dark appearance follow the device setting.
 
 ## Brand
@@ -213,17 +235,40 @@ Logo colors: bean ink `#14120f`, bean roast `#9a4a1f` (`#e08a55` on dark), bean 
 
 **Usage:** clear space of one bean height on every side. Minimum size is 72px wide on screen and 20mm in print; below that use the icon or favicon alone. Below 20px the bean is solid terracotta, because the split doesn't hold up at favicon size.
 
-### Landing page
-The marketing page (`src/components/landing/`) is its own softer world on top of the app tokens. Its local tokens live on `.landing`:
+### Color jobs
+Off Roast is white (near-black in dark mode), and its color comes from the coffee bags. Each color has one job, on public pages and in the app:
 
-- **Canvas:** `--cream` (`#fff4d6`) in light mode and `#231e19` in dark mode, exposed as `--paper`. The browser `theme-color` matches it.
-- **Highlight:** `--lemon` (`#ffdf48`) for underline swashes, the closing band and focus rings on the dark supply band.
-- **Espresso:** `--espresso` (`#1c1a15`) for the supply band, the closing band's ink and the receipt text.
+| Color | Job |
+|---|---|
+| **Terracotta** (`accent`) | Buttons, links and focus rings, everywhere |
+| **Purple** (`highlight`, `pen`) | Highlighted words, circled numbers and underlines |
+| **Green** (`ground` and the hills) | The ground every public page ends on, creating an account, and the end of the homepage |
+| **Red sunset** | Welcome moments: the empty queue and emails |
+
+### Pictures
+The hills and sunset are flat shapes redrawn from the Huila and Nyeri bags, with the bag standing in them. They are decorative (`aria-hidden`), and every shape has a darker value in dark mode.
+
+| Picture | Light | Dark |
+|---|---|---|
+| Hills: pale, near, far and ground, sky | `#b9d6bf`, `#1f8a4c`, `#12452f`, `#edf3ec` | `#1f3d2d`, `#1b6039`, `#123527`, `#17211b` |
+| Sunset: sky, sun, ridge, far hill, near hill | `#d2482b`, `#f5e6c8`, `#b23a2c`, `#8a2338`, `#5a1324` | `#7d2f1f`, `#d8c49c`, `#6a2620`, `#541726`, `#320b16` |
+
+- **Pictures never stop at a straight cut on the page.** The public footer is the ground (`Ground.astro`): its curved top edge covers the end of the page, and pictures stand behind it. Inside a panel, the frame is the edge.
+- **Show the whole bag, or stand it behind a hill.** Never crop one with a straight line.
+- Never put text on a picture. The footer's links sit on its solid ground, in `#dfeadf`.
+- One picture per page.
+- Creating an account and "Your account is ready" share one layout (`HillsPanel.astro`): hills and the Huila bag on the left, the form on the right with no card around it. On phones the form comes first and the bag stands below it.
+- Everyday signed-in screens have no pictures. The empty queue is the only one.
+- State chips keep their own blue, green and purple. Don't use a picture color to mean a bag state.
+
+### Landing page
+The homepage (`src/components/landing/`) uses the app's tokens. Only these are its own:
+
 - **Type:** headlines are weight 600 with -0.04em tracking and fluid sizes (h1 `clamp(4rem, 7.25vw, 6.5rem)`, h2 via `--heading-size`). These display sizes are landing-only and stay out of the app ramp.
 - **Spacing (phones):** `--section-space` (`3.5rem`) above and below every section, `1rem` from heading to text, `1.75rem` from text to content.
-- **Shape:** panels and buttons use `8px` corners (rows inside a panel use `7px`, the inner radius of a 1px border).
 - **Motion:** one ease, `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`), with no overshoot.
-- **Illustration:** the rest comparison's frost blues, sticker shadow and drop shadows belong to the bag artwork, not to UI chrome.
+- **Receipt:** paper `#fffdf8`, ink `#14120f` and a red pen circle `#bd4223` in both modes, because it's a printed object.
+- **Illustration:** the rest comparison's frost blues and the bags' drop shadows belong to the bag artwork, not to UI chrome.
 
 ## Colors
 
@@ -232,6 +277,10 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 ### Primary
 - **Roasted Terracotta** (`roasted-terracotta` in light mode, `roasted-terracotta-dark` in dark mode): primary buttons, the mobile Add Bag button, text links and keyboard focus rings. Hover darkens it toward ink with an 86% color-mix instead of a separate swatch.
 - **Danger Crimson** (`danger-crimson`): destructive actions (delete confirmations) and inline error notes.
+
+### Highlight
+- **Highlight Lilac** (`highlight-lilac` / `highlight-lilac-dark`): the marker behind a word or a short label, always with ink text.
+- **Pen Purple** (`pen-purple` / `pen-purple-dark`): hand-drawn circles and underlines. Never text.
 
 ### Neutral
 - **Paper White** (`paper-white` light) / **Roast Charcoal** (`roast-charcoal-bg`, `roast-charcoal-surface` dark): page canvas and card surfaces.
@@ -246,7 +295,7 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 - **Roast Ramp** (`--color-roast-1` to `--color-roast-7`): seven warm browns, lightest for Ultralight through darkest for Dark, used only in the Stats roast level chart. Steps are spaced at equal contrast, and dark mode keeps the same order on lighter steps.
 
 ### Named Rules
-**The Signal-Only Color Rule.** Bag state and tasting notes are the only colored parts of the content. Chrome, metadata, processing and varietal tags stay in neutral ink and stone.
+**The Signal-Only Color Rule.** In the app, bag state and tasting notes are the only colored parts of the content. Chrome, metadata, processing and varietal tags stay in neutral ink and stone.
 
 **The Warm Neutral Rule.** No cool blue-grays and no pure `#000000`. Every gray, border and dark-mode surface leans warm.
 
@@ -349,7 +398,7 @@ Two sizes, and every control in a row uses the same one:
 - **Hover / Focus:** the border turns `muted-roast` on hover. Focus draws a 2px `roasted-terracotta` outline directly over the border (offset -1px), so a field never shows two nested outlines. Buttons keep the 2px offset ring.
 
 ### Navigation
-- **Signed-out pages:** the homepage, help, changelog, legal and sign-in pages share `PublicHeader` (cream `--paper`, espresso action button) and `PublicFooter` (yellow `--band`), with the same links in the same order. Below `48rem`, the links move into a menu. The demo uses the app navigation below.
+- **Signed-out pages:** the homepage, help, changelog, legal and sign-in pages share `PublicHeader` and `PublicFooter`, with the same links in the same order. Both are the page color with a hairline, and the header is as tall as the app's (`3.5rem`) with a terracotta action button, so signing in doesn't change the frame. Below `48rem`, the links move into a menu. The demo uses the app navigation below.
 - **Desktop:** header with a 1px bottom hairline, the bold wordmark on the left, text links with a 2px `espresso-ink` underline for the active page, and Settings plus a compact Add Bag button on the right.
 - **Mobile:** a fixed bottom tab bar (`95%` surface with backdrop blur) with five equal columns, a 3px `espresso-ink` indicator on top of the active tab, and the round terracotta Add Bag button in the middle. The tabs are Queue, Stats, Add, History and Settings.
 - **Settings:** one `Settings` heading over sub-pages grouped as Preferences (General, Rest, Prices), Lists (Roasters, Origins, Processes, Varieties, Tasting notes) and Account. From `lg` up they sit in a sticky left rail with small muted group labels, the current page in semibold ink on a `warm-stone` fill, beside a content column capped at `46rem`. Below `lg` the same links form a horizontally scrolling row of tabs with a 2px `espresso-ink` underline on the current page and an edge fade on any side with more tabs.
@@ -369,12 +418,13 @@ Two sizes, and every control in a row uses the same one:
 
 ### Do:
 - **Do** keep `min-height: 2.75rem` (44px) on every interactive control on coarse pointers, including `.btn-small` and `.field-small`.
-- **Do** use color only for bag state, tasting-note flavor chips, primary actions, links, focus outlines and destructive errors.
+- **Do** use color only for the jobs listed under Color jobs, bag state, tasting-note flavor chips, focus outlines and destructive errors.
 - **Do** use `tabular-nums` for rest-day counts, bag totals and numeric table columns.
 - **Do** add light and dark `prefers-color-scheme` tokens for every new surface or tone.
 
 ### Don't:
 - **Don't** add drop shadows to cards, tables or resting buttons. `--shadow-float` is only for popovers, menus and toasts.
+- **Don't** put text on a picture, or add a picture to an everyday signed-in screen.
 - **Don't** add café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.
 - **Don't** color processing, varietal, roaster or origin tags. They stay plain neutral chips or muted text.
 - **Don't** use dark-roast cues (oily brown beans, fire, flames) or scattered decorative beans. Off Roast is for light-roast people.

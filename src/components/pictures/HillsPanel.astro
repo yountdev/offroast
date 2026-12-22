@@ -1,0 +1,53 @@
+---
+import BagArt from "../landing/BagArt.astro";
+import Ground from "./Ground.astro";
+import Hills from "./Hills.astro";
+
+interface Props {
+  /** For pages without the public footer, whose ground the picture otherwise stands on. */
+  ground?: boolean;
+}
+const { ground = false } = Astro.props;
+---
+
+<div class="hills-page">
+  <div class="picture" aria-hidden="true">
+    <div class="wide"><Hills /></div>
+    <svg class="tall" viewBox="0 0 640 700" preserveAspectRatio="xMidYMax slice">
+      <path class="far" d="M0 470L190 270Q222 238 256 270L372 382 410 356Q432 342 452 362L640 540V700H0Z" />
+      <path class="near" d="M0 700L250 560 420 430Q446 410 470 434L540 504 576 486 640 540V700Z" />
+    </svg>
+    <div class:list={["bag", { raised: ground }]}><BagArt coffee="Huila" /></div>
+    {ground && <div class="floor"><Ground /><div class="soil"></div></div>}
+  </div>
+  <div class="content"><div class="inner"><slot /></div></div>
+</div>
+
+<style>
+  .hills-page { display: grid; flex: 1; grid-template-columns: 1fr 1fr; }
+  .picture { position: relative; overflow: clip; background: light-dark(#edf3ec, #17211b); }
+  .tall, .wide { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wide { display: none; }
+  .far { fill: light-dark(#12452f, #123527); }
+  .near { fill: light-dark(#1f8a4c, #1b6039); }
+  .bag { position: absolute; bottom: 1rem; left: 50%; width: min(22rem, 56%, 33vh); translate: -50%; }
+  .bag.raised { bottom: 3.25rem; }
+  .floor { position: absolute; inset: auto 0 0; }
+  .soil { height: 3.5rem; background: var(--color-ground); }
+  .content { display: grid; place-items: center; padding: 3rem 1.25rem 7rem; }
+  .inner { width: 100%; max-width: 26rem; }
+  .inner :global(h1) { line-height: 1.15; }
+  .inner :global(p) { text-wrap: pretty; }
+  .inner :global(.card) { max-width: none; padding: 0; border: 0; background: none; }
+  /* The form comes first, and the whole bag stands on the ground below it. */
+  @media (max-width: 48rem) {
+    .hills-page { grid-template-columns: 100%; grid-template-rows: auto minmax(18rem, 1fr); }
+    .content { place-items: start center; padding-block: 2rem 1.5rem; }
+    .picture { order: 1; background: none; }
+    .tall { display: none; }
+    .wide { display: block; inset: auto 0 0; height: 17rem; }
+    .bag { bottom: 0; width: 8rem; }
+    .bag.raised { bottom: 2rem; }
+    .soil { height: 2.5rem; }
+  }
+</style>

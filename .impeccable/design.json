@@ -49,6 +49,84 @@
           "oklch(95% 0.02 26)"
         ]
       },
+      "highlight-lilac": {
+        "role": "accent",
+        "displayName": "Highlight Lilac",
+        "canonical": "#dfd2f4",
+        "tonalRamp": [
+          "oklch(22% 0.059 300)",
+          "oklch(34% 0.091 300)",
+          "oklch(46% 0.117 300)",
+          "oklch(56% 0.13 300)",
+          "oklch(68% 0.111 300)",
+          "oklch(79% 0.078 300)",
+          "oklch(89% 0.042 300)",
+          "oklch(95% 0.018 300)"
+        ]
+      },
+      "highlight-lilac-dark": {
+        "role": "accent",
+        "displayName": "Highlight Lilac (Dark)",
+        "canonical": "#4b3a78",
+        "tonalRamp": [
+          "oklch(22% 0.05 295)",
+          "oklch(34% 0.077 295)",
+          "oklch(46% 0.099 295)",
+          "oklch(56% 0.11 295)",
+          "oklch(68% 0.093 295)",
+          "oklch(79% 0.066 295)",
+          "oklch(89% 0.035 295)",
+          "oklch(95% 0.015 295)"
+        ]
+      },
+      "pen-purple": {
+        "role": "accent",
+        "displayName": "Pen Purple",
+        "canonical": "#8f68cf",
+        "tonalRamp": [
+          "oklch(22% 0.068 298)",
+          "oklch(34% 0.105 298)",
+          "oklch(46% 0.135 298)",
+          "oklch(56% 0.15 298)",
+          "oklch(68% 0.128 298)",
+          "oklch(79% 0.09 298)",
+          "oklch(89% 0.048 298)",
+          "oklch(95% 0.021 298)"
+        ]
+      },
+      "pen-purple-dark": {
+        "role": "accent",
+        "displayName": "Pen Purple (Dark)",
+        "canonical": "#a98be0",
+        "tonalRamp": [
+          "oklch(22% 0.059 298)",
+          "oklch(34% 0.091 298)",
+          "oklch(46% 0.117 298)",
+          "oklch(56% 0.13 298)",
+          "oklch(68% 0.111 298)",
+          "oklch(79% 0.078 298)",
+          "oklch(89% 0.042 298)",
+          "oklch(95% 0.018 298)"
+        ]
+      },
+      "hills-far": {"role": "illustration", "displayName": "Hills, Far", "canonical": "#12452f"},
+      "hills-far-dark": {"role": "illustration", "displayName": "Hills, Far (Dark)", "canonical": "#123527"},
+      "hills-near": {"role": "illustration", "displayName": "Hills, Near", "canonical": "#1f8a4c"},
+      "hills-near-dark": {"role": "illustration", "displayName": "Hills, Near (Dark)", "canonical": "#1b6039"},
+      "hills-pale": {"role": "illustration", "displayName": "Hills, Pale", "canonical": "#b9d6bf"},
+      "hills-pale-dark": {"role": "illustration", "displayName": "Hills, Pale (Dark)", "canonical": "#1f3d2d"},
+      "hills-sky": {"role": "illustration", "displayName": "Hills, Sky", "canonical": "#edf3ec"},
+      "hills-sky-dark": {"role": "illustration", "displayName": "Hills, Sky (Dark)", "canonical": "#17211b"},
+      "sunset-sky": {"role": "illustration", "displayName": "Sunset, Sky", "canonical": "#d2482b"},
+      "sunset-sky-dark": {"role": "illustration", "displayName": "Sunset, Sky (Dark)", "canonical": "#7d2f1f"},
+      "sunset-sun": {"role": "illustration", "displayName": "Sunset, Sun", "canonical": "#f5e6c8"},
+      "sunset-sun-dark": {"role": "illustration", "displayName": "Sunset, Sun (Dark)", "canonical": "#d8c49c"},
+      "sunset-ridge": {"role": "illustration", "displayName": "Sunset, Ridge", "canonical": "#b23a2c"},
+      "sunset-ridge-dark": {"role": "illustration", "displayName": "Sunset, Ridge (Dark)", "canonical": "#6a2620"},
+      "sunset-far": {"role": "illustration", "displayName": "Sunset, Far Hill", "canonical": "#8a2338"},
+      "sunset-far-dark": {"role": "illustration", "displayName": "Sunset, Far Hill (Dark)", "canonical": "#541726"},
+      "sunset-near": {"role": "illustration", "displayName": "Sunset, Near Hill", "canonical": "#5a1324"},
+      "sunset-near-dark": {"role": "illustration", "displayName": "Sunset, Near Hill (Dark)", "canonical": "#320b16"},
       "paper-white": {
         "role": "neutral",
         "displayName": "Paper White",
@@ -274,17 +352,27 @@
   ],
   "narrative": {
     "northStar": "The Roaster's Index Card",
-    "overview": "Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.\n\nThe visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where color only appears when it carries meaning.",
+    "overview": "Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.\n\nThe visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where every color has one job.",
     "keyCharacteristics": [
       "Tactile and restrained controls with generous 44px touch targets on coarse pointers.",
       "Flat-by-default surfaces separated by warm 1px hairline borders rather than drop shadows.",
-      "Color strictly reserved for bag state, tasting-note flavor families, primary actions, and destructive warnings.",
+      "Every color has one job: in the app, color is reserved for bag state, tasting-note flavor families, primary actions, and destructive warnings; public pages add purple and blue highlights and pictures taken from the coffee bags.",
       "Seamless light and dark appearance that follows the device's system preference."
     ],
     "rules": [
       {
         "name": "The Signal-Only Color Rule",
-        "body": "Bag state and tasting notes are the only colored parts of the content interface; chrome, metadata, processing, and varietal tags stay neutral ink and stone.",
+        "body": "In the app, bag state and tasting notes are the only colored parts of the content interface; chrome, metadata, processing, and varietal tags stay neutral ink and stone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Color Jobs Rule",
+        "body": "Terracotta is for buttons, links and focus. Purple is for highlights. Green is the ground every public page ends on, and its hills mark creating an account and the end of the homepage. The red sunset marks welcome moments: the empty queue and emails.",
+        "section": "colors"
+      },
+      {
+        "name": "The Picture Rule",
+        "body": "Pictures are flat shapes from the bags, one per page, with darker values in dark mode. They end in the footer's curved ground or a panel's frame, never a straight cut, and bags are whole or stand behind a hill. No text ever sits on one, and everyday signed-in screens have none.",
         "section": "colors"
       },
       {
@@ -305,12 +393,13 @@
     ],
     "dos": [
       "Do keep min-height: 2.75rem (44px) on all interactive controls on coarse touch pointers, including compact .btn-small and .field-small variants.",
-      "Do reserve color strictly for bag state indicators, tasting-note flavor chips, primary actions, links, focus outlines, and destructive errors.",
+      "Do use color only for the jobs in the Color Jobs Rule, bag state indicators, tasting-note flavor chips, focus outlines, and destructive errors.",
       "Do use tabular-nums for rest-day counts, bag totals, and numeric table columns.",
       "Do preserve full light and dark parity via system prefers-color-scheme tokens whenever adding a new surface or tone."
     ],
     "donts": [
       "Don't add drop shadows to cards, tables, or resting buttons; --shadow-float is only for popovers, menus, and toasts.",
+      "Don't put text on a picture, or add a picture to an everyday signed-in screen.",
       "Don't introduce café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.",
       "Don't colorize processing, varietal, roaster, or origin tags—those stay neutral plain chips or muted text.",
       "Don't add a second display font or arbitrary cool-gray hex values outside the warm stone/charcoal token scale."

@@ -1,11 +1,11 @@
 ---
 import Icon from "../Icon.svelte";
+import Ground from "../pictures/Ground.astro";
 import Wordmark from "../landing/Wordmark.astro";
 import { normalizePath } from "./links";
 
 const path = normalizePath(Astro.url.pathname);
 const links = [
-  { href: "/demo", label: "Demo" },
   { href: "/help", label: "Help" },
   { href: "/changelog", label: "Changelog" },
   { href: "/privacy", label: "Privacy" },
@@ -14,8 +14,9 @@ const links = [
 ---
 
 <footer>
+  <div class="edge"><Ground /></div>
   <div class="bar">
-    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark ink /></a>
+    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark reversed /></a>
     <nav aria-label="Footer">
       {links.map((l) => <a href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</a>)}
       <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">GitHub <Icon name="arrow-up-right" size={14} /></a>
@@ -25,13 +26,14 @@ const links = [
 
 <style>
   footer {
-    border-top: 3px solid var(--espresso);
+    position: relative;
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--band);
-    color: var(--espresso);
+    background: var(--color-ground);
+    color: #dfeadf;
     font-family: var(--font-ui);
   }
-  footer ::selection { background: var(--espresso); color: var(--cream); }
+  /* Rises over the end of the page, so pictures stand behind it. */
+  .edge { position: absolute; inset: auto 0 100%; pointer-events: none; }
   .bar {
     display: flex;
     align-items: center;
@@ -45,9 +47,9 @@ const links = [
   a { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.75rem; color: inherit; text-decoration: none; }
   .mark { flex-shrink: 0; width: 7rem; }
   .mark :global(img) { translate: -2.8%; }
-  nav { display: flex; gap: 0 1.5rem; font-size: 0.9375rem; }
-  nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
-  nav a[aria-current] { font-weight: 600; }
+  nav { display: flex; gap: 0 1.5rem; font-size: var(--text-ui); }
+  nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+  nav a[aria-current] { color: #fff; font-weight: 600; }
   footer :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   @media (max-width: 47.99rem) {
     .bar { display: block; padding-block: 1.25rem; }
