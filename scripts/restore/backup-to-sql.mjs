@@ -15,6 +15,9 @@ const TABLES = [
   ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before", "mode"]],
 ];
 
+// A JSON backup holds one collection, the owner's.
+const OWNER_ID = 1;
+
 const literal = (v) => (v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
 
 const SUPPORTED_FORMATS = new Set(["offroast", "coffee-tracker"]);
@@ -31,15 +34,15 @@ export function backupToSql(file) {
         if (table === "subscriptions" && c === "ended") return row[c] ?? 0;
         return row[c];
       };
-      lines.push(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => literal(value(c))).join(", ")});`);
+      lines.push(`INSERT INTO ${table} (user_id, ${columns.join(", ")}) VALUES (${OWNER_ID}, ${columns.map((c) => literal(value(c))).join(", ")});`);
     }
   }
   for (const [key, value] of Object.entries(file.settings ?? {})) {
-    lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(typeof value === "boolean" ? (value ? "1" : "0") : String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+    lines.push(`INSERT INTO settings (user_id, key, value) VALUES (${OWNER_ID}, ${literal(key)}, ${literal(typeof value === "boolean" ? (value ? "1" : "0") : String(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value, user_id = excluded.user_id;`);
   }
   if (file.rest) {
     for (const [key, value] of [["rest_windows", file.rest.windows], ["rest_decaf", file.rest.decaf], ["rest_enabled", file.rest.enabled === false ? 0 : 1]]) {
-      lines.push(`INSERT INTO settings (key, value) VALUES (${literal(key)}, ${literal(JSON.stringify(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+      lines.push(`INSERT INTO settings (user_id, key, value) VALUES (${OWNER_ID}, ${literal(key)}, ${literal(JSON.stringify(value))}) ON CONFLICT (key) DO UPDATE SET value = excluded.value, user_id = excluded.user_id;`);
     }
   }
   return lines.join("\n") + "\n";

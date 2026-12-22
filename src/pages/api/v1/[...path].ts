@@ -3,6 +3,6 @@ import { env, waitUntil } from "cloudflare:workers";
 import { handleApi } from "../../../lib/api/v1";
 import { dataContext } from "../../../lib/data-context";
 
-const data = dataContext(env);
+const dataFor = (userId: number) => dataContext(env, userId);
 
-export const ALL: APIRoute = ({ request }) => handleApi(request, env, data, waitUntil);
+export const ALL: APIRoute = ({ request }) => handleApi(request, env, dataFor, waitUntil);

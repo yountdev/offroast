@@ -1,11 +1,11 @@
-import { ActionError, defineAction } from "astro:actions";
+import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import type { z } from "astro/zod";
 import { env } from "cloudflare:workers";
 import { DbError } from "../lib/db/errors";
 import { dataContext } from "../lib/data-context";
 import { definitions, type ActionDef, type QueryDef } from "./definitions";
 
-const context = dataContext(env);
+const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0);
 
 async function run<T>(work: () => Promise<T>) {
   try {
@@ -17,10 +17,10 @@ async function run<T>(work: () => Promise<T>) {
 }
 
 function action<S extends z.ZodType, R>({ input, handler }: ActionDef<S, R>) {
-  return { input, handler: (value: z.output<S>) => run(() => handler(value, context)) };
+  return { input, handler: (value: z.output<S>, ctx: ActionAPIContext) => run(() => handler(value, context(ctx))) };
 }
 function query<R>({ handler }: QueryDef<R>) {
-  return defineAction({ handler: () => run(() => handler(undefined, context)) });
+  return defineAction({ handler: (_input, ctx) => run(() => handler(undefined, context(ctx))) });
 }
 export const bags = {
   list: defineAction(action(definitions.bags.list)),

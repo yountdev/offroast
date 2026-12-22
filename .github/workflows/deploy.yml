@@ -91,6 +91,19 @@ jobs:
             if (!bookmark) throw new Error("No D1 bookmark");
             require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `D1 bookmark before migrations: \`${bookmark}\`\n`);
           '
+      # After the build, because the demo bundles the migrations and is public.
+      - name: Fill in the owner's address
+        env:
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const file = "migrations/0018_users.sql";
+            const sql = fs.readFileSync(file, "utf8");
+            const email = process.env.OWNER_EMAIL;
+            if (!email || !sql.includes("owner@example.com")) throw new Error("Could not fill in the owner address");
+            fs.writeFileSync(file, sql.replaceAll("owner@example.com", () => email.replaceAll("\x27", "\x27\x27")));
+          '
       - run: npx wrangler d1 migrations apply DB --remote --config wrangler.jsonc
       - run: npx wrangler deploy
       - run: npx wrangler deploy --config workers/backup/wrangler.jsonc

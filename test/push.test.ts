@@ -10,6 +10,7 @@ import { isHeif } from "../src/lib/scrape-image";
 import { addDays } from "../src/shared/dates";
 import { bagCreate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
+import { OWNER_ID } from "../src/lib/auth/users";
 
 const TODAY = "2026-12-14";
 let config: ApnsConfig;
@@ -127,12 +128,12 @@ describe("sending rest reminders", () => {
   it("pushes once per bag to signed-in devices and forgets dead tokens", async () => {
     const db = d1.db;
     await d1.reset();
-    await setRestEnabled(db, true);
+    await setRestEnabled(db, OWNER_ID, true);
     const { today: _t, ...input } = bagCreate.parse({ name: "Lot 9", roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
-    const created = await createBag(db, input, TODAY);
+    const created = await createBag(db, OWNER_ID, input, TODAY);
     expect((await getBag(db, created.id, TODAY)).rest?.stage).toBe("ready");
 
-    const { token } = await createBearerSession(db, "passkey", null);
+    const { token } = await createBearerSession(db, OWNER_ID, "passkey", null);
     const now = new Date().toISOString();
     const hash = await sha256(token);
     await db.batch(
@@ -152,14 +153,14 @@ describe("sending rest reminders", () => {
   it("records only the reminders that reached a device, so failed ones go out again", async () => {
     const db = d1.db;
     await d1.reset();
-    await setRestEnabled(db, true);
+    await setRestEnabled(db, OWNER_ID, true);
     await db.prepare("DELETE FROM devices").run();
     const ids: number[] = [];
     for (const name of ["Lot 1", "Lot 2"]) {
       const { today: _t, ...input } = bagCreate.parse({ name, roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
-      ids.push((await createBag(db, input, TODAY)).id);
+      ids.push((await createBag(db, OWNER_ID, input, TODAY)).id);
     }
-    const { token } = await createBearerSession(db, "passkey", null);
+    const { token } = await createBearerSession(db, OWNER_ID, "passkey", null);
     const now = new Date().toISOString();
     await db
       .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")

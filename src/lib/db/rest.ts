@@ -39,11 +39,11 @@ export async function getRestSettings(db: D1Database): Promise<RestSettings> {
   return { ...config, defaults: DEFAULT_REST_CONFIG, roasters: roasters.results };
 }
 
-export async function saveRestConfig(db: D1Database, patch: RestSettingsUpdate): Promise<RestConfig> {
-  const upsert = "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+export async function saveRestConfig(db: D1Database, userId: number, patch: RestSettingsUpdate): Promise<RestConfig> {
+  const upsert = "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
   await db.batch([
-    db.prepare(upsert).bind(REST_KEYS.windows, JSON.stringify(patch.windows)),
-    db.prepare(upsert).bind(REST_KEYS.decaf, JSON.stringify(patch.decaf)),
+    db.prepare(upsert).bind(userId, REST_KEYS.windows, JSON.stringify(patch.windows)),
+    db.prepare(upsert).bind(userId, REST_KEYS.decaf, JSON.stringify(patch.decaf)),
   ]);
   return getRestConfig(db);
 }
@@ -53,10 +53,10 @@ export async function resetRestConfig(db: D1Database): Promise<RestConfig> {
   return getRestConfig(db);
 }
 
-export async function setRestEnabled(db: D1Database, enabled: boolean): Promise<void> {
+export async function setRestEnabled(db: D1Database, userId: number, enabled: boolean): Promise<void> {
   await db
-    .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
-    .bind(REST_KEYS.enabled, enabled ? "1" : "0")
+    .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    .bind(userId, REST_KEYS.enabled, enabled ? "1" : "0")
     .run();
 }
 

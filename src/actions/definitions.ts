@@ -47,6 +47,7 @@ export interface ImageStore {
 
 export interface DataContext {
   db: D1Database;
+  userId: number;
   images: ImageStore;
   /** Today for requests that don't send one. */
   today: () => string;
@@ -88,7 +89,7 @@ export const bags = {
   get: action(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, id, today ?? ctx.today())),
   create: action(bagCreate, async ({ today, ...bag }, ctx) => {
     await requireNameWhenEnabled(ctx.db, bag.name);
-    const created = await createBag(ctx.db, bag, today ?? ctx.today());
+    const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
     if (created.product_url) {
       const res = await ctx.images.scrape(ctx.db, created.id, created.product_url).catch(() => null);
       if (res?.ok) return { ...created, image_key: res.key };
@@ -104,7 +105,7 @@ export const bags = {
             .first<{ product_url: string | null; image_key: string | null }>()
         : null;
     if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, patch.name);
-    const updated = await updateBag(ctx.db, patch, today ?? ctx.today());
+    const updated = await updateBag(ctx.db, ctx.userId, patch, today ?? ctx.today());
     if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
       const res = await ctx.images.scrape(ctx.db, updated.id, patch.product_url, before?.image_key).catch(() => null);
       if (res?.ok) return { ...updated, image_key: res.key };
@@ -161,7 +162,7 @@ export const options = {
   ),
   merge: action(z.object({ table: optionTable, id, into: id }), (input, ctx) => mergeOption(ctx.db, input)),
   undoMerge: action(mergeUndo, async (input, ctx) => {
-    await undoMerge(ctx.db, input);
+    await undoMerge(ctx.db, ctx.userId, input);
     return { ok: true };
   }),
   delete: action(z.object({ table: optionTable, id }), async (input, ctx) => {
@@ -176,12 +177,12 @@ export const stats = {
 
 export const settings = {
   get: query((ctx) => getSettings(ctx.db)),
-  update: action(settingsUpdate, (patch, ctx) => updateSettings(ctx.db, patch)),
+  update: action(settingsUpdate, (patch, ctx) => updateSettings(ctx.db, ctx.userId, patch)),
   rest: query((ctx) => getRestSettings(ctx.db)),
-  updateRest: action(restSettingsUpdate, (patch, ctx) => saveRestConfig(ctx.db, patch)),
+  updateRest: action(restSettingsUpdate, (patch, ctx) => saveRestConfig(ctx.db, ctx.userId, patch)),
   resetRest: query((ctx) => resetRestConfig(ctx.db)),
   setRestEnabled: action(z.object({ enabled: z.boolean() }), async ({ enabled }, ctx) => {
-    await setRestEnabled(ctx.db, enabled);
+    await setRestEnabled(ctx.db, ctx.userId, enabled);
     return { ok: true };
   }),
   setRoasterRest: action(roasterRestUpdate, async ({ id, rest_min_days }, ctx) => {
@@ -198,7 +199,7 @@ export const pricing = {
     return order;
   }),
   updateOrder: action(orderUpdate, async (patch, ctx) => {
-    await updateOrder(ctx.db, patch);
+    await updateOrder(ctx.db, ctx.userId, patch);
     return { ok: true };
   }),
   deleteOrder: action(byId, async ({ id }, ctx) => {
@@ -206,9 +207,9 @@ export const pricing = {
     return { ok: true };
   }),
   subscriptions: query((ctx) => listSubscriptions(ctx.db)),
-  createSubscription: action(subscriptionFields, (input, ctx) => createSubscription(ctx.db, input)),
+  createSubscription: action(subscriptionFields, (input, ctx) => createSubscription(ctx.db, ctx.userId, input)),
   updateSubscription: action(subscriptionUpdate, async (patch, ctx) => {
-    await updateSubscription(ctx.db, patch);
+    await updateSubscription(ctx.db, ctx.userId, patch);
     return { ok: true };
   }),
   deleteSubscription: action(byId, async ({ id }, ctx) => {

@@ -136,6 +136,7 @@ async function readAll(db: D1Database) {
 /** Statements that set up the order a bag is joining, and the SQL for its id in the bag's own statement. */
 export async function prepareOrder(
   db: D1Database,
+  userId: number,
   choice: OrderChoice | undefined,
 ): Promise<{ statements: D1PreparedStatement[]; idSql: string; params: unknown[] } | null> {
   if (!choice) return null;
@@ -154,17 +155,18 @@ export async function prepareOrder(
     sellerSql = "(SELECT seller_id FROM subscriptions WHERE id = ?)";
     sellerParams.push(choice.subscription_id);
   } else if (choice.seller) {
-    statements.push(db.prepare("INSERT INTO sellers (name) VALUES (?) ON CONFLICT (name) DO NOTHING").bind(choice.seller));
+    statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, choice.seller));
     sellerSql = "(SELECT id FROM sellers WHERE name = ?)";
     sellerParams.push(choice.seller);
   }
   statements.push(
     db
       .prepare(
-        `INSERT INTO orders (seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents)
-         VALUES (${sellerSql}, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents)
+         VALUES (?, ${sellerSql}, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
+        userId,
         ...sellerParams,
         choice.subscription_id,
         choice.ordered_on,
@@ -248,7 +250,7 @@ export async function listOrders(db: D1Database) {
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
-export async function updateOrder(db: D1Database, patch: OrderUpdate) {
+export async function updateOrder(db: D1Database, userId: number, patch: OrderUpdate) {
   const found = await db.prepare("SELECT id FROM orders WHERE id = ?").bind(patch.id).first();
   if (!found) throw notFound("Order");
   const sets: string[] = [];
@@ -256,7 +258,7 @@ export async function updateOrder(db: D1Database, patch: OrderUpdate) {
   const statements: D1PreparedStatement[] = [];
   if (patch.seller !== undefined) {
     if (patch.seller) {
-      statements.push(db.prepare("INSERT INTO sellers (name) VALUES (?) ON CONFLICT (name) DO NOTHING").bind(patch.seller));
+      statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, patch.seller));
       sets.push("seller_id = (SELECT id FROM sellers WHERE name = ?)");
       params.push(patch.seller);
     } else sets.push("seller_id = NULL");
@@ -301,25 +303,25 @@ export async function listSubscriptions(db: D1Database, ordersPromise: Promise<O
 }
 export type SubscriptionView = Awaited<ReturnType<typeof listSubscriptions>>[number];
 
-export async function createSubscription(db: D1Database, input: SubscriptionFields) {
+export async function createSubscription(db: D1Database, userId: number, input: SubscriptionFields) {
   const [, inserted] = await db.batch([
-    db.prepare("INSERT INTO sellers (name) VALUES (?) ON CONFLICT (name) DO NOTHING").bind(input.seller),
+    db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, input.seller),
     db
       .prepare(
-        `INSERT INTO subscriptions (seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active)
-         VALUES ((SELECT id FROM sellers WHERE name = ?), ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO subscriptions (user_id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active)
+         VALUES (?, (SELECT id FROM sellers WHERE name = ?), ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(input.seller, input.name ?? null, input.bags_per_box, input.price_cents, input.shipping_cents, input.tax_cents, input.active ? 1 : 0),
+      .bind(userId, input.seller, input.name ?? null, input.bags_per_box, input.price_cents, input.shipping_cents, input.tax_cents, input.active ? 1 : 0),
   ]);
   return { id: inserted.meta.last_row_id };
 }
 
-export async function updateSubscription(db: D1Database, patch: SubscriptionUpdate) {
+export async function updateSubscription(db: D1Database, userId: number, patch: SubscriptionUpdate) {
   const sets: string[] = [];
   const params: unknown[] = [];
   const statements: D1PreparedStatement[] = [];
   if (patch.seller !== undefined) {
-    statements.push(db.prepare("INSERT INTO sellers (name) VALUES (?) ON CONFLICT (name) DO NOTHING").bind(patch.seller));
+    statements.push(db.prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING").bind(userId, patch.seller));
     sets.push("seller_id = (SELECT id FROM sellers WHERE name = ?)");
     params.push(patch.seller);
   }

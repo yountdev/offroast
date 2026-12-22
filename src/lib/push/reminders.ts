@@ -105,7 +105,7 @@ export async function sendRestReminders(db: D1Database, config: ApnsConfig, toda
   const writes = gone.map((token) => db.prepare("DELETE FROM devices WHERE token = ?").bind(token));
   writes.push(
     ...[...sent].map((r) =>
-      db.prepare("INSERT OR IGNORE INTO notifications_sent (bag_id, kind, sent_on) VALUES (?, ?, ?)").bind(r.bag_id, r.kind, today),
+      db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE id = ?").bind(r.kind, today, r.bag_id),
     ),
   );
   if (writes.length) await db.batch(writes);

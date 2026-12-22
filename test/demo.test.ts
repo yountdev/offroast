@@ -13,6 +13,7 @@ import { bagCreate } from "../src/shared/schemas";
 import { daysBetween } from "../src/shared/dates";
 import { listOrders, listSubscriptions, loadSpend } from "../src/lib/db/pricing";
 import { getSettings } from "../src/lib/db/stats";
+import { OWNER_ID } from "../src/lib/auth/users";
 
 async function queueOn(today: string) {
   const SQL = await init();
@@ -63,7 +64,7 @@ describe("browser demo", () => {
     const sql = new SQL.Database();
     populate(sql, "2026-12-13");
     const { today: _today, ...input } = bagCreate.parse({ name: "Frozen on arrival", state: "sealed", frozen: true });
-    const bag = await createBag(adapter(sql), input, "2026-12-13");
+    const bag = await createBag(adapter(sql), OWNER_ID, input, "2026-12-13");
     expect(bag).toMatchObject({ state: "frozen", freezes: [expect.objectContaining({ started_on: "2026-12-13", state_before: "sealed" })] });
     sql.close();
   });
