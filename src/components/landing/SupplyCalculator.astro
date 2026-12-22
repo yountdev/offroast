@@ -64,10 +64,10 @@ const bars = Array.from({ length: count }, (_, i) => {
       {bags.map(bag => (
         <div>
           <dt>{bag.name}<span>{[bag.roaster?.name, bag.origin?.name].filter(Boolean).join(" / ")}</span></dt>
-          <dd>{bag.amount_g} g</dd>
+          <dd>{bag.amount_g}g</dd>
         </div>
       ))}
-      <div><dt>{bags.length} bags on hand</dt><dd>{total} g</dd></div>
+      <div><dt>{bags.length} bags on hand</dt><dd>{total}g</dd></div>
     </dl>
     <output for="weekly" data-total={total} id="weeks" aria-atomic="true">
       <span class="estimate">
@@ -76,7 +76,7 @@ const bars = Array.from({ length: count }, (_, i) => {
         </svg>
         <span class="sr-only">About </span><strong class="roll">{(total / weekly).toFixed(1)}</strong> <span id="unit">weeks</span>
       </span>
-      <span id="run-out">At {weekly} g a week</span>
+      <span id="run-out">At {weekly}g a week</span>
     </output>
     <div class="barcode" aria-hidden="true"></div>
   </div>
@@ -328,6 +328,10 @@ const bars = Array.from({ length: count }, (_, i) => {
   .bars span:last-child i { left: auto; right: 0; transform: none; }
   @media (prefers-reduced-motion: no-preference) {
     .bars span { transition: background-color 120ms ease-out, height 180ms var(--ease); }
+  }
+  @media (forced-colors: active) {
+    .bars span { background: GrayText; }
+    .bars span:is([data-on], [data-now]) { background: CanvasText; }
   }
   @media (max-width: 30rem) {
     .bars .alt i { display: none; }

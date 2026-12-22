@@ -29,7 +29,7 @@
           "src/components/landing/RestComparison.astro"
         ],
         "createdAt": "2026-12-19T23:40:00.000Z",
-        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): local cream/lemon/espresso tokens, 8px corners, fluid display sizes and bag illustration colors"
+        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): fluid display sizes, the paper receipt and bag illustration colors"
       },
       {
         "rule": "design-system-radius",
@@ -40,7 +40,7 @@
           "src/components/landing/RestComparison.astro"
         ],
         "createdAt": "2026-12-19T23:40:00.000Z",
-        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): local cream/lemon/espresso tokens, 8px corners, fluid display sizes and bag illustration colors"
+        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): fluid display sizes, the paper receipt and bag illustration colors"
       },
       {
         "rule": "design-system-color",
@@ -51,7 +51,7 @@
           "src/components/landing/RestComparison.astro"
         ],
         "createdAt": "2026-12-19T23:40:00.000Z",
-        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): local cream/lemon/espresso tokens, 8px corners, fluid display sizes and bag illustration colors"
+        "reason": "Landing page is its own documented world (DESIGN.md > Brand > Landing page): fluid display sizes, the paper receipt and bag illustration colors"
       },
       {
         "rule": "side-tab",

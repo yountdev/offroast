@@ -89,7 +89,7 @@
         <nav aria-label="On this page" onclick={jump} class="mt-1 mb-8 font-ui xl:hidden">
           <p class="m-0 mb-1.5 text-label text-muted">On this page</p>
           <ul class="m-0 grid list-none gap-1 p-0 text-ui">
-            {#each contents as c}<li><a href={`#${c.id}`}>{c.title}</a></li>{/each}
+            {#each contents as c}<li><a class="inline-flex items-center pointer-coarse:min-h-11" href={`#${c.id}`}><span>{c.title}</span></a></li>{/each}
           </ul>
         </nav>
       {/if}
@@ -135,7 +135,7 @@
     <h2 id="help-popular" class="mt-0 mb-1 text-label font-normal text-muted">Popular questions</h2>
     <ul class="m-0 grid list-none gap-x-10 gap-y-0.5 p-0 md:grid-cols-2">
       {#each popular as q}
-        <li><a href={route(`/help/${q.slug}#${q.id}`)} class="inline-flex min-h-9 items-center text-ink no-underline hover:underline pointer-coarse:min-h-11">{q.text}</a></li>
+        <li><a href={route(`/help/${q.slug}#${q.id}`)} class="inline-flex min-h-9 items-center pointer-coarse:min-h-11">{q.text}</a></li>
       {/each}
     </ul>
   </section>

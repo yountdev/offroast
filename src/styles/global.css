@@ -399,6 +399,23 @@
   .page-head {
     @apply mt-2 mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2;
   }
+  /* A finger-sized target around a link inside text. */
+  .touch-link {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .touch-link::after {
+      content: "";
+      position: absolute;
+      inset: -0.8rem -0.25rem;
+    }
+  }
+  /* Icons are masks over a background, which forced colors would erase. */
+  @media (forced-colors: active) {
+    [class*="icon-["] {
+      background-color: CanvasText !important;
+    }
+  }
   .panel-heading {
     @apply m-0 font-ui text-panel leading-[1.3] font-semibold text-ink;
   }
@@ -406,7 +423,7 @@
     @apply text-rewind leading-[1.15] tracking-[-0.02em];
   }
   .page-title {
-    @apply m-0 text-title;
+    @apply m-0 text-title leading-[1.15];
   }
   .settings-section {
     @apply mb-10 scroll-mt-6;

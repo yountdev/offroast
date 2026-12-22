@@ -36,24 +36,24 @@ if (Astro.request.method === "POST") {
   }
 }
 if (!token) view = "missing";
-const retry = view === "expired" && (await isSignupLink(env.DB, token)) ? "/signup" : "/login";
+const signup = view === "refused" || (!!token && (await isSignupLink(env.DB, token)));
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
 
-<AuthShell title="Sign in">
+<AuthShell title={signup ? "Create an account" : "Sign in"} hills={signup}>
   <div class="card">
     {
       view === "sign-in" ? (
         <form method="post">
-          <h1 class="page-title mb-4">Confirm sign-in</h1>
+          <h1 class="page-title mb-4">{signup ? "Finish creating your account" : "Confirm sign-in"}</h1>
           <input type="hidden" name="t" value={token} />
           <input type="hidden" name="tz" data-time-zone />
-          <button class="btn" type="submit">Sign in</button>
+          <button class="btn" type="submit">{signup ? "Create account" : "Sign in"}</button>
         </form>
       ) : view === "code" ? (
         <>
-          <h1 class="page-title mb-3">Your sign-in code</h1>
+          <h1 class="page-title mb-3">{signup ? "Your sign-up code" : "Your sign-in code"}</h1>
           <p class="muted mb-4">Enter this code in the browser where you requested the link.</p>
           <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-hero font-semibold tracking-[0.18em] tabular-nums select-all">
             {code.slice(0, 4)} {code.slice(4)}
@@ -76,7 +76,7 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
         <>
           <h1 class="page-title mb-4">Link expired</h1>
           <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
-          <a class="btn btn-quiet" href={retry}>Get a new link</a>
+          <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>Get a new link</a>
         </>
       )
     }

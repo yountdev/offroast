@@ -1,11 +1,13 @@
 ---
 interface Props {
   coffee: "Nyeri" | "Guji" | "Huila";
+  /** Loads only this bag. Use it where the other two aren't on the page. */
+  single?: boolean;
 }
-const { coffee } = Astro.props;
+const { coffee, single = false } = Astro.props;
 ---
 
-<span class="bag-art" data-coffee={coffee} aria-hidden="true"></span>
+<span class="bag-art" data-coffee={coffee} style={single && `background: url("/brand/coffee-bag-${coffee.toLowerCase()}.webp") 0 0 / 100% 100% no-repeat`} aria-hidden="true"></span>
 
 <style>
   .bag-art {

@@ -19,5 +19,5 @@
   .far { fill: light-dark(#b23a2c, #6a2620); }
   .middle { fill: light-dark(#8a2338, #541726); }
   .near { fill: light-dark(#5a1324, #320b16); }
-  .bag { position: absolute; bottom: 3cqh; left: 50%; width: 42cqh; aspect-ratio: 8 / 15; translate: -50%; background: url("/brand/coffee-bags-hd.webp") left 55% / 300% auto no-repeat; }
+  .bag { position: absolute; bottom: 3cqh; left: 50%; width: 42cqh; aspect-ratio: 8 / 15; translate: -50%; background: url("/brand/coffee-bag-nyeri.webp") 0 0 / 100% 100% no-repeat; }
 </style>

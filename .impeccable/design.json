@@ -109,6 +109,7 @@
           "oklch(95% 0.018 298)"
         ]
       },
+      "ground-text": {"role": "neutral", "displayName": "Ground, Text", "canonical": "#dfeadf"},
       "hills-far": {"role": "illustration", "displayName": "Hills, Far", "canonical": "#12452f"},
       "hills-far-dark": {"role": "illustration", "displayName": "Hills, Far (Dark)", "canonical": "#123527"},
       "hills-near": {"role": "illustration", "displayName": "Hills, Near", "canonical": "#1f8a4c"},

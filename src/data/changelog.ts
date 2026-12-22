@@ -26,7 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       {
         lead: "Manage your account",
-        body: "Change your email, set your time zone, see where you're signed in, or delete your account.",
+        body: "Change your email, set your time zone, see where you’re signed in, or delete your account.",
         href: "/settings/account",
         linkLabel: "Account settings",
       },
@@ -37,7 +37,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Recently deleted",
       },
     ],
-    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "The homepage, help and sign-in pages now match the app, with new artwork.", "An empty queue now has a proper welcome.", "The sign-in and sign-up pages now remind you to check your spam folder."],
+    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "The homepage, help and sign-in pages now match the app, with new artwork.", "An empty queue now has a proper welcome.", "The sign-in and sign-up pages now remind you to check your spam folder.", "After you ask for an email link, you can see where it went and send it again."],
   },
   {
     id: "2026-12-21-fields",
@@ -83,7 +83,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       {
         lead: "Overhauled Help",
-        body: "Help is now searchable, has a sidebar for jumping between sections, and shows live examples from your own bags. It's also public, so you can share links without signing in.",
+        body: "Help is now searchable, has a sidebar for jumping between sections, and shows live examples from your own bags. It’s also public, so you can share links without signing in.",
         href: "/help",
         linkLabel: "Open Help",
       },
