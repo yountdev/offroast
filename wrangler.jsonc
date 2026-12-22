@@ -34,7 +34,8 @@
   },
   // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
   "limits": { "cpu_ms": 5000 },
-  "observability": { "enabled": true },
+  // Sign-in and invite links carry their codes in the query string.
+  "observability": { "enabled": true, "redact_query_string": true },
   "previews": {
     "vars": { "PREVIEW": "1" }
   }
