@@ -15,7 +15,7 @@ type Metric = keyof typeof INCLUDED;
 export type Usage = Record<Metric, number>;
 
 const WARN_AT = 0.75;
-const PAUSE_AT = 0.95;
+const OVER_AT = 1;
 /** A level clears only once usage is well below it, so it can't flap. */
 const CLEAR_AT = 0.7;
 
@@ -115,7 +115,7 @@ const setting = (db: D1Database, key: string, value: string) =>
   db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(key, value).run();
 
 const nextLevel = (share: number, previous: Level): Level => {
-  if (share >= PAUSE_AT) return 2;
+  if (share >= OVER_AT) return 2;
   if (share >= CLEAR_AT && previous === 2) return 2;
   if (share >= WARN_AT) return 1;
   return share >= CLEAR_AT && previous === 1 ? 1 : 0;
@@ -123,10 +123,7 @@ const nextLevel = (share: number, previous: Level): Level => {
 
 type Notify = (subject: string, text: string) => Promise<unknown>;
 
-/**
- * Pauses changes when usage nears what the plan includes. It acts once per crossing,
- * so turning changes back on by hand sticks.
- */
+/** Emails the owner once when usage nears what the plan includes, and once when it goes over. */
 export async function watchUsage(db: D1Database, read: () => Promise<Usage>, notify: Notify) {
   const state = await loadState(db);
   let usage: Usage;
@@ -139,7 +136,7 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
     if (failures % 24 === 3) {
       await notify(
         "Off Roast can't check its usage",
-        `The usage check has failed ${failures} times in a row, so nothing would pause Off Roast before it goes over its Cloudflare plan.\n\nLast error: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
+        `The usage check has failed ${failures} times in a row, so you would not hear about it if Off Roast went over its Cloudflare plan.\n\nLast error: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
       );
     }
     throw error;
@@ -160,13 +157,10 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
   }
 
   if (raised.length) {
-    const pause = raised.includes(2);
-    if (pause) await setting(db, "service_mode", "read_only");
+    const over = raised.includes(2);
     await notify(
-      pause ? "Off Roast is now read-only" : "Off Roast is using a lot of its Cloudflare plan",
-      pause
-        ? `Off Roast paused sign-ups and changes to avoid going over its Cloudflare plan. Everyone can still sign in and see their data.\n\n${lines.join("\n")}\n\nIt stays paused until you delete the service_mode setting. The README has the steps, under "Pausing changes".`
-        : `Off Roast is still working normally. It pauses sign-ups and changes at ${PAUSE_AT * 100}%.\n\n${lines.join("\n")}`,
+      over ? "Off Roast went over its Cloudflare plan" : "Off Roast is using a lot of its Cloudflare plan",
+      `Off Roast is still working normally. ${over ? "Cloudflare may charge for the extra use." : "Use over the included amount costs extra."}\n\n${lines.join("\n")}\n\nThis counts the last 31 days, so it can differ from your bill. To stop changes for now, see "Pausing changes" in the README.`,
     );
   }
   // Last, so a failed email is sent again an hour later.
