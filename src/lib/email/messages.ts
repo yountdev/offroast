@@ -2,8 +2,8 @@ import type { LoginPurpose } from "../auth/users";
 import { CONTACT } from "../feedback";
 import type { Message } from "./layout";
 
-const REQUESTED = (to: string) => `Sent to ${to} because someone entered it on Off Roast.`;
-const ACCOUNT = "You got this because it's about the security of your Off Roast account.";
+const SENT_TO = (to: string) => `Sent to ${to}.`;
+const ACCOUNT = "This is a notice about your Off Roast account.";
 const OPERATOR = "You got this because you run Off Roast.";
 const NOT_YOU = "If this wasn't you, sign in, remove any passkeys you don't recognize and sign out your other devices.";
 const IGNORE_LINK = "If you didn't ask for this, you can ignore it. Don't forward this email or share the link.";
@@ -17,7 +17,7 @@ export const linkEmail = (to: string, purpose: LoginPurpose, url: string): Messa
     : { subject: "Sign in to Off Roast", heading: "Sign in to Off Roast", body: [LINK_NOTE], action: { label: "Sign in", url } }),
   note: "Open it in the browser where you asked for it. In any other browser, you'll see a code to type back where you asked.",
   notYou: IGNORE_LINK,
-  reason: REQUESTED(to),
+  footer: SENT_TO(to),
   sunset: true,
 });
 
@@ -26,7 +26,7 @@ const codeEmail = (to: string, code: string, words: Pick<Message, "subject" | "h
   code,
   note: CODE_NOTE,
   notYou: IGNORE_CODE,
-  reason: REQUESTED(to),
+  footer: SENT_TO(to),
 });
 
 export const signInCodeEmail = (to: string, purpose: LoginPurpose, code: string): Message => ({
@@ -43,7 +43,6 @@ export const signInCodeEmail = (to: string, purpose: LoginPurpose, code: string)
 export const confirmCodeEmail = (to: string, code: string): Message => ({
   ...codeEmail(to, code, { subject: `Off Roast code: ${code}`, heading: "Confirm it's you", body: ["Type this code in Off Roast to continue with a change to your account."] }),
   notYou: `Never give the code to anyone else. ${NOT_YOU}`,
-  reason: ACCOUNT,
 });
 
 export const newAddressCodeEmail = (to: string, code: string) =>
@@ -53,7 +52,7 @@ const notice = (origin: string, words: Pick<Message, "subject" | "heading" | "bo
   ...words,
   action: { label: "Review your account", url: `${origin}/settings/account` },
   notYou: NOT_YOU,
-  reason: ACCOUNT,
+  footer: ACCOUNT,
 });
 
 export const passkeyAddedEmail = (origin: string) =>
@@ -78,11 +77,11 @@ export const deletionEmail = (origin: string, days: number): Message => ({
   body: [`Your account and everything in it will be deleted in ${days} days.`, "To keep it, sign in before then and choose Keep my account."],
   action: { label: "Sign in", url: `${origin}/login` },
   notYou: NOT_YOU,
-  reason: ACCOUNT,
+  footer: ACCOUNT,
 });
 
 /** For whoever runs the app. Blank lines in the text start a new paragraph. */
 export const operatorEmail = (subject: string, text: string): Message => {
   const body = text.split("\n\n");
-  return { subject, heading: subject, body, reason: OPERATOR };
+  return { subject, heading: subject, body, footer: OPERATOR };
 };

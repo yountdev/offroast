@@ -9,23 +9,23 @@ export interface Message {
   note?: string;
   /** What to do if it wasn't them. */
   notYou?: string;
-  /** Why they got it. */
-  reason: string;
+  /** The last line: who it was sent to, or what it's about. */
+  footer: string;
   /** For sign-in and sign-up. Account and security notices leave it out. */
   sunset?: boolean;
 }
 
 // Brand direction F. The colors match DESIGN.md, since emails can't use the app's CSS.
-const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sky: "#d2482b", sun: "#f5e6c8", hill: "#8a2338", ground: "#5a1324" };
-const DARK: typeof LIGHT = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715", sky: "#7d2f1f", sun: "#d8c49c", hill: "#541726", ground: "#320b16" };
+const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sky: "#d2482b" };
+const DARK = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715" };
 const FONT = "font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
 const escape = (text: string) => text.replace(/'/g, "’").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
-export function renderText({ heading, body, action, code, note, notYou, reason }: Message): string {
+export function renderText({ heading, body, action, code, note, notYou, footer }: Message): string {
   const main = [heading, ...body, action && `${action.label}:\n${action.url}`, code, note, notYou];
-  return `${main.filter(Boolean).join("\n\n")}\n\n--\n${reason}\nOff Roast\n`;
+  return `${main.filter(Boolean).join("\n\n")}\n\n--\n${footer}\nOff Roast\n`;
 }
 
 const paragraph = (text: string, style = `font-size:16px;color:${LIGHT.ink}`, className = "ink") =>
@@ -41,21 +41,13 @@ const button = ({ label, url }: NonNullable<Message["action"]>) => `
 const codeBox = (code: string) =>
   `<p class="page ink" style="margin:8px 0 24px;padding:16px 8px;border-radius:6px;background:${LIGHT.page};${FONT};font-size:28px;font-weight:700;line-height:1.25;letter-spacing:3px;text-align:center;color:${LIGHT.ink}">${escape(spaced(code))}</p>`;
 
-const band = (color: "sky" | "hill" | "ground", height: number, inner = "&nbsp;") =>
-  `<td class="${color}" bgcolor="${LIGHT[color]}" height="${height}" valign="bottom" style="height:${height}px;padding:0;background:${LIGHT[color]};font-size:0;line-height:0">${inner}</td>`;
-const slope = (color: "hill" | "ground", height: number, radius: string) =>
-  `<div class="${color}" style="height:${height}px;background:${LIGHT[color]};border-radius:${radius};font-size:0;line-height:0">&nbsp;</div>`;
-
-// Drawn without an image, so it can't be blocked. Outlook ignores the curves and shows flat stripes.
-const SUNSET = `<tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-<tr>${band("sky", 44, `<!--[if !mso]><!--><div class="sun" style="width:56px;height:28px;margin:0 0 0 76%;background:${LIGHT.sun};border-radius:28px 28px 0 0"></div><!--<![endif]-->`)}</tr>
-<tr>${band("sky", 24, slope("hill", 24, "100% 0 0 0"))}</tr>
-<tr>${band("hill", 20, slope("ground", 20, "0 100% 0 0"))}</tr>
-</table></td></tr>`;
+// The color behind it keeps the strip when images are blocked, and in Outlook 2016 and older, which can't show SVG.
+const sunset = (origin: string) =>
+  `<tr><td bgcolor="${LIGHT.sky}" height="56" style="height:56px;padding:0;background:${LIGHT.sky};font-size:0;line-height:0"><img src="${origin}/brand/sunset-email.svg" width="558" height="96" alt="" style="display:block;border:0;width:100%;height:auto"></td></tr>`;
 
 // Gmail ignores the dark version, so the light one sits on a white plate that shows only on dark backgrounds. The plate reaches 8px past the text edge.
 const logo = (origin: string) =>
-  `<picture><source srcset="${origin}/brand/logo/wordmark-email-dark.png" media="(prefers-color-scheme:dark)"><img class="ink" src="${origin}/brand/logo/wordmark-email.png" width="136" height="40" alt="Off Roast" style="display:block;border:0;${FONT};font-size:20px;font-weight:800;letter-spacing:-0.5px;line-height:40px;text-indent:8px;color:${LIGHT.ink}"></picture>`;
+  `<picture><source srcset="${origin}/brand/logo/wordmark-email-dark.svg" media="(prefers-color-scheme:dark)"><img class="ink" src="${origin}/brand/logo/wordmark-email.svg" width="136" height="40" alt="Off Roast" style="display:block;border:0;${FONT};font-size:20px;font-weight:800;letter-spacing:-0.5px;line-height:40px;text-indent:8px;color:${LIGHT.ink}"></picture>`;
 
 const darkRules = `
 .page{background:${DARK.page}!important}
@@ -64,10 +56,9 @@ const darkRules = `
 .ink{color:${DARK.ink}!important}
 .muted{color:${DARK.muted}!important}
 .button{background:${DARK.button}!important}
-.button-text{color:${DARK.onButton}!important}
-${(["sky", "sun", "hill", "ground"] as const).map((name) => `.${name}{background:${DARK[name]}!important}`).join("\n")}`;
+.button-text{color:${DARK.onButton}!important}`;
 
-export function renderHtml({ subject, heading, body, action, code, note, notYou, reason, sunset }: Message, origin: string): string {
+export function renderHtml({ subject, heading, body, action, code, note, notYou, footer, sunset: showSunset }: Message, origin: string): string {
   const content = [
     `<h1 class="ink" style="margin:0 0 14px;${FONT};font-size:28px;font-weight:700;letter-spacing:-0.5px;line-height:1.15;color:${LIGHT.ink}">${escape(heading)}</h1>`,
     ...body.map((line) => paragraph(line)),
@@ -92,13 +83,13 @@ export function renderHtml({ subject, heading, body, action, code, note, notYou,
 <table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.page}" style="background:${LIGHT.page}"><tr><td class="gutter" align="center" style="padding:36px 20px">
 <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${LIGHT.card}" style="max-width:560px;text-align:left;background:${LIGHT.card};border:1px solid ${LIGHT.line};border-radius:6px;border-collapse:separate;overflow:hidden">
-<tr><td class="logo${sunset ? "" : " rule"}" style="padding:13px 24px${sunset ? "" : `;border-bottom:1px solid ${LIGHT.line}`}">${logo(origin)}</td></tr>
-${sunset ? SUNSET : ""}
+<tr><td class="logo${showSunset ? "" : " rule"}" style="padding:13px 24px${showSunset ? "" : `;border-bottom:1px solid ${LIGHT.line}`}">${logo(origin)}</td></tr>
+${showSunset ? sunset(origin) : ""}
 <tr><td class="pad" style="padding:32px 32px 8px">
 ${content.filter(Boolean).join("\n")}
 </td></tr>
 <tr><td class="pad" style="padding:0 32px 16px"><div class="rule" style="border-top:1px solid ${LIGHT.line};padding-top:18px">
-${[notYou, reason].filter((line) => line !== undefined).map(small).join("\n")}
+${[notYou, footer].filter((line) => line !== undefined).map(small).join("\n")}
 </div></td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

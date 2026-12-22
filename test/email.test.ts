@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { render, type Message } from "../src/lib/email/layout";
 import * as messages from "../src/lib/email/messages";
@@ -26,15 +26,18 @@ const ALL: Record<string, Message> = {
 describe.each(Object.entries(ALL))("%s email", (_, message) => {
   const { html, text } = render(message, ORIGIN);
 
-  it("says why it was sent in both versions", () => {
-    expect(text).toContain(message.reason);
+  it("has its heading and footer in both versions", () => {
+    expect(text).toContain(message.footer);
+    expect(html).toContain(message.footer);
     expect(html).toContain(message.heading.replaceAll("'", "’"));
     expect(text).toContain(message.heading);
   });
 
-  it("has at most one button and loads only the logo", () => {
+  it("has at most one button and loads only our own pictures", () => {
     expect(html.match(/class="button-text"/g)?.length ?? 0).toBe(message.action ? 1 : 0);
-    expect([...html.matchAll(/(?:src|srcset)="([^"]*)"/g)].map((m) => m[1])).toEqual(["wordmark-email-dark", "wordmark-email"].map((name) => `${ORIGIN}/brand/logo/${name}.png`));
+    expect([...html.matchAll(/(?:src|srcset)="([^"]*)"/g)].map((m) => m[1])).toEqual(
+      ["logo/wordmark-email-dark", "logo/wordmark-email", ...(message.sunset ? ["sunset-email"] : [])].map((name) => `${ORIGIN}/brand/${name}.svg`),
+    );
     expect(html).not.toMatch(/<script|<link|url\(|@import/i);
     expect(html).not.toMatch(/display:\s*none|visibility:\s*hidden|font-size:0[^<]*>[^<&]/i);
     expect(text).not.toMatch(/<\/?[a-z]/i);
@@ -61,6 +64,10 @@ it("keeps the sunset to sign-in and sign-up", () => {
   expect(Object.keys(ALL).filter((name) => ALL[name]!.sunset)).toEqual(["signInLink", "signUpLink", "signInCode", "signUpCode"]);
 });
 
-it("has the logo files it links to", () => {
-  for (const name of ["wordmark-email", "wordmark-email-dark"]) expect(existsSync(`public/brand/logo/${name}.png`)).toBe(true);
+it("links to pictures that stand on their own", () => {
+  for (const name of ["logo/wordmark-email", "logo/wordmark-email-dark", "sunset-email"]) {
+    const svg = readFileSync(`public/brand/${name}.svg`, "utf8");
+    expect(svg).toMatch(/^<svg xmlns="[^"]+" width="\d+" height="\d+" viewBox=/);
+    expect(svg).not.toMatch(/<script|<text|<style|href|url\(/i);
+  }
 });
