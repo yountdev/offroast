@@ -1,5 +1,6 @@
 import { recordEvent } from "../src/lib/auth/events";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { unstable_readConfig } from "wrangler";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
 import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
@@ -66,9 +67,9 @@ describe("who gets an email", () => {
 
   test("a failed send is only logged, so it can't reveal an account", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    send.mockRejectedValueOnce(Object.assign(new Error("nope"), { code: "E_X" }));
+    send.mockRejectedValueOnce(Object.assign(new Error("550 <someone@example.com> refused"), { code: "E_X" }));
     await expect(ask(OWNER)).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith("Sign-in email failed", "E_X", "nope");
+    expect(error).toHaveBeenCalledWith("Sign-in email failed", "E_X", "550 <[address]> refused");
     error.mockRestore();
   });
 
@@ -316,4 +317,8 @@ test("people are told when the day's emails have run out, whoever they are", asy
   send.mockRejectedValueOnce(Object.assign(new Error("bad address"), { code: "E_RECIPIENT_NOT_ALLOWED" }));
   await ask(OWNER);
   await whenEmailWorks(db());
+});
+
+test("sign-in and invite codes in links stay out of Worker logs", () => {
+  expect(unstable_readConfig({ config: "wrangler.jsonc" }).observability?.redact_query_string).toBe(true);
 });

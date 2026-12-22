@@ -229,6 +229,6 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
     }
   } catch (err) {
     const { code, message } = (err ?? {}) as { code?: string; message?: string };
-    console.error("Sign-in email failed", code, message);
+    console.error("Sign-in email failed", code, message?.replace(/[^\s<>]+@[^\s<>]+/g, "[address]"));
   }
 }
