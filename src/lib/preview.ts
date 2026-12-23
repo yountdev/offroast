@@ -17,8 +17,17 @@ export const PREVIEW_NOTE = __DEMO_PREVIEW__ ? `<p style="margin:0;padding:.75re
 const PAGES = /^\/(?:login|login\/email|signup|changelog|privacy|terms|help(?:\/[^/]+)?|r\/[^/]+)?$/;
 const MESSAGE = "This is a preview, so nothing was sent or saved.";
 
-/** A preview has the flag and no database. The live site has the opposite, and builds without PREVIEW_PR, which leaves this code out. */
-export const isPreview = (env: object) => "PREVIEW" in env && env.PREVIEW === "1" && !("DB" in env);
+/** Opens the app as the sample member, and says whose copy of the bags to use. It isn't a session, and the live site never reads it. */
+export const MEMBER_COOKIE = "preview_member";
+
+/** Only the random IDs that previews give out. */
+export const previewVisitor = (cookie: string | undefined) => (cookie && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(cookie) ? cookie : null);
+
+/** What the sample member can do. Signing in, passkeys, email and deleting the account stay off. */
+const MEMBER_ACTIONS = /^(?:(?:bags|options|stats|settings|pricing)\.\w+|account\.setTimeZone|auth\.(?:passkeys|passkeyAccount))$/;
+
+/** A preview has the flag and nothing real attached. The live site has the opposite, and builds without PREVIEW_PR, which leaves this code out. */
+export const isPreview = (env: object) => "PREVIEW" in env && env.PREVIEW === "1" && !["DB", "BACKUPS", "EMAIL"].some((name) => name in env);
 
 export function previewState(params: URLSearchParams): PreviewState {
   const signups = params.get("signups");
@@ -31,16 +40,27 @@ export function previewState(params: URLSearchParams): PreviewState {
   };
 }
 
-/** The answer to any request that isn't for a page a preview can show, or null. */
-export function previewAnswer(request: Request, path: string): Response | null {
+/** Whether to show the app to the sample member. Following any link into the app is enough to start. */
+export function isSampleMember(request: Request, path: string, params: URLSearchParams, returning: boolean) {
+  // Lets the homepage links in the pull request comment work after the app has been opened.
+  if (path === "/" && params.has("signups")) return false;
+  if (returning) return true;
+  const opening = params.has("member") || !(PAGES.test(path) || /^\/(?:api|_actions)(?:\/|$)/.test(path));
+  return opening && (request.method === "GET" || request.method === "HEAD");
+}
+
+/** The answer to any request that isn't for a page or action a preview has, or null. */
+export function previewAnswer(request: Request, path: string, member: boolean): Response | null {
+  const read = request.method === "GET" || request.method === "HEAD";
+  if (member && request.method === "POST" && MEMBER_ACTIONS.test(path.replace("/_actions/", ""))) return null;
+  if (member && read && (path === "/api/export" || /^\/api\/bags\/\d+\/image$/.test(path))) return null;
   if (path === "/_actions" || path.startsWith("/_actions/")) {
     return Response.json({ type: "AstroActionError", code: "FORBIDDEN", message: MESSAGE, status: 403 }, { status: 403 });
   }
   if (path === "/api" || path.startsWith("/api/")) return Response.json({ error: { code: "FORBIDDEN", message: MESSAGE } }, { status: 403 });
-  if (request.method !== "GET" && request.method !== "HEAD") {
+  if (!read) {
     const page = plainPage("This is a preview", '<p>Nothing was sent or saved.</p><nav aria-label="Preview"><a href="/login">Back to sign-in</a><a href="/demo">Try the demo</a></nav>', PREVIEW_NOTE);
     return new Response(page, { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
-  // The signed-in pages need an account. The demo has its own version of most of them.
-  return PAGES.test(path) ? null : new Response(null, { status: 302, headers: { Location: "/demo" } });
+  return null;
 }

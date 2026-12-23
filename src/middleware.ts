@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
 import { plainPage } from "./lib/plain-page";
-import { isPreview, previewAnswer, previewState, PREVIEW_NOTE } from "./lib/preview";
+import { isPreview, isSampleMember, MEMBER_COOKIE, previewAnswer, previewState, previewVisitor, PREVIEW_NOTE } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
@@ -59,14 +59,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Mostly scanners looking for other software. Answering here saves a session lookup and a trip to /login.
   if (context.routePattern === "/404") return secure(notFound());
 
-  // Pull request previews show the public pages with fixed settings, and never look for a session.
+  // Pull request previews show the public pages with fixed settings, and the app with sample data. They never look for a session.
   if (__DEMO_PREVIEW__ && isPreview(env)) {
     context.locals.session = null;
-    const answer = previewAnswer(context.request, context.url.pathname.replace(/\/+$/, "") || "/");
+    const path = context.url.pathname.replace(/\/+$/, "") || "/";
+    const params = context.url.searchParams;
+    if (params.get("_action")?.startsWith("auth.signOut")) {
+      context.cookies.delete(MEMBER_COOKIE, { path: "/" });
+      return secure(context.redirect("/login", 303));
+    }
+    const visitor = previewVisitor(context.cookies.get(MEMBER_COOKIE)?.value);
+    const member = isSampleMember(context.request, path, params, !!visitor);
+    const answer = previewAnswer(context.request, path, member);
     if (answer) return secure(answer);
-    context.locals.preview = previewState(context.url.searchParams);
+    const id = visitor ?? crypto.randomUUID();
+    if (member && !visitor) context.cookies.set(MEMBER_COOKIE, id, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+    context.locals.preview = previewState(params);
     setPageMode(context.request, context.locals.preview.signups);
-    return secure(await next());
+    if (!member) return secure(await next());
+    const { asSampleMember } = await import("./lib/preview-app");
+    return secure(await asSampleMember(context, next, id));
   }
 
   // The native API checks its own bearer tokens and never reads the session cookie.

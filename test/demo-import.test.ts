@@ -1,7 +1,7 @@
 import initSqlJs from "sql.js";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { addedBags } from "../src/demo/added";
-import { adapter } from "../src/demo/database";
+import { adapter } from "../src/demo/adapter";
 import { populate } from "../src/demo/seed";
 import { importDemoBags } from "../src/lib/db/demo-import";
 import { OWNER_ID } from "../src/lib/auth/users";

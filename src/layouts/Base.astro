@@ -77,7 +77,7 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
     )}
   </head>
   <body>
-    {__DEMO_PREVIEW__ && !Astro.props.demo && <PreviewBanner {...__DEMO_PREVIEW__} />}
+    {__DEMO_PREVIEW__ && !Astro.props.demo && <PreviewBanner {...__DEMO_PREVIEW__} member={!!Astro.locals.session} />}
     <slot />
   </body>
 </html>

@@ -1,45 +1,8 @@
-import init, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
+import init, { type Database, type SqlJsStatic } from "sql.js";
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import { localToday } from "../shared/dates";
+import { adapter } from "./adapter";
 import { REPLACED_IMAGES } from "./replaced-images";
-
-export function adapter(sql: Database): D1Database {
-  function prepare(query: string, args: SqlValue[] = []) {
-    function execute() {
-      const stmt = sql.prepare(query, args);
-      const results = [];
-      try {
-        while (stmt.step()) results.push(stmt.getAsObject());
-      } finally {
-        stmt.free();
-      }
-      const changes = sql.getRowsModified();
-      const last_row_id = sql.exec("SELECT last_insert_rowid()")[0].values[0][0];
-      return { results, success: true, meta: { changes, last_row_id } };
-    }
-    return {
-      bind: (...values: SqlValue[]) => prepare(query, values),
-      execute,
-      run: async () => execute(),
-      all: async () => execute(),
-      first: async () => execute().results[0] ?? null,
-    };
-  }
-  return {
-    prepare,
-    async batch(statements: ReturnType<typeof prepare>[]) {
-      sql.run("SAVEPOINT batch");
-      try {
-        return statements.map((s) => s.execute());
-      } catch (error) {
-        sql.run("ROLLBACK TO batch");
-        throw error;
-      } finally {
-        sql.run("RELEASE batch");
-      }
-    },
-  } as unknown as D1Database;
-}
 
 // A new migration reseeds saved demos. Bump the number when only the sample data changes.
 export const SNAPSHOT = `v8-${__DEMO_SCHEMA__}`;

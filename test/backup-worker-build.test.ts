@@ -20,6 +20,10 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
+test("the bundled backup worker doesn't read import.meta, which only Astro fills in", () => {
+  expect(code).not.toMatch(/\bimport\.meta\b/);
+});
+
 test("the bundled backup worker uses no build constants", async () => {
   const constants = [...(await readFile("src/env.d.ts", "utf8")).matchAll(/declare const (__\w+__)/g)].map(([, name]) => name);
   expect(constants).toContain("__DEMO_PREVIEW__");

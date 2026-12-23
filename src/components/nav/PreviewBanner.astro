@@ -2,15 +2,20 @@
 interface Props {
   pr: string;
   sha: string;
+  member: boolean;
 }
-const { pr, sha } = Astro.props;
+const { pr, sha, member } = Astro.props;
+const link = "inline-flex min-h-11 items-center font-semibold text-inherit underline underline-offset-4 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-current";
 ---
 
 <aside aria-label="Development preview" class="bg-accent font-ui text-ui text-surface selection:bg-ink selection:text-surface">
   <div class="mx-auto flex min-h-11 max-w-[76rem] items-center gap-x-4 pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))]">
-    <strong class="shrink-0 font-bold">PR #{pr} preview</strong>
+    <strong class="shrink-0 font-bold">PR #{pr}<span class="max-sm:hidden"> preview</span></strong>
     {sha && <span class="shrink-0 max-md:hidden">Build {sha}</span>}
-    <span class="max-sm:hidden">Forms don’t send or save anything.</span>
-    <a class="ms-auto inline-flex min-h-11 shrink-0 items-center font-semibold text-inherit underline underline-offset-4 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-current" href={`https://github.com/yountdev/offroast/pull/${pr}`}>View pull request</a>
+    <span class="max-sm:hidden">{member ? "Sample data. Changes reset on their own." : "Forms don’t send or save anything."}</span>
+    <span class="ms-auto flex shrink-0 gap-x-4">
+      {!member && <a class={link} href="/?member">Open the app</a>}
+      <a class={link} href={`https://github.com/yountdev/offroast/pull/${pr}`}><span>View <span class="max-sm:hidden">pull request</span><span class="sm:hidden">PR</span></span></a>
+    </span>
   </div>
 </aside>
