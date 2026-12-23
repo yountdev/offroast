@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { appendFile } from "node:fs/promises";
 import { defineConfig } from "astro/config";
 import cloudflare from "@astrojs/cloudflare";
 import svelte from "@astrojs/svelte";
@@ -15,6 +16,14 @@ const scripts = await Promise.all(["server/astro-island", "client/load", "client
 const scriptHashes = [JS_FLAG, ...scripts].map(sha256);
 
 const preview = process.env.PREVIEW_PR ? { pr: process.env.PREVIEW_PR, sha: process.env.PREVIEW_SHA ?? "" } : null;
+/** The demo and other static files never reach the middleware, which marks the rest of a preview. */
+const unlistedPreview = {
+  name: "offroast:unlisted-preview",
+  hooks: {
+    /** @param {{ dir: URL }} options */
+    "astro:build:done": ({ dir }) => appendFile(new URL("_headers", dir), "\n/*\n  X-Robots-Tag: noindex, nofollow\n"),
+  },
+};
 /** Set only for the live site, so previews and other copies aren't counted. */
 const analyticsToken = process.env.ANALYTICS_TOKEN ?? "";
 
@@ -22,7 +31,7 @@ export default defineConfig({
   output: "server",
   site: process.env.SITE_URL,
   adapter: cloudflare({ imageService: "passthrough" }),
-  integrations: [svelte(), moduleGraph()],
+  integrations: [svelte(), moduleGraph(), ...(preview ? [unlistedPreview] : [])],
   vite: {
     plugins: [tailwindcss()],
     // Keeps small page scripts in files, which the content security policy allows.

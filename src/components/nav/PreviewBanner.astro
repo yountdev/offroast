@@ -1,0 +1,16 @@
+---
+interface Props {
+  pr: string;
+  sha: string;
+}
+const { pr, sha } = Astro.props;
+---
+
+<aside aria-label="Development preview" class="bg-accent font-ui text-ui text-surface selection:bg-ink selection:text-surface">
+  <div class="mx-auto flex min-h-11 max-w-[76rem] items-center gap-x-4 pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))]">
+    <strong class="shrink-0 font-bold">PR #{pr} preview</strong>
+    {sha && <span class="shrink-0 max-md:hidden">Build {sha}</span>}
+    <span class="max-sm:hidden">Forms don’t send or save anything.</span>
+    <a class="ms-auto inline-flex min-h-11 shrink-0 items-center font-semibold text-inherit underline underline-offset-4 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-current" href={`https://github.com/yountdev/offroast/pull/${pr}`}>View pull request</a>
+  </div>
+</aside>

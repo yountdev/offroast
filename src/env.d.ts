@@ -3,6 +3,8 @@
 declare namespace App {
   interface Locals {
     session: import("./lib/auth/sessions").Session | null;
+    /** Only set in pull request previews. */
+    preview?: import("./lib/preview").PreviewState;
   }
 }
 

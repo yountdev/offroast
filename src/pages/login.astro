@@ -5,7 +5,7 @@ import AuthShell from "../layouts/AuthShell.astro";
 import { siteKey } from "../lib/auth/site-key";
 import { signupMode } from "../lib/auth/users";
 
-const canSignUp = (await signupMode(env.DB)) !== "closed";
+const canSignUp = ((__DEMO_PREVIEW__ && Astro.locals.preview?.signups) || (await signupMode(env.DB))) !== "closed";
 ---
 
 <AuthShell title="Sign in">

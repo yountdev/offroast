@@ -12,6 +12,7 @@ let token = Astro.url.searchParams.get("t") ?? "";
 const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
 let view: "sign-in" | "code" | "expired" | "missing" | "refused" = "expired";
 let code = "";
+const preview = __DEMO_PREVIEW__ && Astro.locals.preview;
 
 if (Astro.request.method === "POST") {
   const form = await readForm(Astro.request, 16 * 1024);
@@ -27,6 +28,9 @@ if (Astro.request.method === "POST") {
     await recordEvent(env.DB, userId, "signin_email", device);
     return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
   }
+} else if (preview) {
+  view = preview.emailLink;
+  if (view === "code") code = "ABCD2345";
 } else if (token) {
   const check = await checkLoginToken(env.DB, token, browser);
   if (check === "same-browser") view = "sign-in";
@@ -35,8 +39,8 @@ if (Astro.request.method === "POST") {
     if (code) view = "code";
   }
 }
-if (!token) view = "missing";
-const signup = view === "refused" || (!!token && (await isSignupLink(env.DB, token)));
+if (!token && !preview) view = "missing";
+const signup = view === "refused" || (preview ? preview.newAccount : !!token && (await isSignupLink(env.DB, token)));
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---

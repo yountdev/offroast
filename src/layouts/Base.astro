@@ -5,11 +5,11 @@ import "../styles/global.css";
 
 import { FAVICON } from "../shared/brand";
 import { JS_FLAG } from "../shared/csp.mjs";
+import PreviewBanner from "../components/nav/PreviewBanner.astro";
 
 interface Props {
   title?: string;
   demo?: boolean;
-  preview?: boolean;
   page?: "app" | "landing" | "public" | "auth";
   /** Counts visits. Only for public pages, never sign-in links or signed-in pages. */
   counted?: boolean;
@@ -59,7 +59,7 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
       </>
     ) : null}
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
-    {!landing && !listed && (!Astro.props.demo || Astro.props.preview) && <meta name="robots" content="noindex, nofollow" />}
+    {(__DEMO_PREVIEW__ || (!landing && !listed && !Astro.props.demo)) && <meta name="robots" content="noindex, nofollow" />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
     <link rel="icon" href={FAVICON} type="image/svg+xml" />
@@ -77,6 +77,7 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
     )}
   </head>
   <body>
+    {__DEMO_PREVIEW__ && !Astro.props.demo && <PreviewBanner {...__DEMO_PREVIEW__} />}
     <slot />
   </body>
 </html>
