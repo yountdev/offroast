@@ -4,9 +4,9 @@ import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
 import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
-import { claimSignupEmail, clearRefused, countMemberEmail, uncountEmail, wasRefused } from "../email-quota";
+import { claimSignupEmail, clearRefused, countMemberEmail, stillRefused, uncountEmail } from "../email-quota";
 import { beforeEmail, pauseEmail } from "../limits";
-import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
+import { emailPurpose, normalizeEmail, OWNER_ID, type LoginPurpose, type VerifiedEmail } from "./users";
 
 export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN">;
 
@@ -166,7 +166,9 @@ export async function sendMail(env: MailEnv, to: string, message: Message, now =
   const window = await countMemberEmail(env.DB, now).catch((err: Error) => (console.error("Email not counted", err.message), null));
   await beforeEmail(env.DB, now);
   await deliver(env, to, message, window, now);
-  await clearRefused(env.DB).catch(() => {});
+  // The owner's address can be verified with Cloudflare, and emails to those don't use the quota.
+  const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(OWNER_ID).first<string>("email").catch(() => to);
+  if (to !== owner) await clearRefused(env.DB).catch(() => {});
 }
 
 /** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
@@ -180,9 +182,12 @@ export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: st
   return true;
 }
 
-/** Once Cloudflare refuses email, a member's request pauses it again. Other addresses have to do the same, or trying them would show who has an account. */
+/**
+ * Once Cloudflare refuses email, a member's request pauses it again. Other addresses do the same, or trying them would show who has an account.
+ * That needs a recent check that found no room. Otherwise strangers could keep members from ever trying again.
+ */
 const repeatPause = async (db: D1Database, now: number) => {
-  if (await wasRefused(db, now)) await pauseEmail(db, now);
+  if (await stillRefused(db, now)) await pauseEmail(db, now);
 };
 
 interface EmailRequest {

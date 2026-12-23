@@ -48,10 +48,11 @@ const EMAIL_PAUSE = 30 * 60_000;
 
 /** Remembers that Cloudflare's daily email quota ran out, so people hear about it instead of waiting for an email. */
 export async function pauseEmail(db: D1Database, now = Date.now()) {
-  await markRefused(db, now);
+  const retry = new Date(now + EMAIL_PAUSE).toISOString();
+  const resets = await markRefused(db, now);
   await db
     .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, 'email_paused_until', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
-    .bind(SYSTEM_ID, new Date(now + EMAIL_PAUSE).toISOString())
+    .bind(SYSTEM_ID, resets && resets < retry ? resets : retry)
     .run();
 }
 

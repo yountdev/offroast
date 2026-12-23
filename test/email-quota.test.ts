@@ -14,13 +14,17 @@ const at = (hours: number) => new Date(T0 + hours * HOUR).toISOString();
 const ORIGIN = "https://coffee.example.com";
 const rp = { origins: [ORIGIN], origin: ORIGIN, rpID: "coffee.example.com", local: false };
 const OWNER = "owner@example.com";
+const MEMBER = "second-member@example.com";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
 const send = vi.fn(async (_: { to: string }) => ({}));
 const env = () => ({ DB: db(), EMAIL: { send } as unknown as SendEmail, MAIL_FROM: "coffee@example.com", ORIGIN });
 
-beforeAll(async () => void (d1 = await localD1()), 60_000);
+beforeAll(async () => {
+  d1 = await localD1();
+  await db().prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES (?, X'02', '', '')").bind(MEMBER).run();
+}, 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
@@ -162,12 +166,46 @@ test("after Cloudflare refuses an email, sign-ups wait for the reset and members
 test("a member's email that goes through ends the pause, even when checks fail", async () => {
   await save(report(120));
   refuse();
-  await ask(OWNER);
-  await ask(OWNER, {}, T0 + HOUR);
+  await ask(MEMBER);
+  await ask(MEMBER, {}, T0 + HOUR);
   expect(send).toHaveBeenCalledTimes(2);
   expect(await signupPause(db(), T0 + HOUR)).toBeNull();
-  await ask("stranger@example.com", {}, T0 + HOUR);
-  await whenEmailWorks(db(), T0 + HOUR);
+});
+
+test("the owner's email going through doesn't end the pause, since it may not use the quota", async () => {
+  await save(report(120));
+  refuse();
+  await ask(MEMBER);
+  await ask(OWNER, {}, T0 + HOUR);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(await signupPause(db(), T0 + HOUR)).not.toBeNull();
+});
+
+test.each([
+  ["no checks at all", async () => {}],
+  ["a check that found no room, then none", () => save(report(200, { over: true }))],
+])("a stranger asking every 30 minutes can't keep members from trying again: %s", async (_, check) => {
+  await check();
+  refuse();
+  await ask(MEMBER);
+  // The form turns people away during the pause, so nothing is asked then.
+  const tryAsking = async (email: string, now: number) => {
+    if (await whenEmailWorks(db(), now).then(() => true, () => false)) await ask(email, {}, now);
+  };
+  for (let hours = 0.5; hours < 4; hours += 0.5) {
+    await tryAsking("stranger@example.com", T0 + hours * HOUR);
+    await tryAsking(MEMBER, T0 + hours * HOUR + 60_000);
+  }
+  expect(send.mock.calls.filter(([mail]) => mail.to === MEMBER).length).toBeGreaterThan(1);
+  expect((await state()).refused).toBe(0);
+});
+
+test("the pause ends at the reset if that comes first", async () => {
+  await save(report(120, { resets: 0.25 }));
+  refuse();
+  await ask(MEMBER);
+  await expect(whenEmailWorks(db(), T0 + 0.2 * HOUR)).rejects.toThrow();
+  await whenEmailWorks(db(), T0 + 0.25 * HOUR);
 });
 
 test("a check that shows room ends the pause for everyone", async () => {
@@ -216,11 +254,11 @@ test("the moment sign-ups pause doesn't show who has an account", async () => {
   }
 });
 
-test("once Cloudflare refuses email, asking for any address looks the same", async () => {
-  await save(report(120));
+test("while checks show no room, asking for any address looks the same", async () => {
+  await save(report(200, { over: true }));
   refuse();
   await ask(OWNER);
-  for (const [hours, email] of [[1, OWNER], [2, "stranger@example.com"]] as const) {
+  for (const [hours, email] of [[0.6, OWNER], [1.2, "stranger@example.com"]] as const) {
     const later = T0 + hours * HOUR;
     await whenEmailWorks(db(), later);
     if (email === OWNER) refuse();
