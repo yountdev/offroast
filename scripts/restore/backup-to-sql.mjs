@@ -2,6 +2,7 @@
 // Usage: node scripts/restore/backup-to-sql.mjs offroast-YYYY-MM-DD.json > restore.sql
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { remindToDelete } from "./reminder.mjs";
 
 const TABLES = [
   ["roasters", ["id", "name", "rest_min_days"]],
@@ -51,4 +52,5 @@ export function backupToSql(file) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.argv[2]) throw new Error("Give the backup file's path");
   process.stdout.write(backupToSql(JSON.parse(readFileSync(process.argv[2], "utf8"))));
+  remindToDelete(process.argv[2]);
 }
