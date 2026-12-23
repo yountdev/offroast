@@ -2,8 +2,9 @@ import { getActionContext } from "astro:actions";
 import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
-import { OWNER_ID } from "./lib/auth/users";
+import { OWNER_ID, setPageMode } from "./lib/auth/users";
 import { plainPage } from "./lib/plain-page";
+import { isPreview, previewAnswer, previewState } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
@@ -23,6 +24,7 @@ function secure(response: Response, readsDemo = false) {
     headers.set("X-Frame-Options", "DENY");
     headers.set("Referrer-Policy", "no-referrer");
     headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    if (__DEMO_PREVIEW__) headers.set("X-Robots-Tag", "noindex, nofollow");
     headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     // The dev server adds inline scripts of its own.
     if (import.meta.env.PROD) headers.set("Content-Security-Policy", readsDemo ? __CSP__.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : __CSP__);
@@ -53,14 +55,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Missing discovery files should return 404 instead of redirecting to HTML.
   if (context.url.pathname.startsWith("/.well-known/")) return new Response(null, { status: 404 });
 
-  // PR previews have no database or bucket bindings and only serve the in-browser demo.
-  const previewPublicPath = /^\/(?:demo|help(?:\/[^/]+)?|changelog)\/?$/.test(context.url.pathname);
-  if ("PREVIEW" in env && env.PREVIEW === "1" && !previewPublicPath) {
-    return secure(context.redirect("/demo", 302));
-  }
-
   // Mostly scanners looking for other software. Answering here saves a session lookup and a trip to /login.
   if (context.routePattern === "/404") return secure(notFound());
+
+  // Pull request previews show the public pages with fixed settings, and never look for a session.
+  if (__DEMO_PREVIEW__ && isPreview(env)) {
+    context.locals.session = null;
+    const answer = previewAnswer(context.request, context.url.pathname.replace(/\/+$/, "") || "/");
+    if (answer) return secure(answer);
+    context.locals.preview = previewState(context.url.searchParams);
+    setPageMode(context.request, context.locals.preview.signups);
+    return secure(await next());
+  }
 
   // The native API checks its own bearer tokens and never reads the session cookie.
   if (isNativeApi(context.url.pathname)) {

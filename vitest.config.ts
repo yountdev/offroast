@@ -11,12 +11,13 @@ const define = {
   __APP_BUILD__: JSON.stringify("1"),
   __APP_BUILT_AT__: JSON.stringify("2026-01-01T00:00:00.000Z"),
   __DEMO_SCHEMA__: JSON.stringify(latestMigration()),
+  __DEMO_PREVIEW__: "null",
 };
 
 /** Renders .astro files without the Cloudflare adapter, which would start a Workers runtime. */
 const astro = getViteConfig(
   {
-    define: { ...define, __DEMO_PREVIEW__: "null", __ANALYTICS_TOKEN__: '""' },
+    define: { ...define, __ANALYTICS_TOKEN__: '""' },
     test: { name: "astro", include: ["test/astro/*.test.ts"], environment: "node" },
   },
   {

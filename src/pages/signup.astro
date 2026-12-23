@@ -7,8 +7,9 @@ import { signupMode } from "../lib/auth/users";
 import { siteKey } from "../lib/auth/site-key";
 import { openSignupPause } from "../lib/limits";
 
-const mode = await signupMode(env.DB);
-const pause = await openSignupPause(env.DB);
+const preview = __DEMO_PREVIEW__ && Astro.locals.preview;
+const mode = preview?.signups ?? (await signupMode(env.DB));
+const pause = preview ? preview.paused && { until: null } : await openSignupPause(env.DB);
 const invite = (Astro.url.searchParams.get("invite") ?? "").slice(0, 40);
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
