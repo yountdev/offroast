@@ -221,16 +221,16 @@ An enthusiast talking to an enthusiast: exact, unfussy, a little dry.
 ### Logo
 The wordmark is lowercase **off roast** in Schibsted Grotesk 900 with -0.06em tracking. A two-tone coffee bean takes the place of the **o** in "off": ink on the left half, roast on the right, split by a curved cleft. The two f's are ordinary separate letters (no ligature). The lettering in every wordmark SVG is converted to outlines, so it renders without the font installed.
 
-| File (`public/brand/`) | Use |
+| File | Use |
 |---|---|
-| `wordmark.svg` | Primary. Ink letters, ink and terracotta bean. Light grounds. |
-| `wordmark-reversed.svg` | Cream letters and bean. Dark grounds (espresso `#14120f`). |
-| `logo/wordmark-on-terracotta.svg` | Ink letters, cream and ink bean. Terracotta ground `#c96b38`. |
-| `logo/wordmark-mono-ink.svg` | One color, ink. Print and embossing. |
-| `logo/wordmark-mono-white.svg` | One color, white. Photos and dark single-color use. |
-| `logo/wordmark-stacked.svg` | "off" over "roast". Square spaces. |
-| `app-icon.svg` | 512x512. Cream and terracotta bean on an espresso gradient. Platform masks apply the corners; don't bake in rounding. |
-| `favicon.svg` | Solid terracotta bean. Anything under 20px. |
+| `public/brand/wordmark.svg` | Primary. Ink letters, ink and terracotta bean. Light grounds. |
+| `public/brand/wordmark-reversed.svg` | Cream letters and bean. Dark grounds (espresso `#14120f`). |
+| `public/brand/logo/wordmark-on-terracotta.svg` | Ink letters, cream and ink bean. Terracotta ground `#c96b38`. |
+| `public/brand/logo/wordmark-mono-ink.svg` | One color, ink. Print and embossing. |
+| `public/brand/logo/wordmark-mono-white.svg` | One color, white. Photos and dark single-color use. |
+| `public/brand/logo/wordmark-stacked.svg` | "off" over "roast". Square spaces. |
+| `public/brand/app-icon.svg` | 512x512. Cream and terracotta bean on an espresso gradient. Platform masks apply the corners; don't bake in rounding. |
+| `public/brand/favicon.svg` | Solid terracotta bean. Anything under 20px. |
 
 Logo colors: bean ink `#14120f`, bean roast `#9a4a1f` (`#e08a55` on dark), bean cream `#f5efe4`, icon bean `#c96b38`, icon ground `#221e1a` to `#14120f`, terracotta ground `#c96b38`.
 
