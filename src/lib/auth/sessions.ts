@@ -71,12 +71,13 @@ export async function createSession(db: D1Database, cookies: AstroCookies, userI
 
 export const clearSessionCookie = (cookies: AstroCookies) => cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
 
-export async function readSession(db: D1Database, cookies: AstroCookies, now = Date.now()): Promise<Session | null> {
+/** `keepCookie` leaves a dead session's cookie alone. A slow request could otherwise delete the one that just replaced it. */
+export async function readSession(db: D1Database, cookies: AstroCookies, keepCookie = false, now = Date.now()): Promise<Session | null> {
   const id = cookies.get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const found = await lookupSession(db, id, "cookie", now);
   if (!found) {
-    clearSessionCookie(cookies);
+    if (!keepCookie) clearSessionCookie(cookies);
     return null;
   }
   if (found.refreshed) setCookie(cookies, id, Date.parse(found.session.expiresAt));

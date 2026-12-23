@@ -12,7 +12,7 @@ import { todayIn } from "../shared/dates";
 import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
 
-const { userId, timeZone } = Astro.locals.session!;
+const { userId, timeZone, createdAt } = Astro.locals.session!;
 interface Props {
   title?: string;
   back?: boolean;
@@ -42,7 +42,7 @@ const readOnly = await isReadOnly(env.DB);
   </a>
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
-  <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
+  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}
     <slot />
     <VersionFooter {path} client:visible />
@@ -57,11 +57,15 @@ const readOnly = await isReadOnly(env.DB);
   import { initAppNav } from "../scripts/app-nav";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import { installNavigation } from "../lib/client";
+  import { renameSavedPasskeys } from "../lib/passkey-names";
 
   installNavigation(navigate);
   initAppNav();
   document.addEventListener("astro:after-swap", () => {
     restoreScroll();
     flushQueuedToast();
+  });
+  document.addEventListener("astro:page-load", () => {
+    void renameSavedPasskeys(document.getElementById("main-content")?.dataset.signedIn);
   });
 </script>

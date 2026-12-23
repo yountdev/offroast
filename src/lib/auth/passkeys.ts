@@ -7,11 +7,13 @@ import {
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import type { RelyingParty } from "./config";
-import { randomToken } from "./crypto";
+import { base64url, randomToken } from "./crypto";
 import { MINUTE, iso } from "./time";
 
 const CHALLENGE_TTL = 5 * MINUTE;
 const RP_NAME = "Off Roast";
+/** No vowels, 0, 1, I or L, so a code is easy to read and never spells a word. */
+const NAME_ALPHABET = "23456789BCDFGHJKMNPQRSTVWXYZ";
 
 type ChallengeKind = "register" | "authenticate";
 
@@ -31,6 +33,28 @@ export interface PasskeySummary {
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
+}
+
+/**
+ * What password managers call an account's passkeys. They keep the name a passkey was made with, so it comes
+ * from the id that never changes, not from the email. It's only a label, and isn't unique.
+ */
+async function passkeyAccountName(webauthnId: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", webauthnId));
+  const code = Array.from(digest.subarray(0, 4), (b) => NAME_ALPHABET[b % NAME_ALPHABET.length]).join("");
+  return `${RP_NAME} ${code}`;
+}
+
+async function webauthnUserId(db: D1Database, userId: number) {
+  const id = await db.prepare("SELECT webauthn_user_id FROM users WHERE id = ?").bind(userId).first<ArrayBuffer>("webauthn_user_id");
+  if (!id) throw new Error("No such user");
+  return new Uint8Array(id);
+}
+
+/** What a browser needs to rename this user's passkeys. */
+export async function passkeyAccount(db: D1Database, userId: number) {
+  const bytes = await webauthnUserId(db, userId);
+  return { userId: base64url(bytes), name: await passkeyAccountName(bytes) };
 }
 
 async function saveChallenge(db: D1Database, kind: ChallengeKind, challenge: string, userId: number | null, now: number) {
@@ -60,17 +84,14 @@ export async function listPasskeys(db: D1Database, userId: number): Promise<Pass
 
 export async function registrationOptions(db: D1Database, userId: number, rp: RelyingParty, now = Date.now()) {
   const { results } = await db.prepare("SELECT id, transports FROM passkeys WHERE user_id = ?").bind(userId).all<Pick<PasskeyRow, "id" | "transports">>();
-  const user = await db
-    .prepare("SELECT email, webauthn_user_id FROM users WHERE id = ?")
-    .bind(userId)
-    .first<{ email: string; webauthn_user_id: ArrayBuffer }>();
-  if (!user) throw new Error("No such user");
+  const userID = await webauthnUserId(db, userId);
+  const name = await passkeyAccountName(userID);
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
     rpID: rp.rpID,
-    userName: user.email,
-    userDisplayName: user.email,
-    userID: new Uint8Array(user.webauthn_user_id),
+    userName: name,
+    userDisplayName: name,
+    userID,
     attestationType: "none",
     excludeCredentials: results.map((r) => ({ id: r.id, transports: parseTransports(r.transports) })),
     authenticatorSelection: { residentKey: "required", userVerification: "required" },

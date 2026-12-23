@@ -92,6 +92,26 @@ describe("public landing route", () => {
   });
 });
 
+describe("a cookie whose session is gone", () => {
+  const Cookie = SESSION_COOKIE + "=replaced-token";
+  const cleared = (context: ReturnType<typeof request>["context"]) => [...context.cookies.headers()].filter((c) => c.startsWith(SESSION_COOKIE + "="));
+  beforeEach(() => void prepare.mockReturnValue({ bind: () => ({ first: async () => null }) }));
+
+  it.each(["/_actions/auth.passkeyAccount", "/_actions/bags.list/"])("is left alone by %s, which may finish after a new sign-in", async (path) => {
+    const { context, next, response } = request(path, { method: "POST", headers: { Cookie } });
+    expect((await response).status).toBe(401);
+    expect(next).not.toHaveBeenCalled();
+    expect(cleared(context)).toEqual([]);
+  });
+
+  it.each(["/settings/account", "/"])("is deleted when %s loads", async (path) => {
+    const { context, response } = request(path, { headers: { Cookie } });
+    await response;
+    expect(cleared(context)).toHaveLength(1);
+    expect(cleared(context)[0]).toMatch(/=deleted;.*Expires=Thu, 01 Jan 1970/);
+  });
+});
+
 describe("anonymous route and action guards", () => {
   it.each(["/settings", "/bags/1", "/board"])("redirects %s to sign-in", async (path) => {
     const { next, response } = request(path);
