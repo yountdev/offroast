@@ -239,7 +239,7 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
         .prepare(
           `UPDATE bag_tags SET position = p.value ->> 2 FROM json_each(?) p
             WHERE bag_tags.user_id = ? AND bag_tags.tag_id = ? AND bag_tags.bag_id = p.value ->> 0
-              AND p.value ->> 2 > p.value ->> 1 AND bag_tags.position = p.value ->> 1`,
+              AND (p.value ->> 2 IS NULL OR p.value ->> 2 > p.value ->> 1) AND bag_tags.position = p.value ->> 1`,
         )
         .bind(positions, userId, into),
       db

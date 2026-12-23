@@ -6,7 +6,7 @@ export interface DropSpot {
   side: "before" | "after";
 }
 
-type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+export type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 
 /** Finds the gap nearest the pointer among items that wrap onto rows. */
 export function dropSpot(boxes: Box[], x: number, y: number): DropSpot | null {

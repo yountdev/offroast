@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
@@ -161,6 +161,69 @@ describe("Picker, ordered values", () => {
     await user.pointer([...grab(180), "[/MouseLeft]"]);
     expect(value()).toEqual(["Jasmine", "Plum", "Black tea"]);
     expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  // Safari doesn't focus a button when it's clicked.
+  it("takes the arrow keys after a click that didn't focus the note", async () => {
+    const { user, value } = setup(three);
+    await fireEvent.click(chip("Plum"));
+    await user.keyboard("{ArrowRight}");
+    expect(value()).toEqual(["Jasmine", "Plum", "Black tea"]);
+  });
+
+  const point = (type: string, target: Element | Window, init: PointerEventInit) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: init.pointerType ?? "mouse" } });
+    return fireEvent(target, event);
+  };
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+  it.each([
+    ["with a click after it", true],
+    ["without one", false],
+  ])("selects a note on a slow tap, %s", async (_, click) => {
+    setup(three);
+    const tap = async () => {
+      await point("pointerdown", chip("Plum"), { pointerType: "touch", clientX: 10, clientY: 10 });
+      await wait(260);
+      await point("pointermove", window, { pointerType: "touch", clientX: 12, clientY: 11 });
+      await point("pointerup", window, { pointerType: "touch", clientX: 12, clientY: 11 });
+      await wait(20);
+      if (click) await fireEvent.click(chip("Plum"), { detail: 1 });
+    };
+    await tap();
+    expect(chip("Plum").getAttribute("aria-pressed")).toBe("true");
+    await tap();
+    expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  const layOut = (top = 0) => {
+    const at = (el: HTMLElement, x: number, width: number) => (el.getBoundingClientRect = () => new DOMRect(x, top, width, 20));
+    at(chip("Plum").closest<HTMLElement>(".field")!, 0, 400);
+    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => at(chip(name).parentElement!, i * 100, 90));
+  };
+
+  it("keeps a dragged note under the pointer when the page scrolls", async () => {
+    setup(three);
+    layOut();
+    await point("pointerdown", chip("Plum"), { buttons: 1, clientX: 10, clientY: 10 });
+    await point("pointermove", window, { buttons: 1, clientX: 40, clientY: 10 });
+    layOut(-60);
+    await fireEvent.scroll(window);
+    expect(chip("Plum").parentElement!.style.transform).toBe("translate(30px, 60px)");
+    await point("pointerup", window, { clientX: 40, clientY: 10 });
+  });
+
+  it("doesn't drag after a right-click or a release it never saw", async () => {
+    const { value } = setup(three);
+    layOut();
+    await point("pointerdown", chip("Plum"), { buttons: 1, ctrlKey: true, clientX: 10, clientY: 10 });
+    await point("pointermove", window, { buttons: 1, clientX: 180, clientY: 10 });
+    expect(chip("Plum").parentElement!.style.transform).toBe("");
+    await point("pointerdown", chip("Plum"), { buttons: 1, clientX: 10, clientY: 10 });
+    await point("pointermove", window, { buttons: 0, clientX: 180, clientY: 10 });
+    await point("pointerup", window, { clientX: 180, clientY: 10 });
+    expect(value()).toEqual(["Plum", "Jasmine", "Black tea"]);
   });
 
   it("offers no moving for a single note or for lists without an order", () => {

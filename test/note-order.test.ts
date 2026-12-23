@@ -81,6 +81,34 @@ describe("tasting note order", () => {
     expect(await Promise.all([both, later, one].map((b) => notes(b.id)))).toEqual([["Plums", "Apple", "Plum", "Jasmine"], ["Plum", "Apple", "Plums"], ["Jasmine", "Plums", "Apple"]]);
   });
 
+  it("merges and undoes notes that have no position", async () => {
+    const add3 = () => add(["Plums", "Apple", "Plum"]);
+    const [from, into, neither] = [await add3(), await add3(), await add3()];
+    const id = (name: string) => from.tasting_notes.find((t) => t.name === name)!.id;
+    const clear = (bag: number, ...tags: string[]) => Promise.all(tags.map((t) => db().prepare("UPDATE bag_tags SET position = NULL WHERE bag_id = ? AND tag_id = ?").bind(bag, id(t)).run()));
+    await clear(from.id, "Plums");
+    await clear(into.id, "Plum");
+    await clear(neither.id, "Plums", "Plum");
+    const rows = async () => (await db().prepare("SELECT bag_id, tag_id, position FROM bag_tags ORDER BY bag_id, tag_id").all()).results;
+    const before = await rows();
+    const { undo } = await mergeOption(db(), OWNER_ID, { table: "tags", id: id("Plums"), into: id("Plum") });
+    expect(await Promise.all([from, into, neither].map((b) => notes(b.id)))).toEqual([["Apple", "Plum"], ["Plum", "Apple"], ["Apple", "Plum"]]);
+    await undoMerge(db(), OWNER_ID, mergeUndo.parse(JSON.parse(JSON.stringify(undo))));
+    expect(await rows()).toEqual(before);
+  });
+
+  it("ignores another account's bag in a forged undo", async () => {
+    await db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (77, 'other@example.com', randomblob(32), '2026-01-01', '2026-01-01')").run();
+    const theirs = await createBag(db(), 77, bagCreate.parse({ name: "Theirs", tasting_notes: ["Plum", "Apple"] }), TODAY);
+    const mine = await add(["Plums", "Plum"]);
+    const rows = async () => (await db().prepare("SELECT * FROM bag_tags WHERE bag_id = ? ORDER BY tag_id").bind(theirs.id).all()).results;
+    const before = await rows();
+    const { undo } = await mergeOption(db(), OWNER_ID, { table: "tags", id: mine.tasting_notes[0].id, into: mine.tasting_notes[1].id });
+    await undoMerge(db(), OWNER_ID, mergeUndo.parse({ ...undo, bags: [theirs.id, mine.id], added: [theirs.id], positions: [[theirs.id, 0, 5], [mine.id, 0, 1]] }));
+    expect(await rows()).toEqual(before);
+    expect(await notes(mine.id)).toEqual(["Plums", "Plum"]);
+  });
+
   it("still undoes a merge from a page loaded before the update", async () => {
     const bag = await add(["Plums", "Apple"]);
     const other = await add(["Plum"]);

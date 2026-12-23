@@ -2,7 +2,7 @@
   import Icon from "../Icon.svelte";
   import { tick, untrack } from "svelte";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
-  import { dropSpot, move, type DropSpot } from "./reorder";
+  import { dropSpot, move, type Box, type DropSpot } from "./reorder";
   import type { PickerOption } from "./types";
 
   interface Props {
@@ -134,9 +134,17 @@
   }
 
   function select(name: string) {
-    if (dragged) return;
     selected = selected === name ? null : name;
     announcement = selected ? `${name}, ${chosen.indexOf(name) + 1} of ${chosen.length}. Use the arrow keys, or the Earlier and Later buttons.` : "";
+    if (selected) focusNote(name);
+  }
+
+  // Safari doesn't focus a button when it's clicked, and the arrow keys need it.
+  const focusNote = (name: string) => chips[chosen.indexOf(name)]?.querySelector("button")?.focus({ preventScroll: true });
+
+  function onchipclick(event: MouseEvent, name: string) {
+    if (!dragged || !event.detail) select(name);
+    else if (selected === name) focusNote(name);
   }
 
   async function onchipkeydown(event: KeyboardEvent, name: string) {
@@ -159,16 +167,27 @@
   const HOLD = 220;
   const SLOP = 5;
   let drag = $state<{ name: string; dx: number; dy: number; spot: DropSpot | null } | null>(null);
-  let press: { name: string; id: number; x: number; y: number; boxes: DOMRect[]; hold?: ReturnType<typeof setTimeout> } | null = null;
-  // The click that ends a drag shouldn't also select the note.
+  // Positions are measured from the field's corner, so they hold when the page scrolls.
+  let field: HTMLElement;
+  let press: { name: string; id: number; x: number; y: number; at: { clientX: number; clientY: number }; moved: boolean; boxes: Box[]; hold?: ReturnType<typeof setTimeout> } | null = null;
+  // The click that ends a drag or a hold shouldn't also select the note. On touchscreens it can come a moment later.
   let dragged = false;
+  let settle: ReturnType<typeof setTimeout>;
+
+  function inField({ clientX, clientY }: { clientX: number; clientY: number }) {
+    const { left, top } = field.getBoundingClientRect();
+    return { x: clientX - left, y: clientY - top };
+  }
 
   function startDrag() {
     if (!press) return;
-    press.boxes = chips.slice(0, chosen.length).map((c) => c.getBoundingClientRect());
+    const { left, top } = field.getBoundingClientRect();
+    press.boxes = chips.slice(0, chosen.length).map((c) => {
+      const b = c.getBoundingClientRect();
+      return { left: b.left - left, right: b.right - left, top: b.top - top, bottom: b.bottom - top };
+    });
     drag = { name: press.name, dx: 0, dy: 0, spot: null };
     dragged = true;
-    selected = null;
     open = false;
   }
 
@@ -176,27 +195,42 @@
     clearTimeout(press?.hold);
     press = null;
     drag = null;
-    setTimeout(() => (dragged = false));
+    clearTimeout(settle);
+    settle = setTimeout(() => (dragged = false), 400);
   }
 
   function onpointerdown(event: PointerEvent, name: string) {
-    if (event.button !== 0 || press) return;
-    press = { name, id: event.pointerId, x: event.clientX, y: event.clientY, boxes: [] };
+    if (event.button !== 0 || event.ctrlKey || press) return;
+    dragged = false;
+    const { clientX, clientY } = event;
+    press = { name, id: event.pointerId, ...inField(event), at: { clientX, clientY }, moved: false, boxes: [] };
     // A finger has to hold first, so swiping over the notes still scrolls the page.
     if (event.pointerType === "touch") press.hold = setTimeout(startDrag, HOLD);
   }
 
   function onpointermove(event: PointerEvent) {
     if (!press || event.pointerId !== press.id) return;
-    const dx = event.clientX - press.x;
-    const dy = event.clientY - press.y;
-    if (!drag && Math.hypot(dx, dy) > SLOP) {
-      if (event.pointerType === "touch") return endPress();
-      startDrag();
+    // The button was let go where this page couldn't see it.
+    if (event.pointerType === "mouse" && event.buttons === 0) return endPress();
+    press.at = { clientX: event.clientX, clientY: event.clientY };
+    follow(event.pointerType === "touch");
+  }
+
+  function follow(touch = false) {
+    if (!press) return;
+    const { x, y } = inField(press.at);
+    const dx = x - press.x;
+    const dy = y - press.y;
+    if (!press.moved) {
+      if (Math.hypot(dx, dy) <= SLOP) return;
+      if (!drag && touch) return endPress();
+      if (!drag) startDrag();
+      press.moved = true;
+      selected = null;
     }
     if (!drag) return;
     const from = chosen.indexOf(drag.name);
-    const spot = dropSpot(press.boxes, event.clientX, event.clientY);
+    const spot = dropSpot(press.boxes, x, y);
     drag = { ...drag, dx, dy, spot: spot && spot.index !== from && spot.index !== from + 1 ? spot : null };
   }
 
@@ -205,6 +239,8 @@
     if (drag?.spot) {
       const { index } = drag.spot;
       moveTo(drag.name, index > chosen.indexOf(drag.name) ? index - 1 : index);
+    } else if (drag && !press?.moved) {
+      select(drag.name);
     }
     endPress();
   }
@@ -271,6 +307,7 @@
   {onpointermove}
   {onpointerup}
   onpointercancel={endPress}
+  onscrollcapture={() => drag && follow()}
   onkeydowncapture={(e) => {
     if (!drag || e.key !== "Escape") return;
     e.preventDefault();
@@ -288,6 +325,7 @@
   </div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
+    bind:this={field}
     use:holdStill
     class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
     onclick={(e) => {
@@ -312,7 +350,7 @@
               class={`touch-manipulation rounded border-0 bg-transparent p-0 font-ui text-inherit select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:outline-0 pointer-coarse:-my-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-8 ${held ? "cursor-grabbing" : "cursor-grab"}`}
               aria-pressed={selected === name}
               aria-describedby={`${uid}-move`}
-              onclick={() => select(name)}
+              onclick={(e) => onchipclick(e, name)}
               onpointerdown={(e) => onpointerdown(e, name)}
               onkeydown={(e) => onchipkeydown(e, name)}>{name}</button>
           {:else}
