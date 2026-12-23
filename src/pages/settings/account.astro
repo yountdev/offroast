@@ -5,7 +5,7 @@ import FeedbackLinks from "../../components/FeedbackLinks.astro";
 import ExportData from "../../components/ExportData.svelte";
 import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { listPasskeys } from "../../lib/auth/passkeys";
+import { listPasskeys, passkeyAccount } from "../../lib/auth/passkeys";
 import ConfirmIdentity from "../../components/account/ConfirmIdentity.svelte";
 import DeleteAccount from "../../components/account/DeleteAccount.svelte";
 import DeletedBags from "../../components/account/DeletedBags.svelte";
@@ -23,8 +23,9 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, { bags: exportBags, counts }, account, deleted] = await Promise.all([
+const [passkeys, { name: passkeyName }, { bags: exportBags, counts }, account, deleted] = await Promise.all([
   listPasskeys(env.DB, userId),
+  passkeyAccount(env.DB, userId),
   exportSummary(env.DB, userId),
   accountOverview(env.DB, Astro.locals.session!),
   listDeletedBags(env.DB, userId),
@@ -59,7 +60,7 @@ const EVENTS: Record<SecurityEvent, string> = {
 
   <section id="passkeys" class="settings-section">
     <h2>Passkeys</h2>
-    <p class="settings-intro">If you lose your passkeys, you can sign in with a link sent to your email.</p>
+    <p class="settings-intro">If you lose your passkeys, you can sign in with a link sent to your email.{passkeys.length > 0 && <Fragment> In your password manager, look for <strong class="font-semibold whitespace-nowrap text-ink">{passkeyName}</strong>. An older passkey may show an email instead.</Fragment>}</p>
     <Passkeys client:load initial={passkeys} prompt={fromEmail} />
   </section>
 

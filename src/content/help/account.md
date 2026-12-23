@@ -2,6 +2,10 @@
 
 With a passkey or an email link. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
 
+## Why does my passkey say Off Roast and a code?
+
+That’s the name your password manager shows for your account’s passkeys. It stays the same when you change your email, and it’s shown in [Settings, Account](app:/settings/account). An older passkey may still show an email address, and it still works.
+
 ## Why am I asked to confirm it’s me?
 
 Exporting data, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.

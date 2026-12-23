@@ -11,6 +11,7 @@ import {
   authenticationOptions,
   deletePasskey,
   listPasskeys,
+  passkeyAccount,
   registerPasskey,
   registrationOptions,
   renamePasskey,
@@ -135,6 +136,11 @@ export const server = {
 
     passkeys: defineAction({
       handler: (_input, ctx) => listPasskeys(env.DB, ctx.locals.session!.userId),
+    }),
+
+    /** Always the signed-in account, so a page can't rename anyone else's passkeys. */
+    passkeyAccount: defineAction({
+      handler: async (_input, ctx) => ({ rpId: env.RP_ID, ...(await passkeyAccount(env.DB, ctx.locals.session!.userId)) }),
     }),
 
     registerOptions: defineAction({

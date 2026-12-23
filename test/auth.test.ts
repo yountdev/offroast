@@ -4,7 +4,7 @@ import { unstable_readConfig } from "wrangler";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
 import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
-import { authenticationOptions, deletePasskey, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
+import { authenticationOptions, deletePasskey, passkeyAccount, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
@@ -166,7 +166,7 @@ describe("passkeys", () => {
     const mine = authenticator(rp.rpID, ORIGIN);
     const theirs = authenticator(rp.rpID, ORIGIN);
     const options = await registrationOptions(db(), OWNER_ID, rp);
-    expect(options.user).toMatchObject({ name: OWNER, id: Buffer.from("owner").toString("base64url") });
+    expect(options.user).toMatchObject({ id: Buffer.from("owner").toString("base64url") });
     expect(await registerPasskey(db(), rp, mine.register(options.challenge), "Mac", OWNER_ID)).toMatchObject({ name: "Mac" });
     const second = await registrationOptions(db(), other, rp);
     expect(second.excludeCredentials).toEqual([]);
@@ -197,6 +197,29 @@ describe("passkeys", () => {
     const again = await registrationOptions(db(), other, rp);
     expect(await registerPasskey(db(), rp, key.register(again.challenge), "stolen", other)).toBeNull();
     expect(await db().prepare("SELECT user_id FROM passkeys").first("user_id")).toBe(OWNER_ID);
+  });
+
+  test("are named after the account, never its email, and keep that name when the email changes", async () => {
+    const other = await addUser();
+    const before = await registrationOptions(db(), other, rp);
+    expect(before.user.name).toMatch(/^Off Roast [2-9B-DF-HJKMNP-TV-Z]{4}$/);
+    expect(before.user.displayName).toBe(before.user.name);
+    expect(await passkeyAccount(db(), other)).toEqual({ userId: before.user.id, name: before.user.name });
+
+    await db().prepare("UPDATE users SET email = 'moved@example.com' WHERE id = ?").bind(other).run();
+    const after = await registrationOptions(db(), other, rp);
+    expect(after.user).toEqual(before.user);
+    expect(JSON.stringify(after)).not.toMatch(/moved|new@/);
+    expect(await passkeyAccount(db(), other)).toEqual({ userId: before.user.id, name: before.user.name });
+  });
+
+  test("each account gets its own id and name to rename with", async () => {
+    const mine = await passkeyAccount(db(), OWNER_ID);
+    const theirs = await passkeyAccount(db(), await addUser());
+    // The owner's first passkeys were made under this id, so renaming has to use it.
+    expect(mine.userId).toBe(Buffer.from("owner").toString("base64url"));
+    expect(theirs.userId).not.toBe(mine.userId);
+    await expect(passkeyAccount(db(), 999)).rejects.toThrow("No such user");
   });
 
   test("a sign-in challenge works once", async () => {
