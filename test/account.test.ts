@@ -299,3 +299,19 @@ test("the purge list forgets accounts after 100 days", async () => {
   expect(await ledger()).toEqual([]);
   expect(await d1.bucket.head("images/bags/keep.jpg")).not.toBeNull();
 });
+
+test("a purge only takes the account's own photos, from every page of the listing", async () => {
+  const OTHERS = OTHER * 10;
+  await db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'c@example.com', X'20', '', '')").bind(OTHERS).run();
+  const photo = (userId: number, n: number) => `users/${userId}/images/bags/${n}-x.jpg`;
+  for (const n of [1, 2, 3]) await d1.bucket.put(photo(OTHER, n), "x");
+  await d1.bucket.put(photo(OTHERS, 1), "x");
+  await askToDelete(OTHER);
+  const paged = bucketWith({ list: ((options: R2ListOptions) => d1.bucket.list({ ...options, limit: 1 })) as R2Bucket["list"] });
+  expect(await purgeAccounts(db(), paged, DUE)).toBe(1);
+  expect(await photosOf(OTHER)).toBe(0);
+  expect(await photosOf(OTHERS)).toBe(1);
+
+  for (const c of ["b", "c"]) await d1.bucket.put(PURGED_PREFIX + c.repeat(64), "2026-12-17");
+  expect(await prunePurgeList(paged, Date.now() + 101 * DAY)).toBe(3);
+});

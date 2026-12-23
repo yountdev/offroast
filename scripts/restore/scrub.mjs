@@ -1,21 +1,22 @@
 // Works out how to clean a restored database before it goes live, and prints SQL for you to review and run.
-// It only reads files. The steps are in docs/restore.md.
+// It never touches Cloudflare. It only changes files with --delete-photos. The steps are in docs/restore.md.
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { OWNED, PURGED_DAYS, purgedKey } from "../../src/lib/auth/purged.ts";
+import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "../../src/lib/auth/purged.ts";
 import { reorderDump } from "./reorder-dump.mjs";
 
-const USAGE = `Usage: node scripts/restore/scrub.mjs restored.sql --purged LIST (--before before.sql | --no-before) [--delete 12,34] [--photos DIR] > scrub.sql
+const USAGE = `Usage: node scripts/restore/scrub.mjs restored.sql --purged LIST (--before before.sql | --no-before) [--delete 12,34] [--photos DIR [--delete-photos]] > scrub.sql
 
   restored.sql   an export of the restored database, after its migrations ran
-  --purged       the purge list: a folder of its files, or a saved listing of ledger/purged/
+  --purged       the purge list: a saved listing of ledger/purged/, a folder of its files, or "none" if there isn't one
   --before       an export of the live database from just before the restore
   --no-before    there isn't one, because it can't be read
   --delete       ids of restored accounts to delete as well, when they aren't on the purge list
-  --photos       unpacked off-site photos. Deletes the ones the cleaned database doesn't use`;
+  --photos       unpacked off-site photos. Lists the ones the cleaned database doesn't use
+  --delete-photos  deletes the photos that --photos lists`;
 
 const DAY = 86_400_000;
 const GRACE_DAYS = 7;
@@ -29,15 +30,37 @@ export function loadDump(sql) {
   return db;
 }
 
-/** Reads the hashes from file names, or from any listing that has them. */
+const HASH = /^[0-9a-f]{64}$/;
+const LIST_PAGE = 1000;
+
+/** Refuses anything that isn't clearly a whole list, since a missing entry brings a deleted account back. */
 export function readPurged(path) {
-  if (statSync(path).isDirectory()) return new Set(readdirSync(path, { recursive: true }).flatMap((name) => /(?:^|\/)([0-9a-f]{64})$/.exec(name)?.[1] ?? []));
-  const listing = readFileSync(path, "utf8");
-  if (/"is_truncated"\s*:\s*true/.test(listing)) throw new Error("The purge list is cut off. List it again with more per page.");
-  const hashes = new Set(listing.match(/\b[0-9a-f]{64}\b/g));
-  // An error message saved by mistake would otherwise pass for an empty list.
-  if (!hashes.size && !/^\s*\[\s*\]\s*$/m.test(listing)) throw new Error("That isn't a purge list. An empty one is [].");
-  return hashes;
+  if (path === "none") return new Set();
+  const stats = statSync(path, { throwIfNoEntry: false });
+  if (!stats) throw new Error(`${path} doesn't exist. If the off-site copy has no ledger folder, no account had been purged when it was made, so use --purged none.`);
+  if (stats.isDirectory()) {
+    const names = readdirSync(path).filter((name) => HASH.test(name));
+    if (!names.length) throw new Error(`${path} has no purge list entries. Point --purged at the ledger/purged folder itself.`);
+    return new Set(names);
+  }
+
+  const listing = readFileSync(path, "utf8").trim();
+  const lines = listing.split(/\s+/);
+  if (lines.every((line) => HASH.test(line))) return new Set(lines);
+  if (/"is_truncated"\s*:\s*"?true/.test(listing)) throw new Error("The purge list is cut off. List it again with more per page.");
+  let entries;
+  try {
+    entries = JSON.parse(/^\[[\s\S]*\]$/m.exec(listing)[0]);
+  } catch {
+    throw new Error("That isn't a whole purge list. An empty one is [].");
+  }
+  if (entries.length >= LIST_PAGE) throw new Error(`The purge list has ${entries.length} entries, so it may be cut off. Download the files and use the folder.`);
+  return new Set(
+    entries.map(({ key }) => {
+      if (!key?.startsWith(PURGED_PREFIX) || !HASH.test(key.slice(PURGED_PREFIX.length))) throw new Error(`Not a purge list entry: ${key}`);
+      return key.slice(PURGED_PREFIX.length);
+    }),
+  );
 }
 
 const accounts = async (db) => {
@@ -66,6 +89,14 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
   const report = [];
   const ids = (list) => (list.length ? `${list.length} (account ${list.join(", ")})` : "0");
 
+  const nowIso = new Date(now).toISOString();
+  /** A few changes are normal. A lot of them can mean the live database was damaged. */
+  const checkShare = (what, count, total) => {
+    if (count && (count === total || (count > 1 && count / total >= 0.25))) {
+      report.push(`CHECK: ${what} for ${count} of ${total} accounts. If that's from the failure, before.sql can't be trusted. Use --no-before.`);
+    }
+  };
+
   // Rows are found by the account's random id, which is never reused.
   const owner = (key) => `(SELECT id FROM users WHERE webauthn_user_id = X'${key}')`;
 
@@ -78,6 +109,23 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
   const onList = doomed.filter(([, user]) => purged.has(user.hash)).map(([, user]) => user.id);
   report.push(`Delete accounts on the purge list: ${ids(onList)}`);
   if (alsoDelete.length) report.push(`Delete accounts you chose: ${ids(alsoDelete)}`);
+  const active = then ? doomed.filter(([key]) => then.has(key) && !(then.get(key).deleting_at <= nowIso && then.get(key).deleting_at)).map(([, user]) => user.id) : [];
+  if (active.length) report.push(`CHECK: about to delete accounts that were still active before the restore: ${ids(active)}`);
+  if (doomed.length) {
+    report.push("DELETE THESE PHOTOS from offroast-backups before reopening, with the slash at the end:");
+    for (const [, user] of doomed) {
+      report.push(`  users/${user.id}/`);
+      const elsewhere = restored
+        .prepare("SELECT image_key FROM bags WHERE user_id = ?1 UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1")
+        .all(user.id)
+        .filter((row) => row.image_key && !row.image_key.startsWith(`users/${user.id}/`));
+      for (const row of elsewhere) report.push(`  ${row.image_key}`);
+    }
+  }
+  const unlisted = doomed.filter(([, user]) => !purged.has(user.hash));
+  if (unlisted.length) {
+    report.push("ADD TO THE PURGE LIST, so a later restore deletes them too:", ...unlisted.map(([, user]) => `  ${PURGED_PREFIX}${user.hash}`));
+  }
   for (const [key] of doomed) {
     for (const table of OWNED) sql.push(`DELETE FROM ${table} WHERE user_id = ${owner(key)};`);
     sql.push(`DELETE FROM users WHERE webauthn_user_id = X'${key}';`);
@@ -89,6 +137,7 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
 
     const moved = both.filter(({ user, live }) => user.email !== live.email);
     report.push(`Carry over a changed email: ${ids(moved.map(({ user }) => user.id))}`);
+    checkShare("the email changes", moved.length, both.length);
     // Two accounts can have swapped addresses, so clear them all before setting any.
     for (const { key, user } of moved) sql.push(`UPDATE users SET email = 'restoring-${user.id}' WHERE webauthn_user_id = X'${key}';`);
     for (const { key, live } of moved) sql.push(`UPDATE users SET email = ${text(live.email)}, verified_at = ${text(live.verified_at)} WHERE webauthn_user_id = X'${key}';`);
@@ -98,11 +147,13 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
       return passkeyIds(restored, user.id).filter((id) => !kept.has(id)).map((id) => ({ id, user }));
     });
     report.push(`Remove passkeys that were removed since the backup: ${removed.length}${removed.length ? ` (account ${[...new Set(removed.map(({ user }) => user.id))].join(", ")})` : ""}`);
+    checkShare("passkeys are removed", new Set(removed.map(({ user }) => user.id)).size, both.filter(({ user }) => passkeyIds(restored, user.id).length).length);
     for (const { id } of removed) sql.push(`DELETE FROM passkeys WHERE id = ${text(id)};`);
 
     const closing = both.filter(({ user, live }) => user.deleting_at !== live.deleting_at);
     report.push(`Carry over a deletion that was asked for: ${ids(closing.filter(({ live }) => live.deleting_at).map(({ user }) => user.id))}`);
     report.push(`Carry over a deletion that was canceled: ${ids(closing.filter(({ live }) => !live.deleting_at).map(({ user }) => user.id))}`);
+    checkShare("the deletion date changes", closing.length, both.length);
     for (const { key, live } of closing) sql.push(`UPDATE users SET deleting_at = ${text(live.deleting_at)} WHERE webauthn_user_id = X'${key}';`);
 
     const missing = [...current].filter(([key]) => !then.has(key)).map(([, user]) => user.id);
@@ -112,8 +163,8 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
         "  They were purged before the list existed, or lost in the failure. To delete them, run this again with --delete and their ids.",
       );
     }
-    const lost = [...then].filter(([key, live]) => !current.has(key) && !purged.has(live.hash) && !doomed.some(([k]) => k === key)).length;
-    if (lost) report.push(`TELL THEM: ${lost} accounts were created after the backup, so they aren't in it. They need to sign up again.`);
+    const lost = [...then].filter(([key, live]) => !current.has(key) && !purged.has(live.hash) && !doomed.some(([k]) => k === key)).map(([, live]) => live.id);
+    if (lost.length) report.push(`TELL THEM: accounts created after the backup aren't in it: ${ids(lost)}. They need to sign up again.`);
 
     const system = (db) => new Map(db.prepare("SELECT key, value FROM settings WHERE user_id = 0").all().map((row) => [row.key, row.value]));
     const [old, live] = [system(restored), system(before)];
@@ -126,7 +177,9 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
     for (const invite of spent) sql.push(`UPDATE invites SET uses = ${invite.uses} WHERE code_hash = ${text(invite.code_hash)};`);
   } else {
     // Any of these could have been canceled since the backup, and deleting can't be undone.
-    const closing = [...current].filter(([, user]) => user.deleting_at);
+    // Skips dates that are already far enough off, so running this again finds nothing.
+    const soon = new Date(now + (GRACE_DAYS - 1) * DAY).toISOString();
+    const closing = [...current].filter(([, user]) => user.deleting_at && user.deleting_at < soon);
     const until = new Date(now + GRACE_DAYS * DAY).toISOString();
     report.push(`Give accounts waiting to be deleted ${GRACE_DAYS} more days: ${ids(closing.map(([, user]) => user.id))}`);
     for (const [key] of closing) sql.push(`UPDATE users SET deleting_at = ${text(until)} WHERE webauthn_user_id = X'${key}';`);
@@ -166,21 +219,27 @@ export async function applyScrub(db, sql, purged) {
   if ([...(await accounts(db)).values()].some((user) => purged.has(user.hash))) throw new Error("An account on the purge list is still there");
 }
 
+const PHOTO = /^(?:users\/\d+\/)?images\/bags\/\d+-[\w-]+\.(?:jpg|png|webp|avif|gif)$/;
+
 /** Photos in the folder that no bag uses, such as a purged account's. */
 export function unusedPhotos(db, dir) {
-  const used = new Set(db.prepare("SELECT image_key FROM bags WHERE image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE image_key IS NOT NULL").all().map((row) => row.image_key));
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
+  const stray = readdirSync(dir).filter((name) => !["users", "images", "ledger", ".DS_Store"].includes(name));
+  if (stray.length) throw new Error(`${dir} isn't the unpacked photos folder. It also has ${stray.slice(0, 3).join(", ")}.`);
+  const photos = readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
-    .filter((key) => /^(?:users|images)\//.test(key) && !used.has(key));
+    .filter((key) => PHOTO.test(key));
+  if (!photos.length) throw new Error(`${dir} has no photos from the app`);
+  const used = new Set(db.prepare("SELECT image_key FROM bags WHERE image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE image_key IS NOT NULL").all().map((row) => row.image_key));
+  return photos.filter((key) => !used.has(key));
 }
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { purged: { type: "string" }, before: { type: "string" }, "no-before": { type: "boolean" }, delete: { type: "string" }, photos: { type: "string" } },
+    options: { purged: { type: "string" }, before: { type: "string" }, "no-before": { type: "boolean" }, delete: { type: "string" }, photos: { type: "string" }, "delete-photos": { type: "boolean" } },
   });
-  if (positionals.length !== 1 || !values.purged || Boolean(values.before) === Boolean(values["no-before"])) throw new Error(USAGE);
+  if (positionals.length !== 1 || !values.purged || Boolean(values.before) === Boolean(values["no-before"]) || (values["delete-photos"] && !values.photos)) throw new Error(USAGE);
   const alsoDelete = (values.delete?.split(",") ?? []).map(Number);
   if (alsoDelete.some((id) => !Number.isInteger(id) || id < 1)) throw new Error("--delete takes account ids, such as 12,34");
 
@@ -192,8 +251,8 @@ async function main() {
   await applyScrub(restored, sql, purged);
   if (values.photos) {
     const unused = unusedPhotos(restored, values.photos);
-    for (const key of unused) rmSync(join(values.photos, key));
-    console.error(`Deleted photos no bag uses from ${values.photos}: ${unused.length}`);
+    console.error([`${values["delete-photos"] ? "Deleted" : "Would delete, with --delete-photos,"} photos no bag uses: ${unused.length}`, ...unused.map((key) => `  ${key}`)].join("\n"));
+    if (values["delete-photos"]) for (const key of unused) rmSync(join(values.photos, key));
   }
   process.stdout.write(sql);
   console.error("\nThis worked on a local copy. Nothing has changed in Cloudflare. Read the SQL, then run it on the restored database.");

@@ -15,6 +15,10 @@ Time Travel can also put the live database back to any minute in the last 30 day
 Both bring back signed-out devices, removed passkeys, old email addresses and deleted accounts, so the site stays in
 maintenance until step 5 has cleaned them up.
 
+Wrangler and `cf` both need to be signed in to the Cloudflare account with the live database, with permission to change D1
+and R2 and to stop Workflows. Check with `npx wrangler whoami` and `cf auth whoami`. `cf` can't replace Wrangler here, because it can't
+export or import a database.
+
 Work in the folder for production exports:
 
 ```sh
@@ -28,8 +32,19 @@ export CLOUDFLARE_ACCOUNT_ID=...   # in .github/workflows/deploy.yml
 Set `MAINTENANCE` to `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`, then merge and deploy. Everyone sees a
 maintenance page, and the scheduled jobs in both Workers stop. That includes the nightly dump, so a half-finished restore is never saved.
 
-In a hurry, change the variable on both Workers in the Cloudflare dashboard first. The next deploy goes back to what
-the files say, so change them too.
+**If the database can't be read, or you're in a hurry,** change the variable on both Workers in the Cloudflare dashboard first. A deploy reads the
+database before it updates the Workers, so with the database down it fails and the site stays up. Merge the change to both files anyway:
+the next deploy that works goes back to what the files say.
+
+Before going on, check that the site shows the maintenance page and that no backup is still running. One that started
+earlier may not see the change, and a dump can't be replaced once it's saved:
+
+```sh
+npx wrangler workflows instances list offroast-backup --status running
+npx wrangler workflows instances list offroast-backup --status queued
+```
+
+Wait for any to finish, or stop them with `npx wrangler workflows instances terminate offroast-backup ID`.
 
 ### 2. Save the current database and the purge list
 
@@ -39,13 +54,25 @@ The export has email changes, removed passkeys and account deletions from after 
 npx wrangler d1 export offroast --remote --config wrangler.jsonc --output $X/before.sql
 ```
 
-If it can't be read, carry on without it. The purge list has every account deleted in the last 100 days:
+Leave it out if it can't be read, or if the failure changed accounts, emails or passkeys, such as a bad migration or someone getting in.
+The cleanup would copy that damage onto the good backup.
+
+The purge list has every account deleted in the last 100 days:
 
 ```sh
 cf r2 objects list --bucket-name offroast-backups --prefix ledger/purged/ --per-page 1000 > $X/purged.json 2>&1
 ```
 
+It has to be a complete list. The script stops if it's cut off, or if it's an error message.
+
 ### 3. Restore
+
+**Before any deploy in this step,** check that `main` says `"MAINTENANCE": "1"` in both files. Otherwise the deploy reopens the site
+on a database that hasn't been cleaned up:
+
+```sh
+git fetch origin && git grep '"MAINTENANCE"' origin/main -- wrangler.jsonc workers/backup/wrangler.jsonc
+```
 
 **With Time Travel**, which replaces the live database in place. Write down the bookmark it prints, since it undoes the restore:
 
@@ -91,24 +118,40 @@ Without `before.sql`, use `--no-before`. The script tries the cleanup on a local
 - signs everyone out, and clears unused sign-in links and codes
 - deletes accounts on the purge list, with their data
 - carries over current email addresses, removed passkeys, and account deletions asked for or canceled since the backup.
-  With `--no-before` it can't, so accounts waiting to be deleted get 7 more days, in case one was canceled
+  With `--no-before` it can't, so accounts waiting to be deleted get up to 7 more days, in case one was canceled
 
 Read what it prints. Sort out every `CHECK` line, and keep the `TELL` lines for the email to members. It names accounts by
 id, never by address.
 
 One `CHECK` needs a decision: a restored account that's missing from `before.sql` and isn't on the purge list. Either it was
 deleted before the list existed (December 2026), or the failure you're recovering from lost it. To delete it, run the script again with
-`--delete` and its id.
+`--delete` and its id. Then add it to the purge list, using the name the script prints, so a later restore deletes it too:
+
+```sh
+date -u +%F > $X/today.txt
+npx wrangler r2 object put offroast-backups/ledger/purged/NAME --remote --content-type text/plain --file $X/today.txt
+```
 
 ### 5. Clean up and check
 
-Read `scrub.sql`, then run it:
+Read `scrub.sql`, then run it. After Time Travel, use `offroast` instead of `offroast-restored` in this step too:
 
 ```sh
 npx wrangler d1 execute offroast-restored --remote --config wrangler.jsonc --file $X/scrub.sql
 ```
 
-Export the database again and run step 4 on the new file. It should find nothing left to clear, delete or carry over. Then check the counts:
+Export the database again and run step 4 on the new file, without `--delete`. Every count of things to clear, delete or carry over should be 0.
+`CHECK` and `TELL` lines you've already dealt with can still show.
+
+Next, delete the photos under `DELETE THESE PHOTOS` from the first run. The cleanup removed the rows the app would have found them by, so
+nothing else will. List each folder, with the slash at the end so `users/12/` doesn't match `users/120/`, and delete what it shows:
+
+```sh
+cf r2 objects list --bucket-name offroast-backups --prefix users/12/ --per-page 1000
+cf r2 objects delete KEY --bucket-name offroast-backups
+```
+
+Do this before reopening, because a new account can get the same number. Then check the counts:
 
 ```sh
 npx wrangler d1 execute offroast-restored --remote --config wrangler.jsonc --command "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM bags) AS bags, (SELECT count(*) FROM sessions) AS sessions"
@@ -131,8 +174,11 @@ and in step 4 run this before uploading them:
 node scripts/restore/scrub.mjs $X/restored.sql --no-before --purged $X/photos/ledger/purged --photos $X/photos > $X/scrub.sql
 ```
 
-`--photos` deletes unpacked photos that no bag uses, so a deleted account's photos aren't uploaded again. Accounts deleted after the copy was
-made aren't on its list, and nothing else records them.
+If there's no `ledger` folder, no account had been purged when the copy was made, so use `--purged none`.
+
+`--photos` lists the unpacked photos that no bag uses, such as a deleted account's. Read the list, then run the command again with
+`--delete-photos` added, so they aren't uploaded. This takes the place of deleting photos in step 5. Accounts deleted after the
+copy was made aren't on its list, and nothing else records them.
 
 ## From a JSON backup
 

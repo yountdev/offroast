@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { beforeAll, expect, test } from "vitest";
-import { applyScrub, loadDump, planScrub, unusedPhotos } from "../scripts/restore/scrub.mjs";
+import { applyScrub, loadDump, planScrub, readPurged, unusedPhotos } from "../scripts/restore/scrub.mjs";
 import { purgedKey } from "../src/lib/auth/purged";
 
 const NOW = Date.parse("2027-01-20T12:00:00Z");
@@ -22,16 +22,16 @@ const hash = async (id: string) => (await purgedKey(new Uint8Array(bytes(id)))).
 const list = async (...ids: string[]) => new Set(await Promise.all(ids.map(hash)));
 
 /** Each account gets a bag with a photo, a tag, a setting, a session with a device, and a passkey. */
-function database(people: { id: number; key: string; email?: string; deleting?: string; passkeys?: string[] }[]) {
+function database(people: { id: number; key: string; email?: string; verified?: string; deleting?: string; passkeys?: string[] }[]) {
   const db = new DatabaseSync(":memory:");
   db.exec(migrations);
   db.exec("PRAGMA foreign_keys = ON; DELETE FROM settings; DELETE FROM tombstones; DELETE FROM users WHERE id = 1");
   const run = (sql: string, ...values: (string | number | Buffer | null)[]) => db.prepare(sql).run(...values);
-  for (const { id, key, email = `${key}@example.com`, deleting = null, passkeys = [`${key}-phone`] } of people) {
-    run("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, ?, ?, ?)", id, email, bytes(key), BACKUP, BACKUP, deleting);
+  for (const { id, key, email = `${key}@example.com`, verified = BACKUP, deleting = null, passkeys = [`${key}-phone`] } of people) {
+    run("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, ?, ?, ?)", id, email, bytes(key), BACKUP, verified, deleting);
     run("INSERT INTO roasters (id, user_id, name) VALUES (?, ?, 'It''s; Sey')", id, id);
     run("INSERT INTO tags (id, user_id, kind, name) VALUES (?, ?, 'tasting_note', 'Plum')", id, id);
-    run("INSERT INTO bags (id, user_id, name, roaster_id, image_key, created_at, updated_at) VALUES (?, ?, 'Bag', ?, ?, ?, ?)", id, id, id, `users/${id}/images/bags/${key}.jpg`, BACKUP, BACKUP);
+    run("INSERT INTO bags (id, user_id, name, roaster_id, image_key, created_at, updated_at) VALUES (?, ?, 'Bag', ?, ?, ?, ?)", id, id, id, `users/${id}/images/bags/${id}-${key}.jpg`, BACKUP, BACKUP);
     run("INSERT INTO bag_tags (bag_id, tag_id, user_id) VALUES (?, ?, ?)", id, id, id);
     run("INSERT INTO settings (user_id, key, value) VALUES (?, 'weekly_grams', '250')", id);
     run("INSERT INTO sessions (id_hash, method, created_at, expires_at, user_id) VALUES (?, 'email', ?, ?, ?)", `s-${key}`, BACKUP, LATER, id);
@@ -76,9 +76,10 @@ test("a new account that reused a purged one's id isn't mistaken for it", async 
 
 test("an old email address stops working, even when two accounts swapped", async () => {
   const restored = database([{ id: 1, key: "a" }, { id: 2, key: "b" }, { id: 3, key: "c" }]);
-  const before = database([{ id: 1, key: "a", email: "b@example.com" }, { id: 2, key: "b", email: "a@example.com" }, { id: 3, key: "c", email: "o'c@example.com" }]);
+  const before = database([{ id: 1, key: "a", email: "b@example.com" }, { id: 2, key: "b", email: "a@example.com" }, { id: 3, key: "c", email: "o'c@example.com", verified: LATER }]);
   const { text } = await scrub(restored, { before, purged: new Set() });
   expect(emails(restored)).toEqual({ 1: "b@example.com", 2: "a@example.com", 3: "o'c@example.com" });
+  expect(all(restored, "SELECT verified_at FROM users WHERE id = 3")).toEqual([{ verified_at: LATER }]);
   expect(text).not.toContain("@");
 });
 
@@ -117,7 +118,7 @@ test("reports later sign-ups, app settings and spent invites", async () => {
   invite(before, 1);
   restored.exec("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')");
   const { text } = await scrub(restored, { before, purged: new Set() });
-  expect(text).toContain("TELL THEM: 1 accounts were created after the backup");
+  expect(text).toContain("accounts created after the backup aren't in it: 1 (account 2)");
   expect(text).toContain("signup_mode is open. It was not set");
   expect(all(restored, "SELECT uses FROM invites")).toEqual([{ uses: 1 }]);
 });
@@ -154,10 +155,10 @@ test("the command prints SQL that works on the restored database, and only touch
     const restored = dump(database([{ id: 1, key: "a" }, { id: 2, key: "gone" }]));
     await writeFile(at("restored.sql"), restored);
     await writeFile(at("before.sql"), dump(database([{ id: 1, key: "a", email: "new@example.com" }])));
-    await writeFile(at("list.json"), JSON.stringify({ result: [{ key: `ledger/purged/${await hash("gone")}` }], result_info: { is_truncated: false } }, null, 2));
+    await writeFile(at("list.json"), JSON.stringify([{ key: `ledger/purged/${await hash("gone")}` }], null, 2));
     for (const [id, key] of [[1, "a"], [2, "gone"]]) {
       await mkdir(at(`photos/users/${id}/images/bags`), { recursive: true });
-      await writeFile(at(`photos/users/${id}/images/bags/${key}.jpg`), "x");
+      await writeFile(at(`photos/users/${id}/images/bags/${id}-${key}.jpg`), "x");
     }
     await mkdir(at("photos/ledger/purged"), { recursive: true });
     await writeFile(at(`photos/ledger/purged/${await hash("gone")}`), "2027-01-18");
@@ -170,22 +171,126 @@ test("the command prints SQL that works on the restored database, and only touch
     expect(stderr).toContain("~/offroast-exports");
     expect(stderr).not.toContain("@example.com");
     expect(await readFile(at("restored.sql"), "utf8")).toBe(restored);
-    expect(unusedPhotos(cleaned, at("photos"))).toEqual(["users/2/images/bags/gone.jpg"]);
+    expect(unusedPhotos(cleaned, at("photos"))).toEqual(["users/2/images/bags/2-gone.jpg"]);
 
     await cli(at("restored.sql"), "--no-before", "--purged", at("photos/ledger/purged"), "--photos", at("photos"));
+    expect(unusedPhotos(cleaned, at("photos"))).toHaveLength(1);
+    await cli(at("restored.sql"), "--no-before", "--purged", at("photos/ledger/purged"), "--photos", at("photos"), "--delete-photos");
     expect(unusedPhotos(cleaned, at("photos"))).toEqual([]);
-    expect(await readdir(at("photos/users/1/images/bags"))).toEqual(["a.jpg"]);
+    expect(await readdir(at("photos/users/1/images/bags"))).toEqual(["1-a.jpg"]);
     expect(await readdir(at("photos/ledger/purged"))).toHaveLength(1);
 
     await expect(cli(at("restored.sql"), "--purged", at("list.json"))).rejects.toThrow("Usage");
     await expect(cli(at("restored.sql"), "--no-before")).rejects.toThrow("Usage");
-    await writeFile(at("cut.json"), '{"result_info":{"is_truncated": true}}');
-    await expect(cli(at("restored.sql"), "--no-before", "--purged", at("cut.json"))).rejects.toThrow("cut off");
-    await writeFile(at("error.txt"), "Authentication error [code: 10000]");
-    await expect(cli(at("restored.sql"), "--no-before", "--purged", at("error.txt"))).rejects.toThrow("isn't a purge list");
-    await writeFile(at("empty.json"), "[]\n");
-    expect((await cli(at("restored.sql"), "--no-before", "--purged", at("empty.json"))).stderr).toContain("Purge list: 0 accounts. CHECK");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+async function folder(files: Record<string, string>, use: (dir: string) => Promise<void> | void) {
+  const dir = await mkdtemp(join(tmpdir(), "scrub-"));
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(join(dir, name, ".."), { recursive: true });
+      await writeFile(join(dir, name), text);
+    }
+    await use(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("only a whole purge list is accepted", async () => {
+  const h = "a".repeat(64);
+  const entry = { key: `ledger/purged/${h}` };
+  const pretty = JSON.stringify([entry, { key: `ledger/purged/${"b".repeat(64)}` }], null, 2);
+  await folder(
+    {
+      whole: pretty,
+      info: `result_info: {"is_truncated":"false"}\n${pretty}`,
+      hashes: `${h}\n`,
+      empty: "[]\n",
+      cut: `result_info: {"cursor":"x","is_truncated":true,"per_page":1}\n${pretty}`,
+      cutLocal: `result_info: {"is_truncated":"true"}\n${pretty}`,
+      half: pretty.slice(0, -10),
+      full: JSON.stringify(Array(1000).fill(entry)),
+      other: '[{"key":"nightly/x.json"}]',
+      error: "Authentication error [code: 10000]",
+      blank: "",
+      "nothing/photo.jpg": "",
+      [`list/${h}`]: "",
+    },
+    (dir) => {
+      const read = (name: string) => readPurged(join(dir, name));
+      for (const name of ["whole", "info"]) expect(read(name).size).toBe(2);
+      for (const name of ["hashes", "list"]) expect([...read(name)]).toEqual([h]);
+      expect(read("empty").size).toBe(0);
+      expect(readPurged("none").size).toBe(0);
+      for (const name of ["cut", "cutLocal"]) expect(() => read(name)).toThrow("cut off");
+      for (const name of ["half", "error", "blank"]) expect(() => read(name)).toThrow("isn't a whole purge list");
+      expect(() => read("full")).toThrow("may be cut off");
+      expect(() => read("other")).toThrow("Not a purge list entry");
+      expect(() => read("nothing")).toThrow("no purge list entries");
+      expect(() => read("missing")).toThrow("--purged none");
+    },
+  );
+});
+
+test("only an unpacked photos folder is accepted", async () => {
+  const db = database([{ id: 1, key: "a" }]);
+  const mine = "users/1/images/bags/1-a.jpg";
+  await folder({ [mine]: "", "images/bags/9-old.png": "", "users/1/notes.txt": "", "ledger/purged/x": "" }, (dir) => expect(unusedPhotos(db, dir)).toEqual(["images/bags/9-old.png"]));
+  await folder({ [`photos/${mine}`]: "" }, (dir) => expect(() => unusedPhotos(db, dir)).toThrow("isn't the unpacked photos folder"));
+  await folder({ [mine]: "", "package.json": "" }, (dir) => expect(() => unusedPhotos(db, dir)).toThrow("package.json"));
+  await folder({ "images/logo.png": "", "users/list.ts": "" }, (dir) => expect(() => unusedPhotos(db, dir)).toThrow("no photos from the app"));
+});
+
+test("names the photos to delete, and the accounts to add to the purge list", async () => {
+  const people = [{ id: 1, key: "a" }, { id: 2, key: "listed" }, { id: 3, key: "chosen" }];
+  const restored = database(people);
+  restored.exec("UPDATE bags SET image_key = 'images/bags/2-old.jpg' WHERE id = 2");
+  const { report } = await scrub(restored, { before: database([people[0]!]), purged: await list("listed"), alsoDelete: [3] });
+  for (const line of ["  users/2/", "  images/bags/2-old.jpg", "  users/3/", `  ledger/purged/${await hash("chosen")}`]) expect(report).toContain(line);
+  expect(report).not.toContain(`  ledger/purged/${await hash("listed")}`);
+  expect(report).not.toContain("  users/1/");
+});
+
+test("flags deleting an account that was still active", async () => {
+  const people = [{ id: 1, key: "a" }, { id: 2, key: "active" }, { id: 3, key: "chosen" }];
+  const late = [people[0]!, people[1]!, { ...people[2]!, deleting: BACKUP }];
+  const { text } = await scrub(database(people), { before: database(late), purged: await list("active"), alsoDelete: [3] });
+  expect(text).toContain("CHECK: about to delete accounts that were still active before the restore: 1 (account 2)");
+});
+
+test("flags a live database that looks damaged, but not a few normal changes", async () => {
+  const people = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, key: `p${i}` }));
+  const damaged = await scrub(database(people), { before: database(people.map((p) => ({ ...p, email: `x${p.id}@example.com`, passkeys: [], deleting: LATER }))), purged: new Set() });
+  for (const what of ["the email changes", "passkeys are removed", "the deletion date changes"]) expect(damaged.text).toContain(`CHECK: ${what} for 8 of 8 accounts`);
+  const normal = await scrub(database(people), { before: database(people.map((p) => (p.id === 1 ? { ...p, email: "x@example.com", passkeys: [], deleting: LATER } : p))), purged: new Set() });
+  expect(normal.text).not.toContain("CHECK");
+});
+
+test.each([true, false])("a second run finds nothing left (live database readable: %s)", async (readable) => {
+  const people = [{ id: 1, key: "a" }, { id: 2, key: "closing", deleting: BACKUP }, { id: 3, key: "gone" }];
+  const restored = database(people);
+  const options = { before: readable ? database([{ id: 1, key: "a", email: "new@example.com" }, people[1]!]) : null, purged: await list("gone") };
+  await scrub(restored, options);
+  const again = await scrub(restored, options);
+  expect(again.sql.trim().split("\n")).toEqual(["devices", "sessions", "login_tokens", "auth_challenges"].map((t) => `DELETE FROM ${t};`));
+});
+
+test("the trial run refuses a copy that isn't clean", async () => {
+  const purged = await list("gone");
+  const clear = "DELETE FROM devices; DELETE FROM sessions; DELETE FROM login_tokens; DELETE FROM auth_challenges;\n";
+  await expect(applyScrub(database([{ id: 2, key: "gone" }]), clear, purged)).rejects.toThrow("purge list is still there");
+  await expect(applyScrub(database([{ id: 2, key: "a" }]), "", purged)).rejects.toThrow("devices isn't empty");
+  const broken = database([{ id: 2, key: "a" }]);
+  broken.exec("PRAGMA foreign_keys = OFF; UPDATE bags SET order_id = 99");
+  await expect(applyScrub(broken, clear, purged)).rejects.toThrow("point to missing ones");
+});
+
+test("warns when the backup is older than the purge list goes back", async () => {
+  const text = async (now: number) => (await planScrub(database([{ id: 1, key: "a" }]), { purged: new Set(), now })).report.join("\n");
+  expect(await text(Date.parse(BACKUP) + 99 * 86_400_000)).not.toContain("over 100 days ago");
+  expect(await text(Date.parse(BACKUP) + 101 * 86_400_000)).toContain("over 100 days ago");
 });

@@ -2,6 +2,8 @@ export interface ExportConfig {
   accountId: string;
   databaseId: string;
   token: string;
+  /** Asked before the export and again before saving, since a saved dump can't be replaced. */
+  paused?: () => boolean;
 }
 
 // Workers Free allows 50 subrequests per invocation.
@@ -60,7 +62,7 @@ export async function saveDump(
   // The bucket lock refuses overwrites, so skip what is already saved.
   const missing: string[] = [];
   for (const key of keys) if (!(await bucket.head(key))) missing.push(key);
-  if (missing.length === 0) return [];
+  if (missing.length === 0 || config.paused?.()) return [];
 
   const res = await request(await exportUrl(config, request, pollMs));
   if (!res.ok) throw new Error(`Dump download returned HTTP ${res.status}`);
@@ -71,6 +73,7 @@ export async function saveDump(
     new Response(sql).body!.pipeThrough(new CompressionStream("gzip")),
   ).arrayBuffer();
   for (const key of missing) {
+    if (config.paused?.()) throw new Error("Maintenance started, so the dump wasn't saved");
     await bucket.put(key, gzipped, { httpMetadata: { contentType: "application/gzip" } });
   }
   return missing;

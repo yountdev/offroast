@@ -44,12 +44,12 @@ const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }
 export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
     const { env } = this;
-    const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN };
+    const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
 
     try {
       const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));
-      console.log(`Dumps written: ${saved.join(", ") || "none, already saved"}`);
+      console.log(`Dumps written: ${saved.join(", ") || "none, already saved or down for maintenance"}`);
     } catch (error) {
       await step.do("Email the owner", async () => {
         await emailOwner(

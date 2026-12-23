@@ -72,6 +72,17 @@ it("skips dumps that are already saved, since the bucket is locked", async () =>
   expect(request).not.toHaveBeenCalled();
 });
 
+it("throws the dump away when maintenance starts during the export", async () => {
+  const { bucket, objects } = fakeBucket();
+  let paused = false;
+  const request = (async (url: string) => {
+    paused = true;
+    return String(url).startsWith("https://api.cloudflare.com/") ? Response.json({ result: READY }) : new Response(DUMP);
+  }) as unknown as typeof fetch;
+  await expect(saveDump({ ...config, paused: () => paused }, bucket, ["daily/x"], request, 0)).rejects.toThrow("Maintenance started");
+  expect(objects.size).toBe(0);
+});
+
 it("backs up the database the app uses", () => {
   const id = (file: string, key: string) => new RegExp(`"${key}": "([^"]+)"`).exec(readFileSync(file, "utf8"))?.[1];
   const appDatabase = id("wrangler.jsonc", "database_id");

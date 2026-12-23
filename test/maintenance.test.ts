@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import { inMaintenance, maintenanceResponse } from "../src/lib/maintenance";
-import backupWorker from "../workers/backup/index";
+import backupWorker, { BackupWorkflow } from "../workers/backup/index";
 import worker from "../src/worker";
 
 const { handle } = vi.hoisted(() => ({ handle: vi.fn(async () => new Response("app")) }));
@@ -54,6 +54,29 @@ test("anything but 1 leaves the app running", async () => {
   expect(await res.text()).toBe("app");
 });
 
-test("both Workers have the switch, and it's off", () => {
-  for (const file of ["wrangler.jsonc", "workers/backup/wrangler.jsonc"]) expect(readFileSync(file, "utf8")).toContain('"MAINTENANCE": "0"');
+// Either value has to pass, or the change that turns maintenance on couldn't be deployed.
+test("both Workers have the switch, and it matches", () => {
+  const values = ["wrangler.jsonc", "workers/backup/wrangler.jsonc"].map((file) => /"MAINTENANCE": "([01])"/.exec(readFileSync(file, "utf8"))?.[1]);
+  expect(values[0]).toBeDefined();
+  expect(values[1]).toBe(values[0]);
+});
+
+test("a backup that was already running saves nothing", async () => {
+  const run = async (MAINTENANCE: string) => {
+    const env = untouched({ MAINTENANCE, ACCOUNT_ID: "a", DATABASE_ID: "d", D1_EXPORT_TOKEN: "t", DUMPS: { head: async () => null } });
+    const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env });
+    const step = { do: async (_name: string, ...rest: unknown[]) => (rest.at(-1) as () => unknown)() };
+    return flow.run({ timestamp: new Date(0) } as never, step as never);
+  };
+  const request = vi.fn(async () => new Response("", { status: 500 }));
+  vi.stubGlobal("fetch", request);
+  try {
+    await run("1");
+    expect(request).not.toHaveBeenCalled();
+    // Without maintenance the same run does try, then emails about the failure.
+    await expect(run("0")).rejects.toThrow("Used EMAIL");
+    expect(request).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
