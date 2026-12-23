@@ -1,10 +1,13 @@
 import initSqlJs from "sql.js";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { addedBags } from "../src/demo/added";
+import { adapter } from "../src/demo/database";
 import { populate } from "../src/demo/seed";
 import { importDemoBags } from "../src/lib/db/demo-import";
-import { getBag } from "../src/lib/db/bags";
+import { OWNER_ID } from "../src/lib/auth/users";
+import { createBag, getBag } from "../src/lib/db/bags";
 import { demoBags, type DemoBag } from "../src/shared/demo-bags";
+import { bagCreate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 
 const TODAY = "2026-12-13";
@@ -54,6 +57,17 @@ test("only bags added in the demo come along, with their roaster, tags and freez
   }
   expect((await getBag(d1.db, NEW, made[1].id, TODAY)).tasting_notes).toEqual([]);
   for (const table of ["bags", "bag_tags", "freezes", "roasters", "tags"]) expect(await d1.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE user_id <> ?`).bind(NEW).first("n"), table).toBe(0);
+});
+
+test("notes keep their order, also from a demo saved before it was stored", async () => {
+  const order = (sql: Awaited<ReturnType<typeof demo>>) => addedBags(sql)[0].tags.filter((t) => t.kind === "tasting_note").map((t) => t.name);
+  const sql = await demo();
+  const input = bagCreate.parse({ name: "Mine", processing: ["Washed"], tasting_notes: ["Plum", "Apple", "Jasmine"] });
+  await createBag(adapter(sql), OWNER_ID, input, TODAY);
+  const [{ id }] = await importDemoBags(d1.db, NEW, send(addedBags(sql)));
+  expect((await getBag(d1.db, NEW, id, TODAY)).tasting_notes.map((t) => t.name)).toEqual(["Plum", "Apple", "Jasmine"]);
+  sql.run("ALTER TABLE bag_tags DROP COLUMN position");
+  expect(order(sql)).toEqual(["Plum", "Apple", "Jasmine"]);
 });
 
 const bag = (over: Partial<DemoBag> = {}) => ({ key: "1", name: "A", state: "sealed", opened_on: null, emptied_on: null, tags: [], freezes: [], ...over });

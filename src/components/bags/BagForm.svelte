@@ -1108,7 +1108,7 @@
       <Picker label="Variety" options={lists.varietals} multiple casing="title" bind:value={values.varietals} />
     </div>
     <div class="min-w-0">
-      <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored casing="sentence" bind:value={values.tasting_notes} />
+      <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored ordered casing="sentence" bind:value={values.tasting_notes} />
     </div>
 
     <fieldset class="m-0 border-0 p-0">

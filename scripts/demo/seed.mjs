@@ -263,7 +263,7 @@ B.forEach(([roaster, name, origin, region, producer, farm, process, varietals, n
   });
   for (const p of process) bagTags.push([id, tagId("processing", p)]);
   for (const v of varietals) bagTags.push([id, tagId("varietal", v)]);
-  for (const n of notes) bagTags.push([id, tagId("tasting_note", n)]);
+  notes.forEach((n, i) => bagTags.push([id, tagId("tasting_note", n), i]));
 });
 
 // What the bags cost. Shoebox and H&S box prices are real (receipts, Dec 2026); the rest are typical retail prices.
@@ -435,7 +435,7 @@ const sql = [
   ...origins.map((o, i) => `INSERT INTO origins (id, name) VALUES (${i + 1}, ${q(o)});`),
   ...tags.map((t, i) => `INSERT INTO tags (id, kind, name, family) VALUES (${i + 1}, ${q(t.kind)}, ${q(t.name)}, ${q(t.family)});`),
   ...bags.map((b) => `INSERT INTO bags (${cols.join(", ")}) VALUES (${cols.map((c) => q(b[c])).join(", ")});`),
-  ...bagTags.map(([b, t]) => `INSERT INTO bag_tags (bag_id, tag_id) VALUES (${b}, ${t});`),
+  ...bagTags.map(([b, t, position = null]) => `INSERT INTO bag_tags (bag_id, tag_id, position) VALUES (${b}, ${t}, ${q(position)});`),
   ...freezes.map((f) => `INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (${f.bag_id}, ${q(f.started_on)}, ${q(f.ended_on)}, ${q(f.state_before)}, ${q(f.mode)});`),
 ];
 writeFileSync(join(OUT, "seed.sql"), sql.join("\n") + "\n");

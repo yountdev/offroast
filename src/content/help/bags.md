@@ -14,3 +14,9 @@ Dragging a card on the Board does the same as the matching menu item, so it sets
 Days rested count from the roast date to today, minus every day the bag spent frozen, including doses frozen after opening. A bag with no roast date has no count and no rest window.
 
 Once a bag is empty, its bag page shows how long it had rested on the day you finished it.
+
+## How do I change the order of tasting notes?
+
+Edit the bag and drag a note to its new place. On a phone, hold the note for a moment first. You can also select a note, then use the Earlier and Later buttons or the arrow keys.
+
+Notes stay in the order you give them, and cards on the Board show the first three. Processes and varieties are always alphabetical.

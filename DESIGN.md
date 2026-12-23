@@ -350,7 +350,7 @@ The layout switches once, at the `md` breakpoint (`48rem` / 768px):
 Surfaces are flat. 1px `hairline-stone` (or `hairline-dark`) borders contain and separate them. Cards, tables and buttons have no shadow at rest.
 
 ### Shadow Vocabulary
-- **Float** (`--shadow-float`, `0 8px 24px rgb(0 0 0 / 0.14)` in light mode and `0 10px 28px rgb(0 0 0 / 0.48)` in dark mode): only for floating overlays: action popovers (`.bag-menu`) and toasts (`.offroast-toast`).
+- **Float** (`--shadow-float`, `0 8px 24px rgb(0 0 0 / 0.14)` in light mode and `0 10px 28px rgb(0 0 0 / 0.48)` in dark mode): only for floating overlays: action popovers (`.bag-menu`), toasts (`.offroast-toast`) and a chip being dragged.
 
 ### Named Rules
 **The Flat-By-Default Rule.** Resting surfaces never cast shadows. `--shadow-float` is only for overlays above the page flow.
@@ -390,6 +390,7 @@ Two sizes, and every control in a row uses the same one:
 - **Style:** inline labels with a `4px` radius, `0.1rem 0.5rem` padding and `0.82rem` text, wrapping in clusters with a `0.3rem` gap.
 - **Plain Variant:** transparent background, 1px `hairline-stone` border, `muted-roast` text. Used for processing methods, varietals and unassigned tasting notes.
 - **Toned Variant:** no border, a tinted background (`--tone-bg`) and matching high-contrast text (`--tone-fg`). Used only for bag states and tasting-note flavor families.
+- **Movable:** tasting notes in the bag form can be dragged by their name, with a 2px `roasted-terracotta` bar marking the landing gap and `--shadow-float` under the held chip. Selecting a chip draws a 2px `espresso-ink` ring and opens a row with its place and quiet Earlier and Later buttons, so nothing depends on dragging.
 
 ### Cards / Containers
 - **Corner Style:** `6px` radius.
@@ -428,7 +429,7 @@ Two sizes, and every control in a row uses the same one:
 - **Do** add light and dark `prefers-color-scheme` tokens for every new surface or tone.
 
 ### Don't:
-- **Don't** add drop shadows to cards, tables or resting buttons. `--shadow-float` is only for popovers, menus and toasts.
+- **Don't** add drop shadows to cards, tables or resting buttons. `--shadow-float` is only for popovers, menus, toasts and a chip being dragged.
 - **Don't** put text on a picture, or add a picture to an everyday signed-in screen.
 - **Don't** add café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.
 - **Don't** color processing, varietal, roaster or origin tags. They stay plain neutral chips or muted text.
