@@ -23,6 +23,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23",
+    date: "2026-12-23",
+    title: "Backups are kept for less time",
+    highlights: [
+      {
+        lead: "Shorter backups",
+        body: "Backups are now kept for 90 days at most, instead of about 13 months.",
+        href: "/privacy#deleting-bags-and-accounts",
+        linkLabel: "How deleting works",
+      },
+    ],
+  },
+  {
     id: "2026-12-22",
     date: "2026-12-22",
     title: "More control of your account",
