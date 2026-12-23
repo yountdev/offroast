@@ -2,6 +2,7 @@
 // Usage: node scripts/restore/reorder-dump.mjs dump.sql > restore.sql
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { remindToDelete } from "./reminder.mjs";
 
 export function splitStatements(sql) {
   const statements = [];
@@ -64,4 +65,5 @@ export function reorderDump(sql) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.argv[2]) throw new Error("Usage: node scripts/restore/reorder-dump.mjs dump.sql > restore.sql");
   process.stdout.write(reorderDump(readFileSync(process.argv[2], "utf8")));
+  remindToDelete(process.argv[2]);
 }
