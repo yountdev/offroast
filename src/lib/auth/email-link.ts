@@ -4,7 +4,7 @@ import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
 import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
-import { claimSignupEmail, countMemberEmail, uncountEmail } from "../email-quota";
+import { claimSignupEmail, clearRefused, countMemberEmail, uncountEmail, wasRefused } from "../email-quota";
 import { beforeEmail, pauseEmail } from "../limits";
 import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
 
@@ -150,22 +150,23 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 }
 
 /** `window` is the quota window the email was counted in. */
-async function deliver(env: MailEnv, to: string, message: Message, window: string | null) {
+async function deliver(env: MailEnv, to: string, message: Message, window: string | null, now: number) {
   try {
     await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message, siteOrigin(env)) });
   } catch (err) {
-    if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB);
+    if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB, now);
     else if (window) await uncountEmail(env.DB, window);
     throw err;
   }
 }
 
 /** Counts every email to members, so a bug or abuse can't run through the quota. */
-export async function sendMail(env: MailEnv, to: string, message: Message) {
-  await beforeEmail(env.DB);
+export async function sendMail(env: MailEnv, to: string, message: Message, now = Date.now()) {
   // Members get their email even if it can't be counted.
-  const window = await countMemberEmail(env.DB).catch((err: Error) => (console.error("Email not counted", err.message), null));
-  await deliver(env, to, message, window);
+  const window = await countMemberEmail(env.DB, now).catch((err: Error) => (console.error("Email not counted", err.message), null));
+  await beforeEmail(env.DB, now);
+  await deliver(env, to, message, window, now);
+  await clearRefused(env.DB).catch(() => {});
 }
 
 /** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
@@ -179,6 +180,11 @@ export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: st
   return true;
 }
 
+/** Once Cloudflare refuses email, a member's request pauses it again. Other addresses have to do the same, or trying them would show who has an account. */
+const repeatPause = async (db: D1Database, now: number) => {
+  if (await wasRefused(db, now)) await pauseEmail(db, now);
+};
+
 interface EmailRequest {
   email: string;
   invite?: string;
@@ -186,8 +192,6 @@ interface EmailRequest {
   browser: string;
   /** Apps get a code to type, since no link can open in them. */
   via: "link" | "app";
-  /** Asked only before a sign-up email. */
-  maySignUp: () => Promise<boolean>;
 }
 
 /**
@@ -198,22 +202,18 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
   try {
     const email = normalizeEmail(request.email);
     const allowed = await emailPurpose(env.DB, email, request.invite, now);
-    if (!allowed) return;
-    let window: string | null = null;
-    if (allowed.purpose === "signup") {
-      window = await claimSignupEmail(env.DB, now);
-      if (!window) return console.warn("Sign-up email skipped: the rest of the quota is for members");
-      // Still counted, like a member's email would be. Otherwise the moment sign-ups pause could show who has an account.
-      if (!(await request.maySignUp())) return console.warn("Sign-up email skipped: too many from one network");
+    if (!allowed) return void (await repeatPause(env.DB, now));
+    const to = { email, ...allowed };
+    // First, so repeated requests stop counting at the same point for a member and a new address.
+    const token = await issueLoginToken(env.DB, to, request.browser, now);
+    if (!token) return console.warn("Sign-in email skipped: too many for one address");
+    const window = allowed.purpose === "signup" ? await claimSignupEmail(env.DB, now) : null;
+    if (allowed.purpose === "signup" && !window) {
+      await repeatPause(env.DB, now);
+      return console.warn("Sign-up email skipped: the rest of the quota is for members");
     }
     // Sign-up emails stay out of the members' hourly limit, so a rush of them can't stop members from signing in.
-    const mail = (message: Message) => (window ? deliver(env, email, message, window) : sendMail(env, email, message));
-    const to = { email, ...allowed };
-    const token = await issueLoginToken(env.DB, to, request.browser, now);
-    if (!token) {
-      if (window) await uncountEmail(env.DB, window);
-      return console.warn("Sign-in email skipped: too many for one address");
-    }
+    const mail = (message: Message) => (window ? deliver(env, email, message, window, now) : sendMail(env, email, message, now));
     if (request.via === "link") {
       const link = `${rp.origin}/login/email?t=${encodeURIComponent(token)}`;
       if (rp.local) console.log(`Sign-in link: ${link}`);

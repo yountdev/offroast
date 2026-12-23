@@ -33,7 +33,7 @@ beforeAll(async () => {
     RP_ID: "coffee.example.com",
     EMAIL: { send: async (mail: Mail) => void sent.push(mail) },
     SIGN_IN_LIMITER: { limit: async () => ({ success: true }) },
-    SIGN_UP_LIMITER: { limit: async () => ({ success: true }) },
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
   } as unknown as ApiEnv;
 }, 60_000);
 afterAll(() => d1?.dispose());

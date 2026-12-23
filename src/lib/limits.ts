@@ -1,6 +1,6 @@
-import { SYSTEM_ID } from "./auth/users";
+import { signupMode, SYSTEM_ID } from "./auth/users";
 import { DbError } from "./db/errors";
-import { markQuotaUsedUp } from "./email-quota";
+import { markRefused, signupPause } from "./email-quota";
 
 export const LIMITS = {
   writesPerHour: 500,
@@ -48,13 +48,15 @@ const EMAIL_PAUSE = 30 * 60_000;
 
 /** Remembers that Cloudflare's daily email quota ran out, so people hear about it instead of waiting for an email. */
 export async function pauseEmail(db: D1Database, now = Date.now()) {
-  // Without a known reset time, it tries again now and then.
-  const until = (await markQuotaUsedUp(db, now)) ?? new Date(now + EMAIL_PAUSE).toISOString();
+  await markRefused(db, now);
   await db
     .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, 'email_paused_until', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
-    .bind(SYSTEM_ID, until)
+    .bind(SYSTEM_ID, new Date(now + EMAIL_PAUSE).toISOString())
     .run();
 }
+
+/** Only while there are sign-ups to pause. */
+export const openSignupPause = async (db: D1Database, now = Date.now()) => ((await signupMode(db)) === "closed" ? null : signupPause(db, now));
 
 /** For apps. The web shows SignupPaused.svelte instead. */
 export const AT_CAPACITY = "Off Roast is at capacity for new accounts right now. Try again later. If you already have an account, sign in instead.";

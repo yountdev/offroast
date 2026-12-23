@@ -81,7 +81,7 @@ Uploads are raw bytes, not multipart: Astro refuses form posts that have no `Ori
 
 ## Errors
 
-Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413, over 5 MB for a photo or 64 KB for most JSON), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later), `SERVICE_UNAVAILABLE` (503, read-only for now), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
+Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413, over 5 MB for a photo or 64 KB for most JSON), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later; one network can ask for 5 emails a minute), `SERVICE_UNAVAILABLE` (503, read-only for now), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
 
 ## Sync
 

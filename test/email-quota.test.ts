@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { emailSignIn, sendMail } from "../src/lib/auth/email-link";
 import { claimSignupEmail, countMemberEmail, saveEmailLimits, signupPause, uncountEmail, type EmailLimits } from "../src/lib/email-quota";
 import { operatorEmail } from "../src/lib/email/messages";
-import { whenEmailWorks } from "../src/lib/limits";
+import { LIMITS, whenEmailWorks } from "../src/lib/limits";
 import { resumesAt, resumesIn } from "../src/lib/resumes";
 import { readEmailLimits } from "../workers/backup/email-limits";
 import { localD1 } from "./helpers/d1";
@@ -36,8 +36,8 @@ const report = (sent: number, { quota = 200, unit = "day", resets = 14, over = f
 });
 const save = (limits: EmailLimits, now = T0) => saveEmailLimits(db(), limits, now);
 const state = async () => JSON.parse((await db().prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'").first<string>("value"))!);
-const ask = (email: string, extra: { maySignUp?: () => Promise<boolean> } = {}, now = T0) =>
-  emailSignIn(env(), rp, { email, browser: "browser", via: "link", maySignUp: async () => true, ...extra }, now);
+const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
 
 test("sign-ups pause at 75% of the quota, until it resets", async () => {
   await save(report(149));
@@ -146,39 +146,95 @@ test("a member's email goes out even when it can't be counted", async () => {
   expect(send).toHaveBeenCalledOnce();
 });
 
-test("when Cloudflare refuses an email, everything waits for the reset, or a check that says there's room", async () => {
-  await save(report(120));
-  send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
-  // sendMail uses the real time.
-  await sendMail(env(), OWNER, operatorEmail("Hi", "Hi")).catch(() => {});
-  await expect(whenEmailWorks(db(), T0 + 13 * HOUR)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
-  expect(await signupPause(db(), T0)).toEqual({ until: at(14) });
-  await whenEmailWorks(db(), T0 + 14 * HOUR);
+const refuse = () => send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
 
-  await save(report(200, { over: true }));
-  await expect(whenEmailWorks(db(), T0)).rejects.toThrow();
-  await save(report(200, { quota: 1000 }));
+test("after Cloudflare refuses an email, sign-ups wait for the reset and members can retry in 30 minutes", async () => {
+  await save(report(120));
+  refuse();
+  await ask(OWNER);
+  await expect(whenEmailWorks(db(), T0 + HOUR / 4)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  await whenEmailWorks(db(), T0 + HOUR);
+  expect(await signupPause(db(), T0 + HOUR)).toEqual({ until: at(14) });
+  expect(await claimSignupEmail(db(), T0 + HOUR)).toBeNull();
+  expect(await signupPause(db(), T0 + 14 * HOUR)).toBeNull();
+});
+
+test("a member's email that goes through ends the pause, even when checks fail", async () => {
+  await save(report(120));
+  refuse();
+  await ask(OWNER);
+  await ask(OWNER, {}, T0 + HOUR);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(await signupPause(db(), T0 + HOUR)).toBeNull();
+  await ask("stranger@example.com", {}, T0 + HOUR);
+  await whenEmailWorks(db(), T0 + HOUR);
+});
+
+test("a check that shows room ends the pause for everyone", async () => {
+  await save(report(120));
+  refuse();
+  await ask(OWNER);
+  await save(report(120, { over: true }));
+  expect(await signupPause(db(), T0)).not.toBeNull();
+  await save(report(120));
+  expect(await signupPause(db(), T0)).toBeNull();
   await whenEmailWorks(db(), T0);
+});
+
+test("a guessed window's count isn't carried into Cloudflare's own", async () => {
+  for (let i = 0; i < 150; i++) await claimSignupEmail(db(), T0);
+  expect(await signupPause(db(), T0)).not.toBeNull();
+  await save(report(3, { resets: 20 }));
+  expect(await state()).toMatchObject({ sent: 3, resets_at: at(20), exact: 1 });
   expect(await signupPause(db(), T0)).toBeNull();
 });
 
-test("the moment sign-ups pause doesn't show who has an account", async () => {
-  const pausedAfter = async (email: string, maySignUp: boolean) => {
-    await db().batch(["DELETE FROM login_tokens", "DELETE FROM settings WHERE key = 'email_quota'"].map((sql) => db().prepare(sql)));
-    await save(report(149));
-    await ask(email, { maySignUp: async () => maySignUp });
-    return (await signupPause(db(), T0)) !== null;
+test("a guess that turns out to be Cloudflare's window keeps the higher count", async () => {
+  for (let i = 0; i < 10; i++) await claimSignupEmail(db(), T0);
+  await save(report(8, { resets: 24 + 1 / 60 }));
+  expect((await state()).sent).toBe(10);
+});
+
+test("asking again and again counts the same for a member and a stranger", async () => {
+  const counted = async (email: string) => {
+    await db().batch(["DELETE FROM login_tokens", "DELETE FROM usage_counters", "DELETE FROM settings WHERE key = 'email_quota'"].map((sql) => db().prepare(sql)));
+    await save(report(0));
+    // Five a minute, the most one network can ask.
+    for (let i = 0; i < 30; i++) await ask(email, {}, T0 + i * 12_000);
+    expect(await signupPause(db(), T0)).toBeNull();
+    return (await state()).sent;
   };
-  for (const maySignUp of [true, false]) {
-    expect(await pausedAfter(OWNER, maySignUp)).toBe(true);
-    expect(await pausedAfter("stranger@example.com", maySignUp)).toBe(true);
+  expect([await counted(OWNER), await counted("stranger@example.com")]).toEqual([5, 5]);
+});
+
+test("the moment sign-ups pause doesn't show who has an account", async () => {
+  for (const email of [OWNER, "stranger@example.com"]) {
+    await db().prepare("DELETE FROM settings WHERE key = 'email_quota'").run();
+    await save(report(149));
+    await ask(email);
+    expect(await signupPause(db(), T0)).toEqual({ until: at(14) });
   }
 });
 
-test("a paused sign-up leaves nothing behind for the address", async () => {
-  await save(report(150));
-  await ask("late@example.com");
-  expect(await db().prepare("SELECT count(*) AS n FROM login_tokens").first("n")).toBe(0);
+test("once Cloudflare refuses email, asking for any address looks the same", async () => {
+  await save(report(120));
+  refuse();
+  await ask(OWNER);
+  for (const [hours, email] of [[1, OWNER], [2, "stranger@example.com"]] as const) {
+    const later = T0 + hours * HOUR;
+    await whenEmailWorks(db(), later);
+    if (email === OWNER) refuse();
+    await ask(email, {}, later);
+    await expect(whenEmailWorks(db(), later + HOUR / 4)).rejects.toThrow();
+  }
+});
+
+test("members over their hourly limit still count", async () => {
+  await save(report(10));
+  await db().prepare("INSERT INTO usage_counters (key, value) VALUES (?, ?)").bind(`email:0:${new Date(T0).toISOString().slice(0, 13)}`, LIMITS.emailsPerHour).run();
+  await ask(OWNER);
+  expect(send).not.toHaveBeenCalled();
+  expect((await state()).sent).toBe(11);
 });
 
 test("reads the limits with the token in a header, and refuses bad answers", async () => {

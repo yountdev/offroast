@@ -39,8 +39,8 @@ const mode = (value: string) => db().prepare("INSERT INTO settings (user_id, key
 const invite = async (code: string, uses = 1, expires: string | null = null) =>
   db().prepare("INSERT INTO invites (code_hash, max_uses, expires_at, created_at) VALUES (?, ?, ?, '')").bind(await hashInvite(code), uses, expires).run();
 const users = async () => (await db().prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>())!.n;
-const ask = (email: string, extra: { invite?: string; maySignUp?: () => Promise<boolean> } = {}, now = T0) =>
-  emailSignIn(env(), rp, { email, browser: "browser", via: "link", maySignUp: async () => true, ...extra }, now);
+const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
 const linkToken = () => decodeURIComponent(/t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
 const follow = async (now = T0) => (await consumeLoginToken(db(), linkToken(), "browser", now))!;
 
@@ -227,8 +227,12 @@ test("only a recent sign-in counts for sensitive actions", () => {
 
 test("the network limit uses a hashed address", async () => {
   const limit = vi.fn(async (_: { key: string }) => ({ success: false }));
+  const passkeys = vi.fn(async () => ({ success: true }));
+  const limiters = { EMAIL_LIMITER: { limit } as unknown as RateLimit, SIGN_IN_LIMITER: { limit: passkeys } as unknown as RateLimit };
   const request = new Request(ORIGIN, { headers: { "cf-connecting-ip": "203.0.113.9" } });
-  expect(await withinSignInLimit({ SIGN_IN_LIMITER: { limit } as unknown as RateLimit }, request, "email")).toBe(false);
+  expect(await withinSignInLimit(limiters, request, "email")).toBe(false);
+  expect(passkeys).not.toHaveBeenCalled();
+  expect(await withinSignInLimit(limiters, request, "passkey")).toBe(true);
   expect(limit.mock.calls[0][0].key).toMatch(/^email:/);
   expect(limit.mock.calls[0][0].key).not.toContain("203.0.113.9");
 });
@@ -286,19 +290,6 @@ test("sign-up emails have no overall cap, and don't use up members' sign-in emai
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: OWNER }));
 });
 
-test("the sign-up limit per network stops new addresses, never members", async () => {
-  await mode("open");
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const maySignUp = vi.fn(async () => false);
-  await ask(NEW, { maySignUp });
-  expect(send).not.toHaveBeenCalled();
-  expect(await db().prepare("SELECT count(*) n FROM login_tokens").first("n")).toBe(0);
-  await ask(OWNER, { maySignUp });
-  expect(send).toHaveBeenCalledOnce();
-  expect(maySignUp).toHaveBeenCalledOnce();
-  warn.mockRestore();
-});
-
 test("a failed activity log doesn't fail the sign-in", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(recordEvent(db(), 999, "signin_email")).resolves.toBeUndefined();
@@ -307,16 +298,16 @@ test("a failed activity log doesn't fail the sign-in", async () => {
 });
 
 test("people are told when the day's emails have run out, whoever they are", async () => {
-  await whenEmailWorks(db());
+  await whenEmailWorks(db(), T0);
   send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
   await ask(OWNER);
-  await expect(whenEmailWorks(db())).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
-  await whenEmailWorks(db(), Date.now() + HOUR);
+  await expect(whenEmailWorks(db(), T0)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  await whenEmailWorks(db(), T0 + HOUR);
   await db().prepare("DELETE FROM settings WHERE key = 'email_paused_until'").run();
 
   send.mockRejectedValueOnce(Object.assign(new Error("bad address"), { code: "E_RECIPIENT_NOT_ALLOWED" }));
   await ask(OWNER);
-  await whenEmailWorks(db());
+  await whenEmailWorks(db(), T0);
 });
 
 test("sign-in and invite codes in links stay out of Worker logs", () => {

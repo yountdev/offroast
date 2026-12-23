@@ -5,10 +5,10 @@ import SignupPaused from "../components/SignupPaused.svelte";
 import AuthShell from "../layouts/AuthShell.astro";
 import { signupMode } from "../lib/auth/users";
 import { siteKey } from "../lib/auth/site-key";
-import { signupPause } from "../lib/email-quota";
+import { openSignupPause } from "../lib/limits";
 
 const mode = await signupMode(env.DB);
-const pause = mode === "closed" ? null : await signupPause(env.DB);
+const pause = await openSignupPause(env.DB);
 const invite = (Astro.url.searchParams.get("invite") ?? "").slice(0, 40);
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
