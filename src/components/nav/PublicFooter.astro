@@ -13,27 +13,28 @@ const links = [
 ];
 ---
 
-<footer>
-  <div class="edge"><Ground /></div>
-  <div class="bar">
-    <a href="/" aria-label="Off Roast home" class="mark"><Wordmark reversed /></a>
-    <nav aria-label="Footer">
-      {links.map((l) => <a href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</a>)}
-      <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">GitHub <Icon name="arrow-up-right" size={14} /></a>
-    </nav>
-  </div>
-  <page-end></page-end>
-</footer>
+<div>
+  <footer>
+    <div class="edge"><Ground /></div>
+    <div class="bar">
+      <a href="/" aria-label="Off Roast home" class="mark"><Wordmark reversed /></a>
+      <nav aria-label="Footer">
+        {links.map((l) => <a href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</a>)}
+        <a href="https://github.com/yountdev/offroast" target="_blank" rel="noopener">GitHub <Icon name="arrow-up-right" size={14} /></a>
+      </nav>
+    </div>
+    <page-end></page-end>
+  </footer>
+</div>
 
 <script>
   // iPhones show the page's own color behind Safari's toolbar and when you scroll past an end.
   // This makes it green at the footer. At the top it stays the normal color, to match the header.
-  // A page too short to scroll shows both ends at once. There, Safari extends a sticky footer's color instead.
+  // A page too short to scroll shows both ends at once. There, Safari extends the sticky footer's color instead.
   if (!customElements.get("page-end")) {
     customElements.define("page-end", class extends HTMLElement {
       update = () => {
         const page = document.documentElement;
-        this.parentElement!.toggleAttribute("data-fits", page.scrollHeight <= window.innerHeight);
         const reached = this.getBoundingClientRect().top <= window.innerHeight + 200;
         page.toggleAttribute("data-at-footer", window.scrollY > 0 && reached);
       };
@@ -53,14 +54,16 @@ const links = [
 </script>
 
 <style>
+  /* Safari extends a sticky footer's color behind its toolbar. The div around it is the same height,
+     so the footer can't slide over the page when it's pulled down. */
   footer {
-    position: relative;
+    position: sticky;
+    bottom: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--color-ground);
     color: #dfeadf;
     font-family: var(--font-ui);
   }
-  footer[data-fits] { position: sticky; bottom: 0; }
   /* Rises over the end of the page, so pictures stand behind it. */
   .edge { position: absolute; inset: auto 0 100%; pointer-events: none; }
   .bar {
