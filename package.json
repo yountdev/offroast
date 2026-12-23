@@ -17,7 +17,7 @@
     "cf-typegen": "wrangler types --strict-vars=false"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/svelte": "^9.1.7",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@simplewebauthn/browser": "^14.2.0",
