@@ -62,6 +62,8 @@ When you delete your account, you’re signed out everywhere right away. You can
 
 Backups aren’t edited, so copies stay in them until they expire. Once something is removed from the app, such as an account after its 7 days, it’s gone from backups within another 90 days. Daily backups are kept for 35 days and monthly ones for 85. They hold everything except your photos. The encrypted copies on GitHub, which also hold photos, are deleted on the same schedule, except that the last one is kept if a newer one can’t be made. Backups are only used to recover from a failure.
 
+When an account is removed, Off Roast keeps a scrambled ID and the date for 100 days, so restoring a backup can’t bring the account back. The record doesn’t include your email or any coffee data.
+
 ## Changes
 
 If this page changes in an important way, you’ll get an email before the change takes effect.

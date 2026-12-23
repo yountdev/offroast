@@ -2,6 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
 import { saveEmailLimits } from "../../src/lib/email-quota";
+import { inMaintenance } from "../../src/lib/maintenance";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { readUsage, watchUsage } from "./usage";
@@ -16,6 +17,7 @@ interface BackupEnv {
   OWNER_EMAIL: string;
   MAIL_FROM: string;
   ORIGIN: string;
+  MAINTENANCE?: string;
   D1_EXPORT_TOKEN: string;
   /** Reads the email quota. Without it, the app assumes the last known one. */
   EMAIL_LIMITS_TOKEN?: string;
@@ -42,12 +44,12 @@ const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }
 export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
     const { env } = this;
-    const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN };
+    const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
 
     try {
       const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));
-      console.log(`Dumps written: ${saved.join(", ") || "none, already saved"}`);
+      console.log(`Dumps written: ${saved.join(", ") || "none, already saved or down for maintenance"}`);
     } catch (error) {
       await step.do("Email the owner", async () => {
         await emailOwner(
@@ -64,6 +66,8 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 export default {
   fetch: () => new Response("Not found", { status: 404 }),
   async scheduled(controller, env) {
+    // A dump made partway through a restore could bring deleted accounts back later.
+    if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
     if (controller.cron !== USAGE_CRON) {
       await env.BACKUP.create();
       return;

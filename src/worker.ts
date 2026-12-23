@@ -1,6 +1,6 @@
 import { handle } from "@astrojs/cloudflare/handler";
 import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-association";
-import { purgeAccounts } from "./lib/auth/account";
+import { prunePurgeList, purgeAccounts } from "./lib/auth/account";
 import { pruneLoginTokens } from "./lib/auth/email-link";
 import { pruneEvents } from "./lib/auth/events";
 import { pruneSessions } from "./lib/auth/sessions";
@@ -8,6 +8,7 @@ import { writeBackup } from "./lib/backup";
 import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
 import { pruneCounters } from "./lib/limits";
+import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
@@ -24,6 +25,7 @@ async function nightly(env: Env, time: Date) {
   await pruneEvents(env.DB, time.getTime());
   await pruneLoginTokens(env.DB, time.getTime());
   await pruneCounters(env.DB, time.getTime());
+  await prunePurgeList(env.BACKUPS, time.getTime());
   await purgeDeletedBags(env.DB, env.BACKUPS, time.getTime());
   await purgeAccounts(env.DB, env.BACKUPS, time.getTime());
 }
@@ -41,9 +43,11 @@ export default {
     if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
       return appleAppSiteAssociation(env.APPLE_APP_IDS);
     }
+    if (inMaintenance(env)) return maintenanceResponse(request);
     return withPageCache(request, env, ctx, async () => withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin));
   },
   async scheduled(controller, env, ctx) {
+    if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
     const time = new Date(controller.scheduledTime);
     ctx.waitUntil(controller.cron === REMINDER_CRON ? reminders(env, time) : nightly(env, time));
   },

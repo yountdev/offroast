@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { definitions } from "../src/actions/definitions";
-import { accountOverview, confirmEmailChange, GRACE_DAYS, keepAccount, purgeAccounts, requestEmailChange, scheduleDeletion, setTimeZone } from "../src/lib/auth/account";
+import { accountOverview, confirmEmailChange, GRACE_DAYS, keepAccount, prunePurgeList, purgeAccounts, requestEmailChange, scheduleDeletion, setTimeZone } from "../src/lib/auth/account";
 import { issueLoginToken, consumeLoginToken } from "../src/lib/auth/email-link";
 import { recordEvent } from "../src/lib/auth/events";
+import { PURGED_PREFIX, purgedKey } from "../src/lib/auth/purged";
 import { createBearerSession, endUserSession, pruneSessions, readBearerSession, type Session } from "../src/lib/auth/sessions";
 import { findUserByEmail, OWNER_ID } from "../src/lib/auth/users";
 import { API_PREFIX, handleApi, type ApiEnv } from "../src/lib/api/v1";
@@ -40,6 +41,7 @@ afterAll(() => d1?.dispose());
 beforeEach(async () => {
   sent = [];
   await d1.reset();
+  for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
   await db().batch([
     ...["devices", "sessions", "login_tokens", "security_events"].map((t) => db().prepare(`DELETE FROM ${t}`)),
     db().prepare("DELETE FROM settings WHERE user_id > 1"),
@@ -227,4 +229,89 @@ test("device names come from the browser", () => {
   expect(deviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36")).toBe("Chrome on Mac");
   expect(deviceName("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0")).toBe("Edge on Windows");
   expect(deviceName(null)).toBeNull();
+});
+
+const ledger = async () => (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects.map((o) => o.key);
+const keyOf = async (userId: number) => purgedKey((await db().prepare("SELECT webauthn_user_id AS k FROM users WHERE id = ?").bind(userId).first<ArrayBuffer>("k"))!);
+/** The bucket, with some calls replaced. */
+const bucketWith = (changes: Partial<R2Bucket>) =>
+  new Proxy(d1.bucket, { get: (target, name) => (name in changes ? changes[name as keyof R2Bucket] : (...args: unknown[]) => (target[name as "put"] as (...a: unknown[]) => unknown)(...args)) });
+const DUE = T0 + GRACE_DAYS * DAY;
+const askToDelete = (userId: number) => db().prepare("UPDATE users SET deleting_at = ? WHERE id = ?").bind(new Date(DUE).toISOString(), userId).run();
+
+test("a purged account is listed by a hash and a date, and nothing else", async () => {
+  const key = await keyOf(OTHER);
+  await askToDelete(OTHER);
+  expect(await purgeAccounts(db(), d1.bucket, DUE)).toBe(1);
+  expect(await ledger()).toEqual([key]);
+  expect(key).toMatch(/^ledger\/purged\/[0-9a-f]{64}$/);
+  const saved = (await d1.bucket.get(key))!;
+  expect(await saved.text()).toBe("2026-12-17");
+  expect(saved.customMetadata ?? {}).toEqual({});
+});
+
+test("an account that can't be listed keeps all its data and is purged on the next run", async () => {
+  await fill(OTHER);
+  await askToDelete(OTHER);
+  const [rows, photos] = [await rowsOf(OTHER), await photosOf(OTHER)];
+  const down = bucketWith({ put: (async () => { throw new Error("R2 is down"); }) as unknown as R2Bucket["put"] });
+  await expect(purgeAccounts(db(), down, DUE)).rejects.toThrow("1 of 1 accounts");
+  expect(await rowsOf(OTHER)).toEqual(rows);
+  expect(await photosOf(OTHER)).toBe(photos);
+  expect(await count("SELECT count(*) AS n FROM users WHERE id = ? AND deleting_at IS NOT NULL", OTHER)).toBe(1);
+  expect(await ledger()).toEqual([]);
+
+  expect(await purgeAccounts(db(), d1.bucket, DUE + DAY)).toBe(1);
+  expect(await ledger()).toHaveLength(1);
+  expect(await count("SELECT count(*) AS n FROM users WHERE id = ?", OTHER)).toBe(0);
+});
+
+test("a purge that fails after listing the account is finished on the next run", async () => {
+  await fill(OTHER);
+  await askToDelete(OTHER);
+  const key = await keyOf(OTHER);
+  const failing = bucketWith({ delete: (async () => { throw new Error("R2 is down"); }) as unknown as R2Bucket["delete"] });
+  await expect(purgeAccounts(db(), failing, DUE)).rejects.toThrow("1 of 1 accounts");
+  expect(await ledger()).toEqual([key]);
+  expect(await count("SELECT count(*) AS n FROM bags WHERE user_id = ?", OTHER)).toBe(1);
+  expect(await purgeAccounts(db(), d1.bucket, DUE + DAY)).toBe(1);
+  expect(await ledger()).toEqual([key]);
+  expect(await photosOf(OTHER)).toBe(0);
+});
+
+test("one account's failure doesn't hold up the others", async () => {
+  await askToDelete(OWNER_ID);
+  await askToDelete(OTHER);
+  const ownerKey = await keyOf(OWNER_ID);
+  const put = (async (key: string, value: string) => {
+    if (key === ownerKey) throw new Error("R2 is down");
+    return d1.bucket.put(key, value);
+  }) as unknown as R2Bucket["put"];
+  await expect(purgeAccounts(db(), bucketWith({ put }), DUE)).rejects.toThrow("1 of 2 accounts");
+  expect((await db().prepare("SELECT id FROM users WHERE id > 0").all()).results).toEqual([{ id: OWNER_ID }]);
+});
+
+test("the purge list forgets accounts after 100 days", async () => {
+  await d1.bucket.put(`${PURGED_PREFIX}${"a".repeat(64)}`, "2026-12-17");
+  await d1.bucket.put("images/bags/keep.jpg", "x");
+  expect(await prunePurgeList(d1.bucket, Date.now() + 99 * DAY)).toBe(0);
+  expect(await prunePurgeList(d1.bucket, Date.now() + 101 * DAY)).toBe(1);
+  expect(await ledger()).toEqual([]);
+  expect(await d1.bucket.head("images/bags/keep.jpg")).not.toBeNull();
+});
+
+test("a purge only takes the account's own photos, from every page of the listing", async () => {
+  const OTHERS = OTHER * 10;
+  await db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'c@example.com', X'20', '', '')").bind(OTHERS).run();
+  const photo = (userId: number, n: number) => `users/${userId}/images/bags/${n}-x.jpg`;
+  for (const n of [1, 2, 3]) await d1.bucket.put(photo(OTHER, n), "x");
+  await d1.bucket.put(photo(OTHERS, 1), "x");
+  await askToDelete(OTHER);
+  const paged = bucketWith({ list: ((options: R2ListOptions) => d1.bucket.list({ ...options, limit: 1 })) as R2Bucket["list"] });
+  expect(await purgeAccounts(db(), paged, DUE)).toBe(1);
+  expect(await photosOf(OTHER)).toBe(0);
+  expect(await photosOf(OTHERS)).toBe(1);
+
+  for (const c of ["b", "c"]) await d1.bucket.put(PURGED_PREFIX + c.repeat(64), "2026-12-17");
+  expect(await prunePurgeList(paged, Date.now() + 101 * DAY)).toBe(3);
 });

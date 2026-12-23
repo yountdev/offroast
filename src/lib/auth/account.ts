@@ -5,6 +5,7 @@ import { siteOrigin } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
+import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "./purged";
 import { endOtherSessions, sessionLastUsed, type Session, type SessionKind } from "./sessions";
 import { DAY, iso, MINUTE } from "./time";
 import { findUserByEmail, isEmail, normalizeEmail, SYSTEM_ID, validTimeZone } from "./users";
@@ -158,33 +159,64 @@ export async function keepAccount(db: D1Database, userId: number, now = Date.now
   return true;
 }
 
-// Children first, then the tables they point at.
-const OWNED = ["deleted_bags", "notifications_sent", "bag_tags", "freezes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins", "settings", "tombstones"];
-
-/** Permanently deletes accounts whose grace period is over: photos first, so a failure can be retried. */
+/**
+ * Permanently deletes accounts whose grace period is over. Each one goes on the purge list first, so a restored
+ * backup can't bring it back. If any step fails, the account keeps its deletion date and the next run tries again.
+ */
 export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date.now()) {
-  const { results } = await db.prepare("SELECT id, email FROM users WHERE id > ? AND deleting_at <= ?").bind(SYSTEM_ID, iso(now)).all<{ id: number; email: string }>();
-  for (const { id, email } of results) {
-    const { results: photos } = await db
-      .prepare("SELECT image_key FROM bags WHERE user_id = ?1 AND image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1 AND image_key IS NOT NULL")
-      .bind(id)
-      .all<{ image_key: string }>();
-    const keys = new Set(photos.map((p) => p.image_key));
-    let cursor: string | undefined;
-    do {
-      const page = await bucket.list({ prefix: `users/${id}/`, cursor });
-      for (const object of page.objects) keys.add(object.key);
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
-    const all = [...keys];
-    for (let i = 0; i < all.length; i += 1000) await bucket.delete(all.slice(i, i + 1000));
-    await db.batch([
-      db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(id),
-      ...OWNED.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),
-      db.prepare("DELETE FROM login_tokens WHERE email = ? OR user_id = ?").bind(email, id),
-      // Passkeys, sessions, challenges and activity go with the user.
-      db.prepare("DELETE FROM users WHERE id = ?").bind(id),
-    ]);
+  const { results } = await db
+    .prepare("SELECT id, email, webauthn_user_id FROM users WHERE id > ? AND deleting_at <= ?")
+    .bind(SYSTEM_ID, iso(now))
+    .all<{ id: number; email: string; webauthn_user_id: ArrayBuffer }>();
+  let failed = 0;
+  for (const user of results) {
+    try {
+      await bucket.put(await purgedKey(user.webauthn_user_id), iso(now).slice(0, 10), { httpMetadata: { contentType: "text/plain" } });
+      await purgeAccount(db, bucket, user.id, user.email);
+    } catch (err) {
+      failed += 1;
+      console.error("Account not purged, will retry", user.id, err instanceof Error ? err.message : "unknown error");
+    }
   }
+  if (failed) throw new Error(`${failed} of ${results.length} accounts could not be purged`);
   return results.length;
+}
+
+/** Photos first, since the rows are what a retry finds them by. */
+async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email: string) {
+  const { results: photos } = await db
+    .prepare("SELECT image_key FROM bags WHERE user_id = ?1 AND image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1 AND image_key IS NOT NULL")
+    .bind(id)
+    .all<{ image_key: string }>();
+  const keys = new Set(photos.map((p) => p.image_key));
+  for await (const object of listAll(bucket, `users/${id}/`)) keys.add(object.key);
+  await deleteAll(bucket, [...keys]);
+  await db.batch([
+    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(id),
+    ...OWNED.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),
+    db.prepare("DELETE FROM login_tokens WHERE email = ? OR user_id = ?").bind(email, id),
+    // Passkeys, sessions, challenges and activity go with the user.
+    db.prepare("DELETE FROM users WHERE id = ?").bind(id),
+  ]);
+}
+
+/** Forgets purged accounts once every backup that could hold them has expired. */
+export async function prunePurgeList(bucket: R2Bucket, now = Date.now()) {
+  const old: string[] = [];
+  for await (const object of listAll(bucket, PURGED_PREFIX)) if (object.uploaded.getTime() < now - PURGED_DAYS * DAY) old.push(object.key);
+  await deleteAll(bucket, old);
+  return old.length;
+}
+
+async function* listAll(bucket: R2Bucket, prefix: string) {
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix, cursor });
+    yield* page.objects;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+}
+
+async function deleteAll(bucket: R2Bucket, keys: string[]) {
+  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
 }
