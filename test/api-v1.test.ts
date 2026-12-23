@@ -24,7 +24,7 @@ beforeAll(async () => {
     ORIGIN: "https://offroast.example",
     RP_ID: "localhost",
     SIGN_IN_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
-    SIGN_UP_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     MAIL_FROM: "app@example.com",
     APPLE_APP_IDS: "TEAM.app",
   };
@@ -109,6 +109,94 @@ describe("api v1 auth", () => {
     await settle();
     const { n } = (await d1.db.prepare("SELECT COUNT(*) AS n FROM login_tokens").first<{ n: number }>())!;
     expect(n).toBe(0);
+  });
+});
+
+describe("api v1 sign-up pause", () => {
+  const set = (key: string, value: string) =>
+    d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+  const post = (json: object) => api("/auth/email", { method: "POST", auth: null, json });
+
+  it("tells everyone the same thing, and leaves sign-in alone", async () => {
+    const resets_at = new Date(Date.now() + 3_600_000).toISOString();
+    await set("signup_mode", "open");
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({ mode: "open", paused: false, resumes_at: null });
+    await set("email_quota", JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at, exact: 1 }));
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({ mode: "open", paused: true, resumes_at: resets_at });
+
+    for (const extra of [{ signup: true }, { invite: "ABCD" }]) {
+      const [member, stranger] = await Promise.all(["owner@example.com", "someone@else.com"].map((email) => post({ email, ...extra })));
+      expect([member.status, stranger.status]).toEqual([503, 503]);
+      expect(await member.text()).toBe(await stranger.text());
+    }
+    expect(deferred).toHaveLength(0);
+
+    const [member, stranger] = [await post({ email: "owner@example.com" }), await post({ email: "someone@else.com" })];
+    for (const res of [member, stranger]) {
+      expect(res.status).toBe(200);
+      expect(Object.keys((await res.json()) as object)).toEqual(["request"]);
+    }
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await settle();
+    log.mockRestore();
+    warn.mockRestore();
+    const { results } = await d1.db.prepare("SELECT email FROM login_tokens WHERE code_hash IS NOT NULL").all<{ email: string }>();
+    expect(results.map((r) => r.email)).toEqual(["owner@example.com"]);
+    await d1.db.prepare("DELETE FROM settings WHERE user_id = 0 AND key IN ('signup_mode', 'email_quota')").run();
+  });
+});
+
+describe("api v1 email limit", () => {
+  it("counts and answers the same for a member and a stranger who ask over and over", async () => {
+    const send = vi.fn(async () => ({}));
+    const quiet = (["log", "warn"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    const start = Date.now();
+    const saved = { ...env };
+    let hits: number[] = [];
+    // What wrangler.jsonc sets up: 5 a minute.
+    const limit = async () => {
+      hits = [...hits.filter((t) => t > Date.now() - 60_000), Date.now()];
+      return { success: hits.length <= 5 };
+    };
+    Object.assign(env, { RP_ID: "offroast.example", EMAIL: { send }, EMAIL_LIMITER: { limit } });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const run = async (email: string) => {
+        hits = [];
+        await d1.db.batch(["DELETE FROM login_tokens", "DELETE FROM usage_counters", "DELETE FROM settings WHERE user_id = 0", "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')"].map((sql) => d1.db.prepare(sql)));
+        const statuses: number[] = [];
+        let refused = "";
+        for (let i = 0; i < 160; i++) {
+          vi.setSystemTime(start + i * 6000);
+          const res = await api("/auth/email", { method: "POST", auth: null, json: { email } });
+          statuses.push(res.status);
+          if (res.status === 429) refused = await res.text();
+          await settle();
+        }
+        const value = await d1.db.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'").first<string>("value");
+        const paused = await (await api("/auth/signup", { auth: null })).json();
+        return { statuses, refused, sent: JSON.parse(value!).sent, paused };
+      };
+      const member = await run("owner@example.com");
+      const stranger = await run("someone@else.com");
+      expect(stranger).toEqual(member);
+      expect(member).toMatchObject({ sent: 5, paused: { paused: false } });
+      expect(member.refused).toContain("Too many tries from your network");
+      expect(send).toHaveBeenCalledTimes(10);
+    } finally {
+      vi.useRealTimers();
+      Object.assign(env, saved);
+      quiet.forEach((spy) => spy.mockRestore());
+      await d1.db.prepare("DELETE FROM settings WHERE user_id = 0").run();
+    }
+  }, 30_000);
+
+  it("doesn't mention a pause while sign-ups are closed", async () => {
+    await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)").bind(JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at: new Date(Date.now() + 3_600_000).toISOString(), exact: 1 })).run();
+    expect((await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com", signup: true } })).status).toBe(200);
+    await settle();
+    await d1.db.prepare("DELETE FROM settings WHERE user_id = 0").run();
   });
 });
 

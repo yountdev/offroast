@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
+  import SignupPaused from "./SignupPaused.svelte";
 
   interface Props {
     siteKey?: string;
@@ -23,6 +24,8 @@
   let inviteError = $state("");
   let sent = $state(false);
   let sentTo = $state("");
+  /** Set if sign-ups paused after the page loaded. */
+  let pause = $state<{ until: string | null } | null>(null);
   let heading: HTMLHeadingElement;
   let emailField: HTMLInputElement;
   let checkSlot: HTMLDivElement;
@@ -94,6 +97,7 @@
       check?.reset();
       refocus(event.submitter);
     }
+    else if (!result.data.sent) pause = { until: result.data.until };
     else {
       sentTo = email.value;
       sent = true;
@@ -117,6 +121,9 @@
   }
 </script>
 
+{#if pause}
+<SignupPaused until={pause.until} invited={signup === "invite"} focus />
+{:else}
 <div class="card">
   <div class="mb-6">
     <h1 class="page-title focus:outline-none" tabindex="-1" bind:this={heading}>{sent ? "Check your email" : signup ? "Create an account" : "Sign in"}</h1>
@@ -163,6 +170,7 @@
   {/if}
     <!-- Kept while hidden, so the fields and the spam check are still there to send again. -->
     <form method="post" class="grid gap-2" onsubmit={sendLink} novalidate hidden={sent}>
+      {#if signup}<input type="hidden" name="signup" value="1" />{/if}
       <label class="muted text-ui" for="email">Email</label>
       <input
         class="field px-3"
@@ -217,3 +225,4 @@
     <p class="muted mt-6 text-ui">New here? <a class="touch-link" href="/signup">Create an account</a>.</p>
   {/if}
 </div>
+{/if}

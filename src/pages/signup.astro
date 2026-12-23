@@ -1,11 +1,14 @@
 ---
 import { env } from "cloudflare:workers";
 import Login from "../components/Login.svelte";
+import SignupPaused from "../components/SignupPaused.svelte";
 import AuthShell from "../layouts/AuthShell.astro";
 import { signupMode } from "../lib/auth/users";
 import { siteKey } from "../lib/auth/site-key";
+import { openSignupPause } from "../lib/limits";
 
 const mode = await signupMode(env.DB);
+const pause = await openSignupPause(env.DB);
 const invite = (Astro.url.searchParams.get("invite") ?? "").slice(0, 40);
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
@@ -21,6 +24,8 @@ Astro.response.headers.set("Cache-Control", "no-store");
           <a class="btn btn-quiet" href="/login">Sign in</a>
         </div>
       </div>
+    ) : pause ? (
+      <SignupPaused client:load until={pause.until} invited={invite !== ""} />
     ) : (
       <>
         <noscript><p class="mb-4">Enable JavaScript to create an account.</p></noscript>

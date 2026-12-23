@@ -6,18 +6,18 @@ import { definitions, type ActionDef, type DataContext, type QueryDef } from "..
 import { accountOverview, confirmEmailChange, keepAccount, notifyPasskeyChange, requestEmailChange, scheduleDeletion, setTimeZone } from "../auth/account";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
-import { withinSignInLimit, withinSignupLimit } from "../auth/abuse";
+import { TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
 import { signedInRecently } from "../auth/step-up";
 import { createBearerSession, endSessionByHash, endUserSession, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
-import { userForEmail } from "../auth/users";
+import { signupMode, userForEmail } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
-import { beforeWrite, whenEmailWorks } from "../limits";
+import { AT_CAPACITY, beforeWrite, openSignupPause, whenEmailWorks } from "../limits";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
@@ -26,7 +26,7 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "SIGN_UP_LIMITER" | "APPLE_APP_IDS">;
+export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "EMAIL_LIMITER" | "APPLE_APP_IDS">;
 
 type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
@@ -142,7 +142,7 @@ const webauthn = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null
 const deviceLabel = z.string().trim().max(80).optional();
 
 async function limitSignIn(call: Call, kind: "email" | "passkey") {
-  if (!(await withinSignInLimit(call.env, call.request, kind))) throw new ApiError("TOO_MANY_REQUESTS", "Too many tries. Wait a minute and try again.");
+  if (!(await withinSignInLimit(call.env, call.request, kind))) throw new ApiError("TOO_MANY_REQUESTS", TOO_MANY_TRIES[kind]);
 }
 
 on("GET", "", async () => ({ version: API_VERSION }), false);
@@ -176,17 +176,34 @@ on(
 );
 
 on(
+  "GET",
+  "auth/signup",
+  async (call) => {
+    if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+    const mode = await signupMode(call.env.DB);
+    const pause = await openSignupPause(call.env.DB);
+    return { mode, paused: pause !== null, resumes_at: pause?.until ?? null };
+  },
+  false,
+);
+
+on(
   "POST",
   "auth/email",
   async (call) => {
     // There's no spam check here, so it stays off until there's an app to use it.
     if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     await limitSignIn(call, "email");
+    const { email, invite, signup } = parse(
+      z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional(), signup: z.boolean().optional() }),
+      await bodyInput(call.request),
+    );
+    // Decided by what was asked for, never the address, so it can't show who has an account.
+    if ((signup || invite) && (await openSignupPause(call.env.DB))) throw new ApiError("SERVICE_UNAVAILABLE", AT_CAPACITY);
     await whenEmailWorks(call.env.DB);
-    const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
-    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app", maySignUp: () => withinSignupLimit(call.env, call.request) }));
+    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app" }));
     return { request };
   },
   false,
