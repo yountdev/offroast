@@ -12,7 +12,7 @@ jobs:
   changelog:
     runs-on: ubuntu-latest
     steps:
-      - name: Require a changelog entry for feat PRs
+      - name: Check feat PRs for a changelog entry or the no-changelog label
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: ${{ github.event.pull_request.title }}
@@ -30,6 +30,6 @@ jobs:
           if gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | grep -qx 'src/data/changelog.ts'; then
             echo "Changelog updated."
           else
-            echo "::error::feat PRs need an entry in src/data/changelog.ts. Add one, or label the PR no-changelog."
+            echo "::error::No changelog entry. That's normal for most PRs: add the no-changelog label to skip this. Only add an entry to src/data/changelog.ts if a member would want to know."
             exit 1
           fi

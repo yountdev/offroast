@@ -130,4 +130,4 @@ The privacy page promises that anything removed from the app is gone from backup
 
 - [`DESIGN.md`](DESIGN.md) is the design system: colors, type and components.
 - [`AGENTS.md`](AGENTS.md) covers repo conventions, previews and the changelog rule.
-- User-facing release notes live in [`src/data/changelog.ts`](src/data/changelog.ts). Any `feat` PR adds an entry, and CI checks for it.
+- User-facing release notes live in [`src/data/changelog.ts`](src/data/changelog.ts). Only changes a member would want to know about go in. CI asks `feat` PRs for an entry, and the `no-changelog` label skips it.
