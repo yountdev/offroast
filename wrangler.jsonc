@@ -30,7 +30,9 @@
     "ORIGIN": "https://coffee.example.com",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG7odwoOFSBn5Cll",
     "RP_ID": "coffee.example.com",
-    "MAIL_FROM": "coffee@example.com"
+    "MAIL_FROM": "coffee@example.com",
+    // "1" shows a maintenance page and stops the scheduled jobs. Set it in workers/backup/wrangler.jsonc too. See docs/restore.md.
+    "MAINTENANCE": "0"
   },
   // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
   "limits": { "cpu_ms": 5000 },

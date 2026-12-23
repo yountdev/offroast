@@ -24,7 +24,8 @@
     "DATABASE_ID": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",
     "OWNER_EMAIL": "owner@example.com",
     "MAIL_FROM": "coffee@example.com",
-    "ORIGIN": "https://coffee.example.com"
+    "ORIGIN": "https://coffee.example.com",
+    "MAINTENANCE": "0"
   },
   "observability": { "enabled": true }
 }

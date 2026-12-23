@@ -2,6 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
 import { saveEmailLimits } from "../../src/lib/email-quota";
+import { inMaintenance } from "../../src/lib/maintenance";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { readUsage, watchUsage } from "./usage";
@@ -16,6 +17,7 @@ interface BackupEnv {
   OWNER_EMAIL: string;
   MAIL_FROM: string;
   ORIGIN: string;
+  MAINTENANCE?: string;
   D1_EXPORT_TOKEN: string;
   /** Reads the email quota. Without it, the app assumes the last known one. */
   EMAIL_LIMITS_TOKEN?: string;
@@ -64,6 +66,8 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 export default {
   fetch: () => new Response("Not found", { status: 404 }),
   async scheduled(controller, env) {
+    // A dump made partway through a restore could bring deleted accounts back later.
+    if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
     if (controller.cron !== USAGE_CRON) {
       await env.BACKUP.create();
       return;

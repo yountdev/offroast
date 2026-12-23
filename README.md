@@ -98,7 +98,9 @@ npx wrangler secret put EMAIL_LIMITS_TOKEN --config workers/backup/wrangler.json
 
 ## Pausing changes
 
-Set `service_mode` to `read_only` the same way to stop sign-ups and changes to bags, orders and settings, for example during a restore. Everyone can still sign in, see their data and manage their account and passkeys. Delete the row to turn changes back on.
+Set `service_mode` to `read_only` the same way to stop sign-ups and changes to bags, orders and settings. Everyone can still sign in, see their data and manage their account and passkeys. Delete the row to turn changes back on.
+
+To take the whole site down, for example during a restore, set `MAINTENANCE` to `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc` and deploy. It shows a maintenance page and stops the scheduled jobs. It isn't in the database, so a restore can't turn it off.
 
 The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and this check never pauses anything. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
 
@@ -123,6 +125,8 @@ Two backups run every night:
 Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and the photos, and keeps them on GitHub, in case the Cloudflare account is lost. A daily job there deletes each copy 85 days after the 1st of its month, but never the newest one.
 
 The privacy page promises that anything removed from the app is gone from backups within 90 days. R2 usually deletes expired files within a day but doesn't guarantee it, so 85 leaves some room. Keep every backup under that limit.
+
+When an account is purged, the app first saves a file under `ledger/purged/` in `offroast-backups`, named by a hash of the account's random ID and holding only the date. A restore uses this list to delete the account again. The nightly job removes entries after 100 days, once every backup that could hold the account has expired.
 
 [docs/restore.md](docs/restore.md) has the restore steps.
 
