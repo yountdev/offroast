@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
 import { plainPage } from "./lib/plain-page";
-import { isPreview, previewAnswer, previewState } from "./lib/preview";
+import { isPreview, previewAnswer, previewState, PREVIEW_NOTE } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
@@ -38,6 +38,7 @@ function secure(response: Response, readsDemo = false) {
 const NOT_FOUND = plainPage(
   "Page not found",
   '<p>The link may be old or mistyped.</p><nav aria-label="Page not found"><a href="/">Go to Off Roast</a><a href="/help">Help</a><a href="/demo">Try the demo</a></nav>',
+  PREVIEW_NOTE,
 );
 
 const notFound = () =>
