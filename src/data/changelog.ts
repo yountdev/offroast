@@ -53,22 +53,22 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Recently deleted",
       },
     ],
-    improvements: ["Large photos are made smaller before they upload.", "Location and camera details are removed from photos you add.", "With an invite, you can create an account and bring along bags you added in the demo.", "The homepage works better on phones.", "Bags on hand in the demo have new artwork.", "Help pages can now appear in web search.", "The Privacy and Terms pages are easier to read.", "The homepage, help and sign-in pages now match the app, with new artwork.", "An empty queue now has a proper welcome.", "The sign-in and sign-up pages now remind you to check your spam folder.", "After you ask for an email link, you can see where it went and send it again.", "Form fields are easier to see, in light and dark.", "Emails from Off Roast have a new look and are easier to read.", "The logo is sharp on iPhones, and the footer is tidier on phones.", "Tasting notes stay in the order you enter them, and you can rearrange them.", "If we can’t take new accounts for a while, the sign-up page now says so and when to try again."],
+    improvements: [
+      "Large photos are made smaller before they upload.",
+      "Location and camera details are removed from photos you add.",
+      "Tasting notes stay in the order you enter them, and you can rearrange them.",
+    ],
   },
   {
     id: "2026-12-21-fields",
     date: "2026-12-21",
-    title: "Named subscriptions and tidier fields",
+    title: "Named subscriptions",
     highlights: [
       {
         lead: "Name and end subscriptions",
         body: "Tell similar subscriptions apart, and end the ones you no longer get.",
         href: "/settings/prices",
         linkLabel: "Open Prices",
-      },
-      {
-        lead: "Tidier fields",
-        body: "Selected fields have a simpler outline, and number settings show a small check when they save.",
       },
     ],
     improvements: ["The Board now shows only the bags you still have. Finished bags are in History.", "Removing a passkey now signs out your other devices."],
@@ -85,8 +85,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     improvements: [
       "Roaster names in the bag list are easier to tap.",
-      "The homepage demo is more interactive and easier to follow.",
-      "The highlighted column outline is even all the way around when dragging a bag.",
       "The bag page is tidier on phones, with an easier-to-read history.",
       "Editing a bag now looks and works like adding one.",
       "The bag form shows which sections still need something before you can save.",
@@ -119,13 +117,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     improvements: [
       "Up next is now a compact band across the Queue tabs, with a one-tap Open or Thaw action.",
       "The public home page has live rest-window and supply calculators.",
-      "The last-bag roast date chip on Add bag looks tidier.",
       "The Add bag action bar stays in view, so you can save from any section.",
       "A notification now appears when a new release ships, linking to the changelog.",
       "Standout bags in Stats now compare directly against your averages.",
       "Settings and Help now have Suggest a feature and Report an issue links.",
-      "The Changelog now shows curated release notes instead of a raw commit log.",
-      "Sign-in pages and notifications now use the same text sizes, weights and corners as the rest of the app.",
     ],
   },
   {
@@ -144,7 +139,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     improvements: [
       "Yearly Rewind stays hidden until your oldest roasted bag is over a month old.",
-      "Simplified the Add bag form by removing extra section dividers.",
     ],
   },
   {
