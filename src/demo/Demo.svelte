@@ -249,7 +249,7 @@
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
-        <div class="lg:grid lg:grid-cols-[10.5rem_minmax(0,46rem)] lg:items-start lg:gap-14">
+        <div class="md:grid md:grid-cols-[10.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-14">
           <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
           <div class="min-w-0">
             {#if page.list}

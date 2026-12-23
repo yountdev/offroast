@@ -12,4 +12,4 @@ Bags without a rest window come last. With rest windows off, Up next simply pick
 
 ## Where do the weeks of coffee come from?
 
-The figure under the title, such as “~7wk of coffee”, is worked out from your bags and changes whenever you add, open or finish one. It is the total weight of every bag on hand divided by [Grams per week](app:/settings) (200g to start). Open bags count at their full weight, since Off Roast doesn’t know how much is left, and Grams per week is a number you set, not one learned from what you drink.
+The figure under the title, such as “~7wk of coffee”, is worked out from your bags and changes whenever you add, open or finish one. It is the total weight of every bag on hand divided by [Grams per week](app:/settings/general) (200g to start). Open bags count at their full weight, since Off Roast doesn’t know how much is left, and Grams per week is a number you set, not one learned from what you drink.

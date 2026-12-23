@@ -11,7 +11,7 @@ They come from roast level and roaster guidance, so a bag can taste great before
 
 Windows count days rested, so frozen days don’t count. Fading starts the day after Peak ends. A bag needs a roast date and a roast level to get a window.
 
-Show roast level in [Settings, General](app:/settings) only changes what lists and Stats show. Turn it off if your coffees are all roasted to about the same level. The bag form keeps the field either way, since it sets the rest window.
+Show roast level in [Settings, General](app:/settings/general) only changes what lists and Stats show. Turn it off if your coffees are all roasted to about the same level. The bag form keeps the field either way, since it sets the rest window.
 
 ## How is a rest window worked out?
 

@@ -1,36 +1,16 @@
 ---
-import { env } from "cloudflare:workers";
-import General from "../../components/settings/General.svelte";
-import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { getSettings, rewindReady } from "../../lib/db/stats";
-import { todayIn } from "../../shared/dates";
+import Base from "../../layouts/Base.astro";
+import { SETTINGS_HOME } from "../../components/nav/links";
 
-const { userId, timeZone } = Astro.locals.session!;
-const settings = await getSettings(env.DB, userId);
-const rewindOn = await rewindReady(env.DB, userId, todayIn(timeZone));
+// Old links name a section after the #, which never reaches the server, so this blank page sends them on.
 ---
 
-<SettingsShell page="general" title="Settings" {settings}>
-  <General client:load {settings} {rewindOn} />
-</SettingsShell>
+<Base title="Settings">
+  <noscript slot="head"><meta http-equiv="refresh" content={`0;url=${SETTINGS_HOME}`} /></noscript>
+</Base>
 
 <script>
-  const moved: Record<string, string> = {
-    rest: "/settings/rest",
-    prices: "/settings/prices",
-    "rest-roasters": "/settings/roasters",
-    tags: "/settings/tags",
-    export: "/settings/account#export",
-    passkeys: "/settings/account#passkeys",
-    "sign-out": "/settings/account#sign-out",
-  };
-  document.addEventListener("astro:page-load", () => {
-    if (location.pathname.replace(/\/+$/, "") !== "/settings") return;
-    const target = moved[location.hash.slice(1)];
-    if (target) {
-      const url = new URL(target, location.origin);
-      if (target === "/settings/tags") url.search = location.search;
-      location.replace(url);
-    }
-  });
+  import { settingsTarget } from "../../components/settings/pages";
+
+  location.replace(settingsTarget(location.search, location.hash));
 </script>

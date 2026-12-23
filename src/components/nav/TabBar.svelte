@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
   import { route } from "../../lib/client";
-  import { TABS, currentFor } from "./links";
+  import { TABS, currentFor, navRoute } from "./links";
 
   let { path }: { path: string } = $props();
   const current = (href: string) => currentFor(path, href);
@@ -11,7 +11,7 @@
 </script>
 
 {#snippet tabLink(t: (typeof TABS)[number])}
-  <a class={tab} href={route(t.href)} aria-current={current(t.href)}>
+  <a class={tab} href={navRoute(t.href)} aria-current={current(t.href)}>
     <span data-nav-marker class={marker}></span>
     <Icon name={t.icon} size={22} />
     {t.label}

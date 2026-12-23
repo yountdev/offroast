@@ -24,7 +24,7 @@ export const SETTINGS_GROUPS: { label: string | null; pages: { key: SettingsPage
   {
     label: "Preferences",
     pages: [
-      { key: "general", href: "/settings", label: "General" },
+      { key: "general", href: "/settings/general", label: "General" },
       { key: "rest", href: "/settings/rest", label: "Rest" },
       { key: "prices", href: "/settings/prices", label: "Prices" },
     ],
@@ -34,3 +34,21 @@ export const SETTINGS_GROUPS: { label: string | null; pages: { key: SettingsPage
     pages: (Object.keys(LIST_PAGES) as ListKey[]).map((key) => ({ key, href: LIST_PAGES[key].href, label: LIST_PAGES[key].label })),
   },
 ];
+
+/** Sections that were on /settings before each page had its own address. The rest are on Account. */
+const MOVED: Record<string, string> = {
+  brewing: "/settings/general#brewing",
+  display: "/settings/general#display",
+  charts: "/settings/general#charts",
+  rewind: "/settings/general#rewind",
+  rest: "/settings/rest",
+  prices: "/settings/prices",
+  "rest-roasters": "/settings/roasters",
+};
+
+/** Where a link to /settings leads now. */
+export function settingsTarget(search: string, hash: string) {
+  const section = hash.slice(1);
+  if (section === "tags") return `/settings/tags${search}`;
+  return Object.hasOwn(MOVED, section) ? MOVED[section] : `/settings/account${hash}`;
+}

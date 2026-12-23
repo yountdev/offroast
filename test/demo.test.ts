@@ -205,6 +205,22 @@ describe("browser demo", () => {
     }
   });
 
+  it("opens Settings on General, since the demo has no account", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const replaceState = vi.fn();
+    vi.stubGlobal("history", { state: null, replaceState });
+    try {
+      const store = await open();
+      for (const path of ["/settings", "/settings/account"]) {
+        vi.stubGlobal("location", new URL("https://example.org/demo#" + path));
+        expect((await load(store)).path).toBe("/settings/general");
+        expect(replaceState).toHaveBeenLastCalledWith(null, "", "/demo#/settings/general");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("prices every bag but one gift, with full boxes", async () => {
     const SQL = await init();
     const sql = new SQL.Database();

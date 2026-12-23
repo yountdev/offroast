@@ -12,15 +12,6 @@
     "ignoreFiles": [],
     "ignoreValues": [
       {
-        "rule": "border-accent-on-rounded",
-        "value": "*",
-        "files": [
-          "src/components/nav/SettingsNav.svelte"
-        ],
-        "createdAt": "2026-12-13T16:08:57.515Z",
-        "reason": "Underline border applies below lg only; rounded fill applies from lg only (lg:border-b-0), never together"
-      },
-      {
         "rule": "design-system-font-size",
         "value": "*",
         "files": [

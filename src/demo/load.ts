@@ -17,11 +17,17 @@ import type { open } from "./database";
 import { loadOrderPage, loadPrices } from "../views/Prices";
 import { orderChoices } from "../lib/db/pricing";
 
+const MOVED: Record<string, string> = {
+  "/roasters": "/stats",
+  "/settings": "/settings/general",
+  "/settings/account": "/settings/general",
+};
+
 export async function load(store: Awaited<ReturnType<typeof open>>) {
   const url = new URL(location.hash.slice(1) || "/", location.origin);
   const { search } = url;
-  const path = url.pathname === "/roasters" ? "/stats" : url.pathname;
-  if (path !== url.pathname) history.replaceState(history.state, "", "/demo#/stats");
+  const path = MOVED[url.pathname] ?? url.pathname;
+  if (path !== url.pathname) history.replaceState(history.state, "", `/demo#${path}`);
   const { db } = store;
   const today = localToday();
   const season = isRewindSeason(today);

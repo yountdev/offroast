@@ -21,7 +21,7 @@ describe("pageMotion", () => {
 
   it("keeps the sidebar in place between Settings pages and between Help topics", () => {
     expect(pageMotion(url("/settings/account"), url("/settings/prices"))).toBe("sidebar");
-    expect(pageMotion(url("/settings/prices"), url("/settings"))).toBe("sidebar");
+    expect(pageMotion(url("/settings/prices"), url("/settings/general"))).toBe("sidebar");
     expect(pageMotion(url("/help/freezing"), url("/help/rest-windows"))).toBe("sidebar");
   });
 
@@ -33,6 +33,6 @@ describe("pageMotion", () => {
   it("switches instantly into and out of Help", () => {
     expect(pageMotion(url("/board"), url("/help"))).toBe("none");
     expect(pageMotion(url("/help/freezing"), url("/bags/12"))).toBe("none");
-    expect(pageMotion(url("/settings"), url("/help"))).toBe("none");
+    expect(pageMotion(url("/settings/account"), url("/help"))).toBe("none");
   });
 });
