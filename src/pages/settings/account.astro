@@ -60,8 +60,7 @@ const EVENTS: Record<SecurityEvent, string> = {
 
   <section id="passkeys" class="settings-section">
     <h2>Passkeys</h2>
-    <p class="settings-intro">If you lose your passkeys, you can sign in with a link sent to your email.{passkeys.length > 0 && <Fragment> In your password manager, look for <strong class="font-semibold whitespace-nowrap text-ink">{passkeyName}</strong>. An older passkey may show an email instead.</Fragment>}</p>
-    <Passkeys client:load initial={passkeys} prompt={fromEmail} />
+    <Passkeys client:load initial={passkeys} accountName={passkeyName} prompt={fromEmail} />
   </section>
 
   <section id="export" class="settings-section">

@@ -12,7 +12,13 @@
     lastUsedAt: string | null;
   }
 
-  let { initial, prompt = false }: { initial: Passkey[]; prompt?: boolean } = $props();
+  interface Props {
+    initial: Passkey[];
+    /** What password managers call this account's passkeys. */
+    accountName: string;
+    prompt?: boolean;
+  }
+  let { initial, accountName, prompt = false }: Props = $props();
 
   let passkeys = $state<Passkey[]>([...initial]);
   let supported = $state(true);
@@ -91,6 +97,11 @@
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 </script>
+
+<p class="settings-intro">
+  If you lose your passkeys, you can sign in with a link sent to your email.
+  {#if passkeys.length > 0}In your password manager, look for <strong class="font-semibold whitespace-nowrap text-ink">{accountName}</strong>. An older passkey may still show a different name.{/if}
+</p>
 
 {#if prompt && supported && passkeys.length === 0}
   <div class="mb-4 rounded-md bg-accent/12 px-4 py-[0.85rem] font-ui">

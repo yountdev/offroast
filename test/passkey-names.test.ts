@@ -49,15 +49,26 @@ test("does nothing when signed out", async () => {
   expect(passkeyAccount).not.toHaveBeenCalled();
 });
 
-test("a refusal, a failed request or blocked storage never reaches the page", async () => {
-  signal.mockRejectedValueOnce(new DOMException("no", "SecurityError"));
-  await expect(renameSavedPasskeys(FIRST)).resolves.toBeUndefined();
-  passkeyAccount.mockResolvedValueOnce({ error: { message: "down" } });
-  await expect(renameSavedPasskeys(SECOND)).resolves.toBeUndefined();
-  expect(signal).toHaveBeenCalledOnce();
+test.each([
+  ["a refusal", () => signal.mockRejectedValue(new DOMException("no", "SecurityError"))],
+  ["an error reply", () => passkeyAccount.mockResolvedValue({ error: { message: "down" } })],
+  ["a failed request", () => passkeyAccount.mockRejectedValue(new TypeError("Failed to fetch"))],
+])("%s never reaches the page, and waits for the next sign-in to try again", async (_, fail) => {
+  fail();
+  for (let page = 0; page < 3; page++) await expect(renameSavedPasskeys(FIRST)).resolves.toBeUndefined();
+  expect(passkeyAccount).toHaveBeenCalledTimes(1);
   await renameSavedPasskeys(SECOND);
-  expect(signal).toHaveBeenCalledTimes(2);
+  expect(passkeyAccount).toHaveBeenCalledTimes(2);
+});
 
+test("a second page doesn't ask again while the first request is open", async () => {
+  passkeyAccount.mockReturnValue(new Promise(() => {}));
+  void renameSavedPasskeys(FIRST);
+  await renameSavedPasskeys(FIRST);
+  expect(passkeyAccount).toHaveBeenCalledTimes(1);
+});
+
+test("blocked storage never reaches the page", async () => {
   vi.stubGlobal("sessionStorage", { getItem: () => { throw new DOMException("blocked", "SecurityError"); } });
   await expect(renameSavedPasskeys(FIRST)).resolves.toBeUndefined();
 });

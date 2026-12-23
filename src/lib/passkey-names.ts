@@ -18,9 +18,10 @@ export async function renameSavedPasskeys(signedInAt: string | undefined) {
     const credential = window.PublicKeyCredential as unknown as { signalCurrentUserDetails?: (details: UserDetails) => Promise<void> } | undefined;
     if (!signedInAt || !credential?.signalCurrentUserDetails) return;
     if (sessionStorage.getItem(DONE_KEY) === signedInAt) return;
+    // Saved first, so a failure isn't repeated on every page.
+    sessionStorage.setItem(DONE_KEY, signedInAt);
     const { data } = await actions.auth.passkeyAccount();
     if (!data) return;
-    sessionStorage.setItem(DONE_KEY, signedInAt);
     await credential.signalCurrentUserDetails({ rpId: data.rpId, userId: data.userId, name: data.name, displayName: data.name });
   } catch {
     // The old name still signs in.
