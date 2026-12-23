@@ -294,3 +294,21 @@ test("warns when the backup is older than the purge list goes back", async () =>
   expect(await text(Date.parse(BACKUP) + 99 * 86_400_000)).not.toContain("over 100 days ago");
   expect(await text(Date.parse(BACKUP) + 101 * 86_400_000)).toContain("over 100 days ago");
 });
+
+test("a purged account's id that went to someone new doesn't put their photos on the list", async () => {
+  const restored = database([{ id: 1, key: "a" }, { id: 5, key: "gone" }, { id: 6, key: "also-gone" }]);
+  const before = database([{ id: 1, key: "a" }, { id: 5, key: "new" }]);
+  const { report, text } = await scrub(restored, { before, purged: await list("gone", "also-gone") });
+  expect(text).toContain("CHECK: someone new had the same id before the restore: 1 (account 5)");
+  expect(report).not.toContain("  users/5/");
+  expect(report).toContain("  users/5/images/bags/5-gone.jpg");
+  expect(text).not.toContain("5-new.jpg");
+  expect(report).toContain("  users/6/");
+});
+
+test("a photo the live database still uses is never listed", async () => {
+  const restored = database([{ id: 1, key: "a" }, { id: 5, key: "gone" }]);
+  const before = database([{ id: 1, key: "a" }, { id: 5, key: "new" }]);
+  for (const db of [restored, before]) db.exec("UPDATE bags SET image_key = 'images/bags/5-shared.jpg' WHERE id = 5");
+  expect((await scrub(restored, { before, purged: await list("gone") })).text).not.toContain("5-shared.jpg");
+});

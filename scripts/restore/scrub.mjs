@@ -68,6 +68,13 @@ const accounts = async (db) => {
   return new Map(await Promise.all(rows.map(async (row) => [hex(row.webauthn_user_id), { ...row, hash: (await purgedKey(row.webauthn_user_id)).split("/").at(-1) }])));
 };
 
+/** Every photo the database uses, or one account's. */
+const photoKeys = (db, userId = null) =>
+  db
+    .prepare("SELECT image_key FROM bags WHERE image_key IS NOT NULL AND (?1 IS NULL OR user_id = ?1) UNION SELECT image_key FROM deleted_bags WHERE image_key IS NOT NULL AND (?1 IS NULL OR user_id = ?1)")
+    .all(userId)
+    .map((row) => row.image_key);
+
 const passkeyIds = (db, userId) => db.prepare("SELECT id FROM passkeys WHERE user_id = ?").all(userId).map((row) => row.id);
 
 /**
@@ -112,15 +119,20 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
   const active = then ? doomed.filter(([key]) => then.has(key) && !(then.get(key).deleting_at <= nowIso && then.get(key).deleting_at)).map(([, user]) => user.id) : [];
   if (active.length) report.push(`CHECK: about to delete accounts that were still active before the restore: ${ids(active)}`);
   if (doomed.length) {
-    report.push("DELETE THESE PHOTOS from offroast-backups before reopening, with the slash at the end:");
-    for (const [, user] of doomed) {
-      report.push(`  users/${user.id}/`);
-      const elsewhere = restored
-        .prepare("SELECT image_key FROM bags WHERE user_id = ?1 UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1")
-        .all(user.id)
-        .filter((row) => row.image_key && !row.image_key.startsWith(`users/${user.id}/`));
-      for (const row of elsewhere) report.push(`  ${row.image_key}`);
+    // An id can go to someone new after a purge, and then the folder holds their photos.
+    const holder = new Map(then ? [...then].map(([key, live]) => [live.id, key]) : []);
+    const inUse = new Set(before ? photoKeys(before) : []);
+    const photos = [];
+    const reused = [];
+    for (const [key, user] of doomed) {
+      const folder = `users/${user.id}/`;
+      const taken = holder.has(user.id) && holder.get(user.id) !== key;
+      if (taken) reused.push(user.id);
+      else photos.push(folder);
+      photos.push(...photoKeys(restored, user.id).filter((photo) => !inUse.has(photo) && (taken || !photo.startsWith(folder))));
     }
+    if (reused.length) report.push(`CHECK: someone new had the same id before the restore: ${ids(reused)}. Don't delete their whole photo folder, since it has the new person's photos.`);
+    if (photos.length) report.push("DELETE THESE PHOTOS from offroast-backups before reopening, with the slash at the end of a folder:", ...photos.map((photo) => `  ${photo}`));
   }
   const unlisted = doomed.filter(([, user]) => !purged.has(user.hash));
   if (unlisted.length) {
@@ -230,7 +242,7 @@ export function unusedPhotos(db, dir) {
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
     .filter((key) => PHOTO.test(key));
   if (!photos.length) throw new Error(`${dir} has no photos from the app`);
-  const used = new Set(db.prepare("SELECT image_key FROM bags WHERE image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE image_key IS NOT NULL").all().map((row) => row.image_key));
+  const used = new Set(photoKeys(db));
   return photos.filter((key) => !used.has(key));
 }
 

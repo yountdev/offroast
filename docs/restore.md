@@ -3,8 +3,11 @@
 There are two kinds of backup. Restore the whole database unless you only need the owner's collection.
 
 If the Cloudflare account is gone, use the encrypted monthly copy in the private `offroast-offsite-backups` repository.
-Its README covers downloading and decrypting it, which needs the private key, and putting the photos back. Then follow the
-steps below from "From a dump", and read "From the off-site copy" first. It's the only backup with photos.
+Its README covers downloading and decrypting it, which needs the private key, and putting the photos back. It's the only backup with photos.
+
+Before anything else, merge `MAINTENANCE` as `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`. That deploy fails, since there's no
+database yet, but the next one will start the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
+"From a dump", along with "From the off-site copy".
 
 ## Restore the whole database
 
@@ -80,7 +83,12 @@ git fetch origin && git grep '"MAINTENANCE"' origin/main -- wrangler.jsonc worke
 npx wrangler d1 time-travel restore offroast --config wrangler.jsonc --timestamp 2027-01-15T06:00:00Z
 ```
 
-Then run the Deploy workflow again on `main`, in case the database is now older than the code. It runs any missing migrations.
+Then start a new deploy, in case the database is now older than the code. It runs any missing migrations. Don't re-run an old one, since that
+uses the old commit:
+
+```sh
+gh workflow run Deploy --ref main
+```
 
 **From a dump**, into a new database:
 
@@ -143,13 +151,17 @@ npx wrangler d1 execute offroast-restored --remote --config wrangler.jsonc --fil
 Export the database again and run step 4 on the new file, without `--delete`. Every count of things to clear, delete or carry over should be 0.
 `CHECK` and `TELL` lines you've already dealt with can still show.
 
-Next, delete the photos under `DELETE THESE PHOTOS` from the first run. The cleanup removed the rows the app would have found them by, so
+Next, delete the photos under `DELETE THESE PHOTOS` from the run that made the `scrub.sql` you ran. The cleanup removed the rows the app would have found them by, so
 nothing else will. List each folder, with the slash at the end so `users/12/` doesn't match `users/120/`, and delete what it shows:
 
 ```sh
 cf r2 objects list --bucket-name offroast-backups --prefix users/12/ --per-page 1000
 cf r2 objects delete KEY --bucket-name offroast-backups
 ```
+
+If the script says someone new had the same id, delete only the photos it names, never the whole folder. Without `before.sql` it can't tell, so
+check the upload dates in the listing first: photos added after the account was deleted belong to someone else. The account's file in
+`ledger/purged/` has its deletion date.
 
 Do this before reopening, because a new account can get the same number. Then check the counts:
 
