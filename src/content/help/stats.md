@@ -9,7 +9,7 @@ Each needs at least 2 bags before it appears.
 
 - A bag with two processes counts once under each, so counts can add up to more than your number of bags, and a donut’s percentages are shares of tags, not of bags.
 - Bags without an origin, process or variety are left out of that chart.
-- Roasters with only a few bags go behind “Show more roasters”. The cutoff is the [Roasters chart cutoff](app:/settings) setting, 2 bags to start.
+- Roasters with only a few bags go behind “Show more roasters”. The cutoff is the [Roasters chart cutoff](app:/settings/general) setting, 2 bags to start.
 
 ## What does Spending cover?
 

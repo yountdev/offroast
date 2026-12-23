@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
   import { route } from "../../lib/client";
-  import { TOP_LINKS, currentFor } from "./links";
+  import { TOP_LINKS, currentFor, navRoute } from "./links";
   import Wordmark from "./Wordmark.svelte";
 
   interface Props {
@@ -87,7 +87,8 @@
       {/if}
       <a
         class="relative hidden min-h-11 items-center self-stretch px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-ui lg:px-3 lg:text-base"
-        href={route("/settings")}
+        href={navRoute("/settings")}
+        data-settings-link
         aria-current={current("/settings")}
       >
         <span class="bold-reserve" data-label="Settings">Settings</span>

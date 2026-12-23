@@ -1,0 +1,15 @@
+---
+import { env } from "cloudflare:workers";
+import General from "../../components/settings/General.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { getSettings, rewindReady } from "../../lib/db/stats";
+import { todayIn } from "../../shared/dates";
+
+const { userId, timeZone } = Astro.locals.session!;
+const settings = await getSettings(env.DB, userId);
+const rewindOn = await rewindReady(env.DB, userId, todayIn(timeZone));
+---
+
+<SettingsShell page="general" title="General settings" {settings}>
+  <General client:load {settings} {rewindOn} />
+</SettingsShell>

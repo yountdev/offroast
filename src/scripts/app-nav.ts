@@ -58,6 +58,8 @@ export function initAppNav() {
     "click",
     async (event) => {
       const target = event.target as Element | null;
+      // Close the sheet right away, before the next page loads. The sidebar is never open as a popover.
+      if (target?.closest("a")) target.closest<HTMLElement>("[data-side-nav]:popover-open")?.hidePopover();
       const dismiss = target?.closest<HTMLButtonElement>("[data-rewind-dismiss]");
       if (dismiss) {
         const year = Number(dismiss.dataset.rewindDismiss);
@@ -82,6 +84,16 @@ export function initAppNav() {
           history.back();
         }
       }
+    },
+    { signal, capture: true },
+  );
+
+  // A short phone or large text can leave the current page below the sheet's fold.
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      if (event.target instanceof Element && event.target.matches("[data-side-nav]:popover-open"))
+        event.target.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
     },
     { signal, capture: true },
   );

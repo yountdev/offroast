@@ -85,7 +85,8 @@ document.addEventListener("astro:before-swap", (event) => {
     const filter = restore?.field && document.querySelector<HTMLElement>(`[data-autosubmit] [name="${CSS.escape(restore.field)}"]`);
     const link = traverse && restore?.href ? visibleLink(restore.href) : null;
     const current = samePath && event.from.search !== event.to.search ? document.querySelector<HTMLElement>("[data-queue-tabs] [aria-current]") : null;
-    const side = /^\/(settings|help\/)/.test(event.from.pathname) && document.querySelector<HTMLElement>("[data-side-nav] [aria-current]");
+    const side = /^\/(settings|help\/)/.test(event.from.pathname) &&
+      [...document.querySelectorAll<HTMLElement>("[data-side-nav] [aria-current], [data-side-toggle]")].find((el) => el.getClientRects().length);
     const focus = filter || link || current || side || document.getElementById("main-content");
     focus?.focus({ preventScroll: true });
   }, { once: true });

@@ -1,3 +1,9 @@
+import { demo, route } from "../../lib/client";
+
+/** The demo has no account. */
+export const SETTINGS_HOME = demo ? "/settings/general" : "/settings/account";
+export const navRoute = (href: string) => route(href === "/settings" ? SETTINGS_HOME : href);
+
 export const TOP_LINKS = [
   { href: "/", label: "Queue" },
   { href: "/board", label: "Board" },
