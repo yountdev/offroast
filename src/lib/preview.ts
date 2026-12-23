@@ -17,8 +17,11 @@ export const PREVIEW_NOTE = __DEMO_PREVIEW__ ? `<p style="margin:0;padding:.75re
 const PAGES = /^\/(?:login|login\/email|signup|changelog|privacy|terms|help(?:\/[^/]+)?|r\/[^/]+)?$/;
 const MESSAGE = "This is a preview, so nothing was sent or saved.";
 
-/** Opens the app as the sample member. It isn't a session, and the live site never reads it. */
+/** Opens the app as the sample member, and says whose copy of the bags to use. It isn't a session, and the live site never reads it. */
 export const MEMBER_COOKIE = "preview_member";
+
+/** Only the random IDs that previews give out. */
+export const previewVisitor = (cookie: string | undefined) => (cookie && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(cookie) ? cookie : null);
 
 /** What the sample member can do. Signing in, passkeys, email and deleting the account stay off. */
 const MEMBER_ACTIONS = /^(?:(?:bags|options|stats|settings|pricing)\.\w+|account\.setTimeZone|auth\.(?:passkeys|passkeyAccount))$/;

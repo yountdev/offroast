@@ -3,7 +3,8 @@ import { createContext } from "astro/middleware";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { OWNER_ID, pageMode } from "../src/lib/auth/users";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
-import { isPreview, MEMBER_COOKIE, previewState } from "../src/lib/preview";
+import { isPreview, MEMBER_COOKIE, previewState, previewVisitor } from "../src/lib/preview";
+import { MAX_COPIES } from "../src/lib/preview-app";
 import { onRequest } from "../src/middleware";
 
 const { env, withEnv } = vi.hoisted(() => ({
@@ -35,7 +36,9 @@ async function visit(path: string, init?: RequestInit, routePattern = "") {
   return { context, next, response };
 }
 
-const asMember = (init: RequestInit = {}) => ({ ...init, headers: { Cookie: `${MEMBER_COOKIE}=1` } });
+const ANA = "00000000-0000-4000-8000-00000000000a";
+const BEN = "00000000-0000-4000-8000-00000000000b";
+const asMember = (init: RequestInit = {}, visitor = ANA) => ({ ...init, headers: { Cookie: `${MEMBER_COOKIE}=${visitor}` } });
 
 beforeEach(() => {
   prepare.mockClear();
@@ -70,7 +73,7 @@ test("any link into the app opens it as the sample member, on sample data", asyn
     const { context, next, response } = await visit(path);
     expect(next, path).toHaveBeenCalledOnce();
     expect(context.locals.session, path).toMatchObject({ userId: OWNER_ID, timeZone: "America/New_York" });
-    expect(context.cookies.get(MEMBER_COOKIE)?.value, path).toBe("1");
+    expect(previewVisitor(context.cookies.get(MEMBER_COOKIE)?.value), path).not.toBeNull();
     expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex, nofollow");
   }
   const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
@@ -91,6 +94,44 @@ test("the sample member can change bags and settings, but not sign-in, email or 
   // Without the cookie, nothing but pages.
   expect((await visit("/_actions/bags.create", { method: "POST" })).response.status).toBe(403);
   expect((await visit("/api/export")).response.status).toBe(403);
+});
+
+async function bagsOf(visitor: string) {
+  await visit("/", asMember({}, visitor));
+  return (withEnv.mock.lastCall![0] as { DB: D1Database }).DB;
+}
+const nameOf = (db: D1Database) => db.prepare("SELECT name FROM bags WHERE id = 1").first<string>("name");
+
+test("each visitor has their own copy of the bags", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const original = await nameOf(await bagsOf(BEN));
+  await (await bagsOf(ANA)).prepare("UPDATE bags SET name = 'From Ana' WHERE id = 1").run();
+  expect(await nameOf(await bagsOf(ANA))).toBe("From Ana");
+  expect(await nameOf(await bagsOf(BEN))).toBe(original);
+
+  // A made-up cookie doesn't choose a copy, so it can't be used to share one.
+  const { context } = await visit("/settings", asMember({}, "shared"));
+  expect(previewVisitor(context.cookies.get(MEMBER_COOKIE)?.value)).not.toBeNull();
+});
+
+test("only so many copies are kept, and the one unused longest goes first", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const visitor = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const rename = async (n: number) => (await bagsOf(visitor(n))).prepare("UPDATE bags SET name = 'Kept' WHERE id = 1").run();
+  await rename(0);
+  await rename(1);
+  for (let n = 2; n < MAX_COPIES; n++) await bagsOf(visitor(n));
+  // Used again, so the second visitor's copy is now the oldest.
+  await bagsOf(visitor(0));
+  await bagsOf(visitor(MAX_COPIES));
+  expect(await nameOf(await bagsOf(visitor(0)))).toBe("Kept");
+  expect(await nameOf(await bagsOf(visitor(1)))).not.toBe("Kept");
+});
+
+test("a copy can only grow so far", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const db = await bagsOf(ANA);
+  await expect(db.prepare("UPDATE bags SET name = ? WHERE id = 1").bind("x".repeat(4_000_000)).run()).rejects.toThrow(/full/);
 });
 
 test("signing out leaves the app, and the homepage can still be seen without doing that", async () => {

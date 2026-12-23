@@ -29,6 +29,8 @@ test("sign-in pages ignore preview values in a normal build", async () => {
 
 test("only previews ask search engines to stay away from public pages", async () => {
   const robots = /<meta name="robots"/;
-  expect(await render("changelog", false, {})).not.toMatch(robots);
-  expect(await render("changelog", true, {})).toMatch(robots);
+  for (const page of ["changelog", "index"]) {
+    expect(await render(page, false, {}), page).not.toMatch(robots);
+    expect(await render(page, true, {}), page).toMatch(robots);
+  }
 });

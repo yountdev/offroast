@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
 import { plainPage } from "./lib/plain-page";
-import { isPreview, isSampleMember, MEMBER_COOKIE, previewAnswer, previewState, PREVIEW_NOTE } from "./lib/preview";
+import { isPreview, isSampleMember, MEMBER_COOKIE, previewAnswer, previewState, previewVisitor, PREVIEW_NOTE } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
@@ -68,16 +68,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
       context.cookies.delete(MEMBER_COOKIE, { path: "/" });
       return secure(context.redirect("/login", 303));
     }
-    const returning = context.cookies.has(MEMBER_COOKIE);
-    const member = isSampleMember(context.request, path, params, returning);
+    const visitor = previewVisitor(context.cookies.get(MEMBER_COOKIE)?.value);
+    const member = isSampleMember(context.request, path, params, !!visitor);
     const answer = previewAnswer(context.request, path, member);
     if (answer) return secure(answer);
-    if (member && !returning) context.cookies.set(MEMBER_COOKIE, "1", { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+    const id = visitor ?? crypto.randomUUID();
+    if (member && !visitor) context.cookies.set(MEMBER_COOKIE, id, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
     context.locals.preview = previewState(params);
     setPageMode(context.request, context.locals.preview.signups);
     if (!member) return secure(await next());
     const { asSampleMember } = await import("./lib/preview-app");
-    return secure(await asSampleMember(context, next));
+    return secure(await asSampleMember(context, next, id));
   }
 
   // The native API checks its own bearer tokens and never reads the session cookie.
