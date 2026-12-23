@@ -13,11 +13,12 @@ import { authenticationOptions, listPasskeys, registerPasskey, registrationOptio
 import { signedInRecently } from "../auth/step-up";
 import { createBearerSession, endSessionByHash, endUserSession, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
-import { userForEmail } from "../auth/users";
+import { signupMode, userForEmail } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
-import { beforeWrite, whenEmailWorks } from "../limits";
+import { signupPause } from "../email-quota";
+import { AT_CAPACITY, beforeWrite, whenEmailWorks } from "../limits";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
@@ -176,14 +177,31 @@ on(
 );
 
 on(
+  "GET",
+  "auth/signup",
+  async (call) => {
+    if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+    const mode = await signupMode(call.env.DB);
+    const pause = mode === "closed" ? null : await signupPause(call.env.DB);
+    return { mode, paused: pause !== null, resumes_at: pause?.until ?? null };
+  },
+  false,
+);
+
+on(
   "POST",
   "auth/email",
   async (call) => {
     // There's no spam check here, so it stays off until there's an app to use it.
     if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     await limitSignIn(call, "email");
+    const { email, invite, signup } = parse(
+      z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional(), signup: z.boolean().optional() }),
+      await bodyInput(call.request),
+    );
+    // Decided by what was asked for, never the address, so it can't show who has an account.
+    if ((signup || invite) && (await signupPause(call.env.DB))) throw new ApiError("SERVICE_UNAVAILABLE", AT_CAPACITY);
     await whenEmailWorks(call.env.DB);
-    const { email, invite } = parse(z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional() }), await bodyInput(call.request));
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
     call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app", maySignUp: () => withinSignupLimit(call.env, call.request) }));

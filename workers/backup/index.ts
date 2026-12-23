@@ -1,7 +1,9 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
+import { saveEmailLimits } from "../../src/lib/email-quota";
 import { dumpKeys, saveDump } from "./dump";
+import { readEmailLimits } from "./email-limits";
 import { readUsage, watchUsage } from "./usage";
 
 interface BackupEnv {
@@ -15,10 +17,23 @@ interface BackupEnv {
   MAIL_FROM: string;
   ORIGIN: string;
   D1_EXPORT_TOKEN: string;
+  /** Reads the email quota. Without it, the app assumes the last known one. */
+  EMAIL_LIMITS_TOKEN?: string;
 }
 
 const emailOwner = (env: BackupEnv, subject: string, text: string) =>
   env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) });
+
+async function checkEmailLimits(env: BackupEnv) {
+  if (!env.EMAIL_LIMITS_TOKEN) return console.log("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");
+  try {
+    const limits = await readEmailLimits({ accountId: env.ACCOUNT_ID, token: env.EMAIL_LIMITS_TOKEN });
+    await saveEmailLimits(env.DB, limits);
+    console.log("Email limits", JSON.stringify(limits));
+  } catch (error) {
+    console.error("Email limits check failed", error instanceof Error ? error.message : "unknown error");
+  }
+}
 
 const USAGE_CRON = "15 * * * *";
 
@@ -53,6 +68,7 @@ export default {
       await env.BACKUP.create();
       return;
     }
+    await checkEmailLimits(env);
     const usage = await watchUsage(
       env.DB,
       () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),

@@ -1,0 +1,208 @@
+import { readFileSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { emailSignIn, sendMail } from "../src/lib/auth/email-link";
+import { claimSignupEmail, countMemberEmail, saveEmailLimits, signupPause, uncountEmail, type EmailLimits } from "../src/lib/email-quota";
+import { operatorEmail } from "../src/lib/email/messages";
+import { whenEmailWorks } from "../src/lib/limits";
+import { resumesAt, resumesIn } from "../src/lib/resumes";
+import { readEmailLimits } from "../workers/backup/email-limits";
+import { localD1 } from "./helpers/d1";
+
+const HOUR = 3_600_000;
+const T0 = Date.now();
+const at = (hours: number) => new Date(T0 + hours * HOUR).toISOString();
+const ORIGIN = "https://coffee.example.com";
+const rp = { origins: [ORIGIN], origin: ORIGIN, rpID: "coffee.example.com", local: false };
+const OWNER = "owner@example.com";
+
+let d1: Awaited<ReturnType<typeof localD1>>;
+const db = () => d1.db;
+const send = vi.fn(async (_: { to: string }) => ({}));
+const env = () => ({ DB: db(), EMAIL: { send } as unknown as SendEmail, MAIL_FROM: "coffee@example.com", ORIGIN });
+
+beforeAll(async () => void (d1 = await localD1()), 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(async () => {
+  send.mockReset().mockResolvedValue({});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await db().batch(["DELETE FROM usage_counters", "DELETE FROM login_tokens", "DELETE FROM settings WHERE user_id = 0", "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')"].map((sql) => db().prepare(sql)));
+});
+afterEach(() => vi.restoreAllMocks());
+
+const report = (sent: number, { quota = 200, unit = "day", resets = 14, over = false }: { quota?: number; unit?: "day" | "hour"; resets?: number; over?: boolean } = {}): EmailLimits => ({
+  quota: { value: quota, unit },
+  usage: { sent, over_quota: over, resets_at: at(resets) },
+});
+const save = (limits: EmailLimits, now = T0) => saveEmailLimits(db(), limits, now);
+const state = async () => JSON.parse((await db().prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'").first<string>("value"))!);
+const ask = (email: string, extra: { maySignUp?: () => Promise<boolean> } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", maySignUp: async () => true, ...extra }, now);
+
+test("sign-ups pause at 75% of the quota, until it resets", async () => {
+  await save(report(149));
+  expect(await signupPause(db(), T0)).toBeNull();
+  await ask("a@example.com");
+  expect(send).toHaveBeenCalledOnce();
+  expect(await signupPause(db(), T0)).toEqual({ until: at(14) });
+  await ask("b@example.com");
+  expect(send).toHaveBeenCalledOnce();
+
+  expect(await signupPause(db(), T0 + 14 * HOUR)).toBeNull();
+  await ask("b@example.com", {}, T0 + 14 * HOUR);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(await state()).toMatchObject({ sent: 1, resets_at: at(38), exact: 0 });
+});
+
+test("members still get email while sign-ups are paused", async () => {
+  await save(report(150));
+  await ask(OWNER);
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: OWNER }));
+  await whenEmailWorks(db(), T0);
+  expect((await state()).sent).toBe(151);
+});
+
+test("the reserve follows the quota up and down", async () => {
+  await save(report(150));
+  expect(await signupPause(db(), T0)).not.toBeNull();
+  await save(report(150, { quota: 1000 }));
+  expect(await signupPause(db(), T0)).toBeNull();
+  await save(report(749, { quota: 1000 }));
+  expect(await signupPause(db(), T0)).toBeNull();
+  await save(report(750, { quota: 1000 }));
+  expect(await signupPause(db(), T0)).not.toBeNull();
+  await save(report(750, { quota: 1001 }));
+  // The reserve is never less than a quarter.
+  expect(await signupPause(db(), T0)).not.toBeNull();
+});
+
+test("a rush of sign-ups at once can't pass the threshold", async () => {
+  await save(report(140));
+  await Promise.all(Array.from({ length: 30 }, (_, i) => ask(`rush${i}@example.com`)));
+  expect(send).toHaveBeenCalledTimes(10);
+  expect((await state()).sent).toBe(150);
+});
+
+test("without any check it assumes 200 a day from the first email", async () => {
+  expect(await signupPause(db(), T0)).toBeNull();
+  for (let i = 0; i < 150; i++) expect(await claimSignupEmail(db(), T0)).toBe(at(24));
+  expect(await claimSignupEmail(db(), T0)).toBeNull();
+  // The reset time is a guess, so nobody is told it.
+  expect(await signupPause(db(), T0)).toEqual({ until: null });
+  expect(await signupPause(db(), T0 + 24 * HOUR)).toBeNull();
+});
+
+test("answers that leave out the quota or usage keep the last known values", async () => {
+  await save(report(10, { quota: 1000 }));
+  await save({ quota: null, usage: null });
+  expect(await state()).toMatchObject({ quota: 1000, sent: 10, resets_at: at(14), exact: 1 });
+  await save({ quota: null, usage: { sent: 760, over_quota: false, resets_at: null } });
+  expect(await signupPause(db(), T0)).toEqual({ until: at(14) });
+});
+
+test("an empty first answer falls back to 200", async () => {
+  await save({ quota: null, usage: null });
+  expect(await state()).toMatchObject({ quota: 200, unit: "day", sent: 0, resets_at: null });
+  expect(await claimSignupEmail(db(), T0)).toBe(at(24));
+});
+
+test("a check that trails our own count doesn't lower it", async () => {
+  await save(report(100));
+  for (let i = 0; i < 5; i++) await countMemberEmail(db(), T0);
+  await save(report(102));
+  expect((await state()).sent).toBe(105);
+  await save(report(120));
+  expect((await state()).sent).toBe(120);
+  // After a reset, Cloudflare's count is the only one that matters.
+  await save(report(3, { resets: 38 }), T0 + 15 * HOUR);
+  expect((await state()).sent).toBe(3);
+});
+
+test("an hourly quota starts an hour-long window", async () => {
+  await save({ quota: { value: 100, unit: "hour" }, usage: null });
+  expect(await claimSignupEmail(db(), T0)).toBe(at(1));
+});
+
+test("emails that fail to send are taken back", async () => {
+  await save(report(10));
+  send.mockRejectedValue(Object.assign(new Error("down"), { code: "E_INTERNAL_SERVER_ERROR" }));
+  await ask("a@example.com");
+  await ask(OWNER);
+  expect((await state()).sent).toBe(10);
+  // A window that has since ended is left alone.
+  await uncountEmail(db(), at(-1));
+  expect((await state()).sent).toBe(10);
+});
+
+test("a member's email goes out even when it can't be counted", async () => {
+  const real = db();
+  const DB = {
+    prepare: (sql: string) => {
+      if (sql.includes("email_quota")) throw new Error("no such function");
+      return real.prepare(sql);
+    },
+  } as unknown as D1Database;
+  await sendMail({ ...env(), DB }, OWNER, operatorEmail("Hi", "Hi"));
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test("when Cloudflare refuses an email, everything waits for the reset, or a check that says there's room", async () => {
+  await save(report(120));
+  send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
+  // sendMail uses the real time.
+  await sendMail(env(), OWNER, operatorEmail("Hi", "Hi")).catch(() => {});
+  await expect(whenEmailWorks(db(), T0 + 13 * HOUR)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  expect(await signupPause(db(), T0)).toEqual({ until: at(14) });
+  await whenEmailWorks(db(), T0 + 14 * HOUR);
+
+  await save(report(200, { over: true }));
+  await expect(whenEmailWorks(db(), T0)).rejects.toThrow();
+  await save(report(200, { quota: 1000 }));
+  await whenEmailWorks(db(), T0);
+  expect(await signupPause(db(), T0)).toBeNull();
+});
+
+test("the moment sign-ups pause doesn't show who has an account", async () => {
+  const pausedAfter = async (email: string, maySignUp: boolean) => {
+    await db().batch(["DELETE FROM login_tokens", "DELETE FROM settings WHERE key = 'email_quota'"].map((sql) => db().prepare(sql)));
+    await save(report(149));
+    await ask(email, { maySignUp: async () => maySignUp });
+    return (await signupPause(db(), T0)) !== null;
+  };
+  for (const maySignUp of [true, false]) {
+    expect(await pausedAfter(OWNER, maySignUp)).toBe(true);
+    expect(await pausedAfter("stranger@example.com", maySignUp)).toBe(true);
+  }
+});
+
+test("a paused sign-up leaves nothing behind for the address", async () => {
+  await save(report(150));
+  await ask("late@example.com");
+  expect(await db().prepare("SELECT count(*) AS n FROM login_tokens").first("n")).toBe(0);
+});
+
+test("reads the limits with the token in a header, and refuses bad answers", async () => {
+  const answer = (body: object, status = 200) => vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => Response.json(body, { status }));
+  const config = { accountId: "acc", token: "secret" };
+  const good = answer({ success: true, result: { quota: { unit: "day", value: 200 }, usage: { sent: 1, over_quota: false, resets_at: "2026-12-23T15:44:00Z" }, recipient_mode: "arbitrary" } });
+  expect(await readEmailLimits(config, good as typeof fetch)).toEqual({ quota: { value: 200, unit: "day" }, usage: { sent: 1, over_quota: false, resets_at: "2026-12-23T15:44:00Z" } });
+  expect(good.mock.calls[0]![0]).toBe("https://api.cloudflare.com/client/v4/accounts/acc/email/sending/limits");
+  expect(good.mock.calls[0]![1]!.headers).toEqual({ Authorization: "Bearer secret" });
+
+  expect(await readEmailLimits(config, answer({ result: { quota: null, usage: null } }) as typeof fetch)).toEqual({ quota: null, usage: null });
+  expect(await readEmailLimits(config, answer({ result: { quota: { value: "lots" }, usage: { sent: -1 } } }) as typeof fetch)).toEqual({ quota: null, usage: null });
+  await expect(readEmailLimits(config, answer({}, 403) as typeof fetch)).rejects.toThrow("HTTP 403");
+  await expect(readEmailLimits(config, answer({ result: null }) as typeof fetch)).rejects.toThrow("no result");
+});
+
+test("the public Worker never sees the token", () => {
+  expect(readFileSync("src/worker.ts", "utf8") + readFileSync("wrangler.jsonc", "utf8")).not.toContain("EMAIL_LIMITS_TOKEN");
+});
+
+test("says when to come back", () => {
+  const now = Date.parse("2026-12-23T01:30:00Z");
+  expect(resumesIn("2026-12-23T15:44:00Z", now)).toBe("in about 15 hours");
+  expect(resumesIn("2026-12-23T01:40:00Z", now)).toBe("in about an hour");
+  expect(resumesAt("2026-12-23T15:43:20Z", now, "America/New_York")).toMatch(/^after 10:44\sAM tomorrow$/);
+  expect(resumesAt("2026-12-23T15:43:20Z", now, "UTC")).toMatch(/^after 3:44\sPM today$/);
+});

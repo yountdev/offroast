@@ -112,6 +112,41 @@ describe("api v1 auth", () => {
   });
 });
 
+describe("api v1 sign-up pause", () => {
+  const set = (key: string, value: string) =>
+    d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+  const post = (json: object) => api("/auth/email", { method: "POST", auth: null, json });
+
+  it("tells everyone the same thing, and leaves sign-in alone", async () => {
+    const resets_at = new Date(Date.now() + 3_600_000).toISOString();
+    await set("signup_mode", "open");
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({ mode: "open", paused: false, resumes_at: null });
+    await set("email_quota", JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at, exact: 1 }));
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({ mode: "open", paused: true, resumes_at: resets_at });
+
+    for (const extra of [{ signup: true }, { invite: "ABCD" }]) {
+      const [member, stranger] = await Promise.all(["owner@example.com", "someone@else.com"].map((email) => post({ email, ...extra })));
+      expect([member.status, stranger.status]).toEqual([503, 503]);
+      expect(await member.text()).toBe(await stranger.text());
+    }
+    expect(deferred).toHaveLength(0);
+
+    const [member, stranger] = [await post({ email: "owner@example.com" }), await post({ email: "someone@else.com" })];
+    for (const res of [member, stranger]) {
+      expect(res.status).toBe(200);
+      expect(Object.keys((await res.json()) as object)).toEqual(["request"]);
+    }
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await settle();
+    log.mockRestore();
+    warn.mockRestore();
+    const { results } = await d1.db.prepare("SELECT email FROM login_tokens").all<{ email: string }>();
+    expect(results.map((r) => r.email)).not.toContain("someone@else.com");
+    await d1.db.prepare("DELETE FROM settings WHERE user_id = 0 AND key IN ('signup_mode', 'email_quota')").run();
+  });
+});
+
 describe("api v1 bags", () => {
   it("creates, reads, updates and deletes a bag as plain JSON", async () => {
     const created = await api("/bags", { method: "POST", json: { name: "Kamwangi", roaster: "Onyx", roast_date: "2026-12-01" } });

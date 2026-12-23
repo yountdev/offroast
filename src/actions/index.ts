@@ -18,6 +18,7 @@ import {
 } from "../lib/auth/passkeys";
 import { createSession, endAllSessions, endSession, endSessionByHash, type Session, type SessionMethod } from "../lib/auth/sessions";
 import { findUserByEmail, userForEmail } from "../lib/auth/users";
+import { signupPause } from "../lib/email-quota";
 import { whenEmailWorks } from "../lib/limits";
 import { deviceName } from "../lib/device-name";
 import { account, needsRecentSignIn } from "./account";
@@ -98,18 +99,21 @@ export const server = {
 
     requestEmailLink: defineAction({
       accept: "form",
-      input: z.object({ email: z.string().trim().max(320), invite: z.string().trim().max(40).optional(), "cf-turnstile-response": z.string().max(4096).optional() }),
+      input: z.object({ email: z.string().trim().max(320), invite: z.string().trim().max(40).optional(), signup: z.literal("1").optional(), "cf-turnstile-response": z.string().max(4096).optional() }),
       handler: async (input, ctx) => {
         await limitSignIn(ctx.request, "email");
         if (!(await passesTurnstile(env.TURNSTILE_SECRET_KEY, input["cf-turnstile-response"], relyingParty(env, ctx.request)))) {
           throw new ActionError({ code: "FORBIDDEN", message: "The spam check didn't go through. Try again, or use a passkey." });
         }
+        // Decided by the form, never the address, so it can't show who has an account.
+        const pause = input.signup || input.invite ? await signupPause(env.DB) : null;
+        if (pause) return { sent: false as const, until: pause.until };
         await whenEmailWorks(env.DB).catch((err: Error) => {
           throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: err.message });
         });
         const browser = setLoginBrowser(ctx.cookies);
         waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, invite: input.invite || undefined, browser, via: "link", maySignUp: () => withinSignupLimit(env, ctx.request) }));
-        return { sent: true };
+        return { sent: true as const };
       },
     }),
 

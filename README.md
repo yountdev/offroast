@@ -86,11 +86,21 @@ npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT IN
 
 `node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
 
+### Email limit
+
+Cloudflare limits how many emails the account can send in a day, and raises the limit over time. A quarter of it is kept for members: once 75% is used, sign-up emails pause until the limit resets, and `/signup` says so. Members' emails don't pause.
+
+The `offroast-backup` Worker reads the limit every hour and saves it in the database, and the app counts its own emails in between. This needs an `EMAIL_LIMITS_TOKEN` secret on that Worker with only Email Sending Read. It isn't on the app Worker, which is public. Without the token the app assumes 200 a day, and if a check fails it keeps the last known limit.
+
+```sh
+npx wrangler secret put EMAIL_LIMITS_TOKEN --config workers/backup/wrangler.jsonc
+```
+
 ## Pausing changes
 
 Set `service_mode` to `read_only` the same way to stop sign-ups and changes to bags, orders and settings, for example during a restore. Everyone can still sign in, see their data and manage their account and passkeys. Delete the row to turn changes back on.
 
-The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and never pauses anything. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
+The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and this check never pauses anything. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
 
 ## Cloudflare rules
 

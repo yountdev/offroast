@@ -4,6 +4,7 @@ import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
 import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
+import { claimSignupEmail, countMemberEmail, uncountEmail } from "../email-quota";
 import { beforeEmail, pauseEmail } from "../limits";
 import { emailPurpose, normalizeEmail, type LoginPurpose, type VerifiedEmail } from "./users";
 
@@ -148,11 +149,13 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
   return used ? verified(used) : "expired";
 }
 
-async function deliver(env: MailEnv, to: string, message: Message) {
+/** `window` is the quota window the email was counted in. */
+async function deliver(env: MailEnv, to: string, message: Message, window: string | null) {
   try {
     await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message, siteOrigin(env)) });
   } catch (err) {
     if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB);
+    else if (window) await uncountEmail(env.DB, window);
     throw err;
   }
 }
@@ -160,11 +163,10 @@ async function deliver(env: MailEnv, to: string, message: Message) {
 /** Counts every email to members, so a bug or abuse can't run through the quota. */
 export async function sendMail(env: MailEnv, to: string, message: Message) {
   await beforeEmail(env.DB);
-  await deliver(env, to, message);
+  // Members get their email even if it can't be counted.
+  const window = await countMemberEmail(env.DB).catch((err: Error) => (console.error("Email not counted", err.message), null));
+  await deliver(env, to, message, window);
 }
-
-/** Sign-up emails aren't counted, so a rush of them can't stop members from signing in. */
-const sender = (purpose: LoginPurpose) => (purpose === "signup" ? deliver : sendMail);
 
 /** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
 export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: string, browser: string, now = Date.now()): Promise<boolean> {
@@ -197,19 +199,30 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
     const email = normalizeEmail(request.email);
     const allowed = await emailPurpose(env.DB, email, request.invite, now);
     if (!allowed) return;
-    if (allowed.purpose === "signup" && !(await request.maySignUp())) return console.warn("Sign-up email skipped: too many from one network");
+    let window: string | null = null;
+    if (allowed.purpose === "signup") {
+      window = await claimSignupEmail(env.DB, now);
+      if (!window) return console.warn("Sign-up email skipped: the rest of the quota is for members");
+      // Still counted, like a member's email would be. Otherwise the moment sign-ups pause could show who has an account.
+      if (!(await request.maySignUp())) return console.warn("Sign-up email skipped: too many from one network");
+    }
+    // Sign-up emails stay out of the members' hourly limit, so a rush of them can't stop members from signing in.
+    const mail = (message: Message) => (window ? deliver(env, email, message, window) : sendMail(env, email, message));
     const to = { email, ...allowed };
     const token = await issueLoginToken(env.DB, to, request.browser, now);
-    if (!token) return console.warn("Sign-in email skipped: too many for one address");
+    if (!token) {
+      if (window) await uncountEmail(env.DB, window);
+      return console.warn("Sign-in email skipped: too many for one address");
+    }
     if (request.via === "link") {
       const link = `${rp.origin}/login/email?t=${encodeURIComponent(token)}`;
       if (rp.local) console.log(`Sign-in link: ${link}`);
-      else await sender(to.purpose)(env, email, linkEmail(email, to.purpose, link));
+      else await mail(linkEmail(email, to.purpose, link));
     } else {
       const code = await issueLoginCode(env.DB, token, now);
       if (!code) return;
       if (rp.local) console.log(`Sign-in code: ${code}`);
-      else await sender(to.purpose)(env, email, signInCodeEmail(email, to.purpose, code));
+      else await mail(signInCodeEmail(email, to.purpose, code));
     }
   } catch (err) {
     const { code, message } = (err ?? {}) as { code?: string; message?: string };
