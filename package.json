@@ -21,12 +21,12 @@
     "@astrojs/svelte": "^9.1.7",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@simplewebauthn/browser": "^14.2.0",
-    "@simplewebauthn/server": "^14.2.0",
-    "astro": "^7.5.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "astro": "^7.5.2",
     "marked": "^18.4.2",
     "minisearch": "^7.2.0",
     "sql.js": "^1.17.0",
-    "svelte": "^5.60.2",
+    "svelte": "^5.61.1",
     "svelte-sonner": "^1.2.3"
   },
   "devDependencies": {
@@ -45,7 +45,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.0"
+    "wrangler": "^4.174.0"
   },
   "overrides": {
     "css-select": "^7.0.0",
