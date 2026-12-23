@@ -3,7 +3,7 @@ import { createContext } from "astro/middleware";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { OWNER_ID, pageMode } from "../src/lib/auth/users";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
-import { isPreview, MEMBER_COOKIE, previewState, previewVisitor } from "../src/lib/preview";
+import { isPreview, MEMBER_COOKIE, previewState } from "../src/lib/preview";
 import { MAX_COPIES } from "../src/lib/preview-app";
 import { onRequest } from "../src/middleware";
 
@@ -28,16 +28,17 @@ function setUp(built: boolean, vars: object) {
   Object.assign(env, vars);
 }
 
-async function visit(path: string, init?: RequestInit, routePattern = "") {
+async function visit(path: string, init?: RequestInit, routePattern = "", render = async () => new Response("Rendered")) {
   const context = createContext({ request: new Request(new URL(path, "https://pr-7.beta.example"), init), defaultLocale: "" });
   Object.defineProperty(context, "routePattern", { value: routePattern });
-  const next = vi.fn(async () => new Response("Rendered"));
+  const next = vi.fn(render);
   const response = (await onRequest(context, next)) as Response;
   return { context, next, response };
 }
 
 const ANA = "00000000-0000-4000-8000-00000000000a";
 const BEN = "00000000-0000-4000-8000-00000000000b";
+const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const asMember = (init: RequestInit = {}, visitor = ANA) => ({ ...init, headers: { Cookie: `${MEMBER_COOKIE}=${visitor}` } });
 
 beforeEach(() => {
@@ -73,7 +74,7 @@ test("any link into the app opens it as the sample member, on sample data", asyn
     const { context, next, response } = await visit(path);
     expect(next, path).toHaveBeenCalledOnce();
     expect(context.locals.session, path).toMatchObject({ userId: OWNER_ID, timeZone: "America/New_York" });
-    expect(previewVisitor(context.cookies.get(MEMBER_COOKIE)?.value), path).not.toBeNull();
+    expect(context.cookies.get(MEMBER_COOKIE)?.value, path).toMatch(RANDOM_ID);
     expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex, nofollow");
   }
   const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
@@ -110,28 +111,115 @@ test("each visitor has their own copy of the bags", async () => {
   expect(await nameOf(await bagsOf(BEN))).toBe(original);
 
   // A made-up cookie doesn't choose a copy, so it can't be used to share one.
-  const { context } = await visit("/settings", asMember({}, "shared"));
-  expect(previewVisitor(context.cookies.get(MEMBER_COOKIE)?.value)).not.toBeNull();
+  for (const cookie of ["shared", "1", `${ANA}x`]) {
+    const { context } = await visit("/settings", asMember({}, cookie));
+    expect(context.cookies.get(MEMBER_COOKIE)?.value, cookie).toMatch(RANDOM_ID);
+  }
 });
 
-test("only so many copies are kept, and the one unused longest goes first", async () => {
+test("every first visit gets a different ID", async () => {
   setUp(true, { PREVIEW: "1" });
-  const visitor = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  const rename = async (n: number) => (await bagsOf(visitor(n))).prepare("UPDATE bags SET name = 'Kept' WHERE id = 1").run();
-  await rename(0);
-  await rename(1);
+  const ids = await Promise.all([1, 2, 3].map(async () => (await visit("/settings")).context.cookies.get(MEMBER_COOKIE)?.value));
+  expect(new Set(ids).size).toBe(3);
+});
+
+const visitor = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+test("only so many copies are kept, and the one unused longest is closed", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const rename = async (db: D1Database) => db.prepare("UPDATE bags SET name = 'Kept' WHERE id = 1").run();
+  await rename(await bagsOf(visitor(0)));
+  const second = await bagsOf(visitor(1));
+  await rename(second);
   for (let n = 2; n < MAX_COPIES; n++) await bagsOf(visitor(n));
   // Used again, so the second visitor's copy is now the oldest.
   await bagsOf(visitor(0));
   await bagsOf(visitor(MAX_COPIES));
   expect(await nameOf(await bagsOf(visitor(0)))).toBe("Kept");
+  // Closing it is what frees the memory.
+  await expect(nameOf(second)).rejects.toThrow();
   expect(await nameOf(await bagsOf(visitor(1)))).not.toBe("Kept");
+});
+
+/** A page that's still streaming, and reads the bags once `finish` is called. */
+function slowVisit(n: number) {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => (started = resolve));
+  const done = visit("/", asMember({}, visitor(n)), "", async () => {
+    const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
+    started();
+    return new Response(new ReadableStream({
+      async start(body) {
+        await finished;
+        body.enqueue(new TextEncoder().encode(`Bag: ${await nameOf(DB)}`));
+        body.close();
+      },
+    }));
+  });
+  return { reading, finish, done };
+}
+
+test("a copy isn't dropped while a page is still reading it, however many visitors arrive", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const slow = slowVisit(100);
+  await slow.reading;
+  for (let n = 0; n < MAX_COPIES * 2; n++) expect((await visit("/", asMember({}, visitor(n)))).response.status).toBe(200);
+  slow.finish();
+  expect(await (await slow.done).response.text()).toMatch(/^Bag: .+/);
+});
+
+test("when every copy is in use, a new visitor is asked to wait", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const slow = Array.from({ length: MAX_COPIES }, (_, n) => slowVisit(n));
+  await Promise.all(slow.map((page) => page.reading));
+  const { next, response } = await visit("/", asMember({}, visitor(100)));
+  expect([response.status, next.mock.calls.length]).toEqual([503, 0]);
+  expect(await response.text()).toContain("This preview is busy");
+
+  slow.forEach((page) => page.finish());
+  for (const page of slow) expect((await page.done).response.status).toBe(200);
+  expect((await visit("/", asMember({}, visitor(100)))).response.status).toBe(200);
+});
+
+test("requests that never finish don't hold their copies forever", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const stuck = Array.from({ length: MAX_COPIES }, (_, n) => slowVisit(n));
+  await Promise.all(stuck.map((page) => page.reading));
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
+  try {
+    expect((await visit("/", asMember({}, visitor(100)))).response.status).toBe(200);
+  } finally {
+    now.mockRestore();
+    stuck.slice(1).forEach((page) => page.finish());
+    await Promise.all(stuck.slice(1).map((page) => page.done));
+  }
 });
 
 test("a copy can only grow so far", async () => {
   setUp(true, { PREVIEW: "1" });
   const db = await bagsOf(ANA);
   await expect(db.prepare("UPDATE bags SET name = ? WHERE id = 1").bind("x".repeat(4_000_000)).run()).rejects.toThrow(/full/);
+});
+
+test("plain pages in a preview say so", async () => {
+  setUp(true, { PREVIEW: "1" });
+  // The note is written once, as the app starts.
+  vi.resetModules();
+  const { onRequest: start } = await import("../src/middleware");
+  const text = async (path: string, method: string, routePattern = "") => {
+    const context = createContext({ request: new Request(new URL(path, "https://pr-7.beta.example"), { method }), defaultLocale: "" });
+    Object.defineProperty(context, "routePattern", { value: routePattern });
+    return ((await start(context, async () => new Response())) as Response).text();
+  };
+  const note = "Preview of PR #7, not the live site";
+  const missing = await text("/nothing-here", "GET", "/404");
+  expect(missing).toContain("Page not found");
+  expect(missing).toContain(note);
+  const form = await text("/login", "POST");
+  expect(form).toContain("<h1>This is a preview</h1>");
+  expect(form).toContain(note);
 });
 
 test("signing out leaves the app, and the homepage can still be seen without doing that", async () => {
