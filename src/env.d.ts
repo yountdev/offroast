@@ -35,3 +35,7 @@ interface Env extends NativeAppEnv, TurnstileEnv {}
 declare namespace Cloudflare {
   interface Env extends NativeAppEnv, TurnstileEnv {}
 }
+declare module "sql.js/dist/sql-wasm-browser.js" {
+  import init from "sql.js";
+  export default init;
+}

@@ -1,15 +1,22 @@
 import { readFileSync } from "node:fs";
 import { createContext } from "astro/middleware";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { pageMode } from "../src/lib/auth/users";
+import { OWNER_ID, pageMode } from "../src/lib/auth/users";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
-import { isPreview, previewState } from "../src/lib/preview";
+import { isPreview, MEMBER_COOKIE, previewState } from "../src/lib/preview";
 import { onRequest } from "../src/middleware";
 
-const { env } = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
+const { env, withEnv } = vi.hoisted(() => ({
+  env: {} as Record<string, unknown>,
+  withEnv: vi.fn((_env: Record<string, unknown>, run: () => unknown) => run()),
+}));
 vi.mock("astro:actions", () => ({ getActionContext: () => ({}) }));
 vi.mock("astro:middleware", () => import("astro/middleware"));
-vi.mock("cloudflare:workers", () => ({ env }));
+vi.mock("cloudflare:workers", () => ({ env, withEnv }));
+vi.mock("sql.js/dist/sql-wasm-browser.wasm", async () => {
+  const { readFile } = await import("node:fs/promises");
+  return { default: await WebAssembly.compile(await readFile("node_modules/sql.js/dist/sql-wasm-browser.wasm")) };
+});
 
 const prepare = vi.fn(() => ({ bind: () => ({ first: async () => null }), first: async () => null }));
 const live = { DB: { prepare }, RP_ID: "offroast.example" };
@@ -28,7 +35,12 @@ async function visit(path: string, init?: RequestInit, routePattern = "") {
   return { context, next, response };
 }
 
-beforeEach(() => void prepare.mockClear());
+const asMember = (init: RequestInit = {}) => ({ ...init, headers: { Cookie: `${MEMBER_COOKIE}=1` } });
+
+beforeEach(() => {
+  prepare.mockClear();
+  withEnv.mockClear();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 const PAGES = ["/", "/login", "/login/email?link=code", "/signup?signups=invite", "/help", "/help/freezing", "/changelog", "/privacy", "/terms", "/r/reddit"];
@@ -52,14 +64,42 @@ test("a preview never runs an action, API call or form", async () => {
   }
 });
 
-test("signed-in pages go to the demo, and unknown ones get the real 404", async () => {
+test("any link into the app opens it as the sample member, on sample data", async () => {
   setUp(true, { PREVIEW: "1" });
-  for (const path of ["/settings", "/bags/1", "/board", "/welcome"]) {
-    const { next, response } = await visit(path);
-    expect([response.status, response.headers.get("Location")], path).toEqual([302, "/demo"]);
-    expect(next).not.toHaveBeenCalled();
+  for (const path of ["/?member", "/settings", "/settings/account", "/bags/1", "/board"]) {
+    const { context, next, response } = await visit(path);
+    expect(next, path).toHaveBeenCalledOnce();
+    expect(context.locals.session, path).toMatchObject({ userId: OWNER_ID, timeZone: "America/New_York" });
+    expect(context.cookies.get(MEMBER_COOKIE)?.value, path).toBe("1");
+    expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex, nofollow");
   }
+  const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
+  expect(await DB.prepare("SELECT COUNT(*) AS n FROM bags WHERE user_id = ?").bind(OWNER_ID).first<number>("n")).toBeGreaterThan(50);
+  expect(env).not.toHaveProperty("DB");
   expect((await visit("/nothing-here", {}, "/404")).response.status).toBe(404);
+});
+
+test("the sample member can change bags and settings, but not sign-in, email or the account", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const post = (path: string) => visit(path, asMember({ method: "POST" }));
+  for (const name of ["bags.create", "options.merge", "settings.update", "pricing.getOrder", "account.setTimeZone"]) expect((await post(`/_actions/${name}`)).next, name).toHaveBeenCalledOnce();
+  const blocked = ["/_actions/auth.requestEmailLink", "/_actions/auth.signInOptions", "/_actions/account.delete", "/_actions/account.requestEmailChange", "/_actions/bags.create/x", "/api/bags/1/image", "/api/v1/bags", "/login/email", "/settings/account?_action=account.delete"];
+  for (const path of blocked) {
+    const { next, response } = await post(path);
+    expect([next.mock.calls.length, response.status], path).toEqual([0, 403]);
+  }
+  // Without the cookie, nothing but pages.
+  expect((await visit("/_actions/bags.create", { method: "POST" })).response.status).toBe(403);
+  expect((await visit("/api/export")).response.status).toBe(403);
+});
+
+test("signing out leaves the app, and the homepage can still be seen without doing that", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const { context, response } = await visit("/settings/account?_action=auth.signOut", asMember({ method: "POST" }));
+  expect([response.status, response.headers.get("Location")]).toEqual([303, "/login"]);
+  expect(context.cookies.has(MEMBER_COOKIE)).toBe(false);
+  expect((await visit("/", asMember())).context.locals.session).not.toBeNull();
+  expect((await visit("/?signups=open", asMember())).context.locals.session).toBeNull();
 });
 
 test("the address picks what a preview shows, and anything else gets the defaults", async () => {
@@ -81,22 +121,34 @@ test.each([
   ["both, since there's still a database", true, { ...live, PREVIEW: "1" }],
 ])("nothing changes for %s", async (_name, built, vars) => {
   setUp(built, vars);
-  for (const path of ["/login?signups=open", "/signup?signups=open", "/login/email?link=code"]) {
-    const { context, next } = await visit(path);
+  for (const path of ["/login?signups=open", "/signup?signups=open", "/login/email?link=code", "/login?member"]) {
+    const { context, next } = await visit(path, asMember());
     expect(next, path).toHaveBeenCalledOnce();
     expect(context.locals.preview, path).toBeUndefined();
   }
   if (!built) expect((await visit("/login")).response.headers.has("X-Robots-Tag")).toBe(false);
-  const { response } = await visit("/settings");
+  const { response } = await visit("/settings?member", asMember());
   expect([response.status, response.headers.get("Location")]).toEqual([303, "/login"]);
-  expect((await visit("/api/export")).response.status).toBe(401);
+  expect((await visit("/api/export", asMember())).response.status).toBe(401);
+  expect(withEnv).not.toHaveBeenCalled();
   await visit("/", { headers: { Cookie: `${SESSION_COOKIE}=token` } });
   expect(prepare).toHaveBeenCalled();
 });
 
+test("the flag does nothing in a normal build, even without a database", async () => {
+  setUp(false, { PREVIEW: "1" });
+  for (const path of ["/login?signups=open", "/settings?member", "/"]) {
+    const { context, response } = await visit(path, asMember());
+    expect(context.locals.preview, path).toBeUndefined();
+    expect(context.locals.session, path).toBeNull();
+    expect(response.headers.has("X-Robots-Tag"), path).toBe(false);
+  }
+  expect(withEnv).not.toHaveBeenCalled();
+});
+
 test("only the exact flag, without a database, is a preview", () => {
   expect(isPreview({ PREVIEW: "1" })).toBe(true);
-  for (const vars of [{}, { PREVIEW: "0" }, { PREVIEW: "true" }, { PREVIEW: "1", DB: undefined }]) expect(isPreview(vars)).toBe(false);
+  for (const vars of [{}, { PREVIEW: "0" }, { PREVIEW: "true" }, { PREVIEW: "1", DB: undefined }, { PREVIEW: "1", BACKUPS: {} }, { PREVIEW: "1", EMAIL: {} }]) expect(isPreview(vars)).toBe(false);
 });
 
 test("the live site's config has no preview flag, and previews get nothing but the flag", () => {
@@ -104,6 +156,10 @@ test("the live site's config has no preview flag, and previews get nothing but t
   expect(config.vars).not.toHaveProperty("PREVIEW");
   expect(config.d1_databases[0].binding).toBe("DB");
   expect(config.previews).toEqual({ vars: { PREVIEW: "1" } });
+});
+
+test("the check job inspects the live build", () => {
+  expect(readFileSync(".github/workflows/deploy.yml", "utf8")).toMatch(/- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n\n  deploy:/);
 });
 
 test("only the preview job builds a preview", () => {

@@ -43,6 +43,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - run: node scripts/check-live-build.mjs
 
   deploy:
     needs: check
@@ -142,16 +143,18 @@ jobs:
           url=$(grep -oE "https://pr-$PR\.[a-zA-Z0-9.-]+" preview.json | head -1)
           if [ -z "$url" ]; then echo "No preview URL in the wrangler output"; exit 1; fi
           body="<!-- pr-preview -->
-          Preview of this pull request. It has no database, so forms don't send or save anything.
+          Preview of this pull request.
 
-          - [Homepage]($url/) (sign-ups [closed]($url/?signups=closed), [invite]($url/?signups=invite))
+          **[Open the app as a sample member]($url/?member)**: [a bag]($url/bags/1), [board]($url/board), [all bags]($url/all), [add a bag]($url/add), [stats]($url/stats), [settings]($url/settings), [account]($url/settings/account). It's made-up data, and changes reset on their own.
+
+          Public pages, where forms don't send or save anything:
+
+          - Homepage: [open]($url/?signups=open), [closed]($url/?signups=closed), [invite]($url/?signups=invite)
           - [Sign in]($url/login)
           - Create an account: [open]($url/signup), [invite]($url/signup?signups=invite), [closed]($url/signup?signups=closed), [at capacity]($url/signup?signups=paused)
           - Email link: [no link]($url/login/email), [confirm]($url/login/email?link=sign-in), [new account]($url/login/email?link=sign-in&new), [code]($url/login/email?link=code), [expired]($url/login/email?link=expired), [refused]($url/login/email?link=refused)
           - [Help]($url/help), [changelog]($url/changelog), [privacy]($url/privacy), [terms]($url/terms), [page not found]($url/nothing-here)
-          - Demo: [queue]($url/demo), [board]($url/demo#/board), [all bags]($url/demo#/all), [add a bag]($url/demo#/add), [stats]($url/demo#/stats), [settings]($url/demo#/settings)
-
-          The signed-in pages only exist in the demo for now.
+          - [Demo]($url/demo)
 
           Updated for $(git rev-parse --short "${{ github.event.pull_request.head.sha }}")."
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- pr-preview -->"))][0].id // empty')

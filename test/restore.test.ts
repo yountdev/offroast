@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import init from "sql.js";
-import { adapter } from "../src/demo/database";
+import { adapter } from "../src/demo/adapter";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { backupToSql } from "../scripts/restore/backup-to-sql.mjs";
 import { createBag, freezeBag } from "../src/lib/db/bags";
