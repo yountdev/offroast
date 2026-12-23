@@ -69,12 +69,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return secure(await next());
   }
 
+  const path = context.url.pathname.replace(/\/+$/, "") || "/";
+  const isActionPath = path === "/_actions" || path.startsWith("/_actions/");
+
   const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
   const devBypass = isLocalHost && env.RP_ID === "localhost" && "DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1";
 
   const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET","HEAD"].includes(context.request.method);
   const session = isDemo ? null :
-    (await readSession(env.DB, context.cookies)) ??
+    (await readSession(env.DB, context.cookies, isActionPath)) ??
     (devBypass
       ? {
           idHash: "dev",
@@ -88,10 +91,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.session = session;
 
   const { action } = getActionContext(context);
-  const path = context.url.pathname.replace(/\/+$/, "") || "/";
   const method = context.request.method;
   const actionName = action?.name.replace(/\/+$/, "");
-  const isActionPath = path === "/_actions" || path.startsWith("/_actions/");
   const isActionRequest =
     !!action ||
     isActionPath ||
