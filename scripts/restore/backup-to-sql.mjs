@@ -11,7 +11,7 @@ const TABLES = [
   ["subscriptions", ["id", "seller_id", "name", "bags_per_box", "price_cents", "shipping_cents", "tax_cents", "active", "ended"]],
   ["orders", ["id", "seller_id", "subscription_id", "ordered_on", "items_cents", "shipping_cents", "tax_cents", "discount_cents", "total_cents", "note"]],
   ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "order_id", "item_cents", "created_at", "updated_at"]],
-  ["bag_tags", ["bag_id", "tag_id"]],
+  ["bag_tags", ["bag_id", "tag_id", "position"]],
   ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before", "mode"]],
 ];
 

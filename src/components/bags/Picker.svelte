@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
+  import { dropSpot, move, type DropSpot } from "./reorder";
   import type { PickerOption } from "./types";
 
   interface Props {
@@ -9,6 +10,8 @@
     options: PickerOption[];
     multiple?: boolean;
     colored?: boolean;
+    /** The order of the values matters, so let people change it. */
+    ordered?: boolean;
     casing?: TagCasing;
     value: string | null | string[];
     placeholder?: string;
@@ -17,7 +20,7 @@
     describedBy?: string;
   }
 
-  let { label, options, multiple = false, colored = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy }: Props = $props();
+  let { label, options, multiple = false, colored = false, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy }: Props = $props();
   const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
@@ -113,7 +116,113 @@
 
   function remove(name: string) {
     value = chosen.filter((c) => c !== name);
+    if (selected === name) selected = null;
     input.focus();
+  }
+
+  const movable = $derived(ordered && chosen.length > 1);
+  let chips = $state<HTMLElement[]>([]);
+  let selected = $state<string | null>(null);
+  let announcement = $state("");
+  const place = $derived(selected === null ? -1 : chosen.indexOf(selected));
+
+  function moveTo(name: string, to: number) {
+    const from = chosen.indexOf(name);
+    if (from < 0 || to < 0 || to >= chosen.length || to === from) return;
+    value = move(chosen, from, to);
+    announcement = `${name}, ${to + 1} of ${chosen.length}`;
+  }
+
+  function select(name: string) {
+    if (dragged) return;
+    selected = selected === name ? null : name;
+    announcement = selected ? `${name}, ${chosen.indexOf(name) + 1} of ${chosen.length}. Use the arrow keys, or the Earlier and Later buttons.` : "";
+  }
+
+  async function onchipkeydown(event: KeyboardEvent, name: string) {
+    if (selected !== name) return;
+    const at = chosen.indexOf(name);
+    const to = { ArrowLeft: at - 1, ArrowUp: at - 1, ArrowRight: at + 1, ArrowDown: at + 1, Home: 0, End: chosen.length - 1 }[event.key];
+    if (event.key === "Escape") {
+      event.preventDefault();
+      selected = null;
+    } else if (to !== undefined) {
+      event.preventDefault();
+      const button = event.currentTarget as HTMLElement;
+      moveTo(name, to);
+      // Moving the element can drop focus.
+      await tick();
+      button.focus();
+    }
+  }
+
+  const HOLD = 220;
+  const SLOP = 5;
+  let drag = $state<{ name: string; dx: number; dy: number; spot: DropSpot | null } | null>(null);
+  let press: { name: string; id: number; x: number; y: number; boxes: DOMRect[]; hold?: ReturnType<typeof setTimeout> } | null = null;
+  // The click that ends a drag shouldn't also select the note.
+  let dragged = false;
+
+  function startDrag() {
+    if (!press) return;
+    press.boxes = chips.slice(0, chosen.length).map((c) => c.getBoundingClientRect());
+    drag = { name: press.name, dx: 0, dy: 0, spot: null };
+    dragged = true;
+    selected = null;
+    open = false;
+  }
+
+  function endPress() {
+    clearTimeout(press?.hold);
+    press = null;
+    drag = null;
+    setTimeout(() => (dragged = false));
+  }
+
+  function onpointerdown(event: PointerEvent, name: string) {
+    if (event.button !== 0 || press) return;
+    press = { name, id: event.pointerId, x: event.clientX, y: event.clientY, boxes: [] };
+    // A finger has to hold first, so swiping over the notes still scrolls the page.
+    if (event.pointerType === "touch") press.hold = setTimeout(startDrag, HOLD);
+  }
+
+  function onpointermove(event: PointerEvent) {
+    if (!press || event.pointerId !== press.id) return;
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    if (!drag && Math.hypot(dx, dy) > SLOP) {
+      if (event.pointerType === "touch") return endPress();
+      startDrag();
+    }
+    if (!drag) return;
+    const from = chosen.indexOf(drag.name);
+    const spot = dropSpot(press.boxes, event.clientX, event.clientY);
+    drag = { ...drag, dx, dy, spot: spot && spot.index !== from && spot.index !== from + 1 ? spot : null };
+  }
+
+  function onpointerup(event: PointerEvent) {
+    if (press && event.pointerId !== press.id) return;
+    if (drag?.spot) {
+      const { index } = drag.spot;
+      moveTo(drag.name, index > chosen.indexOf(drag.name) ? index - 1 : index);
+    }
+    endPress();
+  }
+
+  /** Stops the page scrolling under a dragged note. Svelte's own touch listeners are passive and can't. */
+  function holdStill(node: HTMLElement) {
+    const stop = (event: Event) => {
+      if (drag) event.preventDefault();
+    };
+    node.addEventListener("touchmove", stop, { passive: false });
+    node.addEventListener("contextmenu", stop);
+    return {
+      destroy() {
+        clearTimeout(press?.hold);
+        node.removeEventListener("touchmove", stop);
+        node.removeEventListener("contextmenu", stop);
+      },
+    };
   }
 
   function commitTyped() {
@@ -158,24 +267,58 @@
   }
 </script>
 
-<div class="relative grid gap-[0.35rem]">
-  <div class="flex items-baseline justify-between gap-2">
+<svelte:window
+  {onpointermove}
+  {onpointerup}
+  onpointercancel={endPress}
+  onkeydowncapture={(e) => {
+    if (!drag || e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearTimeout(press?.hold);
+    press = drag = null;
+  }}
+/>
+
+<div class="relative grid grid-cols-[minmax(0,1fr)] gap-[0.35rem]">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-2">
     <label class="stack" for={`${uid}-input`}>{label}</label>
     {#if required}<span id={`${uid}-req`} class="text-label text-muted">Required</span>{/if}
+    {#if movable}<span id={`${uid}-move`} class="font-ui text-label text-muted">Drag or select a note to move it</span>{/if}
   </div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
-    class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger focus-within:outline-danger" : "focus-within:outline-accent"} focus-within:outline-2 focus-within:-outline-offset-1`}
+    use:holdStill
+    class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
     onclick={(e) => {
       if (e.target === e.currentTarget) input?.focus();
     }}
   >
     {#if multiple}
-      {#each chosen as name (name)}
+      {#each chosen as name, i (name)}
         {@const tone = colored ? toneOf(name) : null}
-        <span class={tone ? `chip tone-${tone}` : "chip chip-plain"}>
-          {name}
-          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
+        {@const held = drag?.name === name}
+        <span
+          bind:this={chips[i]}
+          class={`${tone ? `chip tone-${tone}` : "chip chip-plain bg-surface"} relative ${held ? "z-10 shadow-float" : ""} ${selected === name ? "outline-2 outline-offset-1 outline-ink has-[[aria-pressed]:focus-visible]:outline-accent" : ""}`}
+          style:transform={held ? `translate(${drag!.dx}px, ${drag!.dy}px)` : undefined}
+        >
+          {#if drag?.spot?.beside === i}
+            <span data-drop class={`pointer-events-none absolute -inset-y-0.5 z-20 w-0.5 rounded-full bg-accent ${drag.spot.side === "before" ? "-left-[0.21rem]" : "-right-[0.21rem]"}`}></span>
+          {/if}
+          {#if movable}
+            <button
+              type="button"
+              class={`touch-manipulation rounded border-0 bg-transparent p-0 font-ui text-inherit select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:outline-0 pointer-coarse:-my-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-8 ${held ? "cursor-grabbing" : "cursor-grab"}`}
+              aria-pressed={selected === name}
+              aria-describedby={`${uid}-move`}
+              onclick={() => select(name)}
+              onpointerdown={(e) => onpointerdown(e, name)}
+              onkeydown={(e) => onchipkeydown(e, name)}>{name}</button>
+          {:else}
+            {name}
+          {/if}
+          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
         </span>
       {/each}
     {/if}
@@ -204,6 +347,7 @@
         escaped = false;
         open = true;
         active = 0;
+        selected = null;
       }}
       onblur={() => {
         open = false;
@@ -259,6 +403,18 @@
       {/if}
     </ul>
   {/if}
+  {#if movable && selected !== null && place >= 0}
+    <div role="group" aria-label={`Move ${selected}`} class="flex items-center gap-2 font-ui text-label text-muted">
+      <span class="mr-auto tabular-nums">{place + 1} of {chosen.length}</span>
+      <button type="button" class="btn btn-quiet btn-small shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-60" aria-disabled={place === 0} onclick={() => moveTo(selected!, place - 1)}>
+        <Icon name="caret-left" size={14} />Earlier
+      </button>
+      <button type="button" class="btn btn-quiet btn-small shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-60" aria-disabled={place === chosen.length - 1} onclick={() => moveTo(selected!, place + 1)}>
+        Later<Icon name="caret-right" size={14} />
+      </button>
+    </div>
+  {/if}
+  {#if ordered}<p class="sr-only" role="status">{announcement}</p>{/if}
   {#if casingHints.length}
     <div class="grid gap-1 font-ui text-label text-muted" role="status">
       {#each casingHints as hint (hint.name)}

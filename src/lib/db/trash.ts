@@ -20,7 +20,7 @@ export async function deleteBag(db: D1Database, userId: number, id: number, now 
          SELECT b.id, b.user_id, b.image_key, b.image_bytes, ?, json_object(
            ${COLUMNS.map((c) => `'${c}', b.${c}`).join(", ")}, 'order_id', b.order_id,
            'roaster', (SELECT name FROM roasters WHERE id = b.roaster_id), 'roaster_rest', (SELECT rest_min_days FROM roasters WHERE id = b.roaster_id), 'origin', (SELECT name FROM origins WHERE id = b.origin_id),
-           'tags', (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name, 'family', t.family)) FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = b.id),
+           'tags', (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name, 'family', t.family, 'position', bt.position)) FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = b.id),
            'freezes', (SELECT json_group_array(json_object('started_on', f.started_on, 'ended_on', f.ended_on, 'state_before', f.state_before, 'mode', f.mode)) FROM freezes f WHERE f.bag_id = b.id))
          FROM bags b WHERE b.user_id = ? AND b.id = ?`,
       )
@@ -64,7 +64,8 @@ export async function restoreBag(db: D1Database, userId: number, id: number): Pr
               ${COLUMNS.map((c) => `d.bag ->> '${c}'`).join(", ")} ${from}`,
     ),
     step("UPDATE deleted_bags SET bag_id = last_insert_rowid() WHERE user_id = ?1 AND id = ?2"),
-    step(`INSERT INTO bag_tags (user_id, bag_id, tag_id) SELECT d.user_id, d.bag_id, t.id ${eachTag} JOIN tags t ON t.user_id = d.user_id AND t.kind = j.value ->> 'kind' AND t.name = j.value ->> 'name' WHERE d.user_id = ?1 AND d.id = ?2`),
+    // Bags deleted before notes had a position get them back in alphabetical order.
+    step(`INSERT INTO bag_tags (user_id, bag_id, tag_id, position) SELECT d.user_id, d.bag_id, t.id, CASE WHEN t.kind = 'tasting_note' THEN row_number() OVER (ORDER BY j.value ->> 'position' IS NULL, j.value ->> 'position', t.name COLLATE NOCASE) - 1 END ${eachTag} JOIN tags t ON t.user_id = d.user_id AND t.kind = j.value ->> 'kind' AND t.name = j.value ->> 'name' WHERE d.user_id = ?1 AND d.id = ?2`),
     step(`INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before, mode) SELECT d.user_id, d.bag_id, j.value ->> 'started_on', j.value ->> 'ended_on', j.value ->> 'state_before', j.value ->> 'mode' FROM deleted_bags d, json_each(d.bag, '$.freezes') j WHERE d.user_id = ?1 AND d.id = ?2`),
     step("DELETE FROM deleted_bags WHERE user_id = ?1 AND id = ?2"),
   ]);

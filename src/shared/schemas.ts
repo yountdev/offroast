@@ -178,6 +178,7 @@ export type RestSettingsUpdate = z.output<typeof restSettingsUpdate>;
 export const roasterRestUpdate = z.object({ id, rest_min_days: restDays.nullable() });
 
 const idList = z.array(id).max(10_000);
+const position = z.number().int().min(0).max(10_000).nullable();
 export const mergeUndo = z.object({
   table: optionTable,
   into: id,
@@ -190,6 +191,8 @@ export const mergeUndo = z.object({
   }),
   bags: idList,
   added: idList,
+  /** For tasting notes: each bag, where the merged note was on it, and where the one it became was. */
+  positions: z.array(z.tuple([id, position, position])).max(10_000).optional(),
 });
 export type MergeUndo = z.output<typeof mergeUndo>;
 

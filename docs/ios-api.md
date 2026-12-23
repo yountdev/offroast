@@ -89,7 +89,7 @@ Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `
 { "cursor": "2026-12-14T16:03:26.074Z", "full": true, "changes": { "bags": [], "freezes": [], "bag_tags": [], "tags": [], "roasters": [], "origins": [], "sellers": [], "subscriptions": [], "orders": [], "settings": [] }, "deleted": [{ "table": "bags", "key": "12", "deleted_at": "..." }] }
 ```
 
-Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so a client needs a connection to change anything.
+Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. `bag_tags.position` is a tasting note's place on its bag, lowest first, and null for processing and varieties. Moving a note sends its bag's note rows again. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so a client needs a connection to change anything.
 
 ## Push
 

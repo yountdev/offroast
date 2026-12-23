@@ -38,7 +38,7 @@ it("restores a full backup, prices included", async () => {
     active: true,
   });
   const order = (fields: Record<string, unknown>) => orderChoice.parse({ kind: "new", ordered_on: TODAY, ...fields });
-  const first = await add({ roaster: "Sey", origin: "Kenya", tasting_notes: ["Cherry"], amount_g: 250, item_cents: 3000, order: order({ seller: "Sey", total_cents: 5400, shipping_cents: 900 }) });
+  const first = await add({ roaster: "Sey", origin: "Kenya", tasting_notes: ["Cherry", "Apple"], amount_g: 250, item_cents: 3000, order: order({ seller: "Sey", total_cents: 5400, shipping_cents: 900 }) });
   await add({ roaster: "Sey", amount_g: 250, item_cents: 1500, order: { kind: "existing", id: first.order_id } });
   await add({ roaster: "Hydrangea", state: "open", order: order({ subscription_id: subscription, total_cents: 5200 }) });
   const note = "Roaster's choice; café\nSecond delivery";
@@ -47,6 +47,7 @@ it("restores a full backup, prices included", async () => {
 
   const backup = await buildExport(db(), OWNER_ID, NOW);
   expect(backup.orders).toHaveLength(2);
+  expect(backup.bag_tags.map((t) => t.position)).toEqual([0, 1]);
 
   expect(backup.orders[0].note).toBe(note);
 

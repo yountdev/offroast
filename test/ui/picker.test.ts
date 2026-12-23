@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import { dropSpot } from "../../src/components/bags/reorder";
 import Harness from "./PickerHarness.svelte";
 
 afterEach(cleanup);
@@ -108,4 +109,76 @@ describe("Picker, one value", () => {
     flushSync();
     expect(value()).toBeNull();
   });
+});
+
+describe("Picker, ordered values", () => {
+  const three = { multiple: true, ordered: true, value: ["Plum", "Jasmine", "Black tea"] };
+  const chip = (name: string) => screen.getByRole("button", { name });
+
+  it("moves a selected note with the arrow keys and keeps focus on it", async () => {
+    const { user, value } = setup(three);
+    chip("Plum").focus();
+    await user.keyboard("{ArrowRight}");
+    expect(value()).toEqual(["Plum", "Jasmine", "Black tea"]);
+    await user.keyboard("{Enter}{ArrowRight}");
+    expect(value()).toEqual(["Jasmine", "Plum", "Black tea"]);
+    expect(document.activeElement).toBe(chip("Plum"));
+    expect(document.querySelector("p[role=status]")!.textContent).toBe("Plum, 2 of 3");
+    await user.keyboard("{End}{ArrowRight}");
+    expect(value()).toEqual(["Jasmine", "Black tea", "Plum"]);
+    await user.keyboard("{Escape}{Home}");
+    expect(value()).toEqual(["Jasmine", "Black tea", "Plum"]);
+    expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("moves a note with the buttons, which stop at the ends", async () => {
+    const { user, value } = setup(three);
+    await user.click(chip("Black tea"));
+    await user.click(chip("Later"));
+    await user.click(chip("Earlier"));
+    await user.click(chip("Earlier"));
+    expect(value()).toEqual(["Black tea", "Plum", "Jasmine"]);
+    expect(chip("Earlier").getAttribute("aria-disabled")).toBe("true");
+    await user.click(chip("Earlier"));
+    expect(value()).toEqual(["Black tea", "Plum", "Jasmine"]);
+    await user.click(chip("Remove Black tea"));
+    expect(screen.queryByRole("group", { name: /Move/ })).toBeNull();
+  });
+
+  it("drags a note to a new place, and Escape cancels", async () => {
+    const { user, value } = setup(three);
+    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
+      chip(name).parentElement!.getBoundingClientRect = () => new DOMRect(i * 100, 0, 90, 20);
+    });
+    const grab = (x: number) => [{ keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } }, { coords: { clientX: x, clientY: 10 } }];
+    await user.pointer(grab(260));
+    await user.keyboard("{Escape}");
+    await user.pointer("[/MouseLeft]");
+    expect(value()).toEqual(["Plum", "Jasmine", "Black tea"]);
+    await new Promise((done) => setTimeout(done));
+    await user.keyboard("{Enter}");
+    expect(chip("Plum").getAttribute("aria-pressed")).toBe("true");
+    await user.pointer([...grab(180), "[/MouseLeft]"]);
+    expect(value()).toEqual(["Jasmine", "Plum", "Black tea"]);
+    expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("offers no moving for a single note or for lists without an order", () => {
+    setup({ ...three, value: ["Plum"] });
+    expect(screen.queryByRole("button", { name: "Plum" })).toBeNull();
+    cleanup();
+    setup({ ...three, ordered: false });
+    expect(screen.queryByRole("button", { name: "Plum" })).toBeNull();
+  });
+});
+
+describe("dropSpot", () => {
+  const box = (left: number, top: number) => ({ left, right: left + 50, top, bottom: top + 20 });
+  const boxes = [box(0, 0), box(60, 0), box(0, 30)];
+  it.each([
+    [5, 10, { index: 0, beside: 0, side: "before" }],
+    [200, 10, { index: 2, beside: 1, side: "after" }],
+    [5, 40, { index: 2, beside: 2, side: "before" }],
+    [200, 90, { index: 3, beside: 2, side: "after" }],
+  ])("at %i, %i", (x, y, spot) => expect(dropSpot(boxes, x, y)).toEqual(spot));
 });

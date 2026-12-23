@@ -22,12 +22,14 @@ export function addedBags(sql: Database): AddedBags["bags"] {
       WHERE NOT EXISTS (SELECT 1 FROM sample_bags s WHERE s.id = b.id AND s.created_at = b.created_at)
       ORDER BY b.id LIMIT 200`,
   );
+  // The saved demo can be from before notes had a position.
+  const order = rows(sql, "PRAGMA table_info(bag_tags)").some((c) => c.name === "position") ? "bt.position, bt.rowid" : "bt.rowid";
   return bags.map((bag) => {
     const id = Number(bag.key);
     return {
       ...bag,
       title: String(bag.name || [bag.roaster, bag.origin].filter(Boolean).join(", ") || "Unnamed bag"),
-      tags: rows(sql, `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id}`),
+      tags: rows(sql, `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id} ORDER BY ${order}`),
       freezes: rows(sql, `SELECT started_on, ended_on, state_before, mode FROM freezes WHERE bag_id = ${id} ORDER BY id`),
     } as unknown as AddedBags["bags"][number];
   });

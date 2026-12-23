@@ -152,6 +152,7 @@ export async function mergeOption(
 
   let bagIds: number[];
   let added: number[] = [];
+  let positions: MergeUndo["positions"];
   if (input.table === "tags") {
     bagIds = await ids("SELECT bag_id AS id FROM bag_tags WHERE user_id = ? AND tag_id = ?", userId, input.id);
     const already = new Set(
@@ -163,9 +164,24 @@ export async function mergeOption(
       ),
     );
     added = bagIds.filter((b) => !already.has(b));
+    if (from.kind === "tasting_note") {
+      const { results } = await db
+        .prepare("SELECT f.bag_id AS bag, f.position AS was, i.position AS into_was FROM bag_tags f LEFT JOIN bag_tags i ON i.bag_id = f.bag_id AND i.tag_id = ? WHERE f.user_id = ? AND f.tag_id = ?")
+        .bind(input.into, userId, input.id)
+        .all<{ bag: number; was: number | null; into_was: number | null }>();
+      positions = results.map((r) => [r.bag, r.was, r.into_was]);
+    }
     await db.batch([
+      // A bag with both notes keeps one, in the earlier of the two places.
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT user_id, bag_id, ? FROM bag_tags WHERE user_id = ? AND tag_id = ?")
+        .prepare(
+          `UPDATE bag_tags SET position = f.position FROM bag_tags f
+            WHERE bag_tags.user_id = ? AND bag_tags.tag_id = ? AND f.bag_id = bag_tags.bag_id AND f.tag_id = ?
+              AND f.position IS NOT NULL AND (bag_tags.position IS NULL OR f.position < bag_tags.position)`,
+        )
+        .bind(userId, input.into, input.id),
+      db
+        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT user_id, bag_id, ?, position FROM bag_tags WHERE user_id = ? AND tag_id = ?")
         .bind(input.into, userId, input.id),
       db.prepare("DELETE FROM bag_tags WHERE user_id = ? AND tag_id = ?").bind(userId, input.id),
       db.prepare("DELETE FROM tags WHERE user_id = ? AND id = ?").bind(userId, input.id),
@@ -184,7 +200,7 @@ export async function mergeOption(
   const restored: MergeUndo["from"] = { id: from.id, name: from.name };
   if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: snapshot?.family ?? null });
   if (input.table === "roasters") restored.rest_min_days = snapshot?.rest_min_days ?? null;
-  return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added } };
+  return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added, ...(positions && { positions }) } };
 }
 
 /** Puts back an option removed by a merge, and returns its bags to it. */
@@ -206,6 +222,7 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   await findOption(db, userId, table, into);
 
   const list = JSON.stringify(undo.bags);
+  const positions = JSON.stringify(undo.positions ?? []);
   // SQLite may have given the old id to someone else's row since. Null picks a new one.
   const freeId = `(SELECT CASE WHEN EXISTS (SELECT 1 FROM ${table} WHERE id = ?) THEN NULL ELSE ? END)`;
   const restoredId = `(SELECT id FROM ${table} WHERE user_id = ? AND name = ?${sameKind})`;
@@ -215,8 +232,16 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
     statements.push(
       db.prepare(`INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ${freeId}, ?, ?, ?)`).bind(userId, from.id, from.id, from.kind, from.name, from.family ?? null),
       db
-        .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT b.user_id, b.id, ${restoredId} FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`)
-        .bind(userId, ...params, userId, list),
+        .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT b.user_id, b.id, ${restoredId}, (SELECT p.value ->> 1 FROM json_each(?) p WHERE p.value ->> 0 = b.id) FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`)
+        .bind(userId, ...params, positions, userId, list),
+      // Only where the merge moved it, and nobody has moved it since.
+      db
+        .prepare(
+          `UPDATE bag_tags SET position = p.value ->> 2 FROM json_each(?) p
+            WHERE bag_tags.user_id = ? AND bag_tags.tag_id = ? AND bag_tags.bag_id = p.value ->> 0
+              AND p.value ->> 2 > p.value ->> 1 AND bag_tags.position = p.value ->> 1`,
+        )
+        .bind(positions, userId, into),
       db
         .prepare("DELETE FROM bag_tags WHERE user_id = ? AND tag_id = ? AND bag_id IN (SELECT value FROM json_each(?))")
         .bind(userId, into, JSON.stringify(undo.added)),

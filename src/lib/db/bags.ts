@@ -51,6 +51,7 @@ export interface Bag {
   emptied_on: string | null;
   processing: TagRef[];
   varietals: TagRef[];
+  /** In the order they were entered, unlike the other tags, which are alphabetical. */
   tasting_notes: TagRef[];
   freezes: Freeze[];
   days_frozen: number;
@@ -162,7 +163,7 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
         `SELECT bt.bag_id, t.id, t.kind, t.name, t.family
            FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
           WHERE bt.bag_id IN (${ids})
-          ORDER BY t.name COLLATE NOCASE`,
+          ORDER BY bt.position IS NULL, bt.position, t.name COLLATE NOCASE`,
       )
       .bind(...where.params),
     db
@@ -315,11 +316,11 @@ function upsertLookups(db: D1Database, userId: number, values: Partial<Record<Lo
 }
 
 function linkTags(db: D1Database, userId: number, bagIdSql: string, bagIdParams: unknown[], kind: TagKind, names: string[]) {
-  return names.flatMap((name) => [
+  return names.flatMap((name, i) => [
     db.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, ?, ?) ON CONFLICT (user_id, kind, name) DO NOTHING").bind(userId, kind, name),
     db
-      .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id) SELECT ?, ${bagIdSql}, id FROM tags WHERE user_id = ? AND kind = ? AND name = ?`)
-      .bind(userId, ...bagIdParams, userId, kind, name),
+      .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT ?, ${bagIdSql}, id, ? FROM tags WHERE user_id = ? AND kind = ? AND name = ?`)
+      .bind(userId, ...bagIdParams, kind === "tasting_note" ? i : null, userId, kind, name),
   ]);
 }
 

@@ -35,8 +35,9 @@ export async function importDemoBags(db: D1Database, userId: number, bags: DemoB
       .bind(json, userId, stamp),
     db
       .prepare(
-        `INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id)
-         SELECT ?2, ${first} + j.key, (SELECT id FROM tags WHERE user_id = ?2 AND kind = t.value ->> '$.kind' AND name = t.value ->> '$.name') FROM ${tags} WHERE ${first} IS NOT NULL`,
+        `INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position)
+         SELECT ?2, ${first} + j.key, (SELECT id FROM tags WHERE user_id = ?2 AND kind = t.value ->> '$.kind' AND name = t.value ->> '$.name'),
+                CASE WHEN t.value ->> '$.kind' = 'tasting_note' THEN t.key END FROM ${tags} WHERE ${first} IS NOT NULL`,
       )
       .bind(json, userId, stamp),
     db
