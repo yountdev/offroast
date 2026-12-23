@@ -2,9 +2,9 @@
 
 - Your coffee data is yours. It’s never sold, and there are no ads.
 - Off Roast stores your email address, the coffee you add, and which devices you sign in on.
-- Cloudflare runs the servers. Once a month, a locked backup copy goes to GitHub.
+- Cloudflare runs the servers. Once a month, an encrypted backup is saved to GitHub, which doesn’t have the key.
 - Visits to public pages are counted, but nobody follows you around the web.
-- You can delete your account whenever you like. It’s gone from the app after 7 days, and from the last backup about 13 months later.
+- You can delete your account whenever you like. It’s gone from the app after 7 days, and from backups within 90 days after that.
 
 The rest of this page has the details.
 
@@ -24,7 +24,7 @@ For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@o
 
 Location and camera details are removed from JPEG, PNG and WebP photos when you add them.
 
-If you ask for a sign-up email but don’t finish, your address is removed within two days. Copies stay in backups until they expire.
+If you ask for a sign-up email but don’t finish, your address is removed within two days, and from backups within 90 days after that.
 
 ## Why it’s used
 
@@ -60,7 +60,7 @@ Bags you delete are kept with their photos for 30 days, so you can restore them.
 
 When you delete your account, you’re signed out everywhere right away. You can change your mind for 7 days. After that, your bags, photos, settings, passkeys, sign-in history and email address are removed from the app.
 
-Backups aren’t edited, so copies stay in them until they expire. Daily backups expire after 35 days, monthly ones after about 13 months. They hold everything except your photos. The encrypted copies on GitHub, which also hold photos, are kept for about a year. Backups are only used to recover from a failure.
+Backups aren’t edited, so copies stay in them until they expire. Once something is removed from the app, such as an account after its 7 days, it’s gone from backups within another 90 days. Daily backups are kept for 35 days and monthly ones for 85. They hold everything except your photos. The encrypted copies on GitHub, which also hold photos, are deleted on the same schedule, except that the last one is kept if a newer one can’t be made. Backups are only used to recover from a failure.
 
 ## Changes
 

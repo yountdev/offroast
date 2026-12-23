@@ -117,10 +117,12 @@ The token needs Zone WAF Edit on this zone, or Read to only check. `apply` never
 
 Two backups run every night:
 
-- The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 400. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret with D1 Edit, plus Account Analytics Read for the usage check.
-- The app Worker writes a JSON backup of the collection to `offroast-backups`.
+- The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 85, then lifecycle rules delete them. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret with D1 Edit, plus Account Analytics Read for the usage check.
+- The app Worker writes a JSON backup of the owner's collection to `nightly/` in `offroast-backups`. A lifecycle rule deletes each one after 85 days. The rule must keep that prefix, since bag photos are in the same bucket.
 
-Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and the photos, and keeps them on GitHub, in case the Cloudflare account is lost.
+Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and the photos, and keeps them on GitHub, in case the Cloudflare account is lost. A daily job there deletes each copy 85 days after the 1st of its month, but never the newest one.
+
+The privacy page promises that anything removed from the app is gone from backups within 90 days. R2 usually deletes expired files within a day but doesn't guarantee it, so 85 leaves some room. Keep every backup under that limit.
 
 [docs/restore.md](docs/restore.md) has the restore steps.
 

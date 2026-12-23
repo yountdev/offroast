@@ -35,7 +35,25 @@ The `offroast-backup` Worker saves the whole database every night at 07:30 UTC, 
    `DATABASE_ID` in `workers/backup/wrangler.jsonc`, to the new database. Then commit and push. If the dump is older than the code, that deploy also runs the
    migrations it's missing.
 
-The files hold sign-in data. Delete them from your computer when you're done.
+5. Delete accounts again if they were deleted after the dump was made. The dump brings them back, and the
+   privacy page promises they're gone. List the accounts in both databases:
+
+   ```sh
+   npx wrangler d1 execute offroast-restored --remote --command "SELECT id, hex(webauthn_user_id) AS key FROM users"
+   npx wrangler d1 execute offroast --remote --command "SELECT id, hex(webauthn_user_id) AS key FROM users"
+   ```
+
+   Compare the `key` column, since a new account can reuse an old `id`. For each restored account that's missing from the old database,
+   set its deletion date. The nightly job then removes its data:
+
+   ```sh
+   npx wrangler d1 execute offroast-restored --remote --command "UPDATE users SET deleting_at = '2027-01-15T00:00:00.000Z' WHERE id IN (12, 34)"
+   ```
+
+   If the old database is gone, nothing lists those accounts, so restore the newest dump you have.
+
+The files hold sign-in data. Delete them from your computer when you're done. Delete the old database within 90 days, since it holds
+members' data too.
 
 ## From a JSON backup
 
