@@ -20,7 +20,8 @@ const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514
 const DARK = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715", sunset: ["#7d2f1f", "#541726", "#320b16"] };
 const FONT = "font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
-const escape = (text: string) => text.replace(/'/g, "’").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const encode = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const escape = (text: string) => encode(text.replace(/'/g, "’"));
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 export function renderText({ heading, body, action, code, note, notYou, footer }: Message): string {
@@ -28,9 +29,18 @@ export function renderText({ heading, body, action, code, note, notYou, footer }
   return `${main.filter(Boolean).join("\n\n")}\n\n--\n${footer}\nOff Roast\n`;
 }
 
-const paragraph = (text: string, style = `font-size:16px;color:${LIGHT.ink}`, className = "ink") =>
-  `<p class="${className}" style="margin:0 0 16px;${FONT};line-height:1.5;${style}">${escape(text).replace(/\n/g, "<br>")}</p>`;
-const small = (text: string) => paragraph(text, `font-size:14px;color:${LIGHT.muted}`, "muted");
+// Mail apps turn a plain address into a blue link, so each one is already a link in the color of the text around it.
+const ADDRESS = /([^\s<>"@]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)/u;
+const addressLink = (address: string, color: string, className: string, decoration: string) => {
+  const [name = "", domain = ""] = address.split("@");
+  return `<a class="${className}" href="${encode(`mailto:${encodeURIComponent(name)}@${domain}`)}" style="color:${color};text-decoration:${decoration}">${encode(address)}</a>`;
+};
+
+const paragraph = (text: string, { size = 16, color = LIGHT.ink, className = "ink", decoration = "underline" } = {}) => {
+  const html = text.split(ADDRESS).map((part, i) => (i % 2 ? addressLink(part, color, className, decoration) : escape(part))).join("");
+  return `<p class="${className}" style="margin:0 0 16px;${FONT};line-height:1.5;font-size:${size}px;color:${color}">${html.replace(/\n/g, "<br>")}</p>`;
+};
+const small = (text: string, decoration?: string) => paragraph(text, { size: 14, color: LIGHT.muted, className: "muted", decoration });
 
 // The padding sits on the cell because Outlook ignores it on links.
 const button = ({ label, url }: NonNullable<Message["action"]>) => `
@@ -78,8 +88,10 @@ export function renderHtml({ subject, heading, body, action, code, note, notYou,
 <meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
 <title>${escape(subject)}</title>
 <style>:root{color-scheme:light dark}
+a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
 @media (max-width:480px){.gutter{padding:16px 12px!important}.pad{padding-left:20px!important;padding-right:20px!important}.logo{padding-left:12px!important}}
 @media (prefers-color-scheme:dark){${darkRules}
 }</style>
@@ -94,7 +106,7 @@ ${showSunset ? sunset(origin) : ""}
 ${content.filter(Boolean).join("\n")}
 </td></tr>
 <tr><td class="pad" style="padding:0 32px 16px"><div class="rule" style="border-top:1px solid ${LIGHT.line};padding-top:18px">
-${[notYou, footer].filter((line) => line !== undefined).map(small).join("\n")}
+${notYou ? `${small(notYou)}\n` : ""}${small(footer, "none")}
 </div></td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
