@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T12:59:15-05:00",
+  "generatedAt": "2026-12-23T06:39:02-05:00",
   "title": "Design System: Off Roast",
   "extensions": {
     "colorMeta": {
@@ -109,25 +109,101 @@
           "oklch(95% 0.018 298)"
         ]
       },
-      "ground-text": {"role": "neutral", "displayName": "Ground, Text", "canonical": "#dfeadf"},
-      "hills-far": {"role": "illustration", "displayName": "Hills, Far", "canonical": "#12452f"},
-      "hills-far-dark": {"role": "illustration", "displayName": "Hills, Far (Dark)", "canonical": "#123527"},
-      "hills-near": {"role": "illustration", "displayName": "Hills, Near", "canonical": "#1f8a4c"},
-      "hills-near-dark": {"role": "illustration", "displayName": "Hills, Near (Dark)", "canonical": "#1b6039"},
-      "hills-pale": {"role": "illustration", "displayName": "Hills, Pale", "canonical": "#b9d6bf"},
-      "hills-pale-dark": {"role": "illustration", "displayName": "Hills, Pale (Dark)", "canonical": "#1f3d2d"},
-      "hills-sky": {"role": "illustration", "displayName": "Hills, Sky", "canonical": "#edf3ec"},
-      "hills-sky-dark": {"role": "illustration", "displayName": "Hills, Sky (Dark)", "canonical": "#17211b"},
-      "sunset-sky": {"role": "illustration", "displayName": "Sunset, Sky", "canonical": "#d2482b"},
-      "sunset-sky-dark": {"role": "illustration", "displayName": "Sunset, Sky (Dark)", "canonical": "#7d2f1f"},
-      "sunset-sun": {"role": "illustration", "displayName": "Sunset, Sun", "canonical": "#f5e6c8"},
-      "sunset-sun-dark": {"role": "illustration", "displayName": "Sunset, Sun (Dark)", "canonical": "#d8c49c"},
-      "sunset-ridge": {"role": "illustration", "displayName": "Sunset, Ridge", "canonical": "#b23a2c"},
-      "sunset-ridge-dark": {"role": "illustration", "displayName": "Sunset, Ridge (Dark)", "canonical": "#6a2620"},
-      "sunset-far": {"role": "illustration", "displayName": "Sunset, Far Hill", "canonical": "#8a2338"},
-      "sunset-far-dark": {"role": "illustration", "displayName": "Sunset, Far Hill (Dark)", "canonical": "#541726"},
-      "sunset-near": {"role": "illustration", "displayName": "Sunset, Near Hill", "canonical": "#5a1324"},
-      "sunset-near-dark": {"role": "illustration", "displayName": "Sunset, Near Hill (Dark)", "canonical": "#320b16"},
+      "ground-text": {
+        "role": "neutral",
+        "displayName": "Ground, Text",
+        "canonical": "#dfeadf"
+      },
+      "hills-far": {
+        "role": "illustration",
+        "displayName": "Hills, Far",
+        "canonical": "#12452f"
+      },
+      "hills-far-dark": {
+        "role": "illustration",
+        "displayName": "Hills, Far (Dark)",
+        "canonical": "#123527"
+      },
+      "hills-near": {
+        "role": "illustration",
+        "displayName": "Hills, Near",
+        "canonical": "#1f8a4c"
+      },
+      "hills-near-dark": {
+        "role": "illustration",
+        "displayName": "Hills, Near (Dark)",
+        "canonical": "#1b6039"
+      },
+      "hills-pale": {
+        "role": "illustration",
+        "displayName": "Hills, Pale",
+        "canonical": "#b9d6bf"
+      },
+      "hills-pale-dark": {
+        "role": "illustration",
+        "displayName": "Hills, Pale (Dark)",
+        "canonical": "#1f3d2d"
+      },
+      "hills-sky": {
+        "role": "illustration",
+        "displayName": "Hills, Sky",
+        "canonical": "#edf3ec"
+      },
+      "hills-sky-dark": {
+        "role": "illustration",
+        "displayName": "Hills, Sky (Dark)",
+        "canonical": "#17211b"
+      },
+      "sunset-sky": {
+        "role": "illustration",
+        "displayName": "Sunset, Sky",
+        "canonical": "#d2482b"
+      },
+      "sunset-sky-dark": {
+        "role": "illustration",
+        "displayName": "Sunset, Sky (Dark)",
+        "canonical": "#7d2f1f"
+      },
+      "sunset-sun": {
+        "role": "illustration",
+        "displayName": "Sunset, Sun",
+        "canonical": "#f5e6c8"
+      },
+      "sunset-sun-dark": {
+        "role": "illustration",
+        "displayName": "Sunset, Sun (Dark)",
+        "canonical": "#d8c49c"
+      },
+      "sunset-ridge": {
+        "role": "illustration",
+        "displayName": "Sunset, Ridge",
+        "canonical": "#b23a2c"
+      },
+      "sunset-ridge-dark": {
+        "role": "illustration",
+        "displayName": "Sunset, Ridge (Dark)",
+        "canonical": "#6a2620"
+      },
+      "sunset-far": {
+        "role": "illustration",
+        "displayName": "Sunset, Far Hill",
+        "canonical": "#8a2338"
+      },
+      "sunset-far-dark": {
+        "role": "illustration",
+        "displayName": "Sunset, Far Hill (Dark)",
+        "canonical": "#541726"
+      },
+      "sunset-near": {
+        "role": "illustration",
+        "displayName": "Sunset, Near Hill",
+        "canonical": "#5a1324"
+      },
+      "sunset-near-dark": {
+        "role": "illustration",
+        "displayName": "Sunset, Near Hill (Dark)",
+        "canonical": "#320b16"
+      },
       "paper-white": {
         "role": "neutral",
         "displayName": "Paper White",
@@ -188,8 +264,16 @@
           "oklch(96% 0.003 72)"
         ]
       },
-      "field-stone": {"role": "neutral", "displayName": "Field Stone", "canonical": "#8a8379"},
-      "field-dark": {"role": "neutral", "displayName": "Field Dark", "canonical": "#7a746a"},
+      "field-stone": {
+        "role": "neutral",
+        "displayName": "Field Stone",
+        "canonical": "#8a8379"
+      },
+      "field-dark": {
+        "role": "neutral",
+        "displayName": "Field Dark",
+        "canonical": "#7a746a"
+      },
       "hairline-stone": {
         "role": "neutral",
         "displayName": "Hairline Stone",
@@ -204,6 +288,41 @@
           "oklch(94% 0.004 78)",
           "oklch(98% 0.002 78)"
         ]
+      },
+      "roast-charcoal-bg": {
+        "role": "neutral",
+        "displayName": "Roast Charcoal",
+        "canonical": "#121110"
+      },
+      "roast-charcoal-surface": {
+        "role": "neutral",
+        "displayName": "Roast Charcoal, Surface",
+        "canonical": "#181715"
+      },
+      "roast-charcoal-sunken": {
+        "role": "neutral",
+        "displayName": "Roast Charcoal, Sunken",
+        "canonical": "#23211e"
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Dark Ink",
+        "canonical": "#f1eee9"
+      },
+      "muted-stone-dark": {
+        "role": "neutral",
+        "displayName": "Muted Stone (Dark)",
+        "canonical": "#b6b0a6"
+      },
+      "hairline-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (Dark)",
+        "canonical": "#34312c"
+      },
+      "bean-cream": {
+        "role": "brand",
+        "displayName": "Bean Cream",
+        "canonical": "#f5efe4"
       },
       "mark-sealed": {
         "role": "semantic",
@@ -267,21 +386,73 @@
       }
     },
     "typographyMeta": {
-      "page-title": { "displayName": "Page Title", "purpose": "Primary screen heading inside .page-head." },
-      "section-heading": { "displayName": "Section Heading", "purpose": "Header brand wordmark and major subheadings." },
-      "stat-numeral": { "displayName": "Stat Numeral", "purpose": "Headline figures in Stats panels, including money spent." },
-      "card-title": { "displayName": "Card Title", "purpose": "Bag names on mobile cards and rest-day numerals." },
-      "panel-heading": { "displayName": "Panel Heading", "purpose": "The h2 of a bordered panel on Stats, the order page and the bag page." },
-      "body": { "displayName": "Body", "purpose": "Default reading text, form inputs, and desktop table names." },
-      "ui": { "displayName": "UI / Table", "purpose": "Stats strip, table cells, secondary metadata, and form labels." },
-      "label": { "displayName": "Label / Chip", "purpose": "State chips, plain tags, and colored tasting-note chips." },
-      "tab-label": { "displayName": "Tab Label", "purpose": "Mobile bottom tab bar labels." }
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "Primary screen heading inside .page-head."
+      },
+      "hero-numeral": {
+        "displayName": "Hero Numeral",
+        "purpose": "The days-rested figure on the bag page, and the one-time sign-in code. Nowhere else."
+      },
+      "section-heading": {
+        "displayName": "Section Heading",
+        "purpose": "Header brand wordmark and major subheadings."
+      },
+      "stat-numeral": {
+        "displayName": "Stat Numeral",
+        "purpose": "Headline figures in Stats panels, including money spent."
+      },
+      "card-title": {
+        "displayName": "Card Title",
+        "purpose": "Bag names on mobile cards and rest-day numerals."
+      },
+      "panel-heading": {
+        "displayName": "Panel Heading",
+        "purpose": "The h2 of a bordered panel on Stats, the order page and the bag page."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading text, form inputs, and desktop table names."
+      },
+      "ui": {
+        "displayName": "UI / Table",
+        "purpose": "Stats strip, table cells, secondary metadata, and form labels."
+      },
+      "label": {
+        "displayName": "Label / Chip",
+        "purpose": "State chips, plain tags, and colored tasting-note chips."
+      },
+      "tab-label": {
+        "displayName": "Tab Label",
+        "purpose": "Mobile bottom tab bar labels, chart axis ticks and .tag-mini."
+      },
+      "rewind-heading": {
+        "displayName": "Rewind Heading",
+        "purpose": "Card headings in the Rewind deck. Nowhere else."
+      },
+      "rewind-figure": {
+        "displayName": "Rewind Figure",
+        "purpose": "Totals in the Rewind deck. Nowhere else."
+      },
+      "rewind-stat": {
+        "displayName": "Rewind Stat",
+        "purpose": "Totals in the Rewind deck. Nowhere else."
+      },
+      "rewind-year": {
+        "displayName": "Rewind Year",
+        "purpose": "The year on the Rewind cover. Nowhere else."
+      }
     },
     "shadows": [
       {
         "name": "float",
         "value": "0 8px 24px rgb(0 0 0 / 0.14)",
-        "purpose": "Floating popovers (.bag-menu, .more-menu) and toast notifications (.toast) only."
+        "purpose": "Light mode. Only for floating overlays: action popovers (.bag-menu), toasts (.offroast-toast) and a chip being dragged."
+      },
+      {
+        "name": "float-dark",
+        "value": "0 10px 28px rgb(0 0 0 / 0.48)",
+        "purpose": "The same shadow in dark mode."
       }
     ],
     "motion": [
@@ -289,10 +460,26 @@
         "name": "press-shift",
         "value": "translateY(1px)",
         "purpose": "Subtle tactile press feedback on active buttons; disabled under prefers-reduced-motion."
+      },
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Movement on the homepage, with no overshoot. Short color fades use ease-out."
       }
     ],
     "breakpoints": [
-      { "name": "wide", "value": "64rem" }
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      }
     ]
   },
   "components": [
@@ -302,7 +489,7 @@
       "refersTo": "button-primary",
       "description": "Primary action button using roasted terracotta fill and 44px touch height.",
       "html": "<button type=\"button\" class=\"ds-btn-primary\">Add bag</button>",
-      "css": ".ds-btn-primary { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid transparent; background: var(--color-accent, #9a4a1f); padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-surface, #ffffff); cursor: pointer; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--color-accent, #9a4a1f) 86%, var(--color-ink, #14120f)); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid transparent; background: var(--color-accent, #9a4a1f); padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-surface, #ffffff); cursor: pointer; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--color-accent, #9a4a1f) 86%, var(--color-ink, #14120f)); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-primary { transition: none; } .ds-btn-primary:active { transform: none; } }"
     },
     {
       "name": "Quiet Button",
@@ -310,7 +497,7 @@
       "refersTo": "button-quiet",
       "description": "Secondary outline button for neutral actions like Freeze, Thaw, or Cancel.",
       "html": "<button type=\"button\" class=\"ds-btn-quiet\">Freeze</button>",
-      "css": ".ds-btn-quiet { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: transparent; padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-ink, #14120f); cursor: pointer; } .ds-btn-quiet:hover { background: var(--color-sunken, #f2f1ee); } .ds-btn-quiet:active { transform: translateY(1px); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+      "css": ".ds-btn-quiet { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: transparent; padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-ink, #14120f); cursor: pointer; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-quiet:hover { background: var(--color-sunken, #f2f1ee); } .ds-btn-quiet:active { transform: translateY(1px); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-quiet { transition: none; } .ds-btn-quiet:active { transform: none; } }"
     },
     {
       "name": "Danger Button",
@@ -318,7 +505,7 @@
       "refersTo": "button-danger",
       "description": "Restrained destructive action button with crimson label on hairline outline.",
       "html": "<button type=\"button\" class=\"ds-btn-danger\">Delete bag</button>",
-      "css": ".ds-btn-danger { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: transparent; padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-danger, #b3261e); cursor: pointer; } .ds-btn-danger:hover { background: var(--color-sunken, #f2f1ee); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
+      "css": ".ds-btn-danger { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: transparent; padding: 0 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 1rem; font-weight: 600; color: var(--color-danger, #b3261e); cursor: pointer; transition: color 150ms, background-color 150ms, border-color 150ms; } .ds-btn-danger:hover { background: var(--color-sunken, #f2f1ee); } .ds-btn-danger:active { transform: translateY(1px); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-danger { transition: none; } .ds-btn-danger:active { transform: none; } }"
     },
     {
       "name": "Text Field",
@@ -334,38 +521,38 @@
       "refersTo": "chip-plain",
       "description": "Color-coded chips for bag state and tasting notes alongside plain bordered tags for processing and varietals.",
       "html": "<div class=\"ds-chips\"><span class=\"ds-chip ds-chip-open\">Open</span><span class=\"ds-chip ds-chip-plain\">Washed</span><span class=\"ds-chip ds-chip-orange\">Bergamot</span><span class=\"ds-chip ds-chip-pink\">Jasmine</span></div>",
-      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; } .ds-chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 0.1rem 0.5rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.82rem; line-height: 1.5; white-space: nowrap; } .ds-chip-plain { border: 1px solid var(--color-line, #dedcd7); color: var(--color-muted, #56514a); background: transparent; } .ds-chip-open { background: #dcefe3; color: #2c7449; } .ds-chip-orange { background: #f9e5d2; color: #9a4a0c; } .ds-chip-pink { background: #f8e1ee; color: #b03a78; }"
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; } .ds-chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 0.1rem 0.5rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.82rem; line-height: 1.5; white-space: nowrap; } .ds-chip-plain { border: 1px solid var(--color-line, #dedcd7); color: var(--color-muted, #56514a); background: transparent; } .ds-chip-open { background: #dcf0e4; color: #216b40; } .ds-chip-orange { background: #fde7ce; color: #994500; } .ds-chip-pink { background: #f6d8f0; color: #8c1f6e; } @media (prefers-color-scheme: dark) { .ds-chip-open { background: #1a3827; color: #92dbb0; } .ds-chip-orange { background: #472c12; color: #f9bc7c; } .ds-chip-pink { background: #4a1c40; color: #f5a8e0; } }"
     },
     {
       "name": "Bag Card",
       "kind": "card",
       "refersTo": "bag-card",
       "description": "Signature mobile bag card pairing state badge, tabular rest-day counter, provenance, and tasting chips.",
-      "html": "<article class=\"ds-bag-card\"><div class=\"ds-bag-row\"><span class=\"ds-chip ds-chip-open\">Open</span><span class=\"ds-rest\"><strong>18</strong> <span>days</span></span></div><a class=\"ds-bag-title\" href=\"#\">Worka Sakaro</a><p class=\"ds-bag-meta\">SEY · Ethiopia</p><div class=\"ds-chips\"><span class=\"ds-chip ds-chip-plain\">Washed</span><span class=\"ds-chip ds-chip-orange\">White peach</span></div></article>",
-      "css": ".ds-bag-card { display: grid; gap: 0.4rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: var(--color-surface, #ffffff); padding: 1rem 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-bag-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; } .ds-bag-title { font-size: 1.15rem; font-weight: 600; color: var(--color-ink, #14120f); text-decoration: none; } .ds-bag-title:hover { text-decoration: underline; } .ds-bag-meta { margin: 0; font-size: 0.92rem; color: var(--color-muted, #56514a); } .ds-rest { white-space: nowrap; } .ds-rest strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--color-ink, #14120f); } .ds-rest span { font-size: 0.85rem; color: var(--color-muted, #56514a); }"
+      "html": "<article class=\"ds-bag-card\"><div class=\"ds-bag-row\"><span class=\"ds-chip ds-chip-open\">Open</span><span class=\"ds-rest\"><strong>18</strong> <span>days</span></span></div><a class=\"ds-bag-title\" href=\"#\">Worka Sakaro</a><p class=\"ds-bag-meta\">SEY / Ethiopia</p><div class=\"ds-chips\"><span class=\"ds-chip ds-chip-plain\">Washed</span><span class=\"ds-chip ds-chip-orange\">White peach</span></div></article>",
+      "css": ".ds-bag-card { display: grid; gap: 0.4rem; border-radius: 6px; border: 1px solid var(--color-line, #dedcd7); background: var(--color-surface, #ffffff); padding: 1rem 1.1rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-bag-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; } .ds-bag-title { font-size: 1.15rem; font-weight: 600; color: var(--color-ink, #14120f); text-decoration: none; } .ds-bag-title:hover { text-decoration: underline; } .ds-bag-meta { margin: 0; font-size: 0.9rem; color: var(--color-muted, #56514a); } .ds-rest { white-space: nowrap; } .ds-rest strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--color-ink, #14120f); } .ds-rest span { font-size: 0.82rem; color: var(--color-muted, #56514a); } .ds-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; } .ds-chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 0.1rem 0.5rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); font-size: 0.82rem; line-height: 1.5; white-space: nowrap; } .ds-chip-plain { border: 1px solid var(--color-line, #dedcd7); color: var(--color-muted, #56514a); background: transparent; } .ds-chip-open { background: #dcf0e4; color: #216b40; } .ds-chip-orange { background: #fde7ce; color: #994500; } .ds-chip-pink { background: #f6d8f0; color: #8c1f6e; } @media (prefers-color-scheme: dark) { .ds-chip-open { background: #1a3827; color: #92dbb0; } .ds-chip-orange { background: #472c12; color: #f9bc7c; } .ds-chip-pink { background: #4a1c40; color: #f5a8e0; } }"
     },
     {
       "name": "Top Navigation Bar",
       "kind": "nav",
       "refersTo": "nav-bar",
-      "description": "Desktop header with bold wordmark, hairline bottom divider, and 2px espresso-ink active underline.",
-      "html": "<header class=\"ds-nav\"><a class=\"ds-nav-brand\" href=\"#\">Off Roast</a><nav class=\"ds-nav-links\"><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">On hand</a><a class=\"ds-nav-link\" href=\"#\">All bags</a><a class=\"ds-nav-link\" href=\"#\">Board</a><a class=\"ds-nav-link\" href=\"#\">Roasters</a></nav></header>",
-      "css": ".ds-nav { display: flex; align-items: stretch; gap: 1.5rem; border-bottom: 1px solid var(--color-line, #dedcd7); background: var(--color-bg, #ffffff); padding: 0 1.25rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-nav-brand { display: flex; min-height: 3.5rem; align-items: center; font-size: 1.25rem; font-weight: 700; color: var(--color-ink, #14120f); text-decoration: none; } .ds-nav-links { display: flex; gap: 0.25rem; } .ds-nav-link { display: flex; min-height: 3.5rem; align-items: center; border-bottom: 2px solid transparent; padding: 0 0.75rem; color: var(--color-muted, #56514a); text-decoration: none; } .ds-nav-link:hover { color: var(--color-ink, #14120f); } .ds-nav-link[aria-current=\"page\"] { border-bottom-color: var(--color-ink, #14120f); font-weight: 600; color: var(--color-ink, #14120f); }"
+      "description": "Desktop header with the wordmark, a hairline bottom divider, a 2px espresso-ink underline on the active page, and Settings and Add bag on the right.",
+      "html": "<header class=\"ds-nav\"><a class=\"ds-nav-brand\" href=\"#\" aria-label=\"Off Roast home\"><svg class=\"ds-nav-bean\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><g transform=\"rotate(-16 12 12)\"><path class=\"ds-nav-bean-ink\" d=\"M11.372 2.428A.85 .85 0 0 0 11.24 2.62C10.613 3.874 10.282 5.4 10.392 7.378C10.473 8.835 10.782 10.371 11.169 12.178C11.506 13.752 11.832 15.293 11.911 16.716C12.003 18.377 11.736 19.628 11.24 20.62A.85 .85 0 0 0 11.372 21.572A8.3 9.6 0 0 1 11.372 2.428Z\"/><path class=\"ds-nav-bean-roast\" d=\"M12.628 2.428A.85 .85 0 0 1 12.76 3.38C12.264 4.372 11.997 5.623 12.089 7.284C12.168 8.707 12.494 10.248 12.831 11.822C13.218 13.629 13.527 15.165 13.608 16.622C13.718 18.6 13.387 20.126 12.76 21.38A.85 .85 0 0 1 12.628 21.572A8.3 9.6 0 0 0 12.628 2.428Z\"/></g></svg>ff roast</a><nav class=\"ds-nav-links\" aria-label=\"Main\"><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">Queue</a><a class=\"ds-nav-link\" href=\"#\">Board</a><a class=\"ds-nav-link\" href=\"#\">History</a><a class=\"ds-nav-link\" href=\"#\">Stats</a></nav><div class=\"ds-nav-end\"><a class=\"ds-nav-link\" href=\"#\">Settings</a><a class=\"ds-nav-add\" href=\"#\">Add bag</a></div></header>",
+      "css": ".ds-nav { display: flex; align-items: stretch; gap: 1.5rem; border-bottom: 1px solid var(--color-line, #dedcd7); background: var(--color-bg, #ffffff); padding: 0 1.25rem; font-family: var(--font-ui, \"Schibsted Grotesk Variable\", system-ui, sans-serif); } .ds-nav-brand { display: flex; min-height: 3.5rem; align-items: center; font-size: 1.6rem; font-weight: 900; letter-spacing: -0.06em; color: var(--color-ink, #14120f); text-decoration: none; } .ds-nav-links { display: flex; gap: 0.25rem; } .ds-nav-link { display: flex; min-height: 3.5rem; align-items: center; border-bottom: 2px solid transparent; padding: 0 0.75rem; color: var(--color-muted, #56514a); text-decoration: none; } .ds-nav-link:hover { color: var(--color-ink, #14120f); } .ds-nav-link[aria-current=\"page\"] { border-bottom-color: var(--color-ink, #14120f); font-weight: 600; color: var(--color-ink, #14120f); } .ds-nav-bean { width: 0.7em; height: 0.7em; flex: none; margin: 0.14em -0.085em 0 -0.04em; } .ds-nav-bean-ink { fill: var(--color-ink, #14120f); } .ds-nav-bean-roast { fill: var(--color-accent, #9a4a1f); } .ds-nav-end { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; } .ds-nav-add { display: inline-flex; min-height: 2.1rem; align-items: center; border-radius: 6px; background: var(--color-accent, #9a4a1f); padding: 0 0.75rem; font-size: 0.9rem; font-weight: 600; color: var(--color-surface, #ffffff); text-decoration: none; } .ds-nav-add:hover { background: color-mix(in srgb, var(--color-accent, #9a4a1f) 86%, var(--color-ink, #14120f)); } .ds-nav-add:active { transform: translateY(1px); } @media (pointer: coarse) { .ds-nav-add { min-height: 2.75rem; } } @media (prefers-reduced-motion: reduce) { .ds-nav-add:active { transform: none; } } .ds-nav a:focus-visible { outline: 2px solid var(--color-accent, #9a4a1f); outline-offset: 2px; }"
     }
   ],
   "narrative": {
     "northStar": "The Roaster's Index Card",
-    "overview": "Off Roast is designed like the printed tasting card tucked inside a specialty coffee bag: quiet, tactile, and matter-of-fact. Every screen strips away chrome so the coffee itself—what is on hand, how many days each bag has rested, and what flavor notes are waiting—leads the eye immediately. The interface is built phone-first for quick checks around the grinder and kettle, then opens up cleanly into tabular views on wide screens without changing its personality.\n\nThe visual language deliberately avoids café kitsch (steaming mugs, latte-art ornament, rustic wood textures), heavy dashboard chrome, and decorative gradients. Warm neutral surfaces, crisp hairline rules, and a single neo-grotesque typeface establish a calm, ink-on-paper rhythm where every color has one job.",
+    "overview": "Off Roast should look like the printed tasting card tucked inside a specialty coffee bag. Screens carry little chrome, so the first things you see are what's on hand, how many days each bag has rested, and its tasting notes. Desktop and mobile get equal attention: wide screens use tables, and narrow screens stack cards.\n\nIt avoids café kitsch (steaming mugs, latte art, rustic wood), heavy dashboard chrome and decorative gradients. Surfaces are warm neutrals divided by 1px hairlines, everything is set in one neo-grotesque typeface, and every color has one job.",
     "keyCharacteristics": [
-      "Tactile and restrained controls with generous 44px touch targets on coarse pointers.",
-      "Flat-by-default surfaces separated by warm 1px hairline borders rather than drop shadows.",
-      "Every color has one job: in the app, color is reserved for bag state, tasting-note flavor families, primary actions, and destructive warnings; public pages add purple and blue highlights and pictures taken from the coffee bags.",
-      "Seamless light and dark appearance that follows the device's system preference."
+      "Quiet controls with 44px touch targets on coarse pointers.",
+      "Flat surfaces separated by warm 1px hairline borders instead of drop shadows.",
+      "In the app, color only for bag state, tasting-note flavor families, primary actions and destructive warnings. Public pages add highlights and pictures (see Color jobs).",
+      "Light and dark appearance follow the device setting."
     ],
     "rules": [
       {
         "name": "The Signal-Only Color Rule",
-        "body": "In the app, bag state and tasting notes are the only colored parts of the content interface; chrome, metadata, processing, and varietal tags stay neutral ink and stone.",
+        "body": "In the app, bag state and tasting notes are the only colored parts of the content. Chrome, metadata, processing and varietal tags stay in neutral ink and stone.",
         "section": "colors"
       },
       {
@@ -380,32 +567,44 @@
       },
       {
         "name": "The Warm Neutral Rule",
-        "body": "Never use cool blue-gray or pure #000000 neutrals; every gray, border, and dark-mode surface carries warm stone or roasted-charcoal undertones.",
+        "body": "No cool blue-grays and no pure #000000. Every gray, border and dark-mode surface leans warm.",
         "section": "colors"
       },
       {
+        "name": "The Days Wording Rule",
+        "body": "Rest is counted in days rested. Tables and cards with a \"Rested\" header or a numeral show just \"days\" (or \"d\" on compact board cards); standalone figures and prose say \"days rested\". \"Days off roast\" is for brand and marketing copy.",
+        "section": "typography"
+      },
+      {
         "name": "The Tabular Rest Rule",
-        "body": "Numeric counts that compare across rows or columns—rest days and board column counts—always set font-variant-numeric: tabular-nums so digits align cleanly.",
+        "body": "Numbers compared across rows or columns, such as rest days and board column counts, always use font-variant-numeric: tabular-nums. Money is the exception: tabular figures space out its decimal point, so prices stay proportional and right-aligned.",
         "section": "typography"
       },
       {
         "name": "The Flat-By-Default Rule",
-        "body": "Resting surfaces never cast shadows; --shadow-float appears only on floating overlays that sit above the page flow.",
+        "body": "Resting surfaces never cast shadows. --shadow-float is only for overlays above the page flow.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do keep min-height: 2.75rem (44px) on all interactive controls on coarse touch pointers, including compact .btn-small and .field-small variants.",
-      "Do use color only for the jobs in the Color Jobs Rule, bag state indicators, tasting-note flavor chips, focus outlines, and destructive errors.",
-      "Do use tabular-nums for rest-day counts, bag totals, and numeric table columns.",
-      "Do preserve full light and dark parity via system prefers-color-scheme tokens whenever adding a new surface or tone."
+      "Do keep min-height: 2.75rem (44px) on every interactive control on coarse pointers, including .btn-small and .field-small.",
+      "Do use color only for the jobs listed under Color jobs, bag state, tasting-note flavor chips, focus outlines and destructive errors.",
+      "Do use tabular-nums for rest-day counts, bag totals and numeric table columns.",
+      "Do add light and dark prefers-color-scheme tokens for every new surface or tone."
     ],
     "donts": [
-      "Don't add drop shadows to cards, tables, or resting buttons; --shadow-float is only for popovers, menus, and toasts.",
+      "Don't add drop shadows to cards, tables or resting buttons. --shadow-float is only for popovers, menus, toasts and a chip being dragged.",
       "Don't put text on a picture, or add a picture to an everyday signed-in screen.",
-      "Don't introduce café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.",
-      "Don't colorize processing, varietal, roaster, or origin tags—those stay neutral plain chips or muted text.",
-      "Don't add a second display font or arbitrary cool-gray hex values outside the warm stone/charcoal token scale."
+      "Don't add café kitsch (steaming mugs, latte-art motifs, wood textures) or decorative gradients.",
+      "Don't color processing, varietal, roaster or origin tags. They stay plain neutral chips or muted text.",
+      "Don't use dark-roast cues (oily brown beans, fire, flames) or scattered decorative beans. Off Roast is for light-roast people.",
+      "Don't add a second display font or cool-gray hex values outside the warm stone and charcoal tokens.",
+      "Don't use middots (·) as UI separators. Use commas, slashes (/) or spacing."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "16a2bc2169a051032de87528fb85471f1c61117f3a0f54b24f7ff9f1b4ca93a6"
   }
 }
