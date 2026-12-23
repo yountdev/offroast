@@ -28,7 +28,7 @@ describe.each(Object.entries(ALL))("%s email", (_, message) => {
 
   it("has its heading and footer in both versions", () => {
     expect(text).toContain(message.footer);
-    expect(html).toContain(message.footer);
+    expect(html.replace(/<\/?a\b[^>]*>/g, "")).toContain(message.footer);
     expect(html).toContain(message.heading.replaceAll("'", "’"));
     expect(text).toContain(message.heading);
   });
@@ -52,6 +52,27 @@ it("carries the link and the code in both versions", () => {
   const code = render(ALL.signInCode!, ORIGIN);
   expect(code.text).toContain(CODE);
   expect(code.html).toContain("ABCD 2345");
+});
+
+it("gives addresses the color of the text around them", () => {
+  for (const message of Object.values(ALL)) {
+    const { html, text } = render(message, ORIGIN);
+    const plain = html.replace(/<head>[\s\S]*<\/head>/, "").replace(/<a\b[\s\S]*?<\/a>/g, "");
+    expect(plain).not.toMatch(/\S@\S/);
+    expect(text).not.toContain("mailto:");
+    for (const [, color, link] of html.matchAll(/<p class="muted"[^>]*;color:(#\w+)">[^<]*(<a [^>]*>)/g)) {
+      expect(link).toContain('class="muted"');
+      expect(link).toContain(`color:${color};`);
+    }
+  }
+  expect(render(ALL.signInLink!, ORIGIN).html).toMatch(/Sent to <a class="muted" href="mailto:person@example\.com" style="color:#\w+;text-decoration:none">person@example\.com<\/a>\.<\/p>/);
+  expect(render(ALL.oldAddress!, ORIGIN).html).toMatch(/email <a class="muted" href="mailto:[^"]+" style="color:#\w+;text-decoration:underline">/);
+});
+
+it("keeps unusual addresses intact", () => {
+  const { html } = render(messages.linkEmail("o'brien+a&b@example.co.uk", "signin", LINK), ORIGIN);
+  expect(html).toContain('href="mailto:o&#39;brien%2Ba%26b@example.co.uk"');
+  expect(html).toContain(">o&#39;brien+a&#38;b@example.co.uk</a>.");
 });
 
 it("escapes text typed by people", () => {
