@@ -2,7 +2,7 @@ import { Encrypter } from "age-encryption";
 import type { WorkflowStep } from "cloudflare:workers";
 import { PURGED_PREFIX } from "../../src/lib/auth/purged";
 import { call, signIn } from "../../src/lib/b2";
-import { tar } from "./tar";
+import { tarWriter } from "./tar";
 
 export interface OffsiteEnv {
   DB: D1Database;
@@ -18,7 +18,8 @@ export interface OffsiteEnv {
 }
 
 const DAY = 86_400_000;
-const PIECE_BYTES = 20_000_000;
+/** A Worker has 128 MB, and a piece is in memory about four times over while it's encrypted and sent. */
+const PIECE_BYTES = 10_000_000;
 /** Everything in the photo bucket except the owner's JSON backups. */
 const PREFIXES = ["images/", "users/", "ledger/"];
 const STATE_KEY = "offsite_copy";
@@ -38,6 +39,8 @@ interface Uploaded {
   sha256: string;
   photos: number;
   purged: number;
+  /** Photos the dump uses that weren't there to copy. */
+  missing: number;
 }
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -59,12 +62,33 @@ async function freshDump(env: OffsiteEnv, key: string, now: number) {
   return dump;
 }
 
+/** The photos the dump's bags use. Read a bit at a time, since pieces need the memory. */
+async function wantedPhotos(dump: R2ObjectBody) {
+  const names = new Set<string>();
+  let [tables, start, rest] = [0, "", ""];
+  const readLine = (line: string) => {
+    if (line.startsWith("CREATE TABLE")) tables++;
+    if (!/^INSERT INTO "?bags"? /.test(line)) return;
+    for (const [name] of line.matchAll(/(?:users\/\d+\/)?images\/bags\/[^']+/g)) names.add(name);
+  };
+  const decoder = new TextDecoder();
+  for await (const chunk of dump.body.pipeThrough(new DecompressionStream("gzip")) as unknown as AsyncIterable<Uint8Array>) {
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+    start ||= lines[0]!.slice(0, 6);
+    rest = lines.pop()!;
+    lines.forEach(readLine);
+  }
+  readLine(rest);
+  return { names, complete: (start || rest).startsWith("PRAGMA") && tables >= 10, tables };
+}
+
+const inPiece = ({ prefix, after = "", end }: Piece, name: string) => name.startsWith(prefix) && name > after && name <= end;
+
 /** Checks the dump against the photos, and splits the photos into pieces that fit in memory. */
 export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), pieceBytes = PIECE_BYTES) {
   const dump = await freshDump(env, key, now);
-  const sql = await new Response(dump.body.pipeThrough(new DecompressionStream("gzip"))).text();
-  const tables = sql.match(/^CREATE TABLE/gm)?.length ?? 0;
-  if (!sql.startsWith("PRAGMA") || tables < 10) throw new Error(`${key} doesn't look like a full dump`);
+  const { names: wanted, complete, tables } = await wantedPhotos(dump);
+  if (!complete) throw new Error(`${key} doesn't look like a full dump`);
 
   const pieces: Piece[] = [];
   const saved = new Set<string>();
@@ -83,15 +107,12 @@ export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), p
     }
   }
 
-  const wanted = new Set<string>();
-  for (const line of sql.split("\n")) {
-    if (!/^INSERT INTO "?bags"? /.test(line)) continue;
-    for (const [name] of line.matchAll(/(?:users\/\d+\/)?images\/bags\/[^']+/g)) wanted.add(name);
-  }
   const missing = [...wanted].filter((name) => !saved.has(name)).length;
   // A few can be deleted between the dump and now.
   if (missing * 10 > wanted.size) throw new Error(`${missing} of the dump's ${wanted.size} photos are missing`);
-  return { tables, missing, pieces };
+  // The rest are counted piece by piece, by what was really copied.
+  const outside = [...wanted].filter((name) => !pieces.some((piece) => inPiece(piece, name))).length;
+  return { tables, outside, pieces };
 }
 
 async function encrypt(recipient: string, data: Uint8Array) {
@@ -123,24 +144,29 @@ async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: 
   return { name: name.split("/").pop()!, bytes: file.length, sha256: hex(await crypto.subtle.digest("SHA-256", file)) };
 }
 
-async function readPiece(bucket: OffsiteEnv["PHOTOS"], { prefix, after, end }: Piece) {
-  const names: string[] = [];
-  for await (const { key } of listed(bucket, prefix, after)) {
-    if (key > end) break;
-    names.push(key);
+async function packPiece(bucket: OffsiteEnv["PHOTOS"], piece: Piece) {
+  const found: { key: string; size: number }[] = [];
+  for await (const { key, size } of listed(bucket, piece.prefix, piece.after)) {
+    if (key > piece.end) break;
+    found.push({ key, size });
   }
-  const files: { name: string; data: Uint8Array }[] = [];
-  for (let i = 0; i < names.length; i += 5) {
+  const archive = tarWriter(found.map(({ size }) => size));
+  const names: string[] = [];
+  for (let i = 0; i < found.length; i += 5) {
     const batch = await Promise.all(
-      names.slice(i, i + 5).map(async (name) => {
-        const object = await bucket.get(name);
-        return object && { name, data: new Uint8Array(await object.arrayBuffer()) };
+      found.slice(i, i + 5).map(async ({ key }) => {
+        const object = await bucket.get(key);
+        return object && { key, data: new Uint8Array(await object.arrayBuffer()) };
       }),
     );
-    // Null when a photo was deleted since the list was made.
-    files.push(...batch.filter((file) => file !== null));
+    for (const file of batch) {
+      // Deleted since the list was made.
+      if (!file) continue;
+      archive.add(file.key, file.data);
+      names.push(file.key);
+    }
   }
-  return files;
+  return { archive: archive.finish(), names };
 }
 
 const lastCopy = (db: D1Database) =>
@@ -164,20 +190,29 @@ export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do"
     const name = `photos-${String(i + 1).padStart(3, "0")}.tar.age`;
     photos.push(
       await step.do(`Copy ${name} off-site`, RETRIES, async () => {
-        const files = await readPiece(env.PHOTOS, piece);
-        const purged = files.filter((file) => file.name.startsWith(PURGED_PREFIX)).length;
-        return { ...(await upload(env, `${day}/${name}`, tar(files), request)), photos: files.length - purged, purged };
+        const dump = await env.DUMPS.get(dumpKey);
+        if (!dump) throw new Error(`${dumpKey} isn't in the bucket`);
+        const wanted = [...(await wantedPhotos(dump)).names].filter((photo) => inPiece(piece, photo));
+        const { archive, names } = await packPiece(env.PHOTOS, piece);
+        const copied = new Set(names);
+        const purged = names.filter((photo) => photo.startsWith(PURGED_PREFIX)).length;
+        return {
+          ...(await upload(env, `${day}/${name}`, archive, request)),
+          photos: names.length - purged,
+          purged,
+          missing: wanted.filter((photo) => !copied.has(photo)).length,
+        };
       }),
     );
   }
 
-  const total = (key: "photos" | "purged") => photos.reduce((sum, file) => sum + file[key], 0);
+  const total = (key: "photos" | "purged" | "missing") => photos.reduce((sum, file) => sum + file[key], 0);
   const manifest = {
     version: 1,
     dump: dumpKey,
     tables: plan.tables,
     photos: total("photos"),
-    missing: plan.missing,
+    missing: plan.outside + total("missing"),
     purged: total("purged"),
     files: [database, ...photos].map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })),
   };

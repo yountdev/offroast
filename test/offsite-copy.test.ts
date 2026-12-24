@@ -7,9 +7,10 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { Decrypter, generateHybridIdentity, generateX25519Identity, identityToRecipient } from "age-encryption";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { PURGED_PREFIX } from "../src/lib/auth/purged";
+import { MAX_IMAGE_BYTES } from "../src/lib/scrape-image";
 import { BackupWorkflow } from "../workers/backup/index";
 import { copyOffsite, planCopy, type OffsiteEnv } from "../workers/backup/offsite";
-import { tar } from "../workers/backup/tar";
+import { tarWriter } from "../workers/backup/tar";
 import { localD1 } from "./helpers/d1";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
@@ -41,7 +42,7 @@ beforeEach(async () => {
 
 const sha1 = (data: Uint8Array) => createHash("sha1").update(data).digest("hex");
 
-function backblaze({ capabilities = ["writeFiles"], buckets = [{ id: "bucket" }] as { id: string }[] | null, broken = "none" } = {}) {
+function backblaze({ capabilities = ["writeFiles"], buckets = [{ id: "bucket" }] as { id: string }[] | null, broken = "none", answer = {} as object } = {}) {
   const files = new Map<string, Uint8Array>();
   const request = vi.fn(async (url: string, init: RequestInit) => {
     const headers = init.headers as Record<string, string>;
@@ -53,8 +54,9 @@ function backblaze({ capabilities = ["writeFiles"], buckets = [{ id: "bucket" }]
     const name = headers["X-Bz-File-Name"]!;
     if (url !== "https://pod.test/up" || name.includes(broken)) return Response.json({ code: "service_unavailable" }, { status: 503 });
     const data = init.body as Uint8Array;
+    if (headers["X-Bz-Content-Sha1"] !== sha1(data)) return Response.json({ code: "bad_request" }, { status: 400 });
     files.set(name, data);
-    return Response.json({ contentSha1: sha1(data), contentLength: data.length });
+    return Response.json({ contentSha1: sha1(data), contentLength: data.length, ...answer });
   });
   return { files, request: request as unknown as typeof fetch & typeof request };
 }
@@ -158,7 +160,7 @@ test("refuses a dump that's old, missing, cut short or without its photos", asyn
 test("allows a few photos to be missing", async () => {
   const many = Array.from({ length: 10 }, (_, i) => `images/bags/m${i}.webp`);
   for (const name of many.slice(1)) await d1.bucket.put(name, "x");
-  expect((await planCopy(env({ DUMPS: dumps(dumpOf(many)) }), KEY)).missing).toBe(1);
+  expect(await planCopy(env({ DUMPS: dumps(dumpOf(many)) }), KEY)).toMatchObject({ tables: 10 });
 });
 
 test("refuses a key that can do more than upload, or reach other buckets", async () => {
@@ -175,6 +177,53 @@ test("refuses to encrypt with anything but a post-quantum key", async () => {
   const old = await identityToRecipient(await generateX25519Identity());
   for (const OFFSITE_RECIPIENT of ["", old]) await expect(copy(env({ OFFSITE_RECIPIENT }), request)).rejects.toThrow("post-quantum");
   expect(files.size).toBe(0);
+});
+
+test("checks the dump's age again just before uploading it", async () => {
+  const { files, request } = backblaze();
+  let reads = 0;
+  const DUMPS = { get: (key: string) => dumps(undefined, new Date(Date.now() - (reads++ ? 25 : 1) * 3_600_000)).get(key) } as unknown as R2Bucket;
+  await expect(copy(env({ DUMPS }), request)).rejects.toThrow("more than a day old");
+  expect(reads).toBe(2);
+  expect(files.size).toBe(0);
+});
+
+test("stops if Backblaze saved something else", async () => {
+  for (const answer of [{ contentSha1: "0".repeat(40) }, { contentLength: 1 }]) {
+    await expect(copy(env(), backblaze({ answer }).request)).rejects.toThrow("incorrectly");
+  }
+});
+
+test("lists what was really copied when a photo is deleted partway through", async () => {
+  const many = Array.from({ length: 10 }, (_, i) => `images/bags/m${i}.webp`);
+  for (const name of many.slice(1)) await d1.bucket.put(name, "x");
+  const { files, request } = backblaze();
+  const { step } = steps();
+  const deleting = {
+    do: async (name: string, ...rest: unknown[]) => {
+      if (name === "Copy the database off-site") await d1.bucket.delete(many[5]!);
+      return (step as { do: (...args: unknown[]) => unknown }).do(name, ...rest);
+    },
+  };
+  // One was already gone and one goes now, before its piece is packed.
+  await copyOffsite(env({ DUMPS: dumps(dumpOf([...many, ...PHOTOS])) }), deleting as never, KEY, DAY, request);
+  const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
+  expect(manifest).toMatchObject({ photos: 11, missing: 2, purged: 1 });
+});
+
+test("a photo deleted while its piece is being packed is counted too", async () => {
+  const { files, request } = backblaze();
+  const PHOTOS_BUCKET = { ...env().PHOTOS, get: (async (key: string) => (key === PHOTOS[1] ? null : d1.bucket.get(key))) as unknown as R2Bucket["get"] };
+  await copy(env({ PHOTOS: PHOTOS_BUCKET }), request);
+  expect(JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString())).toMatchObject({ photos: 2, missing: 1 });
+});
+
+test("pieces stay small enough for a Worker, with the largest photos the app takes", async () => {
+  const photo = new Uint8Array(MAX_IMAGE_BYTES);
+  for (let i = 0; i < 3; i++) await d1.bucket.put(`images/bags/big${i}.webp`, photo);
+  const { files, request } = backblaze();
+  await copy(env(), request);
+  expect(Math.max(...[...files.values()].map((data) => data.length))).toBeLessThan(11_000_000);
 });
 
 test("splits photos into pieces that together hold each one once", async () => {
@@ -211,8 +260,13 @@ test("both Workers are switched on together, for the same bucket", () => {
 
 test("makes tar files the usual tool can open, long names included", () => {
   const long = `users/2/images/bags/${"x".repeat(95)}.webp`;
-  expect(untar(tar([{ name: "empty", data: new Uint8Array() }, { name: long, data: new Uint8Array(513).fill(65) }]))).toEqual({ empty: "", [long]: "A".repeat(513) });
-  expect(() => tar([{ name: "x".repeat(300), data: new Uint8Array() }])).toThrow("too long");
+  const archive = tarWriter([0, 513, 2000]);
+  archive.add("empty", new Uint8Array());
+  archive.add(long, new Uint8Array(513).fill(65));
+  // The third file was deleted, which leaves the archive shorter.
+  expect(untar(archive.finish())).toEqual({ empty: "", [long]: "A".repeat(513) });
+  expect(() => tarWriter([0]).add("x".repeat(300), new Uint8Array())).toThrow("too long");
+  expect(() => tarWriter([1]).add("grew", new Uint8Array(2000))).toThrow("changed");
 });
 
 test("a failed copy emails the owner and leaves the nightly dump alone", async () => {

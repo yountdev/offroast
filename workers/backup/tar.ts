@@ -1,5 +1,6 @@
 const BLOCK = 512;
-const padded = (size: number) => Math.ceil(size / BLOCK) * BLOCK;
+/** What a file takes up in the archive, header included. */
+const entrySize = (size: number) => BLOCK + Math.ceil(size / BLOCK) * BLOCK;
 const encoder = new TextEncoder();
 
 /** Names over 100 bytes are split at a slash, which every tar understands. */
@@ -31,13 +32,17 @@ function header(path: string, size: number): Uint8Array {
   return block;
 }
 
-export function tar(files: { name: string; data: Uint8Array }[]): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(files.reduce((sum, { data }) => sum + BLOCK + padded(data.length), 2 * BLOCK));
+/** Writes files straight into one buffer sized for all of them, so memory never holds a second copy. */
+export function tarWriter(sizes: number[]) {
+  const out = new Uint8Array(sizes.reduce((sum, size) => sum + entrySize(size), 2 * BLOCK));
   let offset = 0;
-  for (const { name, data } of files) {
-    out.set(header(name, data.length), offset);
-    out.set(data, offset + BLOCK);
-    offset += BLOCK + padded(data.length);
-  }
-  return out;
+  return {
+    add(name: string, data: Uint8Array) {
+      if (offset + entrySize(data.length) + 2 * BLOCK > out.length) throw new Error("A photo changed while it was being copied");
+      out.set(header(name, data.length), offset);
+      out.set(data, offset + BLOCK);
+      offset += entrySize(data.length);
+    },
+    finish: () => out.subarray(0, offset + 2 * BLOCK),
+  };
 }

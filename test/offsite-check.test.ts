@@ -32,7 +32,8 @@ test("notices a missing, unfinished or late copy", () => {
 });
 
 test("notices files that aren't locked, or are locked for the wrong time", () => {
-  for (const files of [copy(9, 85, null), copy(9, 1), copy(9, 850), copy(9, 85, "governance")]) expect(findProblems(files, NOW)[0]).toContain("85 days: 2.");
+  for (const files of [copy(9, 85, null), copy(9, 1), copy(9, 850), copy(9, 85, "governance"), copy(9, 80), copy(9, 83.9), copy(9, 86.1)]) expect(findProblems(files, NOW)[0]).toContain("85 days: 2.");
+  expect(findProblems([...copy(9, 84.5), ...copy(8, 85.5)], NOW)).toEqual([]);
   const unreadable = copy(9).map((f) => ({ ...f, fileRetention: { isClientAuthorizedToRead: false, value: null } }));
   expect(findProblems(unreadable, NOW)[0]).toContain("aren't locked");
 });
