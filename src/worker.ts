@@ -1,15 +1,17 @@
 import { handle } from "@astrojs/cloudflare/handler";
 import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-association";
 import { prunePurgeList, purgeAccounts } from "./lib/auth/account";
-import { pruneLoginTokens } from "./lib/auth/email-link";
+import { pruneLoginTokens, sendMail } from "./lib/auth/email-link";
 import { pruneEvents } from "./lib/auth/events";
 import { pruneSessions } from "./lib/auth/sessions";
 import { writeBackup } from "./lib/backup";
 import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
+import { operatorEmail } from "./lib/email/messages";
 import { pruneCounters } from "./lib/limits";
 import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
+import { checkOffsite } from "./lib/offsite-check";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
@@ -49,6 +51,9 @@ export default {
   async scheduled(controller, env, ctx) {
     if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
     const time = new Date(controller.scheduledTime);
-    ctx.waitUntil(controller.cron === REMINDER_CRON ? reminders(env, time) : nightly(env, time));
+    if (controller.cron === REMINDER_CRON) return ctx.waitUntil(reminders(env, time));
+    ctx.waitUntil(nightly(env, time));
+    // Separate, so neither can stop the other.
+    ctx.waitUntil(checkOffsite(env, (to, subject, text) => sendMail(env, to, operatorEmail(subject, text)), time.getTime()));
   },
 } satisfies ExportedHandler<Env>;

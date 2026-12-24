@@ -124,6 +124,18 @@ Two backups run every night:
 
 Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and the photos, and keeps them on GitHub, in case the Cloudflare account is lost. A daily job there deletes each copy 85 days after the 1st of its month, but never the newest one.
 
+That job is moving to Backblaze B2. With `OFFSITE` set to `"1"`, the `offroast-backup` Worker encrypts the first good dump each month and the photos, then uploads them to a private bucket. Object Lock keeps each file from being deleted for 85 days, then a lifecycle rule deletes it. The app Worker checks every night that a recent, locked copy is there, and emails the owner if not. It's off until these are set:
+
+| Where | Name | What it is |
+| --- | --- | --- |
+| Both `wrangler.jsonc` files | `OFFSITE`, `B2_BUCKET_ID` | `"1"` to turn it on, and the bucket |
+| `workers/backup/wrangler.jsonc` | `OFFSITE_RECIPIENT`, `B2_UPLOAD_KEY_ID` | The public key (`age1pq1...`) and the upload key's ID |
+| `wrangler.jsonc` | `B2_CHECK_KEY_ID` | The check key's ID |
+| Secret in `offroast-backup` | `B2_UPLOAD_KEY` | A key with only `writeFiles` |
+| Secret in `offroast` | `B2_CHECK_KEY` | A key with only `listFiles` and `readFileRetentions` |
+
+Both Workers refuse a key that can do anything else, or that reaches another bucket. Backblaze's own "Write Only" keys can also extend locks, so make these through its API.
+
 The privacy page promises that anything removed from the app is gone from backups within 90 days. R2 usually deletes expired files within a day but doesn't guarantee it, so 85 leaves some room. Keep every backup under that limit.
 
 When an account is purged, the app first saves a file under `ledger/purged/` in `offroast-backups`, named by a hash of the account's random ID and holding only the date. A restore uses this list to delete the account again. The nightly job removes entries after 100 days, once every backup that could hold the account has expired.

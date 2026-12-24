@@ -32,7 +32,11 @@
     "RP_ID": "coffee.example.com",
     "MAIL_FROM": "coffee@example.com",
     // "1" shows a maintenance page and stops the scheduled jobs. Set it in workers/backup/wrangler.jsonc too. See docs/restore.md.
-    "MAINTENANCE": "0"
+    "MAINTENANCE": "0",
+    // "1" checks every night that Backblaze has a recent backup. Set it in workers/backup/wrangler.jsonc too.
+    "OFFSITE": "0",
+    "B2_BUCKET_ID": "",
+    "B2_CHECK_KEY_ID": ""
   },
   // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
   "limits": { "cpu_ms": 5000 },

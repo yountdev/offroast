@@ -2,10 +2,28 @@
 
 There are two kinds of backup. Restore the whole database unless you only need the owner's collection.
 
-If the Cloudflare account is gone, use the encrypted monthly copy in the private `offroast-offsite-backups` repository.
-Its README covers downloading and decrypting it, which needs the private key, and putting the photos back. It's the only backup with photos.
+If the Cloudflare account is gone, use the newest encrypted monthly copy. It's the only backup with photos, and opening it needs the private key.
+Until `OFFSITE` is `"1"` in `wrangler.jsonc`, that copy is in the private `offroast-offsite-backups` repository, and its README covers opening it.
+After that, it's at Backblaze. See "Open a copy from Backblaze". **Copies there still delete themselves after 85 days, so download the newest one right away.**
 
-Before anything else, merge `MAINTENANCE` as `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`. That deploy fails, since there's no
+In the new Cloudflare account, first make the two buckets with the same settings. Both Workers need them to deploy, and the photos need
+`offroast-backups`. Set `CLOUDFLARE_ACCOUNT_ID` to the new account, then:
+
+```sh
+npx wrangler r2 bucket create offroast-backups --location enam
+npx wrangler r2 bucket lifecycle add offroast-backups expire-nightly-85d nightly/ --expire-days 85
+npx wrangler r2 bucket create offroast-dumps --location enam
+npx wrangler r2 bucket lifecycle add offroast-dumps expire-daily-35d daily/ --expire-days 35
+npx wrangler r2 bucket lifecycle add offroast-dumps expire-monthly-85d monthly/ --expire-days 85
+npx wrangler r2 bucket lock add offroast-dumps keep-daily-35d daily/ --retention-days 35
+npx wrangler r2 bucket lock add offroast-dumps keep-monthly-85d monthly/ --retention-days 85
+```
+
+Leave public access off on both. Check them with `npx wrangler r2 bucket lifecycle list NAME` and `npx wrangler r2 bucket lock list NAME`. **Keep the
+prefixes exactly as they are:** the bag photos share `offroast-backups`, and a rule without one would delete them. Put the new account's
+ID in `ACCOUNT_ID` in `workers/backup/wrangler.jsonc` and in the deploy workflow.
+
+Then merge `MAINTENANCE` as `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`. That deploy fails, since there's no
 database yet, but the next one will start the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
 "From a dump", along with "From the off-site copy".
 
@@ -176,6 +194,26 @@ nightly dump is saved.
 
 Email members about anything on the `TELL` lines. Delete everything in `~/offroast-exports`, since it holds sign-in data. After restoring a dump,
 delete the old database within 90 days, since it holds members' data too.
+
+### Open a copy from Backblaze
+
+1. In Backblaze's **Browse Files**, download every file in the newest dated folder into a new folder. If it has no `manifest.json.age`, that copy
+   wasn't finished, so use the one before.
+2. With `age` installed, check and unpack it. It asks for the private key and never saves it. Pasting the whole key file works too:
+
+   ```sh
+   scripts/restore/offsite.sh open ~/Downloads/2027-01-01 $X
+   ```
+
+   That leaves `$X/dump.sql` and `$X/photos`. It stops if a file is missing or damaged. If it's
+   interrupted while unpacking, it deletes both, so run it again. Go on from the reorder command in "From a dump".
+3. After step 4 has cleaned up the photos, upload them to the new account's bucket:
+
+   ```sh
+   scripts/restore/upload-photos.sh $X/photos offroast-backups --remote
+   ```
+
+To only test a copy, run `scripts/restore/offsite.sh test FOLDER`. It deletes everything it opened.
 
 ### From the off-site copy
 

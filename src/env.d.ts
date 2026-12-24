@@ -31,9 +31,13 @@ interface TurnstileEnv {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
 }
-interface Env extends NativeAppEnv, TurnstileEnv {}
+interface OffsiteEnv {
+  /** Backblaze key that can only list the backups and read their locks. */
+  B2_CHECK_KEY?: string;
+}
+interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv {}
 declare namespace Cloudflare {
-  interface Env extends NativeAppEnv, TurnstileEnv {}
+  interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv {}
 }
 declare module "sql.js/dist/sql-wasm-browser.js" {
   import init from "sql.js";
