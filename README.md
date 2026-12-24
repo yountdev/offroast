@@ -122,9 +122,7 @@ Two backups run every night:
 - The `offroast-backup` Worker ([`workers/backup`](workers/backup)) saves a full SQL dump of the database to the `offroast-dumps` bucket. Bucket locks keep daily dumps for 35 days and monthly ones for 85, then lifecycle rules delete them. The app has no access to this bucket. The Worker needs a `D1_EXPORT_TOKEN` secret with D1 Edit, plus Account Analytics Read for the usage check.
 - The app Worker writes a JSON backup of the owner's collection to `nightly/` in `offroast-backups`. A lifecycle rule deletes each one after 85 days. The rule must keep that prefix, since bag photos are in the same bucket.
 
-Once a month, a workflow in the private `offroast-offsite-backups` repository encrypts that month's dump and the photos, and keeps them on GitHub, in case the Cloudflare account is lost. A daily job there deletes each copy 85 days after the 1st of its month, but never the newest one.
-
-That job is moving to Backblaze B2. With `OFFSITE` set to `"1"`, the `offroast-backup` Worker encrypts the first good dump each month and the photos, then uploads them to a private bucket. Object Lock keeps each file from being deleted for 85 days, then a lifecycle rule deletes it. The app Worker checks every night that a recent, locked copy is there, and emails the owner if not. It's off until these are set:
+Once a month, the `offroast-backup` Worker also encrypts the first good dump and the photos, then uploads them to a private Backblaze B2 bucket, in case the Cloudflare account is lost. Every night it saves an encrypted list of removed accounts there, so a restore can remove them again. Object Lock keeps each file from being deleted for 85 days, then a lifecycle rule deletes it. The app Worker checks every night that a recent, locked copy and list are there, and emails the owner if not. These settings turn it on, and setting `OFFSITE` to `"0"` in both files turns it off:
 
 | Where | Name | What it is |
 | --- | --- | --- |
