@@ -3,8 +3,7 @@
 There are two kinds of backup. Restore the whole database unless you only need the owner's collection.
 
 If the Cloudflare account is gone, use the newest encrypted monthly copy. It's the only backup with photos, and opening it needs the private key.
-Until `OFFSITE` is `"1"` in `wrangler.jsonc`, that copy is in the private `offroast-offsite-backups` repository, and its README covers opening it.
-After that, it's at Backblaze. See "Open a copy from Backblaze". **Copies there still delete themselves after 85 days, so download the newest one right away.**
+It's at Backblaze. See "Open a copy from Backblaze". **Copies there still delete themselves after 85 days, so download the newest one right away.**
 
 In the new Cloudflare account, first make the two buckets with the same settings. Both Workers need them to deploy, and the photos need
 `offroast-backups`. Set `CLOUDFLARE_ACCOUNT_ID` to the new account, then:

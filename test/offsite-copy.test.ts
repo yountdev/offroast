@@ -270,6 +270,16 @@ test("both Workers are switched on together, for the same bucket", () => {
   }
 });
 
+test("everything is filled in while it's on", () => {
+  const [app, backup] = ["wrangler.jsonc", "workers/backup/wrangler.jsonc"].map((file) => readFileSync(file, "utf8")) as [string, string];
+  const value = (text: string, name: string) => new RegExp(`"${name}": "([^"]*)"`).exec(text)?.[1];
+  if (value(app, "OFFSITE") !== "1") return;
+  expect(value(app, "B2_BUCKET_ID")).toMatch(/^[0-9a-f]{24}$/);
+  for (const id of [value(app, "B2_CHECK_KEY_ID"), value(backup, "B2_UPLOAD_KEY_ID")]) expect(id).toMatch(/^[0-9A-Za-z]{25}$/);
+  expect(value(app, "B2_CHECK_KEY_ID")).not.toBe(value(backup, "B2_UPLOAD_KEY_ID"));
+  expect(value(backup, "OFFSITE_RECIPIENT")).toMatch(/^age1pq1[0-9a-z]{1900,}$/);
+});
+
 test("makes tar files the usual tool can open, long names included", () => {
   const long = `users/2/images/bags/${"x".repeat(95)}.webp`;
   const archive = tarWriter([0, 513, 2000]);
