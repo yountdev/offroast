@@ -9,7 +9,7 @@ export interface OffsiteEnv {
   DUMPS: R2Bucket;
   /** A Worker's bucket access can't be read-only, so the type is. */
   PHOTOS: Pick<R2Bucket, "list" | "get">;
-  /** "1" turns the monthly copy on. */
+  /** "1" turns the monthly copy and the nightly removal list on. */
   OFFSITE?: string;
   OFFSITE_RECIPIENT: string;
   B2_BUCKET_ID: string;
@@ -45,7 +45,7 @@ interface Uploaded {
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 
-async function* listed(bucket: OffsiteEnv["PHOTOS"], prefix: string, startAfter?: string) {
+export async function* listed(bucket: OffsiteEnv["PHOTOS"], prefix: string, startAfter?: string) {
   let cursor: string | undefined;
   do {
     const page = await bucket.list({ prefix, ...(cursor ? { cursor } : { startAfter }) });
@@ -91,7 +91,7 @@ export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), p
   if (!complete) throw new Error(`${key} doesn't look like a full dump`);
 
   const pieces: Piece[] = [];
-  const saved = new Set<string>();
+  const present = new Set<string>();
   for (const prefix of PREFIXES) {
     let bytes = 0;
     let piece: Piece | undefined;
@@ -103,16 +103,16 @@ export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), p
       }
       piece.end = name;
       bytes += size;
-      saved.add(name);
+      present.add(name);
     }
   }
 
-  const missing = [...wanted].filter((name) => !saved.has(name)).length;
+  const missing = [...wanted].filter((name) => !present.has(name)).length;
   // A few can be deleted between the dump and now.
   if (missing * 10 > wanted.size) throw new Error(`${missing} of the dump's ${wanted.size} photos are missing`);
   // The rest are counted piece by piece, by what was really copied.
   const outside = [...wanted].filter((name) => !pieces.some((piece) => inPiece(piece, name))).length;
-  return { tables, outside, pieces };
+  return { saved: dump.uploaded.toISOString(), tables, outside, pieces };
 }
 
 async function encrypt(recipient: string, data: Uint8Array) {
@@ -123,7 +123,7 @@ async function encrypt(recipient: string, data: Uint8Array) {
   return age.encrypt(data);
 }
 
-async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: typeof fetch) {
+export async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: typeof fetch) {
   const file = (await encrypt(env.OFFSITE_RECIPIENT, data)) as Uint8Array<ArrayBuffer>;
   const sha1 = hex(await crypto.subtle.digest("SHA-1", file));
   const session = await signIn({ keyId: env.B2_UPLOAD_KEY_ID, key: env.B2_UPLOAD_KEY!, bucketId: env.B2_BUCKET_ID }, ["writeFiles"], request);
@@ -210,6 +210,8 @@ export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do"
   const manifest = {
     version: 1,
     dump: dumpKey,
+    /** When the dump was saved. The restore refuses a removal list older than this. */
+    saved: plan.saved,
     tables: plan.tables,
     photos: total("photos"),
     missing: plan.outside + total("missing"),

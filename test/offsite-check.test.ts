@@ -21,25 +21,36 @@ const file = (fileName: string, age: number, lock = 85, mode: string | null = "c
 });
 const copy = (age: number, lock?: number, mode?: string | null) => ["db.sql.gz.age", "manifest.json.age"].map((name) => file(`copy-${age}/${name}`, age, lock, mode));
 
+const list = (age: number, lock?: number, mode?: string | null) => file(`removals/day-${age}.removals.json.age`, age, lock, mode);
+
 test("a recent, locked copy is fine, along with older ones", () => {
-  expect(findProblems([...copy(9), ...copy(40), ...copy(88)], NOW)).toEqual([]);
+  expect(findProblems([list(1), ...copy(9), ...copy(40), ...copy(88)], NOW)).toEqual([]);
 });
 
 test("notices a missing, unfinished or late copy", () => {
-  expect(findProblems([], NOW)).toEqual(["Backblaze has no finished copy."]);
-  expect(findProblems([file("new/db.sql.gz.age", 1)], NOW)).toEqual(["Backblaze has no finished copy."]);
-  expect(findProblems(copy(36), NOW)[0]).toContain("The newest copy is from 2027-01-05");
+  expect(findProblems([list(1)], NOW)).toEqual(["Backblaze has no finished copy."]);
+  expect(findProblems([list(1), file("new/db.sql.gz.age", 1)], NOW)).toEqual(["Backblaze has no finished copy."]);
+  expect(findProblems([list(1), ...copy(36)], NOW)[0]).toContain("The newest copy is from 2027-01-05");
 });
 
 test("notices files that aren't locked, or are locked for the wrong time", () => {
-  for (const files of [copy(9, 85, null), copy(9, 1), copy(9, 850), copy(9, 85, "governance"), copy(9, 80), copy(9, 83.9), copy(9, 86.1)]) expect(findProblems(files, NOW)[0]).toContain("85 days: 2.");
-  expect(findProblems([...copy(9, 84.5), ...copy(8, 85.5)], NOW)).toEqual([]);
+  for (const files of [copy(9, 85, null), copy(9, 1), copy(9, 850), copy(9, 85, "governance"), copy(9, 80), copy(9, 83.9), copy(9, 86.1)]) expect(findProblems([list(1), ...files], NOW)[0]).toContain("85 days: 2.");
+  expect(findProblems([list(1), ...copy(9, 84.5), ...copy(8, 85.5)], NOW)).toEqual([]);
   const unreadable = copy(9).map((f) => ({ ...f, fileRetention: { isClientAuthorizedToRead: false, value: null } }));
-  expect(findProblems(unreadable, NOW)[0]).toContain("aren't locked");
+  expect(findProblems([list(1), ...unreadable], NOW)[0]).toContain("aren't locked");
 });
 
 test("notices files kept past the promise on the privacy page", () => {
-  expect(findProblems([...copy(9), ...copy(90)], NOW)[0]).toContain("more than 89 days old: 2.");
+  expect(findProblems([list(1), ...copy(9), ...copy(90)], NOW)[0]).toContain("more than 89 days old: 2.");
+});
+
+test("notices a missing, late or unlocked removal list, and never takes one for a copy", () => {
+  expect(findProblems(copy(1), NOW)).toEqual(["Backblaze has no list of removed accounts."]);
+  expect(findProblems([...copy(1), list(3), list(4)], NOW)).toEqual([]);
+  expect(findProblems([...copy(1), list(3.1), list(9)], NOW)).toEqual([expect.stringContaining("The newest list of removed accounts is from 2027-02-07")]);
+  for (const bad of [list(1, 85, null), list(1, 1), list(1, 100)]) expect(findProblems([...copy(1), list(2), bad], NOW)).toEqual([expect.stringContaining("list of removed accounts isn't locked")]);
+  expect(findProblems([...copy(1), list(1), list(90)], NOW)).toEqual([expect.stringContaining("more than 89 days old: 1.")]);
+  expect(findProblems([list(1)], NOW)).toEqual(["Backblaze has no finished copy."]);
 });
 
 const nights = async (reads: (() => Promise<StoredFile[]>)[], env = {}) => {
@@ -52,7 +63,8 @@ const nights = async (reads: (() => Promise<StoredFile[]>)[], env = {}) => {
   return { sent, notify };
 };
 const none = async () => [];
-const good = async () => copy(1);
+// Still recent on the last of these nights.
+const good = async () => [list(-8), ...copy(1)];
 const down = async () => Promise.reject(new Error("HTTP 503"));
 
 test("emails the owner about a problem, then weekly until it's fixed", async () => {
