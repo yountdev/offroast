@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -120,7 +121,7 @@ test("refuses damaged, incomplete and unfinished copies, and the wrong key", asy
   expect(run(["test", good], "no key here\n")).toMatchObject({ status: 1, text: expect.stringContaining("No private key") });
 }, 30_000);
 
-type Stop = "" | "early" | "once" | "twice" | "close";
+type Stop = "" | "early" | "once" | "twice" | "close" | "quit";
 /**
  * Pastes into a real terminal, then reads the next line the way a shell would. No `stty` there, since changing modes
  * can drop input. `stop` interrupts right after the paste ("early"), or once the database is unpacked.
@@ -148,16 +149,19 @@ while time.time() < end:
         if stop == "early":
             time.sleep(0.2)
             os.write(fd, b"\x03")
-    if stop in ("once", "twice", "close") and not stopped and os.path.exists(hold):
+    if stop in ("once", "twice", "close", "quit") and not stopped and os.path.exists(hold):
         stopped = True
         if stop == "close":
             os.close(fd)
             time.sleep(2)
             break
-        os.write(fd, b"\x03")
+        os.write(fd, b"\x1c" if stop == "quit" else b"\x03")
         if stop == "twice":
             time.sleep(0.1)
             os.write(fd, b"\x03")
+        if stop == "quit":
+            time.sleep(2)
+            break
 sys.stdout.buffer.write(out)
 `;
   const HOLD = join(dir, "hold");
@@ -166,6 +170,45 @@ sys.stdout.buffer.write(out)
   if (!["", "early"].includes(stop)) expect(existsSync(HOLD)).toBe(true);
   return stdout + stderr;
 };
+
+test("never touches files that were there first, even if they appear during the prompt", async () => {
+  const folder = await makeCopy("first");
+  for (const made of ["dump.sql", "photos"]) {
+    const out = join(dir, `late-${made}`);
+    const child = spawn(SCRIPT, ["open", folder, out], { env: environment() });
+    let text = "";
+    child.stderr.on("data", (data) => (text += data));
+    await once(child.stdout, "data");
+    if (made === "photos") mkdirSync(join(out, made));
+    const file = join(out, made === "photos" ? "photos/mine" : made);
+    writeFileSync(file, "mine");
+    child.stdin.end(`${identity}\n`);
+    expect((await once(child, "close"))[0]).toBe(1);
+    expect(text).toContain("already has");
+    expect(readFileSync(file, "utf8")).toBe("mine");
+    expect(readdirSync(out)).toEqual([made]);
+  }
+}, 30_000);
+
+test("refuses links, even broken ones, before and after the prompt", async () => {
+  const folder = await makeCopy("links");
+  for (const made of ["dump.sql", "photos"]) {
+    const target = join(dir, `target-${made}`);
+    const early = join(dir, `link-early-${made}`);
+    mkdirSync(early);
+    symlinkSync(target, join(early, made));
+    expect(run(["open", folder, early], "")).toMatchObject({ status: 1, text: expect.stringContaining("already has") });
+
+    const late = join(dir, `link-late-${made}`);
+    const child = spawn(SCRIPT, ["open", folder, late], { env: environment() });
+    await once(child.stdout, "data");
+    symlinkSync(target, join(late, made));
+    child.stdin.end(`${identity}\n`);
+    expect((await once(child, "close"))[0]).toBe(1);
+    for (const out of [early, late]) expect(readdirSync(out)).toEqual([made]);
+    expect(existsSync(target)).toBe(false);
+  }
+}, 30_000);
 
 test("in a terminal, takes a pasted key file and leaves nothing for the shell", async () => {
   const folder = await makeCopy("pasted");
@@ -195,13 +238,14 @@ test("in a terminal, stopping or failing leaves nothing for the shell either", a
 
 test("stopping partway leaves no members' data behind, and the terminal still works", async () => {
   const folder = await makeCopy("partway");
-  for (const stop of ["once", "twice", "close"] as const) {
+  for (const stop of ["once", "twice", "close", "quit"] as const) {
     for (const mode of ["test", "open"]) {
       const out = join(dir, `partway-${stop}`);
       const text = paste(mode === "test" ? [mode, folder] : [mode, folder, out], keyFile(), stop);
       expect(readdirSync(join(dir, "tmp"))).toEqual([]);
       if (mode === "open") expect(readdirSync(out)).toEqual([]);
-      if (stop === "close") continue;
+      // Quitting also ends the shell the test runs it from.
+      if (stop === "close" || stop === "quit") continue;
       expect(text).toContain("EXIT 130");
       expect(text).toMatch(/(^|\s)icanon/);
       expect(text).not.toMatch(/-echo\b/);

@@ -11,7 +11,7 @@ TMP=$(mktemp -d)
 TTY= STAGE= STOPPED=
 finish() {
   # First, so a second Ctrl-C or a closed window can't leave members' data behind.
-  trap "" INT TERM HUP
+  trap "" INT TERM HUP QUIT
   rm -rf "$TMP"
   if [ "$STAGE" = unpacking ]; then rm -rf "$OUT/dump.sql" "$OUT/photos"; fi
   if [ -n "$TTY" ]; then
@@ -23,7 +23,7 @@ finish() {
   if [ -n "$STOPPED" ] && [ "$STAGE" = unpacked ]; then echo "Stopped before the checks finished. The unpacked files are in $OUT." >&2 || true; fi
 }
 trap finish EXIT
-trap 'STOPPED=1; exit 130' INT TERM HUP
+trap 'STOPPED=1; exit 130' INT TERM HUP QUIT
 case "$1" in
   test) OUT="$TMP" ;;
   open) [ $# -eq 3 ] || usage; OUT="$3" ;;
@@ -31,7 +31,9 @@ case "$1" in
 esac
 umask 077
 mkdir -p "$OUT"
-[ ! -e "$OUT/dump.sql" ] && [ ! -e "$OUT/photos" ] || fail "$OUT already has a dump.sql or photos"
+# A broken link doesn't count as existing, so links are checked too.
+absent() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
+absent "$OUT/dump.sql" && absent "$OUT/photos" || fail "$OUT already has a dump.sql or photos"
 [ -f "$FROM/manifest.json.age" ] || fail "No manifest.json.age in $FROM, so this copy wasn't finished"
 
 # -icanon, because a terminal cuts lines at 1,024 characters and the public key in a key file is longer.
@@ -50,9 +52,10 @@ field() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"
 node -e 'for (const f of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).files) console.log(`${f.sha256}  ${f.name}`)' "$TMP/manifest.json" > "$TMP/sums"
 (cd "$FROM" && shasum -a 256 --check --quiet "$TMP/sums") || fail "A file is missing or damaged. Download it again."
 
+# Again, since another run can have made them during the prompt. mkdir also fails if photos is there.
+absent "$OUT/dump.sql" && mkdir "$OUT/photos" 2>/dev/null || fail "$OUT already has a dump.sql or photos"
 [ "$1" = test ] || STAGE=unpacking
 decrypt db.sql.gz.age | gunzip > "$OUT/dump.sql"
-mkdir "$OUT/photos"
 while read -r _ name; do
   case "$name" in photos-*) decrypt "$name" | tar -x -C "$OUT/photos" ;; esac
 done < "$TMP/sums"
