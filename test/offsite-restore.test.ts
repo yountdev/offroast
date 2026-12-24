@@ -84,7 +84,7 @@ test("opens a good copy, and testing one leaves nothing behind", async () => {
 }, 30_000);
 
 const addList = async (folder: string, day: string, text?: string) =>
-  writeFileSync(join(folder, `${day}.removals.json.age`), await encrypt(text ?? JSON.stringify({ version: 1, made: `${day.slice(-10)}T07:30:00.000Z`, accounts: 2, removed: [], waiting: [] })));
+  writeFileSync(join(folder, `${day}.removals.json.age`), await encrypt(text ?? JSON.stringify({ version: 1, made: `${day.slice(-10)}T07:30:00.000Z`, accounts: { "2026-12-01": 2 }, removed: [], waiting: [] })));
 
 test("opens the newest removal list, and says when there's none or it's too old", async () => {
   const folder = await makeCopy("listed-removals");
@@ -126,9 +126,21 @@ test("accepts the folder in a downloaded file's name, or the folder itself, but 
   for (const folder of [prefixed, nested]) expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("PASSED") });
   expect(run(["test", prefixed]).text).toContain("Removal list from 2027-01-21");
 
+  // A second download of the same file.
+  const again = rename("again", (file) => file.replace(/\.age$/, " (1).age"));
+  await addList(again, "2027-01-20");
+  writeFileSync(join(again, "2027-01-22.removals.json (1).age"), await encrypt(JSON.stringify({ version: 1, made: "2027-01-22T07:30:00.000Z", accounts: {}, removed: [], waiting: [] })));
+  expect(run(["test", again])).toMatchObject({ status: 0, text: expect.stringContaining("Removal list from 2027-01-22") });
+
   cpSync(join(good, "manifest.json.age"), join(prefixed, "2027-02-10_manifest.json.age"));
   expect(run(["test", prefixed])).toMatchObject({ status: 1, text: expect.stringContaining("more than one manifest.json.age") });
 }, 60_000);
+
+test("finds a relative folder even with CDPATH set", async () => {
+  await makeCopy("relative");
+  const { status } = spawnSync(SCRIPT, ["test", "relative"], { cwd: dir, input: `${identity}\n`, env: { ...environment(), CDPATH: `${tmpdir()}:${dir}` } });
+  expect(status).toBe(0);
+}, 30_000);
 
 test("refuses a copy that doesn't say when it was made, if there's a list to compare", async () => {
   const folder = await makeCopy("undated", { made: "" });

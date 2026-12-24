@@ -10,15 +10,16 @@ const RETRIES = { retries: { limit: 3, delay: "30 seconds", backoff: "constant" 
 export interface RemovalList {
   version: 1;
   made: string;
-  /** Every account there was. Too few means the database was damaged, and the list can't be trusted. */
-  accounts: number;
+  /** How many accounts were created each day. Too few for a day means the database was damaged, even if new sign-ups hide it in the total. */
+  accounts: Record<string, number>;
   removed: { id: string; date: string }[];
   waiting: { id: string; due: string }[];
 }
 
 export async function listRemovals(env: Pick<OffsiteEnv, "DB" | "PHOTOS">, now: number): Promise<RemovalList> {
   // Counted first, so an account removed or added since then never makes the count look too low.
-  const accounts = (await env.DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<number>("n"))!;
+  const days = await env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, count(*) AS n FROM users WHERE id > 0 GROUP BY day ORDER BY day").all<{ day: string; n: number }>();
+  const accounts = Object.fromEntries(days.results.map(({ day, n }) => [day, n]));
   // Then waiting accounts. One removed in between is then on both parts, never on neither.
   const { results } = await env.DB.prepare("SELECT webauthn_user_id, deleting_at FROM users WHERE id > 0 AND deleting_at IS NOT NULL ORDER BY deleting_at")
     .all<{ webauthn_user_id: ArrayBuffer; deleting_at: string }>();

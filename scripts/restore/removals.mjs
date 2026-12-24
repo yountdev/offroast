@@ -12,7 +12,7 @@ const isTime = (value) => typeof value === "string" && !Number.isNaN(Date.parse(
  * Refuses anything that isn't clearly a whole list, since it decides which accounts are deleted.
  * An account that was already due counts as removed, because the app doesn't let anyone cancel after that.
  * @param {string} path
- * @returns {{ made: string, accounts: number, removed: Set<string>, waiting: Map<string, string> }}
+ * @returns {{ made: string, accounts: Map<string, number>, removed: Set<string>, waiting: Map<string, string> }}
  */
 export function readRemovals(path) {
   let list;
@@ -21,13 +21,15 @@ export function readRemovals(path) {
   } catch {
     throw new Error(`${path} isn't a whole removal list`);
   }
-  if (list?.version !== 1 || !isTime(list.made) || !Number.isInteger(list.accounts) || list.accounts < 0 || !Array.isArray(list.removed) || !Array.isArray(list.waiting)) throw new Error(`${path} isn't a removal list`);
+  if (list?.version !== 1 || !isTime(list.made) || typeof list.accounts !== "object" || !list.accounts || Array.isArray(list.accounts) || !Array.isArray(list.removed) || !Array.isArray(list.waiting)) throw new Error(`${path} isn't a removal list`);
+  const accounts = new Map(Object.entries(list.accounts));
+  if (![...accounts].every(([day, n]) => DATE.test(day) && Number.isInteger(n) && n > 0)) throw new Error(`${path} has an account count that can't be read`);
   if (!list.removed.every((entry) => HASH.test(entry?.id) && DATE.test(entry.date)) || !list.waiting.every((entry) => HASH.test(entry?.id) && isTime(entry.due))) {
     throw new Error(`${path} has an entry that can't be read`);
   }
   const due = list.waiting.filter((entry) => entry.due <= list.made);
   const removed = new Set([...list.removed, ...due].map(({ id }) => id));
-  return { made: list.made, accounts: list.accounts, removed, waiting: new Map(list.waiting.filter(({ id }) => !removed.has(id)).map((entry) => [entry.id, entry.due])) };
+  return { made: list.made, accounts, removed, waiting: new Map(list.waiting.filter(({ id }) => !removed.has(id)).map((entry) => [entry.id, entry.due])) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

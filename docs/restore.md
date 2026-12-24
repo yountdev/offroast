@@ -230,7 +230,7 @@ If there's no `ledger` folder, no account had been purged when the copy was made
 With the list, accounts that were removed, or already due to be, are deleted. Accounts still in their 7 days when it was made get 7 more, because
 they may have canceled later. The script names those whose date has passed. To delete them now, run it again with `--delete` and their ids.
 
-The script stops if the list can't be right: it's older than the copy, it was made when accounts were missing, or it lacks accounts from the copy's
+The script stops if the list can't be right: it's older than the copy, accounts from the copy were gone when it was made, or it lacks accounts from the copy's
 purge list. A list made after the live database was damaged looks like that. Use the list from an earlier night, or leave out `--removals`.
 
 Before uploading the photos, add the accounts under `ADD TO THE PURGE LIST` to the unpacked list, so a later restore deletes them too:

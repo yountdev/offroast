@@ -308,10 +308,11 @@ test("the removal list has scrambled ids and dates, and nothing else", async () 
   expect([...files.keys()]).toEqual([expect.stringMatching(LIST)]);
   const today = new Date().toISOString().slice(0, 10);
   const list = await listIn(files);
+  const ownerDay = (await d1.db.prepare("SELECT created_at FROM users WHERE id = 1").first<string>("created_at"))!.slice(0, 10);
   expect(list).toEqual({
     version: 1,
     made: expect.stringContaining(today),
-    accounts: 3,
+    accounts: { "2026-12-01": 2, [ownerDay]: 1 },
     removed: [{ id: "a".repeat(64), date: today }],
     waiting: [{ id: await hashOf(7), due: "2027-01-05T12:00:00.000Z" }],
   });
@@ -343,6 +344,7 @@ test("an account removed while the list is made is on both parts, not neither", 
     return d1.bucket.list(options);
   };
   const made = await listRemovals({ DB: d1.db, PHOTOS: { ...env().PHOTOS, list } }, Date.now());
+  expect(made.accounts["2026-12-01"]).toBe(1);
   expect([made.waiting, made.removed].map((part) => part.some((entry) => entry.id === id))).toEqual([true, true]);
 });
 
