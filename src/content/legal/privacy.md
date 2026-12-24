@@ -2,7 +2,7 @@
 
 - Your coffee data is yours. It’s never sold, and there are no ads.
 - Off Roast stores your email address, the coffee you add, and which devices you sign in on.
-- Cloudflare runs the servers. Once a month, an encrypted backup is saved to GitHub, which doesn’t have the key.
+- Cloudflare runs the servers. Once a month, an encrypted backup is saved to Backblaze, a separate storage company, which doesn’t have the key.
 - Visits to public pages are counted, but nobody follows you around the web.
 - You can delete your account whenever you like. It’s gone from the app after 7 days, and from backups within 90 days after that.
 
@@ -12,7 +12,9 @@ The rest of this page has the details.
 
 Off Roast is a small app run by an independent developer in the United States. It has no ads, it doesn’t track you across other sites, and your data is never sold.
 
-For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app).
+For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app). Messages arrive through Cloudflare in the developer’s personal inbox at another email provider. They’re kept as a record of your request, and deleted when they’re no longer needed or if you ask.
+
+You must be at least 13 to have an account. If a child under 13 has one, email us and we’ll delete it.
 
 ## What it stores
 
@@ -28,25 +30,29 @@ If you ask for a sign-up email but don’t finish, your address is removed withi
 
 ## Why it’s used
 
-Your account and coffee data are used to run the app you signed up for. You need to give an email address to have an account. Sign-in history, spam checks, visit counts and backups are used to keep the app secure, working and recoverable, which is a legitimate interest.
+Your account and coffee data are used to run the app you signed up for, as agreed in the [terms](/terms). That includes emailing you sign-in links, codes and notices about your account. You need to give an email address to have an account.
+
+Sign-in history, spam checks, server logs, visit counts, backups and records of removed accounts are used to keep the app secure, working and recoverable, and to keep deleted accounts deleted. The law calls this a legitimate interest, and you can object to it.
 
 ## Cookies and browser storage
 
-Off Roast sets a cookie to keep you signed in until you sign out or don’t use it for 30 days, and a short-lived one while you sign in by email. It also keeps unsaved drafts and display choices in your browser. The demo keeps its data in your browser.
+Off Roast sets a cookie to keep you signed in until you sign out or don’t use it for 30 days, and a short-lived one while you sign in by email. It also keeps unsaved drafts and display choices in your browser. The demo keeps its data in your browser, unless you choose to copy your demo bags into a new account.
 
 ## Who else handles it
 
-Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form, which looks at details such as your IP address and browser.
+Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form, which looks at details such as your IP address and browser. Cloudflare also uses those details to improve its bot detection.
 
 - **Server logs:** Cloudflare sees your IP address when you visit. Its logs keep it, along with your browser type and the pages you open, for about a month. Off Roast doesn’t save IP addresses in its database.
 - **Visit counts:** on public pages, such as the home page, help and demo, Cloudflare Web Analytics counts visits and measures how fast pages load. It doesn’t use cookies or keep your IP address. If you arrive from a link with a referral code, that visit is counted under the code.
-- **Email records:** Cloudflare keeps a record of emails sent for about a month. It keeps addresses that bounce or report spam for longer.
+- **Email records:** Cloudflare keeps a record of emails sent for about a month. If an address doesn’t exist or reports an email as spam, Cloudflare keeps it on a do-not-send list until it’s taken off, even if the account is deleted.
 
-A copy of the database and photos is also saved to GitHub once a month, in case something happens to the Cloudflare account. It’s encrypted on a temporary GitHub machine before it’s saved, and GitHub doesn’t have the key to open the saved copy.
+A copy of the database and photos is also saved to Backblaze once a month, in case something happens to the Cloudflare account. A short list of removed accounts, described below, is saved there every night. Both are encrypted before they leave Cloudflare, and Backblaze doesn’t have the key.
+
+The feedback links open GitHub, where anything you post is public.
 
 When you add a product link, Off Roast opens that page and saves a photo from it. If you pick a different photo, the choices load in your browser from the shop or its image host, which can see your IP address.
 
-Off Roast is run from the United States. Your data is handled there and in other countries where Cloudflare and GitHub operate. Cloudflare’s data terms include safeguards for data from the EU and UK.
+Off Roast is run from the United States. Your data is handled there and in other countries where Cloudflare and Backblaze operate. Both say they follow the [Data Privacy Framework](https://www.dataprivacyframework.gov/), a set of rules for sending data from the EU and UK to the United States.
 
 ## Your choices
 
@@ -60,9 +66,9 @@ Bags you delete are kept with their photos for 30 days, so you can restore them.
 
 When you delete your account, you’re signed out everywhere right away. You can change your mind for 7 days. After that, your bags, photos, settings, passkeys, sign-in history and email address are removed from the app.
 
-Backups aren’t edited, so copies stay in them until they expire. Once something is removed from the app, such as an account after its 7 days, it’s gone from backups within another 90 days. Daily backups are kept for 35 days and monthly ones for 85. They hold everything except your photos. The encrypted copies on GitHub, which also hold photos, are deleted on the same schedule, except that the last one is kept if a newer one can’t be made. Backups are only used to recover from a failure.
+Backups aren’t edited, so copies stay in them until they expire. Once something is removed from the app, such as an account after its 7 days, it’s gone from backups within another 90 days. Daily backups are kept for 35 days and monthly ones for 85. They hold everything except your photos. The encrypted copies on Backblaze, which also hold photos, are deleted on the same schedule as the monthly ones. Backups are only used to recover from a failure and to test that recovery works.
 
-When an account is removed, Off Roast keeps a scrambled ID and the date for 100 days, so restoring a backup can’t bring the account back. The record doesn’t include your email or any coffee data.
+When you ask to delete your account, Off Roast saves a scrambled ID and the date, so your account can be removed again if a backup is restored. That record is kept for 100 days after your account is removed, and for up to another 90 days in backups. If you change your mind, it only stays in backups, for up to 90 days. It doesn’t include your email or any coffee data.
 
 ## Changes
 
