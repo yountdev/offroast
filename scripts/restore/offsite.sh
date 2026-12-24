@@ -8,18 +8,22 @@ fail() { echo "$1" >&2; exit 1; }
 [ $# -ge 2 ] || usage
 FROM="$2"
 TMP=$(mktemp -d)
-TTY=
-# Throws away anything pasted after the key, or the shell would show it, run it and save it in its history.
+TTY= STAGE= STOPPED=
 finish() {
-  if [ -n "$TTY" ]; then
-    sleep 0.3
-    perl -MPOSIX -e 'POSIX::tcflush(0, TCIFLUSH)' || true
-    stty "$TTY"
-  fi
+  # First, so a second Ctrl-C or a closed window can't leave members' data behind.
+  trap "" INT TERM HUP
   rm -rf "$TMP"
+  if [ "$STAGE" = unpacking ]; then rm -rf "$OUT/dump.sql" "$OUT/photos"; fi
+  if [ -n "$TTY" ]; then
+    # Throws away anything pasted after the key, or the shell would show it, run it and save it in its history.
+    sleep 0.3
+    perl -MPOSIX -e 'POSIX::tcflush(0, TCIFLUSH)' <&3 || true
+    stty "$TTY" <&3 || true
+  fi
+  if [ -n "$STOPPED" ] && [ "$STAGE" = unpacked ]; then echo "Stopped before the checks finished. The unpacked files are in $OUT." >&2 || true; fi
 }
 trap finish EXIT
-trap 'exit 130' INT TERM HUP
+trap 'STOPPED=1; exit 130' INT TERM HUP
 case "$1" in
   test) OUT="$TMP" ;;
   open) [ $# -eq 3 ] || usage; OUT="$3" ;;
@@ -31,7 +35,8 @@ mkdir -p "$OUT"
 [ -f "$FROM/manifest.json.age" ] || fail "No manifest.json.age in $FROM, so this copy wasn't finished"
 
 # -icanon, because a terminal cuts lines at 1,024 characters and the public key in a key file is longer.
-if [ -t 0 ]; then TTY=$(stty -g); stty -echo -icanon min 1 time 0; fi
+# The terminal stays open as 3, since stdin is a file while the photos are unpacked.
+if [ -t 0 ]; then exec 3<&0; TTY=$(stty -g); stty -echo -icanon min 1 time 0; fi
 echo "Paste the private key and press Enter (it stays hidden):"
 KEY=
 while [[ "$KEY" != AGE-SECRET-KEY-* ]]; do
@@ -45,12 +50,14 @@ field() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"
 node -e 'for (const f of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).files) console.log(`${f.sha256}  ${f.name}`)' "$TMP/manifest.json" > "$TMP/sums"
 (cd "$FROM" && shasum -a 256 --check --quiet "$TMP/sums") || fail "A file is missing or damaged. Download it again."
 
+[ "$1" = test ] || STAGE=unpacking
 decrypt db.sql.gz.age | gunzip > "$OUT/dump.sql"
 mkdir "$OUT/photos"
 while read -r _ name; do
   case "$name" in photos-*) decrypt "$name" | tar -x -C "$OUT/photos" ;; esac
 done < "$TMP/sums"
 KEY=
+[ "$1" = test ] || STAGE=unpacked
 
 sqlite3 -bail "$TMP/test.db" < "$OUT/dump.sql"
 [ "$(sqlite3 "$TMP/test.db" 'PRAGMA integrity_check')" = ok ] || fail "The database is damaged"

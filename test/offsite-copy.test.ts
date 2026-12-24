@@ -211,6 +211,14 @@ test("lists what was really copied when a photo is deleted partway through", asy
   expect(manifest).toMatchObject({ photos: 11, missing: 2, purged: 1 });
 });
 
+test("counts a missing photo that sorts after every piece", async () => {
+  const many = Array.from({ length: 10 }, (_, i) => `images/bags/m${i}.webp`);
+  for (const name of many) await d1.bucket.put(name, "x");
+  const { files, request } = backblaze();
+  await copy(env({ DUMPS: dumps(dumpOf([...many, "users/9/images/bags/gone.webp"])) }), request);
+  expect(JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString())).toMatchObject({ missing: 1 });
+});
+
 test("a photo deleted while its piece is being packed is counted too", async () => {
   const { files, request } = backblaze();
   const PHOTOS_BUCKET = { ...env().PHOTOS, get: (async (key: string) => (key === PHOTOS[1] ? null : d1.bucket.get(key))) as unknown as R2Bucket["get"] };

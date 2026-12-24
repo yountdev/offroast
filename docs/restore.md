@@ -205,7 +205,8 @@ delete the old database within 90 days, since it holds members' data too.
    scripts/restore/offsite.sh open ~/Downloads/2027-01-01 $X
    ```
 
-   That leaves `$X/dump.sql` and `$X/photos`. It stops if a file is missing or damaged. Go on from the reorder command in "From a dump".
+   That leaves `$X/dump.sql` and `$X/photos`. It stops if a file is missing or damaged. If it's
+   interrupted while unpacking, it deletes both, so run it again. Go on from the reorder command in "From a dump".
 3. After step 4 has cleaned up the photos, upload them to the new account's bucket:
 
    ```sh

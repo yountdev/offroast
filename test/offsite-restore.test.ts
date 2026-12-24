@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -20,10 +20,10 @@ const encrypt = async (data: Uint8Array | string) => {
 };
 
 /** A copy as the backup Worker makes it. */
-async function makeCopy(name: string, { photos = 2, missing = 0, files = { "images/bags/1.webp": "one", "users/2/images/bags/2.webp": "two" } as Record<string, string> } = {}) {
+async function makeCopy(name: string, { photos = 2, missing = 0, sql: extra = "", files = { "images/bags/1.webp": "one", "users/2/images/bags/2.webp": "two" } as Record<string, string> } = {}) {
   const folder = join(dir, name);
   mkdirSync(folder);
-  const sql = `PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE bags (id INTEGER, image_key TEXT);\nINSERT INTO bags VALUES(1,'images/bags/1.webp');\nINSERT INTO bags VALUES(2,'users/2/images/bags/2.webp');\n`;
+  const sql = `PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE bags (id INTEGER, image_key TEXT);\nINSERT INTO bags VALUES(1,'images/bags/1.webp');\nINSERT INTO bags VALUES(2,'users/2/images/bags/2.webp');\n${extra}`;
   const all = { ...files, "ledger/purged/ab": "2026-12-30" };
   const archive = tarWriter(Object.values(all).map((text) => text.length));
   for (const [key, text] of Object.entries(all)) archive.add(key, new TextEncoder().encode(text));
@@ -43,16 +43,23 @@ beforeAll(async () => {
   writeFileSync(
     join(dir, "bin", "age"),
     `#!${process.execPath}
-const { readFileSync, writeSync } = require("node:fs");
+const { readFileSync, writeFileSync, writeSync } = require("node:fs");
 import(${JSON.stringify(import.meta.resolve("age-encryption"))}).then(async ({ Decrypter }) => {
   const age = new Decrypter();
   age.addIdentity(readFileSync(0, "utf8").trim());
   const data = await age.decrypt(readFileSync(process.argv.at(-1)));
+  if (process.env.HOLD && process.argv.at(-1).includes("photos-")) {
+    writeFileSync(process.env.HOLD, "");
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
   for (let sent = 0; sent < data.length; ) sent += writeSync(1, data, sent);
 }).catch((error) => { console.error(error.message); process.exit(1); });
 `,
   );
-  chmodSync(join(dir, "bin", "age"), 0o755);
+  // macOS ignores TMPDIR here, so leftovers would be hard to find.
+  mkdirSync(join(dir, "tmp"));
+  writeFileSync(join(dir, "bin", "mktemp"), `#!/bin/sh\nexec /usr/bin/mktemp -d "${join(dir, "tmp")}/XXXXXX"\n`);
+  for (const tool of ["age", "mktemp"]) chmodSync(join(dir, "bin", tool), 0o755);
 }, 60_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -87,6 +94,17 @@ test("says the files are usable when the photo count is off", async () => {
   expect(existsSync(join(dir, "count-out", "photos/images/bags/1.webp"))).toBe(true);
 }, 30_000);
 
+test("fails when the database or its photos have a problem", async () => {
+  const problems = {
+    "The database is damaged": { sql: "CREATE TABLE c (n INTEGER CHECK (n > 0));\nPRAGMA ignore_check_constraints=ON;\nINSERT INTO c VALUES(-1);\n" },
+    "broken links between tables": { sql: "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE c (p INTEGER REFERENCES p(id));\nINSERT INTO c VALUES(7);\n" },
+    "1 used by bags are missing, 0 expected": { files: { "images/bags/1.webp": "one", "images/bags/other.webp": "two" } },
+  };
+  for (const [i, [message, options]] of Object.entries(problems).entries()) {
+    expect(run(["test", await makeCopy(`problem-${i}`, options)])).toMatchObject({ status: 1, text: expect.stringContaining(message) });
+  }
+}, 30_000);
+
 test("refuses damaged, incomplete and unfinished copies, and the wrong key", async () => {
   const good = await makeCopy("source");
   const change = (name: string, edit: (folder: string) => void) => {
@@ -102,17 +120,22 @@ test("refuses damaged, incomplete and unfinished copies, and the wrong key", asy
   expect(run(["test", good], "no key here\n")).toMatchObject({ status: 1, text: expect.stringContaining("No private key") });
 }, 30_000);
 
-/** Pastes into a real terminal, then reads the next line the way a shell would. No `stty` there, since changing modes can drop input. */
-const paste = (folder: string, text: string, interrupt = false) => {
+type Stop = "" | "early" | "once" | "twice" | "close";
+/**
+ * Pastes into a real terminal, then reads the next line the way a shell would. No `stty` there, since changing modes
+ * can drop input. `stop` interrupts right after the paste ("early"), or once the database is unpacked.
+ */
+const paste = (args: string[], text: string, stop: Stop = "") => {
   const harness = `
 import os, pty, select, sys, time
-text = sys.stdin.buffer.read()
+text, stop, hold = sys.stdin.buffer.read(), sys.argv[1], os.environ["HOLD"]
+if stop in ("", "early"): del os.environ["HOLD"]
 pid, fd = pty.fork()
 if pid == 0:
-    os.execvp("bash", ["bash", "-c", '"$0" test "$1"; echo "EXIT $?"; stty -a | grep -oE -- "-?(echo|icanon)( |;|$)" | tr -d "\\\\n"; echo; IFS= read -r -t 1 LEFT; echo "LEFT[$LEFT]"', sys.argv[1], sys.argv[2]])
-out, sent, end = b"", False, time.time() + 25
+    os.execvp("bash", ["bash", "-c", '"$0" "$@"; echo "EXIT $?"; stty -a | grep -oE -- "-?(echo|icanon)( |;|$)" | tr -d "\\n"; echo; IFS= read -r -t 1 LEFT; echo "LEFT[$LEFT]"', *sys.argv[2:]])
+out, sent, stopped, end = b"", False, False, time.time() + 25
 while time.time() < end:
-    if select.select([fd], [], [], 0.2)[0]:
+    if select.select([fd], [], [], 0.05)[0]:
         try: chunk = os.read(fd, 65536)
         except OSError: break
         if not chunk: break
@@ -122,12 +145,25 @@ while time.time() < end:
         time.sleep(0.2)
         while text:
             text = text[os.write(fd, text[:256]):]
-        if sys.argv[3] == "1":
+        if stop == "early":
             time.sleep(0.2)
-            os.write(fd, b"\\x03")
+            os.write(fd, b"\x03")
+    if stop in ("once", "twice", "close") and not stopped and os.path.exists(hold):
+        stopped = True
+        if stop == "close":
+            os.close(fd)
+            time.sleep(2)
+            break
+        os.write(fd, b"\x03")
+        if stop == "twice":
+            time.sleep(0.1)
+            os.write(fd, b"\x03")
 sys.stdout.buffer.write(out)
 `;
-  const { stdout, stderr } = spawnSync("python3", ["-c", harness, SCRIPT, folder, interrupt ? "1" : "0"], { input: text, encoding: "utf8", env: environment() });
+  const HOLD = join(dir, "hold");
+  rmSync(HOLD, { force: true });
+  const { stdout, stderr } = spawnSync("python3", ["-c", harness, stop, SCRIPT, ...args], { input: text, encoding: "utf8", env: { ...environment(), HOLD } });
+  if (!["", "early"].includes(stop)) expect(existsSync(HOLD)).toBe(true);
   return stdout + stderr;
 };
 
@@ -135,7 +171,7 @@ test("in a terminal, takes a pasted key file and leaves nothing for the shell", 
   const folder = await makeCopy("pasted");
   const secret = identity.slice(0, 30);
   for (const text of [keyFile(), `${identity}\n`, `${keyFile()}echo leftover\nmore\n`]) {
-    const out = paste(folder, text);
+    const out = paste(["test", folder], text);
     expect(out).toContain("PASSED");
     expect(out).toContain("EXIT 0");
     expect(out).toContain("LEFT[]");
@@ -147,12 +183,28 @@ test("in a terminal, takes a pasted key file and leaves nothing for the shell", 
 
 test("in a terminal, stopping or failing leaves nothing for the shell either", async () => {
   const good = await makeCopy("stopped");
-  const stopped = paste(good, `# public key: ${recipient}\nanother line\n`, true);
+  const stopped = paste(["test", good], `# public key: ${recipient}\nanother line\n`, "early");
   expect(stopped).toContain("LEFT[]");
   expect(stopped).not.toMatch(/-echo\b/);
   rmSync(join(good, "db.sql.gz.age"));
-  const failed = paste(good, `${keyFile()}${identity}\n`);
+  const failed = paste(["test", good], `${keyFile()}${identity}\n`);
   expect(failed).toContain("EXIT 1");
   expect(failed).toContain("LEFT[]");
   expect(failed).not.toContain(identity.slice(0, 30));
+}, 60_000);
+
+test("stopping partway leaves no members' data behind, and the terminal still works", async () => {
+  const folder = await makeCopy("partway");
+  for (const stop of ["once", "twice", "close"] as const) {
+    for (const mode of ["test", "open"]) {
+      const out = join(dir, `partway-${stop}`);
+      const text = paste(mode === "test" ? [mode, folder] : [mode, folder, out], keyFile(), stop);
+      expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      if (mode === "open") expect(readdirSync(out)).toEqual([]);
+      if (stop === "close") continue;
+      expect(text).toContain("EXIT 130");
+      expect(text).toMatch(/(^|\s)icanon/);
+      expect(text).not.toMatch(/-echo\b/);
+    }
+  }
 }, 60_000);
