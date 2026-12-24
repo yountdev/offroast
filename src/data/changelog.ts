@@ -23,6 +23,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-24",
+    date: "2026-12-24",
+    title: "A new place for backups",
+    highlights: [
+      {
+        lead: "Backups moved to Backblaze",
+        body: "The monthly encrypted backup is now saved to Backblaze, a storage company, instead of GitHub. The privacy page also says more about how your data is used.",
+        href: "/privacy#who-else-handles-it",
+        linkLabel: "Who handles your data",
+      },
+    ],
+  },
+  {
     id: "2026-12-23",
     date: "2026-12-23",
     title: "Backups are kept for less time",
