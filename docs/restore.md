@@ -2,8 +2,9 @@
 
 There are two kinds of backup. Restore the whole database unless you only need the owner's collection.
 
-If the Cloudflare account is gone, use the encrypted monthly copy in the private `offroast-offsite-backups` repository.
-Its README covers downloading and decrypting it, which needs the private key, and putting the photos back. It's the only backup with photos.
+If the Cloudflare account is gone, use the newest encrypted monthly copy. It's the only backup with photos, and opening it needs the private key.
+Until `OFFSITE` is `"1"` in `wrangler.jsonc`, that copy is in the private `offroast-offsite-backups` repository, and its README covers opening it.
+After that, it's at Backblaze. See "Open a copy from Backblaze". **Copies there still delete themselves after 85 days, so download the newest one right away.**
 
 Before anything else, merge `MAINTENANCE` as `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`. That deploy fails, since there's no
 database yet, but the next one will start the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
@@ -176,6 +177,25 @@ nightly dump is saved.
 
 Email members about anything on the `TELL` lines. Delete everything in `~/offroast-exports`, since it holds sign-in data. After restoring a dump,
 delete the old database within 90 days, since it holds members' data too.
+
+### Open a copy from Backblaze
+
+1. In Backblaze's **Browse Files**, download every file in the newest dated folder into a new folder. If it has no `manifest.json.age`, that copy
+   wasn't finished, so use the one before.
+2. With `age` installed, check and unpack it. It asks for the private key and never saves it:
+
+   ```sh
+   scripts/restore/offsite.sh open ~/Downloads/2027-01-01 $X
+   ```
+
+   That leaves `$X/dump.sql` and `$X/photos`. It stops if a file is missing or damaged.
+3. After step 4 has cleaned up the photos, upload them to the new account's bucket:
+
+   ```sh
+   scripts/restore/upload-photos.sh $X/photos offroast-backups --remote
+   ```
+
+To only test a copy, run `scripts/restore/offsite.sh test FOLDER`. It deletes everything it opened.
 
 ### From the off-site copy
 

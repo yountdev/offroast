@@ -5,12 +5,11 @@ import { saveEmailLimits } from "../../src/lib/email-quota";
 import { inMaintenance } from "../../src/lib/maintenance";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
+import { copyOffsite, type OffsiteEnv } from "./offsite";
 import { readUsage, watchUsage } from "./usage";
 
-interface BackupEnv {
+interface BackupEnv extends OffsiteEnv {
   BACKUP: Workflow;
-  DB: D1Database;
-  DUMPS: R2Bucket;
   EMAIL: SendEmail;
   ACCOUNT_ID: string;
   DATABASE_ID: string;
@@ -56,6 +55,22 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
           env,
           "Off Roast backup failed",
           `The database backup for ${keys[0]} failed: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
+        );
+      });
+      throw error;
+    }
+
+    // Maintenance skips the dump, so there may be nothing to copy.
+    if (inMaintenance(env)) return;
+    try {
+      const day = new Date(event.timestamp).toISOString().slice(0, 10);
+      console.log("Off-site copy:", await copyOffsite(env, step, keys[0]!, day));
+    } catch (error) {
+      await step.do("Email the owner about the off-site copy", async () => {
+        await emailOwner(
+          env,
+          "Off Roast's off-site backup failed",
+          `This month's copy to Backblaze failed: ${error instanceof Error ? error.message : "unknown error"}\n\nThe nightly database backup in Cloudflare was saved. The off-site copy is tried again tomorrow night with a new one.`,
         );
       });
       throw error;

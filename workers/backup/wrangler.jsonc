@@ -8,7 +8,11 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "offroast", "database_id": "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8" }
   ],
-  "r2_buckets": [{ "binding": "DUMPS", "bucket_name": "offroast-dumps" }],
+  "r2_buckets": [
+    { "binding": "DUMPS", "bucket_name": "offroast-dumps" },
+    // Only read, for the off-site copy.
+    { "binding": "PHOTOS", "bucket_name": "offroast-backups" }
+  ],
   "send_email": [{ "name": "EMAIL", "destination_address": "owner@example.com" }],
   "workflows": [
     {
@@ -25,7 +29,12 @@
     "OWNER_EMAIL": "owner@example.com",
     "MAIL_FROM": "coffee@example.com",
     "ORIGIN": "https://coffee.example.com",
-    "MAINTENANCE": "0"
+    "MAINTENANCE": "0",
+    // "1" copies the backups to Backblaze once a month. Set it in ../../wrangler.jsonc too. See "Backups" in the README.
+    "OFFSITE": "0",
+    "OFFSITE_RECIPIENT": "",
+    "B2_BUCKET_ID": "",
+    "B2_UPLOAD_KEY_ID": ""
   },
   "observability": { "enabled": true }
 }
