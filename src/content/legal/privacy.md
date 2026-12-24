@@ -12,7 +12,7 @@ The rest of this page has the details.
 
 Off Roast is a small app run by an independent developer in the United States. It has no ads, it doesn’t track you across other sites, and your data is never sold.
 
-For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app). Messages arrive through Cloudflare in the developer’s personal inbox at another email provider, and are kept only as long as needed to handle your request.
+For privacy questions or requests, email [privacy@offroast.app](mailto:privacy@offroast.app). Messages arrive through Cloudflare in the developer’s personal inbox at another email provider. They’re kept as a record of your request, and deleted when they’re no longer needed or if you ask.
 
 You must be at least 13 to have an account. If a child under 13 has one, email us and we’ll delete it.
 
