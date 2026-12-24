@@ -47,7 +47,16 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
 
-    // On its own, so neither this nor the backups can stop the other. The app's nightly check notices if lists stop.
+    let failed: { error: unknown } | undefined;
+    try {
+      const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));
+      console.log(`Dumps written: ${saved.join(", ") || "none, already saved or down for maintenance"}`);
+    } catch (error) {
+      failed = { error };
+    }
+
+    // After the dump, so a night's list is always newer than its copy. On its own, so neither can stop the other.
+    // The app's nightly check notices if lists stop.
     if (!inMaintenance(env)) {
       try {
         console.log("Removal list:", await saveRemovals(env, step));
@@ -56,10 +65,8 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
       }
     }
 
-    try {
-      const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));
-      console.log(`Dumps written: ${saved.join(", ") || "none, already saved or down for maintenance"}`);
-    } catch (error) {
+    if (failed) {
+      const { error } = failed;
       await step.do("Email the owner", async () => {
         await emailOwner(
           env,

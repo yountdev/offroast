@@ -206,8 +206,8 @@ delete the old database within 90 days, since it holds members' data too.
    scripts/restore/offsite.sh open ~/Downloads/2027-01-01 $X
    ```
 
-   That leaves `$X/dump.sql`, `$X/photos` and `$X/removals.json`. It stops if a file is missing or damaged, and warns if there's no
-   removal list or it's older than the copy. If it's interrupted while unpacking, it deletes all three, so run it again. Go on from the reorder command in "From a dump".
+   That leaves `$X/dump.sql`, `$X/photos` and `$X/removals.json`. It stops if a file is missing or damaged, or the removal
+   list is older than the copy, and warns if there's no list. If it's interrupted while unpacking, it deletes all three, so run it again. Go on from the reorder command in "From a dump".
 3. After step 4 has cleaned up the photos, upload them to the new account's bucket:
 
    ```sh
@@ -229,6 +229,9 @@ If there's no `ledger` folder, no account had been purged when the copy was made
 
 With the list, accounts that were removed, or already due to be, are deleted. Accounts still in their 7 days when it was made get 7 more, because
 they may have canceled later. The script names those whose date has passed. To delete them now, run it again with `--delete` and their ids.
+
+The script stops if the list can't be right: it's older than the copy, it was made when accounts were missing, or it lacks accounts from the copy's
+purge list. A list made after the live database was damaged looks like that. Use the list from an earlier night, or leave out `--removals`.
 
 Before uploading the photos, add the accounts under `ADD TO THE PURGE LIST` to the unpacked list, so a later restore deletes them too:
 

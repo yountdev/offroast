@@ -110,7 +110,8 @@ function untar(archive: Uint8Array): Record<string, string> {
 
 test("copies the database, photos and purge list so they can be opened again", async () => {
   const { files, request } = backblaze();
-  expect(await copy(env(), request)).toBe("copied 3 photos in 4 files");
+  const uploaded = new Date(Date.now() - 60_000);
+  expect(await copy(env({ DUMPS: dumps(undefined, uploaded) }), request)).toBe("copied 3 photos in 4 files");
   expect([...files.keys()]).toEqual(["db.sql.gz", "photos-001.tar", "photos-002.tar", "photos-003.tar", "manifest.json"].map((name) => `${DAY}/${name}.age`));
 
   expect(gunzipSync(await open(files.get(`${DAY}/db.sql.gz.age`)!)).toString()).toBe(dumpOf(PHOTOS));
@@ -118,7 +119,7 @@ test("copies the database, photos and purge list so they can be opened again", a
   expect(opened).toEqual({ ...Object.fromEntries(PHOTOS.map((name) => [name, `photo ${name}`])), [PURGED]: "2026-12-30" });
 
   const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
-  expect(manifest).toMatchObject({ version: 1, dump: KEY, tables: 10, photos: 3, missing: 0, purged: 1 });
+  expect(manifest).toMatchObject({ version: 1, dump: KEY, saved: uploaded.toISOString(), tables: 10, photos: 3, missing: 0, purged: 1 });
   for (const { name, bytes, sha256 } of manifest.files) {
     const data = files.get(`${DAY}/${name}`)!;
     expect([data.length, createHash("sha256").update(data).digest("hex")]).toEqual([bytes, sha256]);
@@ -300,6 +301,7 @@ const listIn = async (files: Map<string, Uint8Array>) => JSON.parse((await open(
 test("the removal list has scrambled ids and dates, and nothing else", async () => {
   await addUser(7, "2027-01-05T12:00:00.000Z");
   await addUser(8, null);
+  await d1.bucket.put(`${PURGED_PREFIX}.DS_Store`, "x");
   const { files, request } = backblaze();
   const { results, step } = steps();
   expect(await saveRemovals(env(), step, request)).toBe("1 removed, 1 waiting");
@@ -309,6 +311,7 @@ test("the removal list has scrambled ids and dates, and nothing else", async () 
   expect(list).toEqual({
     version: 1,
     made: expect.stringContaining(today),
+    accounts: 3,
     removed: [{ id: "a".repeat(64), date: today }],
     waiting: [{ id: await hashOf(7), due: "2027-01-05T12:00:00.000Z" }],
   });
@@ -378,6 +381,7 @@ test.each([
     if (finishes) await run;
     else await expect(run).rejects.toThrow("broken");
     expect([...files.keys()].some((name) => LIST.test(name))).toBe(failing !== "Save the removal list off-site");
+    if (failing !== "Save the dump" && !finishes) expect(ran.slice(0, 2)).toEqual(["Save the dump", "Save the removal list off-site"]);
     if (finishes) expect(ran).toEqual(expect.arrayContaining(["Save the dump", "Remember the off-site copy"]));
   } finally {
     vi.unstubAllGlobals();

@@ -91,7 +91,7 @@ export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), p
   if (!complete) throw new Error(`${key} doesn't look like a full dump`);
 
   const pieces: Piece[] = [];
-  const saved = new Set<string>();
+  const present = new Set<string>();
   for (const prefix of PREFIXES) {
     let bytes = 0;
     let piece: Piece | undefined;
@@ -103,16 +103,16 @@ export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), p
       }
       piece.end = name;
       bytes += size;
-      saved.add(name);
+      present.add(name);
     }
   }
 
-  const missing = [...wanted].filter((name) => !saved.has(name)).length;
+  const missing = [...wanted].filter((name) => !present.has(name)).length;
   // A few can be deleted between the dump and now.
   if (missing * 10 > wanted.size) throw new Error(`${missing} of the dump's ${wanted.size} photos are missing`);
   // The rest are counted piece by piece, by what was really copied.
   const outside = [...wanted].filter((name) => !pieces.some((piece) => inPiece(piece, name))).length;
-  return { tables, outside, pieces };
+  return { saved: dump.uploaded.toISOString(), tables, outside, pieces };
 }
 
 async function encrypt(recipient: string, data: Uint8Array) {
@@ -210,6 +210,8 @@ export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do"
   const manifest = {
     version: 1,
     dump: dumpKey,
+    /** When the dump was saved. The restore refuses a removal list older than this. */
+    saved: plan.saved,
     tables: plan.tables,
     photos: total("photos"),
     missing: plan.outside + total("missing"),

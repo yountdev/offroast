@@ -21,7 +21,7 @@ const encrypt = async (data: Uint8Array | string) => {
 };
 
 /** A copy as the backup Worker makes it. */
-async function makeCopy(name: string, { photos = 2, missing = 0, sql: extra = "", dump = "daily/x", files = { "images/bags/1.webp": "one", "users/2/images/bags/2.webp": "two" } as Record<string, string> } = {}) {
+async function makeCopy(name: string, { photos = 2, missing = 0, sql: extra = "", made = "2027-01-10T07:31:00.000Z", files = { "images/bags/1.webp": "one", "users/2/images/bags/2.webp": "two" } as Record<string, string> } = {}) {
   const folder = join(dir, name);
   mkdirSync(folder);
   const sql = `PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE bags (id INTEGER, image_key TEXT);\nINSERT INTO bags VALUES(1,'images/bags/1.webp');\nINSERT INTO bags VALUES(2,'users/2/images/bags/2.webp');\n${extra}`;
@@ -31,7 +31,7 @@ async function makeCopy(name: string, { photos = 2, missing = 0, sql: extra = ""
   const saved = { "db.sql.gz.age": await encrypt(gzipSync(sql)), "photos-001.tar.age": await encrypt(archive.finish()) };
   const list = Object.entries(saved).map(([file, data]) => ({ name: file, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") }));
   for (const [file, data] of Object.entries(saved)) writeFileSync(join(folder, file), data);
-  writeFileSync(join(folder, "manifest.json.age"), await encrypt(JSON.stringify({ version: 1, dump, tables: 1, photos, missing, purged: 1, files: list })));
+  writeFileSync(join(folder, "manifest.json.age"), await encrypt(JSON.stringify({ version: 1, dump: "daily/x", saved: made, tables: 1, photos, missing, purged: 1, files: list })));
   return folder;
 }
 
@@ -84,17 +84,20 @@ test("opens a good copy, and testing one leaves nothing behind", async () => {
 }, 30_000);
 
 const addList = async (folder: string, day: string, text?: string) =>
-  writeFileSync(join(folder, `${day}.removals.json.age`), await encrypt(text ?? JSON.stringify({ version: 1, made: `${day}T07:30:00.000Z`, removed: [], waiting: [] })));
+  writeFileSync(join(folder, `${day}.removals.json.age`), await encrypt(text ?? JSON.stringify({ version: 1, made: `${day.slice(-10)}T07:30:00.000Z`, accounts: 2, removed: [], waiting: [] })));
 
 test("opens the newest removal list, and says when there's none or it's too old", async () => {
-  const folder = await makeCopy("listed-removals", { dump: "daily/2027-01-10.sql.gz" });
+  const folder = await makeCopy("listed-removals");
   expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("WARNING: there's no removal list") });
   const without = join(dir, "without-list");
   expect(run(["open", folder, without]).status).toBe(0);
   expect(existsSync(join(without, "removals.json"))).toBe(false);
 
-  await addList(folder, "2027-01-09");
-  expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("WARNING: the list is older than the copy") });
+  // A minute before the copy is enough to be too old.
+  await addList(folder, "2027-01-10");
+  const old = run(["test", folder]);
+  expect(old).toMatchObject({ status: 1, text: expect.stringContaining("before the copy, which is from 2027-01-10T07:31:00.000Z") });
+  expect(old.text).toContain("go on without a list");
 
   await addList(folder, "2027-01-20");
   const out = join(dir, "with-list");
@@ -102,6 +105,35 @@ test("opens the newest removal list, and says when there's none or it's too old"
   expect(opened).toMatchObject({ status: 0, text: expect.stringContaining("Removal list from 2027-01-20: 0 removed, 0 waiting") });
   expect(opened.text).not.toContain("WARNING");
   expect(JSON.parse(readFileSync(join(out, "removals.json"), "utf8")).made).toContain("2027-01-20");
+}, 30_000);
+
+test("accepts the folder in a downloaded file's name, or the folder itself, but not two copies", async () => {
+  const good = await makeCopy("names");
+  const rename = (name: string, to: (file: string) => string) => {
+    const folder = join(dir, name);
+    for (const file of readdirSync(good)) {
+      mkdirSync(join(folder, to(file), ".."), { recursive: true });
+      cpSync(join(good, file), join(folder, to(file)));
+    }
+    return folder;
+  };
+  const prefixed = rename("prefixed", (file) => `2027-01-10_${file}`);
+  await addList(prefixed, "zz_2027-01-20");
+  await addList(prefixed, "removals_2027-01-21");
+  const nested = rename("nested", (file) => `2027-01-10/${file}`);
+  mkdirSync(join(nested, "removals"));
+  await addList(join(nested, "removals"), "2027-01-21");
+  for (const folder of [prefixed, nested]) expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("PASSED") });
+  expect(run(["test", prefixed]).text).toContain("Removal list from 2027-01-21");
+
+  cpSync(join(good, "manifest.json.age"), join(prefixed, "2027-02-10_manifest.json.age"));
+  expect(run(["test", prefixed])).toMatchObject({ status: 1, text: expect.stringContaining("more than one manifest.json.age") });
+}, 60_000);
+
+test("refuses a copy that doesn't say when it was made, if there's a list to compare", async () => {
+  const folder = await makeCopy("undated", { made: "" });
+  await addList(folder, "2027-01-20");
+  expect(run(["test", folder])).toMatchObject({ status: 1, text: expect.stringContaining("doesn't say when") });
 }, 30_000);
 
 test("a removal list that can't be read stops it before anything is unpacked", async () => {

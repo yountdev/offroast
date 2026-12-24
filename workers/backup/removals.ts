@@ -3,30 +3,39 @@ import { PURGED_DAYS, PURGED_PREFIX, purgedKey } from "../../src/lib/auth/purged
 import { listed, upload, type OffsiteEnv } from "./offsite";
 
 const DAY = 86_400_000;
-/** Short, because the dump waits for it. The next night tries again. */
+/** Short, because the monthly copy waits for it. The next night tries again. */
 const RETRIES = { retries: { limit: 3, delay: "30 seconds", backoff: "constant" }, timeout: "1 minute" } as const;
 
 /** Read by scripts/restore/removals.mjs. Ids are hashes, as on the purge list. */
 export interface RemovalList {
   version: 1;
   made: string;
+  /** Every account there was. Too few means the database was damaged, and the list can't be trusted. */
+  accounts: number;
   removed: { id: string; date: string }[];
   waiting: { id: string; due: string }[];
 }
 
 export async function listRemovals(env: Pick<OffsiteEnv, "DB" | "PHOTOS">, now: number): Promise<RemovalList> {
-  // Waiting accounts first. One removed in between is then on both parts, never on neither.
+  // Counted first, so an account removed or added since then never makes the count look too low.
+  const accounts = (await env.DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<number>("n"))!;
+  // Then waiting accounts. One removed in between is then on both parts, never on neither.
   const { results } = await env.DB.prepare("SELECT webauthn_user_id, deleting_at FROM users WHERE id > 0 AND deleting_at IS NOT NULL ORDER BY deleting_at")
     .all<{ webauthn_user_id: ArrayBuffer; deleting_at: string }>();
   const waiting = await Promise.all(
     results.map(async (user) => ({ id: (await purgedKey(user.webauthn_user_id)).slice(PURGED_PREFIX.length), due: user.deleting_at })),
   );
   const removed: RemovalList["removed"] = [];
+  let skipped = 0;
   for await (const { key, uploaded } of listed(env.PHOTOS, PURGED_PREFIX)) {
+    const id = key.slice(PURGED_PREFIX.length);
+    // A stray file, such as .DS_Store, would make the restore refuse the whole list.
+    if (!/^[0-9a-f]{64}$/.test(id)) skipped++;
     // The app forgets these at the same age, but later in the night.
-    if (uploaded.getTime() >= now - PURGED_DAYS * DAY) removed.push({ id: key.slice(PURGED_PREFIX.length), date: uploaded.toISOString().slice(0, 10) });
+    else if (uploaded.getTime() >= now - PURGED_DAYS * DAY) removed.push({ id, date: uploaded.toISOString().slice(0, 10) });
   }
-  return { version: 1, made: new Date(now).toISOString(), removed, waiting };
+  if (skipped) console.error(`Files on the purge list that aren't scrambled ids: ${skipped}`);
+  return { version: 1, made: new Date(now).toISOString(), accounts, removed, waiting };
 }
 
 /** Saves who has been removed to Backblaze every night, since the monthly copy only knows about earlier ones. */

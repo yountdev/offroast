@@ -52,7 +52,7 @@ const owned = (db: DatabaseSync, id: number) =>
 
 async function scrub(restored: DatabaseSync, options: Omit<Parameters<typeof planScrub>[1], "now">) {
   const plan = await planScrub(restored, { ...options, now: NOW });
-  await applyScrub(restored, plan.sql, plan.gone);
+  await applyScrub(restored, plan);
   return { ...plan, text: plan.report.join("\n") };
 }
 
@@ -283,11 +283,15 @@ test.each([true, false])("a second run finds nothing left (live database readabl
 test("the trial run refuses a copy that isn't clean", async () => {
   const purged = await list("gone");
   const clear = "DELETE FROM devices; DELETE FROM sessions; DELETE FROM login_tokens; DELETE FROM auth_challenges;\n";
-  await expect(applyScrub(database([{ id: 2, key: "gone" }]), clear, purged)).rejects.toThrow("purge list is still there");
-  await expect(applyScrub(database([{ id: 2, key: "a" }]), "", purged)).rejects.toThrow("devices isn't empty");
+  await expect(applyScrub(database([{ id: 2, key: "gone" }]), { sql: clear, gone: purged })).rejects.toThrow("purge list or removal list is still there");
+  await expect(applyScrub(database([{ id: 2, key: "a" }]), { sql: "", gone: purged })).rejects.toThrow("devices isn't empty");
   const broken = database([{ id: 2, key: "a" }]);
   broken.exec("PRAGMA foreign_keys = OFF; UPDATE bags SET order_id = 99");
-  await expect(applyScrub(broken, clear, purged)).rejects.toThrow("point to missing ones");
+  await expect(applyScrub(broken, { sql: clear, gone: purged })).rejects.toThrow("point to missing ones");
+
+  // An account that's only on the removal list counts too.
+  const plan = await planScrub(database([{ id: 2, key: "gone" }]), { purged: new Set(), removals: await removals(["gone"], {}), now: NOW });
+  await expect(applyScrub(database([{ id: 2, key: "gone" }]), { ...plan, sql: clear })).rejects.toThrow("removal list is still there");
 });
 
 test("warns when the backup is older than the purge list goes back", async () => {
@@ -317,10 +321,10 @@ test("a photo the live database still uses is never listed", async () => {
 const MADE = "2027-01-18T07:30:00.000Z";
 const days = (n: number, from = MADE) => new Date(Date.parse(from) + n * 86_400_000).toISOString();
 /** Reads the list the way the script does. */
-async function removals(removed: string[], waiting: Record<string, string>, made = MADE) {
+async function removals(removed: string[], waiting: Record<string, string>, { made = MADE, accounts = 100 } = {}) {
   let list: ReturnType<typeof readRemovals>;
   const entries = await Promise.all(Object.entries(waiting).map(async ([key, due]) => ({ id: await hash(key), due })));
-  const text = JSON.stringify({ version: 1, made, removed: await Promise.all(removed.map(async (key) => ({ id: await hash(key), date: "2027-01-17" }))), waiting: entries });
+  const text = JSON.stringify({ version: 1, made, accounts, removed: await Promise.all(removed.map(async (key) => ({ id: await hash(key), date: "2027-01-17" }))), waiting: entries });
   await folder({ list: text }, (dir) => void (list = readRemovals(join(dir, "list"))));
   return list!;
 }
@@ -329,7 +333,7 @@ const deleting = (db: DatabaseSync) => Object.fromEntries(all(db, "SELECT id, de
 test("the removal list deletes accounts removed since the copy, or already due when it was made", async () => {
   const people = [{ id: 1, key: "a" }, { id: 2, key: "removed" }, { id: 3, key: "due", deleting: days(-0.1) }, { id: 4, key: "purged" }];
   const restored = database(people);
-  const { report, text } = await scrub(restored, { purged: await list("purged"), removals: await removals(["removed", "elsewhere"], { due: days(-0.1) }) });
+  const { report, text } = await scrub(restored, { purged: await list("purged"), purgedDates: new Map([[await hash("purged"), "2026-10-01"]]), removals: await removals(["removed", "elsewhere"], { due: days(-0.1) }) });
   expect(deleting(restored)).toEqual({ 1: null });
   expect(owned(restored, 2).every((n) => n === 0)).toBe(true);
   expect(text).toContain("Delete accounts on the purge list: 1 (account 4)");
@@ -344,7 +348,7 @@ test("accounts still waiting get 7 more days, and only the passed ones are point
   const restored = database(people);
   const { text } = await scrub(restored, { purged: new Set(), removals: await removals([], { "asked-after-copy": days(1), "asked-before": days(1), later: days(6) }) });
   expect(deleting(restored)).toEqual({ 1: null, 2: LATER, 3: LATER, 4: LATER });
-  expect(text).toContain("Carry over a deletion that was canceled: 0");
+  expect(text).not.toContain("so they canceled");
   expect(text).toContain("their deletion date has passed since the removal list was made: 2 (account 2, 3)");
 
   const again = await scrub(restored, { purged: new Set(), removals: await removals([], { "asked-after-copy": days(1), "asked-before": days(1), later: days(6) }) });
@@ -357,18 +361,18 @@ test("a deletion that was canceled before the list was made stays canceled", asy
   const restored = database(people);
   const { text } = await scrub(restored, { purged: new Set(), removals: await removals([], {}) });
   expect(deleting(restored)).toEqual({ 1: null, 2: LATER > days(8) ? LATER : days(8) });
-  expect(text).toContain("Carry over a deletion that was canceled: 1 (account 1)");
+  expect(text).toMatch(/^CHECK: keeping accounts .* so they canceled: 1 \(account 1\)/m);
 });
 
-test("flags a removal list that's older than the backup, and won't mix one with before.sql", async () => {
-  const old = await removals([], {}, days(-1, BACKUP));
-  expect((await scrub(database([{ id: 1, key: "a" }]), { purged: new Set(), removals: old })).text).toContain("CHECK: the removal list is older than the backup");
-  expect((await scrub(database([{ id: 1, key: "a" }]), { purged: new Set(), removals: await removals([], {}) })).text).not.toContain("older than the backup");
+test("refuses a removal list that's even minutes older than the backup, and won't mix one with before.sql", async () => {
+  const old = await removals([], {}, { made: days(-0.001, BACKUP) });
+  await expect(scrub(database([{ id: 1, key: "a" }]), { purged: new Set(), removals: old })).rejects.toThrow("older than the backup");
+  await scrub(database([{ id: 1, key: "a" }]), { purged: new Set(), removals: await removals([], {}, { made: days(0.001, BACKUP) }) });
   await expect(planScrub(database([]), { before: database([]), purged: new Set(), removals: old })).rejects.toThrow("only one of them");
 });
 
 test("the command uses the removal list", async () => {
-  const text = JSON.stringify({ version: 1, made: MADE, removed: [{ id: await hash("gone"), date: "2027-01-17" }], waiting: [] });
+  const text = JSON.stringify({ version: 1, made: MADE, accounts: 1, removed: [{ id: await hash("gone"), date: "2027-01-17" }], waiting: [] });
   await folder({ "restored.sql": dump(database([{ id: 1, key: "a" }, { id: 2, key: "gone" }])), list: text }, async (dir) => {
     const cli = (...args: string[]) => promisify(execFile)(process.execPath, ["scripts/restore/scrub.mjs", join(dir, "restored.sql"), "--purged", "none", "--removals", join(dir, "list"), ...args]);
     const { stdout, stderr } = await cli("--no-before");
@@ -380,13 +384,15 @@ test("the command uses the removal list", async () => {
 
 test("only a whole removal list is accepted", async () => {
   const id = "a".repeat(64);
-  const good = { version: 1, made: MADE, removed: [{ id, date: "2027-01-17" }], waiting: [{ id, due: MADE }] };
+  const good = { version: 1, made: MADE, accounts: 3, removed: [{ id, date: "2027-01-17" }], waiting: [{ id, due: MADE }] };
   const bad = {
     cut: JSON.stringify(good).slice(0, -5),
     empty: "",
     nothing: "null",
     version: JSON.stringify({ ...good, version: 2 }),
     made: JSON.stringify({ ...good, made: "yesterday" }),
+    noAccounts: JSON.stringify({ ...good, accounts: undefined }),
+    fewer: JSON.stringify({ ...good, accounts: -1 }),
     noRemoved: JSON.stringify({ ...good, removed: undefined }),
     noWaiting: JSON.stringify({ ...good, waiting: undefined }),
     id: JSON.stringify({ ...good, removed: [{ id: "x", date: "2027-01-17" }] }),
@@ -396,6 +402,48 @@ test("only a whole removal list is accepted", async () => {
   };
   await folder({ ...bad, good: JSON.stringify(good) }, (dir) => {
     for (const name of Object.keys(bad)) expect(() => readRemovals(join(dir, name)), name).toThrow(/removal list|can't be read/);
-    expect(readRemovals(join(dir, "good"))).toEqual({ made: MADE, removed: new Set([id]), waiting: new Map() });
+    expect(readRemovals(join(dir, "good"))).toEqual({ made: MADE, accounts: 3, removed: new Set([id]), waiting: new Map() });
   });
+});
+
+test("stops at a removal list made after the live database was wiped", async () => {
+  const people = [{ id: 1, key: "a" }, { id: 2, key: "waiting", deleting: days(1) }, { id: 3, key: "gone" }];
+  const plan = async (accounts: number, removed: string[] = []) => planScrub(database(people), { purged: new Set(), removals: await removals(removed, {}, { accounts }), now: NOW });
+  await expect(plan(0)).rejects.toThrow("There were 0 accounts when the removal list was made, but at least 3 were expected");
+  await expect(plan(2)).rejects.toThrow("may have been damaged");
+  await plan(3);
+  // One fewer is right when it was removed.
+  await plan(2, ["gone"]);
+});
+
+test("stops at a removal list that lacks accounts from the backup's purge list", async () => {
+  const plan = async (date?: string, removed: string[] = []) =>
+    planScrub(database([{ id: 1, key: "a" }]), { purged: await list("old"), purgedDates: new Map(date ? [[await hash("old"), date]] : []), removals: await removals(removed, {}), now: NOW });
+  await expect(plan("2027-01-10")).rejects.toThrow("missing 1 accounts that are on the backup's purge list");
+  await expect(plan()).rejects.toThrow("missing 1 accounts");
+  await plan("2027-01-10", ["old"]);
+  // Dropped from the list after 100 days, or purged after the list was made that day.
+  await plan("2026-10-01");
+  await plan("2027-01-18");
+});
+
+test("the command reads purge dates from the folder, and flags a list that's days old", async () => {
+  const id = await hash("old");
+  const at = (time: number) => new Date(time).toISOString();
+  const made = at(Date.now() - 3 * 86_400_000);
+  const entry = (removed: object[]) => JSON.stringify({ version: 1, made, accounts: 1, removed, waiting: [] });
+  const date = at(Date.now() - 9 * 86_400_000).slice(0, 10);
+  const files = { "restored.sql": dump(database([])), lacking: entry([]), whole: entry([{ id, date }]), [`purged/${id}`]: `${date}\n`, [`ancient/${id}`]: "2020-01-01\n" };
+  await folder(files, async (dir) => {
+    const cli = (purged: string, name: string) => promisify(execFile)(process.execPath, ["scripts/restore/scrub.mjs", join(dir, "restored.sql"), "--no-before", "--purged", join(dir, purged), "--removals", join(dir, name)]);
+    await expect(cli("purged", "lacking")).rejects.toThrow("missing 1 accounts");
+    await cli("ancient", "lacking");
+    expect((await cli("purged", "whole")).stderr).toContain("CHECK: the removal list is from");
+  });
+});
+
+test("only flags the list's age after 2 days", async () => {
+  const text = async (now: number) => (await planScrub(database([{ id: 1, key: "a" }]), { purged: new Set(), removals: await removals([], {}), now })).report.join("\n");
+  expect(await text(Date.parse(days(1.9)))).not.toContain("the removal list is from");
+  expect(await text(Date.parse(days(2.1)))).toContain("CHECK: the removal list is from 2027-01-18");
 });
