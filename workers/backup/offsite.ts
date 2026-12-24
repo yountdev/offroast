@@ -9,7 +9,7 @@ export interface OffsiteEnv {
   DUMPS: R2Bucket;
   /** A Worker's bucket access can't be read-only, so the type is. */
   PHOTOS: Pick<R2Bucket, "list" | "get">;
-  /** "1" turns the monthly copy on. */
+  /** "1" turns the monthly copy and the nightly removal list on. */
   OFFSITE?: string;
   OFFSITE_RECIPIENT: string;
   B2_BUCKET_ID: string;
@@ -45,7 +45,7 @@ interface Uploaded {
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 
-async function* listed(bucket: OffsiteEnv["PHOTOS"], prefix: string, startAfter?: string) {
+export async function* listed(bucket: OffsiteEnv["PHOTOS"], prefix: string, startAfter?: string) {
   let cursor: string | undefined;
   do {
     const page = await bucket.list({ prefix, ...(cursor ? { cursor } : { startAfter }) });
@@ -123,7 +123,7 @@ async function encrypt(recipient: string, data: Uint8Array) {
   return age.encrypt(data);
 }
 
-async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: typeof fetch) {
+export async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: typeof fetch) {
   const file = (await encrypt(env.OFFSITE_RECIPIENT, data)) as Uint8Array<ArrayBuffer>;
   const sha1 = hex(await crypto.subtle.digest("SHA-1", file));
   const session = await signIn({ keyId: env.B2_UPLOAD_KEY_ID, key: env.B2_UPLOAD_KEY!, bucketId: env.B2_BUCKET_ID }, ["writeFiles"], request);

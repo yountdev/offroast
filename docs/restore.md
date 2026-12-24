@@ -198,15 +198,16 @@ delete the old database within 90 days, since it holds members' data too.
 ### Open a copy from Backblaze
 
 1. In Backblaze's **Browse Files**, download every file in the newest dated folder into a new folder. If it has no `manifest.json.age`, that copy
-   wasn't finished, so use the one before.
+   wasn't finished, so use the one before. Then download the newest file in the `removals` folder into the same new folder. It lists
+   accounts removed since the copy was made.
 2. With `age` installed, check and unpack it. It asks for the private key and never saves it. Pasting the whole key file works too:
 
    ```sh
    scripts/restore/offsite.sh open ~/Downloads/2027-01-01 $X
    ```
 
-   That leaves `$X/dump.sql` and `$X/photos`. It stops if a file is missing or damaged. If it's
-   interrupted while unpacking, it deletes both, so run it again. Go on from the reorder command in "From a dump".
+   That leaves `$X/dump.sql`, `$X/photos` and `$X/removals.json`. It stops if a file is missing or damaged, and warns if there's no
+   removal list or it's older than the copy. If it's interrupted while unpacking, it deletes all three, so run it again. Go on from the reorder command in "From a dump".
 3. After step 4 has cleaned up the photos, upload them to the new account's bucket:
 
    ```sh
@@ -217,18 +218,30 @@ To only test a copy, run `scripts/restore/offsite.sh test FOLDER`. It deletes ev
 
 ### From the off-site copy
 
-If the Cloudflare account is gone, there's no `before.sql`, and the purge list is the one saved with the photos. Unpack them into `$X/photos`,
+If the Cloudflare account is gone, there's no `before.sql`, and the purge list is the one saved with the photos. The nightly removal list adds accounts removed since. Unpack the photos into `$X/photos`,
 and in step 4 run this before uploading them:
 
 ```sh
-node scripts/restore/scrub.mjs $X/restored.sql --no-before --purged $X/photos/ledger/purged --photos $X/photos > $X/scrub.sql
+node scripts/restore/scrub.mjs $X/restored.sql --no-before --purged $X/photos/ledger/purged --removals $X/removals.json --photos $X/photos > $X/scrub.sql
 ```
 
-If there's no `ledger` folder, no account had been purged when the copy was made, so use `--purged none`.
+If there's no `ledger` folder, no account had been purged when the copy was made, so use `--purged none`. Without a removal list, leave out `--removals`.
+
+With the list, accounts that were removed, or already due to be, are deleted. Accounts still in their 7 days when it was made get 7 more, because
+they may have canceled later. The script names those whose date has passed. To delete them now, run it again with `--delete` and their ids.
+
+Before uploading the photos, add the accounts under `ADD TO THE PURGE LIST` to the unpacked list, so a later restore deletes them too:
+
+```sh
+mkdir -p $X/photos/ledger/purged
+date -u +%F > $X/photos/ledger/purged/NAME
+```
+
+`NAME` is the part after `ledger/purged/`. `upload-photos.sh` uploads these with the photos.
 
 `--photos` lists the unpacked photos that no bag uses, such as a deleted account's. Read the list, then run the command again with
-`--delete-photos` added, so they aren't uploaded. This takes the place of deleting photos in step 5. Accounts deleted after the
-copy was made aren't on its list, and nothing else records them.
+`--delete-photos` added, so they aren't uploaded. This takes the place of deleting photos in step 5. Without a removal
+list, nothing records accounts deleted after the copy was made.
 
 ## From a JSON backup
 

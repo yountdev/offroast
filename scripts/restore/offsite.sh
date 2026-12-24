@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: offsite.sh test FOLDER        checks a downloaded Backblaze copy, then deletes what it opened
-#        offsite.sh open FOLDER OUT    also keeps OUT/dump.sql and OUT/photos
+#        offsite.sh open FOLDER OUT    also keeps OUT/dump.sql, OUT/photos and OUT/removals.json
+# Put the newest file from the removals folder at Backblaze in FOLDER too. It lists accounts removed since the copy.
 # The private key is pasted in and never saved. Pasting the whole key file works too.
 set -euo pipefail
 usage() { echo "Usage: offsite.sh test FOLDER, or offsite.sh open FOLDER OUT" >&2; exit 1; }
@@ -13,7 +14,7 @@ finish() {
   # First, so a second Ctrl-C or a closed window can't leave members' data behind.
   trap "" INT TERM HUP QUIT
   rm -rf "$TMP"
-  if [ "$STAGE" = unpacking ]; then rm -rf "$OUT/dump.sql" "$OUT/photos"; fi
+  if [ "$STAGE" = unpacking ]; then rm -rf "$OUT/dump.sql" "$OUT/photos" "$OUT/removals.json"; fi
   if [ -n "$TTY" ]; then
     # Throws away anything pasted after the key, or the shell would show it, run it and save it in its history.
     sleep 0.3
@@ -33,7 +34,7 @@ umask 077
 mkdir -p "$OUT"
 # A broken link doesn't count as existing, so links are checked too.
 absent() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
-absent "$OUT/dump.sql" && absent "$OUT/photos" || fail "$OUT already has a dump.sql or photos"
+absent "$OUT/dump.sql" && absent "$OUT/removals.json" && absent "$OUT/photos" || fail "$OUT already has a dump.sql, photos or removals.json"
 [ -f "$FROM/manifest.json.age" ] || fail "No manifest.json.age in $FROM, so this copy wasn't finished"
 
 # -icanon, because a terminal cuts lines at 1,024 characters and the public key in a key file is longer.
@@ -52,9 +53,19 @@ field() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"
 node -e 'for (const f of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).files) console.log(`${f.sha256}  ${f.name}`)' "$TMP/manifest.json" > "$TMP/sums"
 (cd "$FROM" && shasum -a 256 --check --quiet "$TMP/sums") || fail "A file is missing or damaged. Download it again."
 
+# The names are dates, so the last one is the newest.
+LIST=
+for file in "$FROM"/*.removals.json.age; do [ ! -f "$file" ] || LIST=$(basename "$file"); done
+if [ -n "$LIST" ]; then
+  decrypt "$LIST" > "$TMP/list.json" && node "$(dirname "$0")/removals.mjs" "$TMP/list.json" "$(field dump)" > "$TMP/about" || fail "$LIST can't be used. Download it again, or use the one from the night before."
+else
+  echo "WARNING: there's no removal list in $FROM, so accounts removed after this copy was made would come back. Download the newest file from the removals folder at Backblaze." > "$TMP/about"
+fi
+
 # Again, since another run can have made them during the prompt. mkdir also fails if photos is there.
-absent "$OUT/dump.sql" && mkdir "$OUT/photos" 2>/dev/null || fail "$OUT already has a dump.sql or photos"
+absent "$OUT/dump.sql" && absent "$OUT/removals.json" && mkdir "$OUT/photos" 2>/dev/null || fail "$OUT already has a dump.sql, photos or removals.json"
 [ "$1" = test ] || STAGE=unpacking
+[ "$1" = test ] || [ -z "$LIST" ] || cp "$TMP/list.json" "$OUT/removals.json"
 decrypt db.sql.gz.age | gunzip > "$OUT/dump.sql"
 while read -r _ name; do
   case "$name" in photos-*) decrypt "$name" | tar -x -C "$OUT/photos" ;; esac
@@ -62,6 +73,7 @@ done < "$TMP/sums"
 KEY=
 [ "$1" = test ] || STAGE=unpacked
 
+cat "$TMP/about"
 sqlite3 -bail "$TMP/test.db" < "$OUT/dump.sql"
 [ "$(sqlite3 "$TMP/test.db" 'PRAGMA integrity_check')" = ok ] || fail "The database is damaged"
 [ -z "$(sqlite3 "$TMP/test.db" 'PRAGMA foreign_key_check')" ] || fail "The database has broken links between tables"

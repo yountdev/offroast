@@ -6,6 +6,7 @@ import { inMaintenance } from "../../src/lib/maintenance";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { copyOffsite, type OffsiteEnv } from "./offsite";
+import { saveRemovals } from "./removals";
 import { readUsage, watchUsage } from "./usage";
 
 interface BackupEnv extends OffsiteEnv {
@@ -45,6 +46,15 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     const { env } = this;
     const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
+
+    // On its own, so neither this nor the backups can stop the other. The app's nightly check notices if lists stop.
+    if (!inMaintenance(env)) {
+      try {
+        console.log("Removal list:", await saveRemovals(env, step));
+      } catch (error) {
+        console.error("Removal list not saved, will retry tomorrow", error instanceof Error ? error.message : "unknown error");
+      }
+    }
 
     try {
       const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));

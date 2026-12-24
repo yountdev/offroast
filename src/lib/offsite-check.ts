@@ -2,7 +2,7 @@ import { OWNER_ID } from "./auth/users";
 import { call, signIn } from "./b2";
 
 /**
- * Checks from outside the backup Worker that a recent, locked copy exists at Backblaze,
+ * Checks from outside the backup Worker that a recent, locked copy and removal list exist at Backblaze,
  * so a backup Worker that is broken, stopped or deleted still gets noticed.
  */
 const DAY = 86_400_000;
@@ -61,6 +61,14 @@ export function findProblems(files: StoredFile[], now: number): string[] {
     const folder = newest.fileName.slice(0, newest.fileName.indexOf("/") + 1);
     const wrong = uploads.filter((file) => file.fileName.startsWith(folder) && !locked(file)).length;
     if (wrong) problems.push(`Files in the ${date(newest.uploadTimestamp)} copy that aren't locked for 85 days: ${wrong}. Check the bucket's Object Lock setting.`);
+  }
+  const list = uploads.filter((file) => file.fileName.endsWith(".removals.json.age")).sort((a, b) => b.uploadTimestamp - a.uploadTimestamp)[0];
+  if (!list) {
+    problems.push("Backblaze has no list of removed accounts.");
+  } else {
+    // Accounts are on it for 7 days before they're removed, so this leaves time to fix it.
+    if (now - list.uploadTimestamp > 3 * DAY) problems.push(`The newest list of removed accounts is from ${date(list.uploadTimestamp)}. There should be one every night. Check the offroast-backup Worker's logs in Cloudflare.`);
+    if (!locked(list)) problems.push("The newest list of removed accounts isn't locked for 85 days. Check the bucket's Object Lock setting.");
   }
   const old = uploads.filter((file) => now - file.uploadTimestamp > 89 * DAY).length;
   if (old) problems.push(`Files more than 89 days old: ${old}. The privacy page promises 90 at most. Check the bucket's Lifecycle Settings.`);

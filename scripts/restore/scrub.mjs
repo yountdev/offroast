@@ -6,14 +6,16 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "../../src/lib/auth/purged.ts";
+import { HASH, readRemovals } from "./removals.mjs";
 import { reorderDump } from "./reorder-dump.mjs";
 
-const USAGE = `Usage: node scripts/restore/scrub.mjs restored.sql --purged LIST (--before before.sql | --no-before) [--delete 12,34] [--photos DIR [--delete-photos]] > scrub.sql
+const USAGE = `Usage: node scripts/restore/scrub.mjs restored.sql --purged LIST (--before before.sql | --no-before [--removals removals.json]) [--delete 12,34] [--photos DIR [--delete-photos]] > scrub.sql
 
   restored.sql   an export of the restored database, after its migrations ran
   --purged       the purge list: a saved listing of ledger/purged/, a folder of its files, or "none" if there isn't one
   --before       an export of the live database from just before the restore
   --no-before    there isn't one, because it can't be read
+  --removals     the nightly removal list from Backblaze, for when the Cloudflare account is gone
   --delete       ids of restored accounts to delete as well, when they aren't on the purge list
   --photos       unpacked off-site photos. Lists the ones the cleaned database doesn't use
   --delete-photos  deletes the photos that --photos lists`;
@@ -30,7 +32,6 @@ export function loadDump(sql) {
   return db;
 }
 
-const HASH = /^[0-9a-f]{64}$/;
 const LIST_PAGE = 1000;
 
 /** Refuses anything that isn't clearly a whole list, since a missing entry brings a deleted account back. */
@@ -79,10 +80,12 @@ const passkeyIds = (db, userId) => db.prepare("SELECT id FROM passkeys WHERE use
 
 /**
  * @param {DatabaseSync} restored
- * @param {{ before?: DatabaseSync | null, purged: Set<string>, alsoDelete?: number[], now?: number }} options
- * @returns {Promise<{ sql: string, report: string[] }>} The report has ids and counts only, never an address.
+ * @param {{ before?: DatabaseSync | null, purged: Set<string>, removals?: ReturnType<typeof readRemovals> | null, alsoDelete?: number[], now?: number }} options
+ * @returns {Promise<{ sql: string, report: string[], gone: Set<string> }>} The report has ids and counts only, never an address. `gone` has every account on either list.
  */
-export async function planScrub(restored, { before = null, purged, alsoDelete = [], now = Date.now() }) {
+export async function planScrub(restored, { before = null, purged, removals = null, alsoDelete = [], now = Date.now() }) {
+  if (before && removals) throw new Error("before.sql is newer than any removal list, so use only one of them");
+  const gone = new Set([...purged, ...(removals?.removed ?? [])]);
   const tables = new Set(restored.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
   const absent = ["users", "passkeys", "sessions", "devices", "login_tokens", "auth_challenges", ...OWNED].filter((table) => !tables.has(table));
   if (absent.length) throw new Error(`The restored database is missing ${absent.join(", ")}. Deploy first, so its migrations run, then export it again.`);
@@ -112,9 +115,10 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
     sql.push(`DELETE FROM ${table};`);
   }
 
-  const doomed = [...current].filter(([, user]) => purged.has(user.hash) || alsoDelete.includes(user.id));
+  const doomed = [...current].filter(([, user]) => gone.has(user.hash) || alsoDelete.includes(user.id));
   const onList = doomed.filter(([, user]) => purged.has(user.hash)).map(([, user]) => user.id);
   report.push(`Delete accounts on the purge list: ${ids(onList)}`);
+  if (removals) report.push(`Delete accounts on the removal list from ${removals.made.slice(0, 10)}: ${ids(doomed.filter(([, user]) => removals.removed.has(user.hash) && !purged.has(user.hash)).map(([, user]) => user.id))}`);
   if (alsoDelete.length) report.push(`Delete accounts you chose: ${ids(alsoDelete)}`);
   const active = then ? doomed.filter(([key]) => then.has(key) && !(then.get(key).deleting_at <= nowIso && then.get(key).deleting_at)).map(([, user]) => user.id) : [];
   if (active.length) report.push(`CHECK: about to delete accounts that were still active before the restore: ${ids(active)}`);
@@ -191,15 +195,28 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
     // Any of these could have been canceled since the backup, and deleting can't be undone.
     // Skips dates that are already far enough off, so running this again finds nothing.
     const soon = new Date(now + (GRACE_DAYS - 1) * DAY).toISOString();
-    const closing = [...current].filter(([, user]) => user.deleting_at && user.deleting_at < soon);
+    if (removals) {
+      // Asked before the list was made but not on it, so they canceled. Someone who asked later can't be on it.
+      const asked = (user) => new Date(Date.parse(user.deleting_at) - GRACE_DAYS * DAY).toISOString();
+      const canceled = [...current].filter(([, user]) => user.deleting_at && asked(user) < removals.made && !removals.waiting.has(user.hash));
+      report.push(`Carry over a deletion that was canceled: ${ids(canceled.map(([, user]) => user.id))}`);
+      for (const [key, user] of canceled) {
+        sql.push(`UPDATE users SET deleting_at = NULL WHERE webauthn_user_id = X'${key}';`);
+        user.deleting_at = null;
+      }
+    }
+    const waiting = (user) => user.deleting_at || removals?.waiting.has(user.hash);
+    const closing = [...current].filter(([, user]) => waiting(user) && !(user.deleting_at >= soon));
     const until = new Date(now + GRACE_DAYS * DAY).toISOString();
     report.push(`Give accounts waiting to be deleted ${GRACE_DAYS} more days: ${ids(closing.map(([, user]) => user.id))}`);
     for (const [key] of closing) sql.push(`UPDATE users SET deleting_at = ${text(until)} WHERE webauthn_user_id = X'${key}';`);
+    const passed = [...current].filter(([, user]) => removals?.waiting.get(user.hash) <= new Date(now).toISOString()).map(([, user]) => user.id);
+    if (passed.length) report.push(`CHECK: their deletion date has passed since the removal list was made: ${ids(passed)}. They may have canceled after it. To delete them now, run this again with --delete and their ids.`);
     report.push(
       "TELL PEOPLE: these may be out of date, because the database from before the restore can't be read:",
       "  Email addresses. Someone who lost an old mailbox could have it work again.",
       "  Passkeys. One removed since the backup works again, for example on a lost phone.",
-      "  Account deletions asked for or canceled since the backup.",
+      `  Account deletions asked for or canceled since ${removals ? `the removal list was made, ${removals.made}` : "the backup"}.`,
       "  Accounts created since the backup are gone.",
       "CHECK: signup_mode, service_mode and invites are as they were at the time of the backup.",
     );
@@ -209,8 +226,9 @@ export async function planScrub(restored, { before = null, purged, alsoDelete = 
   const newest = restored.prepare("SELECT max(at) AS at FROM (SELECT max(created_at) AS at FROM security_events UNION ALL SELECT max(updated_at) FROM bags UNION ALL SELECT max(created_at) FROM users)").get().at;
   report.push(`Newest data in the backup: ${newest ?? "none"}`);
   if (newest && Date.parse(newest) < now - PURGED_DAYS * DAY) report.push(`CHECK: that's over ${PURGED_DAYS} days ago, and the purge list only goes back that far.`);
+  if (removals && newest > removals.made) report.push("CHECK: the removal list is older than the backup. Use the newest one from Backblaze.");
 
-  return { sql: sql.join("\n") + "\n", report };
+  return { sql: sql.join("\n") + "\n", report, gone };
 }
 
 /** Runs the plan on the local copy, so a problem shows up here and not on the real database. */
@@ -249,18 +267,19 @@ export function unusedPhotos(db, dir) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { purged: { type: "string" }, before: { type: "string" }, "no-before": { type: "boolean" }, delete: { type: "string" }, photos: { type: "string" }, "delete-photos": { type: "boolean" } },
+    options: { purged: { type: "string" }, before: { type: "string" }, "no-before": { type: "boolean" }, removals: { type: "string" }, delete: { type: "string" }, photos: { type: "string" }, "delete-photos": { type: "boolean" } },
   });
-  if (positionals.length !== 1 || !values.purged || Boolean(values.before) === Boolean(values["no-before"]) || (values["delete-photos"] && !values.photos)) throw new Error(USAGE);
+  if (positionals.length !== 1 || !values.purged || Boolean(values.before) === Boolean(values["no-before"]) || (values.removals && values.before) || (values["delete-photos"] && !values.photos)) throw new Error(USAGE);
   const alsoDelete = (values.delete?.split(",") ?? []).map(Number);
   if (alsoDelete.some((id) => !Number.isInteger(id) || id < 1)) throw new Error("--delete takes account ids, such as 12,34");
 
   const purged = readPurged(values.purged);
   const restored = loadDump(readFileSync(positionals[0], "utf8"));
   const before = values.before ? loadDump(readFileSync(values.before, "utf8")) : null;
-  const { sql, report } = await planScrub(restored, { before, purged, alsoDelete });
+  const removals = values.removals ? readRemovals(values.removals) : null;
+  const { sql, report, gone } = await planScrub(restored, { before, purged, removals, alsoDelete });
   console.error([`Purge list: ${purged.size} accounts${purged.size ? "" : ". CHECK: make sure it's really empty."}`, ...report].join("\n"));
-  await applyScrub(restored, sql, purged);
+  await applyScrub(restored, sql, gone);
   if (values.photos) {
     const unused = unusedPhotos(restored, values.photos);
     console.error([`${values["delete-photos"] ? "Deleted" : "Would delete, with --delete-photos,"} photos no bag uses: ${unused.length}`, ...unused.map((key) => `  ${key}`)].join("\n"));

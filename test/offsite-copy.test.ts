@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { Decrypter, generateHybridIdentity, generateX25519Identity, identityToRecipient } from "age-encryption";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { PURGED_PREFIX } from "../src/lib/auth/purged";
+import { readRemovals } from "../scripts/restore/removals.mjs";
+import { PURGED_PREFIX, purgedKey } from "../src/lib/auth/purged";
 import { MAX_IMAGE_BYTES } from "../src/lib/scrape-image";
 import { BackupWorkflow } from "../workers/backup/index";
 import { copyOffsite, planCopy, type OffsiteEnv } from "../workers/backup/offsite";
+import { listRemovals, saveRemovals } from "../workers/backup/removals";
 import { tarWriter } from "../workers/backup/tar";
 import { localD1 } from "./helpers/d1";
 
@@ -34,6 +36,7 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   await d1.reset();
+  await d1.db.prepare("DELETE FROM users WHERE id IN (7, 8)").run();
   for (const { key } of (await d1.bucket.list()).objects) await d1.bucket.delete(key);
   for (const name of PHOTOS) await d1.bucket.put(name, `photo ${name}`);
   await d1.bucket.put(PURGED, "2026-12-30");
@@ -252,7 +255,7 @@ test("stores no photo names or secrets in the workflow's history", async () => {
 });
 
 test("the photo bucket is never written to", () => {
-  const code = ["index", "offsite"].map((file) => readFileSync(`workers/backup/${file}.ts`, "utf8")).join("\n");
+  const code = ["index", "offsite", "removals"].map((file) => readFileSync(`workers/backup/${file}.ts`, "utf8")).join("\n");
   expect(code).toContain("PHOTOS");
   expect(code).not.toMatch(/PHOTOS\.(?!list|get)\w+/);
 });
@@ -286,4 +289,116 @@ test("a failed copy emails the owner and leaves the nightly dump alone", async (
   expect(send).toHaveBeenCalledOnce();
   expect(send.mock.calls[0]![0].subject).toBe("Off Roast's off-site backup failed");
   expect(send.mock.calls[0]![0].text).toContain("nightly database backup in Cloudflare was saved");
+});
+
+const addUser = (id: number, deleting: string | null) =>
+  d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', ?)").bind(id, `${id}@example.com`, new Uint8Array(32).fill(id), deleting).run();
+const hashOf = async (id: number) => (await purgedKey(new Uint8Array(32).fill(id))).slice(PURGED_PREFIX.length);
+const LIST = /^removals\/\d{4}-\d{2}-\d{2}\.removals\.json\.age$/;
+const listIn = async (files: Map<string, Uint8Array>) => JSON.parse((await open(files.get([...files.keys()].find((name) => LIST.test(name))!)!)).toString());
+
+test("the removal list has scrambled ids and dates, and nothing else", async () => {
+  await addUser(7, "2027-01-05T12:00:00.000Z");
+  await addUser(8, null);
+  const { files, request } = backblaze();
+  const { results, step } = steps();
+  expect(await saveRemovals(env(), step, request)).toBe("1 removed, 1 waiting");
+  expect([...files.keys()]).toEqual([expect.stringMatching(LIST)]);
+  const today = new Date().toISOString().slice(0, 10);
+  const list = await listIn(files);
+  expect(list).toEqual({
+    version: 1,
+    made: expect.stringContaining(today),
+    removed: [{ id: "a".repeat(64), date: today }],
+    waiting: [{ id: await hashOf(7), due: "2027-01-05T12:00:00.000Z" }],
+  });
+  expect(JSON.stringify(results)).not.toContain(await hashOf(7));
+
+  // What the restore script accepts has to match.
+  const dir = mkdtempSync(join(tmpdir(), "removals-"));
+  try {
+    writeFileSync(join(dir, "list"), JSON.stringify(list));
+    expect(readRemovals(join(dir, "list")).removed).toContain("a".repeat(64));
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("an empty removal list is still saved", async () => {
+  await d1.bucket.delete(PURGED);
+  const { files, request } = backblaze();
+  await saveRemovals(env(), steps().step, request);
+  expect(await listIn(files)).toMatchObject({ removed: [], waiting: [] });
+});
+
+test("an account removed while the list is made is on both parts, not neither", async () => {
+  await addUser(7, "2026-12-31T00:00:00.000Z");
+  const id = await hashOf(7);
+  const list = async (options?: R2ListOptions) => {
+    await d1.bucket.put(PURGED_PREFIX + id, "x");
+    await d1.db.prepare("DELETE FROM users WHERE id = 7").run();
+    return d1.bucket.list(options);
+  };
+  const made = await listRemovals({ DB: d1.db, PHOTOS: { ...env().PHOTOS, list } }, Date.now());
+  expect([made.waiting, made.removed].map((part) => part.some((entry) => entry.id === id))).toEqual([true, true]);
+});
+
+test("the list leaves out ids older than the 100 days the privacy page promises", async () => {
+  const count = async (days: number) => (await listRemovals(env(), Date.now() + days * 86_400_000)).removed.length;
+  expect([await count(99), await count(101)]).toEqual([1, 0]);
+});
+
+test("no list is made while it's off, or without a key", async () => {
+  const { request } = backblaze();
+  expect(await saveRemovals(env({ OFFSITE: "0" }), steps().step, request)).toBe("off");
+  await expect(saveRemovals(env({ B2_UPLOAD_KEY: undefined }), steps().step, request)).rejects.toThrow("B2_UPLOAD_KEY");
+  expect(request).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["the list fails", "Save the removal list off-site", true],
+  ["the dump fails", "Save the dump", false],
+  ["the monthly copy fails", "Look up the last off-site copy", false],
+])("when %s, the others still run", async (_, failing, finishes) => {
+  const { files, request } = backblaze();
+  vi.stubGlobal("fetch", request);
+  try {
+    const ran: string[] = [];
+    const step = {
+      do: async (name: string, ...rest: unknown[]) => {
+        if (name === failing) throw new Error("broken");
+        ran.push(name);
+        return name === "Save the dump" ? [KEY] : (rest.at(-1) as () => unknown)();
+      },
+    };
+    const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), {
+      env: { ...env(), EMAIL: { send: async () => ({}) }, OWNER_EMAIL: "o@example.com", MAIL_FROM: "a@example.com", ORIGIN: "https://a.example" },
+    });
+    const run = flow.run({ timestamp: new Date(`${DAY}T07:30:00Z`) } as never, step as never);
+    if (finishes) await run;
+    else await expect(run).rejects.toThrow("broken");
+    expect([...files.keys()].some((name) => LIST.test(name))).toBe(failing !== "Save the removal list off-site");
+    if (finishes) expect(ran).toEqual(expect.arrayContaining(["Save the dump", "Remember the off-site copy"]));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a list is saved on nights without a monthly copy, but not during maintenance", async () => {
+  await copy(env(), backblaze().request);
+  const night = async (extra: object) => {
+    const { files, request } = backblaze();
+    vi.stubGlobal("fetch", request);
+    try {
+      const { step } = steps();
+      const dumpless = { do: (name: string, ...rest: unknown[]) => (name === "Save the dump" ? [KEY] : (step as { do: (...args: unknown[]) => unknown }).do(name, ...rest)) };
+      const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env: { ...env(), ...extra } });
+      await flow.run({ timestamp: new Date(`${DAY}T07:30:00Z`) } as never, dumpless as never);
+      return [...files.keys()];
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+  expect(await night({})).toEqual([expect.stringMatching(LIST)]);
+  expect(await night({ MAINTENANCE: "1" })).toEqual([]);
 });
