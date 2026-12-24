@@ -7,7 +7,7 @@ set -euo pipefail
 usage() { echo "Usage: offsite.sh test FOLDER, or offsite.sh open FOLDER OUT" >&2; exit 1; }
 fail() { echo "$1" >&2; exit 1; }
 [ $# -ge 2 ] || usage
-FROM=$(cd "$2" && pwd) || fail "There's no folder $2"
+FROM=$(CDPATH= cd -- "$2" && pwd) || fail "There's no folder $2"
 TMP=$(mktemp -d)
 TTY= STAGE= STOPPED=
 finish() {
@@ -35,14 +35,14 @@ mkdir -p "$OUT"
 # A broken link doesn't count as existing, so links are checked too.
 absent() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
 absent "$OUT/dump.sql" && absent "$OUT/removals.json" && absent "$OUT/photos" || fail "$OUT already has a dump.sql, photos or removals.json"
-# Backblaze may add the folder to a downloaded file's name, or keep the folder, so only the end has to match.
+# Backblaze may add the folder to a downloaded file's name, or keep the folder, and browsers add " (1)" to a second download.
 # Links in $IN give each file its own name back.
 IN="$TMP/in"
 mkdir "$IN"
 take() {
   local found="$FROM/$1"
   if [ ! -f "$found" ]; then
-    found=$(find "$FROM" -maxdepth 2 -type f -name "*$1")
+    found=$(find "$FROM" -maxdepth 2 -type f \( -name "*$1" -o -name "*${1%.age} ([0-9]*).age" \))
     [ -n "$found" ] || return 1
     [ "$(printf '%s\n' "$found" | wc -l)" -eq 1 ] || fail "$FROM has more than one $1. Keep only one copy in it."
   fi
@@ -71,7 +71,7 @@ while read -r _ name; do take "$name" || true; done < "$TMP/sums"
 
 # The newest, going by the date in the name.
 D='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-LIST=$(find "$FROM" -maxdepth 2 -type f -name "*$D.removals.json.age" | sed -E 's/^.*(.{10})\.removals\.json\.age$/\1 &/' | sort | tail -n 1 | cut -c 12-)
+LIST=$(find "$FROM" -maxdepth 2 -type f \( -name "*$D.removals.json.age" -o -name "*$D.removals.json ([0-9]*).age" \) | sed -E 's/^.*(.{10})\.removals\.json( \([0-9]+\))?\.age$/\1 &/' | sort | tail -n 1 | cut -c 12-)
 if [ -n "$LIST" ]; then
   ln -s "$LIST" "$IN/list.age"
   decrypt list.age > "$TMP/list.json" && node "$(dirname "$0")/removals.mjs" "$TMP/list.json" "$(field saved)" > "$TMP/about" ||

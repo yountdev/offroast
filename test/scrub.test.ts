@@ -321,7 +321,7 @@ test("a photo the live database still uses is never listed", async () => {
 const MADE = "2027-01-18T07:30:00.000Z";
 const days = (n: number, from = MADE) => new Date(Date.parse(from) + n * 86_400_000).toISOString();
 /** Reads the list the way the script does. */
-async function removals(removed: string[], waiting: Record<string, string>, { made = MADE, accounts = 100 } = {}) {
+async function removals(removed: string[], waiting: Record<string, string>, { made = MADE, accounts = { [BACKUP.slice(0, 10)]: 100 } as Record<string, number> } = {}) {
   let list: ReturnType<typeof readRemovals>;
   const entries = await Promise.all(Object.entries(waiting).map(async ([key, due]) => ({ id: await hash(key), due })));
   const text = JSON.stringify({ version: 1, made, accounts, removed: await Promise.all(removed.map(async (key) => ({ id: await hash(key), date: "2027-01-17" }))), waiting: entries });
@@ -372,7 +372,7 @@ test("refuses a removal list that's even minutes older than the backup, and won'
 });
 
 test("the command uses the removal list", async () => {
-  const text = JSON.stringify({ version: 1, made: MADE, accounts: 1, removed: [{ id: await hash("gone"), date: "2027-01-17" }], waiting: [] });
+  const text = JSON.stringify({ version: 1, made: MADE, accounts: { "2027-01-15": 1 }, removed: [{ id: await hash("gone"), date: "2027-01-17" }], waiting: [] });
   await folder({ "restored.sql": dump(database([{ id: 1, key: "a" }, { id: 2, key: "gone" }])), list: text }, async (dir) => {
     const cli = (...args: string[]) => promisify(execFile)(process.execPath, ["scripts/restore/scrub.mjs", join(dir, "restored.sql"), "--purged", "none", "--removals", join(dir, "list"), ...args]);
     const { stdout, stderr } = await cli("--no-before");
@@ -384,7 +384,7 @@ test("the command uses the removal list", async () => {
 
 test("only a whole removal list is accepted", async () => {
   const id = "a".repeat(64);
-  const good = { version: 1, made: MADE, accounts: 3, removed: [{ id, date: "2027-01-17" }], waiting: [{ id, due: MADE }] };
+  const good = { version: 1, made: MADE, accounts: { "2027-01-15": 3 }, removed: [{ id, date: "2027-01-17" }], waiting: [{ id, due: MADE }] };
   const bad = {
     cut: JSON.stringify(good).slice(0, -5),
     empty: "",
@@ -392,7 +392,9 @@ test("only a whole removal list is accepted", async () => {
     version: JSON.stringify({ ...good, version: 2 }),
     made: JSON.stringify({ ...good, made: "yesterday" }),
     noAccounts: JSON.stringify({ ...good, accounts: undefined }),
-    fewer: JSON.stringify({ ...good, accounts: -1 }),
+    fewer: JSON.stringify({ ...good, accounts: { "2027-01-15": -1 } }),
+    total: JSON.stringify({ ...good, accounts: 3 }),
+    day: JSON.stringify({ ...good, accounts: { soon: 1 } }),
     noRemoved: JSON.stringify({ ...good, removed: undefined }),
     noWaiting: JSON.stringify({ ...good, waiting: undefined }),
     id: JSON.stringify({ ...good, removed: [{ id: "x", date: "2027-01-17" }] }),
@@ -401,19 +403,29 @@ test("only a whole removal list is accepted", async () => {
     due: JSON.stringify({ ...good, waiting: [{ id, due: "soon" }] }),
   };
   await folder({ ...bad, good: JSON.stringify(good) }, (dir) => {
-    for (const name of Object.keys(bad)) expect(() => readRemovals(join(dir, name)), name).toThrow(/removal list|can't be read/);
-    expect(readRemovals(join(dir, "good"))).toEqual({ made: MADE, accounts: 3, removed: new Set([id]), waiting: new Map() });
+    for (const name of Object.keys(bad)) expect(() => readRemovals(join(dir, name)), name).toThrow(/isn't a (whole )?removal list|can't be read/);
+    expect(readRemovals(join(dir, "good"))).toEqual({ made: MADE, accounts: new Map([["2027-01-15", 3]]), removed: new Set([id]), waiting: new Map() });
   });
 });
 
 test("stops at a removal list made after the live database was wiped", async () => {
   const people = [{ id: 1, key: "a" }, { id: 2, key: "waiting", deleting: days(1) }, { id: 3, key: "gone" }];
-  const plan = async (accounts: number, removed: string[] = []) => planScrub(database(people), { purged: new Set(), removals: await removals(removed, {}, { accounts }), now: NOW });
-  await expect(plan(0)).rejects.toThrow("There were 0 accounts when the removal list was made, but at least 3 were expected");
+  const plan = async (count: number, removed: string[] = [], purged: string[] = [], later = 0) =>
+    planScrub(database(people), {
+      purged: await list(...purged),
+      // Dated after the list, so the list doesn't have to include it.
+      purgedDates: new Map(await Promise.all(purged.map(async (key) => [await hash(key), "2027-01-18"] as const))),
+      removals: await removals(removed, {}, { accounts: { ...(count && { "2027-01-15": count }), ...(later && { "2027-01-17": later }) } }),
+      now: NOW,
+    });
+  await expect(plan(0)).rejects.toThrow("at least 3 of the backup's accounts were gone");
   await expect(plan(2)).rejects.toThrow("may have been damaged");
   await plan(3);
   // One fewer is right when it was removed.
   await plan(2, ["gone"]);
+  await plan(2, [], ["gone"]);
+  // New sign-ups don't make up for lost accounts.
+  await expect(plan(1, [], [], 50)).rejects.toThrow("at least 2 of the backup's accounts");
 });
 
 test("stops at a removal list that lacks accounts from the backup's purge list", async () => {
@@ -431,7 +443,7 @@ test("the command reads purge dates from the folder, and flags a list that's day
   const id = await hash("old");
   const at = (time: number) => new Date(time).toISOString();
   const made = at(Date.now() - 3 * 86_400_000);
-  const entry = (removed: object[]) => JSON.stringify({ version: 1, made, accounts: 1, removed, waiting: [] });
+  const entry = (removed: object[]) => JSON.stringify({ version: 1, made, accounts: {}, removed, waiting: [] });
   const date = at(Date.now() - 9 * 86_400_000).slice(0, 10);
   const files = { "restored.sql": dump(database([])), lacking: entry([]), whole: entry([{ id, date }]), [`purged/${id}`]: `${date}\n`, [`ancient/${id}`]: "2020-01-01\n" };
   await folder(files, async (dir) => {

@@ -82,8 +82,14 @@ function checkRemovals({ made, accounts: listed, removed }, { restored, newest, 
     throw new Error(`${why} Use another night's list, or leave out --removals.`);
   };
   if (newest > made) stop(`The removal list is from ${made}, but the backup has data from ${newest}, so it's older than the backup.`);
-  const expected = [...restored.values()].filter((user) => !removed.has(user.hash) && !purged.has(user.hash)).length;
-  if (listed < expected) stop(`There were ${listed} accounts when the removal list was made, but at least ${expected} were expected. The live database may have been damaged by then.`);
+  // By the day they were created, so new sign-ups can't stand in for lost accounts.
+  const expected = new Map();
+  for (const user of restored.values()) {
+    const day = user.created_at.slice(0, 10);
+    if (!removed.has(user.hash) && !purged.has(user.hash)) expected.set(day, (expected.get(day) ?? 0) + 1);
+  }
+  const lost = [...expected].reduce((sum, [day, n]) => sum + Math.max(0, n - (listed.get(day) ?? 0)), 0);
+  if (lost) stop(`When the removal list was made, at least ${lost} of the backup's accounts were gone without being removed. The live database may have been damaged by then.`);
   // One purged the same day can be newer than the list. An unknown date could be any age.
   const oldest = new Date(Date.parse(made) - PURGED_DAYS * DAY).toISOString();
   const missing = [...purged].filter((hash) => {
@@ -94,7 +100,7 @@ function checkRemovals({ made, accounts: listed, removed }, { restored, newest, 
 }
 
 const accounts = async (db) => {
-  const rows = db.prepare("SELECT id, email, webauthn_user_id, verified_at, deleting_at FROM users WHERE id > 0 ORDER BY id").all();
+  const rows = db.prepare("SELECT id, email, webauthn_user_id, created_at, verified_at, deleting_at FROM users WHERE id > 0 ORDER BY id").all();
   return new Map(await Promise.all(rows.map(async (row) => [hex(row.webauthn_user_id), { ...row, hash: (await purgedKey(row.webauthn_user_id)).split("/").at(-1) }])));
 };
 
