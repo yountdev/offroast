@@ -36,7 +36,7 @@
     // "1" checks every night that Backblaze has a recent backup. Set it in workers/backup/wrangler.jsonc too.
     "OFFSITE": "1",
     "B2_BUCKET_ID": "9877499bc93aae5fa221041a",
-    "B2_CHECK_KEY_ID": ""
+    "B2_CHECK_KEY_ID": "005879b9aef214a0000000003"
   },
   // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
   "limits": { "cpu_ms": 5000 },
