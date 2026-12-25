@@ -59,7 +59,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | GET | `/bags/:id/image/candidates` | Photos found on the product page |
 | POST | `/bags/:id/image/url` | `{ imageUrl }` |
 | POST | `/bags/:id/image/refresh` | Re-scrape the product page |
-| GET | `/options` | Roasters, origins, tags |
+| GET | `/options` | Roasters, origins, tags. Only saved ones: the common origins, processes and varieties the web form suggests are in `src/shared/starter-options.ts`, and a suggestion is saved by sending its name on a bag |
 | PATCH, DELETE | `/options/:table/:id` | |
 | POST | `/options/:table/:id/merge` | `{ into }` |
 | POST | `/options/undo-merge` | |

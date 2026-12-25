@@ -3,12 +3,15 @@ import type { Options } from "../../lib/db/options";
 import { FAMILY_TONE } from "../../lib/ui";
 import type { RoastLevel } from "../../shared/rest-window";
 import type { CaffeineLevel, OrderChoice } from "../../shared/schemas";
+import { STARTER_OPTIONS, withStarters } from "../../shared/starter-options";
 
 export interface PickerOption {
   name: string;
   tone?: string | null;
   rest_days?: number | null;
   origin?: string | null;
+  /** A common choice the person hasn't used yet. */
+  suggested?: boolean;
 }
 
 export interface PickerLists {
@@ -58,12 +61,12 @@ export function pickerLists(options: Options): PickerLists {
     options.tags.filter((t) => t.kind === kind).map(({ name, family }) => ({ name, tone: family ? FAMILY_TONE[family] : null }));
   return {
     roasters: options.roasters.map(({ name, rest_min_days }) => ({ name, rest_days: rest_min_days })),
-    origins: plain(options.origins),
+    origins: withStarters(plain(options.origins), STARTER_OPTIONS.origins),
     regions: options.regions.map(({ name, origin }) => ({ name, origin })),
     producers: plain(options.producers),
     farms: plain(options.farms),
-    processing: tags("processing"),
-    varietals: tags("varietal"),
+    processing: withStarters(tags("processing"), STARTER_OPTIONS.processing),
+    varietals: withStarters(tags("varietal"), STARTER_OPTIONS.varietals),
     tasting_notes: tags("tasting_note"),
   };
 }

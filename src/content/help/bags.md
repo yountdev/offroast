@@ -20,3 +20,7 @@ Once a bag is empty, its bag page shows how long it had rested on the day you fi
 Edit the bag and drag a note to its new place. On a phone, hold the note for a moment first. You can also select a note, then use the Earlier and Later buttons or the arrow keys.
 
 Notes stay in the order you give them, and cards on the Board show the first three. Processes and varieties are always alphabetical.
+
+## Why are there origins, processes and varieties I never added?
+
+They're common choices, listed below your own to save typing. A suggestion joins your lists in Settings once you save a bag with it.
