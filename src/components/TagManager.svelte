@@ -1,6 +1,6 @@
 <script lang="ts">
   import { actions, demo, route } from "../lib/client";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
@@ -48,10 +48,8 @@
   let busy = $state(false);
   let rowError = $state<{ id: number; message: string } | null>(null);
 
-  const rows = $derived.by(() => {
-    const q = query.trim().toLocaleLowerCase();
-    return q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all;
-  });
+  const q = $derived(query.trim().toLocaleLowerCase());
+  const rows = $derived(q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all);
   const GROUP_KEY = demo ? "demo:notes-by-family" : "offroast:notes-by-family";
   let grouped = $state(true);
   onMount(() => {
@@ -72,6 +70,34 @@
       .filter((g) => g.rows.length > 0),
   );
 
+  const groupKey = (family: Row["family"]) => family ?? "none";
+  type Toggled = Record<string, boolean>;
+  let toggled = $state.raw<Toggled>({});
+  // Every new search starts with its matches showing.
+  let toggledInSearch = $derived.by<Toggled>(() => (void q, {}));
+  const editing = $derived(all.find((r) => r.id === expanded));
+
+  function isOpen(family: Family | null) {
+    const key = groupKey(family);
+    if (editing && groupKey(editing.family) === key) return true;
+    return q ? (toggledInSearch[key] ?? true) : (toggled[key] ?? family === null);
+  }
+
+  function setOpen(family: Row["family"], open: boolean) {
+    const key = groupKey(family);
+    if (q) toggledInSearch = { ...toggledInSearch, [key]: open };
+    else toggled = { ...toggled, [key]: open };
+  }
+
+  function toggleGroup(family: Family | null) {
+    const open = !isOpen(family);
+    if (!open && editing && groupKey(editing.family) === groupKey(family)) {
+      reset();
+      expanded = null;
+    }
+    setOpen(family, open);
+  }
+
   const unused = $derived(all.filter((r) => r.bags === 0).length);
   const unassigned = $derived(list === "tasting_note" ? all.filter((r) => !r.family).length : 0);
 
@@ -90,6 +116,7 @@
 
   function toggle(row: Row) {
     reset();
+    if (editing) setOpen(editing.family, true);
     expanded = expanded === row.id ? null : row.id;
     draft = row.name;
   }
@@ -107,7 +134,10 @@
       if (result.error) throw new Error(result.error.message);
       await refresh();
       reset();
-      if (!all.some((r) => r.id === expanded)) expanded = null;
+      if (expanded !== null && !editing) {
+        setOpen(row.family, true);
+        expanded = null;
+      }
       const onUndo = undo && result.data !== undefined ? undo(result.data) : undefined;
       showToast(done, onUndo ? { action: { label: "Undo", onClick: onUndo }, duration: 10_000 } : {});
     } catch (err) {
@@ -140,18 +170,27 @@
       row,
       () => actions.options.merge({ table, id: row.id, into: target.id }),
       `Merged ${row.name} into ${target.name}.`,
-      (data) => undoMerge(data.undo),
+      (data) => {
+        setOpen(target.family, true);
+        return undoMerge(data.undo);
+      },
     );
   };
 
   const remove = (row: Row) => run(row, () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
 
-  const setFamily = (row: Row, value: string) =>
-    run(
+  async function setFamily(row: Row, value: string) {
+    await run(
       row,
       () => actions.options.update({ table: "tags", id: row.id, family: (value || null) as Family | null }),
       `${row.name} is now ${value ? FAMILY_LABEL[value as Family] : "unassigned"}.`,
     );
+    await tick();
+    // The note moved to another group, so its old field is gone. Focusing the new one also scrolls to it.
+    if (grouped && expanded === row.id && document.activeElement === document.body) {
+      document.getElementById(`note-family-${row.id}`)?.focus();
+    }
+  }
 
   const summary = (row: Row) => {
     if (list === "tasting_note") return grouped ? "" : row.family ? FAMILY_LABEL[row.family] : "No family";
@@ -181,17 +220,30 @@
   {#if rows.length === 0}
     <p class="settings-panel settings-row m-0 text-ui text-muted">Nothing matches “{query.trim()}”.</p>
   {:else if grouped && list === "tasting_note"}
-    <div class="grid gap-6">
-      {#each groups as g (g.family ?? "none")}
-        <section aria-labelledby={`family-${g.family ?? "none"}`}>
-          <h3 id={`family-${g.family ?? "none"}`} class={`mt-0 mb-2 flex items-center gap-2 font-ui text-ui font-semibold text-ink ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}>
-            <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
-            {g.family ? FAMILY_LABEL[g.family] : "No family"}
-            <span class="text-label font-normal text-muted tabular-nums">{count(g.rows.length)}</span>
+    <div class="settings-panel">
+      {#each groups as g (groupKey(g.family))}
+        {@const key = groupKey(g.family)}
+        {@const open = isOpen(g.family)}
+        <section class="border-line [&+&]:border-t" aria-labelledby={`family-${key}`}>
+          <h3 id={`family-${key}`} class="m-0 text-ui">
+            <button
+              type="button"
+              class={`flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-4 py-2 text-left font-ui text-ui font-semibold text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}
+              aria-expanded={open}
+              aria-controls={`family-notes-${key}`}
+              onclick={() => toggleGroup(g.family)}
+            >
+              <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
+              {g.family ? FAMILY_LABEL[g.family] : "No family"}
+              <span class="flex-1 text-label font-normal text-muted tabular-nums">{count(g.rows.length)}</span>
+              <span class="inline-flex text-muted"><Icon name={open ? "caret-up" : "caret-down"} size={14} /></span>
+            </button>
           </h3>
-          <ul class="settings-panel">
-            {#each g.rows as row (row.id)}{@render item(row)}{/each}
-          </ul>
+          {#if open}
+            <ul id={`family-notes-${key}`} class="m-0 list-none border-t border-line p-0">
+              {#each g.rows as row (row.id)}{@render item(row, true)}{/each}
+            </ul>
+          {/if}
         </section>
       {/each}
     </div>
@@ -202,13 +254,13 @@
   {/if}
 {/if}
 
-{#snippet item(row: Row)}
+{#snippet item(row: Row, nested = false)}
   {@const open = expanded === row.id}
   {@const target = all.find((r) => r.id === mergeInto)}
   <li class="border-line [&+&]:border-t">
     <button
       type="button"
-      class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5"
+      class={`flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}
       aria-expanded={open}
       aria-controls={`edit-${row.id}`}
       onclick={() => toggle(row)}
@@ -226,7 +278,7 @@
     </button>
 
     {#if open}
-      <div id={`edit-${row.id}`} class="grid gap-4 border-t border-line bg-sunken/40 px-4 py-4 sm:px-5">
+      <div id={`edit-${row.id}`} class={`grid gap-4 border-t border-line bg-sunken/40 py-4 ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}>
         <form
           class="editor-field"
           onsubmit={(e) => {
@@ -260,7 +312,7 @@
         {#if list === "tasting_note"}
           <label class="editor-field">
             <span class="editor-label">Flavor family</span>
-            <select class="field field-small max-w-64" value={row.family ?? ""} disabled={busy} onchange={(e) => setFamily(row, e.currentTarget.value)}>
+            <select id={`note-family-${row.id}`} class="field field-small max-w-64" value={row.family ?? ""} disabled={busy} onchange={(e) => setFamily(row, e.currentTarget.value)}>
               <option value="">No family</option>
               {#each FAMILIES as f (f)}<option value={f}>{FAMILY_LABEL[f]}</option>{/each}
             </select>
