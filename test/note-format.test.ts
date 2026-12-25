@@ -8,10 +8,10 @@ const link = (href: string, ...children: Inline[]): Inline => ({ type: "link", h
 
 it("leaves ordinary text alone", () => {
   for (const note of [
-    "15g * 2 * 3", "15g*2*3", "5*3 and 4*2", "3x**2**y", "2:50.", "#1 grind", "# of pours: 3", "94°C", "~3:05", "~3:05 to ~3:10~",
-    "   three spaces\n     five", "snake_case and __init__", "Grind\n---\nmore", "Grind\n===", "- - -", "* * *", "***", "-5 clicks", "+ 10s longer",
+    "15g * 2 * 3", "15g*2*3", "5*3 and 4*2", "3x**2**y", "2:50.", "#1 grind", "94°C", "~3:05", "~3:05 to ~3:10~",
+    "   three spaces\n     five", "finca_el_paraiso and snake__case", "x.test/_a_/b_c", "_____", "a _ b _ c", "\\_not italic\\_", "_a*", "Grind\n---\nmore", "Grind\n===", "- - -", "* * *", "***", "-5 clicks", "+ 10s longer",
     "-", "a\n\n\nb", "Rated 5* and 4*", "¯\\_(ツ)_/¯", "\\*not italic\\*", "*", "**", "* ", "****x****", "&lt;b&gt; &amp;", "> quoted", "| a | b |\n| - | - |",
-    "```\n- **a**\n```", "`**a**`", "![photo](https://x.test/a.png)", "[a]: https", "[text](notes.txt)", "[ref][1]", "https://", "www.", "[ ](https://x.test)", "[\u200b\u2060](https://x.test)", "[**\u200b**](https://x.test)", "[\u3164](https://x.test)", "a\n    - code",
+    "```\n- **a**\n```", "`**a**`", "![photo](https://x.test/a.png)", "[a]: https", "[text](notes.txt)", "[ref][1]", "https://", "www.", "[ ](https://x.test)", "[\u200b\u2060](https://x.test)", "[**\u200b**](https://x.test)", "[_\u200b_](https://x.test)", "[\u3164](https://x.test)", "a\n    - code",
   ]) expect(parseNote(note), note).toEqual([text(note)]);
 });
 
@@ -19,11 +19,15 @@ it("reads bold, italic and headings", () => {
   expect(parseNote("a **b** and *c*, *d*.")).toEqual([text("a ", strong("b"), " and ", em("c"), ", ", em("d"), ".")]);
   expect(parseNote("***x*** **a *b*** *a **b** c*")).toEqual([text(strong(em("x")), " ", strong("a ", em("b")), " ", em("a ", strong("b"), " c"))]);
   expect(parseNote("## Brew *two*\nSweet")).toEqual([{ type: "heading", children: ["Brew ", em("two")] }, text("Sweet")]);
+  expect(parseNote("_a_ __b__ ___c___, _finca_el_paraiso_ **_d_** _**e** f_")).toEqual([
+    text(em("a"), " ", strong("b"), " ", strong(em("c")), ", ", em("finca_el_paraiso"), " ", strong(em("d")), " ", em(strong("e"), " f")),
+  ]);
+  expect(parseNote("# One\n#1 grind")).toEqual([{ type: "heading", children: ["One"] }, text("#1 grind")]);
   expect(parseNote("**a\nb**")).toEqual([text("**a\nb**")]);
 });
 
 it("reads web addresses, and leaves out punctuation after them", () => {
-  expect(parseNote("See https://x.test/a_b*c*d?e=1&f=2.")).toEqual([text("See ", link("https://x.test/a_b*c*d?e=1&f=2", "https://x.test/a_b*c*d?e=1&f=2"), ".")]);
+  expect(parseNote("See https://x.test/a_b_/_c_*c*d?e=1&f=2.")).toEqual([text("See ", link("https://x.test/a_b_/_c_*c*d?e=1&f=2", "https://x.test/a_b_/_c_*c*d?e=1&f=2"), ".")]);
   expect(parseNote("(www.x.test) **https://x.test**")).toEqual([text("(", link("https://www.x.test", "www.x.test"), ") ", strong(link("https://x.test", "https://x.test")))]);
   expect(parseNote("https://x.test/a_(b)")).toEqual([text(link("https://x.test/a_(b)", "https://x.test/a_(b)"))]);
   expect(parseNote("[the **shop**](https://x.test/a_(b))!")).toEqual([text(link("https://x.test/a_(b)", "the ", strong("shop")), "!")]);
@@ -87,7 +91,7 @@ it("never loses a word, whatever is typed", () => {
   const bits = ["a", "7", " ", "  ", "\n", "\n\n", "*", "**", "***", "- ", "1. ", "# ", "`", "```", "[", "]", "(", ")", "!", "\\", "_", "~", "<b>", "https://x.test", "www.y.test", "[z](https://q.test)", "\t"];
   let seed = 7;
   const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
-  const letters = (s: string) => s.replace(/[^a-z0-9_~<>`!\\]/g, "").split("").sort().join("");
+  const letters = (s: string) => s.replace(/[^a-z0-9~<>`!\\]/g, "").split("").sort().join("");
   for (let run = 0; run < 5000; run++) {
     const note = Array.from({ length: 1 + next(14) }, () => bits[next(bits.length)]).join("");
     const out = letters(shown(parseNote(note)));
@@ -99,7 +103,7 @@ it("reads the worst notes quickly", () => {
   const fill = (bit: string) => bit.repeat(Math.ceil(5000 / bit.length)).slice(0, 5000);
   const deep = Array.from({ length: 70 }, (_, i) => `${"  ".repeat(i)}- x`).join("\n");
   const start = performance.now();
-  for (const note of [deep, ...["*a ", "**a *b ", "***a", "*a* ", "[", "[a](", "[a](https://x(", "![", "`", "` ", "- ", "- a\n", "```\n", "(", "www.a(", "https://a)", ")", "#", " ", "\t", "\\", "\n", "1. a\n   "].map(fill)]) parseNote(note);
+  for (const note of [deep, ...["*a ", "**a *b ", "***a", "*a* ", "_a ", "_a_ ", "__a _b ", "_a*", "[", "[a](", "[a](https://x(", "![", "`", "` ", "- ", "- a\n", "```\n", "(", "www.a(", "https://a)", ")", "#", " ", "\t", "\\", "\n", "1. a\n   "].map(fill)]) parseNote(note);
   expect(performance.now() - start).toBeLessThan(1000);
 });
 

@@ -14,8 +14,7 @@ export interface ListItem {
 
 const MARKER = /^([ \t]*)([-*]|\d{1,9}[.)])([ \t]+)(?=\S)/;
 const RULE = /^[ \t]*([-*])(?:[ \t]*\1){2,}[ \t]*$/;
-// One # stays as typed, since "# of pours: 3" is an ordinary line.
-const HEADING = /^ {0,3}#{2,6}[ \t]+(?=\S)/;
+const HEADING = /^ {0,3}#{1,6}[ \t]+(?=\S)/;
 const FENCE = /^ {0,3}```/;
 const MAX_DEPTH = 6;
 
@@ -107,29 +106,31 @@ function join(parts: Inline[]): Inline[] {
 
 const PIECES = new RegExp(
   [
-    /(?<raw>\\\*+|`[^`]+`|!\[[^[\]]*\]\([^()]*\))/, // Escaped stars, code and images stay as typed.
+    /(?<raw>\\[*_]+|`[^`]+`|!\[[^[\]]*\]\([^()]*\))/, // Escaped marks, code and images stay as typed.
     /\[(?<label>[^[\]]+)\]\((?<href>https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)\)/,
     /(?<url>(?:https?:\/\/|www\.(?=[\p{L}\p{N}]))[^\s<>"`]+)/u,
-    /(?<stars>\*+)/,
+    /(?<marks>\*+|_+)/,
   ]
     .map((part) => part.source)
     .join("|"),
   "giu",
 );
 
-/** Letters and digits next to a star mean it isn't formatting, as in 15g*2*3. */
-const WORD = /[\p{Script=Latin}\p{N}]/u;
+/** Next to one of these a mark isn't formatting, as in 15g*2*3, finca_el_paraiso or x.test/_a_/b. */
+const WORD = { "*": /[\p{Script=Latin}\p{N}]/u, _: /[\p{L}\p{N}/]/u };
 
 /** A link's name needs something to see in it, or its address would be hidden. */
-const VISIBLE = /[^\s*\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+const VISIBLE = /[^\s*_\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
-type Piece = Inline | Stars;
-interface Stars {
-  stars: number;
+type Piece = Inline | Marks;
+/** Stars or underscores in a row, which may start or end bold or italic. */
+interface Marks {
+  char: "*" | "_";
+  size: number;
   opens: boolean;
   closes: boolean;
 }
-const isStars = (piece: Piece): piece is Stars => typeof piece === "object" && "stars" in piece;
+const isMarks = (piece: Piece): piece is Marks => typeof piece === "object" && "size" in piece;
 
 function webAddress(typed: string) {
   const href = /^www\./i.test(typed) ? `https://${typed}` : typed;
@@ -157,14 +158,15 @@ function parseInline(line: string, links = true): Inline[] {
   let at = 0;
   PIECES.lastIndex = 0;
   for (let match = PIECES.exec(line); match; match = PIECES.exec(line)) {
-    const { raw, label, href, url, stars } = match.groups!;
+    const { raw, label, href, url, marks } = match.groups!;
     const start = match.index;
     let end = PIECES.lastIndex;
     let piece: Piece = match[0];
-    if (stars) {
+    if (marks) {
+      const char = marks[0] as Marks["char"];
       const before = line[start - 1] ?? " ";
       const after = line[end] ?? " ";
-      if (stars.length <= 3) piece = { stars: stars.length, opens: /\S/.test(after) && !WORD.test(before), closes: /\S/.test(before) && !WORD.test(after) };
+      if (marks.length <= 3) piece = { char, size: marks.length, opens: /\S/.test(after) && !WORD[char].test(before), closes: /\S/.test(before) && !WORD[char].test(after) };
     } else if (raw === undefined && links && !(url ? /[\p{L}\p{N}]/u : /!/).test(line[start - 1] ?? "")) {
       const typed = url ? trimAddress(url) : href;
       const address = webAddress(typed);
@@ -180,35 +182,36 @@ function parseInline(line: string, links = true): Inline[] {
   return emphasize(pieces, true, true);
 }
 
-function closing(pieces: Piece[], from: number, size: number) {
+function closing(pieces: Piece[], from: number, { char, size }: Marks) {
   for (let i = from; i < pieces.length; i++) {
     const piece = pieces[i];
-    if (isStars(piece) && piece.closes && (piece.stars === size || piece.stars === 3)) return i;
+    if (isMarks(piece) && piece.char === char && piece.closes && (piece.size === size || piece.size === 3)) return i;
   }
   return -1;
 }
 
-/** Turns matching stars into bold and italic. Each kind is used once per level, so nesting stays shallow. */
+/** Turns matching marks into bold and italic. Each kind is used once per level, so nesting stays shallow. */
 function emphasize(pieces: Piece[], strong: boolean, em: boolean): Inline[] {
   const out: Inline[] = [];
-  const unmatched = new Set<number>();
+  const unmatched = new Set<string>();
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
-    if (!isStars(piece)) {
+    if (!isMarks(piece)) {
       out.push(piece);
       continue;
     }
-    const size = piece.stars;
-    const allowed = piece.opens && !unmatched.has(size) && (size === 1 || strong) && (size === 2 || em);
-    const end = allowed ? closing(pieces, i + 1, size) : -1;
+    const { char, size } = piece;
+    const typed = char.repeat(size);
+    const allowed = piece.opens && !unmatched.has(typed) && (size === 1 || strong) && (size === 2 || em);
+    const end = allowed ? closing(pieces, i + 1, piece) : -1;
     if (end < 0) {
-      if (allowed) unmatched.add(size);
-      out.push("*".repeat(size));
+      if (allowed) unmatched.add(typed);
+      out.push(typed);
       continue;
     }
     const inside = pieces.slice(i + 1, end);
-    const left = (pieces[end] as Stars).stars - size;
-    if (left) inside.push({ stars: left, opens: false, closes: true });
+    const left = (pieces[end] as Marks).size - size;
+    if (left) inside.push({ char, size: left, opens: false, closes: true });
     const children = emphasize(inside, strong && size === 1, em && size === 2);
     if (size === 3) out.push({ type: "strong", children: [{ type: "em", children }] });
     else out.push({ type: size === 2 ? "strong" : "em", children });
