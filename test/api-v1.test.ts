@@ -321,6 +321,24 @@ describe("api v1 devices", () => {
   });
 });
 
+describe("api v1 notes", () => {
+  it("adds, lists, edits and deletes notes, and leaves them alone when a bag is saved", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "A" } })).json()) as { id: number };
+    expect(bag).not.toHaveProperty("notes");
+    const added = await api(`/bags/${bag.id}/notes`, { method: "POST", json: { body: "15g in\n250g out" } });
+    expect(added.status).toBe(201);
+    const note = (await added.json()) as { id: number; created_at: string };
+    expect(note).toEqual({ id: expect.any(Number), bag_id: bag.id, body: "15g in\n250g out", created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) });
+    await api(`/bags/${bag.id}`, { method: "PATCH", json: { name: "B" } });
+    expect(await (await api(`/bags/${bag.id}/notes`)).json()).toEqual([note]);
+    expect(await (await api(`/notes/${note.id}`, { method: "PATCH", json: { body: "Coarser" } })).json()).toEqual({ ...note, body: "Coarser" });
+    expect((await api(`/notes/${note.id}`, { method: "PATCH", json: { body: " " } })).status).toBe(400);
+    expect((await api(`/notes/${note.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await api(`/notes/${note.id}`, { method: "DELETE" })).status).toBe(404);
+    expect((await api("/bags/987654/notes")).status).toBe(404);
+  });
+});
+
 describe("api v1 changes", () => {
   it("sends everything first, then only what changed, with deletions as tombstones", async () => {
     const a = (await (await api("/bags", { method: "POST", json: { name: "A", processing: ["Washed"] } })).json()) as { id: number };

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-const DATA = "roasters|origins|sellers|tags|subscriptions|orders|bags|freezes|bag_tags|settings|notifications_sent|deleted_bags|tombstones|passkeys";
+const DATA = "roasters|origins|sellers|tags|subscriptions|orders|bags|freezes|bag_notes|bag_tags|settings|notifications_sent|deleted_bags|tombstones|passkeys";
 const TOUCHES = new RegExp(`\\b(?:FROM|JOIN|UPDATE|INTO)\\s+(?:${DATA}|\\$\\{\\w[^}]*\\})(?=\\s|$|\\)|")`);
 
 /** Queries that are scoped by something other than their own user_id, or cross users on purpose. */

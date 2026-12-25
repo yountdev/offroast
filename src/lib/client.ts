@@ -45,7 +45,7 @@ export function navigate(path: string, options?: { history: "replace" }) {
   }
 }
 
-type Actions = Pick<typeof live, "bags" | "settings" | "options" | "stats" | "pricing">;
+type Actions = Pick<typeof live, "bags" | "notes" | "settings" | "options" | "stats" | "pricing">;
 export let actions: Actions = demo ? ({} as Actions) : live;
 export let upload: (id: number, file: File) => Promise<Response>;
 export function installDemo(local: Actions, savePhoto: typeof upload) {

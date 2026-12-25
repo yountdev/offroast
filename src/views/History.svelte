@@ -12,7 +12,7 @@
   import { sameText } from "../shared/text-values";
   import type { loadHistory } from "./History";
   export let data: Awaited<ReturnType<typeof loadHistory>>;
-  const { all, options, settings } = data;
+  const { all, options, settings, inNotes } = data;
   export let search: string;
   const params = new URLSearchParams(search);
   const num = (key: string) => {
@@ -46,7 +46,8 @@
     [b.region, b.producer, b.farm].some((v) => v?.toLocaleLowerCase().includes(qLower)) ||
     b.processing.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
     b.varietals.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
-    b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower));
+    b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
+    inNotes.has(b.id);
 
   const bags = all
     .filter(

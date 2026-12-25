@@ -36,7 +36,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   let eligibility: ReturnType<typeof rewindReady> | undefined;
   const ready = () => eligibility ??= rewindReady(db, OWNER_ID, today);
   async function page() {
-    if (path === "/all") return { view: "History", data: await loadHistory(db, OWNER_ID, today) } as const;
+    if (path === "/all") return { view: "History", data: await loadHistory(db, OWNER_ID, today, search) } as const;
     if (path === "/board") return { view: "Board", data: await loadBoard(db, OWNER_ID, today) } as const;
     if (path === "/stats") return { view: "Stats", data: await loadStats(db, OWNER_ID, today) } as const;
     const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);

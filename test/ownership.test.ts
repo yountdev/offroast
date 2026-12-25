@@ -80,6 +80,7 @@ test("the database refuses a row that points at another user's row", async () =>
     ["UPDATE bags SET user_id = ? WHERE id = ?", OTHER_ID, mine.id],
     ["INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)", OTHER_ID, theirs.id, mine.tasting_notes[0].id],
     ["INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (?, ?, '2026-12-01', 'sealed')", OTHER_ID, mine.id],
+    ["INSERT INTO bag_notes (user_id, bag_id, body) VALUES (?, ?, 'x')", OTHER_ID, mine.id],
     ["INSERT INTO notifications_sent (user_id, bag_id, kind, sent_on) VALUES (?, ?, 'ready', '2026-12-01')", OTHER_ID, mine.id],
   ];
   for (const [sql, ...params] of attempts) await expect(db.prepare(sql).bind(...params).run(), sql).rejects.toThrow("owner mismatch");

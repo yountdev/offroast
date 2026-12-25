@@ -159,7 +159,7 @@ async function fill(userId: number) {
   await recordEvent(db(), userId, "signin_email");
 }
 
-const TABLES = ["bags", "deleted_bags", "bag_tags", "freezes", "orders", "sellers", "tags", "roasters", "origins", "settings", "tombstones", "sessions", "security_events"];
+const TABLES = ["bags", "deleted_bags", "bag_tags", "freezes", "bag_notes", "orders", "sellers", "tags", "roasters", "origins", "settings", "tombstones", "sessions", "security_events"];
 const rowsOf = async (userId: number) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count(`SELECT count(*) AS n FROM ${t} WHERE user_id = ?`, userId)])));
 const photosOf = async (userId: number) => (await d1.bucket.list({ prefix: `users/${userId}/` })).objects.length;
 

@@ -1,7 +1,7 @@
 import { z } from "astro/zod";
 import { hasBagIdentity } from "./bag-title";
 import { BAG_STATES, TAG_KINDS } from "./enums";
-import { bagFields, family, isoDate } from "./schemas";
+import { bagFields, family, isoDate, noteBody } from "./schemas";
 
 const freeze = z
   .object({ started_on: isoDate, ended_on: isoDate.nullable(), state_before: z.enum(["sealed", "open"]), mode: z.enum(["bag", "doses"]) })
@@ -19,6 +19,7 @@ export const demoBag = bagFields
     emptied_on: isoDate.nullable(),
     tags: z.array(z.object({ kind: z.enum(TAG_KINDS), name: z.string().trim().min(1).max(120), family: family.nullable().default(null) })).max(200),
     freezes: z.array(freeze).max(50),
+    notes: z.array(z.object({ body: noteBody, created_at: z.iso.datetime({ precision: 3 }) })).max(100).default([]),
   })
   .refine((bag) => hasBagIdentity({ ...bag, processing: names(bag.tags, "processing"), varietals: names(bag.tags, "varietal") }))
   .refine((bag) => bag.freezes.filter((f) => !f.ended_on).length <= 1)

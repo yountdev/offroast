@@ -314,6 +314,11 @@
     @apply disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted disabled:opacity-75;
     @apply aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger;
   }
+  /* Grows with its text where the browser can, and has a drag handle everywhere else. */
+  textarea.field-grow {
+    @apply block resize-y py-2 leading-normal;
+    field-sizing: content;
+  }
   .field-small {
     @apply min-h-[2.1rem] w-auto text-ui pointer-coarse:min-h-11 pointer-coarse:text-base;
   }

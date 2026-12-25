@@ -25,6 +25,7 @@
     "test-tube": "icon-[ph--test-tube-bold]",
     "check-circle": "icon-[ph--check-circle-bold]",
     "pencil-simple": "icon-[ph--pencil-simple-bold]",
+    "note-pencil": "icon-[ph--note-pencil-bold]",
     gear: "icon-[ph--gear-bold]",
     "chart-bar": "icon-[ph--chart-bar-bold]",
     "download-simple": "icon-[ph--download-simple-bold]",

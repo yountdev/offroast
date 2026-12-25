@@ -55,6 +55,8 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | POST | `/bags/:id/freeze` | `{ mode?: "bag" \| "doses" }` |
 | POST | `/bags/:id/thaw` | |
 | PATCH, DELETE | `/freezes/:id` | |
+| GET, POST | `/bags/:id/notes` | Newest first. POST takes `{ body }`, plain text up to 5,000 characters, and answers `201` with the note. A bag holds 100 |
+| PATCH, DELETE | `/notes/:id` | `{ body }`. Editing keeps `created_at` |
 | GET, PUT, DELETE | `/bags/:id/image` | PUT takes raw bytes with the image's `Content-Type`, up to 5 MB. GET is `no-cache` with an `ETag`; send `If-None-Match` for a `304` |
 | GET | `/bags/:id/image/candidates` | Photos found on the product page |
 | POST | `/bags/:id/image/url` | `{ imageUrl }` |
@@ -88,10 +90,10 @@ Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `
 `GET /changes` returns raw table rows for a local mirror:
 
 ```json
-{ "cursor": "2026-12-14T16:03:26.074Z", "full": true, "changes": { "bags": [], "freezes": [], "bag_tags": [], "tags": [], "roasters": [], "origins": [], "sellers": [], "subscriptions": [], "orders": [], "settings": [] }, "deleted": [{ "table": "bags", "key": "12", "deleted_at": "..." }] }
+{ "cursor": "2026-12-14T16:03:26.074Z", "full": true, "changes": { "bags": [], "bag_notes": [], "freezes": [], "bag_tags": [], "tags": [], "roasters": [], "origins": [], "sellers": [], "subscriptions": [], "orders": [], "settings": [] }, "deleted": [{ "table": "bags", "key": "12", "deleted_at": "..." }] }
 ```
 
-Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. `bag_tags.position` is a tasting note's place on its bag, lowest first, and null for processing and varieties. Moving a note sends its bag's note rows again. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so a client needs a connection to change anything.
+Store `cursor` and send it back as `since`. With `full: true` (first sync, or a cursor older than 90 days) replace the local copy; otherwise upsert the rows and delete each `deleted` entry. Rows changed exactly at the cursor come back again on the next sync, so apply changes as upserts. Keys are the row id, `bag_id:tag_id` for `bag_tags` and `key` for `settings`. `bag_tags.position` is a tasting note's place on its bag, lowest first, and null for processing and varieties. Moving a note sends its bag's note rows again. Notes are in `bag_notes`, not on the bag. Skip any table you don't know, here and in `deleted`, since new ones can be added. Rows are stored data only: computed fields such as rest stage come from `/bags`. Writes still go through the routes above, so a client needs a connection to change anything.
 
 ## Push
 

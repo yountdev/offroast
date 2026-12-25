@@ -127,7 +127,7 @@ export async function planScrub(restored, { before = null, purged, purgedDates =
 
   const current = await accounts(restored);
   const then = before && (await accounts(before));
-  const newest = restored.prepare("SELECT max(at) AS at FROM (SELECT max(created_at) AS at FROM security_events UNION ALL SELECT max(updated_at) FROM bags UNION ALL SELECT max(created_at) FROM users WHERE id > 0)").get().at;
+  const newest = restored.prepare("SELECT max(at) AS at FROM (SELECT max(created_at) AS at FROM security_events UNION ALL SELECT max(updated_at) FROM bags UNION ALL SELECT max(created_at) FROM bag_notes UNION ALL SELECT max(created_at) FROM users WHERE id > 0)").get().at;
   if (removals) checkRemovals(removals, { restored: current, newest, purged, purgedDates });
   const unknown = alsoDelete.filter((id) => ![...current.values()].some((user) => user.id === id));
   if (unknown.length) throw new Error(`No restored account has the id ${unknown.join(", ")}`);

@@ -202,6 +202,8 @@ describe("coffee_name_enabled UI", () => {
     const detail = render(Detail, {
       props: {
         data: {
+          notes: [],
+          timeZone: undefined,
           bag,
           restConfig: null,
           today: "2026-12-10",

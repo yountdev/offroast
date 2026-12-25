@@ -1,8 +1,8 @@
 import { DAY, iso } from "../auth/time";
 import { badRequest } from "./errors";
 
-/** Tables a native client can mirror, each keyed the way its tombstones are (migrations/0016_sync.sql). */
-export const SYNC_TABLES = ["bags", "freezes", "bag_tags", "tags", "roasters", "origins", "sellers", "subscriptions", "orders", "settings"] as const;
+/** Tables a native client can mirror, each keyed the way its tombstones are (migrations/0016_sync.sql and later). */
+export const SYNC_TABLES = ["bags", "bag_notes", "freezes", "bag_tags", "tags", "roasters", "origins", "sellers", "subscriptions", "orders", "settings"] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 /** Tombstones older than this are pruned, so a client further behind starts over with a full copy. */

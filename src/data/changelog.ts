@@ -25,8 +25,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-25",
     date: "2026-12-25",
-    title: "Common choices for bags and a shorter note list",
+    title: "Notes on bags",
     highlights: [
+      {
+        lead: "Write notes on a bag",
+        body: "Keep recipes, brews and anything else you want to remember on the bag’s page. Each note is dated, and you can search them in History.",
+        href: "/help/bags",
+        linkLabel: "How notes work",
+      },
       {
         lead: "Pick from common origins, processes and varieties",
         body: "They appear below your own when you add or edit a bag, and you can still type anything else.",

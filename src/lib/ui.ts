@@ -60,6 +60,15 @@ export function formatDate(iso: string | null): string {
   return iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "No roast date";
 }
 
+/** "Dec 25, 2026, 9:05 AM", in the reader's own time zone unless one is given. */
+export function formatDateTime(iso: string, timeZone?: string): string {
+  const at = new Date(iso);
+  // Safari joins a date and time with "at" and uses other spaces before AM and PM, which would break hydration.
+  const date = at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone });
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  return `${date}, ${time.replace(/\s/g, "\u00a0")}`;
+}
+
 export function formatShortDate(iso: string, today: string): string {
   return (iso.slice(0, 4) === today.slice(0, 4) ? shortDateFormat : dateFormat).format(new Date(`${iso}T00:00:00Z`));
 }

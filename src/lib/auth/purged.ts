@@ -1,7 +1,7 @@
 // Shared with scripts/restore/scrub.mjs, which Node runs directly, so this file imports nothing.
 
 /** Tables with a user_id that don't empty themselves with the user. Children first, then the tables they point at. */
-export const OWNED = ["deleted_bags", "notifications_sent", "bag_tags", "freezes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins", "settings", "tombstones"];
+export const OWNED = ["deleted_bags", "notifications_sent", "bag_tags", "freezes", "bag_notes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins", "settings", "tombstones"];
 
 export const PURGED_PREFIX = "ledger/purged/";
 /** Longer than any backup lasts: 85 days, plus time for Cloudflare to delete it. */

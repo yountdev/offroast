@@ -3,6 +3,7 @@ import init from "sql.js";
 import { adapter } from "../src/demo/adapter";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { backupToSql } from "../scripts/restore/backup-to-sql.mjs";
+import { addNote } from "../src/lib/db/notes";
 import { createBag, freezeBag } from "../src/lib/db/bags";
 import { buildExport } from "../src/lib/db/export";
 import { createSubscription, updateOrder } from "../src/lib/db/pricing";
@@ -45,8 +46,11 @@ it("restores a full backup, prices included", async () => {
   await updateOrder(db(), OWNER_ID, { id: first.order_id!, note });
   await freezeBag(db(), OWNER_ID, first.id, TODAY);
 
+  await addNote(db(), OWNER_ID, first.id, "Tom's pick; \"sweet\"\n-- 15g in, 250g out");
+
   const backup = await buildExport(db(), OWNER_ID, NOW);
   expect(backup.orders).toHaveLength(2);
+  expect(backup.bag_notes).toHaveLength(1);
   expect(backup.bag_tags.map((t) => t.position)).toEqual([0, 1]);
 
   expect(backup.orders[0].note).toBe(note);
