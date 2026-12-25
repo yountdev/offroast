@@ -25,8 +25,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-25",
     date: "2026-12-25",
-    title: "Shorter tasting note list",
+    title: "Common choices for bags and a shorter note list",
     highlights: [
+      {
+        lead: "Pick from common origins, processes and varieties",
+        body: "They appear below your own when you add or edit a bag, and you can still type anything else.",
+        href: "/add",
+        linkLabel: "Add a bag",
+      },
       {
         lead: "Tasting note families start closed",
         body: "In Settings, open a family to see its notes, or search to find one.",

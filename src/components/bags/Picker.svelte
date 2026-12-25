@@ -2,6 +2,7 @@
   import Icon from "../Icon.svelte";
   import { tick, untrack } from "svelte";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
+  import { spellingKey } from "../../shared/starter-options";
   import { dropSpot, move, type Box, type DropSpot } from "./reorder";
   import type { PickerOption } from "./types";
 
@@ -75,9 +76,13 @@
   const search = $derived.by(() => {
     const q = lc(query.trim());
     const taken = new Set(chosen.map(lc));
-    const matched = options
-      .filter((o) => !taken.has(lc(o.name)) && (!q || lc(o.name).includes(q)))
-      .sort((a, b) => Number(lc(b.name).startsWith(q)) - Number(lc(a.name).startsWith(q)));
+    const takenKeys = new Set(chosen.map(spellingKey));
+    const key = spellingKey(q);
+    const isTaken = (o: PickerOption) => (o.suggested ? takenKeys.has(spellingKey(o.name)) : taken.has(lc(o.name)));
+    const matches = (o: PickerOption) => !q || lc(o.name).includes(q) || (Boolean(o.suggested && key) && spellingKey(o.name).includes(key));
+    // An exact match leads, then the person's own entries, then suggestions.
+    const rank = (o: PickerOption) => (q && lc(o.name) === q ? 0 : (o.suggested ? 3 : 1) + (lc(o.name).startsWith(q) ? 0 : 1));
+    const matched = options.filter((o) => !isTaken(o) && matches(o)).sort((a, b) => rank(a) - rank(b));
     const found = matched.slice(0, 40).map((o) => ({ name: o.name, tone: o.tone, isNew: false }));
     const typed = query.trim();
     const alreadyChosen = multiple && Boolean(typed) && taken.has(lc(typed));
