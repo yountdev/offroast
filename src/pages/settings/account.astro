@@ -139,11 +139,6 @@ const EVENTS: Record<SecurityEvent, string> = {
 </SettingsShell>
 
 <script>
-  // Half-written notes stay in this browser, so they go when the person does.
-  document.addEventListener("submit", (event) => {
-    if (!(event.target instanceof HTMLFormElement) || !event.target.action.includes("auth.signOut")) return;
-    try {
-      for (const key of Object.keys(localStorage)) if (key.startsWith("offroast:note-draft:")) localStorage.removeItem(key);
-    } catch {}
-  });
+  import { clearNoteDraftsOnSignOut } from "../../lib/note-drafts";
+  clearNoteDraftsOnSignOut();
 </script>

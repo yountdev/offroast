@@ -61,9 +61,10 @@ it("edits a note in place, and Cancel puts it back", async () => {
   const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
   await waitFor(() => expect(document.activeElement).toBe(edit()));
   await fireEvent.input(edit(), { target: { value: "Changed" } });
-  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed");
   await fireEvent.click(button("Cancel"));
   await waitFor(() => expect(document.activeElement).toBe(button(/^Edit note/)));
+  expect(localStorage.getItem(`${KEY}:edits`)).toBeNull();
   await fireEvent.click(button(/^Edit note/));
   expect(edit().value).toBe(note.body);
   await fireEvent.input(edit(), { target: { value: "Changed" } });
@@ -77,4 +78,65 @@ it("asks before deleting", async () => {
   expect(actions.notes.delete).not.toHaveBeenCalled();
   await fireEvent.click(button("Confirm delete"));
   expect(actions.notes.delete).toHaveBeenCalledWith({ id: 9 });
+});
+
+/** A save that finishes when told to. */
+function slow() {
+  let finish!: () => void;
+  const call = vi.fn(() => new Promise<object>((resolve) => (finish = () => resolve({}))));
+  return { call, finish: () => finish() };
+}
+
+it("keeps what's typed while a note saves", async () => {
+  const { call, finish } = slow();
+  actions.notes.add = call;
+  setup([]);
+  await fireEvent.input(box(), { target: { value: "offline note" } });
+  await fireEvent.click(button("Save note"));
+  await fireEvent.input(box(), { target: { value: "offline note PLUS MORE" } });
+  finish();
+  await waitFor(() => expect(box().value).toBe("PLUS MORE"));
+  expect(localStorage.getItem(KEY)).toBe("PLUS MORE");
+});
+
+it("keeps what's typed while an edit saves", async () => {
+  const { call, finish } = slow();
+  actions.notes.update = call;
+  setup();
+  await fireEvent.click(button(/^Edit note/));
+  const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  await fireEvent.input(edit(), { target: { value: "One" } });
+  await fireEvent.click(button("Save"));
+  await fireEvent.input(edit(), { target: { value: "One two" } });
+  finish();
+  await waitFor(() => expect(button("Save").disabled).toBe(false));
+  expect(edit().value).toBe("One two");
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("One two");
+});
+
+it("keeps unsaved edits when another note is edited, saved or deleted, and after the page reloads", async () => {
+  const notes = [1, 2, 3].map((id) => ({ ...note, id, body: `Note ${id}`, created_at: `2026-12-0${id}T09:00:00.000Z` }));
+  const edits = () => screen.queryAllByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" }).map((el) => el.value);
+  setup(notes);
+  await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 1/ }));
+  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 1/, { selector: "textarea" }), { target: { value: "Changed" } });
+  await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 2/ }));
+  expect(edits()).toEqual(["Changed", "Note 2"]);
+  await fireEvent.input(box(), { target: { value: "New" } });
+  await fireEvent.click(button("Save note"));
+  await waitFor(() => expect(box().value).toBe(""));
+  await fireEvent.click(screen.getByRole("button", { name: /^Delete note from Dec 3/ }));
+  await fireEvent.click(button("Confirm delete"));
+  await waitFor(() => expect(actions.notes.delete).toHaveBeenCalled());
+  expect(edits()).toEqual(["Changed", "Note 2"]);
+  cleanup();
+  setup(notes);
+  await waitFor(() => expect(edits()).toEqual(["Changed"]));
+});
+
+it("doesn't put an old edit on a new note that got the same id", async () => {
+  localStorage.setItem(`${KEY}:edits`, JSON.stringify({ "9:2026-11-01T00:00:00.000Z": "Old" }));
+  setup();
+  await waitFor(() => expect(button(/^Edit note/)).toBeTruthy());
+  expect(screen.queryByLabelText(/^Edit note/, { selector: "textarea" })).toBeNull();
 });

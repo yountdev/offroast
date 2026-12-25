@@ -12,7 +12,7 @@ import { changesSince } from "../src/lib/db/changes";
 import { importDemoBags } from "../src/lib/db/demo-import";
 import { asDbError } from "../src/lib/db/errors";
 import { buildExport } from "../src/lib/db/export";
-import { listDeletedBags } from "../src/lib/db/trash";
+import { deleteBag, listDeletedBags, purgeDeletedBags } from "../src/lib/db/trash";
 import { formatDateTime } from "../src/lib/ui";
 import { demoBags } from "../src/shared/demo-bags";
 import { MAX_NOTE } from "../src/shared/note";
@@ -93,12 +93,26 @@ test("a restored bag brings back its own notes with their times, not a newer bag
   expect((await list(newer.id)).map((n) => n.body)).toEqual(["Newer note"]);
 });
 
-test("a bag deleted before there were notes still comes back", async () => {
-  const { id } = await make();
-  await bags.delete.handler({ id }, ctx());
-  await db().prepare("UPDATE deleted_bags SET bag = json_remove(bag, '$.notes')").run();
-  await bags.restore.handler({ id: (await listDeletedBags(db(), OWNER_ID))[0].id }, ctx());
-  expect(await list(id)).toEqual([]);
+test("clearing a deleted bag after 30 days clears its notes, and leaves newer ones", async () => {
+  const [old, recent] = [await make("Old"), await make("Recent")];
+  for (const { id } of [old, recent]) await add(id, "Juicy");
+  await deleteBag(db(), OWNER_ID, old.id, Date.parse("2026-11-01"));
+  await deleteBag(db(), OWNER_ID, recent.id, Date.parse("2026-12-01"));
+  await purgeDeletedBags(db(), d1.bucket, Date.parse("2026-12-10"));
+  expect((await db().prepare("SELECT b.bag ->> 'name' AS name FROM deleted_notes n JOIN deleted_bags b ON b.id = n.deleted_bag_id").all()).results).toEqual([{ name: "Recent" }]);
+});
+
+test("two deleted bags that had the same id each keep their own notes", async () => {
+  for (const name of ["First", "Second"]) {
+    const { id } = await make(name);
+    await add(id, name);
+    await bags.delete.handler({ id }, ctx());
+  }
+  const deleted = await listDeletedBags(db(), OWNER_ID);
+  expect(new Set((await db().prepare("SELECT bag_id FROM deleted_bags").all<{ bag_id: number }>()).results.map((r) => r.bag_id)).size).toBe(1);
+  for (const { id } of deleted) await bags.restore.handler({ id }, ctx());
+  for (const bag of await bags.list.handler({}, ctx())) expect((await list(bag.id)).map((n) => n.body)).toEqual([bag.name]);
+  expect(await db().prepare("SELECT count(*) AS n FROM deleted_notes").first("n")).toBe(0);
 });
 
 test("exports include notes for the bags in the file, and leave them out with the bags", async () => {
@@ -130,6 +144,9 @@ test("search finds words in notes, whatever their case", async () => {
   await add(bag.id, "From the CAFÉ in Zürich, 100% arabica_x");
   const found = async (q: string) => [...(await loadHistory(db(), OWNER_ID, TODAY, `?${new URLSearchParams({ q })}`)).inNotes];
   for (const q of ["café", "CAFÉ", "zürich", " the caf", "100%"]) expect(await found(q), q).toEqual([bag.id]);
+  await db().prepare("DELETE FROM bag_notes").run();
+  await add(bag.id, "École à Paris");
+  for (const q of ["École à", "Paris"]) expect(await found(q), q).toEqual([bag.id]);
   for (const q of ["", "10%", "arabica-x", "tea"]) expect(await found(q), q).toEqual([]);
 });
 

@@ -154,12 +154,13 @@ async function fill(userId: number) {
   const [bag, gone] = [await make("Kept"), await make("Gone")];
   for (const { id } of [bag, gone]) expect(await storeBagImageBytes(d1.bucket, db(), userId, id, new Uint8Array(9).fill(id).buffer, "image/jpeg", null)).toMatchObject({ ok: true });
   await definitions.bags.freeze.handler({ id: bag.id, today: "2026-11-05" }, ctx);
+  for (const { id } of [bag, gone]) await definitions.notes.add.handler({ bag_id: id, body: "Juicy" }, ctx);
   await deleteBag(db(), userId, gone.id);
   await definitions.settings.update.handler({ weekly_grams: 300 } as never, ctx);
   await recordEvent(db(), userId, "signin_email");
 }
 
-const TABLES = ["bags", "deleted_bags", "bag_tags", "freezes", "bag_notes", "orders", "sellers", "tags", "roasters", "origins", "settings", "tombstones", "sessions", "security_events"];
+const TABLES = ["bags", "deleted_bags", "deleted_notes", "bag_tags", "freezes", "bag_notes", "orders", "sellers", "tags", "roasters", "origins", "settings", "tombstones", "sessions", "security_events"];
 const rowsOf = async (userId: number) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count(`SELECT count(*) AS n FROM ${t} WHERE user_id = ?`, userId)])));
 const photosOf = async (userId: number) => (await d1.bucket.list({ prefix: `users/${userId}/` })).objects.length;
 

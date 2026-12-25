@@ -34,6 +34,9 @@ function database(people: { id: number; key: string; email?: string; verified?: 
     run("INSERT INTO tags (id, user_id, kind, name) VALUES (?, ?, 'tasting_note', 'Plum')", id, id);
     run("INSERT INTO bags (id, user_id, name, roaster_id, image_key, created_at, updated_at) VALUES (?, ?, 'Bag', ?, ?, ?, ?)", id, id, id, `users/${id}/images/bags/${id}-${key}.jpg`, BACKUP, BACKUP);
     run("INSERT INTO bag_tags (bag_id, tag_id, user_id) VALUES (?, ?, ?)", id, id, id);
+    run("INSERT INTO bag_notes (user_id, bag_id, body) VALUES (?, ?, 'Juicy')", id, id);
+    run("INSERT INTO deleted_bags (id, user_id, bag_id, bag, deleted_at) VALUES (?, ?, 900, '{}', ?)", id, id, BACKUP);
+    run("INSERT INTO deleted_notes (user_id, deleted_bag_id, body, created_at) VALUES (?, ?, 'Gone', ?)", id, id, BACKUP);
     run("INSERT INTO settings (user_id, key, value) VALUES (?, 'weekly_grams', '250')", id);
     run("INSERT INTO sessions (id_hash, method, created_at, expires_at, user_id) VALUES (?, 'email', ?, ?, ?)", `s-${key}`, BACKUP, LATER, id);
     run("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)", `d-${key}`, `s-${key}`, BACKUP, BACKUP);
@@ -48,7 +51,7 @@ type Row = Record<string, unknown>;
 const all = (db: DatabaseSync, sql: string) => db.prepare(sql).all().map((row) => ({ ...row })) as Row[];
 const emails = (db: DatabaseSync) => Object.fromEntries(all(db, "SELECT id, email FROM users WHERE id > 0").map((r) => [r.id, r.email]));
 const owned = (db: DatabaseSync, id: number) =>
-  ["bags", "bag_tags", "tags", "roasters", "settings", "tombstones", "security_events", "passkeys", "users"].map((t) => all(db, `SELECT count(*) AS n FROM ${t} WHERE ${t === "users" ? "id" : "user_id"} = ${id}`)[0]!.n);
+  ["bags", "bag_tags", "bag_notes", "deleted_bags", "deleted_notes", "tags", "roasters", "settings", "tombstones", "security_events", "passkeys", "users"].map((t) => all(db, `SELECT count(*) AS n FROM ${t} WHERE ${t === "users" ? "id" : "user_id"} = ${id}`)[0]!.n);
 
 async function scrub(restored: DatabaseSync, options: Omit<Parameters<typeof planScrub>[1], "now">) {
   const plan = await planScrub(restored, { ...options, now: NOW });
@@ -133,8 +136,8 @@ test("without the live database, nobody is purged early and the unknowns are lis
 
 test("asks for the missing migrations instead of guessing", async () => {
   const restored = database([]);
-  restored.exec("DROP TABLE deleted_bags");
-  await expect(planScrub(restored, { purged: new Set() })).rejects.toThrow("missing deleted_bags. Deploy first");
+  restored.exec("DROP TABLE deleted_notes; DROP TABLE deleted_bags");
+  await expect(planScrub(restored, { purged: new Set() })).rejects.toThrow("missing deleted_notes, deleted_bags. Deploy first");
 });
 
 /** The same shape as `wrangler d1 export`. */

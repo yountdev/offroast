@@ -42,12 +42,12 @@ export async function deleteNote(db: D1Database, userId: number, id: number): Pr
 
 /**
  * The bags with a note that contains the text, whatever its case. SQLite only lowercases A to Z,
- * so the text is tried in both cases to match accented letters too.
+ * so the text is tried as typed and in both cases to match accented letters too.
  */
 export async function bagsWithNote(db: D1Database, userId: number, text: string): Promise<Set<number>> {
   const { results } = await db
-    .prepare("SELECT DISTINCT bag_id FROM bag_notes WHERE user_id = ? AND (instr(lower(body), lower(?)) OR instr(lower(body), lower(?)))")
-    .bind(userId, text.toLocaleLowerCase(), text.toLocaleUpperCase())
+    .prepare("SELECT DISTINCT bag_id FROM bag_notes WHERE user_id = ? AND (instr(body, ?) OR instr(lower(body), lower(?)) OR instr(lower(body), lower(?)))")
+    .bind(userId, text, text.toLocaleLowerCase(), text.toLocaleUpperCase())
     .all<{ bag_id: number }>();
   return new Set(results.map((r) => r.bag_id));
 }

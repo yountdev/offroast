@@ -24,7 +24,7 @@ const B = 2;
 const SECRET = "Zanzibar";
 /** User A's weekly_grams. The only four digits in a row in an ISO timestamp are its year, so this can't match one. */
 const SECRET_GRAMS = 9973;
-const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_notes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "tombstones", "passkeys"];
+const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_notes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "deleted_notes", "tombstones", "passkeys"];
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -137,7 +137,7 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
 const every = Object.entries(definitions).flatMap(([group, defs]) => Object.keys(defs).map((key) => `${group}.${key}`));
 
 function expectNothingOfA(value: unknown) {
-  const text = JSON.stringify(value) ?? "";
+  const text = JSON.stringify(value, (_, v) => (v instanceof Set || v instanceof Map ? [...v] : v)) ?? "";
   expect(text).not.toContain(SECRET);
   expect(text).not.toContain(String(SECRET_GRAMS));
 }
@@ -166,6 +166,9 @@ describe("one user can't reach another's data", () => {
       loadEditBag(db, B, TODAY, String(b.bag)), loadOrderPage(db, B, String(a.order)), buildExport(db, B), exportSummary(db, B), changesSince(db, B, null), listPasskeys(db, B),
     ]));
     expect((await loadDetail(db, B, TODAY, String(a.bag))).bag).toBeNull();
+    // Search answers with bag ids, which the check above can't tell apart.
+    expect((await loadHistory(db, B, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set());
+    expect((await loadHistory(db, OWNER_ID, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set([a.bag]));
     expect((await exportSummary(db, B)).bags).toHaveLength(2);
     expect(await readBagImage(d1.bucket, db, B, a.bag)).toBeNull();
     expect(await renamePasskey(db, B, `key-${OWNER_ID}`, "x")).toBe(false);

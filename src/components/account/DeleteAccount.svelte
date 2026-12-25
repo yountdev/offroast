@@ -2,6 +2,7 @@
   import { actions } from "astro:actions";
   import { tick } from "svelte";
   import { withRecentSignIn } from "../../lib/confirm-identity";
+  import { clearNoteDrafts } from "../../lib/note-drafts";
 
   let { email }: { email: string } = $props();
   let open = $state(false);
@@ -25,7 +26,10 @@
     busy = true;
     error = "";
     const result = await withRecentSignIn(() => actions.account.delete({ email: typed }));
-    if (result?.data) return location.replace("/login");
+    if (result?.data) {
+      clearNoteDrafts();
+      return location.replace("/login");
+    }
     busy = false;
     if (result?.error) error = result.error.message;
   }
