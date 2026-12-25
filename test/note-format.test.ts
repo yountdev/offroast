@@ -8,10 +8,10 @@ const link = (href: string, ...children: Inline[]): Inline => ({ type: "link", h
 
 it("leaves ordinary text alone", () => {
   for (const note of [
-    "15g * 2 * 3", "15g*2*3", "5*3 and 4*2", "3x**2**y", "2:50.", "#1 grind", "94°C", "~3:05", "~3:05 to ~3:10~",
+    "15g * 2 * 3", "15g*2*3", "5*3 and 4*2", "3x**2**y", "2:50.", "#1 grind", "# of pours: 3", "94°C", "~3:05", "~3:05 to ~3:10~",
     "   three spaces\n     five", "snake_case and __init__", "Grind\n---\nmore", "Grind\n===", "- - -", "* * *", "***", "-5 clicks", "+ 10s longer",
     "-", "a\n\n\nb", "Rated 5* and 4*", "¯\\_(ツ)_/¯", "\\*not italic\\*", "*", "**", "* ", "****x****", "&lt;b&gt; &amp;", "> quoted", "| a | b |\n| - | - |",
-    "```\n- **a**\n```", "`**a**`", "![photo](https://x.test/a.png)", "[a]: https", "[text](notes.txt)", "[ref][1]", "https://", "www.", "a\n    - code",
+    "```\n- **a**\n```", "`**a**`", "![photo](https://x.test/a.png)", "[a]: https", "[text](notes.txt)", "[ref][1]", "https://", "www.", "[ ](https://x.test)", "[\u200b\u2060](https://x.test)", "[**\u200b**](https://x.test)", "[\u3164](https://x.test)", "a\n    - code",
   ]) expect(parseNote(note), note).toEqual([text(note)]);
 });
 
@@ -70,6 +70,14 @@ it("keeps an indented line and a blank line with their item", () => {
       ],
     },
   ]);
+});
+
+it("stops at six lists deep, and shows the rest as typed", () => {
+  const depth = (blocks: Block[]): number => Math.max(0, ...blocks.map((b) => (b.type === "list" ? 1 + Math.max(...b.items.map((i) => depth(i.blocks))) : 0)));
+  const nested = (levels: number) => parseNote(Array.from({ length: levels }, (_, i) => `${"  ".repeat(i)}- ${i}`).join("\n"));
+  expect(depth(nested(6))).toBe(6);
+  expect(depth(nested(9))).toBe(6);
+  expect(shown(nested(9))).toContain("5\n- 6\n  - 7\n    - 8");
 });
 
 const shown = (blocks: Block[]): string => blocks.map((b) => (b.type === "list" ? b.items.map((i) => i.marker + shown(i.blocks)).join("") : words(b.children))).join("");

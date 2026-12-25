@@ -137,9 +137,24 @@
     event.preventDefault();
     box.setSelectionRange(change.from, change.to);
     // Only execCommand keeps the browser's undo working.
-    if (document.execCommand?.(change.insert ? "insertText" : "delete", false, change.insert)) return;
-    box.setRangeText(change.insert, change.from, change.to, "end");
-    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    if (!document.execCommand?.(change.insert ? "insertText" : "delete", false, change.insert)) {
+      box.setRangeText(change.insert, change.from, change.to, "end");
+      box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    showCaret(box);
+  }
+
+  /** Browsers only scroll to the caret for their own typing. A copy that ends at the caret shows how far down it is. */
+  function showCaret(box: HTMLTextAreaElement) {
+    const copy = box.cloneNode() as HTMLTextAreaElement;
+    copy.removeAttribute("id");
+    copy.value = box.value.slice(0, box.selectionEnd);
+    copy.style.cssText = `position:absolute;visibility:hidden;field-sizing:fixed;min-height:0;height:0;width:${box.offsetWidth}px`;
+    box.after(copy);
+    const bottom = copy.scrollHeight;
+    copy.remove();
+    if (box.scrollTop + box.clientHeight < bottom) box.scrollTop = bottom - box.clientHeight;
+    box.scrollIntoView({ block: "nearest" });
   }
 
   const box = "field field-grow max-h-[40vh]";

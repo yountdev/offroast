@@ -14,7 +14,8 @@ export interface ListItem {
 
 const MARKER = /^([ \t]*)([-*]|\d{1,9}[.)])([ \t]+)(?=\S)/;
 const RULE = /^[ \t]*([-*])(?:[ \t]*\1){2,}[ \t]*$/;
-const HEADING = /^ {0,3}#{1,6}[ \t]+(?=\S)/;
+// One # stays as typed, since "# of pours: 3" is an ordinary line.
+const HEADING = /^ {0,3}#{2,6}[ \t]+(?=\S)/;
 const FENCE = /^ {0,3}```/;
 const MAX_DEPTH = 6;
 
@@ -119,6 +120,9 @@ const PIECES = new RegExp(
 /** Letters and digits next to a star mean it isn't formatting, as in 15g*2*3. */
 const WORD = /[\p{Script=Latin}\p{N}]/u;
 
+/** A link's name needs something to see in it, or its address would be hidden. */
+const VISIBLE = /[^\s*\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
 type Piece = Inline | Stars;
 interface Stars {
   stars: number;
@@ -166,7 +170,7 @@ function parseInline(line: string, links = true): Inline[] {
       const address = webAddress(typed);
       if (url) end = start + typed.length;
       // parseInline shares PIECES, so its place is set again below.
-      if (address) piece = { type: "link", href: address, children: url ? [typed] : parseInline(label, false) };
+      if (address && (url || VISIBLE.test(label))) piece = { type: "link", href: address, children: url ? [typed] : parseInline(label, false) };
       else piece = line.slice(start, end);
     }
     pieces.push(line.slice(at, start), piece);

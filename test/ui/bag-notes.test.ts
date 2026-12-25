@@ -193,3 +193,29 @@ it("continues a list on Enter and keeps the draft, but not while composing or se
   await fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
   expect(actions.notes.add).toHaveBeenCalled();
 });
+
+it("continues a list in an edit too, through the command that keeps undo working", async () => {
+  const command = vi.fn((_name: string, _ui: boolean, text: string) => {
+    const el = document.activeElement as HTMLTextAreaElement;
+    el.setRangeText(text, el.selectionStart, el.selectionEnd, "end");
+    el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    return true;
+  });
+  document.execCommand = command as unknown as typeof document.execCommand;
+  try {
+    setup([{ ...note, body: "1. a" }]);
+    await fireEvent.click(button(/^Edit note/));
+    const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+    await waitFor(() => expect(document.activeElement).toBe(edit));
+    edit.setSelectionRange(4, 4);
+    await fireEvent.keyDown(edit, { key: "Enter" });
+    expect(command).toHaveBeenLastCalledWith("insertText", false, "\n2. ");
+    expect(edit.value).toBe("1. a\n2. ");
+    expect(localStorage.getItem(`${KEY}:edits`)).toContain("2. ");
+    await fireEvent.keyDown(edit, { key: "Enter" });
+    expect(command).toHaveBeenLastCalledWith("delete", false, "");
+    expect(edit.value).toBe("1. a\n");
+  } finally {
+    Reflect.deleteProperty(document, "execCommand");
+  }
+});
