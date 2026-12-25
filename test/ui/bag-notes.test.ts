@@ -20,7 +20,7 @@ afterEach(cleanup);
 
 it("shows notes as plain text with the account's time", () => {
   const { container } = setup();
-  expect(container.querySelector("li p")!.textContent).toBe(note.body);
+  expect(container.querySelector("[data-note-text]")!.textContent).toBe(note.body);
   expect(container.querySelector("li b")).toBeNull();
   expect(container.querySelector("time")!.textContent).toBe("Dec 1, 2026, 9:05\u00a0PM");
 });
@@ -139,4 +139,57 @@ it("doesn't put an old edit on a new note that got the same id", async () => {
   setup();
   await waitFor(() => expect(button(/^Edit note/)).toBeTruthy());
   expect(screen.queryByLabelText(/^Edit note/, { selector: "textarea" })).toBeNull();
+});
+
+const shown = (body: string) => setup([{ ...note, body }]).container.querySelector<HTMLElement>("[data-note-text]")!;
+
+it("formats lists, bold, italic, headings and links", () => {
+  const el = shown("## Pours\n3. *Third* pour\n   - **slow**\n\nFrom [the shop](https://x.test/?a=1&b=2)");
+  expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+  expect(el.querySelector("p")!.textContent).toBe("Pours");
+  expect(el.querySelector("ol > li > span")!.textContent).toBe("3.");
+  expect(el.querySelector("ol ul strong")!.textContent).toBe("slow");
+  expect(el.querySelector("ol em")!.textContent).toBe("Third");
+  const link = el.querySelector("a")!;
+  expect(link.getAttribute("href")).toBe("https://x.test/?a=1&b=2");
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toBe("noopener noreferrer nofollow");
+});
+
+it("never turns a note into HTML", () => {
+  for (const body of [
+    "<script>alert(1)</script>", '<img src=x onerror="alert(1)">', "[x](javascript:alert(1))", "[x](data:text/html,<b>x</b>)", "&lt;img src=x&gt;",
+    '**<img src=x onerror="alert(1)">**', '- <svg onload="alert(1)">',
+  ]) {
+    const el = shown(body);
+    expect(el.querySelector("script, img, svg, a, b"), body).toBeNull();
+    expect(el.textContent!.replace(/^•\s*/, ""), body).toBe(body.replace(/^- |^\*\*|\*\*$/g, ""));
+    cleanup();
+  }
+});
+
+it("keeps quotes in an address inside the address", () => {
+  const el = shown(`[x](https://x.test/"onmouseover="alert(1)) https://x.test/'onclick='alert(1)`);
+  for (const link of el.querySelectorAll("a")) expect(link.getAttributeNames().filter((n) => n.startsWith("on"))).toEqual([]);
+  expect(el.querySelector("a")!.getAttribute("href")).toBe('https://x.test/"onmouseover="alert(1)');
+});
+
+it("continues a list on Enter and keeps the draft, but not while composing or selecting", async () => {
+  setup([]);
+  await fireEvent.input(box(), { target: { value: "- a" } });
+  box().setSelectionRange(3, 3);
+  await fireEvent.keyDown(box(), { key: "Enter", isComposing: true });
+  await fireEvent.keyDown(box(), { key: "Enter", keyCode: 229 });
+  await fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
+  box().setSelectionRange(2, 3);
+  await fireEvent.keyDown(box(), { key: "Enter" });
+  expect(box().value).toBe("- a");
+  box().setSelectionRange(3, 3);
+  await fireEvent.keyDown(box(), { key: "Enter" });
+  expect(box().value).toBe("- a\n- ");
+  expect(localStorage.getItem(KEY)).toBe("- a\n- ");
+  await fireEvent.keyDown(box(), { key: "Enter" });
+  expect(box().value).toBe("- a\n");
+  await fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
+  expect(actions.notes.add).toHaveBeenCalled();
 });
