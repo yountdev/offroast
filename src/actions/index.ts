@@ -22,7 +22,7 @@ import { findUserByEmail, userForEmail } from "../lib/auth/users";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
 import { deviceName } from "../lib/device-name";
 import { account, needsRecentSignIn } from "./account";
-import { bags, options, pricing, settings, stats } from "./data";
+import { bags, notes, options, pricing, settings, stats } from "./data";
 
 const webauthnResponse = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v);
 const passkeyName = z.string().trim().min(1).max(60);
@@ -197,6 +197,7 @@ export const server = {
   },
   account,
   bags,
+  notes,
   options,
   stats,
   settings,

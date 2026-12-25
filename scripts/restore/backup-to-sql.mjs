@@ -14,6 +14,7 @@ const TABLES = [
   ["bags", ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "order_id", "item_cents", "created_at", "updated_at"]],
   ["bag_tags", ["bag_id", "tag_id", "position"]],
   ["freezes", ["id", "bag_id", "started_on", "ended_on", "state_before", "mode"]],
+  ["bag_notes", ["id", "bag_id", "body", "created_at"]],
 ];
 
 // A JSON backup holds one collection, the owner's.

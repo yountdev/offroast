@@ -11,7 +11,7 @@ export interface DeletedBag {
   deleted_at: string;
 }
 
-/** Moves a bag, its tags and its freezes to Recently deleted. */
+/** Moves a bag, its tags, freezes and notes to Recently deleted. */
 export async function deleteBag(db: D1Database, userId: number, id: number, now = Date.now()): Promise<void> {
   const [moved] = await db.batch([
     db
@@ -25,8 +25,17 @@ export async function deleteBag(db: D1Database, userId: number, id: number, now 
          FROM bags b WHERE b.user_id = ? AND b.id = ?`,
       )
       .bind(new Date(now).toISOString(), userId, id),
+    // The newest row is the one just added. An older one can have the same bag_id.
+    db
+      .prepare(
+        `INSERT INTO deleted_notes (user_id, deleted_bag_id, body, created_at)
+         SELECT n.user_id, (SELECT max(id) FROM deleted_bags WHERE user_id = ?1 AND bag_id = ?2), n.body, n.created_at
+           FROM bag_notes n WHERE n.user_id = ?1 AND n.bag_id = ?2 ORDER BY n.id`,
+      )
+      .bind(userId, id),
     db.prepare("DELETE FROM bag_tags WHERE user_id = ? AND bag_id = ?").bind(userId, id),
     db.prepare("DELETE FROM freezes WHERE user_id = ? AND bag_id = ?").bind(userId, id),
+    db.prepare("DELETE FROM bag_notes WHERE user_id = ? AND bag_id = ?").bind(userId, id),
     db.prepare("DELETE FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
   ]);
   if (moved.meta.changes === 0) throw notFound("Bag");
@@ -67,6 +76,8 @@ export async function restoreBag(db: D1Database, userId: number, id: number): Pr
     // Bags deleted before notes had a position get them back in alphabetical order.
     step(`INSERT INTO bag_tags (user_id, bag_id, tag_id, position) SELECT d.user_id, d.bag_id, t.id, CASE WHEN t.kind = 'tasting_note' THEN row_number() OVER (ORDER BY j.value ->> 'position' IS NULL, j.value ->> 'position', t.name COLLATE NOCASE) - 1 END ${eachTag} JOIN tags t ON t.user_id = d.user_id AND t.kind = j.value ->> 'kind' AND t.name = j.value ->> 'name' WHERE d.user_id = ?1 AND d.id = ?2`),
     step(`INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before, mode) SELECT d.user_id, d.bag_id, j.value ->> 'started_on', j.value ->> 'ended_on', j.value ->> 'state_before', j.value ->> 'mode' FROM deleted_bags d, json_each(d.bag, '$.freezes') j WHERE d.user_id = ?1 AND d.id = ?2`),
+    step("INSERT INTO bag_notes (user_id, bag_id, body, created_at) SELECT d.user_id, d.bag_id, n.body, n.created_at FROM deleted_bags d JOIN deleted_notes n ON n.deleted_bag_id = d.id WHERE d.user_id = ?1 AND d.id = ?2 ORDER BY n.id"),
+    step("DELETE FROM deleted_notes WHERE user_id = ?1 AND deleted_bag_id = ?2"),
     step("DELETE FROM deleted_bags WHERE user_id = ?1 AND id = ?2"),
   ]);
   if (results.at(-1)!.meta.changes === 0) throw notFound("Deleted bag");

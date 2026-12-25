@@ -16,6 +16,6 @@ export const badRequest = (message: string) => new DbError("BAD_REQUEST", messag
 
 /** Turns a limit the database enforces (migrations/0022) into a message people can read. */
 export function asDbError(err: unknown): unknown {
-  const limit = err instanceof Error && /limit reached: ([\d,]+ \w+)/.exec(err.message);
+  const limit = err instanceof Error && /limit reached: ([\d,]+ [\w ]+)/.exec(err.message);
   return limit ? conflict(`You've reached the limit of ${limit[1]}.`) : err;
 }

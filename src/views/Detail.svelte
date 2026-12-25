@@ -7,6 +7,7 @@
   import DosesBand from "../components/bags/DosesBand.svelte";
   import BagEditor from "../components/bags/BagEditor.svelte";
   import CaffeineChip from "../components/bags/CaffeineChip.svelte";
+  import BagNotes from "../components/bags/BagNotes.svelte";
   import TagChips from "../components/bags/TagChips.svelte";
   import RestTimeline from "../components/bags/RestTimeline.svelte";
   import { type Bag } from "../lib/db/bags";
@@ -15,7 +16,7 @@
   import { formatMoney } from "../shared/cost";
   import type { DetailData } from "./Detail";
   export let data: DetailData;
-  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName } = data;
+  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = data;
   const title = bag ? bagTitle(bag, coffeeName) : "";
   const showOriginRow = Boolean(bag?.origin && !usesExplicitName(bag, coffeeName));
   const since = bag ? dosesSince(bag) : null;
@@ -196,6 +197,7 @@
                 </div>{/if}
             </dl>
           </section>{/if}
+          <BagNotes {bag} {notes} {timeZone} />
           {@render history()}
         </div>
       </div>{/snippet}

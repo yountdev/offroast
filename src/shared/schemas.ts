@@ -2,6 +2,7 @@ import { z } from "astro/zod";
 import { hasBagIdentity } from "./bag-title";
 import { isIsoDate } from "./dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, TAG_KINDS } from "./enums";
+import { MAX_NOTE } from "./note";
 import { ROAST_LEVELS } from "./rest-window";
 
 export { BAG_STATES, CAFFEINE_LEVELS, TAG_KINDS, FAMILIES, OPTION_TABLES } from "./enums";
@@ -144,6 +145,12 @@ export const freezeEdit = z.object({
   ended_on: isoDate.nullable().optional(),
   today: isoDate.optional(),
 });
+
+const CONTROL = /[^\P{Cc}\n\t]/gu;
+export const noteBody = z
+  .string()
+  .transform((v) => v.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim())
+  .pipe(z.string().min(1, "Write something first.").max(MAX_NOTE, "A note can be at most 5,000 characters."));
 
 export type BagCreate = z.output<typeof bagCreate>;
 export type BagUpdate = z.output<typeof bagUpdate>;

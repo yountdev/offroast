@@ -137,3 +137,8 @@ const EVENTS: Record<SecurityEvent, string> = {
     <DeleteAccount client:visible email={account.email} />
   </section>
 </SettingsShell>
+
+<script>
+  import { clearNoteDraftsOnSignOut } from "../../lib/note-drafts";
+  clearNoteDraftsOnSignOut();
+</script>

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createBearerSession, readBearerSession } from "../src/lib/auth/sessions";
+import { OWNED as PURGED } from "../src/lib/auth/purged";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag, freezeBag, getBag, updateBag } from "../src/lib/db/bags";
 import { mergeOption, undoMerge } from "../src/lib/db/options";
@@ -80,6 +81,7 @@ test("the database refuses a row that points at another user's row", async () =>
     ["UPDATE bags SET user_id = ? WHERE id = ?", OTHER_ID, mine.id],
     ["INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)", OTHER_ID, theirs.id, mine.tasting_notes[0].id],
     ["INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (?, ?, '2026-12-01', 'sealed')", OTHER_ID, mine.id],
+    ["INSERT INTO bag_notes (user_id, bag_id, body) VALUES (?, ?, 'x')", OTHER_ID, mine.id],
     ["INSERT INTO notifications_sent (user_id, bag_id, kind, sent_on) VALUES (?, ?, 'ready', '2026-12-01')", OTHER_ID, mine.id],
   ];
   for (const [sql, ...params] of attempts) await expect(db.prepare(sql).bind(...params).run(), sql).rejects.toThrow("owner mismatch");
@@ -137,4 +139,12 @@ test("the migrations give existing rows to the owner and still accept the old co
 test("the owner's address in the migration is the placeholder", () => {
   const emails = readFileSync("migrations/0018_users.sql", "utf8").match(/[\w.+-]+@[\w.-]+/g);
   expect(emails).toEqual(["owner@example.com"]);
+});
+
+test("removing an account covers every table that doesn't empty itself", async () => {
+  const { results } = await d1.db
+    .prepare("SELECT m.name FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f.\"table\" = 'users' AND f.\"from\" = 'user_id' AND f.on_delete <> 'CASCADE'")
+    .all<{ name: string }>();
+  expect(results.map((r) => r.name)).toContain("bag_notes");
+  expect(results.map((r) => r.name).filter((name) => !PURGED.includes(name))).toEqual([]);
 });

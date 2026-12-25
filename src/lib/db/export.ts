@@ -27,6 +27,7 @@ export interface ExportFile {
   bags?: Record<string, unknown>[];
   bag_tags?: { bag_id: number; tag_id: number; position: number | null }[];
   freezes?: { id: number; bag_id: number; started_on: string; ended_on: string | null; state_before: string; mode: string }[];
+  bag_notes?: { id: number; bag_id: number; body: string; created_at: string }[];
   sellers?: { id: number; name: string }[];
   subscriptions?: Record<string, unknown>[];
   orders?: Record<string, unknown>[];
@@ -91,6 +92,7 @@ export async function buildExport(db: D1Database, userId: number, now = new Date
         .prepare(`SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ${inBags} ORDER BY bag_id, id`)
         .bind(...binds),
     ]);
+    queries.push(["bag_notes", db.prepare(`SELECT id, bag_id, body, created_at FROM bag_notes ${inBags} ORDER BY bag_id, id`).bind(...binds)]);
   }
 
   if (has("prices")) {

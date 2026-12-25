@@ -43,6 +43,12 @@ export const bags = {
   editFreeze: defineAction(action(definitions.bags.editFreeze)),
   deleteFreeze: defineAction(action(definitions.bags.deleteFreeze)),
 };
+export const notes = {
+  list: defineAction(action(definitions.notes.list)),
+  add: defineAction(action(definitions.notes.add)),
+  update: defineAction(action(definitions.notes.update)),
+  delete: defineAction(action(definitions.notes.delete)),
+};
 export const options = {
   list: query(definitions.options.list),
   update: defineAction(action(definitions.options.update)),

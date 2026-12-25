@@ -173,6 +173,9 @@
             <Icon name="arrow-counter-clockwise" size={16} /> Reopen
           </button>
         {/if}
+        <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
+          <Icon name="note-pencil" size={16} /> Add note
+        </button>
         <a class="btn btn-small btn-quiet no-underline" href={route(`/bags/${bag.id}/edit`)}>
           <Icon name="pencil-simple" size={16} /> Edit
         </a>

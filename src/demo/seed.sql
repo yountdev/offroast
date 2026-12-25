@@ -1,5 +1,6 @@
 DELETE FROM bag_tags;
 DELETE FROM freezes;
+DELETE FROM bag_notes;
 DELETE FROM bags;
 DELETE FROM tags;
 DELETE FROM origins;
@@ -816,3 +817,8 @@ INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (8
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (82, '2026-11-05', NULL, 'sealed', 'bag');
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (92, '2026-09-14', NULL, 'sealed', 'bag');
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (95, '2026-11-10', NULL, 'sealed', 'bag');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (67, 'Gift from Dana. Says the roaster only had 40 bags of it.', '2026-11-20T18:42:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (67, '15g in, 250g out, 94°C, 2:50.
+Big cinnamon smell, but a little sharp. Try coarser.', '2026-12-01T13:15:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (67, 'Two clicks coarser, 3:05. Much sweeter, and the grape shows up as it cools.
+Buy this again.', '2026-12-08T13:05:00.000Z');

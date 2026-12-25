@@ -24,6 +24,8 @@ export function addedBags(sql: Database): AddedBags["bags"] {
   );
   // The saved demo can be from before notes had a position.
   const order = rows(sql, "PRAGMA table_info(bag_tags)").some((c) => c.name === "position") ? "bt.position, bt.rowid" : "bt.rowid";
+  // Or from before there were notes on bags.
+  const hasNotes = rows(sql, "PRAGMA table_info(bag_notes)").length > 0;
   return bags.map((bag) => {
     const id = Number(bag.key);
     return {
@@ -31,6 +33,7 @@ export function addedBags(sql: Database): AddedBags["bags"] {
       title: String(bag.name || [bag.roaster, bag.origin].filter(Boolean).join(", ") || "Unnamed bag"),
       tags: rows(sql, `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id} ORDER BY ${order}`),
       freezes: rows(sql, `SELECT started_on, ended_on, state_before, mode FROM freezes WHERE bag_id = ${id} ORDER BY id`),
+      notes: hasNotes ? rows(sql, `SELECT body, created_at FROM bag_notes WHERE bag_id = ${id} ORDER BY id`) : [],
     } as unknown as AddedBags["bags"][number];
   });
 }

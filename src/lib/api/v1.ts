@@ -323,7 +323,7 @@ on("DELETE", "devices/:token", async ({ env, params, session }) => {
   return new NoContent();
 });
 
-const { bags, options, stats, settings, pricing } = definitions;
+const { bags, notes, options, stats, settings, pricing } = definitions;
 
 on("GET", "bags", (call) => run(bags.list, call));
 on("POST", "bags", async (call) => new Created(await run(bags.create, call)));
@@ -342,6 +342,14 @@ on("POST", "deleted-bags/:id/restore", async (call) => {
   return new NoContent();
 });
 on("DELETE", "freezes/:id", (call) => run(bags.deleteFreeze, call, { id: idParam(call) }));
+
+on("GET", "bags/:id/notes", (call) => run(notes.list, call, { bag_id: idParam(call) }));
+on("POST", "bags/:id/notes", async (call) => new Created(await run(notes.add, call, { bag_id: idParam(call) })));
+on("PATCH", "notes/:id", (call) => run(notes.update, call, { id: idParam(call) }));
+on("DELETE", "notes/:id", async (call) => {
+  await run(notes.delete, call, { id: idParam(call) });
+  return new NoContent();
+});
 
 on("GET", "bags/:id/image", async (call) => {
   const obj = await readBagImage(call.env.BACKUPS, call.env.DB, call.session!.userId, idParam(call));

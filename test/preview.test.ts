@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createContext } from "astro/middleware";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { definitions } from "../src/actions/definitions";
 import { OWNER_ID, pageMode } from "../src/lib/auth/users";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { isPreview, MEMBER_COOKIE, previewState } from "../src/lib/preview";
@@ -95,6 +96,21 @@ test("the sample member can change bags and settings, but not sign-in, email or 
   // Without the cookie, nothing but pages.
   expect((await visit("/_actions/bags.create", { method: "POST" })).response.status).toBe(403);
   expect((await visit("/api/export")).response.status).toBe(403);
+});
+
+/** Groups that touch sign-in, email or the account. The test above checks which of their actions work. */
+const LEFT_OFF = ["account", "auth"];
+
+test("every group of actions works for the sample member, or is left off on purpose", async () => {
+  setUp(true, { PREVIEW: "1" });
+  const source = readFileSync("src/actions/index.ts", "utf8").split("export const server = {")[1]!;
+  const groups = [...source.matchAll(/^  (\w+)[,:]/gm)].map(([, name]) => name!);
+  expect(groups.filter((name) => !LEFT_OFF.includes(name)).sort()).toEqual(Object.keys(definitions).sort());
+  for (const [group, actions] of Object.entries(definitions)) {
+    for (const name of Object.keys(actions)) {
+      expect((await visit(`/_actions/${group}.${name}`, asMember({ method: "POST" }))).next, `${group}.${name}`).toHaveBeenCalledOnce();
+    }
+  }
 });
 
 async function bagsOf(visitor: string) {

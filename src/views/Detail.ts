@@ -1,5 +1,6 @@
 import { pickerLists } from "../components/bags/types";
 import { loadCollection, type Bag } from "../lib/db/bags";
+import { listNotes } from "../lib/db/notes";
 import { listOptions } from "../lib/db/options";
 import { bagPrice, orderChoices } from "../lib/db/pricing";
 import { bagImageSrc } from "../lib/ui";
@@ -15,11 +16,11 @@ async function loadBag(db: D1Database, userId: number, today: string, idParam: s
   };
 }
 
-export async function loadDetail(db: D1Database, userId: number, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc) {
+export async function loadDetail(db: D1Database, userId: number, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc, timeZone?: string) {
   const { bag, settings, restConfig } = await loadBag(db, userId, today, idParam);
-  const price = bag && settings?.price_tracking ? await bagPrice(db, userId, bag.id) : null;
+  const [price, notes] = bag ? await Promise.all([settings?.price_tracking ? bagPrice(db, userId, bag.id) : null, listNotes(db, userId, bag.id)]) : [null, []];
   const imgSrc = bag ? image(bag) : null;
-  return { bag, restConfig, settings, today, imgSrc, price, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level), coffeeName: settings ? settings.coffee_name_enabled : true };
+  return { bag, restConfig, settings, today, timeZone, imgSrc, price, notes, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level), coffeeName: settings ? settings.coffee_name_enabled : true };
 }
 
 export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings">;

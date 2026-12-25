@@ -27,3 +27,8 @@ const over = Date.parse(session.deletingAt) <= Date.now();
     </div>
   </main>
 </Base>
+
+<script>
+  import { clearNoteDraftsOnSignOut } from "../lib/note-drafts";
+  clearNoteDraftsOnSignOut();
+</script>

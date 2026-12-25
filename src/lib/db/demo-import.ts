@@ -47,6 +47,13 @@ export async function importDemoBags(db: D1Database, userId: number, bags: DemoB
            FROM json_each(?1) j, json_each(j.value, '$.freezes') f WHERE ${first} IS NOT NULL`,
       )
       .bind(json, userId, stamp),
+    db
+      .prepare(
+        `INSERT INTO bag_notes (user_id, bag_id, body, created_at)
+         SELECT ?2, ${first} + j.key, n.value ->> '$.body', min(n.value ->> '$.created_at', ?4)
+           FROM json_each(?1) j, json_each(j.value, '$.notes') n WHERE ${first} IS NOT NULL`,
+      )
+      .bind(json, userId, stamp, new Date(now).toISOString()),
   ]);
   const ids = results[3].results.map((r) => r.id).sort((a, b) => a - b);
   if (ids.length !== bags.length) return alreadyCopied(db, userId, bags);

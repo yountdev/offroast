@@ -2,6 +2,7 @@
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
 import { createBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
 import { badRequest, notFound } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../lib/db/options";
@@ -26,6 +27,7 @@ import {
   id,
   isoDate,
   mergeUndo,
+  noteBody,
   optionTable,
   orderUpdate,
   subscriptionFields,
@@ -158,6 +160,16 @@ export const bags = {
   deleteFreeze: action(byIdOnDay, ({ id, today }, ctx) => deleteFreeze(ctx.db, ctx.userId, id, today ?? ctx.today())),
 };
 
+export const notes = {
+  list: read(z.object({ bag_id: id }), ({ bag_id }, ctx) => listNotes(ctx.db, ctx.userId, bag_id)),
+  add: action(z.object({ bag_id: id, body: noteBody }), ({ bag_id, body }, ctx) => addNote(ctx.db, ctx.userId, bag_id, body)),
+  update: action(z.object({ id, body: noteBody }), ({ id, body }, ctx) => updateNote(ctx.db, ctx.userId, id, body)),
+  delete: action(byId, async ({ id }, ctx) => {
+    await deleteNote(ctx.db, ctx.userId, id);
+    return { ok: true };
+  }),
+};
+
 export const options = {
   list: query((ctx) => listOptions(ctx.db, ctx.userId)),
   update: action(
@@ -225,4 +237,4 @@ export const pricing = {
   }),
 };
 
-export const definitions = { bags, options, stats, settings, pricing };
+export const definitions = { bags, notes, options, stats, settings, pricing };

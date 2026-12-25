@@ -24,7 +24,7 @@ const B = 2;
 const SECRET = "Zanzibar";
 /** User A's weekly_grams. The only four digits in a row in an ISO timestamp are its year, so this can't match one. */
 const SECRET_GRAMS = 9973;
-const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "tombstones", "passkeys"];
+const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_notes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "deleted_notes", "tombstones", "passkeys"];
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -37,7 +37,7 @@ beforeAll(async () => {
 });
 afterAll(() => d1.dispose());
 
-interface Ids { bag: number; frozen: number; freeze: number; past: number; roaster: number; roaster2: number; origin: number; note: number; note2: number; order: number; subscription: number; spare: number; trashed: number }
+interface Ids { bag: number; frozen: number; freeze: number; past: number; roaster: number; roaster2: number; origin: number; note: number; note2: number; written: number; order: number; subscription: number; spare: number; trashed: number }
 
 const run = (userId: number, name: string, input?: unknown) => {
   const [group, key] = name.split(".");
@@ -58,7 +58,9 @@ async function seed(userId: number, mark: string): Promise<Ids> {
   const thawed = await go<{ freezes: { id: number }[] }>("bags.thaw", { id: bag.id, today: "2026-11-08" });
   const open = await go<{ freezes: { id: number }[] }>("bags.get", { id: frozen.id });
   await go("settings.update", { price_tracking: true, weekly_grams: userId === OWNER_ID ? SECRET_GRAMS : 150 });
+  const written = await go<{ id: number }>("notes.add", { bag_id: bag.id, body: mark });
   const gone = await go<Made>("bags.create", { ...text, roaster: mark });
+  await go("notes.add", { bag_id: gone.id, body: mark });
   await go("bags.delete", { id: gone.id });
   await d1.db.batch([
     d1.db.prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, X'00', ?, '')").bind(`key-${userId}`, userId, mark),
@@ -67,7 +69,7 @@ async function seed(userId: number, mark: string): Promise<Ids> {
     d1.db.prepare("INSERT INTO notifications_sent (user_id, bag_id, kind, sent_on) VALUES (?, ?, 'ready', '2026-12-01')").bind(userId, bag.id),
   ]);
   await d1.bucket.put(`images/bags/${mark}.jpg`, new Uint8Array([1]), { httpMetadata: { contentType: "image/jpeg" } });
-  return { bag: bag.id, frozen: frozen.id, freeze: open.freezes[0].id, past: thawed.freezes[0].id, roaster: bag.roaster.id, roaster2: frozen.roaster.id, origin: bag.origin.id, note: bag.tasting_notes[0].id, note2: frozen.tasting_notes[0].id, order: bag.order_id, subscription: sub.id, spare: spare.id, trashed: (await go<{ id: number }[]>("bags.deleted"))[0].id };
+  return { bag: bag.id, frozen: frozen.id, freeze: open.freezes[0].id, past: thawed.freezes[0].id, roaster: bag.roaster.id, roaster2: frozen.roaster.id, origin: bag.origin.id, note: bag.tasting_notes[0].id, note2: frozen.tasting_notes[0].id, written: written.id, order: bag.order_id, subscription: sub.id, spare: spare.id, trashed: (await go<{ id: number }[]>("bags.deleted"))[0].id };
 }
 
 const ownedByA = async () =>
@@ -103,6 +105,10 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "bags.thaw": () => [{ id: a.frozen }],
   "bags.editFreeze": () => [{ id: a.past, started_on: "2026-11-06", ended_on: "2026-11-08" }],
   "bags.deleteFreeze": () => [{ id: a.past }],
+  "notes.list": () => [{ bag_id: a.bag }],
+  "notes.add": () => [{ bag_id: a.bag, body: "x" }],
+  "notes.update": () => [{ id: a.written, body: "x" }],
+  "notes.delete": () => [{ id: a.written }],
   "options.list": () => ({ ok: undefined }),
   "options.update": () => [{ table: "roasters", id: a.roaster, name: "x" }, { table: "origins", id: a.origin, name: "x" }, { table: "tags", id: a.note, family: "red" }],
   "options.merge": () => [{ table: "roasters", id: a.roaster, into: b.roaster }, { table: "roasters", id: b.roaster, into: a.roaster }, { table: "tags", id: a.note, into: b.note }, { table: "tags", id: b.note, into: a.note }],
@@ -131,7 +137,7 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
 const every = Object.entries(definitions).flatMap(([group, defs]) => Object.keys(defs).map((key) => `${group}.${key}`));
 
 function expectNothingOfA(value: unknown) {
-  const text = JSON.stringify(value) ?? "";
+  const text = JSON.stringify(value, (_, v) => (v instanceof Set || v instanceof Map ? [...v] : v)) ?? "";
   expect(text).not.toContain(SECRET);
   expect(text).not.toContain(String(SECRET_GRAMS));
 }
@@ -155,11 +161,14 @@ describe("one user can't reach another's data", () => {
   test("pages, export and sync", async () => {
     const { db } = d1;
     expectNothingOfA(await Promise.all([
-      loadQueue(db, B, TODAY), loadBoard(db, B, TODAY), loadHistory(db, B, TODAY), loadStats(db, B, TODAY), loadPrices(db, B),
+      loadQueue(db, B, TODAY), loadBoard(db, B, TODAY), loadHistory(db, B, TODAY), loadHistory(db, B, TODAY, `?q=${SECRET}`), loadStats(db, B, TODAY), loadPrices(db, B),
       loadRewind(db, B, TODAY, "2026", 150, true), loadDetail(db, B, TODAY, String(a.bag)), loadEditBag(db, B, TODAY, String(a.bag)),
       loadEditBag(db, B, TODAY, String(b.bag)), loadOrderPage(db, B, String(a.order)), buildExport(db, B), exportSummary(db, B), changesSince(db, B, null), listPasskeys(db, B),
     ]));
     expect((await loadDetail(db, B, TODAY, String(a.bag))).bag).toBeNull();
+    // Search answers with bag ids, which the check above can't tell apart.
+    expect((await loadHistory(db, B, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set());
+    expect((await loadHistory(db, OWNER_ID, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set([a.bag]));
     expect((await exportSummary(db, B)).bags).toHaveLength(2);
     expect(await readBagImage(d1.bucket, db, B, a.bag)).toBeNull();
     expect(await renamePasskey(db, B, `key-${OWNER_ID}`, "x")).toBe(false);
@@ -176,7 +185,7 @@ describe("one user can't reach another's data", () => {
       expect(res.status, path).toBe(200);
       expectNothingOfA(await res.json());
     }
-    for (const [method, path, body] of [["GET", `bags/${a.bag}`], ["PATCH", `bags/${a.bag}`, { name: "x" }], ["DELETE", `bags/${a.bag}`], ["GET", `bags/${a.bag}/image`], ["PUT", `bags/${a.bag}/image`, new Uint8Array([1])], ["DELETE", `bags/${a.bag}/image`], ["DELETE", `freezes/${a.past}`]] as const) {
+    for (const [method, path, body] of [["GET", `bags/${a.bag}`], ["PATCH", `bags/${a.bag}`, { name: "x" }], ["DELETE", `bags/${a.bag}`], ["GET", `bags/${a.bag}/image`], ["PUT", `bags/${a.bag}/image`, new Uint8Array([1])], ["DELETE", `bags/${a.bag}/image`], ["DELETE", `freezes/${a.past}`], ["GET", `bags/${a.bag}/notes`], ["POST", `bags/${a.bag}/notes`, { body: "x" }], ["PATCH", `notes/${a.written}`, { body: "x" }], ["DELETE", `notes/${a.written}`]] as const) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(404);
     }
     expect(await ownedByA()).toEqual(before);
@@ -202,7 +211,7 @@ describe("one user can't reach another's data", () => {
 
   test("every sync trigger clears only its own user's tombstones", async () => {
     const { results } = await d1.db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%_sync_insert'").all<{ sql: string }>();
-    expect(results).toHaveLength(10);
+    expect(results).toHaveLength(11);
     for (const { sql } of results) expect(sql).toContain("DELETE FROM tombstones WHERE user_id = NEW.user_id");
   });
 

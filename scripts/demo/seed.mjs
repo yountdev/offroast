@@ -266,6 +266,13 @@ B.forEach(([roaster, name, origin, region, producer, farm, process, varietals, n
   notes.forEach((n, i) => bagTags.push([id, tagId("tasting_note", n), i]));
 });
 
+// Bag 67 was opened on 2026-12-01.
+const bagNotes = [
+  [67, "2026-11-20T18:42:00.000Z", "Gift from Dana. Says the roaster only had 40 bags of it."],
+  [67, "2026-12-01T13:15:00.000Z", "15g in, 250g out, 94°C, 2:50.\nBig cinnamon smell, but a little sharp. Try coarser."],
+  [67, "2026-12-08T13:05:00.000Z", "Two clicks coarser, 3:05. Much sweeter, and the grape shows up as it cools.\nBuy this again."],
+];
+
 // What the bags cost. Shoebox and H&S box prices are real (receipts, Dec 2026); the rest are typical retail prices.
 // seller, name, bags per box, box price, shipping, state, boxes (bag ids)
 const SUBSCRIPTIONS = [
@@ -430,13 +437,14 @@ for (const bag of bags) {
 
 const cols = ["id", "name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "image_key", "roaster_id", "origin_id", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "created_at", "updated_at"];
 const sql = [
-  "DELETE FROM bag_tags;", "DELETE FROM freezes;", "DELETE FROM bags;", "DELETE FROM tags;", "DELETE FROM origins;", "DELETE FROM roasters;", "DELETE FROM settings;",
+  "DELETE FROM bag_tags;", "DELETE FROM freezes;", "DELETE FROM bag_notes;", "DELETE FROM bags;", "DELETE FROM tags;", "DELETE FROM origins;", "DELETE FROM roasters;", "DELETE FROM settings;",
   ...[...roasterIds].map(([n, id]) => `INSERT INTO roasters (id, name, rest_min_days) VALUES (${id}, ${q(n)}, ${ROASTERS[n][0]});`),
   ...origins.map((o, i) => `INSERT INTO origins (id, name) VALUES (${i + 1}, ${q(o)});`),
   ...tags.map((t, i) => `INSERT INTO tags (id, kind, name, family) VALUES (${i + 1}, ${q(t.kind)}, ${q(t.name)}, ${q(t.family)});`),
   ...bags.map((b) => `INSERT INTO bags (${cols.join(", ")}) VALUES (${cols.map((c) => q(b[c])).join(", ")});`),
   ...bagTags.map(([b, t, position = null]) => `INSERT INTO bag_tags (bag_id, tag_id, position) VALUES (${b}, ${t}, ${q(position)});`),
   ...freezes.map((f) => `INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (${f.bag_id}, ${q(f.started_on)}, ${q(f.ended_on)}, ${q(f.state_before)}, ${q(f.mode)});`),
+  ...bagNotes.map(([bag, at, body]) => `INSERT INTO bag_notes (bag_id, body, created_at) VALUES (${bag}, ${q(body)}, ${q(at)});`),
 ];
 writeFileSync(join(OUT, "seed.sql"), sql.join("\n") + "\n");
 writeFileSync(join(OUT, "pricing.sql"), pricingSql().join("\n") + "\n");

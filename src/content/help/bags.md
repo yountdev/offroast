@@ -15,6 +15,12 @@ Days rested count from the roast date to today, minus every day the bag spent fr
 
 Once a bag is empty, its bag page shows how long it had rested on the day you finished it.
 
+## How do I add notes to a bag?
+
+Open the bag and select **Add note**. Notes are for anything you want to remember, such as a recipe, how a brew tasted or who gave you the bag. Each one keeps the date and time you added it, even if you edit it later, and the newest is at the top.
+
+To find a note again, search in [History](app:/all). Notes are separate from tasting notes, which are the flavors you pick when you add or edit a bag.
+
 ## How do I change the order of tasting notes?
 
 Edit the bag and drag a note to its new place. On a phone, hold the note for a moment first. You can also select a note, then use the Earlier and Later buttons or the arrow keys.
