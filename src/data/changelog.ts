@@ -23,6 +23,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-25",
+    date: "2026-12-25",
+    title: "Shorter tasting note list",
+    highlights: [
+      {
+        lead: "Tasting note families start closed",
+        body: "In Settings, open a family to see its notes, or search to find one.",
+        href: "/settings/notes",
+        linkLabel: "Tasting notes",
+      },
+    ],
+  },
+  {
     id: "2026-12-24",
     date: "2026-12-24",
     title: "A new place for backups",
