@@ -31,7 +31,7 @@
   let draft = $state("");
   let listEl = $state<HTMLUListElement>();
   let renameInput = $state<HTMLInputElement>();
-  let confirmRemoveBtn = $state<HTMLButtonElement>();
+  let keepRemoveBtn = $state<HTMLButtonElement>();
   let addBtn = $state<HTMLButtonElement>();
 
   const findRowControl = (attr: string, id: string) =>
@@ -51,12 +51,19 @@
 
   function startRemove(id: string) {
     confirmRemove = id;
-    void focusAfterTick(() => confirmRemoveBtn);
+    void focusAfterTick(() => keepRemoveBtn);
   }
 
   function cancelRemove(id: string) {
+    if (busyAction !== null) return;
     confirmRemove = null;
     void restoreFocus(() => findRowControl("data-passkey-remove", id), () => addBtn ?? listEl);
+  }
+
+  function onConfirmKeydown(event: KeyboardEvent, id: string) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancelRemove(id);
   }
 
   onMount(() => {
@@ -167,10 +174,10 @@
         <div class="settings-row-control flex-wrap justify-end">
           {#if confirmRemove === passkey.id}
             <span class="text-ui text-muted">Remove this passkey?</span>
-            <button bind:this={confirmRemoveBtn} type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)}>
+            <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>
               {busyAction === "remove" ? "Removing…" : "Yes, remove"}
             </button>
-            <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => cancelRemove(passkey.id)}>Keep</button>
+            <button bind:this={keepRemoveBtn} type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => cancelRemove(passkey.id)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>Keep</button>
           {:else}
             <RowActionButton label="Rename" context={passkey.name} data-passkey-rename={passkey.id} disabled={busyAction !== null} onclick={() => startRename(passkey)} />
             <RowActionButton label="Remove" context={passkey.name} class="row-action row-action-danger" data-passkey-remove={passkey.id} disabled={busyAction !== null} onclick={() => startRemove(passkey.id)} />

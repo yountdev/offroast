@@ -32,7 +32,6 @@
   let dateDraft = $state("");
   let historyEl = $state<HTMLUListElement>();
   let freezeEditEl = $state<HTMLDivElement>();
-  let confirmRemoveBtn = $state<HTMLButtonElement>();
   let dateEditEl = $state<HTMLDivElement>();
 
   const doses = $derived(hasFrozenDoses(bag));
@@ -72,7 +71,7 @@
 
   function startRemoveFreeze(id: number) {
     confirmRemove = id;
-    void focusAfterTick(() => confirmRemoveBtn);
+    void focusAfterTick(() => historyEl?.querySelector<HTMLElement>(`[data-freeze-cancel="${id}"]`));
   }
 
   function cancelRemoveFreeze(id: number) {
@@ -269,7 +268,6 @@
                   {#if f.ended_on !== null}
                     {#if confirmRemove === f.id}
                       <button
-                        bind:this={confirmRemoveBtn}
                         type="button"
                         class="{linkButton} font-semibold text-danger hover:text-danger"
                         disabled={busy}
@@ -280,7 +278,7 @@
                       >
                         Confirm remove<span class="sr-only"> {freezeContext(f)}</span>
                       </button>
-                      <RowActionButton label="Cancel" context={freezeContext(f)} class={linkButton} onclick={() => cancelRemoveFreeze(f.id)} />
+                      <RowActionButton label="Cancel" context={freezeContext(f)} class={linkButton} data-freeze-cancel={f.id} onclick={() => cancelRemoveFreeze(f.id)} />
                     {:else}
                       <RowActionButton
                         label="Remove"

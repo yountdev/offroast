@@ -53,9 +53,9 @@
   let panelEl = $state<HTMLElement>();
   let emptyEl = $state<HTMLParagraphElement>();
   let mergeBtn = $state<HTMLButtonElement>();
-  let confirmMergeBtn = $state<HTMLButtonElement>();
+  let backMergeBtn = $state<HTMLButtonElement>();
   let deleteBtn = $state<HTMLButtonElement>();
-  let confirmDeleteBtn = $state<HTMLButtonElement>();
+  let keepDeleteBtn = $state<HTMLButtonElement>();
 
   const q = $derived(query.trim().toLocaleLowerCase());
   const rows = $derived(q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all);
@@ -203,7 +203,7 @@
 
   function startConfirmMerge() {
     confirmMerge = true;
-    void focusAfterTick(() => confirmMergeBtn);
+    void focusAfterTick(() => backMergeBtn);
   }
 
   function cancelConfirmMerge() {
@@ -213,7 +213,7 @@
 
   function startConfirmDelete(id: number) {
     confirmDelete = id;
-    void focusAfterTick(() => confirmDeleteBtn);
+    void focusAfterTick(() => keepDeleteBtn);
   }
 
   function cancelConfirmDelete() {
@@ -405,8 +405,8 @@
               </select>
               {#if target}
                 {#if confirmMerge}
-                  <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
-                  <button type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmMerge}>Back</button>
+                  <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
+                  <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmMerge}>Back</button>
                 {:else}
                   <button bind:this={mergeBtn} type="submit" class="btn btn-small btn-quiet" disabled={busy}>Merge</button>
                 {/if}
@@ -429,8 +429,8 @@
           {#if row.bags === 0}
             {#if confirmDelete === row.id}
               <span class="flex items-center gap-2">
-                <button bind:this={confirmDeleteBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
-                <button type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmDelete}>Keep</button>
+                <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
+                <button bind:this={keepDeleteBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmDelete}>Keep</button>
               </span>
             {:else}
               <button bind:this={deleteBtn} type="button" class="row-action row-action-danger" disabled={busy} onclick={() => startConfirmDelete(row.id)}>Delete</button>

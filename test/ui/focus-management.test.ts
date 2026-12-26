@@ -148,7 +148,7 @@ describe("Passkeys focus management", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Rename\b/ })));
 
     await user.click(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
-    expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Yes, remove" }));
+    expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Keep" }));
 
     await user.click(within(firstRow).getByRole("button", { name: "Keep" }));
     expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
@@ -163,6 +163,44 @@ describe("Passkeys focus management", () => {
     await user.click(within(secondRow).getByRole("button", { name: /^Remove\b/ }));
     await user.click(within(secondRow).getByRole("button", { name: "Yes, remove" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a passkey" })));
+  });
+
+  it("keeps the passkey when Remove is followed by a second Enter", async () => {
+    const user = userEvent.setup();
+    render(Passkeys, { initial: keys, accountName: "Off Roast 7KQ2" });
+    const row = screen.getByText("Mac", { selector: ".settings-row-title" }).closest("li")!;
+    within(row).getByRole("button", { name: /^Remove\b/ }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(actions.auth.deletePasskey).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: /^Remove\b/ }));
+  });
+
+  it("closes the passkey confirmation on Escape", async () => {
+    const user = userEvent.setup();
+    render(Passkeys, { initial: keys, accountName: "Off Roast 7KQ2" });
+    const row = screen.getByText("Mac", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Remove\b/ }));
+    await user.keyboard("{Escape}");
+    expect(within(row).queryByRole("button", { name: "Yes, remove" })).toBeNull();
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: /^Remove\b/ }));
+    expect(actions.auth.deletePasskey).not.toHaveBeenCalled();
+  });
+
+  it("sends one delete request when Yes, remove is pressed twice", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    actions.auth.deletePasskey = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    render(Passkeys, { initial: keys, accountName: "Off Roast 7KQ2" });
+    const row = screen.getByText("Mac", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Remove\b/ }));
+    const confirm = within(row).getByRole("button", { name: "Yes, remove" });
+    await user.click(confirm);
+    await user.click(confirm);
+    await fireEvent.keyDown(confirm, { key: "Escape" });
+    expect(actions.auth.deletePasskey).toHaveBeenCalledTimes(1);
+    expect(within(row).getByRole("button", { name: "Removing…" })).toBeTruthy();
+    finish({ data: { ok: true } });
   });
 });
 
@@ -179,7 +217,7 @@ describe("BagEditor focus management", () => {
     expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
 
     await user.click(within(freezeRow).getByRole("button", { name: /^Remove\b/ }));
-    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Confirm remove\b/ }));
+    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
 
     await user.click(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
     expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Remove\b/ }));
@@ -190,6 +228,17 @@ describe("BagEditor focus management", () => {
 
     await user.click(within(openedRow).getByRole("button", { name: /^Cancel\b/ }));
     expect(document.activeElement).toBe(within(openedRow).getByRole("button", { name: /^Edit\b/ }));
+  });
+
+  it("keeps the freeze when Remove is followed by a second Enter", async () => {
+    const user = userEvent.setup();
+    actions.bags.deleteFreeze = vi.fn().mockResolvedValue({ data: { ok: true } });
+    render(BagEditor, { props: { bag: sampleBag(), today: "2026-12-10" } });
+    const freezeRow = screen.getByText("Froze").closest("li")!;
+    within(freezeRow).getByRole("button", { name: /^Remove\b/ }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(actions.bags.deleteFreeze).not.toHaveBeenCalled();
   });
 });
 
@@ -225,14 +274,14 @@ describe("TagManager focus management", () => {
     mergeSelect.querySelector("option")!.disabled = true;
     await user.selectOptions(mergeSelect, "Sey");
     await user.click(screen.getByRole("button", { name: "Merge" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Yes, merge" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Back" }));
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Merge" }));
 
     // Delete confirmation swap
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Yes, delete" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
 
     await user.click(screen.getByRole("button", { name: "Keep" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete" }));
@@ -241,6 +290,30 @@ describe("TagManager focus management", () => {
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Yes, delete" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /Sey/ })));
+  });
+
+  it("deletes nothing when Delete or Merge is followed by a second Enter", async () => {
+    const user = userEvent.setup();
+    actions.options = {
+      ...actions.options,
+      delete: vi.fn().mockResolvedValue({ data: { ok: true } }),
+      merge: vi.fn().mockResolvedValue({ data: { ok: true } }),
+    };
+    render(TagManager, { props: { options: initialOptions, list: "roasters" } });
+    await user.click(screen.getByRole("button", { name: /April/ }));
+
+    screen.getByRole("button", { name: "Delete" }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(actions.options.delete).not.toHaveBeenCalled();
+
+    const mergeSelect = screen.getByRole("combobox", { name: "Merge into" });
+    mergeSelect.querySelector("option")!.disabled = true;
+    await user.selectOptions(mergeSelect, "Sey");
+    screen.getByRole("button", { name: "Merge" }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(actions.options.merge).not.toHaveBeenCalled();
   });
 });
 
@@ -273,13 +346,24 @@ describe("OrderPage focus management", () => {
     expect(document.activeElement?.tagName).toBe("INPUT");
 
     await user.click(screen.getByRole("button", { name: "Delete order" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
 
     await user.click(screen.getByRole("button", { name: "Keep" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete order" }));
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit order" }));
+  });
+
+  it("keeps the order when Delete order is followed by a second Enter", async () => {
+    const user = userEvent.setup();
+    actions.pricing = { ...actions.pricing, deleteOrder: vi.fn().mockResolvedValue({ data: { ok: true } }) };
+    render(OrderPage, { props: { order, sellers: ["Sey", "April"], today: "2026-12-10" } });
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    screen.getByRole("button", { name: "Delete order" }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(actions.pricing.deleteOrder).not.toHaveBeenCalled();
   });
 });
 
@@ -320,6 +404,31 @@ describe("PricesSettings focus management", () => {
 
     await user.click(screen.getByRole("button", { name: /^Remove\b/ }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
+  });
+
+  it("keeps the subscription when Remove is followed by a second Enter", async () => {
+    const user = userEvent.setup();
+    actions.pricing = { ...actions.pricing, deleteSubscription: vi.fn().mockResolvedValue({ data: { ok: true } }) };
+    render(PricesSettings, { props: { subscriptions, orders: [], sellers: ["Sey", "April"], tracking: true } });
+    screen.getByRole("button", { name: /^Remove\b/ }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(actions.pricing.deleteSubscription).not.toHaveBeenCalled();
+  });
+
+  it("sends one delete request when Yes, remove is pressed twice", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    actions.pricing = { ...actions.pricing, deleteSubscription: vi.fn(() => new Promise((resolve) => (finish = resolve))) };
+    render(PricesSettings, { props: { subscriptions, orders: [], sellers: ["Sey", "April"], tracking: true } });
+    await user.click(screen.getByRole("button", { name: /^Remove\b/ }));
+    const confirm = screen.getByRole("button", { name: "Yes, remove" });
+    await user.click(confirm);
+    await user.click(confirm);
+    await fireEvent.keyDown(confirm, { key: "Escape" });
+    expect(actions.pricing.deleteSubscription).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Removing…" })).toBeTruthy();
+    finish({ data: { ok: true } });
   });
 });
 

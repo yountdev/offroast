@@ -23,7 +23,7 @@
   let editOrderBtn = $state<HTMLButtonElement>();
   let editFormEl = $state<HTMLFormElement>();
   let deleteOrderBtn = $state<HTMLButtonElement>();
-  let confirmDeleteBtn = $state<HTMLButtonElement>();
+  let keepDeleteBtn = $state<HTMLButtonElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
 
   function startEdit() {
@@ -52,7 +52,7 @@
 
   function startDelete() {
     confirmDelete = true;
-    void focusAfterTick(() => confirmDeleteBtn);
+    void focusAfterTick(() => keepDeleteBtn);
   }
 
   function cancelDelete() {
@@ -220,8 +220,8 @@
           {#if confirmDelete}
             <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?
-              <button bind:this={confirmDeleteBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
-              <button type="button" class="btn btn-small btn-quiet" onclick={cancelDelete}>Keep</button>
+              <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
+              <button bind:this={keepDeleteBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelDelete}>Keep</button>
             </span>
           {:else}
             <button bind:this={deleteOrderBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={startDelete}>Delete order</button>
