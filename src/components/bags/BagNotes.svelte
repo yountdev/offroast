@@ -151,7 +151,7 @@
       id="new-note"
       class="scroll-mt-20"
       aria-label="New note"
-      placeholder="A recipe, how it tasted…"
+      placeholder="Add a note…"
       aria-invalid={error?.at === "new" || undefined}
       aria-describedby={error?.at === "new" ? "new-note-error" : undefined}
       bind:value={draft}
