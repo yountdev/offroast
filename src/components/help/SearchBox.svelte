@@ -56,7 +56,7 @@
   />
   <LiveStatus message={statusMessage} debounce={250} />
   {#if searching}
-    <div class="absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float">
+    <div data-search-results class="absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float">
       {#if index === null}
         <p class="m-0 text-ui text-muted">Searching…</p>
       {:else if results.length === 0}

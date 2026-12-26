@@ -83,7 +83,7 @@ describe("announceInRegion", () => {
     expect(el.textContent).toBe("");
   });
 
-  it("clears and re-applies repeated identical messages on the next animation frame", () => {
+  it("re-announces a repeated message only when asked, on the next animation frame", () => {
     const frames: FrameRequestCallback[] = [];
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       frames.push(cb);
@@ -96,6 +96,10 @@ describe("announceInRegion", () => {
     expect(el.textContent).toBe("Couldn’t open bag.");
 
     announceInRegion(el, "Couldn’t open bag.");
+    expect(el.textContent).toBe("Couldn’t open bag.");
+    expect(frames).toHaveLength(0);
+
+    announceInRegion(el, "Couldn’t open bag.", { reannounce: true });
     expect(el.textContent).toBe("");
     expect(frames).toHaveLength(1);
 

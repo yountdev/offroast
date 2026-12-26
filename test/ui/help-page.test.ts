@@ -41,7 +41,7 @@ describe("HelpPage", () => {
     await fireEvent.input(input, { target: { value: "freeze" } });
 
     const liveRegion = await waitFor(() => {
-      const region = document.querySelector<HTMLElement>('[role="search"] [aria-live="polite"]');
+      const region = document.querySelector<HTMLElement>('[role="search"] [data-search-results]');
       expect(region?.querySelector("ul a")).not.toBeNull();
       return region!;
     });
@@ -52,7 +52,7 @@ describe("HelpPage", () => {
 
     await fireEvent.keyDown(firstResult, { key: "Escape" });
 
-    expect(document.querySelector('[role="search"] [aria-live="polite"]')).toBeNull();
+    expect(document.querySelector('[role="search"] [data-search-results]')).toBeNull();
     expect(input.value).toBe("");
     expect(document.activeElement).toBe(input);
   });
@@ -75,7 +75,7 @@ describe("HelpPage", () => {
 
     await fireEvent.keyDown(githubLink, { key: "Escape" });
 
-    expect(document.querySelector('[role="search"] [aria-live="polite"]')).toBeNull();
+    expect(document.querySelector('[role="search"] [data-search-results]')).toBeNull();
     expect(input.value).toBe("");
     expect(document.activeElement).toBe(input);
   });
@@ -91,11 +91,11 @@ describe("HelpPage", () => {
     await fireEvent.focus(input);
     await fireEvent.input(input, { target: { value: "freeze" } });
     await waitFor(() => {
-      expect(document.querySelector('[role="search"] [aria-live="polite"]')).not.toBeNull();
+      expect(document.querySelector('[role="search"] [data-search-results]')).not.toBeNull();
     });
 
     await fireEvent.pointerDown(document.body);
-    expect(document.querySelector('[role="search"] [aria-live="polite"]')).toBeNull();
+    expect(document.querySelector('[role="search"] [data-search-results]')).toBeNull();
     expect(input.value).toBe("");
   });
 });
