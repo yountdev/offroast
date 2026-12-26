@@ -7,6 +7,7 @@
   import { FAMILIES, type Family } from "../shared/enums";
   import type { MergeUndo } from "../shared/schemas";
   import Icon from "./Icon.svelte";
+  import LiveStatus from "./LiveStatus.svelte";
   import SearchField from "./SearchField.svelte";
   import RoasterRestField from "./rest/RoasterRestField.svelte";
   import { LIST_PAGES, type ListKey } from "./settings/pages";
@@ -50,6 +51,15 @@
 
   const q = $derived(query.trim().toLocaleLowerCase());
   const rows = $derived(q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all);
+  let hasSearched = $state(false);
+  $effect(() => {
+    if (q) hasSearched = true;
+  });
+  const filterStatus = $derived.by(() => {
+    if (!q) return hasSearched ? count(all.length) : "";
+    if (rows.length === 0) return `Nothing matches “${query.trim()}”.`;
+    return count(rows.length);
+  });
   const GROUP_KEY = demo ? "demo:notes-by-family" : "offroast:notes-by-family";
   let grouped = $state(true);
   onMount(() => {
@@ -215,6 +225,7 @@
     <span class="text-label text-muted tabular-nums">
       {count(all.length)}{unused ? `, ${unused} unused` : ""}{unassigned ? `, ${unassigned} without a family` : ""}
     </span>
+    <LiveStatus message={filterStatus} debounce={250} />
   </div>
 
   {#if rows.length === 0}

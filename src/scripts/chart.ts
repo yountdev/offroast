@@ -1,12 +1,13 @@
+import { announceInRegion } from "../lib/live-region";
+
 export function initChart() {
   document.querySelectorAll<HTMLElement>("[data-chart]").forEach((chart) => {
     const tip = chart.querySelector<HTMLElement>("[data-tip-out]")!;
     const show = (row: HTMLElement | null) => {
       chart.querySelectorAll("[data-row][data-on]").forEach((r) => r.removeAttribute("data-on"));
-      if (!row) return void tip.classList.add("invisible");
+      if (!row) return void announceInRegion(tip, "");
       row.setAttribute("data-on", "");
-      tip.textContent = row.dataset.tip ?? "";
-      tip.classList.remove("invisible");
+      announceInRegion(tip, row.dataset.tip ?? "");
     };
     const rowAt = (e: Event) => (e.target as Element).closest<HTMLElement>("[data-row]");
     chart.addEventListener("pointerover", (e) => {

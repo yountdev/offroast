@@ -2,6 +2,7 @@
   import type MiniSearchType from "minisearch";
   import { route } from "../../lib/client";
   import { helpFeedbackUrl } from "../../lib/feedback";
+  import LiveStatus from "../LiveStatus.svelte";
   import SearchField from "../SearchField.svelte";
 
   let { query = $bindable("") }: { query?: string } = $props();
@@ -21,6 +22,13 @@
 
   const results = $derived(index && query.trim() ? index.search(query.trim()).slice(0, 5) : []);
   const searching = $derived(query.trim().length > 0);
+  const statusMessage = $derived.by(() => {
+    const q = query.trim();
+    if (!q) return "";
+    if (index === null) return "Searching…";
+    if (results.length === 0) return `No help matches “${q}”.`;
+    return `${results.length} ${results.length === 1 ? "result" : "results"}`;
+  });
 </script>
 
 <svelte:document onpointerdown={(e) => searching && !root.contains(e.target as Node) && (query = "")} />
@@ -37,8 +45,9 @@
     oninput={load}
     onkeydown={(e) => e.key === "Escape" && (query = "")}
   />
+  <LiveStatus message={statusMessage} debounce={250} />
   {#if searching}
-    <div aria-live="polite" class="absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float">
+    <div class="absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float">
       {#if index === null}
         <p class="m-0 text-ui text-muted">Searching…</p>
       {:else if results.length === 0}
@@ -47,7 +56,6 @@
           <a href={helpFeedbackUrl(`Search for “${query.trim()}”`)} target="_blank" rel="noopener">ask for a topic on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
         </p>
       {:else}
-        <p class="sr-only">{results.length} {results.length === 1 ? "result" : "results"}</p>
         <ul class="m-0 list-none divide-y divide-line p-0">
           {#each results as r (r.id + r.slug + r.title)}
             <li>
