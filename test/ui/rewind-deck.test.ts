@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import { buildRewind } from "../../src/lib/rewind";
+import { FAMILY_TONE } from "../../src/lib/ui";
+import { FAMILIES, type Family } from "../../src/shared/enums";
 
 afterEach(cleanup);
 
@@ -224,4 +226,15 @@ describe("RewindDeck", () => {
     expect(screen.getByText("Typical days to finish")).toBeTruthy();
     expect(screen.getByText("Fastest finish")).toBeTruthy();
   });
+});
+
+it("puts the flavor bar and its list in family order, however many bags each has", () => {
+  const [a, b] = sampleBags();
+  const note = (id: number, family: Family) => ({ id, name: `Note ${id}`, family });
+  const bags = [{ ...a, tasting_notes: FAMILIES.map((f, i) => note(i + 1, f)).reverse() }, { ...b, tasting_notes: [note(FAMILIES.length, "brown"), note(FAMILIES.indexOf("sweet") + 1, "sweet")] }];
+  const { container } = render(RewindDeck, { props: { report: buildRewind(bags, 2026, 200, 2026) } });
+  const order = (group: Element) => [...group.querySelectorAll("button")].map((el) => FAMILIES.find((f) => el.className.split(" ").includes(`tone-${FAMILY_TONE[f]}`)));
+  const groups = [...container.querySelectorAll('.rewind-bar-x, [aria-label="Flavor families"]')].map(order).filter((g) => g.length);
+  expect(groups.length).toBeGreaterThanOrEqual(2);
+  for (const group of groups) expect(group).toEqual([...FAMILIES]);
 });

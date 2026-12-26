@@ -5,11 +5,11 @@ export const FAMILY_LABEL: Record<Family, string> = {
   pink: "Floral",
   red: "Red fruit",
   orange: "Orchard fruit",
-  tropical: "Tropical fruit",
   yellow: "Citrus",
   green: "Tea & herbal",
-  purple: "Dark fruit",
+  tropical: "Tropical fruit",
   sweet: "Sweet",
+  purple: "Dark fruit",
   brown: "Cocoa & spice",
 };
 
@@ -18,11 +18,11 @@ export const FAMILY_TONE = {
   pink: "pink",
   red: "red",
   orange: "orange",
-  tropical: "green",
   yellow: "yellow",
   green: "olive",
-  purple: "purple",
+  tropical: "green",
   sweet: "teal",
+  purple: "purple",
   brown: "brown",
 } as const satisfies Record<Family, string>;
 
