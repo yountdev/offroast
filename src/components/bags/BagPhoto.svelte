@@ -1,7 +1,8 @@
 <script lang="ts">
   import { actions, demo, upload } from "../../lib/client";
-  import { tick, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
+  import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { shrinkPhoto } from "../../lib/shrink-photo";
   import type { Bag } from "../../lib/db/bags";
 
@@ -12,6 +13,8 @@
   let imageKey = $state<string | null>(untrack(() => bag.image_key));
   let imageChoices = $state<string[]>([]);
   let confirmRemove = $state(false);
+  let pickTrigger = $state<HTMLButtonElement>();
+  let uploadInput = $state<HTMLInputElement>();
   let removeTrigger = $state<HTMLButtonElement>();
   let keepBtn = $state<HTMLButtonElement>();
   const busy = $derived(disabled || busyAction !== null);
@@ -46,6 +49,7 @@
     imageKey = saved.data.image_key;
     imageChoices = [];
     toast.success("Photo updated.");
+    void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 
   async function uploadPhoto(event: Event) {
@@ -86,23 +90,29 @@
     imageKey = null;
     confirmRemove = false;
     toast.success("Photo removed.");
+    void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 
   function keep() {
     confirmRemove = false;
-    void tick().then(() => removeTrigger?.focus());
+    void restoreFocus(() => removeTrigger, () => pickTrigger ?? uploadInput);
+  }
+
+  function dismissChoices() {
+    imageChoices = [];
+    void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 </script>
 
 <div class="flex flex-wrap items-center gap-2 font-ui text-label">
   {#if bag.product_url && !demo}
-    <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={pickProductImage}>
+    <button bind:this={pickTrigger} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={pickProductImage}>
       {busyAction === "pick" ? "Fetching…" : imageKey ? "Change image" : "Pick image"}
     </button>
   {/if}
   <label class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "opacity-60" : ""}`}>
     {busyAction === "upload" ? "Uploading…" : "Upload photo"}
-    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
+    <input bind:this={uploadInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
   </label>
   {#if imageKey}
     {#if confirmRemove}
@@ -120,7 +130,7 @@
         disabled={busy}
         onclick={() => {
           confirmRemove = true;
-          void tick().then(() => keepBtn?.focus());
+          void focusAfterTick(() => keepBtn);
         }}
       >
         Remove image
@@ -140,7 +150,7 @@
   <div class="rounded-md border border-line bg-sunken/50 p-3">
     <div class="mb-2 flex items-center justify-between gap-2 font-ui text-label text-muted">
       <span>Choose a photo from the product page</span>
-      <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => (imageChoices = [])}>
+      <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={dismissChoices}>
         Dismiss
       </button>
     </div>

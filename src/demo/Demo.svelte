@@ -12,6 +12,7 @@
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
+  import { focusElement } from "../lib/focus";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
   import ToastHost from "../components/ToastHost.svelte";
@@ -83,6 +84,7 @@
   );
   const navPath = $derived(screenData?.path ?? currentPath());
   let error = $state("");
+  let mainEl = $state<HTMLElement>();
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
   let dispose = () => {};
@@ -125,6 +127,7 @@
       if (motion === "none" || !document.startViewTransition) await swap();
       else await transition(motion === "sidebar", swap);
       restoreScroll();
+      if (scroll) focusElement(mainEl);
       flushQueuedToast();
     } catch (e) {
       console.error(e);
@@ -230,7 +233,7 @@
 </script>
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
-<main id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
+<main bind:this={mainEl} id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData.page}

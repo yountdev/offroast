@@ -3,6 +3,7 @@
   import { demo, route } from "../lib/client";
   import Icon from "./Icon.svelte";
   import { onMount, tick, untrack } from "svelte";
+  import { focusElement, restoreFocus } from "../lib/focus";
   import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
   import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
@@ -115,6 +116,7 @@
   let statusMessage = $state("");
   let actionError = $state("");
   let showCopyFallback = $state(false);
+  let copySummaryBtn = $state<HTMLButtonElement>();
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
   let touchStartX = 0;
@@ -257,8 +259,7 @@
     if (revealControls && controlsEl && controlsEl.getBoundingClientRect().top < 0) {
       controlsEl.scrollIntoView({ block: "start" });
     }
-    const heading = deckEl?.querySelector<HTMLElement>("article h2[tabindex='-1']");
-    heading?.focus({ preventScroll: true });
+    focusElement(deckEl?.querySelector<HTMLElement>("article h2[tabindex='-1']"));
   }
 
   function goTo(nextIndex: number, moveFocus = true) {
@@ -288,6 +289,17 @@
 
   function toggleMonth(month: number) {
     selectedMonth = selectedMonth === month ? null : month;
+  }
+
+  function closeMonth() {
+    const month = selectedMonth;
+    selectedMonth = null;
+    void restoreFocus(() => (month !== null ? deckEl?.querySelector<HTMLElement>(`[data-month-btn="${month}"]`) : null));
+  }
+
+  function dismissCopyFallback() {
+    showCopyFallback = false;
+    void restoreFocus(() => copySummaryBtn);
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -584,6 +596,7 @@
                     {#if m.bags > 0}
                       <button
                         type="button"
+                        data-month-btn={m.month}
                         class="group flex min-w-0 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
                         aria-expanded={isSelected}
                         aria-controls={isSelected ? "rewind-month-panel" : undefined}
@@ -630,7 +643,7 @@
                     <button
                       type="button"
                       class="btn btn-quiet btn-small"
-                      onclick={() => (selectedMonth = null)}
+                      onclick={closeMonth}
                     >
                       Close
                     </button>
@@ -1294,7 +1307,7 @@
                             {downloading ? "Saving…" : "Save receipt"}
                           </button>
                         {/if}
-                        <button type="button" class="btn btn-quiet whitespace-nowrap px-3" onclick={copySummary}>
+                        <button bind:this={copySummaryBtn} type="button" class="btn btn-quiet whitespace-nowrap px-3" onclick={copySummary}>
                           Copy summary
                         </button>
                       </div>
@@ -1317,7 +1330,7 @@
                             value={formatRewindText(report)}
                             onclick={(e) => e.currentTarget.select()}
                           ></textarea>
-                          <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={() => (showCopyFallback = false)}>
+                          <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={dismissCopyFallback}>
                             Dismiss
                           </button>
                         </div>

@@ -2,6 +2,7 @@
   import { actions, demo, route } from "../lib/client";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
+  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import { FAMILIES, type Family } from "../shared/enums";
@@ -47,6 +48,13 @@
   let confirmDelete = $state<number | null>(null);
   let busy = $state(false);
   let rowError = $state<{ id: number; message: string } | null>(null);
+  let toolbarEl = $state<HTMLDivElement>();
+  let panelEl = $state<HTMLElement>();
+  let emptyEl = $state<HTMLParagraphElement>();
+  let mergeBtn = $state<HTMLButtonElement>();
+  let confirmMergeBtn = $state<HTMLButtonElement>();
+  let deleteBtn = $state<HTMLButtonElement>();
+  let confirmDeleteBtn = $state<HTMLButtonElement>();
 
   const q = $derived(query.trim().toLocaleLowerCase());
   const rows = $derived(q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all);
@@ -163,10 +171,51 @@
   const rename = (row: Row) =>
     run(row, () => actions.options.update({ table, id: row.id, name: draft.trim() }), `Renamed to ${draft.trim()}.`);
 
-  const merge = (row: Row) => {
+  function adjacentRowId(row: Row): number | null {
+    const visible =
+      grouped && list === "tasting_note"
+        ? groups.flatMap((g) => (isOpen(g.family) ? g.rows : []))
+        : rows;
+    const idx = visible.findIndex((r) => r.id === row.id);
+    if (idx < 0) return null;
+    return visible[idx + 1]?.id ?? visible[idx - 1]?.id ?? null;
+  }
+
+  function focusAfterRowRemoved(row: Row, nextId: number | null) {
+    void restoreFocus(
+      () => (nextId !== null ? panelEl?.querySelector<HTMLElement>(`[data-row-toggle="${nextId}"]`) : null),
+      () =>
+        panelEl?.querySelector<HTMLElement>(`#family-${groupKey(row.family)} button`) ??
+        firstFocusable(toolbarEl) ??
+        emptyEl,
+    );
+  }
+
+  function startConfirmMerge() {
+    confirmMerge = true;
+    void focusAfterTick(() => confirmMergeBtn);
+  }
+
+  function cancelConfirmMerge() {
+    confirmMerge = false;
+    void restoreFocus(() => mergeBtn);
+  }
+
+  function startConfirmDelete(id: number) {
+    confirmDelete = id;
+    void focusAfterTick(() => confirmDeleteBtn);
+  }
+
+  function cancelConfirmDelete() {
+    confirmDelete = null;
+    void restoreFocus(() => deleteBtn);
+  }
+
+  const merge = async (row: Row) => {
     const target = all.find((r) => r.id === mergeInto);
     if (!target) return;
-    return run(
+    const nextId = adjacentRowId(row);
+    await run(
       row,
       () => actions.options.merge({ table, id: row.id, into: target.id }),
       `Merged ${row.name} into ${target.name}.`,
@@ -175,9 +224,14 @@
         return undoMerge(data.undo);
       },
     );
+    if (!rowError && !all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
   };
 
-  const remove = (row: Row) => run(row, () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
+  const remove = async (row: Row) => {
+    const nextId = adjacentRowId(row);
+    await run(row, () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
+    if (!rowError && !all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
+  };
 
   async function setFamily(row: Row, value: string) {
     await run(
@@ -200,9 +254,9 @@
 </script>
 
 {#if all.length === 0}
-  <p class="settings-panel m-0 px-5 py-6 text-ui text-muted">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
+  <p bind:this={emptyEl} tabindex="-1" class="settings-panel m-0 px-5 py-6 text-ui text-muted outline-none">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
 {:else}
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui">
+  <div bind:this={toolbarEl} class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui">
     <span class="flex flex-[1_1_14rem] flex-wrap items-center gap-2">
       <SearchField aria-label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search ${meta.label.toLowerCase()}`} bind:value={query} />
       {#if list === "tasting_note"}
@@ -220,7 +274,7 @@
   {#if rows.length === 0}
     <p class="settings-panel settings-row m-0 text-ui text-muted">Nothing matches “{query.trim()}”.</p>
   {:else if grouped && list === "tasting_note"}
-    <div class="settings-panel">
+    <div bind:this={panelEl} class="settings-panel">
       {#each groups as g (groupKey(g.family))}
         {@const key = groupKey(g.family)}
         {@const open = isOpen(g.family)}
@@ -248,7 +302,7 @@
       {/each}
     </div>
   {:else}
-    <ul class="settings-panel">
+    <ul bind:this={panelEl} class="settings-panel">
       {#each rows as row (row.id)}{@render item(row)}{/each}
     </ul>
   {/if}
@@ -260,6 +314,7 @@
   <li class="border-line [&+&]:border-t">
     <button
       type="button"
+      data-row-toggle={row.id}
       class={`flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}
       aria-expanded={open}
       aria-controls={`edit-${row.id}`}
@@ -324,8 +379,8 @@
           onsubmit={(e) => {
             e.preventDefault();
             if (!target) return;
-            if (!confirmMerge) return void (confirmMerge = true);
-            merge(row);
+            if (!confirmMerge) return void startConfirmMerge();
+            void merge(row);
           }}
         >
           <label class="editor-label" for={`merge-${row.id}`}>Merge into</label>
@@ -339,10 +394,10 @@
               </select>
               {#if target}
                 {#if confirmMerge}
-                  <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
-                  <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmMerge = false)}>Back</button>
+                  <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
+                  <button type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmMerge}>Back</button>
                 {:else}
-                  <button type="submit" class="btn btn-small btn-quiet" disabled={busy}>Merge</button>
+                  <button bind:this={mergeBtn} type="submit" class="btn btn-small btn-quiet" disabled={busy}>Merge</button>
                 {/if}
               {/if}
             </span>
@@ -363,11 +418,11 @@
           {#if row.bags === 0}
             {#if confirmDelete === row.id}
               <span class="flex items-center gap-2">
-                <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
-                <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = null)}>Keep</button>
+                <button bind:this={confirmDeleteBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
+                <button type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmDelete}>Keep</button>
               </span>
             {:else}
-              <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => (confirmDelete = row.id)}>Delete</button>
+              <button bind:this={deleteBtn} type="button" class="row-action row-action-danger" disabled={busy} onclick={() => startConfirmDelete(row.id)}>Delete</button>
             {/if}
           {/if}
         </div>

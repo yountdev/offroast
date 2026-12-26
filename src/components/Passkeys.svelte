@@ -3,6 +3,7 @@
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
   import { withRecentSignIn } from "../lib/confirm-identity";
+  import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
 
   interface Passkey {
@@ -27,6 +28,35 @@
   let editing = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
   let draft = $state("");
+  let listEl = $state<HTMLUListElement>();
+  let renameInput = $state<HTMLInputElement>();
+  let confirmRemoveBtn = $state<HTMLButtonElement>();
+  let addBtn = $state<HTMLButtonElement>();
+
+  const findRowControl = (attr: string, id: string) =>
+    Array.from(listEl?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? []).find((el) => el.getAttribute(attr) === id) ?? null;
+
+  function startRename(passkey: Passkey) {
+    editing = passkey.id;
+    confirmRemove = null;
+    draft = passkey.name;
+    void focusAfterTick(() => renameInput);
+  }
+
+  function cancelRename(id: string) {
+    editing = null;
+    void restoreFocus(() => findRowControl("data-passkey-rename", id), () => addBtn ?? listEl);
+  }
+
+  function startRemove(id: string) {
+    confirmRemove = id;
+    void focusAfterTick(() => confirmRemoveBtn);
+  }
+
+  function cancelRemove(id: string) {
+    confirmRemove = null;
+    void restoreFocus(() => findRowControl("data-passkey-remove", id), () => addBtn ?? listEl);
+  }
 
   onMount(() => {
     supported = browserSupportsWebAuthn();
@@ -77,6 +107,7 @@
     passkeys = passkeys.map((p) => (p.id === id ? { ...p, name } : p));
     editing = null;
     showToast(`Renamed passkey to "${name}".`);
+    void restoreFocus(() => findRowControl("data-passkey-rename", id), () => addBtn ?? listEl);
   }
 
   async function remove(passkey: Passkey) {
@@ -86,13 +117,20 @@
     busyAction = null;
     if (!result) return;
     if (result.error) return void (error = result.error.message);
-    passkeys = passkeys.filter((p) => p.id !== passkey.id);
+    const idx = passkeys.findIndex((p) => p.id === passkey.id);
+    const remaining = passkeys.filter((p) => p.id !== passkey.id);
+    const nextPasskey = remaining[idx] ?? remaining[idx - 1] ?? null;
+    passkeys = remaining;
     // Lets the password manager drop it too, where the browser supports that.
     (window.PublicKeyCredential as unknown as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined)
       ?.signalUnknownCredential?.({ rpId: location.hostname, credentialId: passkey.id })
       .catch(() => {});
     confirmRemove = null;
     showToast(`Removed passkey "${passkey.name}" and signed out your other devices.`);
+    void restoreFocus(
+      () => (nextPasskey ? findRowControl("data-passkey-rename", nextPasskey.id) : null),
+      () => addBtn ?? listEl,
+    );
   }
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -109,14 +147,14 @@
   </div>
 {/if}
 
-<ul class="settings-panel">
+<ul bind:this={listEl} tabindex="-1" class="settings-panel outline-none">
   {#each passkeys as passkey (passkey.id)}
     <li class="settings-row settings-row-wrap">
       {#if editing === passkey.id}
         <form class="flex w-full flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
-          <input class="field flex-[1_1_12rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
+          <input bind:this={renameInput} class="field flex-[1_1_12rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
           <button class="btn" type="submit">Save</button>
-          <button class="btn btn-quiet" type="button" onclick={() => (editing = null)}>Cancel</button>
+          <button class="btn btn-quiet" type="button" onclick={() => cancelRename(passkey.id)}>Cancel</button>
         </form>
       {:else}
         <div class="settings-row-text">
@@ -128,13 +166,13 @@
         <div class="settings-row-control flex-wrap justify-end">
           {#if confirmRemove === passkey.id}
             <span class="text-ui text-muted">Remove this passkey?</span>
-            <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)}>
+            <button bind:this={confirmRemoveBtn} type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)}>
               {busyAction === "remove" ? "Removing…" : "Yes, remove"}
             </button>
-            <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => (confirmRemove = null)}>Keep</button>
+            <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => cancelRemove(passkey.id)}>Keep</button>
           {:else}
-            <button type="button" class="row-action" disabled={busyAction !== null} onclick={() => { editing = passkey.id; confirmRemove = null; draft = passkey.name; }}>Rename</button>
-            <button type="button" class="row-action row-action-danger" disabled={busyAction !== null} onclick={() => (confirmRemove = passkey.id)}>Remove</button>
+            <button type="button" class="row-action" data-passkey-rename={passkey.id} disabled={busyAction !== null} onclick={() => startRename(passkey)}>Rename</button>
+            <button type="button" class="row-action row-action-danger" data-passkey-remove={passkey.id} disabled={busyAction !== null} onclick={() => startRemove(passkey.id)}>Remove</button>
           {/if}
         </div>
       {/if}
@@ -149,7 +187,7 @@
         <span class="settings-row-hint">Sign in here without waiting for an email link.</span>
       </div>
       <div class="settings-row-control">
-        <button type="button" class="btn btn-quiet" onclick={add} disabled={busyAction !== null}>
+        <button bind:this={addBtn} type="button" class="btn btn-quiet" onclick={add} disabled={busyAction !== null}>
           {busyAction === "add" ? "Waiting for your device…" : "Add a passkey"}
         </button>
       </div>
