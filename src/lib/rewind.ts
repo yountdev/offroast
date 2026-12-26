@@ -5,6 +5,7 @@ import { bagTitle } from "../shared/bag-title";
 import type { Bag } from "./db/bags";
 import { summarizeOpening, type DaySpread } from "./opening";
 import { FAMILY_LABEL, formatDate, formatGrams, formatWeight, plural } from "./ui";
+import { formatMoney } from "../shared/cost";
 
 export interface RankedEntity {
   id: number;
@@ -67,6 +68,8 @@ export interface BagHighlight {
   roaster: string | null;
   metric: string;
   detail: string;
+  /** ISO date, set on highlights that mark a day in the year. */
+  date?: string;
 }
 
 export interface PalatePersona {
@@ -638,6 +641,7 @@ export function buildRewind(
             roaster: firstEntry.bag.roaster?.name ?? null,
             metric: formatDate(firstEntry.date),
             detail: dayOfYear(firstEntry.date),
+            date: firstEntry.date,
           }
         : null,
       latestBag: lastEntry
@@ -647,6 +651,7 @@ export function buildRewind(
             roaster: lastEntry.bag.roaster?.name ?? null,
             metric: formatDate(lastEntry.date),
             detail: dayOfYear(lastEntry.date),
+            date: lastEntry.date,
           }
         : null,
       heaviestBag: heaviest
@@ -673,13 +678,7 @@ export function buildRewind(
             name: titleOf(mostComplex),
             roaster: mostComplex.roaster?.name ?? null,
             metric: plural(mostComplex.tasting_notes.length, "note"),
-            detail:
-              mostComplex.tasting_notes.length > 4
-                ? `${mostComplex.tasting_notes
-                    .slice(0, 4)
-                    .map((n) => n.name)
-                    .join(", ")} +${mostComplex.tasting_notes.length - 4} more`
-                : mostComplex.tasting_notes.map((n) => n.name).join(", "),
+            detail: mostComplex.tasting_notes.map((n) => n.name).join(", "),
           }
         : null,
       longestRestedBag: longestRested
@@ -724,9 +723,109 @@ export function buildRewind(
   };
 }
 
-export function houseLotHeadline(report: Pick<RewindReport, "topRoasters" | "topOrigins" | "topProcesses" | "topVarietals">): string {
-  const detail = [report.topProcesses[0]?.name, report.topVarietals[0]?.name].filter(Boolean).join(", ");
-  return [report.topOrigins[0]?.name, detail].filter(Boolean).join(" / ") || report.topRoasters[0]?.name || "";
+export interface ReceiptLine {
+  label: string;
+  value: string;
+}
+
+export interface ReceiptBarcode {
+  /** One bar per bag, or one per week once there are too many bags to draw. */
+  unit: "bag" | "week";
+  /** Groups are drawn with a wider gap between them (months for bags). A bar's width follows its weight. */
+  groups: { key: number; bars: { key: number; weight: number }[] }[];
+  label: string;
+}
+
+export interface RewindReceipt {
+  lead: string;
+  range: string | null;
+  lot: ReceiptLine[];
+  notes: RankedNote[];
+  items: { qty: string; label: string }[];
+  totals: ReceiptLine[];
+  cups: string;
+  barcode: ReceiptBarcode | null;
+}
+
+const BAR_PER_BAG_LIMIT = 120;
+
+const present = (lines: { label: string; value: string | null | undefined }[]): ReceiptLine[] =>
+  lines.filter((line): line is ReceiptLine => Boolean(line.value));
+
+function dayIndex(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000);
+}
+
+function buildBarcode(report: RewindReport): ReceiptBarcode | null {
+  const months = report.months.filter((m) => m.items.length > 0);
+  if (months.length === 0) return null;
+  const busiest = report.peakMonth ? `, busiest in ${report.peakMonth.fullLabel}` : "";
+  const label = `${plural(report.totalBags, "bag")} across ${plural(months.length, "month")}${busiest}`;
+  if (report.totalBags <= BAR_PER_BAG_LIMIT) {
+    return {
+      unit: "bag",
+      groups: months.map((m) => ({
+        key: m.month,
+        bars: m.items.map((b) => ({ key: b.id, weight: Math.min(4, Math.max(0.4, (b.amount_g || 250) / 250)) })),
+      })),
+      label,
+    };
+  }
+  const weeks = new Array<number>(53).fill(0);
+  for (const m of months) for (const b of m.items) weeks[Math.min(52, Math.floor(dayIndex(b.date) / 7))] += 1;
+  return {
+    unit: "week",
+    groups: [{ key: 0, bars: weeks.flatMap((n, i) => (n ? [{ key: i, weight: n }] : [])) }],
+    label,
+  };
+}
+
+function pickReceiptNotes(notes: RankedNote[], limit: number): RankedNote[] {
+  const picked: RankedNote[] = [];
+  const families = new Set<Family | null>();
+  let i = 0;
+  while (picked.length < limit && i < notes.length) {
+    const group: RankedNote[] = [];
+    const count = notes[i].bags;
+    while (i < notes.length && notes[i].bags === count) group.push(notes[i++]);
+    while (group.length && picked.length < limit) {
+      const fresh = group.findIndex((n) => !families.has(n.family));
+      const [note] = group.splice(fresh === -1 ? 0 : fresh, 1);
+      picked.push(note);
+      families.add(note.family);
+    }
+  }
+  return picked;
+}
+
+export function buildRewindReceipt(report: RewindReport, spendCents: number | null = null): RewindReceipt {
+  const first = report.highlights.firstBag?.date;
+  const last = report.highlights.latestBag?.date;
+  const count = (n: number, one: string, many: string) => (n > 0 ? [{ qty: n.toLocaleString("en-US"), label: n === 1 ? one : many }] : []);
+  return {
+    lead: report.totalBags < 3 ? `Your ${report.year} so far` : `If your ${report.year} were a single bag`,
+    range: first && last && first !== last ? `${formatDate(first).replace(/,\s*\d{4}$/, "")} to ${formatDate(last)}` : null,
+    lot: present([
+      { label: "Origin", value: report.topOrigins[0]?.name },
+      { label: "Process", value: report.topProcesses[0]?.name },
+      { label: "Variety", value: report.topVarietals[0]?.name },
+      { label: "Roaster", value: report.topRoasters[0]?.name },
+    ]),
+    notes: pickReceiptNotes(report.topNotes, 4),
+    items: [
+      ...count(report.totalBags, "Bag logged", "Bags logged"),
+      ...count(report.states.empty, "Bag finished", "Bags finished"),
+      ...count(report.uniqueRoasters, "Roaster", "Roasters"),
+      ...count(report.uniqueOrigins, "Origin", "Origins"),
+    ],
+    totals: present([
+      { label: "Total coffee", value: formatWeight(report.totalGrams) },
+      { label: "Spent", value: spendCents ? formatMoney(Math.round(spendCents / 100) * 100, { whole: true }) : null },
+    ]),
+    cups: `~${report.estimatedCups.toLocaleString("en-US")}`,
+    barcode: buildBarcode(report),
+  };
 }
 
 export function formatRewindText(report: RewindReport): string {

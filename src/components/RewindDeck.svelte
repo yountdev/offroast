@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { WORDMARK, WORDMARK_REVERSED } from "../shared/brand";
+  import { WORDMARK } from "../shared/brand";
   import { demo, route } from "../lib/client";
   import Icon from "./Icon.svelte";
   import { onMount, tick, untrack } from "svelte";
-  import { formatRewindText, houseLotHeadline, type BagHighlight, type RewindReport } from "../lib/rewind";
-  import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng } from "../lib/rewind-card";
+  import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
+  import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
   import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
   import type { Family } from "../shared/schemas";
@@ -27,25 +27,58 @@
   const stateOrder: BagState[] = ["empty", "open", "sealed", "frozen"];
   const triviaStorageKey = $derived(`${demo ? "demo:" : ""}offroast-rewind-trivia-${report.year}`);
 
-  const highlightRows = $derived.by(() => {
+  const yearMark = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    const start = Date.UTC(y, 0, 1);
+    return ((Date.UTC(y, m - 1, d) - start) / (Date.UTC(y + 1, 0, 1) - start)) * 100;
+  };
+
+  const yearMoments = $derived.by(() => {
+    const h = report.highlights;
+    const items: { label: string; date: string; name: string; href?: string; roaster?: string | null; detail?: string }[] = [];
+    for (const [label, item] of [["First of the year", h.firstBag], ["Latest addition", h.latestBag]] as const) {
+      if (item?.date) items.push({ label, date: item.date, name: item.name, href: route(`/bags/${item.id}`), roaster: item.roaster });
+    }
+    if (report.busiestRoastDay) {
+      items.push({
+        label: "Busiest roast day",
+        date: report.busiestRoastDay.date,
+        name: plural(report.busiestRoastDay.bags, "bag"),
+        detail: `${formatWeight(report.busiestRoastDay.grams)} roasted on one day`,
+      });
+    }
+    return items.sort((a, b) => a.date.localeCompare(b.date));
+  });
+
+  const momentMarks = $derived.by(() => {
+    const marks: { key: string; start: number; end: number }[] = [];
+    for (const moment of yearMoments) {
+      const at = yearMark(moment.date);
+      const last = marks.at(-1);
+      if (last && at - last.end < 2.5) last.end = at;
+      else marks.push({ key: moment.label, start: at, end: at });
+    }
+    return marks.map((m) => ({ key: m.key, at: (m.start + m.end) / 2, span: m.end - m.start }));
+  });
+
+  const recordRows = $derived.by(() => {
     const h = report.highlights;
     const items: { label: string; item: BagHighlight }[] = [];
-    if (h.firstBag) items.push({ label: "First of the year", item: h.firstBag });
-    if (h.latestBag) items.push({ label: "Latest addition", item: h.latestBag });
     if (h.heaviestBag) items.push({ label: "Biggest bag", item: h.heaviestBag });
     if (h.smallestBag) items.push({ label: "Smallest micro-lot", item: h.smallestBag });
-    if (h.mostComplexBag) items.push({ label: "Most tasting notes", item: h.mostComplexBag });
     if (h.longestRestedBag) items.push({ label: "Most patient rest", item: h.longestRestedBag });
     if (h.deepestFreezeBag) items.push({ label: "Deepest freeze", item: h.deepestFreezeBag });
     if (h.fastestFinishBag) items.push({ label: "Fastest finish", item: h.fastestFinishBag });
+    if (h.mostComplexBag) items.push({ label: "Most tasting notes", item: h.mostComplexBag });
     return items;
   });
 
-  const caffeineSpan = $derived(
-    ["col-span-2 sm:col-span-1", "col-span-1 sm:col-span-3", "col-span-2 sm:col-span-2"][
-      Number(Boolean(report.restAtOpen)) + Number(Boolean(report.daysToFinish))
-    ],
-  );
+  const vaultCount = $derived(3 + Number(Boolean(report.restAtOpen)) + Number(Boolean(report.daysToFinish)));
+  const vaultCell = (index: number) => {
+    const wide = vaultCount === 4 || (vaultCount === 5 && index >= 3);
+    const last = index === vaultCount - 1 && vaultCount % 2 === 1;
+    return `${last ? "col-span-2" : ""} ${wide ? "sm:col-span-3" : "sm:col-span-2"}`;
+  };
 
   const slides = $derived.by((): SlideDef[] => {
     if (report.totalBags === 0) return [];
@@ -60,8 +93,8 @@
     }
     list.push({ id: "vault", label: "Vault & pace" });
     if (spend) list.push({ id: "spend", label: "Spending" });
-    if (highlightRows.length >= 2) list.push({ id: "superlatives", label: "Highlights" });
-    list.push({ id: "keepsake", label: "Tasting card" });
+    if (yearMoments.length + recordRows.length >= 2) list.push({ id: "superlatives", label: "Highlights" });
+    list.push({ id: "keepsake", label: "Receipt" });
     return list;
   });
 
@@ -164,12 +197,30 @@
     hoveredFamily = null;
   };
   const activeSeasonsCount = $derived(report.seasons.filter((s) => s.bags > 0).length);
-  const hasHouseLot = $derived(Boolean(report.topRoasters[0] || report.topOrigins[0]));
+  const receipt = $derived(buildRewindReceipt(report, spend?.total ?? null));
+  const pace = $derived.by(() => {
+    const first = report.highlights.firstBag?.date;
+    const last = report.highlights.latestBag?.date;
+    if (!first || !last || report.totalBags < 3) return null;
+    const days = Math.round((Date.parse(last) - Date.parse(first)) / 86_400_000) + 1;
+    if (days < 14) return null;
+    const cups = report.estimatedCups / days;
+    const every = days / report.totalBags;
+    const stats = [
+      { label: "Cups a day", value: `~${cups >= 10 ? Math.round(cups) : cups.toFixed(1).replace(/\.0$/, "")}`, note: "At 15g a cup" },
+      { label: "A new bag every", value: every < 1.5 ? "Day" : `${Math.round(every)} days`, note: `${plural(report.totalBags, "bag")} in ${plural(days, "day")}` },
+      { label: "Coffee a week", value: formatGrams(Math.round(report.totalGrams / (days / 7))), note: "Averaged over the year" },
+    ];
+    if (spend && spend.total > 0 && report.estimatedCups > 0) {
+      stats.push({ label: "Cost per cup", value: formatMoney(Math.round(spend.total / report.estimatedCups)), note: "From the prices you logged" });
+    }
+    return stats;
+  });
 
   const flavorSpectrumAria = $derived.by(() => {
     if (!orderedFlavorFamilies.length) return "Flavor spectrum";
     const summary = orderedFlavorFamilies
-      .map((f) => `${f.label} ${f.share}%`)
+      .map((f) => `${f.label} ${plural(f.bags, "bag")}`)
       .join(", ");
     return `Flavor spectrum: ${summary}`;
   });
@@ -200,8 +251,6 @@
       ? `Not quite. You picked ${picked.name} (${plural(picked.bags, "bag")}), but ${winner.name} led with ${plural(winner.bags, "bag")}.`
       : null;
   });
-
-  const lotHeadline = $derived(houseLotHeadline(report));
 
   async function focusSlideHeading(revealControls: boolean) {
     await tick();
@@ -306,10 +355,10 @@
     downloading = true;
     actionError = "";
     try {
-      await downloadRewindCardPng(report);
+      await downloadRewindCardPng(report, spend?.total ?? null);
       flashStatus(`Saved off-roast-rewind-${report.year}.png.`);
     } catch {
-      actionError = "Could not generate the PNG card in this browser. Try Copy summary instead.";
+      actionError = "Could not make the receipt image in this browser. Try Copy summary instead.";
     } finally {
       downloading = false;
     }
@@ -320,19 +369,46 @@
     sharing = true;
     actionError = "";
     try {
-      const shared = await shareRewindCardPng(report);
-      if (shared) flashStatus("Card shared.");
+      const shared = await shareRewindCardPng(report, spend?.total ?? null);
+      if (shared) flashStatus("Receipt shared.");
     } catch {
-      actionError = "Could not open the share sheet. Try Download PNG instead.";
+      actionError = "Could not open the share sheet. Try Save receipt instead.";
     } finally {
       sharing = false;
     }
   }
 </script>
 
+{#snippet receiptLine(label: string, value: string)}
+  <div class="flex items-baseline justify-between gap-[2ch] py-px">
+    <dt class="shrink-0">{label}</dt>
+    <dd class="m-0 min-w-0 text-right break-words">{value}</dd>
+  </div>
+{/snippet}
+
+{#snippet ledgerRow(row: { label: string; name: string; href?: string; roaster?: string | null; metric: string; detail?: string })}
+  <div class="rewind-ledger-row">
+    <dt class="rewind-ledger-label">{row.label}</dt>
+    <dd class="m-0 min-w-0">
+      {#if row.href}
+        <a href={row.href} class="font-semibold text-ink no-underline hover:text-accent hover:underline">{row.name}</a>
+      {:else}
+        <span class="font-semibold text-ink">{row.name}</span>
+      {/if}
+      {#if row.roaster && row.roaster !== row.name}
+        <span class="block text-label text-muted">{row.roaster}</span>
+      {/if}
+    </dd>
+    <dd class="m-0 text-right">
+      <span class="font-semibold whitespace-nowrap text-ink">{row.metric}</span>
+      {#if row.detail}<span class="block text-label text-muted">{row.detail}</span>{/if}
+    </dd>
+  </div>
+{/snippet}
+
 <svelte:window onkeydown={onKeydown} />
 
-<div class="page-head mx-auto max-w-[44rem]">
+<div class="page-head mx-auto w-full max-w-[44rem]">
   <h1 class="page-title">Off Roast Rewind</h1>
   {#if report.totalBags > 0}
     <button type="button" role="switch" aria-checked={viewAll} class="view-switch border-transparent bg-transparent px-0 hover:border-transparent" onclick={() => (viewAll = !viewAll)}>
@@ -343,10 +419,10 @@
 </div>
 
 {#if report.totalBags === 0}
-  <section class="mx-auto max-w-[38rem] rounded-md border border-line bg-surface p-7 font-ui">
+  <section class="mx-auto w-full max-w-[38rem] rounded-md border border-line bg-surface p-7 font-ui">
     <h2 class="rewind-heading m-0">No bags logged in {report.year}</h2>
     <p class="mt-2 mb-5 text-muted">
-      Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from {report.year} or switch to another year to see its tasting card.
+      Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from {report.year} or switch to another year to see its Rewind.
     </p>
     <div class="flex flex-wrap gap-2.5">
       <a class="btn" href={route("/add")}>Add bag</a>
@@ -356,7 +432,7 @@
     </div>
   </section>
 {:else}
-  <div bind:this={deckEl} class="mx-auto max-w-[44rem]">
+  <div bind:this={deckEl} class="mx-auto w-full max-w-[44rem]">
     {#if report.availableYears.length > 1}
       <div class="mb-4 flex flex-wrap items-center gap-1.5 font-ui" role="group" aria-label="Choose year">
         {#each report.availableYears as y (y)}
@@ -493,7 +569,9 @@
               </h2>
               {#if report.peakMonth}
                 <p class="mt-2 mb-6 font-ui text-base text-muted">
-                  {plural(report.peakMonth.bags, "bag")} ({formatWeight(report.peakMonth.grams)}) landed in {report.peakMonth.fullLabel}, across {plural(report.activeMonths, "active month")}. Tap any month to inspect its bags.
+                  {plural(report.peakMonth.bags, "bag")} ({formatWeight(report.peakMonth.grams)}) in {report.peakMonth.fullLabel}, your busiest month.
+                  {report.activeMonths === 12 ? "You logged coffee every month." : `You logged coffee in ${report.activeMonths} of 12 months.`}
+                  Tap any month to inspect its bags.
                 </p>
               {/if}
 
@@ -623,7 +701,7 @@
                 <div class="mt-3 font-ui">
                   <button
                     type="button"
-                    class="inline-flex min-h-11 items-center border-0 bg-transparent px-1 text-ui text-muted underline underline-offset-4 hover:text-ink"
+                    class="inline-flex min-h-11 items-center border-0 bg-transparent px-1 text-ui text-accent underline underline-offset-4 hover:text-ink"
                     onclick={() => pickTrivia("skipped")}
                   >
                     Skip straight to the ranking
@@ -680,7 +758,7 @@
                 {#if report.uniqueOrigins > 0}
                   {plural(report.uniqueOrigins, "origin")} in your passport
                 {:else}
-                  Processes &amp; varietals
+                  Processes &amp; varieties
                 {/if}
               </h2>
               {#if report.topOrigins[0]}
@@ -692,13 +770,15 @@
               {#if report.topOrigins.length > 0}
                 <div class="grid gap-2.5 font-ui">
                   {#each report.topOrigins as origin, idx (origin.id)}
-                    <div class="grid min-h-10 grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 px-2 py-1.5 text-ui text-ink">
+                    <div class="grid min-h-10 grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 py-1.5 text-ui text-ink">
                       <span class={`truncate ${idx === 0 ? "font-semibold" : ""}`}>{origin.name}</span>
-                      <span class="flex items-center gap-2.5">
-                        <span
-                          class={`rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px] ${idx === 0 ? "bg-ink" : "bg-ink/40"}`}
-                          style={`width: ${(origin.bags / maxOriginBags) * 100}%`}
-                        ></span>
+                      <span class="flex min-w-0 items-center gap-2.5">
+                        <span class="block min-w-0 flex-1">
+                          <span
+                            class={`rewind-bar-x block h-2.5 min-w-[4px] rounded-r-[4px] ${idx === 0 ? "bg-ink" : "bg-ink/40"}`}
+                            style={`width: ${(origin.bags / maxOriginBags) * 100}%`}
+                          ></span>
+                        </span>
                         <span class="text-label tabular-nums text-muted">{origin.bags}</span>
                       </span>
                     </div>
@@ -723,7 +803,7 @@
 
                 {#if report.topVarietals.length > 0}
                   <div>
-                    <h3 class="m-0 mb-2 text-ui font-semibold text-muted">Top varietals, by bags</h3>
+                    <h3 class="m-0 mb-2 text-ui font-semibold text-muted">Top varieties, by bags</h3>
                     <div class="chips">
                       {#each report.topVarietals as varietal (varietal.id)}
                         <span class="chip chip-plain">
@@ -756,7 +836,7 @@
               </div>
 
               {#if orderedFlavorFamilies.length > 0}
-                <div class="mb-2 flex min-h-5 items-center flex-wrap justify-between gap-x-2 font-ui text-label leading-5">
+                <div class="mb-2 flex h-5 items-center justify-between gap-x-3 font-ui text-label leading-5">
                   <span class="shrink-0 text-muted">Flavor spectrum</span>
                   {#if activeFamilyEntry}
                     <span
@@ -765,7 +845,7 @@
                       aria-live="polite"
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                      <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
+                      <span class="min-w-0 truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
                     </span>
                   {:else}
                     <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
@@ -781,9 +861,10 @@
                     {@const dim = activeFamily !== null && activeFamily !== fam.family}
                     <button
                       type="button"
-                      class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
-                      style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
-                      aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
+                      class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
+                      style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
+                      aria-label={`${fam.label}: ${plural(fam.bags, "bag")}`}
+                      tabindex="-1"
                       aria-pressed={pinnedFamily === fam.family}
                       onpointerenter={(e) => {
                         if (e.pointerType === "mouse") hoveredFamily = fam.family;
@@ -815,7 +896,7 @@
                       <span class="flex items-center gap-2.5">
                         <span
                           class="rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px] transition-opacity duration-150 motion-reduce:transition-none"
-                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
+                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
                         ></span>
                         <span class="text-label tabular-nums text-muted">{fam.bags}</span>
                       </span>
@@ -850,7 +931,6 @@
                 <div class="mt-6 border-t border-line pt-5 font-ui">
                   <div class="mb-2.5 flex items-baseline justify-between gap-2">
                     <h3 class="m-0 text-ui font-semibold text-muted">Most-tasted notes, by bags</h3>
-                    <span class="text-label tabular-nums text-muted">{plural(report.uniqueTastingNotes, "unique note")}</span>
                   </div>
                   <div class="chips">
                     {#each report.topNotes as note (note.id)}
@@ -900,20 +980,20 @@
                 {/each}
               </div>
 
-              <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-5 font-ui sm:grid-cols-3">
-                <div>
+              <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-5 font-ui sm:grid-cols-6">
+                <div class={vaultCell(0)}>
                   <dt class="text-label text-muted">Bags frozen</dt>
                   <dd class="m-0 mt-1 text-stat leading-tight font-bold text-ink">
                     {report.frozenBagsCount}
                   </dd>
                   {#if report.totalFreezeCycles > 0}
                     <dd class="m-0 mt-0.5 text-label text-muted">
-                      {plural(report.totalFreezeCycles, "cycle")}, {plural(report.totalDaysFrozen, "day")} frozen
+                      {report.totalFreezeCycles === report.frozenBagsCount ? "" : `${plural(report.totalFreezeCycles, "cycle")}, `}{plural(report.totalDaysFrozen, "day")} frozen
                     </dd>
                   {/if}
                 </div>
 
-                <div>
+                <div class={vaultCell(1)}>
                   <dt class="text-label text-muted">Average rest (on hand)</dt>
                   <dd class="m-0 mt-1 text-stat leading-tight font-bold text-ink">
                     {report.avgDaysRested !== null ? plural(report.avgDaysRested, "day") : "—"}
@@ -924,7 +1004,7 @@
                 </div>
 
                 {#if report.restAtOpen}
-                  <div>
+                  <div class={vaultCell(2)}>
                     <dt class="text-label text-muted">Typical rest at opening</dt>
                     <dd class="m-0 mt-1 text-stat leading-tight font-bold text-ink">
                       {plural(report.restAtOpen.median, "day")}
@@ -936,7 +1016,7 @@
                 {/if}
 
                 {#if report.daysToFinish}
-                  <div>
+                  <div class={vaultCell(report.restAtOpen ? 3 : 2)}>
                     <dt class="text-label text-muted">Typical days to finish</dt>
                     <dd class="m-0 mt-1 text-stat leading-tight font-bold text-ink">
                       {plural(report.daysToFinish.median, "day")}
@@ -947,7 +1027,7 @@
                   </div>
                 {/if}
 
-                <div class={caffeineSpan}>
+                <div class={vaultCell(vaultCount - 1)}>
                   <dt class="text-label text-muted">Caffeine</dt>
                   <dd class="m-0 mt-1 text-stat leading-tight font-bold text-ink">
                     {Math.round((report.caffeine.regular / report.totalBags) * 100)}% full caffeine
@@ -973,35 +1053,26 @@
               <p class="mt-2 mb-6 font-ui text-base text-muted">
                 Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100g on average.
               </p>
-              <dl class="m-0 divide-y divide-line border-t border-line font-ui [&>div:last-child]:pb-0">
+              <dl class="rewind-ledger">
                 {#each [["Best value", spend.best], ["Priciest per 100g", spend.priciest?.id === spend.best?.id ? null : spend.priciest]] as const as [label, bag] (label)}
                   {#if bag}
-                    <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                      <div class="min-w-0">
-                        <dt class="text-label text-muted">{label}</dt>
-                        <dd class="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2">
-                          <a href={route(`/bags/${bag.id}`)} class="font-semibold text-ink no-underline hover:text-accent hover:underline">{bag.name}</a>
-                          {#if bag.roaster && bag.name !== bag.roaster}<span class="text-label text-muted">{bag.roaster}</span>{/if}
-                        </dd>
-                      </div>
-                      <dd class="m-0 shrink-0 text-left sm:text-right">
-                        <span class="font-semibold text-ink">{formatMoney(bag.cost_per_100g_cents ?? 0)} / 100g</span>
-                        <span class="ml-2 text-label text-muted sm:ml-0 sm:block">{formatMoney(bag.cost_cents, { whole: true })} for {formatGrams(bag.amount_g)}</span>
-                      </dd>
-                    </div>
+                    {@render ledgerRow({
+                      label,
+                      name: bag.name,
+                      href: route(`/bags/${bag.id}`),
+                      roaster: bag.roaster,
+                      metric: `${formatMoney(bag.cost_per_100g_cents ?? 0)} / 100g`,
+                      detail: bag.amount_g === 100 ? "" : `${formatMoney(bag.cost_cents, { whole: true })} for ${formatGrams(bag.amount_g)}`,
+                    })}
                   {/if}
                 {/each}
                 {#if topSpend}
-                  <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                    <div class="min-w-0">
-                      <dt class="text-label text-muted">Most spent with</dt>
-                      <dd class="m-0 mt-0.5 font-semibold text-ink">{topSpend.name}</dd>
-                    </div>
-                    <dd class="m-0 shrink-0 text-left sm:text-right">
-                      <span class="font-semibold text-ink">{formatMoney(topSpend.cents, { whole: true })}</span>
-                      {#if avgRoasterSpend > 0}<span class="ml-2 text-label text-muted sm:ml-0 sm:block">{formatMoney(Math.round((topSpend.cents - avgRoasterSpend) / 100) * 100, { whole: true })} above average</span>{/if}
-                    </dd>
-                  </div>
+                  {@render ledgerRow({
+                    label: "Most spent with",
+                    name: topSpend.name,
+                    metric: formatMoney(topSpend.cents, { whole: true }),
+                    detail: avgRoasterSpend > 0 ? `${formatMoney(Math.round((topSpend.cents - avgRoasterSpend) / 100) * 100, { whole: true })} above average` : "",
+                  })}
                 {/if}
               </dl>
             </div>
@@ -1011,206 +1082,249 @@
               <h2 tabindex="-1" class="m-0 rewind-heading outline-none">
                 Standout bags of {report.year}
               </h2>
-              <p class="mt-2 mb-5 font-ui text-base text-muted">
+              <p class="mt-2 mb-6 font-ui text-base text-muted">
                 Records from this year, from the first roast to the longest freeze.
               </p>
 
-              <dl class="m-0 divide-y divide-line border-t border-line font-ui [&>div:last-child]:pb-0">
-                {#each highlightRows as row (row.label)}
-                  <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                    <div class="min-w-0">
-                      <dt class="text-label text-muted">{row.label}</dt>
-                      <dd class="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2">
-                        <a href={route(`/bags/${row.item.id}`)} class="font-semibold text-ink no-underline hover:text-accent hover:underline">
-                          {row.item.name}
-                        </a>
-                        {#if row.item.roaster && row.item.name !== row.item.roaster}
-                          <span class="text-label text-muted">{row.item.roaster}</span>
+              {#if yearMoments.length > 0}
+                <div class="font-ui">
+                  <h3 class="m-0 mb-3 text-ui font-semibold text-muted">Across the year</h3>
+                  <div aria-hidden="true">
+                    <div class="relative h-4">
+                      <div class="absolute inset-x-0 top-1/2 h-px bg-line"></div>
+                      {#each momentMarks as mark (mark.key)}
+                        <span
+                          class="absolute top-1/2 h-3 min-w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink ring-2 ring-surface"
+                          style={`left: clamp(0.375rem, ${mark.at}%, calc(100% - 0.375rem)); width: calc(${mark.span}% + 0.75rem)`}
+                        ></span>
+                      {/each}
+                    </div>
+                    <div class="mt-1 grid grid-cols-12 text-micro text-muted">
+                      {#each report.months as m (m.month)}
+                        <span><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span>
+                      {/each}
+                    </div>
+                  </div>
+
+                  <ol class="m-0 mt-5 grid list-none gap-x-6 gap-y-4 p-0 sm:grid-cols-3">
+                    {#each yearMoments as moment (moment.label)}
+                      <li class="min-w-0">
+                        <div>
+                          <div class="text-label text-muted">{moment.label}</div>
+                          <div class="font-semibold text-ink">{formatDate(moment.date)}</div>
+                          <div class="mt-1 text-ui">
+                            {#if moment.href}
+                              <a href={moment.href} class="text-ink no-underline hover:text-accent hover:underline">{moment.name}</a>
+                            {:else}
+                              <span class="text-ink">{moment.name}</span>
+                            {/if}
+                          </div>
+                          {#if moment.roaster && moment.roaster !== moment.name}
+                            <div class="text-label text-muted">{moment.roaster}</div>
+                          {:else if moment.detail}
+                            <div class="text-label text-muted">{moment.detail}</div>
+                          {/if}
+                        </div>
+                      </li>
+                    {/each}
+                  </ol>
+                </div>
+              {/if}
+
+              {#if recordRows.length > 0}
+                <div class={`font-ui ${yearMoments.length > 0 ? "mt-7 border-t border-line pt-5" : ""}`}>
+                  <h3 class="m-0 mb-4 text-ui font-semibold text-muted">Records</h3>
+                  <dl class="m-0 grid grid-cols-2 gap-x-5 gap-y-6 sm:gap-x-8">
+                    {#each recordRows as row (row.label)}
+                      <div class="min-w-0">
+                        <dt class="text-label text-muted">{row.label}</dt>
+                        <dd class="m-0 mt-0.5 text-rewind-stat leading-tight font-bold text-ink">{row.item.metric}</dd>
+                        <dd class="m-0 mt-1.5 text-ui">
+                          <a href={route(`/bags/${row.item.id}`)} class="font-medium text-ink no-underline hover:text-accent hover:underline">{row.item.name}</a>{#if row.item.roaster && row.item.name !== row.item.roaster}<span class="text-muted">, {row.item.roaster}</span>{/if}
+                        </dd>
+                        {#if row.item.detail}
+                          <dd class="m-0 mt-0.5 text-label text-muted">{row.item.detail}</dd>
                         {/if}
-                      </dd>
-                    </div>
-                    <dd class="m-0 shrink-0 text-left sm:text-right">
-                      <span class="font-semibold text-ink">{row.item.metric}</span>
-                      {#if row.item.detail}<span class="ml-2 text-label text-muted sm:ml-0 sm:block sm:text-label">{row.item.detail}</span>{/if}
-                    </dd>
-                  </div>
-                {/each}
-                {#if report.busiestRoastDay}
-                  <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                    <div class="min-w-0">
-                      <dt class="text-label text-muted">Busiest roast day</dt>
-                      <dd class="m-0 mt-0.5 font-semibold text-ink">
-                        {formatDate(report.busiestRoastDay.date)}
-                      </dd>
-                    </div>
-                    <dd class="m-0 shrink-0 text-left sm:text-right">
-                      <span class="font-semibold tabular-nums text-ink">{plural(report.busiestRoastDay.bags, "bag")}</span>
-                      <span class="ml-2 text-label text-muted sm:ml-0 sm:block sm:text-label">
-                        {formatWeight(report.busiestRoastDay.grams)} roasted on one day
-                      </span>
-                    </dd>
-                  </div>
-                {/if}
-              </dl>
+                      </div>
+                    {/each}
+                  </dl>
+                </div>
+              {/if}
             </div>
 
           {:else if slide.id === "keepsake"}
-            <div>
-              <div class="border-b border-line pb-4">
-                <h2 tabindex="-1" class="m-0 rewind-heading outline-none">
-                  {report.year} Tasting Card
-                </h2>
-                <div class="mt-2">
-                  <span
-                    class={`chip ${
-                      report.persona.dominantFamily ? `tone-${FAMILY_TONE[report.persona.dominantFamily]}` : "chip-plain"
-                    }`}
-                  >
-                    {report.persona.title}
-                  </span>
-                </div>
-              </div>
+            <div class="font-ui">
+              <h2 tabindex="-1" class="m-0 rewind-heading outline-none">Your {report.year} in coffee</h2>
+              <p class="rewind-mono m-0 mt-1 text-rewind-stat font-bold text-ink">itemized</p>
 
-              {#if hasHouseLot}
-                <div class="mt-5 font-ui">
-                  <h3 class="m-0 mb-2.5 text-base font-semibold text-ink">
-                    If {report.year} were a single bag
-                  </h3>
-                  <div class="rounded-md border border-line bg-sunken px-4 py-4 sm:px-5">
-                    {#if report.topRoasters[0] && report.topRoasters[0].name !== lotHeadline}
-                      <div class="text-ui text-muted">{report.topRoasters[0].name}</div>
-                    {/if}
-                    <div class="mt-0.5 text-rewind-stat leading-snug font-bold tracking-[-0.015em] text-ink">
-                      {lotHeadline}
+              <div class="mt-7 grid gap-8 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] sm:gap-9">
+                <div class="w-full max-w-[22rem] justify-self-center sm:justify-self-stretch">
+                  <div
+                    class={`rewind-receipt-mat rounded-lg p-3 sm:p-4 ${receipt.notes[0]?.family ? `tone-${FAMILY_TONE[receipt.notes[0].family]}` : ""}`}
+                  >
+                  <div class="rewind-receipt-frame">
+                  <figure class="rewind-receipt rewind-receipt-type m-0 px-4 pt-7 pb-6 text-ui sm:px-5" aria-label={`Your ${report.year} receipt`}>
+                    <div class="flex flex-col items-center text-center">
+                      <img src={WORDMARK} width="105" height="22" alt="Off Roast" class="block h-5 w-auto" />
+                      <div class="rewind-receipt-caps mt-3 text-card font-bold">House lot {report.year}</div>
+                      <div class="text-label">{receipt.lead}</div>
+                      {#if receipt.range}
+                        <div class="rewind-receipt-muted text-label">{receipt.range}</div>
+                      {/if}
                     </div>
-                    {#if report.topNotes.length > 0}
-                      <div class="chips mt-3">
-                        {#each report.topNotes.slice(0, 4) as note (note.id)}
-                          <span class={`chip ${note.family ? `tone-${FAMILY_TONE[note.family]}` : "chip-plain"}`}>
-                            {note.name}
-                          </span>
+                    <div class="rewind-receipt-rule"></div>
+                    {#if receipt.lot.length > 0}
+                      <dl class="m-0">
+                        {#each receipt.lot as line (line.label)}
+                          {@render receiptLine(line.label, line.value)}
+                        {/each}
+                      </dl>
+                    {/if}
+                    {#if receipt.lot.length > 0}
+                      <div class="rewind-receipt-rule"></div>
+                    {/if}
+                    {#if receipt.notes.length > 0}
+                      <table class="w-full border-collapse">
+                        <thead>
+                          <tr class="rewind-receipt-muted">
+                            <th scope="col" class="p-0 pb-0.5 text-left font-normal">Top notes</th>
+                            <th scope="col" class="p-0 pb-0.5 text-right font-normal">Bags</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {#each receipt.notes as note (note.id)}
+                            <tr>
+                              <td class="p-0 py-px">
+                                <span class="flex min-w-0 items-center gap-2">
+                                  <span
+                                    class="size-2.5 shrink-0 rounded-[2px]"
+                                    style={`background: ${note.family ? TONE_HEX[FAMILY_TONE[note.family]].bar : "#dedcd7"}`}
+                                    aria-hidden="true"
+                                  ></span>
+                                  <span class="min-w-0 truncate" title={note.name}>{note.name}</span>
+                                </span>
+                              </td>
+                              <td class="p-0 py-px pl-[2ch] text-right">{note.bags}</td>
+                            </tr>
+                          {/each}
+                        </tbody>
+                      </table>
+                      <div class="rewind-receipt-rule"></div>
+                    {/if}
+                    <table class="w-full border-collapse">
+                      <thead>
+                        <tr class="rewind-receipt-muted">
+                          <th scope="col" class="w-px p-0 pb-0.5 text-left font-normal whitespace-nowrap">Qty</th>
+                          <th scope="col" class="p-0 pb-0.5 pl-[3ch] text-left font-normal">Item</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {#each receipt.items as item (item.label)}
+                          <tr>
+                            <td class="p-0 py-px text-right whitespace-nowrap">{item.qty}</td>
+                            <td class="p-0 py-px pl-[3ch]">{item.label}</td>
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                    {#if receipt.totals.length > 0}
+                      <div class="rewind-receipt-rule"></div>
+                      <dl class="m-0">
+                        {#each receipt.totals as line (line.label)}
+                          {@render receiptLine(line.label, line.value)}
+                        {/each}
+                      </dl>
+                    {/if}
+                    <dl class="rewind-receipt-total m-0 mt-3 flex items-center justify-between gap-3 py-2.5">
+                      <dt class="font-bold">Est. cups <span class="normal-case">(15g)</span></dt>
+                      <dd class="relative m-0 text-card leading-tight font-bold">
+                        <svg class="rewind-receipt-pen" viewBox="0 0 280 98" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                          <path d="M194 10C137 -3 8 11 7 54C6 100 271 108 273 44C275 5 147 -1 72 19" stroke="#bd4223" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+                        </svg>
+                        {receipt.cups}
+                      </dd>
+                    </dl>
+                    {#if receipt.barcode}
+                      <div class="mt-5 flex h-11 justify-center gap-px" role="img" aria-label={receipt.barcode.label}>
+                        {#each receipt.barcode.groups as group, g (group.key)}
+                          {#if g > 0}<span class="rewind-barcode-gap"></span>{/if}
+                          {#each group.bars as bar (bar.key)}
+                            <span class="rewind-barcode-bar" style={`flex: 0 1 ${bar.weight * 4}px`}></span>
+                          {/each}
                         {/each}
                       </div>
                     {/if}
+                    <p class="rewind-receipt-caps m-0 mt-3 text-center font-bold">Thank you</p>
+                  </figure>
+                  </div>
                   </div>
                 </div>
-              {/if}
 
-              <div class="mt-6 font-ui">
-                <dl class="m-0 grid grid-cols-3 gap-2.5 sm:gap-4">
-                  <div>
-                    <dt class="text-label text-muted">Bags logged</dt>
-                    <dd class="m-0 mt-0.5 text-rewind-stat leading-tight font-bold whitespace-nowrap text-ink">
-                      {report.totalBags.toLocaleString("en-US")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="text-label text-muted">Total coffee</dt>
-                    <dd class="m-0 mt-0.5 text-rewind-stat leading-tight font-bold whitespace-nowrap text-ink">
-                      {formatWeight(report.totalGrams)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="text-label text-muted">Est. cups (15g)</dt>
-                    <dd class="m-0 mt-0.5 text-rewind-stat leading-tight font-bold whitespace-nowrap text-ink">
-                      ~{report.estimatedCups.toLocaleString("en-US")}
-                    </dd>
-                  </div>
-                </dl>
+                <div class="flex min-w-0 flex-col gap-7">
+                  {#if pace}
+                    <dl class="m-0 grid border-t border-line">
+                      {#each pace as stat (stat.label)}
+                        <div class="flex items-baseline justify-between gap-3 border-b border-line py-3">
+                          <div class="min-w-0">
+                            <dt class="text-label text-muted">{stat.label}</dt>
+                            <dd class="m-0 text-micro text-muted">{stat.note}</dd>
+                          </div>
+                          <dd class="m-0 shrink-0 text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
+                        </div>
+                      {/each}
+                    </dl>
+                  {/if}
 
-                <dl class="m-0 mt-5 grid grid-cols-2 gap-x-6 gap-y-3.5 sm:grid-cols-4">
                   <div>
-                    <dt class="text-label text-muted">Roasters</dt>
-                    <dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">{report.uniqueRoasters.toLocaleString("en-US")}</dd>
+                    <div class="text-card font-bold text-ink">See you in {report.year + 1}</div>
+                    <p class="m-0 mt-1 text-ui text-muted">Save the receipt or share it. Your next one starts with the first bag you log in January.</p>
                   </div>
-                  <div>
-                    <dt class="text-label text-muted">Origins</dt>
-                    <dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">{report.uniqueOrigins.toLocaleString("en-US")}</dd>
-                  </div>
-                  <div>
-                    <dt class="text-label text-muted">Peak month</dt>
-                    <dd class="m-0 mt-0.5 font-semibold text-ink">
-                      {report.peakMonth ? `${report.peakMonth.label}, ${plural(report.peakMonth.bags, "bag")}` : "—"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="text-label text-muted">Finished</dt>
-                    <dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">{report.states.empty} / {report.totalBags}</dd>
-                  </div>
-                </dl>
-              </div>
 
-              {#if orderedFlavorFamilies.length > 0}
-                <div class="mt-6 border-t border-line pt-5 font-ui">
-                  <div class="mb-2 flex min-h-5 items-center flex-wrap justify-between gap-x-2 text-label leading-5">
-                    <span class="shrink-0 text-muted">Flavor spectrum</span>
-                    {#if activeFamilyEntry}
-                      <span
-                        class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
-                        role="status"
-                        aria-live="polite"
-                      >
-                        <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                        <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")} ({activeFamilyEntry.share}%)</span>
-                      </span>
-                    {:else}
-                      <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
-                    {/if}
-                  </div>
-                  <div
-                    role="group"
-                    aria-label={flavorSpectrumAria}
-                    class="rewind-bar-x flex h-3 w-full gap-[2px] overflow-hidden rounded bg-surface"
-                    onpointerleave={() => (hoveredFamily = null)}
-                  >
-                    {#each orderedFlavorFamilies as fam (fam.family)}
-                      {@const dim = activeFamily !== null && activeFamily !== fam.family}
-                      <button
-                        type="button"
-                        class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
-                        style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.28 : 1}`}
-                        aria-label={`${fam.label}: ${plural(fam.bags, "bag")} (${fam.share}%)`}
-                        aria-pressed={pinnedFamily === fam.family}
-                        onpointerenter={(e) => {
-                          if (e.pointerType === "mouse") hoveredFamily = fam.family;
-                        }}
-                        onfocus={() => (hoveredFamily = fam.family)}
-                        onblur={() => (hoveredFamily = null)}
-                        onclick={() => togglePinnedFamily(fam.family)}
-                      ></button>
-                    {/each}
-                  </div>
-                  <div role="group" aria-label="Flavor families" class="mt-2.5 flex flex-wrap gap-1.5" onpointerleave={() => (hoveredFamily = null)}>
-                    {#each orderedFlavorFamilies as fam (fam.family)}
-                      {@const isActive = activeFamily === fam.family}
-                      {@const dim = activeFamily !== null && !isActive}
-                      <button
-                        type="button"
-                        class={`tone-${FAMILY_TONE[fam.family]} inline-flex items-center gap-1.5 rounded bg-tone-bg px-2 py-0.5 text-label text-tone-fg transition-all duration-150 motion-reduce:transition-none`}
-                        style={`opacity: ${dim ? 0.45 : 1}; outline: ${isActive ? "1.5px solid var(--tone-bar)" : "1px solid transparent"}`}
-                        aria-pressed={pinnedFamily === fam.family}
-                        onpointerenter={(e) => {
-                          if (e.pointerType === "mouse") hoveredFamily = fam.family;
-                        }}
-                        onfocus={() => (hoveredFamily = fam.family)}
-                        onblur={() => (hoveredFamily = null)}
-                        onclick={() => togglePinnedFamily(fam.family)}
-                      >
-                        <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                        <span class="font-medium">{fam.label}</span>
-                        <span class="tabular-nums opacity-75">{fam.share}%</span>
-                      </button>
-                    {/each}
+                  <div class="sm:mt-auto">
+                      <div class="grid gap-2.5">
+                        {#if canShare}
+                          <button type="button" class="btn" disabled={sharing} aria-busy={sharing} onclick={sharePng}>
+                            {sharing ? "Preparing image…" : "Share receipt"}
+                          </button>
+                          <button type="button" class="btn btn-quiet whitespace-nowrap px-3" disabled={downloading} aria-busy={downloading} onclick={downloadPng}>
+                            {downloading ? "Saving…" : "Save receipt"}
+                          </button>
+                        {:else}
+                          <button type="button" class="btn whitespace-nowrap px-3" disabled={downloading} aria-busy={downloading} onclick={downloadPng}>
+                            {downloading ? "Saving…" : "Save receipt"}
+                          </button>
+                        {/if}
+                        <button type="button" class="btn btn-quiet whitespace-nowrap px-3" onclick={copySummary}>
+                          Copy summary
+                        </button>
+                      </div>
+
+                      <p role="status" aria-live="polite" class="note mt-2 min-h-[1.35rem] text-ui text-muted">
+                        {statusMessage}
+                      </p>
+                      {#if actionError}
+                        <p role="alert" class="note note-error mt-1 text-ui">
+                          {actionError}
+                        </p>
+                      {/if}
+                      {#if showCopyFallback}
+                        <div class="mt-2.5 grid gap-2">
+                          <textarea
+                            readonly
+                            rows="5"
+                            aria-label="Rewind summary text"
+                            class="field h-auto py-2 text-label"
+                            value={formatRewindText(report)}
+                            onclick={(e) => e.currentTarget.select()}
+                          ></textarea>
+                          <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={() => (showCopyFallback = false)}>
+                            Dismiss
+                          </button>
+                        </div>
+                      {/if}
+                    <a href={route("/")} class="mt-1 inline-flex min-h-11 items-center text-ui">Back to queue</a>
                   </div>
                 </div>
-              {/if}
-
-              <div class="mt-6 flex items-center justify-between gap-2 border-t border-line pt-4 font-ui text-label text-muted">
-                <picture>
-                  <source media="(prefers-color-scheme: dark)" srcset={WORDMARK_REVERSED} />
-                  <img src={WORDMARK} width="105" height="22" alt="Off Roast" class="block h-[1.35rem] w-auto" />
-                </picture>
-                <span>offroast.app</span>
               </div>
             </div>
           {/if}
@@ -1218,59 +1332,109 @@
       {/each}
     </section>
 
-    {#if viewAll || activeSlide?.id === "keepsake"}
-      <div class="mt-4 font-ui">
-        <div class={`grid gap-2.5 sm:flex sm:flex-wrap sm:items-center ${canShare ? "grid-cols-2" : "grid-cols-2"}`}>
-          {#if canShare}
-            <button type="button" class="btn col-span-2 sm:col-span-1" disabled={sharing} aria-busy={sharing} onclick={sharePng}>
-              {sharing ? "Preparing image…" : "Share card"}
-            </button>
-            <button type="button" class="btn btn-quiet" disabled={downloading} aria-busy={downloading} onclick={downloadPng}>
-              {downloading ? "Saving…" : "Download PNG"}
-            </button>
-          {:else}
-            <button type="button" class="btn" disabled={downloading} aria-busy={downloading} onclick={downloadPng}>
-              {downloading ? "Saving PNG…" : "Download PNG"}
-            </button>
-          {/if}
-          <button type="button" class="btn btn-quiet" onclick={copySummary}>
-            Copy summary
-          </button>
-          <a href={route("/")} class="col-span-2 inline-flex min-h-11 items-center justify-center text-ui text-muted no-underline hover:text-ink hover:underline sm:ml-auto sm:col-span-1">
-            Back to queue
-          </a>
-        </div>
-
-        <p role="status" aria-live="polite" class="note mt-2 min-h-[1.35rem] text-ui text-muted">
-          {statusMessage}
-        </p>
-        {#if actionError}
-          <p role="alert" class="note note-error mt-1 text-ui">
-            {actionError}
-          </p>
-        {/if}
-        {#if showCopyFallback}
-          <div class="mt-2.5 grid gap-2">
-            <textarea
-              readonly
-              rows="5"
-              aria-label="Rewind summary text"
-              class="field h-auto py-2 text-label"
-              value={formatRewindText(report)}
-              onclick={(e) => e.currentTarget.select()}
-            ></textarea>
-            <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={() => (showCopyFallback = false)}>
-              Dismiss
-            </button>
-          </div>
-        {/if}
-      </div>
-    {/if}
 
   </div>
 {/if}
 
 <style>
+  .rewind-receipt-mat {
+    background: color-mix(in oklab, var(--tone-bar, var(--color-line)) 24%, var(--color-sunken));
+  }
+  @media (prefers-color-scheme: dark) {
+    .rewind-receipt-mat {
+      background: var(--color-sunken);
+      box-shadow: inset 0 0 0 1px var(--color-line);
+    }
+  }
+  .rewind-receipt-frame {
+    filter: drop-shadow(0 0 0.5px rgb(20 18 15 / 0.45)) drop-shadow(0 1px 3px rgb(20 18 15 / 0.08));
+    align-self: start;
+  }
+  .rewind-receipt {
+    background: #fffdf8;
+    color: #14120f;
+    mask:
+      conic-gradient(from 135deg at top, #14120f 90deg, transparent 0) top / 14px 7px repeat-x,
+      linear-gradient(#14120f 0 0) center / 100% calc(100% - 14px) no-repeat,
+      conic-gradient(from -45deg at bottom, #14120f 90deg, transparent 0) bottom / 14px 7px repeat-x;
+  }
+  .rewind-receipt ::selection {
+    background: #14120f;
+    color: #fffdf8;
+  }
+  .rewind-receipt-muted {
+    color: #56514a;
+  }
+  .rewind-mono,
+  .rewind-receipt-type {
+    font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+    line-height: 1.5;
+  }
+  .rewind-receipt-type dt,
+  .rewind-receipt-type th,
+  .rewind-receipt-caps {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .rewind-receipt-type dt,
+  .rewind-receipt-type th {
+    font-size: var(--text-label);
+  }
+  .rewind-receipt-total {
+    border-top: 3px double #14120f;
+    border-bottom: 3px double #14120f;
+  }
+  .rewind-receipt-rule {
+    margin: 0.75rem 0;
+    border-top: 1.5px dashed #14120f;
+  }
+  .rewind-receipt-pen {
+    position: absolute;
+    inset: -0.55rem -0.8rem -0.45rem -1.3rem;
+    width: calc(100% + 2.1rem);
+    height: calc(100% + 1rem);
+    overflow: visible;
+  }
+  .rewind-barcode-bar {
+    min-width: 0.5px;
+    background: #14120f;
+  }
+  .rewind-barcode-gap {
+    flex: 0 1 4px;
+  }
+  .rewind-ledger {
+    margin: 0;
+    border-top: 1px solid var(--color-line);
+    font-family: var(--font-ui);
+  }
+  .rewind-ledger-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    column-gap: 1rem;
+    row-gap: 0.15rem;
+    align-items: baseline;
+    padding-block: 0.8rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .rewind-ledger-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .rewind-ledger-label {
+    grid-column: 1 / -1;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+  @media (min-width: 40rem) {
+    .rewind-ledger-row {
+      grid-template-columns: 9rem minmax(0, 1fr) minmax(auto, 15rem);
+      column-gap: 1.25rem;
+    }
+    .rewind-ledger-label {
+      grid-column: auto;
+    }
+  }
+
   @keyframes rewind-in-next {
     from {
       opacity: 0;
