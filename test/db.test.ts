@@ -634,6 +634,13 @@ describe("stats", () => {
     expect((await updateSettings(db(), OWNER_ID, { show_roast_level: false })).show_roast_level).toBe(false);
     expect((await updateSettings(db(), OWNER_ID, { show_roast_level: true })).show_roast_level).toBe(true);
   });
+
+  it("defaults keyboard_shortcuts_enabled to true and persists updates", async () => {
+    expect((await getStats(db(), OWNER_ID)).settings.keyboard_shortcuts_enabled).toBe(true);
+    expect((await updateSettings(db(), OWNER_ID, { keyboard_shortcuts_enabled: false })).keyboard_shortcuts_enabled).toBe(false);
+    expect((await getStats(db(), OWNER_ID)).settings.keyboard_shortcuts_enabled).toBe(false);
+    expect((await updateSettings(db(), OWNER_ID, { keyboard_shortcuts_enabled: true })).keyboard_shortcuts_enabled).toBe(true);
+  });
 });
 
 describe("export", () => {

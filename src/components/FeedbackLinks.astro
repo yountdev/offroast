@@ -7,14 +7,14 @@ const items = [
 ];
 ---
 
-<div class="settings-panel">
+<ul class="settings-panel">
   {items.map((i) => (
-    <div class="settings-row settings-row-wrap">
+    <li class="settings-row settings-row-wrap">
       <div class="settings-row-text">
         <span class="settings-row-title">{i.title}</span>
         <span class="settings-row-hint">{i.hint}</span>
       </div>
-      <a class="btn btn-quiet settings-row-control" href={i.href} target="_blank" rel="noopener">Open on GitHub</a>
-    </div>
+      <a class="btn btn-quiet settings-row-control" href={i.href} target="_blank" rel="noopener">Open on GitHub<span class="sr-only">: {i.title} (opens in a new tab)</span></a>
+    </li>
   ))}
-</div>
+</ul>

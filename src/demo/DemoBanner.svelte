@@ -9,7 +9,7 @@
 {/snippet}
 
 {#if preview}
-  <aside aria-label="Development preview" class="preview-banner">
+  <aside aria-label="Development preview" class="preview-banner font-ui">
     <div class="demo-bar">
       <strong>PR #{preview.pr} <span class="long">development</span> preview</strong>
       <span class="privacy">{preview.sha ? `Build ${preview.sha}` : "Not the live app"}</span>
@@ -22,7 +22,7 @@
     </div>
   </aside>
 {:else}
-  <aside aria-label="Demo mode" class="demo-banner">
+  <aside aria-label="Demo mode" class="demo-banner font-ui">
     <div class="demo-bar">
       <strong>Demo mode</strong>
       {@render note()}

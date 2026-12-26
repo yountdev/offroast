@@ -1,8 +1,11 @@
 <script lang="ts">
   import { WORDMARK } from "../shared/brand";
   import { demo, route } from "../lib/client";
+  import { keyboardShortcutsEnabled, onKeyboardShortcutsChange } from "../lib/shortcuts";
   import Icon from "./Icon.svelte";
+  import LiveStatus from "./LiveStatus.svelte";
   import { onMount, tick, untrack } from "svelte";
+  import { focusElement, restoreFocus } from "../lib/focus";
   import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
   import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
@@ -108,6 +111,7 @@
   let pinnedFamily = $state<Family | null>(null);
   let guessedRoasterId = $state<number | "skipped" | null>(null);
   let hydrated = $state(false);
+  let shortcutsEnabled = $state(keyboardShortcutsEnabled());
 
   let downloading = $state(false);
   let sharing = $state(false);
@@ -115,6 +119,7 @@
   let statusMessage = $state("");
   let actionError = $state("");
   let showCopyFallback = $state(false);
+  let copySummaryBtn = $state<HTMLButtonElement>();
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
   let touchStartX = 0;
@@ -141,7 +146,15 @@
       // sessionStorage unavailable
     }
     canShare = canShareRewindCard();
+    shortcutsEnabled = keyboardShortcutsEnabled();
     hydrated = true;
+    const unsubscribeShortcuts = onKeyboardShortcutsChange((value) => {
+      shortcutsEnabled = value;
+    });
+    return () => {
+      unsubscribeShortcuts();
+      clearTimeout(statusTimer);
+    };
   });
 
   $effect(() => {
@@ -191,6 +204,9 @@
   const activeFamily = $derived(hoveredFamily ?? pinnedFamily);
   const activeFamilyEntry = $derived(
     activeFamily ? (orderedFlavorFamilies.find((f) => f.family === activeFamily) ?? null) : null,
+  );
+  const flavorStatus = $derived(
+    activeFamilyEntry ? `${activeFamilyEntry.label}, ${plural(activeFamilyEntry.bags, "bag")}` : "",
   );
   const togglePinnedFamily = (fam: Family) => {
     pinnedFamily = pinnedFamily === fam ? null : fam;
@@ -257,8 +273,7 @@
     if (revealControls && controlsEl && controlsEl.getBoundingClientRect().top < 0) {
       controlsEl.scrollIntoView({ block: "start" });
     }
-    const heading = deckEl?.querySelector<HTMLElement>("article h2[tabindex='-1']");
-    heading?.focus({ preventScroll: true });
+    focusElement(deckEl?.querySelector<HTMLElement>("article h2[tabindex='-1']"));
   }
 
   function goTo(nextIndex: number, moveFocus = true) {
@@ -290,9 +305,20 @@
     selectedMonth = selectedMonth === month ? null : month;
   }
 
+  function closeMonth() {
+    const month = selectedMonth;
+    selectedMonth = null;
+    void restoreFocus(() => (month !== null ? deckEl?.querySelector<HTMLElement>(`[data-month-btn="${month}"]`) : null));
+  }
+
+  function dismissCopyFallback() {
+    showCopyFallback = false;
+    void restoreFocus(() => copySummaryBtn);
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (viewAll || slides.length === 0) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
     if (event.key === "ArrowRight") {
@@ -307,7 +333,11 @@
     } else if (event.key === "End") {
       event.preventDefault();
       goTo(slides.length - 1);
-    } else if (event.key === " " && !(target instanceof HTMLElement && target.matches("button, a, summary"))) {
+    } else if (
+      event.key === " " &&
+      shortcutsEnabled &&
+      !(target instanceof Element && target.closest("button, a, summary, [role='button'], [role='link'], [role='switch']"))
+    ) {
       event.preventDefault();
       if (index < slides.length - 1) goTo(index + 1);
     }
@@ -494,7 +524,7 @@
         <button
           type="button"
           class={`${index === slides.length - 1 ? "btn btn-quiet" : "btn"} justify-self-end`}
-          aria-keyshortcuts={index === slides.length - 1 ? undefined : "ArrowRight Space"}
+          aria-keyshortcuts={index === slides.length - 1 ? undefined : shortcutsEnabled ? "ArrowRight Space" : "ArrowRight"}
           onclick={next}
         >
           {index === slides.length - 1 ? "Replay" : "Next"}
@@ -584,6 +614,7 @@
                     {#if m.bags > 0}
                       <button
                         type="button"
+                        data-month-btn={m.month}
                         class="group flex min-w-0 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
                         aria-expanded={isSelected}
                         aria-controls={isSelected ? "rewind-month-panel" : undefined}
@@ -630,7 +661,7 @@
                     <button
                       type="button"
                       class="btn btn-quiet btn-small"
-                      onclick={() => (selectedMonth = null)}
+                      onclick={closeMonth}
                     >
                       Close
                     </button>
@@ -841,8 +872,6 @@
                   {#if activeFamilyEntry}
                     <span
                       class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
-                      role="status"
-                      aria-live="polite"
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
                       <span class="min-w-0 truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
@@ -850,18 +879,19 @@
                   {:else}
                     <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
                   {/if}
+                  <LiveStatus message={flavorStatus} />
                 </div>
                 <div
                   role="group"
                   aria-label={flavorSpectrumAria}
-                  class="rewind-bar-x mb-5 flex h-3.5 w-full gap-[2px] overflow-hidden rounded bg-surface"
+                  class="rewind-bar-x mb-5 flex h-3.5 w-full gap-[2px] rounded bg-surface"
                   onpointerleave={() => (hoveredFamily = null)}
                 >
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {@const dim = activeFamily !== null && activeFamily !== fam.family}
                     <button
                       type="button"
-                      class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
+                      class={`tone-${FAMILY_TONE[fam.family]} relative h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none first:rounded-s last:rounded-e focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
                       style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
                       aria-label={`${fam.label}: ${plural(fam.bags, "bag")}`}
                       tabindex="-1"
@@ -1294,7 +1324,7 @@
                             {downloading ? "Saving…" : "Save receipt"}
                           </button>
                         {/if}
-                        <button type="button" class="btn btn-quiet whitespace-nowrap px-3" onclick={copySummary}>
+                        <button bind:this={copySummaryBtn} type="button" class="btn btn-quiet whitespace-nowrap px-3" onclick={copySummary}>
                           Copy summary
                         </button>
                       </div>
@@ -1317,7 +1347,7 @@
                             value={formatRewindText(report)}
                             onclick={(e) => e.currentTarget.select()}
                           ></textarea>
-                          <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={() => (showCopyFallback = false)}>
+                          <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={dismissCopyFallback}>
                             Dismiss
                           </button>
                         </div>

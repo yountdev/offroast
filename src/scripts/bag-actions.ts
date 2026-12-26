@@ -1,4 +1,5 @@
 import { actions } from "../lib/client";
+import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, undoState, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { upperFirst } from "../lib/ui";
 import { localToday } from "../shared/dates";
@@ -19,10 +20,8 @@ async function run(
   afterToast?: ToastSpec,
 ) {
   const upNextError = control.closest("[data-up-next]")?.querySelector<HTMLElement>("[data-up-next-error]");
-  if (upNextError) {
-    upNextError.textContent = "";
-    upNextError.classList.add("hidden");
-  }
+  const prevUpNextError = upNextError?.textContent?.trim() ?? "";
+  if (upNextError) announceInRegion(upNextError, "");
   control.disabled = true;
   control.setAttribute("aria-busy", "true");
   const labelEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
@@ -54,8 +53,7 @@ async function run(
             : "open";
       const bagName = control.dataset.bagName;
       const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
-      upNextError.textContent = message;
-      upNextError.classList.remove("hidden");
+      announceInRegion(upNextError, message, { reannounce: message === prevUpNextError });
       control.focus();
       showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
     } else {

@@ -109,7 +109,7 @@ describe("history section", () => {
     expect(list.getByText("Opened")).toBeTruthy();
     expect(list.queryByText("Emptied")).toBeNull();
     expect(list.getByText("Not recorded")).toBeTruthy();
-    expect(list.getByRole("button", { name: "Add date" })).toBeTruthy();
+    expect(list.getByRole("button", { name: "Add date for Opened" })).toBeTruthy();
   });
 
   it("shows both rows for an empty bag, with dates and Edit", () => {
@@ -119,8 +119,31 @@ describe("history section", () => {
     expect(list.getByText("Emptied")).toBeTruthy();
     expect(list.getByText("Nov 20, 2026")).toBeTruthy();
     expect(list.getByText("Dec 1, 2026")).toBeTruthy();
-    expect(list.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
+    expect(list.getByRole("button", { name: "Edit Opened date" })).toBeTruthy();
+    expect(list.getByRole("button", { name: "Edit Emptied date" })).toBeTruthy();
     expect(list.queryByText("Not recorded")).toBeNull();
+  });
+
+  it("exposes unique accessible names for freeze history row actions", async () => {
+    setup(
+      bag({
+        state: "empty",
+        opened_on: "2026-11-10",
+        emptied_on: "2026-12-05",
+        freezes: [
+          { id: 1, started_on: "2026-11-02", ended_on: "2026-11-08", state_before: "sealed" },
+          { id: 2, mode: "doses", started_on: "2026-11-20", ended_on: "2026-11-25", state_before: "open" },
+        ],
+      }),
+    );
+    const list = within(section()!.parentElement!);
+    expect(list.getByRole("button", { name: "Edit freeze Nov 2, 2026 to Nov 8, 2026" })).toBeTruthy();
+    expect(list.getByRole("button", { name: "Remove freeze Nov 2, 2026 to Nov 8, 2026" })).toBeTruthy();
+    expect(list.getByRole("button", { name: "Edit frozen doses Nov 20, 2026 to Nov 25, 2026" })).toBeTruthy();
+
+    await fireEvent.click(list.getByRole("button", { name: "Remove freeze Nov 2, 2026 to Nov 8, 2026" }));
+    expect(list.getByRole("button", { name: "Confirm remove freeze Nov 2, 2026 to Nov 8, 2026" })).toBeTruthy();
+    expect(list.getByRole("button", { name: "Cancel freeze Nov 2, 2026 to Nov 8, 2026" })).toBeTruthy();
   });
 
   it("hides for a sealed bag without opened_on", () => {
@@ -163,7 +186,7 @@ describe("history errors", () => {
     actions.bags.editFreeze = vi.fn().mockResolvedValue({ error: { message: "The end date is before the start date." } });
     setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
     const row = screen.getByText("Froze").closest("li")!;
-    await fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await fireEvent.click(within(row).getByRole("button", { name: "Edit freeze Nov 3, 2026 to Nov 13, 2026" }));
     await fireEvent.click(within(row).getByRole("button", { name: "Save" }));
 
     const message = await within(row).findByText("The end date is before the start date.");
@@ -175,7 +198,7 @@ describe("history errors", () => {
   it("limits freeze dates to the roast date, the thaw date and today", async () => {
     setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
     const row = screen.getByText("Froze").closest("li")!;
-    await fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await fireEvent.click(within(row).getByRole("button", { name: "Edit freeze Nov 3, 2026 to Nov 13, 2026" }));
     const started = within(row).getByLabelText("Froze") as HTMLInputElement;
     const ended = within(row).getByLabelText("Thawed") as HTMLInputElement;
     expect([started.min, started.max]).toEqual(["2026-11-01", "2026-11-13"]);
@@ -188,7 +211,7 @@ describe("today", () => {
     vi.setSystemTime(new Date(2026, 11, 11, 0, 30));
     setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
     const row = screen.getByText("Froze").closest("li")!;
-    await fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await fireEvent.click(within(row).getByRole("button", { name: "Edit freeze Nov 3, 2026 to Nov 13, 2026" }));
     expect((within(row).getByLabelText("Thawed") as HTMLInputElement).max).toBe("2026-12-11");
   });
 });

@@ -13,7 +13,21 @@
       if (window.requestIdleCallback) idle = window.requestIdleCallback(() => (cancel = notifyIfUpdated()));
       else cancel = notifyIfUpdated();
     }, 3000);
+    // Sonner pauses its timers on hover only. Keyboard focus inside a toast should pause them too.
+    const toaster = (node: EventTarget | null) => (node instanceof Element ? node.closest("[data-sonner-toaster]") : null);
+    const onFocusIn = (event: FocusEvent) => {
+      const list = toaster(event.target);
+      if (list && !toaster(event.relatedTarget)) list.dispatchEvent(new MouseEvent("mouseenter"));
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const list = toaster(event.target);
+      if (list && toaster(event.relatedTarget) !== list && !list.matches(":hover")) list.dispatchEvent(new MouseEvent("mouseleave"));
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
     return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
       window.clearTimeout(timer);
       if (idle !== undefined) window.cancelIdleCallback?.(idle);
       cancel?.();

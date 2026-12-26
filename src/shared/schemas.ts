@@ -170,6 +170,7 @@ export const settingsUpdate = z.object({
   coffee_name_enabled: z.boolean().optional(),
   price_tracking: z.boolean().optional(),
   agtron_enabled: z.boolean().optional(),
+  keyboard_shortcuts_enabled: z.boolean().optional(),
 });
 export type SettingsUpdate = z.output<typeof settingsUpdate>;
 

@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import ToastHost from "../components/ToastHost.svelte";
 import AppHeader from "../components/nav/AppHeader.svelte";
+import SkipLink from "../components/nav/SkipLink.astro";
 import TabBar from "../components/nav/TabBar.svelte";
 import VersionFooter from "../components/nav/VersionFooter.svelte";
 import { MAIN_CLASS, normalizePath } from "../components/nav/links";
@@ -24,31 +25,31 @@ interface Props {
 const { title, back = false, settings } = Astro.props;
 const today = todayIn(timeZone);
 const rewindYear = rewindYearFor(today);
-const rewindSettings = isRewindSeason(today) ? settings ?? await getSettings(env.DB, userId) : null;
+const [appSettings, readOnly, passkeyRename] = await Promise.all([
+  settings ?? getSettings(env.DB, userId),
+  isReadOnly(env.DB),
+  passkeyRenameCode(env.DB, userId).catch(() => null),
+]);
+const rewindSettings = isRewindSeason(today) ? appSettings : null;
+const keyboardShortcutsEnabled = appSettings.keyboard_shortcuts_enabled;
 const showRewind = Astro.props.rewindInNav ?? Boolean(
   rewindSettings && rewindSettings.rewind_dismissed !== rewindYear && (await rewindAvailable(env.DB, userId, rewindSettings, today)),
 );
 const path = normalizePath(Astro.url.pathname);
-const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkeyRenameCode(env.DB, userId).catch(() => null)]);
 ---
 
 
 <Base title={title}>
   <AppRouter slot="head" />
-  <a
-    href="#main-content"
-    class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
-  >
-    Skip to content
-  </a>
+  <SkipLink />
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
-  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt} data-passkey-rename={passkeyRename}>
+  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt} data-passkey-rename={passkeyRename} data-keyboard-shortcuts={keyboardShortcutsEnabled ? "1" : "0"}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}
     <slot />
-    <VersionFooter {path} client:visible />
   </main>
 
+  <VersionFooter {path} client:visible />
   <TabBar {path} />
   <ToastHost client:load transition:persist />
 </Base>
@@ -59,14 +60,22 @@ const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkey
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import { installNavigation } from "../lib/client";
   import { renameSavedPasskeys } from "../lib/passkey-names";
+  import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
+
+  const syncKeyboardShortcuts = () => {
+    const shortcuts = document.getElementById("main-content")?.dataset.keyboardShortcuts;
+    setKeyboardShortcutsEnabled(shortcuts !== "0");
+  };
 
   installNavigation(navigate);
+  syncKeyboardShortcuts();
   initAppNav();
   document.addEventListener("astro:after-swap", () => {
     restoreScroll();
     flushQueuedToast();
   });
   document.addEventListener("astro:page-load", () => {
+    syncKeyboardShortcuts();
     const { signedIn, passkeyRename } = document.getElementById("main-content")?.dataset ?? {};
     void renameSavedPasskeys(signedIn, passkeyRename);
   });

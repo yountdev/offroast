@@ -33,7 +33,14 @@ export const CHANGELOG: ChangelogEntry[] = [
         href: "/rewind",
         linkLabel: "Open Rewind",
       },
+      {
+        lead: "Turn off keyboard shortcuts",
+        body: "If single keys like n and / get in your way, you can switch them off in Settings. Arrow keys still move through Rewind.",
+        href: "/settings/general#keyboard",
+        linkLabel: "Keyboard settings",
+      },
     ],
+    improvements: ["Off Roast is easier to use with a keyboard or screen reader. Focus stays where you expect after you edit or remove something, and updates are read aloud."],
   },
   {
     id: "2026-12-25",

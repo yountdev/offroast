@@ -73,6 +73,7 @@ const settings = (coffee_name_enabled: boolean): Settings => ({
   coffee_name_enabled,
   price_tracking: false,
   agtron_enabled: false,
+  keyboard_shortcuts_enabled: true,
 });
 
 describe("coffee_name_enabled UI", () => {

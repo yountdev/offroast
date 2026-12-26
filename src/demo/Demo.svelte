@@ -12,6 +12,7 @@
   import { load } from "./load";
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
+  import { focusElement } from "../lib/focus";
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
   import ToastHost from "../components/ToastHost.svelte";
@@ -21,6 +22,7 @@
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { MAIN_CLASS } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
+  import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { daysBetween, localToday } from "../shared/dates";
@@ -82,7 +84,11 @@
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
   );
   const navPath = $derived(screenData?.path ?? currentPath());
+  $effect(() => {
+    if (screenData) setKeyboardShortcutsEnabled(screenData.settings.keyboard_shortcuts_enabled);
+  });
   let error = $state("");
+  let mainEl = $state<HTMLElement>();
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
   let dispose = () => {};
@@ -125,6 +131,7 @@
       if (motion === "none" || !document.startViewTransition) await swap();
       else await transition(motion === "sidebar", swap);
       restoreScroll();
+      if (scroll) focusElement(mainEl);
       flushQueuedToast();
     } catch (e) {
       console.error(e);
@@ -230,7 +237,7 @@
 </script>
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
-<main id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
+<main bind:this={mainEl} id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData.page}
@@ -268,7 +275,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
-  {#if screenData || error}<VersionFooter path={navPath} />{/if}
 </main>
+{#if screenData || error}<VersionFooter path={navPath} />{/if}
 <TabBar path={navPath} />
 <ToastHost />

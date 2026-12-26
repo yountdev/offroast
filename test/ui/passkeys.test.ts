@@ -25,8 +25,28 @@ it("shows the account's passkey name only while there is a passkey", async () =>
   await user.click(screen.getByRole("button", { name: "Add a passkey" }));
   expect(await screen.findByText("Off Roast 7KQ2")).toBeTruthy();
 
-  await user.click(screen.getByRole("button", { name: "Remove" }));
+  await user.click(screen.getByRole("button", { name: "Remove Mac" }));
   await user.click(screen.getByRole("button", { name: "Yes, remove" }));
   expect(await screen.findByText("No passkeys yet.")).toBeTruthy();
   expect(screen.queryByText("Off Roast 7KQ2")).toBeNull();
+});
+
+it("gives each passkey row Rename and Remove buttons unique accessible names", () => {
+  render(Passkeys, {
+    initial: [
+      key,
+      { id: "k2", name: "iPhone", createdAt: "2026-12-24T10:00:00.000Z", lastUsedAt: null },
+    ],
+    accountName: "Off Roast 7KQ2",
+  });
+
+  const renameMac = screen.getByRole("button", { name: "Rename Mac" });
+  const removeMac = screen.getByRole("button", { name: "Remove Mac" });
+  const renamePhone = screen.getByRole("button", { name: "Rename iPhone" });
+  const removePhone = screen.getByRole("button", { name: "Remove iPhone" });
+
+  expect(renameMac.querySelector(".sr-only")?.textContent?.trim()).toBe("Mac");
+  expect(removeMac.querySelector(".sr-only")?.textContent?.trim()).toBe("Mac");
+  expect(renamePhone.querySelector(".sr-only")?.textContent?.trim()).toBe("iPhone");
+  expect(removePhone.querySelector(".sr-only")?.textContent?.trim()).toBe("iPhone");
 });

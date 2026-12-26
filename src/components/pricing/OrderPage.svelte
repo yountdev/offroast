@@ -1,11 +1,16 @@
 <script lang="ts">
   import { actions, navigate, route } from "../../lib/client";
+  import { fieldErrorAttrs } from "../../lib/form-error";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
+  import FormError from "../FormError.svelte";
+
+  const errorId = "order-error";
 
   let { order, sellers = [], today }: { order: OrderView | null; sellers?: string[]; today: string } = $props();
 
@@ -15,6 +20,10 @@
   let invalid = $state<string | null>(null);
   let confirmDelete = $state(false);
   let draft = $state({ seller: null as string | null, date: "", total: "", items: "", shipping: "", tax: "", discount: "", note: "" });
+  let editOrderBtn = $state<HTMLButtonElement>();
+  let editFormEl = $state<HTMLFormElement>();
+  let deleteOrderBtn = $state<HTMLButtonElement>();
+  let keepDeleteBtn = $state<HTMLButtonElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
 
   function startEdit() {
@@ -33,6 +42,22 @@
     invalid = null;
     confirmDelete = false;
     editing = true;
+    void focusFirstAfterTick(() => editFormEl);
+  }
+
+  function cancelEdit() {
+    editing = false;
+    void restoreFocus(() => editOrderBtn);
+  }
+
+  function startDelete() {
+    confirmDelete = true;
+    void focusAfterTick(() => keepDeleteBtn);
+  }
+
+  function cancelDelete() {
+    confirmDelete = false;
+    void restoreFocus(() => deleteOrderBtn);
   }
 
   async function save(event: SubmitEvent) {
@@ -91,7 +116,7 @@
           {order.box ? "Subscription box" : "One-off order"}, {formatDate(order.ordered_on)}
         </p>
       </div>
-      {#if !editing}<button type="button" class="btn btn-quiet btn-small" onclick={startEdit}>Edit order</button>{/if}
+      {#if !editing}<button bind:this={editOrderBtn} type="button" class="btn btn-quiet btn-small" onclick={startEdit}>Edit order</button>{/if}
     </div>
 
     <section class="mb-6 overflow-hidden rounded-md border border-line bg-surface font-ui">
@@ -150,7 +175,7 @@
     </section>
 
     {#if editing}
-      <form class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
+      <form bind:this={editFormEl} class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
         <h2 class="panel-heading">Edit order</h2>
         <div class="grid gap-3 *:min-w-0 sm:grid-cols-2">
           {#if !order.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
@@ -162,23 +187,23 @@
         <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-5">
           <label class="stack">
             Total ($)
-            <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} aria-invalid={invalid === "total" ? "true" : undefined} />
+            <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} {...fieldErrorAttrs(Boolean(error) && invalid === "total", errorId)} />
           </label>
           <label class="stack">
             Items ($)
-            <input id="order-items" class="field" inputmode="decimal" bind:value={draft.items} placeholder="Optional" aria-invalid={invalid === "items" ? "true" : undefined} />
+            <input id="order-items" class="field" inputmode="decimal" bind:value={draft.items} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "items", errorId)} />
           </label>
           <label class="stack">
             Shipping ($)
-            <input id="order-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" aria-invalid={invalid === "shipping" ? "true" : undefined} />
+            <input id="order-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
           </label>
           <label class="stack">
             Tax ($)
-            <input id="order-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" aria-invalid={invalid === "tax" ? "true" : undefined} />
+            <input id="order-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
           </label>
           <label class="stack">
             Discount ($)
-            <input id="order-discount" class="field" inputmode="decimal" bind:value={draft.discount} placeholder="Optional" aria-invalid={invalid === "discount" ? "true" : undefined} />
+            <input id="order-discount" class="field" inputmode="decimal" bind:value={draft.discount} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "discount", errorId)} />
           </label>
         </div>
         <small class="muted">The total is what your card was charged. Any gap shows as other fees.</small>
@@ -186,20 +211,20 @@
           Note
           <input class="field" bind:value={draft.note} placeholder="Optional" />
         </label>
-        {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
+        <FormError id={errorId} message={error} />
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex gap-2">
             <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
-            <button type="button" class="btn btn-quiet" disabled={busy} onclick={() => (editing = false)}>Cancel</button>
+            <button type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
           </div>
           {#if confirmDelete}
             <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?
               <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
-              <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = false)}>Keep</button>
+              <button bind:this={keepDeleteBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelDelete}>Keep</button>
             </span>
           {:else}
-            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => (confirmDelete = true)}>Delete order</button>
+            <button bind:this={deleteOrderBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={startDelete}>Delete order</button>
           {/if}
         </div>
       </form>

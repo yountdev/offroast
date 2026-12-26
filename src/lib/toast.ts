@@ -180,12 +180,13 @@ export function showToast(
   const title = parsed.title;
   const description = opts.description ?? parsed.description;
   const duration =
-    opts.duration ?? (opts.error ? 6500 : opts.undo ? 8000 : opts.link ? 6000 : 4500);
+    opts.duration ?? (opts.error ? 6500 : opts.undo ? Number.POSITIVE_INFINITY : opts.link ? 6000 : 4500);
+  const persistent = duration === Number.POSITIVE_INFINITY;
 
   const options: ExternalToast = {
     duration,
     description,
-    style: `--toast-duration: ${duration}ms;`,
+    ...(persistent ? {} : { style: `--toast-duration: ${duration}ms;` }),
   };
 
   const id = opts.id ?? (opts.undo ? `bag-${opts.undo.id}` : parsed.dedupeId);
@@ -197,6 +198,9 @@ export function showToast(
     if (opts.release) options.class += " offroast-toast-release";
   } else if (!description) {
     options.description = message;
+  }
+  if (persistent) {
+    options.class = options.class ? `${options.class} offroast-toast-persistent` : "offroast-toast-persistent";
   }
 
   if (opts.undo) {

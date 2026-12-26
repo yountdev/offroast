@@ -9,7 +9,8 @@
     "price_tracking": true,
     "agtron_enabled": false,
     "up_next_enabled": true,
-    "coffee_name_enabled": true
+    "coffee_name_enabled": true,
+    "keyboard_shortcuts_enabled": true
   },
   "data": {
     "onHand": [
@@ -2761,7 +2762,8 @@
       "price_tracking": true,
       "agtron_enabled": false,
       "up_next_enabled": true,
-      "coffee_name_enabled": true
+      "coffee_name_enabled": true,
+      "keyboard_shortcuts_enabled": true
     },
     "grams": 7028,
     "weeks": 35.1

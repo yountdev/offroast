@@ -112,12 +112,12 @@
   <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-label text-muted">
     <span>{name} says {published.stated}.</span>
     {#if published.url}
-      <a class="text-ink underline" href={route(published.url)} target="_blank" rel="noopener noreferrer">Source</a>
+      <a class="hit-inline inline-flex items-center text-ink underline" href={route(published.url)} target="_blank" rel="noopener noreferrer">Source</a>
     {/if}
     {#if value.trim() !== String(published.rest_days) && status !== "saving"}
       <button
         type="button"
-        class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:min-h-11 pointer-coarse:px-1"
+        class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-ink underline pointer-coarse:px-1"
         onclick={() => usePublished(published.rest_days!)}
       >
         Use {published.rest_days}

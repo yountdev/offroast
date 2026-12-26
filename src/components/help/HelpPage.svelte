@@ -1,9 +1,10 @@
 <script lang="ts">
   import { demo, route } from "../../lib/client";
+  import { focusElement } from "../../lib/focus";
   import { feedbackUrl, helpFeedbackUrl } from "../../lib/feedback";
   import HelpNav from "./HelpNav.svelte";
   import SearchBox from "./SearchBox.svelte";
-  import { helpParts, helpQuestions, helpSections, renderHelp } from "./render";
+  import { helpParts, helpQuestions, helpSections, renderHelp, slugify } from "./render";
   import HelpEmbed from "./HelpEmbed.svelte";
   import { NO_SAMPLE, type HelpSample } from "./example";
   import { HELP_GROUPS, HELP_POPULAR, HELP_TOPICS, helpTopic } from "./topics";
@@ -20,7 +21,12 @@
   const columns = HELP_GROUPS.map((g) => [g]);
 
   // The demo keeps its route in the URL hash, so an in-page `#anchor` would be read as a route. Scroll instead.
-  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
+  const scrollTo = (id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ block: "start" });
+    focusElement(target);
+  };
   function jump(event: MouseEvent) {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
     const id = link?.getAttribute("href")?.slice(1);
@@ -144,8 +150,9 @@
       {#each columns as column}
         <div class="grid content-start gap-8">
           {#each column as group}
-            <section aria-labelledby={`help-group-${group.label}`}>
-              <h2 id={`help-group-${group.label}`} class="mt-0 mb-2 font-ui text-label font-normal text-muted">{group.label}</h2>
+            {@const groupId = `help-group-${slugify(group.label)}`}
+            <section aria-labelledby={groupId}>
+              <h2 id={groupId} class="mt-0 mb-2 font-ui text-label font-normal text-muted">{group.label}</h2>
               <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0">
                 {#each group.topics as t}
                   <li>
