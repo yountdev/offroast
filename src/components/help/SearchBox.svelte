@@ -21,11 +21,20 @@
 
   const results = $derived(index && query.trim() ? index.search(query.trim()).slice(0, 5) : []);
   const searching = $derived(query.trim().length > 0);
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !searching) return;
+    const input = root.querySelector<HTMLInputElement>("[data-search-input]");
+    const returnFocus = document.activeElement !== input && root.contains(document.activeElement);
+    query = "";
+    if (returnFocus) input?.focus();
+  }
 </script>
 
 <svelte:document onpointerdown={(e) => searching && !root.contains(e.target as Node) && (query = "")} />
 
-<div bind:this={root} class="relative font-ui" role="search">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div bind:this={root} class="relative font-ui" role="search" onkeydown={handleKeydown}>
   <label for="help-search" class="sr-only">Search help</label>
   <SearchField
     id="help-search"
@@ -35,7 +44,6 @@
     bind:value={query}
     onfocus={load}
     oninput={load}
-    onkeydown={(e) => e.key === "Escape" && (query = "")}
   />
   {#if searching}
     <div aria-live="polite" class="absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float">
