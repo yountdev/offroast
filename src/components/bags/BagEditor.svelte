@@ -9,6 +9,7 @@
   import { bagTitle, usesExplicitName } from "../../shared/bag-title";
   import Icon from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
+  import RowActionButton from "../RowActionButton.svelte";
   import { hasFrozenDoses } from "../../shared/rest";
 
   let {
@@ -89,6 +90,8 @@
     "relative inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']";
   const rowActions =
     "col-start-2 mt-1.5 flex items-center gap-5 text-label sm:col-start-3 sm:mt-0 sm:justify-end";
+  const freezeContext = (f: Freeze) =>
+    `${f.mode === "doses" ? "frozen doses" : "freeze"} ${formatDate(f.started_on)} to ${f.ended_on ? formatDate(f.ended_on) : "now"}`;
 
   const rowError = $derived(error && errorAt ? errorAt : null);
 
@@ -235,29 +238,27 @@
                   <p class="m-0 text-label text-muted">{f.ended_on ? plural(daysBetween(f.started_on, f.ended_on), "day") : `${plural(daysBetween(f.started_on, today), "day")} so far`}</p>
                 </div>
                 <span class={rowActions}>
-                  <button type="button" class={linkButton} onclick={() => startEditFreeze(f)}>Edit</button>
+                  <RowActionButton label="Edit" context={freezeContext(f)} class={linkButton} onclick={() => startEditFreeze(f)} />
                   {#if f.ended_on !== null}
                     {#if confirmRemove === f.id}
-                      <button
-                        type="button"
+                      <RowActionButton
+                        label="Confirm remove"
+                        context={freezeContext(f)}
                         class="{linkButton} font-semibold text-danger hover:text-danger"
                         disabled={busy}
                         onclick={() => {
                           errorAt = entry.key;
                           act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." });
                         }}
-                      >
-                        Confirm remove
-                      </button>
-                      <button type="button" class={linkButton} onclick={() => (confirmRemove = null)}>Cancel</button>
+                      />
+                      <RowActionButton label="Cancel" context={freezeContext(f)} class={linkButton} onclick={() => (confirmRemove = null)} />
                     {:else}
-                      <button
-                        type="button"
+                      <RowActionButton
+                        label="Remove"
+                        context={freezeContext(f)}
                         class="{linkButton} hover:text-danger"
                         onclick={() => (confirmRemove = f.id)}
-                      >
-                        Remove
-                      </button>
+                      />
                     {/if}
                   {/if}
                 </span>
@@ -296,9 +297,7 @@
                 {/if}
               </div>
               <span class={rowActions}>
-                <button type="button" class={linkButton} onclick={() => startEditDate(entry.kind)}>
-                  {entry.value ? "Edit" : "Add date"}
-                </button>
+                <RowActionButton label={entry.value ? "Edit" : "Add date"} context={entry.value ? `${entry.label} date` : `for ${entry.label}`} class={linkButton} onclick={() => startEditDate(entry.kind)} />
               </span>
             {/if}
           </li>
