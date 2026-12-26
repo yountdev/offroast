@@ -235,3 +235,8 @@ it("shows the formatting in both boxes as text, hidden from screen readers", asy
   const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
   expect(edit.nextElementSibling!.querySelector(".note-mark")!.textContent).toBe("# ");
 });
+
+it("switches to the formatted copy once the page is ready", async () => {
+  setup([]);
+  await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+});
