@@ -33,7 +33,6 @@
   let formEl = $state<HTMLFormElement>();
   let subsListEl = $state<HTMLUListElement>();
   let addSubBtn = $state<HTMLButtonElement>();
-  let confirmDeleteBtn = $state<HTMLButtonElement>();
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   let showEnded = $state(false);
@@ -81,9 +80,21 @@
     );
   }
 
-  function startRemove(id: number) {
+  function requestDelete(id: number) {
     confirmDelete = id;
-    void focusAfterTick(() => confirmDeleteBtn);
+    void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-keep="${id}"]`));
+  }
+
+  function cancelDelete(id: number) {
+    if (busy) return;
+    confirmDelete = null;
+    void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-remove-sub="${id}"]`));
+  }
+
+  function onConfirmKeydown(event: KeyboardEvent, id: number) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    void cancelDelete(id);
   }
 
   async function run(work: () => Promise<{ error?: { message: string } }>, message: string) {
@@ -170,31 +181,60 @@
                   </a>{/each}
               </span>{/if}
           </div>
-          <div class="settings-row-control">
-            <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} disabled={busy} onclick={() => edit(sub)} />
-            <RowActionButton
-              label={sub.active ? "Pause" : "Resume"}
-              context={title(sub)}
-              class="row-action min-w-[4.75rem] justify-center"
-              disabled={busy}
-              onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`)}
-            />
-            {#if !sub.ended}<RowActionButton
-                label="End"
-                context={title(sub)}
+          <div
+            class="settings-row-control max-w-full flex-wrap justify-end"
+            role={confirmDelete === sub.id ? "group" : undefined}
+            aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : undefined}
+          >
+            {#if confirmDelete === sub.id}
+              <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
+              <button
+                type="button"
+                class="btn btn-small btn-danger"
                 disabled={busy}
-                onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`)}
-              />{/if}
-            {#if sub.boxes.length === 0}
-              {#if confirmDelete === sub.id}
-                <button bind:this={confirmDeleteBtn} type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}>
-                  Remove<span class="sr-only"> {title(sub)}</span>
-                </button>
-              {:else}
-                <RowActionButton label="Remove" context={title(sub)} disabled={busy} onclick={() => startRemove(sub.id)} />
+                aria-describedby={`confirm-remove-${sub.id}`}
+                onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                {busy ? "Removing…" : "Yes, remove"}
+              </button>
+              <button
+                type="button"
+                class="btn btn-small btn-quiet"
+                disabled={busy}
+                data-confirm-keep={sub.id}
+                aria-describedby={`confirm-remove-${sub.id}`}
+                onclick={() => cancelDelete(sub.id)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                Keep
+              </button>
+            {:else}
+              <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} disabled={busy} onclick={() => edit(sub)} />
+              <RowActionButton
+                label={sub.active ? "Pause" : "Resume"}
+                context={title(sub)}
+                class="row-action min-w-[4.75rem] justify-center"
+                disabled={busy}
+                onclick={() => {
+                  confirmDelete = null;
+                  void run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`);
+                }}
+              />
+              {#if !sub.ended}<RowActionButton
+                  label="End"
+                  context={title(sub)}
+                  disabled={busy}
+                  onclick={() => {
+                    confirmDelete = null;
+                    void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`);
+                  }}
+                />{/if}
+              {#if sub.boxes.length === 0}
+                <RowActionButton label="Remove" context={title(sub)} disabled={busy} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
+              {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
+                <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
-            {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
-              <span class="row-action invisible" aria-hidden="true">Remove</span>
             {/if}
           </div>
         {/if}
@@ -210,7 +250,14 @@
       {/if}
     </li>
   </ul>
-  {#if ended.length > 0}<button type="button" class="row-action mt-2" onclick={() => (showEnded = !showEnded)}>
+  {#if ended.length > 0}<button
+      type="button"
+      class="row-action mt-2"
+      onclick={() => {
+        showEnded = !showEnded;
+        if (!showEnded && ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
+      }}
+    >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
   {#if error && editing === null}<p class="note note-error mt-2" role="alert">{error}</p>{/if}

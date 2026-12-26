@@ -172,9 +172,8 @@ describe("PricesSettings accessibility", () => {
     expect(screen.getByRole("button", { name: "End Airworks" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove Airworks" })).toBeTruthy();
 
-    // Confirm remove state also preserves the contextual accessible name
+    // The confirmation names the subscription it removes
     await fireEvent.click(screen.getByRole("button", { name: "Remove Shoebox Decaf" }));
-    const confirmRemove = screen.getByRole("button", { name: "Remove Shoebox Decaf" });
-    expect(confirmRemove.classList.contains("row-action-danger")).toBe(true);
+    expect(screen.getByRole("group", { name: "Remove Shoebox Decaf?" })).toBeTruthy();
   });
 });

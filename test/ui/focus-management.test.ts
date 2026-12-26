@@ -319,9 +319,7 @@ describe("PricesSettings focus management", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add subscription" }));
 
     await user.click(screen.getByRole("button", { name: /^Remove\b/ }));
-    const confirmRemove = screen.getByRole("button", { name: /^Remove\b/ });
-    expect(confirmRemove.className).toContain("row-action-danger");
-    expect(document.activeElement).toBe(confirmRemove);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
   });
 });
 
