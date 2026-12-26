@@ -219,3 +219,24 @@ it("continues a list in an edit too, through the command that keeps undo working
     Reflect.deleteProperty(document, "execCommand");
   }
 });
+
+it("shows the formatting in both boxes as text, hidden from screen readers", async () => {
+  const typed = '**a** _b_ <img src=x onerror="alert(1)">\n';
+  setup([{ ...note, body: "# c" }]);
+  await fireEvent.input(box(), { target: { value: typed } });
+  const copy = box().nextElementSibling!;
+  expect(copy.getAttribute("aria-hidden")).toBe("true");
+  expect(copy.textContent).toBe(`${typed}\n`);
+  expect(copy.querySelector("img")).toBeNull();
+  expect([...copy.querySelectorAll(".note-mark")].map((el) => el.textContent)).toEqual(["**", "**", "_", "_"]);
+  expect(copy.querySelector(".note-strong")!.textContent).toBe("a");
+  expect(copy.querySelector(".note-em")!.textContent).toBe("b");
+  await fireEvent.click(button(/^Edit note/));
+  const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  expect(edit.nextElementSibling!.querySelector(".note-mark")!.textContent).toBe("# ");
+});
+
+it("switches to the formatted copy once the page is ready", async () => {
+  setup([]);
+  await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+});

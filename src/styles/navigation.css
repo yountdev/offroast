@@ -39,6 +39,13 @@
   view-transition-name: tabbar;
 }
 
+/* Keeps the line being typed in a note above the tab bar. */
+@media (width < 48rem) {
+  html:has([data-tabbar]):has(.note-box textarea:focus) {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 ::view-transition-old(root),
 ::view-transition-old(site-header),
 ::view-transition-old(tabbar) {

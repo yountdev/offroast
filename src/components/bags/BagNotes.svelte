@@ -8,6 +8,7 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { MAX_NOTE } from "../../shared/note";
   import { continueList } from "../../shared/note-format";
+  import NoteBox from "./NoteBox.svelte";
   import NoteText from "./NoteText.svelte";
 
   let { bag, notes, timeZone }: { bag: { id: number; created_at: string }; notes: BagNote[]; timeZone?: string } = $props();
@@ -137,38 +138,20 @@
     event.preventDefault();
     box.setSelectionRange(change.from, change.to);
     // Only execCommand keeps the browser's undo working.
-    if (!document.execCommand?.(change.insert ? "insertText" : "delete", false, change.insert)) {
-      box.setRangeText(change.insert, change.from, change.to, "end");
-      box.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    }
-    showCaret(box);
+    if (document.execCommand?.(change.insert ? "insertText" : "delete", false, change.insert)) return;
+    box.setRangeText(change.insert, change.from, change.to, "end");
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
   }
-
-  /** Browsers only scroll to the caret for their own typing. A copy that ends at the caret shows how far down it is. */
-  function showCaret(box: HTMLTextAreaElement) {
-    const copy = box.cloneNode() as HTMLTextAreaElement;
-    copy.removeAttribute("id");
-    copy.value = box.value.slice(0, box.selectionEnd);
-    copy.style.cssText = `position:absolute;visibility:hidden;field-sizing:fixed;min-height:0;height:0;width:${box.offsetWidth}px`;
-    box.after(copy);
-    const bottom = copy.scrollHeight;
-    copy.remove();
-    if (box.scrollTop + box.clientHeight < bottom) box.scrollTop = bottom - box.clientHeight;
-    box.scrollIntoView({ block: "nearest" });
-  }
-
-  const box = "field field-grow max-h-[40vh]";
 </script>
 
 <section class="rounded-md border border-line bg-surface px-5 py-4">
   <h2 class="panel-heading mb-3">Notes</h2>
   <form class="grid gap-2" onsubmit={add} novalidate>
-    <textarea
+    <NoteBox
       id="new-note"
-      class="{box} scroll-mt-20"
-      rows="2"
+      class="scroll-mt-20"
       aria-label="New note"
-      placeholder="A recipe, how it tasted…"
+      placeholder="Add a note…"
       aria-invalid={error?.at === "new" || undefined}
       aria-describedby={error?.at === "new" ? "new-note-error" : undefined}
       bind:value={draft}
@@ -177,7 +160,7 @@
         keepDraft();
       }}
       onkeydown={onEnter}
-    ></textarea>
+    />
     {#if error?.at === "new"}<p id="new-note-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
     <button type="submit" class="btn btn-small btn-quiet justify-self-start" disabled={busy || !draft.trim()}>Save note</button>
   </form>
@@ -188,9 +171,7 @@
         <li data-note={note.id} class="border-t border-line py-3 last:pb-0">
           {#if note.id in edits}
             <form class="grid gap-2" onsubmit={(event) => save(event, note)} novalidate>
-              <textarea
-                class={box}
-                rows="2"
+              <NoteBox
                 aria-label="Edit note from {formatDateTime(note.created_at, timeZone)}"
                 aria-invalid={error?.at === note.id || undefined}
                 aria-describedby={error?.at === note.id ? `note-${note.id}-error` : undefined}
@@ -203,7 +184,7 @@
                   if (event.key === "Escape" && edits[note.id].trim() === note.body) void stopEditing(note.id);
                   onEnter(event);
                 }}
-              ></textarea>
+              />
               {#if error?.at === note.id}<p id="note-{note.id}-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
               <div class="flex flex-wrap gap-[0.4rem]">
                 <button type="submit" class="btn btn-small" disabled={busy || !edits[note.id].trim()}>Save</button>

@@ -23,7 +23,7 @@ To find a note again, search in [History](app:/all). Notes are separate from tas
 
 ## How do I format a note?
 
-Type these as you write, and they're formatted once you save:
+Type these as you write, and they're formatted once you save. As you type, the marks fade when they'll work, and bold and italic show in the box.
 
 - `- item` or `1. item` makes a list. Enter starts the next item, and Enter on an empty item ends the list. Start a line with spaces to keep it under its item, or to put a list inside a list.
 - `**bold**` and `*italic*`, or `__bold__` and `_italic_`

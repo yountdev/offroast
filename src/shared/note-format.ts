@@ -12,6 +12,27 @@ export interface ListItem {
   blocks: Block[];
 }
 
+export interface Run {
+  text: string;
+  /** Part of the formatting itself, such as the stars around bold text. */
+  mark: boolean;
+  strong: boolean;
+  em: boolean;
+}
+
+/** A line, or part of one, and where it starts in the note. */
+interface Line {
+  text: string;
+  at: number;
+}
+
+const MARK = 1;
+const STRONG = 2;
+const EM = 4;
+/** Told which characters are formatting, or are bold or italic. */
+type Style = (from: number, to: number, kind: number) => void;
+const ignore: Style = () => {};
+
 const MARKER = /^([ \t]*)([-*]|\d{1,9}[.)])([ \t]+)(?=\S)/;
 const RULE = /^[ \t]*([-*])(?:[ \t]*\1){2,}[ \t]*$/;
 const HEADING = /^ {0,3}#{1,6}[ \t]+(?=\S)/;
@@ -22,19 +43,46 @@ const markerOf = (line: string) => (RULE.test(line) ? null : MARKER.exec(line));
 const indentOf = (line: string) => /^[ \t]*/.exec(line)![0].replace(/\t/g, "    ").length;
 
 /** Takes up to `width` columns of space off the start. */
-function dedent(line: string, width: number) {
+function dedent(line: Line, width: number): Line {
+  const { text } = line;
   let at = 0;
-  for (let column = 0; at < line.length && column < width; at++) {
-    if (line[at] === " ") column += 1;
-    else if (line[at] === "\t") column += 4;
+  for (let column = 0; at < text.length && column < width; at++) {
+    if (text[at] === " ") column += 1;
+    else if (text[at] === "\t") column += 4;
     else break;
   }
-  return line.slice(at);
+  return skip(line, at);
 }
 
-export const parseNote = (text: string): Block[] => parseBlocks(text.replace(/\r\n?/g, "\n").split("\n"), 0);
+const skip = (line: Line, start: number): Line => ({ text: line.text.slice(start), at: line.at + start });
 
-function parseBlocks(lines: string[], depth: number): Block[] {
+function linesOf(text: string): Line[] {
+  let at = 0;
+  return text.split("\n").map((line) => {
+    const start = at;
+    at += line.length + 1;
+    return { text: line, at: start };
+  });
+}
+
+export const parseNote = (text: string): Block[] => parseBlocks(linesOf(text.replace(/\r\n?/g, "\n")), 0, ignore);
+
+/** The note exactly as typed, split where its look changes, for the box it's written in. */
+export function styleNote(text: string): Run[] {
+  const kinds = new Uint8Array(text.length);
+  parseBlocks(linesOf(text), 0, (from, to, kind) => {
+    for (let i = from; i < to; i++) kinds[i] |= kind;
+  });
+  const runs: Run[] = [];
+  for (let from = 0, to = 1; from < text.length; from = to++) {
+    while (to < text.length && kinds[to] === kinds[from]) to++;
+    const kind = kinds[from];
+    runs.push({ text: text.slice(from, to), mark: (kind & MARK) > 0, strong: (kind & STRONG) > 0, em: (kind & EM) > 0 });
+  }
+  return runs;
+}
+
+function parseBlocks(lines: Line[], depth: number, style: Style): Block[] {
   const blocks: Block[] = [];
   let text: Inline[] = [];
   const addLine = (line: Inline[]) => {
@@ -52,41 +100,43 @@ function parseBlocks(lines: string[], depth: number): Block[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (FENCE.test(line)) {
-      const end = lines.findIndex((other, at) => at > i && FENCE.test(other));
+    if (FENCE.test(line.text)) {
+      const end = lines.findIndex((other, at) => at > i && FENCE.test(other.text));
       if (end > 0) {
-        for (; i < end; i++) addLine([lines[i]]);
-        addLine([lines[i]]);
+        for (; i < end; i++) addLine([lines[i].text]);
+        addLine([lines[i].text]);
         continue;
       }
     }
-    const heading = HEADING.exec(line);
+    const heading = HEADING.exec(line.text);
     if (heading) {
       endText();
-      blocks.push({ type: "heading", children: parseInline(line.slice(heading[0].length)) });
+      style(line.at, line.at + heading[0].length, MARK);
+      blocks.push({ type: "heading", children: parseInline(skip(line, heading[0].length), style) });
       continue;
     }
-    const marker = depth < MAX_DEPTH && indentOf(line) <= 3 ? markerOf(line) : null;
+    const marker = depth < MAX_DEPTH && indentOf(line.text) <= 3 ? markerOf(line.text) : null;
     if (!marker) {
-      addLine(parseInline(line));
+      addLine(parseInline(line, style));
       continue;
     }
     endText();
-    const indent = indentOf(line);
-    const under: string[] = [];
+    style(line.at, line.at + marker[0].length, MARK);
+    const indent = indentOf(line.text);
+    const under: Line[] = [];
     // Lines indented under the item belong to it. Anything else ends the list, unlike in full markdown.
-    while (i + 1 < lines.length && (!lines[i + 1].trim() || indentOf(lines[i + 1]) >= indent + 2)) {
+    while (i + 1 < lines.length && (!lines[i + 1].text.trim() || indentOf(lines[i + 1].text) >= indent + 2)) {
       under.push(lines[++i]);
     }
-    const width = under.reduce((least, l) => (l.trim() ? Math.min(least, indentOf(l)) : least), indent + marker[2].length + marker[3].length);
+    const width = under.reduce((least, l) => (l.text.trim() ? Math.min(least, indentOf(l.text)) : least), indent + marker[2].length + marker[3].length);
     const ordered = marker[2].length > 1;
     const item: ListItem = { marker: ordered ? marker[2] : "•", blocks: [] };
     const last = blocks.at(-1);
     if (last?.type === "list" && last.ordered === ordered) last.items.push(item);
     else blocks.push({ type: "list", ordered, items: [item] });
     // The item's own line is always text, so "- 1. x" doesn't become a list in a list.
-    const first = parseInline(line.slice(marker[0].length));
-    const rest = parseBlocks(under.map((l) => dedent(l, width)), depth + 1);
+    const first = parseInline(skip(line, marker[0].length), style);
+    const rest = parseBlocks(under.map((l) => dedent(l, width)), depth + 1, style);
     if (rest[0]?.type === "text") rest[0].children = join([...first, "\n", ...rest[0].children]);
     else rest.unshift({ type: "text", children: first });
     item.blocks = rest;
@@ -129,6 +179,7 @@ const VISIBLE = /[^\s*_\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
 type Piece = Inline | Marks;
 /** Stars or underscores in a row, which may start or end bold or italic. */
 interface Marks {
+  at: number;
   char: "*" | "_";
   size: number;
   opens: boolean;
@@ -170,7 +221,7 @@ function trimAddress(url: string, marksOpen: Open) {
   return url.slice(0, end);
 }
 
-function parseInline(line: string, links = true): Inline[] {
+function parseInline({ text: line, at: offset }: Line, style: Style, links = true): Inline[] {
   const pieces: Piece[] = [];
   const marksOpen: Open = { "*": [], _: [] };
   let at = 0;
@@ -188,7 +239,7 @@ function parseInline(line: string, links = true): Inline[] {
       if (size <= 3) {
         const opens = /\S/.test(after) && !WORD[char].test(before);
         const closes = /\S/.test(before) && !WORD[char].test(after);
-        piece = { char, size, opens, closes };
+        piece = { at: offset + start, char, size, opens, closes };
         const match = closes ? matching(marksOpen[char], size) : -1;
         if (match >= 0) marksOpen[char].length = match;
         else if (opens) marksOpen[char].push(size);
@@ -198,14 +249,20 @@ function parseInline(line: string, links = true): Inline[] {
       const address = webAddress(typed);
       if (url) end = start + typed.length;
       // parseInline shares PIECES, so its place is set again below.
-      if (address && (url || VISIBLE.test(label))) piece = { type: "link", href: address, children: url ? [typed] : parseInline(label, false) };
+      if (address && url) piece = { type: "link", href: address, children: [typed] };
+      else if (address && VISIBLE.test(label)) {
+        const name = { text: label, at: offset + start + 1 };
+        style(name.at - 1, name.at, MARK);
+        style(name.at + label.length, offset + end, MARK);
+        piece = { type: "link", href: address, children: parseInline(name, style, false) };
+      }
       else piece = line.slice(start, end);
     }
     pieces.push(line.slice(at, start), piece);
     at = PIECES.lastIndex = end;
   }
   pieces.push(line.slice(at));
-  return emphasize(pieces, true, true);
+  return emphasize(pieces, true, true, style);
 }
 
 function closing(pieces: Piece[], from: number, { char, size }: Marks) {
@@ -217,7 +274,7 @@ function closing(pieces: Piece[], from: number, { char, size }: Marks) {
 }
 
 /** Turns matching marks into bold and italic. Each kind is used once per level, so nesting stays shallow. */
-function emphasize(pieces: Piece[], strong: boolean, em: boolean): Inline[] {
+function emphasize(pieces: Piece[], strong: boolean, em: boolean, style: Style): Inline[] {
   const out: Inline[] = [];
   const unmatched = new Set<string>();
   for (let i = 0; i < pieces.length; i++) {
@@ -236,9 +293,14 @@ function emphasize(pieces: Piece[], strong: boolean, em: boolean): Inline[] {
       continue;
     }
     const inside = pieces.slice(i + 1, end);
-    const left = (pieces[end] as Marks).size - size;
-    if (left) inside.push({ char, size: left, opens: false, closes: true });
-    const children = emphasize(inside, strong && size === 1, em && size === 2);
+    const close = pieces[end] as Marks;
+    const left = close.size - size;
+    const closeAt = close.at + left;
+    style(piece.at, piece.at + size, MARK);
+    style(piece.at + size, closeAt, (size === 1 ? 0 : STRONG) | (size === 2 ? 0 : EM));
+    style(closeAt, closeAt + size, MARK);
+    if (left) inside.push({ at: close.at, char, size: left, opens: false, closes: true });
+    const children = emphasize(inside, strong && size === 1, em && size === 2, style);
     if (size === 3) out.push({ type: "strong", children: [{ type: "em", children }] });
     else out.push({ type: size === 2 ? "strong" : "em", children });
     i = end;
