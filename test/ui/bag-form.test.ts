@@ -51,7 +51,7 @@ it("colors a new tasting note by its family", async () => {
   const { user } = setup();
   await user.type(screen.getByRole("combobox", { name: "Tasting notes" }), "Mango{Enter}Petrichor{Enter}");
   const chip = (name: string) => screen.getByText(name).closest(".chip")!;
-  expect(chip("Mango").className).toContain("tone-green");
+  expect(chip("Mango").className).toContain("tone-yellow");
   expect(chip("Petrichor").className).toContain("chip-plain");
 });
 

@@ -297,8 +297,9 @@ function derivePersona(input: {
           dominantFamily: dominant.family,
         };
       case "yellow":
-      case "orange":
+      case "stone":
       case "tropical":
+      case "green_fruit":
         return {
           title: "The Bright-Cup Chaser",
           summary: `${dominant.label} notes anchored your year across ${plural(dominant.bags, "bag")} of bright, sweet coffee.`,
@@ -446,7 +447,7 @@ export function buildRewind(
     const famCounts = new Map<Family, Set<number>>();
     for (const bag of seasonBags) {
       for (const note of bag.tasting_notes) {
-        const family = readFamily(note.family);
+        const family = readFamily(note.family, note.name);
         if (!family) continue;
         let set = famCounts.get(family);
         if (!set) {
@@ -472,7 +473,7 @@ export function buildRewind(
   const familyBagSets = new Map<Family, Set<number>>();
   for (const bag of bags) {
     for (const note of bag.tasting_notes) {
-      const family = readFamily(note.family);
+      const family = readFamily(note.family, note.name);
       const prev = noteMap.get(note.id) ?? { id: note.id, name: note.name, family, bags: 0 };
       prev.bags += 1;
       noteMap.set(note.id, prev);

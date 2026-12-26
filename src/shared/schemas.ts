@@ -12,10 +12,11 @@ export const isoDate = z.string().refine(isIsoDate, "Use a YYYY-MM-DD date");
 export const bagState = z.enum(BAG_STATES);
 export const caffeineLevel = z.enum(CAFFEINE_LEVELS);
 export const settableState = z.enum(["sealed", "open", "empty"]);
-/** A family someone picked. A tab from before Tea joined Tea & herbal can still send `blue`. */
-export const family = z.enum([...FAMILIES, "blue"]).transform((v) => (v === "blue" ? "green" : v));
+/** A family someone picked. A tab from before Tea or Orchard fruit went away can still send `blue` or `orange`, and `orange` needs the note's name to read. */
+export const family = z.enum([...FAMILIES, "blue", "orange"]).transform((v) => (v === "blue" ? "green" : v));
 /** A family from an earlier copy of a note, which can be from another version of the app. */
-export const storedFamily = z.string().max(40).nullable().transform(readFamily);
+export const storedFamily = z.string().max(40).nullable();
+export const readNote = <T extends { name: string; family?: string | null }>(note: T) => ({ ...note, family: readFamily(note.family, note.name) });
 export const optionTable = z.enum(OPTION_TABLES);
 export const id = z.number().int().positive();
 export const roastLevel = z.enum(ROAST_LEVELS);
@@ -198,7 +199,7 @@ export const mergeUndo = z.object({
     kind: z.enum(TAG_KINDS).optional(),
     family: storedFamily.optional(),
     rest_min_days: restDays.nullable().optional(),
-  }),
+  }).transform(readNote),
   bags: idList,
   added: idList,
   /** For tasting notes: each bag, where the merged note was on it, and where the one it became was. */

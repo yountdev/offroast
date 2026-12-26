@@ -1,4 +1,7 @@
-import { FAMILIES } from "../../shared/enums";
+import { FAMILIES, ORCHARD } from "../../shared/enums";
 
-/** `readFamily` in SQL, for a column or expression. */
-export const familySql = (value: string) => `CASE WHEN ${value} = 'blue' THEN 'green' WHEN ${value} IN (${FAMILIES.map((f) => `'${f}'`).join(", ")}) THEN ${value} END`;
+const orchard = (name: string) => ORCHARD.map(([family, parts]) => `WHEN ${parts.map((part) => `${name} LIKE '%${part}%'`).join(" OR ")} THEN '${family}'`).join(" ");
+
+/** `readFamily` in SQL, for a column or expression and the note's name. */
+export const familySql = (value: string, name: string) =>
+  `CASE WHEN ${value} = 'blue' THEN 'green' WHEN ${value} = 'orange' THEN CASE ${orchard(name)} END WHEN ${value} IN (${FAMILIES.map((f) => `'${f}'`).join(", ")}) THEN ${value} END`;

@@ -89,15 +89,16 @@ A tasting note's `family` is one of the values below, or null. The value is only
 | --- | --- |
 | `pink` | Floral |
 | `red` | Red fruit |
-| `orange` | Orchard fruit |
 | `yellow` | Citrus |
-| `green` | Tea & herbal |
+| `stone` | Stone fruit |
 | `tropical` | Tropical fruit |
+| `green_fruit` | Green fruit |
+| `green` | Tea & herbal |
 | `purple` | Dark fruit |
 | `brown` | Cocoa & spice |
 | `sweet` | Sugar |
 
-More can be added, so show one you don't know as no family. `blue` was Tea, which is now part of Tea & herbal. The API never sends it, and saves it as `green`.
+More can be added, so show one you don't know as no family. `blue` was Tea, which is now part of Tea & herbal. `orange` was Orchard fruit, which is split up by the note's name: a peach goes to `stone` and a pear to `green_fruit`. The API never sends either one, and saves the family that replaced it.
 
 A note gets a family when a bag first uses it, if the server knows its name (`src/shared/note-families.ts`). A PATCH can change or clear it, and it stays that way.
 

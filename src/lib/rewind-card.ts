@@ -7,7 +7,8 @@ import { compareFamilies, FAMILY_TONE, type FamilyTone, formatWeight, plural } f
 export const TONE_HEX: Record<FamilyTone, { fg: string; bg: string; bar: string }> = {
   pink: { fg: "#8c1f6e", bg: "#f6d8f0", bar: "#c94fa6" },
   red: { fg: "#a82924", bg: "#fae1df", bar: "#d6453d" },
-  orange: { fg: "#994500", bg: "#fde7ce", bar: "#e67c22" },
+  orange: { fg: "#8a3f1c", bg: "#ffcfb3", bar: "#e36a25" },
+  apricot: { fg: "#994500", bg: "#fde7ce", bar: "#eb9a33" },
   yellow: { fg: "#6b5700", bg: "#f7f0cd", bar: "#d4a914" },
   olive: { fg: "#4b6114", bg: "#eaf0d1", bar: "#7ea12a" },
   green: { fg: "#216b40", bg: "#dcf0e4", bar: "#3c9a62" },

@@ -40,7 +40,7 @@ Notes stay in the order you give them, and cards on the Board show the first thr
 
 ## How do tasting notes get their colors?
 
-Each color is a flavor family: Floral, Red fruit, Orchard fruit, Citrus, Tea & herbal, Tropical fruit, Dark fruit, Cocoa & spice, or Sugar. Off Roast picks one when you first add a common note, such as “Blueberry”. If it isn’t sure, the note has no color.
+Each color is a flavor family: Floral, Red fruit, Citrus, Stone fruit, Tropical fruit, Green fruit, Tea & herbal, Dark fruit, Cocoa & spice, or Sugar. Off Roast picks one when you first add a common note, such as “Blueberry”. If it isn’t sure, the note has no color.
 
 To change a note’s family, or remove it, go to [Settings, Tasting notes](app:/settings/notes). Off Roast won’t change a family you picked.
 
