@@ -1,6 +1,6 @@
 -- Moves the owner's notes into the families from 0025, and everyone's Tea into Tea & herbal.
 -- A note is skipped if its family has changed since the list was made on December 25, 2026.
--- Going back needs the backup: afterward, a tea and an herb look the same.
+-- Going back needs the full SQL dump or Time Travel: afterward a tea and an herb look the same, and restoring a JSON backup turns Tea into Tea & herbal too.
 WITH moves (name, was, now) AS (VALUES
   ('Apple juice', 'red', 'orange'),
   ('Blood orange', 'orange', 'yellow'),
