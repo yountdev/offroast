@@ -1,4 +1,5 @@
 import { NAV_FROM_KEY, actions, demo, markInAppNav, navigate } from "../lib/client";
+import { keyboardShortcutsEnabled } from "../lib/shortcuts";
 import { showToast } from "../lib/toast";
 
 export const currentPath = () => (demo ? new URL(location.hash.slice(1) || "/", location.origin).pathname : location.pathname);
@@ -101,6 +102,7 @@ export function initAppNav() {
   document.addEventListener(
     "keydown",
     (event) => {
+      if (!keyboardShortcutsEnabled()) return;
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector(":popover-open")) return;
       const target = event.target;

@@ -6,7 +6,8 @@ vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../../src/lib/limits", () => ({ isReadOnly: async () => false }));
 const passkeyRenameCode = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/auth/passkeys", () => ({ passkeyRenameCode }));
-vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
+const getSettings = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock("../../src/lib/db/stats", () => ({ getSettings, rewindAvailable: async () => false }));
 
 async function mainTag(createdAt: string) {
   // A plain path, since tsc can't resolve .astro files.
@@ -25,6 +26,14 @@ test("every signed-in page says when its session signed in, and if a passkey nee
     expect(main).toContain(`data-signed-in="${createdAt}"`);
     expect(/data-passkey-rename="(.*?)"/.exec(main)?.[1] ?? null).toBe(code);
   }
+});
+
+test("every signed-in page exposes keyboard_shortcuts_enabled on main", async () => {
+  passkeyRenameCode.mockResolvedValue(null);
+  getSettings.mockResolvedValueOnce({ keyboard_shortcuts_enabled: false });
+  expect(await mainTag("2026-12-23T10:00:00.000Z")).toContain('data-keyboard-shortcuts="0"');
+  getSettings.mockResolvedValueOnce({ keyboard_shortcuts_enabled: true });
+  expect(await mainTag("2026-12-23T10:00:00.000Z")).toContain('data-keyboard-shortcuts="1"');
 });
 
 test("a page still loads when checking for old passkeys fails", async () => {

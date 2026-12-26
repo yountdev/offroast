@@ -1,6 +1,7 @@
 <script lang="ts">
   import { WORDMARK } from "../shared/brand";
   import { demo, route } from "../lib/client";
+  import { keyboardShortcutsEnabled, onKeyboardShortcutsChange } from "../lib/shortcuts";
   import Icon from "./Icon.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
@@ -108,6 +109,7 @@
   let pinnedFamily = $state<Family | null>(null);
   let guessedRoasterId = $state<number | "skipped" | null>(null);
   let hydrated = $state(false);
+  let shortcutsEnabled = $state(keyboardShortcutsEnabled());
 
   let downloading = $state(false);
   let sharing = $state(false);
@@ -141,7 +143,15 @@
       // sessionStorage unavailable
     }
     canShare = canShareRewindCard();
+    shortcutsEnabled = keyboardShortcutsEnabled();
     hydrated = true;
+    const unsubscribeShortcuts = onKeyboardShortcutsChange((value) => {
+      shortcutsEnabled = value;
+    });
+    return () => {
+      unsubscribeShortcuts();
+      clearTimeout(statusTimer);
+    };
   });
 
   $effect(() => {
@@ -290,9 +300,18 @@
     selectedMonth = selectedMonth === month ? null : month;
   }
 
+  async function closeMonthPanel() {
+    const month = selectedMonth;
+    selectedMonth = null;
+    await tick();
+    if (month !== null) {
+      deckEl?.querySelector<HTMLButtonElement>(`[data-rewind-month="${month}"]`)?.focus();
+    }
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (viewAll || slides.length === 0) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
     if (event.key === "ArrowRight") {
@@ -307,7 +326,11 @@
     } else if (event.key === "End") {
       event.preventDefault();
       goTo(slides.length - 1);
-    } else if (event.key === " " && !(target instanceof HTMLElement && target.matches("button, a, summary"))) {
+    } else if (
+      event.key === " " &&
+      shortcutsEnabled &&
+      !(target instanceof Element && target.closest("button, a, summary, [role='button'], [role='link'], [role='switch']"))
+    ) {
       event.preventDefault();
       if (index < slides.length - 1) goTo(index + 1);
     }
@@ -406,8 +429,6 @@
   </div>
 {/snippet}
 
-<svelte:window onkeydown={onKeydown} />
-
 <div class="page-head mx-auto w-full max-w-[44rem]">
   <h1 class="page-title">Off Roast Rewind</h1>
   {#if report.totalBags > 0}
@@ -432,7 +453,8 @@
     </div>
   </section>
 {:else}
-  <div bind:this={deckEl} class="mx-auto w-full max-w-[44rem]">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div bind:this={deckEl} class="mx-auto w-full max-w-[44rem]" onkeydown={onKeydown}>
     {#if report.availableYears.length > 1}
       <div class="mb-4 flex flex-wrap items-center gap-1.5 font-ui" role="group" aria-label="Choose year">
         {#each report.availableYears as y (y)}
@@ -494,7 +516,7 @@
         <button
           type="button"
           class={`${index === slides.length - 1 ? "btn btn-quiet" : "btn"} justify-self-end`}
-          aria-keyshortcuts={index === slides.length - 1 ? undefined : "ArrowRight Space"}
+          aria-keyshortcuts={index === slides.length - 1 ? undefined : shortcutsEnabled ? "ArrowRight Space" : "ArrowRight"}
           onclick={next}
         >
           {index === slides.length - 1 ? "Replay" : "Next"}
@@ -584,6 +606,7 @@
                     {#if m.bags > 0}
                       <button
                         type="button"
+                        data-rewind-month={m.month}
                         class="group flex min-w-0 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
                         aria-expanded={isSelected}
                         aria-controls={isSelected ? "rewind-month-panel" : undefined}
@@ -630,7 +653,7 @@
                     <button
                       type="button"
                       class="btn btn-quiet btn-small"
-                      onclick={() => (selectedMonth = null)}
+                      onclick={closeMonthPanel}
                     >
                       Close
                     </button>

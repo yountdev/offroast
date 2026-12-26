@@ -1,8 +1,9 @@
 <script lang="ts">
   import { actions } from "../lib/client";
+  import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { untrack } from "svelte";
 
-  type Key = "show_roast_level" | "rewind_enabled" | "price_tracking" | "agtron_enabled" | "up_next_enabled" | "coffee_name_enabled";
+  type Key = "show_roast_level" | "rewind_enabled" | "price_tracking" | "agtron_enabled" | "up_next_enabled" | "coffee_name_enabled" | "keyboard_shortcuts_enabled";
   type Item = { key: Key; title: string; hint: string; on: boolean };
 
   let { items, onchange }: { items: Item[]; onchange?: (key: Key, on: boolean) => void } = $props();
@@ -22,6 +23,10 @@
       values[key] = next;
       if (key === "rewind_enabled") {
         document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
+      } else if (key === "keyboard_shortcuts_enabled") {
+        setKeyboardShortcutsEnabled(next);
+        const main = document.getElementById("main-content");
+        if (main) main.dataset.keyboardShortcuts = next ? "1" : "0";
       }
       onchange?.(key, next);
     } catch (err) {

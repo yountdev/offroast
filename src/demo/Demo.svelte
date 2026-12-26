@@ -21,6 +21,7 @@
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { MAIN_CLASS } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
+  import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind";
   import { daysBetween, localToday } from "../shared/dates";
@@ -82,6 +83,9 @@
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
   );
   const navPath = $derived(screenData?.path ?? currentPath());
+  $effect(() => {
+    if (screenData) setKeyboardShortcutsEnabled(screenData.settings.keyboard_shortcuts_enabled);
+  });
   let error = $state("");
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
