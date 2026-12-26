@@ -1,5 +1,6 @@
 <script lang="ts">
   import { actions, navigate, route } from "../../lib/client";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
@@ -15,6 +16,10 @@
   let invalid = $state<string | null>(null);
   let confirmDelete = $state(false);
   let draft = $state({ seller: null as string | null, date: "", total: "", items: "", shipping: "", tax: "", discount: "", note: "" });
+  let editOrderBtn = $state<HTMLButtonElement>();
+  let editFormEl = $state<HTMLFormElement>();
+  let deleteOrderBtn = $state<HTMLButtonElement>();
+  let confirmDeleteBtn = $state<HTMLButtonElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
 
   function startEdit() {
@@ -33,6 +38,22 @@
     invalid = null;
     confirmDelete = false;
     editing = true;
+    void focusFirstAfterTick(() => editFormEl);
+  }
+
+  function cancelEdit() {
+    editing = false;
+    void restoreFocus(() => editOrderBtn);
+  }
+
+  function startDelete() {
+    confirmDelete = true;
+    void focusAfterTick(() => confirmDeleteBtn);
+  }
+
+  function cancelDelete() {
+    confirmDelete = false;
+    void restoreFocus(() => deleteOrderBtn);
   }
 
   async function save(event: SubmitEvent) {
@@ -91,7 +112,7 @@
           {order.box ? "Subscription box" : "One-off order"}, {formatDate(order.ordered_on)}
         </p>
       </div>
-      {#if !editing}<button type="button" class="btn btn-quiet btn-small" onclick={startEdit}>Edit order</button>{/if}
+      {#if !editing}<button bind:this={editOrderBtn} type="button" class="btn btn-quiet btn-small" onclick={startEdit}>Edit order</button>{/if}
     </div>
 
     <section class="mb-6 overflow-hidden rounded-md border border-line bg-surface font-ui">
@@ -150,7 +171,7 @@
     </section>
 
     {#if editing}
-      <form class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
+      <form bind:this={editFormEl} class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
         <h2 class="panel-heading">Edit order</h2>
         <div class="grid gap-3 *:min-w-0 sm:grid-cols-2">
           {#if !order.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
@@ -190,16 +211,16 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex gap-2">
             <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
-            <button type="button" class="btn btn-quiet" disabled={busy} onclick={() => (editing = false)}>Cancel</button>
+            <button type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
           </div>
           {#if confirmDelete}
             <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?
-              <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
-              <button type="button" class="btn btn-small btn-quiet" onclick={() => (confirmDelete = false)}>Keep</button>
+              <button bind:this={confirmDeleteBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
+              <button type="button" class="btn btn-small btn-quiet" onclick={cancelDelete}>Keep</button>
             </span>
           {:else}
-            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => (confirmDelete = true)}>Delete order</button>
+            <button bind:this={deleteOrderBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={startDelete}>Delete order</button>
           {/if}
         </div>
       </form>

@@ -571,6 +571,9 @@
   .help-doc h2 {
     @apply relative mt-10 mb-2 text-section;
   }
+  .help-doc :is(h2, h3, h4)[tabindex="-1"] {
+    @apply outline-none focus-visible:rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
   .help-anchor {
     @apply absolute top-0 right-full pr-2 font-normal text-muted no-underline opacity-0 transition-opacity duration-100 motion-reduce:transition-none hover:text-ink;
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { actions, route } from "../../lib/client";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
   import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
   import type { OrderListItem, SubscriptionView } from "../../lib/db/pricing";
@@ -25,6 +26,9 @@
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
   let confirmDelete = $state<number | null>(null);
   let formEl = $state<HTMLFormElement>();
+  let subsListEl = $state<HTMLUListElement>();
+  let addSubBtn = $state<HTMLButtonElement>();
+  let confirmDeleteBtn = $state<HTMLButtonElement>();
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   let showEnded = $state(false);
@@ -58,6 +62,23 @@
           tax: moneyInput(sub.tax_cents || null),
         }
       : { ...blank };
+    void focusFirstAfterTick(() => formEl);
+  }
+
+  function cancelEdit() {
+    const prev = editing;
+    editing = null;
+    error = "";
+    invalid = null;
+    void restoreFocus(
+      () => (prev === "new" ? addSubBtn : typeof prev === "number" ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${prev}"]`) : null),
+      () => addSubBtn,
+    );
+  }
+
+  function startRemove(id: number) {
+    confirmDelete = id;
+    void focusAfterTick(() => confirmDeleteBtn);
   }
 
   async function run(work: () => Promise<{ error?: { message: string } }>, message: string) {
@@ -126,7 +147,7 @@
 {#if tracking}<section class="settings-section">
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
-  <ul class="settings-panel">
+  <ul bind:this={subsListEl} class="settings-panel">
     {#each shownSubs as sub (sub.id)}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
@@ -145,7 +166,7 @@
               </span>{/if}
           </div>
           <div class="settings-row-control">
-            <button type="button" class="row-action" disabled={busy} onclick={() => edit(sub)}>Edit</button>
+            <button type="button" class="row-action" data-sub-edit={sub.id} disabled={busy} onclick={() => edit(sub)}>Edit</button>
             <button
               type="button"
               class="row-action min-w-[4.75rem] justify-center"
@@ -159,11 +180,11 @@
               </button>{/if}
             {#if sub.boxes.length === 0}
               {#if confirmDelete === sub.id}
-                <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}>
+                <button bind:this={confirmDeleteBtn} type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}>
                   Remove
                 </button>
               {:else}
-                <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
+                <button type="button" class="row-action" disabled={busy} onclick={() => startRemove(sub.id)}>Remove</button>
               {/if}
             {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
               <span class="row-action invisible" aria-hidden="true">Remove</span>
@@ -177,7 +198,7 @@
           <span class="settings-row-hint">{current.length ? "Subscribe somewhere else too?" : "No current subscriptions."}</span>
         </div>
         <div class="settings-row-control">
-          <button type="button" class="btn btn-small" onclick={() => edit(null)}>Add subscription</button>
+          <button bind:this={addSubBtn} type="button" class="btn btn-small" onclick={() => edit(null)}>Add subscription</button>
         </div>
       {/if}
     </li>
@@ -238,7 +259,7 @@
     {#if error}<p class="note note-error" role="alert">{error}</p>{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
     <div class="flex gap-2">
       <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
-      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => ((editing = null), (error = ""), (invalid = null))}>Cancel</button>
+      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
     </div>
   </form>
 {/snippet}

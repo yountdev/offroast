@@ -11,7 +11,7 @@ describe("help content", () => {
 
   it("gives every heading an anchor and routes app links", () => {
     const html = renderHelp("rest-windows");
-    expect(html).toContain('<h2 id="how-is-a-rest-window-worked-out">');
+    expect(html).toContain('<h2 id="how-is-a-rest-window-worked-out" tabindex="-1">');
     expect(html).toContain('<a href="/settings/rest">Settings, Rest</a>');
     expect(html).not.toContain("app:");
   });

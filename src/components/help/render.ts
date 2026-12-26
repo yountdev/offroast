@@ -23,7 +23,7 @@ const marked = new Marked({
     heading({ tokens, depth }: Tokens.Heading) {
       const text = this.parser.parseInline(tokens);
       const id = slugify(text);
-      return `<h${depth} id="${id}"><a class="help-anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${text}</h${depth}>\n`;
+      return `<h${depth} id="${id}" tabindex="-1"><a class="help-anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${text}</h${depth}>\n`;
     },
     link({ href, tokens }: Tokens.Link) {
       const text = this.parser.parseInline(tokens);
