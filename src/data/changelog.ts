@@ -29,7 +29,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       {
         lead: "Write notes on a bag",
-        body: "Keep recipes, brews and anything else you want to remember on the bag’s page. Each note is dated, and you can search them in History.",
+        body: "Keep recipes, brews and anything else you want to remember on the bag’s page. Notes are dated and searchable, and can include lists, links and bold text.",
         href: "/help/bags",
         linkLabel: "How notes work",
       },
