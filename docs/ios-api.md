@@ -93,7 +93,7 @@ A tasting note's `family` is one of the values below, or null. The value is only
 | `yellow` | Citrus |
 | `green` | Tea & herbal |
 | `tropical` | Tropical fruit |
-| `sweet` | Sweet |
+| `sweet` | Honey & sugar |
 | `purple` | Dark fruit |
 | `brown` | Cocoa & spice |
 

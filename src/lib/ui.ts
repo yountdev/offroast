@@ -8,7 +8,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   yellow: "Citrus",
   green: "Tea & herbal",
   tropical: "Tropical fruit",
-  sweet: "Sweet",
+  sweet: "Honey & sugar",
   purple: "Dark fruit",
   brown: "Cocoa & spice",
 };

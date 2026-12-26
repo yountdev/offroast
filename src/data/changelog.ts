@@ -41,7 +41,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       },
       {
         lead: "New tasting notes get their color automatically",
-        body: "Add a common note like Blueberry and it goes straight into a flavor family. Sweet and Tropical fruit are new, and Tea is now part of Tea & herbal.",
+        body: "Add a common note like Blueberry and it goes straight into a flavor family. Tropical fruit and Honey & sugar are new, and Tea is now part of Tea & herbal.",
         href: "/settings/notes",
         linkLabel: "Tasting notes",
       },
