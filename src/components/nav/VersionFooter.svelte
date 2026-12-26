@@ -24,7 +24,7 @@
   });
 </script>
 
-<div class={[isOn(path, "/settings") ? "block" : "hidden md:block", "mt-auto pt-16"]}>
+<div class={[isOn(path, "/settings") ? "block" : "hidden md:block", "mx-auto mt-auto w-full max-w-[76rem] px-5 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12"]}>
 <footer
   class="flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-baseline md:justify-between md:text-left gap-x-6 gap-y-1 border-t border-line pt-4 font-ui text-label text-muted"
 >

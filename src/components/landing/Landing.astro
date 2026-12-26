@@ -31,7 +31,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   <div class="landing">
     <PublicHeader />
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1" class="outline-none">
       <div class="hero wrap">
         <div class="intro">
           <h1>Which bag<br /> should you<br /> open <span>next?<svg viewBox="0 0 245 28" fill="none" aria-hidden="true">
@@ -196,6 +196,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .landing .action:hover { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink)); }
   .landing .action:active { background: color-mix(in srgb, var(--color-accent) 74%, var(--color-ink)); }
   .landing :global(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+  .landing main:focus { outline: none; }
   @media (forced-colors: active) {
     .landing .action { border: 1px solid; }
     summary::before, summary::after { background: CanvasText !important; }

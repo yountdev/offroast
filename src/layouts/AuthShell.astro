@@ -15,9 +15,9 @@ const { title, hills = false } = Astro.props;
   <div class="flex min-h-dvh flex-col bg-bg">
     <PublicHeader />
     {hills ? (
-      <main id="main-content" class="flex flex-1"><HillsPanel><slot /></HillsPanel></main>
+      <main id="main-content" tabindex="-1" class="flex flex-1 outline-none"><HillsPanel><slot /></HillsPanel></main>
     ) : (
-      <main id="main-content" class="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] pt-10 pb-24">
+      <main id="main-content" tabindex="-1" class="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] pt-10 pb-24 outline-none">
         <div class="w-full max-w-[26rem]"><slot /></div>
       </main>
     )}
