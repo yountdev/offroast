@@ -8,9 +8,9 @@ export const FAMILY_LABEL: Record<Family, string> = {
   yellow: "Citrus",
   green: "Tea & herbal",
   tropical: "Tropical fruit",
-  sweet: "Honey & sugar",
   purple: "Dark fruit",
   brown: "Cocoa & spice",
+  sweet: "Sugar",
 };
 
 // The stored value isn't the color: Tea & herbal is stored as `green` and shown in olive.
@@ -21,9 +21,9 @@ export const FAMILY_TONE = {
   yellow: "yellow",
   green: "olive",
   tropical: "green",
-  sweet: "teal",
   purple: "purple",
   brown: "brown",
+  sweet: "slate",
 } as const satisfies Record<Family, string>;
 
 export type FamilyTone = (typeof FAMILY_TONE)[Family];

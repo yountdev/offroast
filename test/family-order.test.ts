@@ -5,8 +5,8 @@ import { FAMILIES } from "../src/shared/enums";
 
 const names = FAMILIES.map((f) => FAMILY_LABEL[f]);
 
-it("keeps the families in rainbow order", () => {
-  expect(names).toEqual(["Floral", "Red fruit", "Orchard fruit", "Citrus", "Tea & herbal", "Tropical fruit", "Honey & sugar", "Dark fruit", "Cocoa & spice"]);
+it("keeps the families in rainbow order, with brown and gray last", () => {
+  expect(names).toEqual(["Floral", "Red fruit", "Orchard fruit", "Citrus", "Tea & herbal", "Tropical fruit", "Dark fruit", "Cocoa & spice", "Sugar"]);
 });
 
 it("lists them in the same order in the help page and the API doc", () => {

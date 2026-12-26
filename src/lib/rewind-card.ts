@@ -12,8 +12,8 @@ export const TONE_HEX: Record<FamilyTone, { fg: string; bg: string; bar: string 
   olive: { fg: "#4b6114", bg: "#eaf0d1", bar: "#7ea12a" },
   green: { fg: "#216b40", bg: "#dcf0e4", bar: "#3c9a62" },
   purple: { fg: "#643ba3", bg: "#ece3f8", bar: "#8b60cc" },
-  teal: { fg: "#216063", bg: "#d5edee", bar: "#48989c" },
   brown: { fg: "#633b24", bg: "#ead9cb", bar: "#8f5c3e" },
+  slate: { fg: "#4a5560", bg: "#e4e9ee", bar: "#a3afba" },
 };
 
 export const LIGHT_HEX = { surface: "#ffffff", sunken: "#f2f1ee", ink: "#14120f", muted: "#56514a", line: "#dedcd7" };

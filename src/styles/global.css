@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @plugin "@iconify/tailwind4";
 
-@source inline("tone-{blue,olive,teal,purple,green,gray,red,pink,yellow,orange,brown}");
+@source inline("tone-{blue,olive,purple,green,gray,red,pink,yellow,orange,brown,slate}");
 
 /* The font's own ʻokina (U+02BB) has a half-em advance; draw it with the narrower ‘ (U+2018) glyph */
 @font-face {
@@ -215,16 +215,6 @@
     --tone-bar: #52b378;
   }
 }
-@utility tone-teal {
-  --tone-fg: #216063;
-  --tone-bg: #d5edee;
-  --tone-bar: #48989c;
-  @media (prefers-color-scheme: dark) {
-    --tone-fg: #99d0d3;
-    --tone-bg: #1d3536;
-    --tone-bar: #5eadb1;
-  }
-}
 @utility tone-gray {
   --tone-fg: #57524c;
   --tone-bg: #eae6e1;
@@ -283,6 +273,16 @@
     --tone-fg: #d4ad93;
     --tone-bg: #36251b;
     --tone-bar: #a97657;
+  }
+}
+@utility tone-slate {
+  --tone-fg: #4a5560;
+  --tone-bg: #e4e9ee;
+  --tone-bar: #a3afba;
+  @media (prefers-color-scheme: dark) {
+    --tone-fg: #c3ced9;
+    --tone-bg: #28303a;
+    --tone-bar: #b0bcc8;
   }
 }
 
