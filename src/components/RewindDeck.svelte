@@ -852,27 +852,17 @@
                   {/if}
                 </div>
                 <div
-                  role="group"
+                  role="img"
                   aria-label={flavorSpectrumAria}
                   class="rewind-bar-x mb-5 flex h-3.5 w-full gap-[2px] overflow-hidden rounded bg-surface"
-                  onpointerleave={() => (hoveredFamily = null)}
                 >
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {@const dim = activeFamily !== null && activeFamily !== fam.family}
-                    <button
-                      type="button"
-                      class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
+                    <span
+                      aria-hidden="true"
+                      class={`tone-${FAMILY_TONE[fam.family]} h-full transition-opacity duration-150 ease-out motion-reduce:transition-none`}
                       style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
-                      aria-label={`${fam.label}: ${plural(fam.bags, "bag")}`}
-                      tabindex="-1"
-                      aria-pressed={pinnedFamily === fam.family}
-                      onpointerenter={(e) => {
-                        if (e.pointerType === "mouse") hoveredFamily = fam.family;
-                      }}
-                      onfocus={() => (hoveredFamily = fam.family)}
-                      onblur={() => (hoveredFamily = null)}
-                      onclick={() => togglePinnedFamily(fam.family)}
-                    ></button>
+                    ></span>
                   {/each}
                 </div>
 

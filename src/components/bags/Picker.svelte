@@ -357,7 +357,7 @@
           {#if movable}
             <button
               type="button"
-              class={`touch-manipulation rounded border-0 bg-transparent p-0 font-ui text-inherit select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:outline-0 pointer-coarse:-my-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-8 ${held ? "cursor-grabbing" : "cursor-grab"}`}
+              class={`hit-inline inline-flex min-w-6 touch-manipulation items-center rounded border-0 bg-transparent p-0 font-ui text-inherit select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:outline-0 pointer-coarse:-my-1.5 pointer-coarse:min-w-8 ${held ? "cursor-grabbing" : "cursor-grab"}`}
               aria-pressed={selected === name}
               aria-describedby={`${uid}-move`}
               onclick={(e) => onchipclick(e, name)}
@@ -366,7 +366,7 @@
           {:else}
             {name}
           {/if}
-          <button type="button" class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
+          <button type="button" class="hit-icon inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
         </span>
       {/each}
     {/if}
@@ -407,7 +407,7 @@
     {#if !multiple && query}
       <button
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        class="hit-icon inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-muted"
         aria-label={`Clear ${label}`}
         onmousedown={(e) => e.preventDefault()}
         onclick={() => {
@@ -472,7 +472,7 @@
           </span>
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-label font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
+            class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-label font-semibold text-accent underline underline-offset-2 pointer-coarse:px-1"
             onmousedown={(e) => e.preventDefault()}
             onclick={() => applySuggestion(hint.name, hint.suggested, hint.committed)}
           >

@@ -233,8 +233,12 @@ it("puts the flavor bar and its list in family order, however many bags each has
   const note = (id: number, family: Family) => ({ id, name: `Note ${id}`, family });
   const bags = [{ ...a, tasting_notes: FAMILIES.map((f, i) => note(i + 1, f)).reverse() }, { ...b, tasting_notes: [note(FAMILIES.length, "brown"), note(FAMILIES.indexOf("sweet") + 1, "sweet")] }];
   const { container } = render(RewindDeck, { props: { report: buildRewind(bags, 2026, 200, 2026) } });
-  const order = (group: Element) => [...group.querySelectorAll("button")].map((el) => FAMILIES.find((f) => el.className.split(" ").includes(`tone-${FAMILY_TONE[f]}`)));
-  const groups = [...container.querySelectorAll('.rewind-bar-x, [aria-label="Flavor families"]')].map(order).filter((g) => g.length);
-  expect(groups.length).toBeGreaterThanOrEqual(2);
-  for (const group of groups) expect(group).toEqual([...FAMILIES]);
+  const toneOrder = (els: Element[]) => els.map((el) => FAMILIES.find((f) => el.className.split(" ").includes(`tone-${FAMILY_TONE[f]}`)));
+  const spectrumBar = container.querySelector('[role="img"][aria-label^="Flavor spectrum"]');
+  expect(spectrumBar).toBeTruthy();
+  expect(spectrumBar!.querySelectorAll("button").length).toBe(0);
+  expect(toneOrder([...spectrumBar!.querySelectorAll('span[aria-hidden="true"]')])).toEqual([...FAMILIES]);
+  const familyList = container.querySelector('[aria-label="Flavor families"]');
+  expect(familyList).toBeTruthy();
+  expect(toneOrder([...familyList!.querySelectorAll("button")])).toEqual([...FAMILIES]);
 });
