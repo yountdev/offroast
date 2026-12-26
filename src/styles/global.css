@@ -296,6 +296,14 @@
   }
 }
 
+/* WCAG 2.2 SC 2.5.8 (Technique C42): 24px minimum target on fine pointers, 44px on coarse pointers. */
+@utility hit-icon {
+  @apply min-h-6 min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11;
+}
+@utility hit-inline {
+  @apply min-h-6 pointer-coarse:min-h-11;
+}
+
 @layer components {
   .btn {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent bg-accent px-[1.1rem] font-ui font-semibold text-surface no-underline transition-colors duration-150 motion-reduce:transition-none;
