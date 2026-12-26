@@ -108,8 +108,13 @@ describe("Off Roast Rewind", () => {
     expect(report.seasons[0].dominantLabel).toBe("Tea & herbal");
   });
 
-  it.each([["tropical", "The Bright-Cup Chaser"], ["sweet", "The Comfort Dialer"], ["green", "The Botanical Explorer"]] as const)("has a persona for %s", (family, title) => {
+  it.each([["tropical", "The Bright-Cup Chaser"], ["sweet", "The Comfort Dialer"], ["green", "The Clarity Purist"], ["pink", "The Clarity Purist"]] as const)("has a persona for %s", (family, title) => {
     expect(buildRewind([makeBag({ roast_date: "2026-02-14", tasting_notes: [{ id: 1, name: "Note", family }] })], 2026, 200, 2026).persona.title).toBe(title);
+  });
+
+  it("describes a year led by tea or herbs", () => {
+    const report = buildRewind([makeBag({ roast_date: "2026-02-14", tasting_notes: [{ id: 1, name: "Black tea", family: "green" }] })], 2026, 200, 2026);
+    expect(report.persona.summary).toBe("Tea & herbal notes led 1 bag with washed lots at the top. You went for light, herbal or tea-like cups.");
   });
 
   it("aggregates roasters, origins, flavors, freezes, caffeine, and highlights", () => {

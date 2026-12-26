@@ -19,6 +19,8 @@ import { localD1 } from "./helpers/d1";
 
 const TODAY = "2026-12-25";
 const MIGRATION = "0025_note_families.sql";
+/** The lines in its comment for going back to older code. */
+const goBack = () => readFileSync(`migrations/${MIGRATION}`, "utf8").match(/(?<=^-- {3})UPDATE .*;$/gm)!;
 
 describe("Tea and unknown families in the app", () => {
   let d1: Awaited<ReturnType<typeof localD1>>;
@@ -69,6 +71,30 @@ describe("Tea and unknown families in the app", () => {
     await db().batch([db().prepare("DELETE FROM tags"), db().prepare("UPDATE deleted_bags SET bag = json_set(bag, '$.tags[0].family', ?)").bind(was)]);
     await restoreBag(db(), OWNER_ID, (await listDeletedBags(db(), OWNER_ID))[0].id);
     expect(await stored("Black tea")).toBe(now);
+  });
+
+  it("clears the new families from deleted bags too when going back, however often it runs", async () => {
+    const name = 'Odd "family":"sweet" name, \\"family\\":\\"tropical\\"';
+    const back = () => db().batch(goBack().map((line) => db().prepare(line)));
+    const bag = await add(["Honey", "Mango", "Jasmine", "Petrichor"], { name });
+    const bodies = () => db().prepare("SELECT bag FROM deleted_bags").first<string>("bag").then((b) => JSON.parse(b!));
+    await deleteBag(db(), OWNER_ID, bag.id);
+    const was = await bodies();
+    await back();
+    const now = await bodies();
+    expect(now.tags.map((t: { family: string | null }) => t.family)).toEqual(["brown", "orange", "pink", null]);
+    expect({ ...now, tags: now.tags.map((t: object) => ({ ...t, family: 0 })) }).toEqual({ ...was, tags: was.tags.map((t: object) => ({ ...t, family: 0 })) });
+    await db().prepare("DELETE FROM tags").run();
+    await restoreBag(db(), OWNER_ID, (await listDeletedBags(db(), OWNER_ID))[0].id);
+
+    // Saved by the new code after the first run.
+    await add(["Vanilla"]);
+    await deleteBag(db(), OWNER_ID, (await add(["Papaya"])).id);
+    await back();
+    await back();
+    const left = await db().prepare("SELECT (SELECT count(*) FROM tags WHERE family IN ('sweet', 'tropical')) + (SELECT count(*) FROM deleted_bags, json_each(bag, '$.tags') j WHERE j.value ->> 'family' IN ('sweet', 'tropical')) AS n").first("n");
+    expect(left).toBe(0);
+    expect(await Promise.all(["Honey", "Mango", "Jasmine", "Petrichor", "Vanilla", "Papaya"].map(stored))).toEqual(["brown", "orange", "pink", null, "brown", "orange"]);
   });
 
   it.each([["blue", "green"], ["teal", null], ["sweet", "sweet"]])("undoes a merge of a note from %s to %s", async (was, now) => {
@@ -158,8 +184,7 @@ describe("the migration, on a made-up database", () => {
     sql.run("UPDATE tags SET family = 'sweet' WHERE id = 8");
     sql.run("UPDATE tags SET family = 'tropical' WHERE id = 1");
     const links = rows(sql, LINKS);
-    const undo = readFileSync(`migrations/${MIGRATION}`, "utf8").match(/^-- {3}(UPDATE tags .*;)$/m)![1];
-    sql.run(undo);
+    for (const line of goBack()) sql.run(line);
     expect(rows(sql, "SELECT id, family FROM tags WHERE id IN (1, 8) ORDER BY id")).toEqual([[1, "orange"], [8, "brown"]]);
     expect(rows(sql, `SELECT count(*) FROM tags WHERE family NOT IN (${OLD.map((f) => `'${f}'`)})`)).toEqual([[0]]);
     expect(rows(sql, LINKS)).toEqual(links);

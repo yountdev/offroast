@@ -16,15 +16,20 @@ const NOTES: Record<Family, string> = {
 /** These have no family of their own, and would drown out a fruit in the same note: "Blueberry wine". */
 const NO_FAMILY = "alcohol, beer, boozy, bourbon, brandy, champagne, cider, cocktail, cognac, ferment, fermented, funk, funky, gin, liqueur, port, rum, sangria, sherry, sour beer, vinegar, whiskey, whisky, wine, winey";
 
+/** Only has to treat a name and its plural alike, so "Hibiscus" can lose its s too. */
 const singular = (word: string) => {
-  if (word.length < 4 || /(ss|us|is)$/.test(word)) return word;
+  if (word.length < 4 || word.endsWith("ss")) return word;
   if (word.endsWith("ies")) return `${word.slice(0, -3)}y`;
-  if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
+  if (/[iu]ses$/.test(word)) return word.slice(0, -3);
+  if (/(ch|sh|x|ss|o)es$/.test(word)) return word.slice(0, -2);
   return word.endsWith("s") ? word.slice(0, -1) : word;
 };
 
 const words = (name: string) =>
   name
+    .normalize("NFKC")
+    // The wine, which is only told apart from the flower by its accent.
+    .replace(/(?<!\p{L})rosés?(?!\p{L})/giu, "wine")
     .normalize("NFKD")
     .replace(/[\u0300-\u036f'’]/g, "")
     .toLowerCase()
@@ -32,13 +37,14 @@ const words = (name: string) =>
     .filter(Boolean)
     .map(singular);
 
-const key = (name: string) => words(name).join(" ");
+/** Without spaces, so "Lemon grass" and "Lemongrass" are the same. */
+const key = (name: string) => words(name).join("");
 
 const KNOWN = new Map<string, Family | null>([
   ...NO_FAMILY.split(", ").map((name) => [key(name), null] as const),
   ...(Object.entries(NOTES) as [Family, string][]).flatMap(([family, names]) => names.split(", ").map((name) => [key(name), family] as const)),
 ]);
-const LONGEST = Math.max(...[...KNOWN.keys()].map((k) => k.split(" ").length));
+const LONGEST = Math.max(...[NO_FAMILY, ...Object.values(NOTES)].flatMap((names) => names.split(", ").map((name) => words(name).length)));
 
 /** The family for a new note, or null when it isn't clear. Every part it knows has to agree, since blank is better than wrong. */
 export function noteFamily(name: string): Family | null {
@@ -46,8 +52,8 @@ export function noteFamily(name: string): Family | null {
   const found = new Set<Family | null>();
   for (let i = 0; i < parts.length; ) {
     let size = Math.min(LONGEST, parts.length - i);
-    while (size > 0 && !KNOWN.has(parts.slice(i, i + size).join(" "))) size--;
-    if (size) found.add(KNOWN.get(parts.slice(i, i + size).join(" "))!);
+    while (size > 0 && !KNOWN.has(parts.slice(i, i + size).join(""))) size--;
+    if (size) found.add(KNOWN.get(parts.slice(i, i + size).join(""))!);
     i += size || 1;
   }
   return found.size === 1 ? [...found][0] : null;

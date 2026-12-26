@@ -23,6 +23,26 @@ describe("families for new tasting notes", () => {
     ["Blueberry-jam", "purple"],
   ])("ignores capitals, plurals and words it doesn't know in %j", (name, family) => expect(noteFamily(name)).toBe(family));
 
+  it.each([
+    ["Kiwis", "tropical"],
+    ["Mangoes", "tropical"],
+    ["Hibiscuses", "pink"],
+    ["Citruses", "yellow"],
+    ["Rosehip", "green"],
+    ["Lemon grass", "green"],
+    ["Lemon-grass", "green"],
+    ["Rose mary", "green"],
+    ["Pine apple", "tropical"],
+    ["Straw berries", "red"],
+    ["Blackcherry", "purple"],
+    ["Butter scotch", "sweet"],
+  ])("knows %j however it's split or made plural", (name, family) => expect(noteFamily(name)).toBe(family));
+
+  it("tells rosé wine from the flower", () => {
+    for (const name of ["Rosé", "ROSÉ", "Rose\u0301", "Dry rosé", "Rosés"]) expect(noteFamily(name), name).toBeNull();
+    for (const name of ["Rose", "Roses", "Rose petals"]) expect(noteFamily(name), name).toBe("pink");
+  });
+
   it("goes by the longest name it knows", () => {
     expect(noteFamily("Cherry")).toBe("red");
     expect(noteFamily("Black cherry jam")).toBe("purple");
