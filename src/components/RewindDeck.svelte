@@ -854,14 +854,14 @@
                 <div
                   role="group"
                   aria-label={flavorSpectrumAria}
-                  class="rewind-bar-x mb-5 flex h-3.5 w-full gap-[2px] overflow-hidden rounded bg-surface"
+                  class="rewind-bar-x mb-5 flex h-3.5 w-full gap-[2px] rounded bg-surface"
                   onpointerleave={() => (hoveredFamily = null)}
                 >
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {@const dim = activeFamily !== null && activeFamily !== fam.family}
                     <button
                       type="button"
-                      class={`tone-${FAMILY_TONE[fam.family]} h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
+                      class={`tone-${FAMILY_TONE[fam.family]} relative h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none first:rounded-s last:rounded-e focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
                       style={`width: ${(fam.bags / totalFamilyHits) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
                       aria-label={`${fam.label}: ${plural(fam.bags, "bag")}`}
                       tabindex="-1"
