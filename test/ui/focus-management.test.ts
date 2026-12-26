@@ -133,34 +133,34 @@ describe("Passkeys focus management", () => {
     const user = userEvent.setup();
     render(Passkeys, { initial: keys, accountName: "Off Roast 7KQ2" });
 
-    const firstRow = screen.getByText("Mac").closest("li")!;
-    await user.click(within(firstRow).getByRole("button", { name: "Rename" }));
+    const firstRow = screen.getByText("Mac", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(firstRow).getByRole("button", { name: /^Rename\b/ }));
     expect(document.activeElement).toBe(within(firstRow).getByLabelText("Passkey name"));
 
-    await user.click(within(firstRow).getByRole("button", { name: "Cancel" }));
-    expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Rename" }));
+    await user.click(within(firstRow).getByRole("button", { name: /^Cancel\b/ }));
+    expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Rename\b/ }));
 
-    await user.click(within(firstRow).getByRole("button", { name: "Rename" }));
+    await user.click(within(firstRow).getByRole("button", { name: /^Rename\b/ }));
     const input = within(firstRow).getByLabelText("Passkey name");
     await user.clear(input);
     await user.type(input, "Work Mac");
     await user.click(within(firstRow).getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Rename" })));
+    await vi.waitFor(() => expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Rename\b/ })));
 
-    await user.click(within(firstRow).getByRole("button", { name: "Remove" }));
+    await user.click(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
     expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Yes, remove" }));
 
     await user.click(within(firstRow).getByRole("button", { name: "Keep" }));
-    expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Remove" }));
+    expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
 
     // Removing the first passkey moves focus to the next row's Rename button
-    await user.click(within(firstRow).getByRole("button", { name: "Remove" }));
+    await user.click(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
     await user.click(within(firstRow).getByRole("button", { name: "Yes, remove" }));
-    const secondRow = (await screen.findByText("iPhone")).closest("li")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(within(secondRow).getByRole("button", { name: "Rename" })));
+    const secondRow = (await screen.findByText("iPhone", { selector: ".settings-row-title" })).closest("li")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(within(secondRow).getByRole("button", { name: /^Rename\b/ })));
 
     // Removing the last passkey moves focus to Add a passkey
-    await user.click(within(secondRow).getByRole("button", { name: "Remove" }));
+    await user.click(within(secondRow).getByRole("button", { name: /^Remove\b/ }));
     await user.click(within(secondRow).getByRole("button", { name: "Yes, remove" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a passkey" })));
   });
@@ -172,24 +172,24 @@ describe("BagEditor focus management", () => {
     render(BagEditor, { props: { bag: sampleBag(), today: "2026-12-10" } });
 
     const freezeRow = screen.getByText("Froze").closest("li")!;
-    await user.click(within(freezeRow).getByRole("button", { name: "Edit" }));
+    await user.click(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
     expect(document.activeElement).toBe(within(freezeRow).getByLabelText("Froze"));
 
-    await user.click(within(freezeRow).getByRole("button", { name: "Cancel" }));
-    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: "Edit" }));
+    await user.click(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
+    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
 
-    await user.click(within(freezeRow).getByRole("button", { name: "Remove" }));
-    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: "Confirm remove" }));
+    await user.click(within(freezeRow).getByRole("button", { name: /^Remove\b/ }));
+    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Confirm remove\b/ }));
 
-    await user.click(within(freezeRow).getByRole("button", { name: "Cancel" }));
-    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: "Remove" }));
+    await user.click(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
+    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Remove\b/ }));
 
     const openedRow = screen.getByText("Opened").closest("li")!;
-    await user.click(within(openedRow).getByRole("button", { name: "Edit" }));
+    await user.click(within(openedRow).getByRole("button", { name: /^Edit\b/ }));
     expect(document.activeElement).toBe(within(openedRow).getByLabelText("Opened"));
 
-    await user.click(within(openedRow).getByRole("button", { name: "Cancel" }));
-    expect(document.activeElement).toBe(within(openedRow).getByRole("button", { name: "Edit" }));
+    await user.click(within(openedRow).getByRole("button", { name: /^Cancel\b/ }));
+    expect(document.activeElement).toBe(within(openedRow).getByRole("button", { name: /^Edit\b/ }));
   });
 });
 
@@ -306,20 +306,20 @@ describe("PricesSettings focus management", () => {
       props: { subscriptions, orders: [], sellers: ["Sey", "April"], tracking: true },
     });
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: /^Edit\b/ }));
     expect(document.activeElement?.tagName).toBe("INPUT");
 
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: /^Cancel\b/ }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Edit\b/ }));
 
     await user.click(screen.getByRole("button", { name: "Add subscription" }));
     expect(document.activeElement?.tagName).toBe("INPUT");
 
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /^Cancel\b/ }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add subscription" }));
 
-    await user.click(screen.getByRole("button", { name: "Remove" }));
-    const confirmRemove = screen.getByRole("button", { name: "Remove" });
+    await user.click(screen.getByRole("button", { name: /^Remove\b/ }));
+    const confirmRemove = screen.getByRole("button", { name: /^Remove\b/ });
     expect(confirmRemove.className).toContain("row-action-danger");
     expect(document.activeElement).toBe(confirmRemove);
   });

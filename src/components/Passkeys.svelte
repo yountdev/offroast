@@ -5,6 +5,7 @@
   import { withRecentSignIn } from "../lib/confirm-identity";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
+  import RowActionButton from "./RowActionButton.svelte";
 
   interface Passkey {
     id: string;
@@ -171,8 +172,8 @@
             </button>
             <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => cancelRemove(passkey.id)}>Keep</button>
           {:else}
-            <button type="button" class="row-action" data-passkey-rename={passkey.id} disabled={busyAction !== null} onclick={() => startRename(passkey)}>Rename</button>
-            <button type="button" class="row-action row-action-danger" data-passkey-remove={passkey.id} disabled={busyAction !== null} onclick={() => startRemove(passkey.id)}>Remove</button>
+            <RowActionButton label="Rename" context={passkey.name} data-passkey-rename={passkey.id} disabled={busyAction !== null} onclick={() => startRename(passkey)} />
+            <RowActionButton label="Remove" context={passkey.name} class="row-action row-action-danger" data-passkey-remove={passkey.id} disabled={busyAction !== null} onclick={() => startRemove(passkey.id)} />
           {/if}
         </div>
       {/if}
