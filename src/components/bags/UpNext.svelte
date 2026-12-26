@@ -50,7 +50,7 @@
   tabindex="-1"
   data-up-next=""
   data-up-next-name={title}
-  class="mb-4 flex flex-col gap-2 border-y border-line py-2.5 font-ui focus:outline-none md:py-3"
+  class="mb-4 flex flex-col border-y border-line py-2.5 font-ui focus:outline-none md:py-3"
 >
   <div class="grid grid-cols-1 items-center max-sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_1px_minmax(0,1fr)_auto] md:gap-y-0.5">
     <div class="flex shrink-0 items-center justify-between gap-3 max-sm:col-span-2 sm:col-span-2 md:col-span-1 md:row-span-2 md:flex-col md:items-start md:justify-center md:gap-0.5">
@@ -115,5 +115,5 @@
     </div>
   </div>
 
-  <p data-up-next-error class="m-0 hidden text-label text-danger"></p>
+  <p data-up-next-error role="alert" aria-live="assertive" aria-atomic="true" class="m-0 text-label text-danger [&:not(:empty)]:mt-2"></p>
 </section>
