@@ -67,6 +67,7 @@ const settings: Settings = {
   coffee_name_enabled: true,
   price_tracking: false,
   agtron_enabled: false,
+  keyboard_shortcuts_enabled: true,
 };
 
 describe("UpNext", () => {

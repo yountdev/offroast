@@ -24,7 +24,9 @@ interface Props {
 const { title, back = false, settings } = Astro.props;
 const today = todayIn(timeZone);
 const rewindYear = rewindYearFor(today);
-const rewindSettings = isRewindSeason(today) ? settings ?? await getSettings(env.DB, userId) : null;
+const appSettings = settings ?? await getSettings(env.DB, userId);
+const rewindSettings = isRewindSeason(today) ? appSettings : null;
+const keyboardShortcutsEnabled = appSettings.keyboard_shortcuts_enabled ?? true;
 const showRewind = Astro.props.rewindInNav ?? Boolean(
   rewindSettings && rewindSettings.rewind_dismissed !== rewindYear && (await rewindAvailable(env.DB, userId, rewindSettings, today)),
 );
@@ -43,7 +45,7 @@ const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkey
   </a>
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
-  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt} data-passkey-rename={passkeyRename}>
+  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt} data-passkey-rename={passkeyRename} data-keyboard-shortcuts={keyboardShortcutsEnabled ? "1" : "0"}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}
     <slot />
     <VersionFooter {path} client:visible />
@@ -59,14 +61,22 @@ const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkey
   import { flushQueuedToast, restoreScroll } from "../lib/toast";
   import { installNavigation } from "../lib/client";
   import { renameSavedPasskeys } from "../lib/passkey-names";
+  import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
+
+  const syncKeyboardShortcuts = () => {
+    const shortcuts = document.getElementById("main-content")?.dataset.keyboardShortcuts;
+    setKeyboardShortcutsEnabled(shortcuts !== "0");
+  };
 
   installNavigation(navigate);
+  syncKeyboardShortcuts();
   initAppNav();
   document.addEventListener("astro:after-swap", () => {
     restoreScroll();
     flushQueuedToast();
   });
   document.addEventListener("astro:page-load", () => {
+    syncKeyboardShortcuts();
     const { signedIn, passkeyRename } = document.getElementById("main-content")?.dataset ?? {};
     void renameSavedPasskeys(signedIn, passkeyRename);
   });

@@ -5,9 +5,13 @@ import RewindDeck from "../../src/components/RewindDeck.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import { buildRewind } from "../../src/lib/rewind";
 import { FAMILY_TONE } from "../../src/lib/ui";
+import { setKeyboardShortcutsEnabled } from "../../src/lib/shortcuts";
 import { FAMILIES, type Family } from "../../src/shared/enums";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setKeyboardShortcutsEnabled(true);
+});
 
 function sampleBags(): Bag[] {
   return [
@@ -237,4 +241,64 @@ it("puts the flavor bar and its list in family order, however many bags each has
   const groups = [...container.querySelectorAll('.rewind-bar-x, [aria-label="Flavor families"]')].map(order).filter((g) => g.length);
   expect(groups.length).toBeGreaterThanOrEqual(2);
   for (const group of groups) expect(group).toEqual([...FAMILIES]);
+});
+
+describe("RewindDeck keyboard scoping", () => {
+  it("ignores deck keyboard shortcuts when focus is outside the deck container", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    render(RewindDeck, { props: { report } });
+
+    // Focus is on document.body (outside the deck)
+    await user.keyboard("{ArrowRight}{ArrowLeft}{Home}{End} ");
+    expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
+
+    // Focus the All cards switch (outside the deck)
+    const allCardsSwitch = screen.getByRole("switch", { name: "All cards" });
+    allCardsSwitch.focus();
+    await user.keyboard("{ArrowRight}{End}{Home}");
+    expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
+
+    // Space on the All cards switch activates the switch natively instead of advancing slides
+    await user.keyboard(" ");
+    expect(allCardsSwitch.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("respects keyboard_shortcuts_enabled for Space while keeping arrow keys inside the deck", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    setKeyboardShortcutsEnabled(false);
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    const { container } = render(RewindDeck, { props: { report } });
+
+    const nextBtn = screen.getByRole("button", { name: "Next" });
+    expect(nextBtn.getAttribute("aria-keyshortcuts")).toBe("ArrowRight");
+
+    // Move focus inside the deck onto the slide heading
+    const heading = container.querySelector<HTMLElement>("article h2[tabindex='-1']")!;
+    heading.focus();
+
+    // Space does not advance slides when shortcuts are off
+    await user.keyboard(" ");
+    expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
+
+    // ArrowRight, ArrowLeft, End, and Home still work inside the deck
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByText(/2 \/ 8/)).toBeTruthy();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
+
+    await user.keyboard("{End}");
+    expect(screen.getByText(/8 \/ 8/)).toBeTruthy();
+
+    await user.keyboard("{Home}");
+    expect(screen.getByText(/1 \/ 8/)).toBeTruthy();
+
+    // Turning shortcuts back on enables Space on non-interactive deck elements
+    setKeyboardShortcutsEnabled(true);
+    await user.keyboard(" ");
+    expect(screen.getByText(/2 \/ 8/)).toBeTruthy();
+  });
 });
