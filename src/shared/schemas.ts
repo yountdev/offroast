@@ -1,7 +1,7 @@
 import { z } from "astro/zod";
 import { hasBagIdentity } from "./bag-title";
 import { isIsoDate } from "./dates";
-import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, TAG_KINDS } from "./enums";
+import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, readFamily, TAG_KINDS } from "./enums";
 import { MAX_NOTE } from "./note";
 import { ROAST_LEVELS } from "./rest-window";
 
@@ -12,7 +12,10 @@ export const isoDate = z.string().refine(isIsoDate, "Use a YYYY-MM-DD date");
 export const bagState = z.enum(BAG_STATES);
 export const caffeineLevel = z.enum(CAFFEINE_LEVELS);
 export const settableState = z.enum(["sealed", "open", "empty"]);
-export const family = z.enum(FAMILIES);
+/** A family someone picked. A tab from before Tea joined Tea & herbal can still send `blue`. */
+export const family = z.enum([...FAMILIES, "blue"]).transform((v) => (v === "blue" ? "green" : v));
+/** A family from an earlier copy of a note, which can be from another version of the app. */
+export const storedFamily = z.string().max(40).nullable().transform(readFamily);
 export const optionTable = z.enum(OPTION_TABLES);
 export const id = z.number().int().positive();
 export const roastLevel = z.enum(ROAST_LEVELS);
@@ -193,7 +196,7 @@ export const mergeUndo = z.object({
     id,
     name,
     kind: z.enum(TAG_KINDS).optional(),
-    family: family.nullable().optional(),
+    family: storedFamily.optional(),
     rest_min_days: restDays.nullable().optional(),
   }),
   bags: idList,

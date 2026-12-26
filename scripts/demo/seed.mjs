@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import { noteFamily } from "../../src/shared/note-families.ts";
 
 const TODAY = "2026-12-13";
 const OUT = new URL("../data/demo/", import.meta.url).pathname;
@@ -50,19 +51,6 @@ const ROASTERS = {
   Intelligentsia: [7, "https://www.intelligentsia.com", 340, ["#efece6", "#ffffff", "#1a1a1a", "#b5121b"]],
   Verve: [7, "https://www.vervecoffee.com", 340, ["#e9f2ee", "#ffffff", "#123b2c", "#f4a259"]],
 };
-
-const NOTES = {
-  red: ["Strawberry", "Raspberry", "Raspberry jam", "Cherry", "Red apple", "Redcurrant", "Hibiscus", "Rhubarb", "Strawberry yogurt", "Pomegranate"],
-  purple: ["Blueberry", "Blackberry", "Blackcurrant", "Plum", "Red grape", "Grape", "Raisin", "Lavender"],
-  pink: ["Jasmine", "Rose", "Lychee", "Honeysuckle", "Cherry blossom", "Orange blossom", "Watermelon", "Chamomile"],
-  yellow: ["Lemon", "Lime", "Lime zest", "Pink grapefruit", "Grapefruit juice", "Pineapple", "Passionfruit", "Meyer lemon"],
-  orange: ["Peach", "Apricot", "Mandarin", "Orange", "Mango", "Peach rings", "White peach", "Nectarine"],
-  green: ["Green apple", "Lemongrass", "White grape", "Poached pear", "Honeydew"],
-  blue: ["Black tea", "Oolong tea", "White tea", "Bergamot"],
-  brown: ["Honey", "Brown sugar", "Milk chocolate", "Dark chocolate", "Caramel", "Molasses", "Almonds", "Cardamom", "Cinnamon", "Cola", "Sugarcane", "Marshmallow", "Tamarind", "Vanilla", "Yellow fig", "Macadamia", "Cedar"],
-};
-const FAMILY = Object.fromEntries(Object.entries(NOTES).flatMap(([family, names]) => names.map((n) => [n, family])));
-FAMILY.Bergamot = "yellow";
 
 // [roaster, name, origin, region, producer, farm, process[], varietals[], notes[], level, agtron, roast_date, state, extra]
 // extra: g grams, rest days, open opened_on, frz [start, end|null, from, mode], caf ["decaf"|"low_caf", detail]
@@ -218,8 +206,8 @@ const origins = [...new Set(B.map((b) => b[2]))];
 const tags = [];
 const tagId = (kind, name) => {
   let i = tags.findIndex((t) => t.kind === kind && t.name === name);
-  if (i < 0) i = tags.push({ kind, name, family: kind === "tasting_note" ? FAMILY[name] : null }) - 1;
-  if (kind === "tasting_note" && !FAMILY[name]) throw new Error(`No family for ${name}`);
+  if (i < 0) i = tags.push({ kind, name, family: kind === "tasting_note" ? noteFamily(name) : null }) - 1;
+  if (kind === "tasting_note" && !noteFamily(name)) throw new Error(`No family for ${name}`);
   return i + 1;
 };
 

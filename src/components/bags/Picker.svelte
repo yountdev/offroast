@@ -11,6 +11,8 @@
     options: PickerOption[];
     multiple?: boolean;
     colored?: boolean;
+    /** The color of a value that isn't in the list yet. */
+    toneForNew?: (name: string) => string | null;
     /** The order of the values matters, so let people change it. */
     ordered?: boolean;
     casing?: TagCasing;
@@ -21,7 +23,7 @@
     describedBy?: string;
   }
 
-  let { label, options, multiple = false, colored = false, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy }: Props = $props();
+  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy }: Props = $props();
   const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
@@ -43,7 +45,10 @@
   });
 
   const chosen = $derived(multiple ? (value as string[]) : []);
-  const toneOf = (name: string) => options.find((o) => lc(o.name) === lc(name))?.tone ?? null;
+  const toneOf = (name: string) => {
+    const option = options.find((o) => lc(o.name) === lc(name));
+    return (option ? option.tone : toneForNew?.(name)) ?? null;
+  };
   const isKnown = (name: string) => options.some((o) => lc(o.name) === lc(name));
 
   const casingHints = $derived.by(() => {

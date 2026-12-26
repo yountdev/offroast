@@ -100,6 +100,23 @@ describe("Off Roast Rewind", () => {
     expect(report.highlights.latestBag?.id).toBe(3);
   });
 
+  it("puts Tea in Tea & herbal and treats a family it doesn't know as none", () => {
+    const note = (id: number, family: string) => ({ id, name: `Note ${id}`, family }) as unknown as Bag["tasting_notes"][number];
+    const report = buildRewind([makeBag({ roast_date: "2026-02-14", tasting_notes: [note(1, "blue"), note(2, "green"), note(3, "teal"), note(4, "toString")] })], 2026, 200, 2026);
+    expect(report.flavorFamilies).toEqual([{ family: "green", label: "Tea & herbal", bags: 1, share: 100 }]);
+    expect(report.topNotes.map((n) => n.family)).toEqual(["green", "green", null, null]);
+    expect(report.seasons[0].dominantLabel).toBe("Tea & herbal");
+  });
+
+  it.each([["tropical", "The Bright-Cup Chaser"], ["sweet", "The Comfort Dialer"], ["green", "The Clarity Purist"], ["pink", "The Clarity Purist"]] as const)("has a persona for %s", (family, title) => {
+    expect(buildRewind([makeBag({ roast_date: "2026-02-14", tasting_notes: [{ id: 1, name: "Note", family }] })], 2026, 200, 2026).persona.title).toBe(title);
+  });
+
+  it("describes a year led by tea or herbs", () => {
+    const report = buildRewind([makeBag({ roast_date: "2026-02-14", tasting_notes: [{ id: 1, name: "Black tea", family: "green" }] })], 2026, 200, 2026);
+    expect(report.persona.summary).toBe("Tea & herbal notes led 1 bag with washed lots at the top. You went for light, herbal or tea-like cups.");
+  });
+
   it("aggregates roasters, origins, flavors, freezes, caffeine, and highlights", () => {
     const bags = [
       makeBag({
@@ -129,7 +146,7 @@ describe("Off Roast Rewind", () => {
         tasting_notes: [
           { id: 30, name: "Jasmine", family: "pink" },
           { id: 32, name: "Blood Orange", family: "yellow" },
-          { id: 33, name: "White Tea", family: "blue" },
+          { id: 33, name: "White Tea", family: "green" },
           { id: 35, name: "Honey", family: "orange" },
           { id: 36, name: "Plum", family: "red" },
         ],

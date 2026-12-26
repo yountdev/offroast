@@ -14,7 +14,7 @@
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderChoices } from "../../lib/db/pricing";
   import type { OrderChoice } from "../../shared/schemas";
-  import type { BagSubmit, BagValues, InitialOrder, PickerLists } from "./types";
+  import { newNoteTone, type BagSubmit, type BagValues, type InitialOrder, type PickerLists } from "./types";
 
   interface ExtraSection {
     key: string;
@@ -1108,7 +1108,7 @@
       <Picker label="Variety" options={lists.varietals} multiple casing="title" bind:value={values.varietals} />
     </div>
     <div class="min-w-0">
-      <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored ordered casing="sentence" bind:value={values.tasting_notes} />
+      <Picker label="Tasting notes" options={lists.tasting_notes} multiple colored toneForNew={newNoteTone} ordered casing="sentence" bind:value={values.tasting_notes} />
     </div>
 
     <fieldset class="m-0 border-0 p-0">

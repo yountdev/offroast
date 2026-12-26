@@ -1,4 +1,5 @@
 import { hasRewindHistory } from "../rewind";
+import { familySql } from "./family";
 import { byName, mergeSpellings, sameText } from "../../shared/text-values";
 import type { BagState } from "../../shared/rest";
 import type { Family, SettingsUpdate } from "../../shared/schemas";
@@ -147,16 +148,16 @@ export async function getTagStats(db: D1Database, userId: number): Promise<TagSt
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
     ).bind(userId),
     db.prepare(
-      `SELECT t.id, t.name, t.family, count(bt.bag_id) AS bags
+      `SELECT t.id, t.name, ${familySql("t.family")} AS family, count(bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
         WHERE t.user_id = ? AND t.kind = 'tasting_note'
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
     ).bind(userId),
     db.prepare(
-      `SELECT t.family, count(DISTINCT bt.bag_id) AS bags
+      `SELECT ${familySql("t.family")} AS shown, count(DISTINCT bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.user_id = ? AND t.kind = 'tasting_note' AND t.family IS NOT NULL
-        GROUP BY t.family ORDER BY bags DESC, t.family`,
+        WHERE t.user_id = ? AND t.kind = 'tasting_note' AND shown IS NOT NULL
+        GROUP BY shown ORDER BY bags DESC, shown`,
     ).bind(userId),
     db.prepare(
       `SELECT b.region AS name, b.origin_id, o.name AS origin, count(*) AS bags FROM bags b
@@ -168,10 +169,10 @@ export async function getTagStats(db: D1Database, userId: number): Promise<TagSt
 
   const notes = notesRes.results as unknown as TastingNoteCount[];
   const byFamily = Map.groupBy(notes.filter((n) => n.family !== null), (n) => n.family as Family);
-  const families: FamilyStat[] = (famBagsRes.results as unknown as { family: Family; bags: number }[]).map((row) => ({
-    family: row.family,
+  const families: FamilyStat[] = (famBagsRes.results as unknown as { shown: Family; bags: number }[]).map((row) => ({
+    family: row.shown,
     bags: row.bags,
-    notes: byFamily.get(row.family) ?? [],
+    notes: byFamily.get(row.shown) ?? [],
   }));
 
   const regionRows = mergeSpellings(

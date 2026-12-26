@@ -47,6 +47,14 @@ it("submits New bag defaults with picked values", async () => {
   });
 });
 
+it("colors a new tasting note by its family", async () => {
+  const { user } = setup();
+  await user.type(screen.getByRole("combobox", { name: "Tasting notes" }), "Mango{Enter}Petrichor{Enter}");
+  const chip = (name: string) => screen.getByText(name).closest(".chip")!;
+  expect(chip("Mango").className).toContain("tone-green");
+  expect(chip("Petrichor").className).toContain("chip-plain");
+});
+
 it("fills in a known roaster's level and follows roaster changes until a level is picked", async () => {
   const { user } = setup();
   const roaster = screen.getByRole("combobox", { name: "Roaster" });

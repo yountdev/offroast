@@ -1,6 +1,7 @@
 import type { Bag } from "../../lib/db/bags";
 import type { Options } from "../../lib/db/options";
 import { FAMILY_TONE } from "../../lib/ui";
+import { noteFamily } from "../../shared/note-families";
 import type { RoastLevel } from "../../shared/rest-window";
 import type { CaffeineLevel, OrderChoice } from "../../shared/schemas";
 import { STARTER_OPTIONS, withStarters } from "../../shared/starter-options";
@@ -69,6 +70,11 @@ export function pickerLists(options: Options): PickerLists {
     varietals: withStarters(tags("varietal"), STARTER_OPTIONS.varietals),
     tasting_notes: tags("tasting_note"),
   };
+}
+
+export function newNoteTone(name: string) {
+  const family = noteFamily(name);
+  return family && FAMILY_TONE[family];
 }
 
 export const NEW_BAG: BagValues = {

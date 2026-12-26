@@ -34,6 +34,15 @@ describe("Picker, many values", () => {
     expect(value()).toEqual(["Black tea", "Plum"]);
   });
 
+  it("colors a new value by its name, but never one that's in the list", async () => {
+    const { user, input } = setup({ multiple: true, options: [...notes, { name: "Mango", tone: null }], value: ["Mango"], toneForNew: (name: string) => (name === "Petrichor" ? null : "green") });
+    await user.type(input, "Papaya{Enter}Petrichor{Enter}");
+    const chip = (name: string) => screen.getByText(name).closest(".chip")!.className;
+    expect(chip("Papaya")).toContain("tone-green");
+    expect(chip("Mango")).toContain("chip-plain");
+    expect(chip("Petrichor")).toContain("chip-plain");
+  });
+
   it("creates a new value and never adds one twice", async () => {
     const { user, input, value } = setup({ multiple: true, value: ["Plum"] });
     await user.type(input, "Yuzu{Enter}");
