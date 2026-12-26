@@ -140,7 +140,7 @@
   <div class="rounded-md border border-line bg-sunken/50 p-3">
     <div class="mb-2 flex items-center justify-between gap-2 font-ui text-label text-muted">
       <span>Choose a photo from the product page</span>
-      <button type="button" class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2" onclick={() => (imageChoices = [])}>
+      <button type="button" class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:px-2" onclick={() => (imageChoices = [])}>
         Dismiss
       </button>
     </div>

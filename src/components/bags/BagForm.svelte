@@ -911,7 +911,7 @@
         <button
           bind:this={clearDraftBtn}
           type="button"
-          class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-ink underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-1"
+          class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui font-semibold text-ink underline underline-offset-2 pointer-coarse:px-1"
           onclick={() => {
             confirmClearDraft = true;
             void tick().then(() => keepDraftBtn?.focus());
@@ -958,7 +958,7 @@
             <button
               type="button"
               aria-pressed={values.roast_date === today}
-              class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-label transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === today ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+              class={`hit-inline shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-label transition-colors motion-reduce:transition-none pointer-coarse:px-2.5 ${values.roast_date === today ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
               onclick={() => {
                 values.roast_date = today;
                 askRoastDate = false;
@@ -973,7 +973,7 @@
                 type="button"
                 aria-pressed={values.roast_date === recentRoastDate}
                 aria-label={`Last bag: ${recentLabel}, most recently added roast date`}
-                class={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-label transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-2.5 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+                class={`hit-inline shrink-0 cursor-pointer whitespace-nowrap rounded border px-2.5 py-0.5 text-label transition-colors motion-reduce:transition-none pointer-coarse:px-2.5 ${values.roast_date === recentRoastDate ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
                 onclick={() => {
                   values.roast_date = recentRoastDate;
                   askRoastDate = false;
@@ -987,7 +987,7 @@
               <button
                 type="button"
                 aria-label="Clear roast date"
-                class="shrink-0 cursor-pointer whitespace-nowrap rounded border border-transparent bg-transparent px-1.5 py-0.5 text-label text-muted transition-colors motion-reduce:transition-none hover:text-ink pointer-coarse:min-h-11 pointer-coarse:px-2"
+                class="hit-inline shrink-0 cursor-pointer whitespace-nowrap rounded border border-transparent bg-transparent px-1.5 py-0.5 text-label text-muted transition-colors motion-reduce:transition-none hover:text-ink pointer-coarse:px-2"
                 onclick={() => {
                   values.roast_date = "";
                   askRoastDate = false;
@@ -1037,7 +1037,7 @@
             <button
               type="button"
               aria-pressed={amount === String(preset)}
-              class={`cursor-pointer rounded border px-1 py-0.5 text-label tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:px-1.5 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
+              class={`hit-inline cursor-pointer rounded border px-1 py-0.5 text-label tabular-nums transition-colors motion-reduce:transition-none pointer-coarse:px-1.5 ${amount === String(preset) ? "border-ink bg-sunken font-semibold text-ink" : "border-line bg-surface text-muted hover:border-muted hover:text-ink"}`}
               onclick={() => {
                 amount = String(preset);
                 clearFieldError("amount");
