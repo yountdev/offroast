@@ -290,9 +290,10 @@ function derivePersona(input: {
   if (dominant) {
     switch (dominant.family) {
       case "pink":
+      case "green":
         return {
           title: "The Clarity Purist",
-          summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}${topProcess.includes("washed") ? " with washed lots at the top" : ""}. You went for light, tea-like cups.`,
+          summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}${topProcess.includes("washed") ? " with washed lots at the top" : ""}. You went for ${dominant.family === "green" ? "light, herbal or tea-like" : "light, tea-like"} cups.`,
           dominantFamily: dominant.family,
         };
       case "yellow":
@@ -315,12 +316,6 @@ function derivePersona(input: {
         return {
           title: "The Comfort Dialer",
           summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}: syrupy coffees you could drink every day.`,
-          dominantFamily: dominant.family,
-        };
-      case "green":
-        return {
-          title: "The Botanical Explorer",
-          summary: `${dominant.label} notes stood out in ${plural(dominant.bags, "bag")}.`,
           dominantFamily: dominant.family,
         };
     }
