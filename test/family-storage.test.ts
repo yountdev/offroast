@@ -210,9 +210,10 @@ describe("the migration, on a made-up database", () => {
     const old = await before();
     const SQL = await init();
     const sql = new SQL.Database(old.export());
-    const was = [TAGS, LINKS].map((q) => rows(old, q));
+    const tags = "SELECT id, user_id, kind, name, family FROM tags ORDER BY id";
     run(sql, files.filter((f) => f >= MIGRATION));
-    expect([TAGS, LINKS].map((q) => rows(sql, q))).toEqual(was);
+    expect(rows(sql, LINKS)).toEqual(rows(old, LINKS));
+    expect(rows(sql, tags)).toEqual(rows(old, tags).map((row) => row.map((v) => (v === "blue" ? "green" : v))));
     old.close();
     sql.close();
   });
