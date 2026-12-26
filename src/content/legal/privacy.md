@@ -36,7 +36,7 @@ Sign-in history, spam checks, server logs, visit counts, backups and records of 
 
 ## Cookies and browser storage
 
-Off Roast sets a cookie to keep you signed in until you sign out or don’t use it for 30 days, and a short-lived one while you sign in by email. It also keeps unsaved drafts and display choices in your browser. The demo keeps its data in your browser, unless you choose to copy your demo bags into a new account.
+Off Roast sets a cookie to keep you signed in until you sign out or don’t use it for 30 days, and a short-lived one while you sign in by email. In your browser, it also keeps unsaved drafts, display choices and a record that your passkey’s name was updated. The demo keeps its data in your browser, unless you choose to copy your demo bags into a new account.
 
 ## Who else handles it
 
