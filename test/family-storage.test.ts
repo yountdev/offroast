@@ -268,7 +268,7 @@ describe("the migration, on a made-up database", () => {
     const tags = "SELECT id, user_id, kind, name, family FROM tags ORDER BY id";
     run(sql, files.filter((f) => f >= MIGRATION));
     expect(rows(sql, LINKS)).toEqual(rows(old, LINKS));
-    expect(rows(sql, tags)).toEqual(rows(old, tags).map((row) => row.map((v) => (v === "blue" ? "green" : v))));
+    expect(rows(sql, tags)).toEqual(rows(old, tags).map(([id, user, kind, name, f]) => [id, user, kind, name, readFamily(f, String(name))]));
     old.close();
     sql.close();
   });
