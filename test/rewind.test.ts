@@ -134,7 +134,7 @@ describe("Off Roast Rewind", () => {
         origin: { id: 1, name: "Ethiopia" },
         tasting_notes: [
           { id: 30, name: "Jasmine", family: "pink" },
-          { id: 31, name: "Peach", family: "orange" },
+          { id: 31, name: "Peach", family: "stone" },
         ],
       }),
       makeBag({
@@ -152,7 +152,7 @@ describe("Off Roast Rewind", () => {
           { id: 30, name: "Jasmine", family: "pink" },
           { id: 32, name: "Blood Orange", family: "yellow" },
           { id: 33, name: "White Tea", family: "green" },
-          { id: 35, name: "Honey", family: "orange" },
+          { id: 35, name: "Honey", family: "stone" },
           { id: 36, name: "Plum", family: "red" },
         ],
       }),

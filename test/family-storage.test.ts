@@ -13,16 +13,18 @@ import { listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db
 import { getTagStats } from "../src/lib/db/stats";
 import { deleteBag, listDeletedBags, restoreBag } from "../src/lib/db/trash";
 import { demoBags } from "../src/shared/demo-bags";
-import { FAMILIES, readFamily } from "../src/shared/enums";
+import { FAMILIES, ORCHARD, readFamily } from "../src/shared/enums";
+import { noteFamily } from "../src/shared/note-families";
 import { bagCreate, family, mergeUndo } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 
 const TODAY = "2026-12-25";
 const MIGRATION = "0025_note_families.sql";
-/** The lines in its comment for going back to older code. */
-const goBack = () => readFileSync(`migrations/${MIGRATION}`, "utf8").match(/(?<=^-- {3})UPDATE .*;$/gm)!;
+const TEN = "0027_ten_families.sql";
+/** The lines in a migration's comment for going back to older code. */
+const goBack = (file = MIGRATION) => readFileSync(`migrations/${file}`, "utf8").match(/(?<=^-- {3})UPDATE .*;$/gm)!;
 
-describe("Tea and unknown families in the app", () => {
+describe("Tea, Orchard fruit and unknown families in the app", () => {
   let d1: Awaited<ReturnType<typeof localD1>>;
   const db = () => d1.db;
   beforeAll(async () => void (d1 = await localD1()), 60_000);
@@ -35,8 +37,35 @@ describe("Tea and unknown families in the app", () => {
 
   it("reads every value the same way in SQL and in code", async () => {
     for (const value of [...FAMILIES, "blue", "teal", "", null]) {
-      expect(await db().prepare(`SELECT ${familySql("?1")} AS f`).bind(value).first("f"), String(value)).toBe(readFamily(value));
+      expect(await db().prepare(`SELECT ${familySql("?1", "'Plain'")} AS f`).bind(value).first("f"), String(value)).toBe(readFamily(value));
     }
+    for (const name of [...ORCHARD.flatMap(([, parts]) => parts), "PEACH jam", "Green Apple candy", "Watermelon", "Juicy", "It's", ""]) {
+      expect(await db().prepare(`SELECT ${familySql("'orange'", "?1")} AS f`).bind(name).first("f"), name).toBe(readFamily("orange", name));
+    }
+  });
+
+  it.each([
+    ["Peach", "stone"], ["Apricot danish", "stone"], ["Georgia fuzzy", "stone"], ["Peach cobbler", "stone"],
+    ["Apple", "red"], ["Pink lady apple", "red"], ["Apple juice", "red"], ["Green apple", "green_fruit"], ["Asian pear", "green_fruit"], ["White grape", "green_fruit"], ["Chasselas", "green_fruit"],
+    ["Mango", "tropical"], ["Pineapple", "tropical"], ["Mandarin", "yellow"], ["Orange candy", "yellow"], ["Tree tomato", "red"],
+    ["Persimmon", null], ["Juicy", null],
+  ])("sorts %s, left in Orchard fruit, into %s", (name, now) => {
+    expect(readFamily("orange", name)).toBe(now);
+    if (name !== "Juicy") expect(noteFamily(name)).toBe(now);
+  });
+
+  it("shows a note still stored as Orchard fruit by its name everywhere, and saves a pick from an open tab the same way", async () => {
+    const bag = await add(["Peach", "Pear", "Persimmon"]);
+    for (const name of ["Peach", "Pear", "Persimmon"]) await store(name, "orange");
+    const now = ["stone", "green_fruit", null];
+    expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).tasting_notes.map((t) => t.family)).toEqual(now);
+    expect((await listOptions(db(), OWNER_ID)).tags.map((t) => t.family)).toEqual(expect.arrayContaining(now));
+    const { families, unclassifiedNotes } = await getTagStats(db(), OWNER_ID);
+    expect(families.map((f) => f.family).sort()).toEqual(["green_fruit", "stone"]);
+    expect(unclassifiedNotes.map((n) => n.name)).toEqual(["Persimmon"]);
+    expect((await changesSince(db(), OWNER_ID, null)).changes.tags.map((t) => t.family)).toEqual(expect.arrayContaining(now));
+    await updateOption(db(), OWNER_ID, { table: "tags", id: bag.tasting_notes[0].id, family: family.parse("orange") });
+    expect(await stored("Peach")).toBe("stone");
   });
 
   it("shows a note still stored as Tea in Tea & herbal everywhere, counted once per bag", async () => {
@@ -65,7 +94,7 @@ describe("Tea and unknown families in the app", () => {
     expect(family.safeParse("teal").success).toBe(false);
   });
 
-  it.each([["blue", "green"], ["teal", null], ["tropical", "tropical"], [null, null]])("restores a deleted bag's note from %s to %s", async (was, now) => {
+  it.each([["blue", "green"], ["orange", null], ["teal", null], ["tropical", "tropical"], [null, null]])("restores a deleted bag's note from %s to %s", async (was, now) => {
     const bag = await add(["Black tea"]);
     await deleteBag(db(), OWNER_ID, bag.id);
     await db().batch([db().prepare("DELETE FROM tags"), db().prepare("UPDATE deleted_bags SET bag = json_set(bag, '$.tags[0].family', ?)").bind(was)]);
@@ -97,6 +126,19 @@ describe("Tea and unknown families in the app", () => {
     expect(await Promise.all(["Honey", "Mango", "Jasmine", "Petrichor", "Vanilla", "Papaya"].map(stored))).toEqual(["brown", "orange", "pink", null, "brown", "orange"]);
   });
 
+  it("restores a deleted bag and undoes a merge with a note from Orchard fruit", async () => {
+    const bag = await add(["Peach", "Rain"]);
+    const [peach, rain] = bag.tasting_notes;
+    const { undo } = await mergeOption(db(), OWNER_ID, { table: "tags", id: peach.id, into: rain.id });
+    await undoMerge(db(), OWNER_ID, mergeUndo.parse({ ...undo, from: { ...undo.from, family: "orange" } }));
+    expect(await stored("Peach")).toBe("stone");
+    await store("Peach", "orange");
+    await deleteBag(db(), OWNER_ID, bag.id);
+    await db().prepare("DELETE FROM tags").run();
+    await restoreBag(db(), OWNER_ID, (await listDeletedBags(db(), OWNER_ID))[0].id);
+    expect(await stored("Peach")).toBe("stone");
+  });
+
   it.each([["blue", "green"], ["teal", null], ["sweet", "sweet"]])("undoes a merge of a note from %s to %s", async (was, now) => {
     const [a, b] = (await add(["Petrichor", "Rain"])).tasting_notes;
     const { undo } = await mergeOption(db(), OWNER_ID, { table: "tags", id: a.id, into: b.id });
@@ -106,9 +148,9 @@ describe("Tea and unknown families in the app", () => {
 
   it("copies bags from a demo saved by another version", async () => {
     const tag = (name: string, value: string | null) => ({ kind: "tasting_note", name, family: value });
-    const bags = demoBags.parse([{ key: "1", name: "Mine", state: "sealed", opened_on: null, emptied_on: null, freezes: [], tags: [tag("Black tea", "blue"), tag("Rain", "teal"), tag("Honey", "brown"), tag("Plum", null)] }]);
+    const bags = demoBags.parse([{ key: "1", name: "Mine", state: "sealed", opened_on: null, emptied_on: null, freezes: [], tags: [tag("Black tea", "blue"), tag("Rain", "teal"), tag("Honey", "brown"), tag("Plum", null), tag("Pear", "orange")] }]);
     await importDemoBags(db(), OWNER_ID, bags);
-    expect(await Promise.all(["Black tea", "Rain", "Honey", "Plum"].map(stored))).toEqual(["green", null, "brown", null]);
+    expect(await Promise.all(["Black tea", "Rain", "Honey", "Plum", "Pear"].map(stored))).toEqual(["green", null, "brown", null, "green_fruit"]);
   });
 
   it("gives only new tasting notes a family", async () => {
@@ -140,11 +182,11 @@ describe("the migration, on a made-up database", () => {
   const rows = (sql: Database, query: string) => sql.exec(query)[0]?.values ?? [];
   const OLD = ["pink", "red", "orange", "yellow", "blue", "green", "purple", "brown"];
 
-  async function before() {
+  async function before(migration = MIGRATION) {
     const SQL = await init();
     const sql = new SQL.Database();
     sql.run("PRAGMA foreign_keys = ON");
-    run(sql, files.filter((f) => f < MIGRATION));
+    run(sql, files.filter((f) => f < migration));
     sql.run("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (2, 'b@example.com', X'02', '', '')");
     for (const [user, base] of [[1, 0], [2, 100]]) {
       OLD.forEach((f, i) => sql.run("INSERT INTO tags (id, user_id, kind, name, family) VALUES (?, ?, 'tasting_note', ?, ?)", [base + i + 1, user, `Note ${f}`, f]));
@@ -161,14 +203,14 @@ describe("the migration, on a made-up database", () => {
   const REST = "SELECT * FROM tombstones ORDER BY 1, 2, 3";
   const SCHEMA = "SELECT type, name, sql FROM sqlite_master WHERE NOT (type = 'table' AND name = 'tags') ORDER BY type, name";
 
-  it("changes no note, link, sync time, trigger or index", async () => {
-    const sql = await before();
+  it.each([[MIGRATION, ["sweet", "tropical"]], [TEN, ["stone", "green_fruit", "orange"]]])("%s changes no note, link, sync time, trigger or index", async (migration, added) => {
+    const sql = await before(migration);
     const was = [TAGS, LINKS, REST, SCHEMA].map((q) => rows(sql, q));
-    run(sql, [MIGRATION]);
+    run(sql, [migration]);
     expect([TAGS, LINKS, REST, SCHEMA].map((q) => rows(sql, q))).toEqual(was);
     expect(rows(sql, "PRAGMA foreign_key_check")).toEqual([]);
     expect(rows(sql, "PRAGMA integrity_check")).toEqual([["ok"]]);
-    for (const f of ["sweet", "tropical"]) sql.run("UPDATE tags SET family = ? WHERE id = 1", [f]);
+    for (const f of added) sql.run("UPDATE tags SET family = ? WHERE id = 1", [f]);
     expect(() => sql.run("UPDATE tags SET family = 'teal' WHERE id = 1")).toThrow(/CHECK/);
     expect(() => sql.run("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (1, 1, 101)")).toThrow(/owner mismatch/);
     expect(() => sql.run("INSERT INTO tags (user_id, kind, name) VALUES (1, 'tasting_note', 'note PINK')")).toThrow(/UNIQUE/);
@@ -191,8 +233,20 @@ describe("the migration, on a made-up database", () => {
     sql.close();
   });
 
-  it("restores an older JSON backup afterward, with Tea in Tea & herbal", async () => {
+  it("can go back from ten families too", async () => {
+    const sql = await before(TEN);
+    run(sql, [TEN]);
+    sql.run("UPDATE tags SET family = CASE id WHEN 1 THEN 'stone' ELSE 'green_fruit' END WHERE id IN (1, 8)");
+    sql.run(`INSERT INTO deleted_bags (user_id, bag_id, bag, deleted_at) VALUES (1, 1, '{"tags":[{"family":"stone"},{"family":"green_fruit"},{"family":"pink"}]}', '')`);
+    for (const line of [...goBack(TEN), ...goBack(TEN)]) sql.run(line);
+    expect(rows(sql, "SELECT id, family FROM tags WHERE id IN (1, 8) ORDER BY id")).toEqual([[1, "orange"], [8, "orange"]]);
+    expect(rows(sql, "SELECT bag FROM deleted_bags")).toEqual([['{"tags":[{"family":"orange"},{"family":"orange"},{"family":"pink"}]}']]);
+    sql.close();
+  });
+
+  it("restores an older JSON backup afterward, with Tea in Tea & herbal and Orchard fruit split up", async () => {
     const old = await before();
+    old.run("INSERT INTO tags (id, user_id, kind, name, family) VALUES (11, 1, 'tasting_note', 'Peach', 'orange'), (12, 1, 'tasting_note', 'Red apple', 'orange')");
     const backup = await buildExport(adapter(old), OWNER_ID);
     const SQL = await init();
     const sql = new SQL.Database();
@@ -200,7 +254,8 @@ describe("the migration, on a made-up database", () => {
     run(sql, files);
     sql.run(backupToSql(backup));
     const restored = await buildExport(adapter(sql), OWNER_ID);
-    expect(restored.tags).toEqual(backup.tags.map((t) => ({ ...t, family: t.family === "blue" ? "green" : t.family })));
+    expect(restored.tags).toEqual(backup.tags.map((t) => ({ ...t, family: readFamily(t.family, t.name) })));
+    expect(restored.tags.filter((t) => ["Peach", "Red apple"].includes(t.name)).map((t) => t.family)).toEqual(["stone", "red"]);
     expect(restored.bag_tags).toEqual(backup.bag_tags);
     old.close();
     sql.close();

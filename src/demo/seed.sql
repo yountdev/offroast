@@ -71,7 +71,7 @@ INSERT INTO origins (id, name) VALUES (26, 'Hawaii');
 INSERT INTO tags (id, kind, name, family) VALUES (1, 'processing', 'Washed', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (2, 'varietal', 'Typica Mejorado', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (3, 'tasting_note', 'Lemongrass', 'green');
-INSERT INTO tags (id, kind, name, family) VALUES (4, 'tasting_note', 'Peach', 'orange');
+INSERT INTO tags (id, kind, name, family) VALUES (4, 'tasting_note', 'Peach', 'stone');
 INSERT INTO tags (id, kind, name, family) VALUES (5, 'tasting_note', 'Honeysuckle', 'pink');
 INSERT INTO tags (id, kind, name, family) VALUES (6, 'processing', 'Thermal Shock', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (7, 'varietal', 'Pink Bourbon', NULL);
@@ -80,7 +80,7 @@ INSERT INTO tags (id, kind, name, family) VALUES (9, 'tasting_note', 'Rose', 'pi
 INSERT INTO tags (id, kind, name, family) VALUES (10, 'tasting_note', 'Lychee', 'tropical');
 INSERT INTO tags (id, kind, name, family) VALUES (11, 'varietal', 'Landrace', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (12, 'tasting_note', 'Bergamot', 'yellow');
-INSERT INTO tags (id, kind, name, family) VALUES (13, 'tasting_note', 'Apricot', 'orange');
+INSERT INTO tags (id, kind, name, family) VALUES (13, 'tasting_note', 'Apricot', 'stone');
 INSERT INTO tags (id, kind, name, family) VALUES (14, 'tasting_note', 'Jasmine', 'pink');
 INSERT INTO tags (id, kind, name, family) VALUES (15, 'processing', 'Carbonic Maceration', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (16, 'varietal', 'Gesha', NULL);
@@ -91,7 +91,7 @@ INSERT INTO tags (id, kind, name, family) VALUES (20, 'tasting_note', 'Blackcurr
 INSERT INTO tags (id, kind, name, family) VALUES (21, 'tasting_note', 'Red grape', 'purple');
 INSERT INTO tags (id, kind, name, family) VALUES (22, 'tasting_note', 'Hibiscus', 'pink');
 INSERT INTO tags (id, kind, name, family) VALUES (23, 'varietal', 'Tabi', NULL);
-INSERT INTO tags (id, kind, name, family) VALUES (24, 'tasting_note', 'Watermelon', 'tropical');
+INSERT INTO tags (id, kind, name, family) VALUES (24, 'tasting_note', 'Watermelon', 'red');
 INSERT INTO tags (id, kind, name, family) VALUES (25, 'tasting_note', 'Lime', 'yellow');
 INSERT INTO tags (id, kind, name, family) VALUES (26, 'tasting_note', 'Pineapple', 'tropical');
 INSERT INTO tags (id, kind, name, family) VALUES (27, 'processing', 'Anaerobic', NULL);
@@ -103,7 +103,7 @@ INSERT INTO tags (id, kind, name, family) VALUES (32, 'tasting_note', 'Dark choc
 INSERT INTO tags (id, kind, name, family) VALUES (33, 'varietal', 'Caturra', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (34, 'varietal', 'Castillo', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (35, 'tasting_note', 'Brown sugar', 'sweet');
-INSERT INTO tags (id, kind, name, family) VALUES (36, 'tasting_note', 'Red apple', 'orange');
+INSERT INTO tags (id, kind, name, family) VALUES (36, 'tasting_note', 'Red apple', 'red');
 INSERT INTO tags (id, kind, name, family) VALUES (37, 'tasting_note', 'Mandarin', 'yellow');
 INSERT INTO tags (id, kind, name, family) VALUES (38, 'varietal', '74158', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (39, 'tasting_note', 'Black tea', 'green');
@@ -117,7 +117,7 @@ INSERT INTO tags (id, kind, name, family) VALUES (46, 'tasting_note', 'Lavender'
 INSERT INTO tags (id, kind, name, family) VALUES (47, 'tasting_note', 'Cherry', 'red');
 INSERT INTO tags (id, kind, name, family) VALUES (48, 'varietal', 'Laurina', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (49, 'tasting_note', 'Sugarcane', 'sweet');
-INSERT INTO tags (id, kind, name, family) VALUES (50, 'tasting_note', 'White grape', 'orange');
+INSERT INTO tags (id, kind, name, family) VALUES (50, 'tasting_note', 'White grape', 'green_fruit');
 INSERT INTO tags (id, kind, name, family) VALUES (51, 'tasting_note', 'Chamomile', 'pink');
 INSERT INTO tags (id, kind, name, family) VALUES (52, 'tasting_note', 'Lemon', 'yellow');
 INSERT INTO tags (id, kind, name, family) VALUES (53, 'varietal', 'Red Bourbon', NULL);
@@ -151,8 +151,8 @@ INSERT INTO tags (id, kind, name, family) VALUES (80, 'tasting_note', 'Caramel',
 INSERT INTO tags (id, kind, name, family) VALUES (81, 'processing', 'Double Ferment', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (82, 'tasting_note', 'Vanilla', 'sweet');
 INSERT INTO tags (id, kind, name, family) VALUES (83, 'varietal', 'Javanica', NULL);
-INSERT INTO tags (id, kind, name, family) VALUES (84, 'tasting_note', 'Peach rings', 'orange');
-INSERT INTO tags (id, kind, name, family) VALUES (85, 'tasting_note', 'White peach', 'orange');
+INSERT INTO tags (id, kind, name, family) VALUES (84, 'tasting_note', 'Peach rings', 'stone');
+INSERT INTO tags (id, kind, name, family) VALUES (85, 'tasting_note', 'White peach', 'stone');
 INSERT INTO tags (id, kind, name, family) VALUES (86, 'varietal', 'Yellow Bourbon', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (87, 'processing', 'Black Honey', NULL);
 INSERT INTO tags (id, kind, name, family) VALUES (88, 'varietal', 'Red Catuai', NULL);

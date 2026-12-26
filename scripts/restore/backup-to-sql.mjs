@@ -2,6 +2,7 @@
 // Usage: node scripts/restore/backup-to-sql.mjs offroast-YYYY-MM-DD.json > restore.sql
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { readFamily } from "../../src/shared/enums.ts";
 import { remindToDelete } from "./reminder.mjs";
 
 const TABLES = [
@@ -31,8 +32,8 @@ export function backupToSql(file) {
   for (const [table, columns] of TABLES) {
     for (const row of file[table] ?? []) {
       const value = (c) => {
-        // Tea joined Tea & herbal.
-        if (table === "tags" && c === "family" && row[c] === "blue") return "green";
+        // Tea and Orchard fruit went away.
+        if (table === "tags" && c === "family" && ["blue", "orange"].includes(row[c])) return readFamily(row[c], row.name);
         if (table === "bags" && c === "caffeine") return row[c] ?? "regular";
         if (table === "freezes" && c === "mode") return row[c] ?? "bag";
         if (table === "subscriptions" && c === "ended") return row[c] ?? 0;

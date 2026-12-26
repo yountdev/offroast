@@ -61,7 +61,7 @@ export async function listOptions(db: D1Database, userId: number): Promise<Optio
     lookupCounts(db, userId, "roasters"),
     lookupCounts(db, userId, "origins"),
     db.prepare(
-      `SELECT t.id, t.kind, t.name, ${familySql("t.family")} AS family, count(bt.bag_id) AS bags FROM tags t
+      `SELECT t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family, count(bt.bag_id) AS bags FROM tags t
          LEFT JOIN bag_tags bt ON bt.tag_id = t.id
         WHERE t.user_id = ?
         GROUP BY t.id ORDER BY t.kind, t.name COLLATE NOCASE`,
@@ -109,7 +109,7 @@ const bags = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 export async function updateOption(
   db: D1Database,
   userId: number,
-  input: { table: OptionTable; id: number; name?: string; family?: Family | null },
+  input: { table: OptionTable; id: number; name?: string; family?: Family | "orange" | null },
 ): Promise<void> {
   const option = await findOption(db, userId, input.table, input.id);
   if (input.family !== undefined && (input.table !== "tags" || option.kind !== "tasting_note")) {
@@ -128,7 +128,7 @@ export async function updateOption(
     statements.push(db.prepare(`UPDATE ${input.table} SET name = ? WHERE user_id = ? AND id = ?`).bind(input.name, userId, input.id));
   }
   if (input.family !== undefined) {
-    statements.push(db.prepare("UPDATE tags SET family = ? WHERE user_id = ? AND id = ?").bind(input.family, userId, input.id));
+    statements.push(db.prepare("UPDATE tags SET family = ? WHERE user_id = ? AND id = ?").bind(readFamily(input.family, input.name ?? option.name), userId, input.id));
   }
   if (statements.length) await db.batch(statements);
 }
@@ -199,8 +199,8 @@ export async function mergeOption(
     ]);
   }
 
-  const restored: MergeUndo["from"] = { id: from.id, name: from.name };
-  if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: readFamily(snapshot?.family) });
+  const restored: MergeUndo["from"] = { id: from.id, name: from.name, family: null };
+  if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: readFamily(snapshot?.family, from.name) });
   if (input.table === "roasters") restored.rest_min_days = snapshot?.rest_min_days ?? null;
   return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added, ...(positions && { positions }) } };
 }

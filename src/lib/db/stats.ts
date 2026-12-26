@@ -148,13 +148,13 @@ export async function getTagStats(db: D1Database, userId: number): Promise<TagSt
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
     ).bind(userId),
     db.prepare(
-      `SELECT t.id, t.name, ${familySql("t.family")} AS family, count(bt.bag_id) AS bags
+      `SELECT t.id, t.name, ${familySql("t.family", "t.name")} AS family, count(bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
         WHERE t.user_id = ? AND t.kind = 'tasting_note'
         GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
     ).bind(userId),
     db.prepare(
-      `SELECT ${familySql("t.family")} AS shown, count(DISTINCT bt.bag_id) AS bags
+      `SELECT ${familySql("t.family", "t.name")} AS shown, count(DISTINCT bt.bag_id) AS bags
          FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
         WHERE t.user_id = ? AND t.kind = 'tasting_note' AND shown IS NOT NULL
         GROUP BY shown ORDER BY bags DESC, shown`,

@@ -5,7 +5,10 @@ describe("families for new tasting notes", () => {
   it.each([
     ["Jasmine", "pink"],
     ["Strawberry", "red"],
-    ["White grape", "orange"],
+    ["White grape", "green_fruit"],
+    ["Peach", "stone"],
+    ["Watermelon", "red"],
+    ["Rose lemonade", "pink"],
     ["Mango", "tropical"],
     ["Orange", "yellow"],
     ["Black tea", "green"],
@@ -17,14 +20,14 @@ describe("families for new tasting notes", () => {
 
   it.each([
     ["  BLUEBERRY ", "purple"],
-    ["Peaches", "orange"],
+    ["Peaches", "stone"],
     ["Hazelnuts", "brown"],
     ["Wild blueberry", "purple"],
     ["Blueberry-jam", "purple"],
   ])("ignores capitals, plurals and words it doesn't know in %j", (name, family) => expect(noteFamily(name)).toBe(family));
 
   it.each([
-    ["Kiwis", "tropical"],
+    ["Kiwis", "green_fruit"],
     ["Mangoes", "tropical"],
     ["Hibiscuses", "pink"],
     ["Citruses", "yellow"],
@@ -46,8 +49,8 @@ describe("families for new tasting notes", () => {
   it("goes by the longest name it knows", () => {
     expect(noteFamily("Cherry")).toBe("red");
     expect(noteFamily("Black cherry jam")).toBe("purple");
-    expect(noteFamily("Green apple candy")).toBe("orange");
+    expect(noteFamily("Green apple candy")).toBe("green_fruit");
   });
 
-  it.each(["Chocolate covered strawberry", "Cherry cola", "Blueberry wine", "Rum raisin", "Funky", "Fermented mango", "Petrichor", "", "!?"])("leaves %j blank", (name) => expect(noteFamily(name)).toBeNull());
+  it.each(["Chocolate covered strawberry", "Cherry cola", "Blueberry wine", "Rum raisin", "Funky", "Fermented mango", "Petrichor", "Persimmon", "", "!?"])("leaves %j blank", (name) => expect(noteFamily(name)).toBeNull());
 });

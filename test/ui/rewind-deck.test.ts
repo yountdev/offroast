@@ -31,7 +31,7 @@ function sampleBags(): Bag[] {
       varietals: [{ id: 20, name: "Heirloom", family: null }],
       tasting_notes: [
         { id: 30, name: "Jasmine", family: "pink" },
-        { id: 31, name: "Peach", family: "orange" },
+        { id: 31, name: "Peach", family: "stone" },
       ],
       freezes: [],
       days_frozen: 0,
@@ -140,7 +140,7 @@ function sampleBags(): Bag[] {
       roast_date: "2026-07-10",
       processing: [{ id: 10, name: "Washed", family: null }],
       varietals: [{ id: 21, name: "Pink Bourbon", family: null }],
-      tasting_notes: [{ id: 33, name: "Peach", family: "orange" }],
+      tasting_notes: [{ id: 33, name: "Peach", family: "stone" }],
       freezes: [],
       days_frozen: 0,
       days_rested: 14,

@@ -162,7 +162,7 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
       .bind(...where.params),
     db
       .prepare(
-        `SELECT bt.bag_id, t.id, t.kind, t.name, ${familySql("t.family")} AS family
+        `SELECT bt.bag_id, t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family
            FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
           WHERE bt.bag_id IN (${ids})
           ORDER BY bt.position IS NULL, bt.position, t.name COLLATE NOCASE`,
