@@ -1061,8 +1061,13 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   animation: offroast-toast-timer var(--toast-duration, 4500ms) linear forwards;
   pointer-events: none;
 }
-[data-sonner-toaster]:hover [data-sonner-toast][data-styled="true"].offroast-toast::after {
+[data-sonner-toaster]:is(:hover, :focus-within) [data-sonner-toast][data-styled="true"].offroast-toast::after {
   animation-play-state: paused;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-persistent::before,
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-swiping="true"].offroast-toast.offroast-toast-persistent::before,
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast.offroast-toast-persistent::after {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"].offroast-toast::before,
