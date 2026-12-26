@@ -12,8 +12,8 @@ function fakeToaster() {
   list.setAttribute("data-sonner-toaster", "");
   list.setAttribute("data-test-toaster", "");
   const button = document.createElement("button");
-  list.append(button);
-  document.body.append(list);
+  list.appendChild(button);
+  document.body.appendChild(list);
   return { list, button };
 }
 
@@ -21,7 +21,7 @@ it("pauses toast timers while keyboard focus is inside a toast", () => {
   render(ToastHost);
   const { list, button } = fakeToaster();
   const outside = document.createElement("button");
-  document.body.append(outside);
+  document.body.appendChild(outside);
   const enter = vi.fn();
   const leave = vi.fn();
   list.addEventListener("mouseenter", enter);
