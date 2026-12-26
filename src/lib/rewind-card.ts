@@ -8,13 +8,13 @@ export const TONE_HEX: Record<FamilyTone, { fg: string; bg: string; bar: string 
   pink: { fg: "#8c1f6e", bg: "#f6d8f0", bar: "#c94fa6" },
   red: { fg: "#a82924", bg: "#fae1df", bar: "#d6453d" },
   orange: { fg: "#8a3f1c", bg: "#ffcfb3", bar: "#e36a25" },
-  apricot: { fg: "#994500", bg: "#fde7ce", bar: "#eb9a33" },
-  yellow: { fg: "#6b5700", bg: "#f7f0cd", bar: "#d4a914" },
-  olive: { fg: "#4b6114", bg: "#eaf0d1", bar: "#7ea12a" },
+  apricot: { fg: "#994500", bg: "#fde7ce", bar: "#c97512" },
+  yellow: { fg: "#6b5700", bg: "#f7f0cd", bar: "#a88500" },
+  olive: { fg: "#4b6114", bg: "#eaf0d1", bar: "#759624" },
   green: { fg: "#216b40", bg: "#dcf0e4", bar: "#3c9a62" },
   purple: { fg: "#643ba3", bg: "#ece3f8", bar: "#8b60cc" },
   brown: { fg: "#633b24", bg: "#ead9cb", bar: "#8f5c3e" },
-  slate: { fg: "#4a5560", bg: "#e4e9ee", bar: "#a3afba" },
+  slate: { fg: "#4a5560", bg: "#e4e9ee", bar: "#7d8a96" },
 };
 
 export const LIGHT_HEX = { surface: "#ffffff", sunken: "#f2f1ee", ink: "#14120f", muted: "#56514a", line: "#dedcd7" };

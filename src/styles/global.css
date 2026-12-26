@@ -41,7 +41,7 @@
   --color-roast-7: #382215;
 
   --color-rest-track: #f5f3ef;
-  --color-rest-border: #968f85;
+  --color-rest-border: #8a8379;
   --color-rest-ready: #918b80;
   --color-rest-peak: #433c36;
   --color-switch-off: #756f66;
@@ -84,7 +84,7 @@
     --color-line: #34312c;
     --color-field: #7a746a;
     --color-rest-track: #1e1c19;
-    --color-rest-border: #6b655c;
+    --color-rest-border: #726c63;
     --color-rest-ready: #6e675d;
     --color-rest-peak: #cbc4b9;
     --color-switch-off: #7a746a;
@@ -188,7 +188,7 @@
 @utility tone-olive {
   --tone-fg: #4b6114;
   --tone-bg: #eaf0d1;
-  --tone-bar: #7ea12a;
+  --tone-bar: #759624;
   @media (prefers-color-scheme: dark) {
     --tone-fg: #bdd678;
     --tone-bg: #2b3414;
@@ -248,7 +248,7 @@
 @utility tone-yellow {
   --tone-fg: #6b5700;
   --tone-bg: #f7f0cd;
-  --tone-bar: #d4a914;
+  --tone-bar: #a88500;
   @media (prefers-color-scheme: dark) {
     --tone-fg: #eed870;
     --tone-bg: #3c3412;
@@ -268,7 +268,7 @@
 @utility tone-apricot {
   --tone-fg: #994500;
   --tone-bg: #fde7ce;
-  --tone-bar: #eb9a33;
+  --tone-bar: #c97512;
   @media (prefers-color-scheme: dark) {
     --tone-fg: #f9bc7c;
     --tone-bg: #472c12;
@@ -288,7 +288,7 @@
 @utility tone-slate {
   --tone-fg: #4a5560;
   --tone-bg: #e4e9ee;
-  --tone-bar: #a3afba;
+  --tone-bar: #7d8a96;
   @media (prefers-color-scheme: dark) {
     --tone-fg: #c3ced9;
     --tone-bg: #28303a;
@@ -304,16 +304,16 @@
     @apply disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-quiet {
-    @apply border-line bg-transparent text-ink hover:bg-sunken;
+    @apply border-field bg-transparent text-ink hover:bg-sunken;
   }
   .btn-danger {
-    @apply border-line bg-transparent text-danger hover:bg-sunken;
+    @apply border-field bg-transparent text-danger hover:bg-sunken;
   }
   .btn-small {
     @apply min-h-[2.1rem] px-3 text-ui pointer-coarse:min-h-11;
   }
   .view-switch {
-    @apply inline-flex min-h-[2.1rem] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 font-ui text-ui text-muted transition-colors duration-100 hover:border-muted hover:text-ink aria-checked:text-ink motion-reduce:transition-none pointer-coarse:min-h-11;
+    @apply inline-flex min-h-[2.1rem] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-field bg-surface px-3 font-ui text-ui text-muted transition-colors duration-100 hover:border-muted hover:text-ink aria-checked:text-ink motion-reduce:transition-none pointer-coarse:min-h-11;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
   .view-switch-track {
