@@ -90,12 +90,12 @@ A tasting note's `family` is one of the values below, or null. The value is only
 | `pink` | Floral |
 | `red` | Red fruit |
 | `orange` | Orchard fruit |
-| `tropical` | Tropical fruit |
 | `yellow` | Citrus |
 | `green` | Tea & herbal |
+| `tropical` | Tropical fruit |
 | `purple` | Dark fruit |
-| `sweet` | Sweet |
 | `brown` | Cocoa & spice |
+| `sweet` | Sugar |
 
 More can be added, so show one you don't know as no family. `blue` was Tea, which is now part of Tea & herbal. The API never sends it, and saves it as `green`.
 

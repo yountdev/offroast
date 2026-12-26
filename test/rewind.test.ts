@@ -117,6 +117,11 @@ describe("Off Roast Rewind", () => {
     expect(report.persona.summary).toBe("Tea & herbal notes led 1 bag with washed lots at the top. You went for light, herbal or tea-like cups.");
   });
 
+  it("describes a year led by sugar", () => {
+    const report = buildRewind([1, 2].map(() => makeBag({ roast_date: "2026-02-14", tasting_notes: [{ id: 1, name: "Honey", family: "sweet" }] })), 2026, 200, 2026);
+    expect(report.persona.summary).toBe("Sugar notes led 2 bags: syrupy coffees you could drink every day.");
+  });
+
   it("aggregates roasters, origins, flavors, freezes, caffeine, and highlights", () => {
     const bags = [
       makeBag({

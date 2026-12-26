@@ -1,7 +1,8 @@
 export const BAG_STATES = ["sealed", "frozen", "open", "empty"] as const;
 export const CAFFEINE_LEVELS = ["regular", "low_caf", "decaf"] as const;
 export const TAG_KINDS = ["processing", "varietal", "tasting_note"] as const;
-export const FAMILIES = ["pink", "red", "orange", "tropical", "yellow", "green", "purple", "sweet", "brown"] as const;
+/** In rainbow order by the color each one shows, then brown and gray. Lists, menus and Rewind's flavor bar all follow it. */
+export const FAMILIES = ["pink", "red", "orange", "yellow", "green", "tropical", "purple", "brown", "sweet"] as const;
 export const OPTION_TABLES = ["roasters", "origins", "tags"] as const;
 
 export type CaffeineLevel = (typeof CAFFEINE_LEVELS)[number];
