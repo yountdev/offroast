@@ -9,7 +9,7 @@ vi.mock("svelte-sonner", async (importOriginal) => {
 
 import ToastHost from "../../src/components/ToastHost.svelte";
 import { LATEST_CHANGELOG_ENTRY } from "../../src/data/changelog";
-import { notifyIfUpdated } from "../../src/lib/toast";
+import { notifyIfUpdated, showToast } from "../../src/lib/toast";
 
 const KEY = "offroast-build";
 
@@ -164,5 +164,76 @@ describe("notifyIfUpdated", () => {
 
     unmount();
     expect(cancel).toHaveBeenCalledWith(42);
+  });
+});
+
+describe("showToast", () => {
+  it("persists undo toasts without a countdown bar style", () => {
+    showToast("El Paraiso opened.", {
+      undo: { type: "state", id: 7, state: "sealed", opened_on: null, emptied_on: null },
+    });
+
+    expect(toastMock).toHaveBeenCalledTimes(1);
+    const [title, options] = toastMock.mock.calls[0];
+    expect(title).toBe("Opened");
+    expect(options).toMatchObject({
+      id: "bag-7",
+      description: "El Paraiso",
+      duration: Number.POSITIVE_INFINITY,
+      class: "offroast-toast-open offroast-toast-persistent",
+      action: expect.objectContaining({ label: "Undo" }),
+    });
+    expect(options).not.toHaveProperty("style");
+  });
+
+  it("keeps standard, link, and error toast durations and timer styles", () => {
+    showToast("Undone.");
+    showToast("Saved.", { link: { label: "View", href: "/bags/1" } });
+    showToast("Couldn’t save.", { error: true });
+
+    expect(toastMock).toHaveBeenNthCalledWith(
+      1,
+      "Undone.",
+      expect.objectContaining({
+        duration: 4500,
+        style: "--toast-duration: 4500ms;",
+        class: "offroast-toast-open",
+      }),
+    );
+    expect(toastMock).toHaveBeenNthCalledWith(
+      2,
+      "Saved.",
+      expect.objectContaining({
+        duration: 6000,
+        style: "--toast-duration: 6000ms;",
+        class: "offroast-toast-open",
+      }),
+    );
+    expect(toastMock.error).toHaveBeenCalledWith(
+      "Error",
+      expect.objectContaining({
+        description: "Couldn’t save.",
+        duration: 6500,
+        style: "--toast-duration: 6500ms;",
+      }),
+    );
+    expect(toastMock.error.mock.calls[0][1].class).toBeUndefined();
+  });
+
+  it("respects an explicit duration override on undo toasts", () => {
+    showToast("El Paraiso opened.", {
+      undo: { type: "thaw", id: 9 },
+      duration: 12000,
+    });
+
+    expect(toastMock).toHaveBeenCalledWith(
+      "Opened",
+      expect.objectContaining({
+        id: "bag-9",
+        duration: 12000,
+        style: "--toast-duration: 12000ms;",
+        class: "offroast-toast-open",
+      }),
+    );
   });
 });
