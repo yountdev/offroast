@@ -6,7 +6,7 @@
   import Picker from "../bags/Picker.svelte";
   import Icon from "../Icon.svelte";
   import SettingToggles from "../SettingToggles.svelte";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   let {
     subscriptions,
@@ -25,6 +25,7 @@
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
   let confirmDelete = $state<number | null>(null);
   let formEl = $state<HTMLFormElement>();
+  let panelEl = $state<HTMLUListElement>();
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   let showEnded = $state(false);
@@ -58,6 +59,25 @@
           tax: moneyInput(sub.tax_cents || null),
         }
       : { ...blank };
+  }
+
+  async function requestDelete(id: number) {
+    confirmDelete = id;
+    await tick();
+    panelEl?.querySelector<HTMLButtonElement>(`[data-confirm-keep="${id}"]`)?.focus();
+  }
+
+  async function cancelDelete(id: number) {
+    if (busy) return;
+    confirmDelete = null;
+    await tick();
+    panelEl?.querySelector<HTMLButtonElement>(`[data-remove-sub="${id}"]`)?.focus();
+  }
+
+  function onConfirmKeydown(event: KeyboardEvent, id: number) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    void cancelDelete(id);
   }
 
   async function run(work: () => Promise<{ error?: { message: string } }>, message: string) {
@@ -126,7 +146,7 @@
 {#if tracking}<section class="settings-section">
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
-  <ul class="settings-panel">
+  <ul class="settings-panel" bind:this={panelEl}>
     {#each shownSubs as sub (sub.id)}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
@@ -144,29 +164,63 @@
                   </a>{/each}
               </span>{/if}
           </div>
-          <div class="settings-row-control">
-            <button type="button" class="row-action" disabled={busy} onclick={() => edit(sub)}>Edit</button>
-            <button
-              type="button"
-              class="row-action min-w-[4.75rem] justify-center"
-              disabled={busy}
-              onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`)}
-            >
-              {sub.active ? "Pause" : "Resume"}
-            </button>
-            {#if !sub.ended}<button type="button" class="row-action" disabled={busy} onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`)}>
-                End
-              </button>{/if}
-            {#if sub.boxes.length === 0}
-              {#if confirmDelete === sub.id}
-                <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}>
-                  Remove
-                </button>
-              {:else}
-                <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
+          <div
+            class="settings-row-control max-w-full flex-wrap justify-end"
+            role={confirmDelete === sub.id ? "group" : undefined}
+            aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : undefined}
+          >
+            {#if confirmDelete === sub.id}
+              <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
+              <button
+                type="button"
+                class="btn btn-small btn-danger"
+                disabled={busy}
+                aria-describedby={`confirm-remove-${sub.id}`}
+                onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                {busy ? "Removing…" : "Yes, remove"}
+              </button>
+              <button
+                type="button"
+                class="btn btn-small btn-quiet"
+                disabled={busy}
+                data-confirm-keep={sub.id}
+                aria-describedby={`confirm-remove-${sub.id}`}
+                onclick={() => cancelDelete(sub.id)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                Keep
+              </button>
+            {:else}
+              <button type="button" class="row-action" disabled={busy} onclick={() => edit(sub)}>Edit</button>
+              <button
+                type="button"
+                class="row-action min-w-[4.75rem] justify-center"
+                disabled={busy}
+                onclick={() => {
+                  confirmDelete = null;
+                  void run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`);
+                }}
+              >
+                {sub.active ? "Pause" : "Resume"}
+              </button>
+              {#if !sub.ended}<button
+                  type="button"
+                  class="row-action"
+                  disabled={busy}
+                  onclick={() => {
+                    confirmDelete = null;
+                    void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`);
+                  }}
+                >
+                  End
+                </button>{/if}
+              {#if sub.boxes.length === 0}
+                <button type="button" class="row-action" disabled={busy} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)}>Remove</button>
+              {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
+                <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
-            {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
-              <span class="row-action invisible" aria-hidden="true">Remove</span>
             {/if}
           </div>
         {/if}
@@ -182,7 +236,14 @@
       {/if}
     </li>
   </ul>
-  {#if ended.length > 0}<button type="button" class="row-action mt-2" onclick={() => (showEnded = !showEnded)}>
+  {#if ended.length > 0}<button
+      type="button"
+      class="row-action mt-2"
+      onclick={() => {
+        showEnded = !showEnded;
+        if (!showEnded && ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
+      }}
+    >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
   {#if error && editing === null}<p class="note note-error mt-2" role="alert">{error}</p>{/if}
