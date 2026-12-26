@@ -21,6 +21,17 @@ Open the bag and select **Add note**. Notes are for anything you want to remembe
 
 To find a note again, search in [History](app:/all). Notes are separate from tasting notes, which are the flavors you pick when you add or edit a bag.
 
+## How do I format a note?
+
+Type these as you write, and they're formatted once you save:
+
+- `- item` or `1. item` makes a list. Enter starts the next item, and Enter on an empty item ends the list. Start a line with spaces to keep it under its item, or to put a list inside a list.
+- `**bold**` and `*italic*`, or `__bold__` and `_italic_`
+- `# Heading` makes a bold line.
+- A web address becomes a link. To give it a name, type `[name](https://example.com)`.
+
+Everything else shows as you typed it. Select **Edit** to see the original text.
+
 ## How do I change the order of tasting notes?
 
 Edit the bag and drag a note to its new place. On a phone, hold the note for a moment first. You can also select a note, then use the Earlier and Later buttons or the arrow keys.

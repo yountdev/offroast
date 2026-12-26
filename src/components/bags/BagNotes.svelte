@@ -7,6 +7,8 @@
   import { formatDateTime } from "../../lib/ui";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { MAX_NOTE } from "../../shared/note";
+  import { continueList } from "../../shared/note-format";
+  import NoteText from "./NoteText.svelte";
 
   let { bag, notes, timeZone }: { bag: { id: number; created_at: string }; notes: BagNote[]; timeZone?: string } = $props();
 
@@ -123,9 +125,36 @@
     void focusButton(from, id === null ? "delete" : "confirm");
   }
 
-  /** Command or Control with Enter saves, since Enter alone starts a new line. */
-  function saveOnShortcut(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit();
+  /** Command or Control with Enter saves. Enter alone starts a new line, or the next item in a list. */
+  function onEnter(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
+    // Safari reports the Enter that finishes composing text as key code 229.
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    const box = event.currentTarget;
+    if (event.metaKey || event.ctrlKey) return box.form?.requestSubmit();
+    if (event.shiftKey || event.altKey || box.selectionStart !== box.selectionEnd) return;
+    const change = continueList(box.value, box.selectionStart);
+    if (!change) return;
+    event.preventDefault();
+    box.setSelectionRange(change.from, change.to);
+    // Only execCommand keeps the browser's undo working.
+    if (!document.execCommand?.(change.insert ? "insertText" : "delete", false, change.insert)) {
+      box.setRangeText(change.insert, change.from, change.to, "end");
+      box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    showCaret(box);
+  }
+
+  /** Browsers only scroll to the caret for their own typing. A copy that ends at the caret shows how far down it is. */
+  function showCaret(box: HTMLTextAreaElement) {
+    const copy = box.cloneNode() as HTMLTextAreaElement;
+    copy.removeAttribute("id");
+    copy.value = box.value.slice(0, box.selectionEnd);
+    copy.style.cssText = `position:absolute;visibility:hidden;field-sizing:fixed;min-height:0;height:0;width:${box.offsetWidth}px`;
+    box.after(copy);
+    const bottom = copy.scrollHeight;
+    copy.remove();
+    if (box.scrollTop + box.clientHeight < bottom) box.scrollTop = bottom - box.clientHeight;
+    box.scrollIntoView({ block: "nearest" });
   }
 
   const box = "field field-grow max-h-[40vh]";
@@ -147,7 +176,7 @@
         if (error?.at === "new") error = null;
         keepDraft();
       }}
-      onkeydown={saveOnShortcut}
+      onkeydown={onEnter}
     ></textarea>
     {#if error?.at === "new"}<p id="new-note-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
     <button type="submit" class="btn btn-small btn-quiet justify-self-start" disabled={busy || !draft.trim()}>Save note</button>
@@ -172,7 +201,7 @@
                 }}
                 onkeydown={(event) => {
                   if (event.key === "Escape" && edits[note.id].trim() === note.body) void stopEditing(note.id);
-                  saveOnShortcut(event);
+                  onEnter(event);
                 }}
               ></textarea>
               {#if error?.at === note.id}<p id="note-{note.id}-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
@@ -194,7 +223,7 @@
                 {/if}
               </span>
             </div>
-            <p class="m-0 mt-0.5 max-w-[70ch] text-body [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">{note.body}</p>
+            <NoteText text={note.body} />
             {#if error?.at === note.id}<p class="note note-error text-label" role="alert">{error.message}</p>{/if}
           {/if}
         </li>

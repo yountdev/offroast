@@ -55,7 +55,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | POST | `/bags/:id/freeze` | `{ mode?: "bag" \| "doses" }` |
 | POST | `/bags/:id/thaw` | |
 | PATCH, DELETE | `/freezes/:id` | |
-| GET, POST | `/bags/:id/notes` | Newest first. POST takes `{ body }`, plain text up to 5,000 characters, and answers `201` with the note. A bag holds 100 |
+| GET, POST | `/bags/:id/notes` | Newest first. POST takes `{ body }`, plain text up to 5,000 characters (the site shows simple markdown in it as formatting), and answers `201` with the note. A bag holds 100 |
 | PATCH, DELETE | `/notes/:id` | `{ body }`. Editing keeps `created_at` |
 | GET, PUT, DELETE | `/bags/:id/image` | PUT takes raw bytes with the image's `Content-Type`, up to 5 MB. GET is `no-cache` with an `ETag`; send `If-None-Match` for a `304` |
 | GET | `/bags/:id/image/candidates` | Photos found on the product page |
