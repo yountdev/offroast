@@ -196,9 +196,9 @@ describe("RewindDeck", () => {
     expect(screen.getByText(/Sey led your rotation/)).toBeTruthy();
 
     await user.click(screen.getByRole("switch", { name: "All cards" }));
-    expect(screen.getByText("2026 Tasting Card")).toBeTruthy();
-    expect(screen.getByText("If 2026 were a single bag")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Download PNG" })).toBeTruthy();
+    expect(screen.getByText("Your 2026 in coffee")).toBeTruthy();
+    expect(screen.getByText(/single bag/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save receipt" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "All cards" }).getAttribute("aria-checked")).toBe("true");
   });
 

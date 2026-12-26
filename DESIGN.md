@@ -97,6 +97,11 @@ typography:
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.2
+  receipt:
+    fontFamily: 'ui-monospace, Menlo, Consolas, "Liberation Mono", monospace'
+    fontSize: "0.9rem"
+    fontWeight: 400
+    lineHeight: 1.5
   rewind-heading:
     fontFamily: '"Schibsted Grotesk Variable", system-ui, sans-serif'
     fontSize: "clamp(1.45rem, 4vw, 1.85rem)"
@@ -271,7 +276,7 @@ The homepage (`src/components/landing/`) uses the app's tokens. Only these are i
 - **Type:** headlines are weight 600 with -0.04em tracking and fluid sizes (h1 `clamp(4rem, 7.25vw, 6.5rem)`, h2 via `--heading-size`). These display sizes are landing-only and stay out of the app ramp.
 - **Spacing (phones):** `--section-space` (`3.5rem`) above and below every section, `1rem` from heading to text, `1.75rem` from text to content.
 - **Motion:** one ease, `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`), for movement, with no overshoot. Short color fades use `ease-out`.
-- **Receipt:** paper `#fffdf8`, ink `#14120f` and a red pen circle `#bd4223` in both modes, because it's a printed object.
+- **Receipt:** paper `#fffdf8`, ink `#14120f` and a red pen circle `#bd4223` in both modes, because it's a printed object. Its text is set in the `receipt` monospace stack, with capitals only for labels.
 - **Illustration:** the rest comparison's frost blues and the bags' drop shadows belong to the bag artwork, not to UI chrome.
 
 ## Colors

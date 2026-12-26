@@ -23,6 +23,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-26",
+    date: "2026-12-26",
+    title: "A steadier Rewind",
+    highlights: [
+      {
+        lead: "Rewind is easier to read",
+        body: "Cards keep the same width from one to the next, highlights are easier to scan, and the last card sums up your year as a receipt.",
+        href: "/rewind",
+        linkLabel: "Open Rewind",
+      },
+    ],
+  },
+  {
     id: "2026-12-25",
     date: "2026-12-25",
     title: "Notes on bags",

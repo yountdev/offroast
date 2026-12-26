@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Bag } from "../src/lib/db/bags";
-import { availableRewindYears, buildRewind, formatRewindText, hasRewindHistory, isRewindSeason, pastRewindYears, rewindYearFor } from "../src/lib/rewind";
+import { availableRewindYears, buildRewind, buildRewindReceipt, formatRewindText, hasRewindHistory, isRewindSeason, pastRewindYears, rewindYearFor } from "../src/lib/rewind";
 
 let nextId = 1;
 function makeBag(overrides: Partial<Bag> = {}): Bag {
@@ -251,5 +251,58 @@ describe("hasRewindHistory", () => {
     expect(hasRewindHistory("2026-11-18", "2026-12-19")).toBe(true);
     expect(hasRewindHistory("2026-12-25", "2026-12-19")).toBe(false);
     expect(hasRewindHistory("2025-06-01", "2026-01-05")).toBe(true);
+  });
+});
+
+describe("buildRewindReceipt", () => {
+  const isoDay = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+
+  it("draws one bar per bag, grouped by month, with wider bars for bigger bags", () => {
+    const bags = [
+      makeBag({ roast_date: "2026-01-05", amount_g: 100 }),
+      makeBag({ roast_date: "2026-01-20", amount_g: 250 }),
+      makeBag({ roast_date: "2026-03-02", amount_g: 1000 }),
+    ];
+    const receipt = buildRewindReceipt(buildRewind(bags, 2026, 200, 2026));
+    expect(receipt.barcode?.unit).toBe("bag");
+    expect(receipt.barcode?.groups.map((g) => g.bars.length)).toEqual([2, 1]);
+    const weights = receipt.barcode!.groups.flatMap((g) => g.bars.map((b) => b.weight));
+    expect(weights).toEqual([0.4, 1, 4]);
+    expect(receipt.range).toBe("Jan 5 to Mar 2, 2026");
+  });
+
+  it("switches to one bar per week when there are too many bags to draw", () => {
+    const bags = Array.from({ length: 130 }, (_, i) => makeBag({ roast_date: isoDay(i * 2) }));
+    const receipt = buildRewindReceipt(buildRewind(bags, 2026, 200, 2026));
+    expect(receipt.barcode?.unit).toBe("week");
+    expect(receipt.barcode?.groups[0].bars.length).toBeLessThanOrEqual(53);
+    expect(receipt.barcode?.groups[0].bars.reduce((n, b) => n + b.weight, 0)).toBe(130);
+  });
+
+  it("leaves out lot lines with no data and keeps a single bag as one bar", () => {
+    const bag = makeBag({ roast_date: "2026-05-01", origin: null, processing: [], varietals: [] });
+    const receipt = buildRewindReceipt(buildRewind([bag], 2026, 200, 2026));
+    expect(receipt.lot.map((l) => l.label)).toEqual(["Roaster"]);
+    expect(receipt.range).toBeNull();
+    expect(receipt.lead).toBe("Your 2026 so far");
+    expect(receipt.items).toEqual([
+      { qty: "1", label: "Bag logged" },
+      { qty: "1", label: "Bag finished" },
+      { qty: "1", label: "Roaster" },
+    ]);
+    expect(receipt.barcode?.groups.flatMap((g) => g.bars)).toHaveLength(1);
+  });
+
+  it("spreads tied tasting notes across families and adds spend only when given", () => {
+    const n = (id: number, name: string, family: "pink" | "yellow" | "green") => ({ id, name, family });
+    const bags = [
+      makeBag({ tasting_notes: [n(1, "Jasmine", "pink"), n(2, "Rose", "pink"), n(3, "Lemon", "yellow"), n(4, "Mint", "green")] }),
+      makeBag({ tasting_notes: [n(1, "Jasmine", "pink"), n(2, "Rose", "pink"), n(3, "Lemon", "yellow"), n(4, "Mint", "green")] }),
+    ];
+    const report = buildRewind(bags, 2026, 200, 2026);
+    const receipt = buildRewindReceipt(report);
+    expect(new Set(receipt.notes.slice(0, 3).map((note) => note.family)).size).toBe(3);
+    expect(receipt.totals.map((l) => l.label)).toEqual(["Total coffee"]);
+    expect(buildRewindReceipt(report, 306_200).totals.at(-1)).toEqual({ label: "Spent", value: "$3,062" });
   });
 });
