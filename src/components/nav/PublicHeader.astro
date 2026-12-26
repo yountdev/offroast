@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import { pageMode } from "../../lib/auth/users";
 import Wordmark from "../landing/Wordmark.astro";
+import SkipLink from "./SkipLink.astro";
 import { normalizePath } from "./links";
 
 const open = (await pageMode(Astro.request, env.DB)) === "open";
@@ -16,7 +17,7 @@ const action = open ? { href: "/signup", label: "Create account" } : { href: "/d
 const current = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined);
 ---
 
-<a href="#main-content" class="skip">Skip to content</a>
+<SkipLink />
 <header data-site-header>
   <div class="bar">
     <a href="/" aria-label="Off Roast home" class="mark"><Wordmark /></a>
@@ -70,20 +71,6 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
 </script>
 
 <style>
-  .skip {
-    position: fixed;
-    top: 0.75rem;
-    left: 0.75rem;
-    z-index: 50;
-    padding: 0.5rem 0.75rem;
-    border-radius: 6px;
-    background: var(--color-surface);
-    box-shadow: var(--shadow-float);
-    color: var(--color-ink);
-    font-family: var(--font-ui);
-    font-weight: 600;
-  }
-  .skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header {
     position: relative;
     z-index: 10;

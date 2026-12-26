@@ -3,6 +3,7 @@ import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import Base from "../layouts/Base.astro";
 import DemoBanner from "../demo/DemoBanner.svelte";
 import AppHeader from "../components/nav/AppHeader.svelte";
+import SkipLink from "../components/nav/SkipLink.astro";
 import TabBar from "../components/nav/TabBar.svelte";
 import { MAIN_CLASS } from "../components/nav/links";
 
@@ -12,8 +13,8 @@ const preview = __DEMO_PREVIEW__;
 ---
 <Base demo counted title={preview ? `PR #${preview.pr}` : "Demo"}>
   <link slot="head" rel="preload" href={wasm} as="fetch" crossorigin />
-  <a id="demo-skip" href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float">Skip to content</a>
-  <header class="font-ui"><DemoBanner {preview} /></header>
+  <SkipLink id="demo-skip" />
+  <DemoBanner {preview} />
   <div id="demo-root">
     <div inert><AppHeader path="/" /></div>
     <main id="main-content" tabindex="-1" class={MAIN_CLASS}><p role="status">Opening the demo…</p></main>

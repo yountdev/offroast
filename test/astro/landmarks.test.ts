@@ -1,0 +1,79 @@
+import svelteRenderer from "@astrojs/svelte/server.js";
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { afterEach, expect, test, vi } from "vitest";
+
+vi.mock("cloudflare:workers", () => ({
+  env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } },
+}));
+vi.mock("../../src/lib/limits", () => ({ isReadOnly: async () => false }));
+vi.mock("../../src/lib/auth/passkeys", () => ({ passkeyRenameCode: async () => null }));
+vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
+
+async function renderAstro(modulePath: string, options: Parameters<AstroContainer["renderToString"]>[1] = {}) {
+  const { default: Component } = await import(/* @vite-ignore */ modulePath);
+  const container = await AstroContainer.create();
+  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
+  return container.renderToString(Component, options);
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("App layout renders a shared skip link and places VersionFooter outside main", async () => {
+  const html = await renderAstro("../../src/layouts/App.astro", {
+    locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
+    request: new Request("https://offroast.example/"),
+  });
+
+  expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+  const mainMatch = /<main id="main-content"[^>]*>([\s\S]*?)<\/main>/.exec(html);
+  expect(mainMatch).not.toBeNull();
+  expect(mainMatch![0]).toContain('tabindex="-1"');
+  expect(mainMatch![1]).not.toContain("<footer");
+  expect(html.slice(mainMatch!.index + mainMatch![0].length)).toContain("<footer");
+});
+
+test("demo page renders top-level DemoBanner aside without a header wrapper and uses demo-skip", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  const html = await renderAstro("../../src/pages/demo.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/demo"),
+  });
+
+  expect(html).toMatch(/<a[^>]+id="demo-skip"[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+  expect(html).not.toMatch(/<header[^>]*>\s*<aside/);
+  expect(html).toMatch(/<aside[^>]+aria-label="Demo mode"[^>]+class="[^"]*font-ui[^"]*"/);
+});
+
+test("guidelines page renders skip link before header and focusable main", async () => {
+  const html = await renderAstro("../../src/pages/guidelines.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/guidelines"),
+  });
+
+  const skipIdx = html.indexOf('href="#main-content"');
+  const headerIdx = html.indexOf("<header");
+  expect(skipIdx).toBeGreaterThan(-1);
+  expect(headerIdx).toBeGreaterThan(skipIdx);
+  expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+});
+
+test("AuthShell renders focusable main with and without hills", async () => {
+  for (const hills of [false, true]) {
+    const html = await renderAstro("../../src/layouts/AuthShell.astro", {
+      props: { title: "Sign in", hills },
+      locals: { session: null } as never,
+      request: new Request("https://offroast.example/login"),
+    });
+    expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+    expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+  }
+});
+
+test("Landing renders skip link and focusable main", async () => {
+  const html = await renderAstro("../../src/components/landing/Landing.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/"),
+  });
+  expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+  expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+});

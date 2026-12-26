@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import ToastHost from "../components/ToastHost.svelte";
 import AppHeader from "../components/nav/AppHeader.svelte";
+import SkipLink from "../components/nav/SkipLink.astro";
 import TabBar from "../components/nav/TabBar.svelte";
 import VersionFooter from "../components/nav/VersionFooter.svelte";
 import { MAIN_CLASS, normalizePath } from "../components/nav/links";
@@ -35,20 +36,15 @@ const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkey
 
 <Base title={title}>
   <AppRouter slot="head" />
-  <a
-    href="#main-content"
-    class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
-  >
-    Skip to content
-  </a>
+  <SkipLink />
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
   <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt} data-passkey-rename={passkeyRename}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}
     <slot />
-    <VersionFooter {path} client:visible />
   </main>
 
+  <VersionFooter {path} client:visible />
   <TabBar {path} />
   <ToastHost client:load transition:persist />
 </Base>
