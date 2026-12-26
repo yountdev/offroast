@@ -2,6 +2,7 @@
   import { WORDMARK } from "../shared/brand";
   import { demo, route } from "../lib/client";
   import Icon from "./Icon.svelte";
+  import LiveStatus from "./LiveStatus.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
@@ -191,6 +192,9 @@
   const activeFamily = $derived(hoveredFamily ?? pinnedFamily);
   const activeFamilyEntry = $derived(
     activeFamily ? (orderedFlavorFamilies.find((f) => f.family === activeFamily) ?? null) : null,
+  );
+  const flavorStatus = $derived(
+    activeFamilyEntry ? `${activeFamilyEntry.label}, ${plural(activeFamilyEntry.bags, "bag")}` : "",
   );
   const togglePinnedFamily = (fam: Family) => {
     pinnedFamily = pinnedFamily === fam ? null : fam;
@@ -841,8 +845,6 @@
                   {#if activeFamilyEntry}
                     <span
                       class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
-                      role="status"
-                      aria-live="polite"
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
                       <span class="min-w-0 truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
@@ -850,6 +852,7 @@
                   {:else}
                     <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
                   {/if}
+                  <LiveStatus message={flavorStatus} />
                 </div>
                 <div
                   role="group"

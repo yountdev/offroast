@@ -48,7 +48,7 @@
         </span>{/each}
     </span>
   </figcaption>
-  <p data-tip-out class="invisible mt-0 mb-1 min-h-[1.3rem] text-label text-muted" role="status" aria-live="polite"></p>
+  <p data-tip-out class="mt-0 mb-1 min-h-[1.3rem] text-label text-muted" role="status" aria-live="polite" aria-atomic="true"></p>
   {#if bars.length === 0}<p class="muted m-0 text-ui">No bags yet.</p>{/if}
   <div data-rows class="-mx-1.5 grid">
     {#each shown as bar}{@render row(bar)}{/each}
