@@ -1,6 +1,7 @@
 <script lang="ts">
   import { WORDMARK } from "../shared/brand";
   import { demo, route } from "../lib/client";
+  import { keyboardShortcutsEnabled, onKeyboardShortcutsChange } from "../lib/shortcuts";
   import Icon from "./Icon.svelte";
   import LiveStatus from "./LiveStatus.svelte";
   import { onMount, tick, untrack } from "svelte";
@@ -110,6 +111,7 @@
   let pinnedFamily = $state<Family | null>(null);
   let guessedRoasterId = $state<number | "skipped" | null>(null);
   let hydrated = $state(false);
+  let shortcutsEnabled = $state(keyboardShortcutsEnabled());
 
   let downloading = $state(false);
   let sharing = $state(false);
@@ -144,7 +146,15 @@
       // sessionStorage unavailable
     }
     canShare = canShareRewindCard();
+    shortcutsEnabled = keyboardShortcutsEnabled();
     hydrated = true;
+    const unsubscribeShortcuts = onKeyboardShortcutsChange((value) => {
+      shortcutsEnabled = value;
+    });
+    return () => {
+      unsubscribeShortcuts();
+      clearTimeout(statusTimer);
+    };
   });
 
   $effect(() => {
@@ -308,7 +318,7 @@
 
   function onKeydown(event: KeyboardEvent) {
     if (viewAll || slides.length === 0) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
     if (event.key === "ArrowRight") {
@@ -323,7 +333,11 @@
     } else if (event.key === "End") {
       event.preventDefault();
       goTo(slides.length - 1);
-    } else if (event.key === " " && !(target instanceof HTMLElement && target.matches("button, a, summary"))) {
+    } else if (
+      event.key === " " &&
+      shortcutsEnabled &&
+      !(target instanceof Element && target.closest("button, a, summary, [role='button'], [role='link'], [role='switch']"))
+    ) {
       event.preventDefault();
       if (index < slides.length - 1) goTo(index + 1);
     }
@@ -510,7 +524,7 @@
         <button
           type="button"
           class={`${index === slides.length - 1 ? "btn btn-quiet" : "btn"} justify-self-end`}
-          aria-keyshortcuts={index === slides.length - 1 ? undefined : "ArrowRight Space"}
+          aria-keyshortcuts={index === slides.length - 1 ? undefined : shortcutsEnabled ? "ArrowRight Space" : "ArrowRight"}
           onclick={next}
         >
           {index === slides.length - 1 ? "Replay" : "Next"}

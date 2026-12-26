@@ -19,9 +19,11 @@ export interface Settings {
   up_next_enabled: boolean;
   /** Explicit coffee name field on bags. On by default. */
   coffee_name_enabled: boolean;
+  /** Single-character keyboard shortcuts (n, o, /, and Rewind Space). On by default. */
+  keyboard_shortcuts_enabled: boolean;
 }
 
-const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false, up_next_enabled: true, coffee_name_enabled: true };
+const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false, up_next_enabled: true, coffee_name_enabled: true, keyboard_shortcuts_enabled: true };
 
 export async function getSettings(db: D1Database, userId: number): Promise<Settings> {
   const { results } = await db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId).all<{ key: string; value: string }>();
@@ -31,7 +33,7 @@ export async function getSettings(db: D1Database, userId: number): Promise<Setti
 export function parseSettings(results: { key: string; value: string }[]): Settings {
   const settings = { ...DEFAULTS };
   for (const { key, value } of results) {
-    if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled" || key === "up_next_enabled" || key === "coffee_name_enabled") settings[key] = value === "1";
+    if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled" || key === "up_next_enabled" || key === "coffee_name_enabled" || key === "keyboard_shortcuts_enabled") settings[key] = value === "1";
     else if ((key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") && Number.isFinite(Number(value))) settings[key] = Number(value);
   }
   return settings;

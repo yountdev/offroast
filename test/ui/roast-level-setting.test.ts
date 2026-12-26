@@ -55,6 +55,7 @@ const settings = (show_roast_level: boolean): Settings => ({
   coffee_name_enabled: true,
   price_tracking: false,
   agtron_enabled: false,
+  keyboard_shortcuts_enabled: true,
 });
 
 function renderStats(showRoastLevel: boolean) {

@@ -59,3 +59,16 @@
     ]}
   />
 </section>
+<section id="keyboard" class="settings-section">
+  <h2>Keyboard</h2>
+  <SettingToggles
+    items={[
+      {
+        key: "keyboard_shortcuts_enabled",
+        title: "Keyboard shortcuts",
+        hint: "Use n to add a bag, o to jump to Up next, / to search, and Space to advance Rewind.",
+        on: settings.keyboard_shortcuts_enabled,
+      },
+    ]}
+  />
+</section>
