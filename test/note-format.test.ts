@@ -33,6 +33,23 @@ it("reads web addresses, and leaves out punctuation after them", () => {
   expect(parseNote("[the **shop**](https://x.test/a_(b))!")).toEqual([text(link("https://x.test/a_(b)", "the ", strong("shop")), "!")]);
 });
 
+it("keeps a mark at the end of an address unless it closes an earlier one", () => {
+  const same = (url: string) => link(url, url);
+  const page = "https://x.test/_coffee_";
+  expect(parseNote(`${page} ${page}. (https://x.test/a*) https://x.test/a__`)).toEqual([
+    text(same(page), " ", same(page), ". (", same("https://x.test/a*"), ") ", same("https://x.test/a__")),
+  ]);
+  expect(parseNote("_https://x.test_ __https://x.test/_b___ ***https://x.test***")).toEqual([
+    text(em(same("https://x.test")), " ", strong(same("https://x.test/_b_")), " ", strong(em(same("https://x.test")))),
+  ]);
+  expect(parseNote("**see _https://x.test_** *a* https://x.test/b*")).toEqual([text(strong("see ", em(same("https://x.test"))), " ", em("a"), " ", same("https://x.test/b*"))]);
+});
+
+it("treats letters of every kind as part of a word", () => {
+  for (const note of ["हिन्दी_नाम_ x", "cafe\u0301_a_ b", "caf\u00e9_v2_\u{20bb7}野", "\u{20bb7}_a_ b", "コーヒー_a_ b", "кофе_a_ b", "cafe\u0301*a* b"]) expect(parseNote(note), note).toEqual([text(note)]);
+  expect(parseNote("_कॉफ़ी_ _cafe\u0301_")).toEqual([text(em("कॉफ़ी"), " ", em("cafe\u0301"))]);
+});
+
 it("never links to anything but http and https", () => {
   for (const note of [
     "[x](javascript:alert(1))", "[x](JaVaScRiPt:alert(1))", "[x]( javascript:alert(1))", "[x](java\tscript:alert(1))", "[x](data:text/html,<script>alert(1)</script>)",

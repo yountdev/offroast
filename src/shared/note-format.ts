@@ -119,6 +119,10 @@ const PIECES = new RegExp(
 /** Next to one of these a mark isn't formatting, as in 15g*2*3, finca_el_paraiso or x.test/_a_/b. */
 const WORD = { "*": /[\p{Script=Latin}\p{N}]/u, _: /[\p{L}\p{N}/]/u };
 
+/** The whole character before `at`, without accents stored as characters of their own. */
+const charBefore = (line: string, at: number) => /[^\p{M}]?\p{M}*$/u.exec(line.slice(Math.max(0, at - 16), at))![0] || " ";
+const charAfter = (line: string, at: number) => (at < line.length ? String.fromCodePoint(line.codePointAt(at)!) : " ");
+
 /** A link's name needs something to see in it, or its address would be hidden. */
 const VISIBLE = /[^\s*_\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
@@ -141,20 +145,34 @@ function webAddress(typed: string) {
   }
 }
 
-/** Leaves out punctuation after an address, and a closing bracket that has no opening one. */
-function trimAddress(url: string) {
+/** Sizes of the marks still open for each character. */
+type Open = Record<Marks["char"], number[]>;
+
+/** Which open mark a row of this many could close, or -1. */
+const matching = (sizes: number[], size: number) => (size === 3 ? sizes.length - 1 : sizes.lastIndexOf(size));
+
+/** Leaves out punctuation after an address, a closing bracket that has no opening one, and marks that could close earlier ones. */
+function trimAddress(url: string, marksOpen: Open) {
   let open = url.split("(").length - url.split(")").length;
   let end = url.length;
   for (; end > 0; end--) {
     const last = url[end - 1];
     if (last === ")" && open < 0) open++;
-    else if (!/[.,;:!?'*_\]]/.test(last)) break;
+    else if (last === "*" || last === "_") {
+      let from = end - 1;
+      while (url[from - 1] === last) from--;
+      const sizes = [...marksOpen[last]];
+      while (sizes.length && sizes.at(-1)! <= end - from) end -= sizes.pop()!;
+      if (end > from) break;
+      end = from + 1;
+    } else if (!/[.,;:!?'\]]/.test(last)) break;
   }
   return url.slice(0, end);
 }
 
 function parseInline(line: string, links = true): Inline[] {
   const pieces: Piece[] = [];
+  const marksOpen: Open = { "*": [], _: [] };
   let at = 0;
   PIECES.lastIndex = 0;
   for (let match = PIECES.exec(line); match; match = PIECES.exec(line)) {
@@ -162,13 +180,21 @@ function parseInline(line: string, links = true): Inline[] {
     const start = match.index;
     let end = PIECES.lastIndex;
     let piece: Piece = match[0];
+    const before = charBefore(line, start);
     if (marks) {
       const char = marks[0] as Marks["char"];
-      const before = line[start - 1] ?? " ";
-      const after = line[end] ?? " ";
-      if (marks.length <= 3) piece = { char, size: marks.length, opens: /\S/.test(after) && !WORD[char].test(before), closes: /\S/.test(before) && !WORD[char].test(after) };
-    } else if (raw === undefined && links && !(url ? /[\p{L}\p{N}]/u : /!/).test(line[start - 1] ?? "")) {
-      const typed = url ? trimAddress(url) : href;
+      const after = charAfter(line, end);
+      const size = marks.length;
+      if (size <= 3) {
+        const opens = /\S/.test(after) && !WORD[char].test(before);
+        const closes = /\S/.test(before) && !WORD[char].test(after);
+        piece = { char, size, opens, closes };
+        const match = closes ? matching(marksOpen[char], size) : -1;
+        if (match >= 0) marksOpen[char].length = match;
+        else if (opens) marksOpen[char].push(size);
+      }
+    } else if (raw === undefined && links && !(url ? /[\p{L}\p{N}]/u : /!/).test(before)) {
+      const typed = url ? trimAddress(url, marksOpen) : href;
       const address = webAddress(typed);
       if (url) end = start + typed.length;
       // parseInline shares PIECES, so its place is set again below.
