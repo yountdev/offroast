@@ -1,0 +1,15 @@
+---
+interface Props {
+  id?: string;
+}
+
+const { id } = Astro.props;
+---
+
+<a
+  {id}
+  href="#main-content"
+  class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:font-ui focus:font-semibold focus:text-ink focus:shadow-float"
+>
+  Skip to content
+</a>

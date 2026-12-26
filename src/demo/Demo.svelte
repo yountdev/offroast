@@ -268,7 +268,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
-  {#if screenData || error}<VersionFooter path={navPath} />{/if}
 </main>
+{#if screenData || error}<VersionFooter path={navPath} />{/if}
 <TabBar path={navPath} />
 <ToastHost />
