@@ -6,6 +6,7 @@ import TabBar from "../components/nav/TabBar.svelte";
 import VersionFooter from "../components/nav/VersionFooter.svelte";
 import { MAIN_CLASS, normalizePath } from "../components/nav/links";
 import { getSettings, rewindAvailable, type Settings } from "../lib/db/stats";
+import { passkeyRenameCode } from "../lib/auth/passkeys";
 import { isReadOnly } from "../lib/limits";
 import { isRewindSeason, rewindYearFor } from "../lib/rewind";
 import { todayIn } from "../shared/dates";
@@ -28,7 +29,7 @@ const showRewind = Astro.props.rewindInNav ?? Boolean(
   rewindSettings && rewindSettings.rewind_dismissed !== rewindYear && (await rewindAvailable(env.DB, userId, rewindSettings, today)),
 );
 const path = normalizePath(Astro.url.pathname);
-const readOnly = await isReadOnly(env.DB);
+const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkeyRenameCode(env.DB, userId).catch(() => null)]);
 ---
 
 
@@ -42,7 +43,7 @@ const readOnly = await isReadOnly(env.DB);
   </a>
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
-  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt}>
+  <main id="main-content" tabindex="-1" class={MAIN_CLASS} data-signed-in={createdAt} data-passkey-rename={passkeyRename}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}
     <slot />
     <VersionFooter {path} client:visible />
@@ -66,6 +67,7 @@ const readOnly = await isReadOnly(env.DB);
     flushQueuedToast();
   });
   document.addEventListener("astro:page-load", () => {
-    void renameSavedPasskeys(document.getElementById("main-content")?.dataset.signedIn);
+    const { signedIn, passkeyRename } = document.getElementById("main-content")?.dataset ?? {};
+    void renameSavedPasskeys(signedIn, passkeyRename);
   });
 </script>

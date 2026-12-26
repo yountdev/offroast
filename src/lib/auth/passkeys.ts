@@ -7,13 +7,16 @@ import {
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import type { RelyingParty } from "./config";
-import { base64url, randomToken } from "./crypto";
+import { base64url, randomToken, sha256 } from "./crypto";
 import { MINUTE, iso } from "./time";
 
 const CHALLENGE_TTL = 5 * MINUTE;
 const RP_NAME = "Off Roast";
 /** No vowels, 0, 1, I or L, so a code is easy to read and never spells a word. */
 const NAME_ALPHABET = "23456789BCDFGHJKMNPQRSTVWXYZ";
+
+/** Passkeys made since this have the permanent name. Older ones may show an email. */
+export const NAMED_SINCE = "2026-12-23T12:00:00.000Z";
 
 type ChallengeKind = "register" | "authenticate";
 
@@ -54,7 +57,18 @@ async function webauthnUserId(db: D1Database, userId: number) {
 /** What a browser needs to rename this user's passkeys. */
 export async function passkeyAccount(db: D1Database, userId: number) {
   const bytes = await webauthnUserId(db, userId);
-  return { userId: base64url(bytes), name: await passkeyAccountName(bytes) };
+  const userIdText = base64url(bytes);
+  const name = await passkeyAccountName(bytes);
+  return { userId: userIdText, name, code: await renameCode(userIdText, name) };
+}
+
+/** Stands for an account and its name in the browser, without giving away either. */
+export const renameCode = async (webauthnId: string, name: string) => (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
+
+/** The account's code if any of its passkeys may need renaming, otherwise null. */
+export async function passkeyRenameCode(db: D1Database, userId: number): Promise<string | null> {
+  const old = await db.prepare("SELECT 1 FROM passkeys WHERE user_id = ? AND created_at < ? LIMIT 1").bind(userId, NAMED_SINCE).first();
+  return old ? (await passkeyAccount(db, userId)).code : null;
 }
 
 async function saveChallenge(db: D1Database, kind: ChallengeKind, challenge: string, userId: number | null, now: number) {
