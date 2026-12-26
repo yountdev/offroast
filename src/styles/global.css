@@ -574,7 +574,10 @@
   .help-anchor {
     @apply absolute top-0 right-full pr-2 font-normal text-muted no-underline opacity-0 transition-opacity duration-100 motion-reduce:transition-none hover:text-ink;
   }
-  .help-doc h2:hover > .help-anchor {
+  .help-doc h2:hover > .help-anchor,
+  .help-doc h2:focus-within > .help-anchor,
+  .help-anchor:focus,
+  .help-anchor:focus-visible {
     @apply opacity-100;
   }
   .help-doc ul,
