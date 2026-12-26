@@ -1,4 +1,5 @@
 import { DAY, iso } from "../auth/time";
+import { readFamily } from "../../shared/enums";
 import { badRequest } from "./errors";
 
 /** Tables a native client can mirror, each keyed the way its tombstones are (migrations/0016_sync.sql and later). */
@@ -45,7 +46,7 @@ export async function changesSince(db: D1Database, userId: number, since: string
   return {
     cursor: (cursorRow.results[0] as { cursor: string }).cursor,
     full,
-    changes: Object.fromEntries(SYNC_TABLES.map((t, i) => [t, (tables[i].results as Record<string, unknown>[]).map(({ user_id: _, ...row }) => row)])) as Changes["changes"],
+    changes: Object.fromEntries(SYNC_TABLES.map((t, i) => [t, (tables[i].results as Record<string, unknown>[]).map(({ user_id: _, ...row }) => (t === "tags" ? { ...row, family: readFamily(row.family) } : row))])) as Changes["changes"],
     deleted: (tombstones.results as { tbl: SyncTable; row_key: string; deleted_at: string }[]).map((r) => ({ table: r.tbl, key: r.row_key, deleted_at: r.deleted_at })),
   };
 }

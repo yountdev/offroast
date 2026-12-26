@@ -40,8 +40,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Add a bag",
       },
       {
-        lead: "Tasting note families start closed",
-        body: "In Settings, open a family to see its notes, or search to find one.",
+        lead: "New tasting notes get their color automatically",
+        body: "Add a common note like Blueberry and it goes straight into a flavor family. Sweet and Tropical fruit are new, and Tea is now part of Tea & herbal.",
         href: "/settings/notes",
         linkLabel: "Tasting notes",
       },

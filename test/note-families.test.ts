@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { noteFamily } from "../src/shared/note-families";
+
+describe("families for new tasting notes", () => {
+  it.each([
+    ["Jasmine", "pink"],
+    ["Strawberry", "red"],
+    ["White grape", "orange"],
+    ["Mango", "tropical"],
+    ["Orange", "yellow"],
+    ["Black tea", "green"],
+    ["Lemon balm", "green"],
+    ["Red grape", "purple"],
+    ["Honey", "sweet"],
+    ["Dark chocolate", "brown"],
+  ])("knows %s", (name, family) => expect(noteFamily(name)).toBe(family));
+
+  it.each([
+    ["  BLUEBERRY ", "purple"],
+    ["Peaches", "orange"],
+    ["Hazelnuts", "brown"],
+    ["Wild blueberry", "purple"],
+    ["Blueberry-jam", "purple"],
+  ])("ignores capitals, plurals and words it doesn't know in %j", (name, family) => expect(noteFamily(name)).toBe(family));
+
+  it("goes by the longest name it knows", () => {
+    expect(noteFamily("Cherry")).toBe("red");
+    expect(noteFamily("Black cherry jam")).toBe("purple");
+    expect(noteFamily("Green apple candy")).toBe("orange");
+  });
+
+  it.each(["Chocolate covered strawberry", "Cherry cola", "Blueberry wine", "Rum raisin", "Funky", "Fermented mango", "Petrichor", "", "!?"])("leaves %j blank", (name) => expect(noteFamily(name)).toBeNull());
+});

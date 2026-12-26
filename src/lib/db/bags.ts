@@ -1,10 +1,12 @@
 import { bagTitle, hasBagIdentity, type BagTitleFields } from "../../shared/bag-title";
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
 import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
+import { noteFamily } from "../../shared/note-families";
 import { findRoaster } from "../../shared/roaster-catalog";
 import { parseSettings } from "./stats";
 import { REST_KEYS } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
+import { familySql } from "./family";
 import { badRequest, conflict, notFound } from "./errors";
 import { prepareOrder } from "./pricing";
 
@@ -160,7 +162,7 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
       .bind(...where.params),
     db
       .prepare(
-        `SELECT bt.bag_id, t.id, t.kind, t.name, t.family
+        `SELECT bt.bag_id, t.id, t.kind, t.name, ${familySql("t.family")} AS family
            FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
           WHERE bt.bag_id IN (${ids})
           ORDER BY bt.position IS NULL, bt.position, t.name COLLATE NOCASE`,
@@ -317,7 +319,8 @@ function upsertLookups(db: D1Database, userId: number, values: Partial<Record<Lo
 
 function linkTags(db: D1Database, userId: number, bagIdSql: string, bagIdParams: unknown[], kind: TagKind, names: string[]) {
   return names.flatMap((name, i) => [
-    db.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, ?, ?) ON CONFLICT (user_id, kind, name) DO NOTHING").bind(userId, kind, name),
+    // Only a new note gets a family. One that exists keeps its own, or none.
+    db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, kind, name) DO NOTHING").bind(userId, kind, name, kind === "tasting_note" ? noteFamily(name) : null),
     db
       .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT ?, ${bagIdSql}, id, ? FROM tags WHERE user_id = ? AND kind = ? AND name = ?`)
       .bind(userId, ...bagIdParams, kind === "tasting_note" ? i : null, userId, kind, name),

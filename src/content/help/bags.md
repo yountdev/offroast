@@ -27,6 +27,12 @@ Edit the bag and drag a note to its new place. On a phone, hold the note for a m
 
 Notes stay in the order you give them, and cards on the Board show the first three. Processes and varieties are always alphabetical.
 
+## How do tasting notes get their colors?
+
+Each color is a flavor family: Floral, Red fruit, Orchard fruit, Tropical fruit, Citrus, Tea & herbal, Dark fruit, Sweet, or Cocoa & spice. Off Roast picks one when you first add a common note, such as “Blueberry”. If it isn’t sure, the note has no color.
+
+To change a note’s family, or remove it, go to [Settings, Tasting notes](app:/settings/notes). Off Roast won’t change a family you picked.
+
 ## Why are there origins, processes and varieties I never added?
 
 They're common choices, listed below your own to save typing. A suggestion joins your lists in Settings once you save a bag with it.

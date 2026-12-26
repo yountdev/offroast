@@ -1,4 +1,5 @@
 import { notFound } from "./errors";
+import { familySql } from "./family";
 
 const KEEP_DAYS = 30;
 const COLUMNS = ["name", "state", "caffeine", "decaf_method", "low_caf_reason", "product_url", "region", "producer", "farm", "amount_g", "roast_date", "roast_level", "agtron", "rest_days", "opened_on", "emptied_on", "item_cents", "created_at"];
@@ -63,7 +64,7 @@ export async function restoreBag(db: D1Database, userId: number, id: number): Pr
   const results = await db.batch([
     step(`INSERT INTO roasters (user_id, name, rest_min_days) SELECT d.user_id, d.bag ->> 'roaster', d.bag ->> 'roaster_rest' ${from} AND d.bag ->> 'roaster' IS NOT NULL ON CONFLICT (user_id, name) DO NOTHING`),
     step(`INSERT INTO origins (user_id, name) SELECT d.user_id, d.bag ->> 'origin' ${from} AND d.bag ->> 'origin' IS NOT NULL ON CONFLICT (user_id, name) DO NOTHING`),
-    step(`INSERT INTO tags (user_id, kind, name, family) SELECT d.user_id, j.value ->> 'kind', j.value ->> 'name', j.value ->> 'family' ${eachTag} WHERE d.user_id = ?1 AND d.id = ?2 ON CONFLICT (user_id, kind, name) DO NOTHING`),
+    step(`INSERT INTO tags (user_id, kind, name, family) SELECT d.user_id, j.value ->> 'kind', j.value ->> 'name', ${familySql("j.value ->> 'family'")} ${eachTag} WHERE d.user_id = ?1 AND d.id = ?2 ON CONFLICT (user_id, kind, name) DO NOTHING`),
     step(
       `INSERT INTO bags (id, user_id, image_key, image_bytes, roaster_id, origin_id, order_id, ${COLUMNS.join(", ")})
        SELECT CASE WHEN EXISTS (SELECT 1 FROM bags WHERE id = d.bag_id) THEN NULL ELSE d.bag_id END, d.user_id, d.image_key, d.image_bytes,

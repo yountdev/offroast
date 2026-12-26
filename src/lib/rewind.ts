@@ -1,4 +1,5 @@
 import type { BagState } from "../shared/rest";
+import { readFamily } from "../shared/enums";
 import type { Family } from "../shared/schemas";
 import { bagTitle } from "../shared/bag-title";
 import type { Bag } from "./db/bags";
@@ -289,7 +290,6 @@ function derivePersona(input: {
   if (dominant) {
     switch (dominant.family) {
       case "pink":
-      case "blue":
         return {
           title: "The Clarity Purist",
           summary: `${dominant.label} notes led ${plural(dominant.bags, "bag")}${topProcess.includes("washed") ? " with washed lots at the top" : ""}. You went for light, tea-like cups.`,
@@ -297,6 +297,7 @@ function derivePersona(input: {
         };
       case "yellow":
       case "orange":
+      case "tropical":
         return {
           title: "The Bright-Cup Chaser",
           summary: `${dominant.label} notes anchored your year across ${plural(dominant.bags, "bag")} of bright, sweet coffee.`,
@@ -309,6 +310,7 @@ function derivePersona(input: {
           summary: `${dominant.label} notes showed up in ${plural(dominant.bags, "bag")}, most of them juicy and loud.`,
           dominantFamily: dominant.family,
         };
+      case "sweet":
       case "brown":
         return {
           title: "The Comfort Dialer",
@@ -449,11 +451,12 @@ export function buildRewind(
     const famCounts = new Map<Family, Set<number>>();
     for (const bag of seasonBags) {
       for (const note of bag.tasting_notes) {
-        if (!note.family) continue;
-        let set = famCounts.get(note.family);
+        const family = readFamily(note.family);
+        if (!family) continue;
+        let set = famCounts.get(family);
         if (!set) {
           set = new Set<number>();
-          famCounts.set(note.family, set);
+          famCounts.set(family, set);
         }
         set.add(bag.id);
       }
@@ -474,14 +477,15 @@ export function buildRewind(
   const familyBagSets = new Map<Family, Set<number>>();
   for (const bag of bags) {
     for (const note of bag.tasting_notes) {
-      const prev = noteMap.get(note.id) ?? { id: note.id, name: note.name, family: note.family, bags: 0 };
+      const family = readFamily(note.family);
+      const prev = noteMap.get(note.id) ?? { id: note.id, name: note.name, family, bags: 0 };
       prev.bags += 1;
       noteMap.set(note.id, prev);
-      if (note.family) {
-        let set = familyBagSets.get(note.family);
+      if (family) {
+        let set = familyBagSets.get(family);
         if (!set) {
           set = new Set<number>();
-          familyBagSets.set(note.family, set);
+          familyBagSets.set(family, set);
         }
         set.add(bag.id);
       }

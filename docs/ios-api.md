@@ -62,7 +62,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | POST | `/bags/:id/image/url` | `{ imageUrl }` |
 | POST | `/bags/:id/image/refresh` | Re-scrape the product page |
 | GET | `/options` | Roasters, origins, tags. Only saved ones: the common origins, processes and varieties the web form suggests are in `src/shared/starter-options.ts`, and a suggestion is saved by sending its name on a bag |
-| PATCH, DELETE | `/options/:table/:id` | |
+| PATCH, DELETE | `/options/:table/:id` | PATCH takes `name`, and `family` for tasting notes. See Note families |
 | POST | `/options/:table/:id/merge` | `{ into }` |
 | POST | `/options/undo-merge` | |
 | GET | `/stats` | |
@@ -80,6 +80,26 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | GET | `/changes?since=<cursor>` | See below |
 
 Uploads are raw bytes, not multipart: Astro refuses form posts that have no `Origin`, and URLSession sends none. HEIC is refused with `415`, since most browsers can't show it; convert to JPEG first (`UIImage.jpegData`).
+
+## Note families
+
+A tasting note's `family` is one of the values below, or null. The value is only an identifier, not the color to show.
+
+| `family` | Name |
+| --- | --- |
+| `pink` | Floral |
+| `red` | Red fruit |
+| `orange` | Orchard fruit |
+| `tropical` | Tropical fruit |
+| `yellow` | Citrus |
+| `green` | Tea & herbal |
+| `purple` | Dark fruit |
+| `sweet` | Sweet |
+| `brown` | Cocoa & spice |
+
+More can be added, so show one you don't know as no family. `blue` was Tea, which is now part of Tea & herbal. The API never sends it, and saves it as `green`.
+
+A note gets a family when a bag first uses it, if the server knows its name (`src/shared/note-families.ts`). A PATCH can change or clear it, and it stays that way.
 
 ## Errors
 

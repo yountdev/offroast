@@ -1,6 +1,8 @@
 import { byName, mergeSpellings } from "../../shared/text-values";
+import { readFamily } from "../../shared/enums";
 import type { Family, MergeUndo, OptionTable, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
+import { familySql } from "./family";
 
 export interface OptionCount {
   id: number;
@@ -59,7 +61,7 @@ export async function listOptions(db: D1Database, userId: number): Promise<Optio
     lookupCounts(db, userId, "roasters"),
     lookupCounts(db, userId, "origins"),
     db.prepare(
-      `SELECT t.id, t.kind, t.name, t.family, count(bt.bag_id) AS bags FROM tags t
+      `SELECT t.id, t.kind, t.name, ${familySql("t.family")} AS family, count(bt.bag_id) AS bags FROM tags t
          LEFT JOIN bag_tags bt ON bt.tag_id = t.id
         WHERE t.user_id = ?
         GROUP BY t.id ORDER BY t.kind, t.name COLLATE NOCASE`,
@@ -198,7 +200,7 @@ export async function mergeOption(
   }
 
   const restored: MergeUndo["from"] = { id: from.id, name: from.name };
-  if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: snapshot?.family ?? null });
+  if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: readFamily(snapshot?.family) });
   if (input.table === "roasters") restored.rest_min_days = snapshot?.rest_min_days ?? null;
   return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added, ...(positions && { positions }) } };
 }

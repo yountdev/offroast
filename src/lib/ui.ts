@@ -4,22 +4,25 @@ import { FAMILIES, type CaffeineLevel, type Family } from "../shared/enums";
 export const FAMILY_LABEL: Record<Family, string> = {
   pink: "Floral",
   red: "Red fruit",
-  orange: "Stone fruit",
+  orange: "Orchard fruit",
+  tropical: "Tropical fruit",
   yellow: "Citrus",
-  blue: "Tea",
-  green: "Green & herbal",
-  purple: "Dark berry",
-  brown: "Sweet & spice",
+  green: "Tea & herbal",
+  purple: "Dark fruit",
+  sweet: "Sweet",
+  brown: "Cocoa & spice",
 };
 
+// The stored value isn't the color: Tea & herbal is stored as `green` and shown in olive.
 export const FAMILY_TONE = {
   pink: "pink",
   red: "red",
   orange: "orange",
+  tropical: "green",
   yellow: "yellow",
-  blue: "olive",
-  green: "green",
+  green: "olive",
   purple: "purple",
+  sweet: "teal",
   brown: "brown",
 } as const satisfies Record<Family, string>;
 

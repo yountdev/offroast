@@ -296,7 +296,7 @@ Warm ink and stone neutrals, one terracotta accent, and tint families for bag st
 
 ### Semantic State & Tasting Tones
 - **State Marks** (`mark-sealed`, `mark-open`, `mark-frozen`, `mark-empty`): one per bag state, Sealed (blue), Open (green), Frozen (purple) and Empty (warm gray). They drive the chip fills and the board column backgrounds, which mix 35% of the state tone into the page.
-- **Flavor Family Tones**: ten foreground/background/bar tone utilities (`blue`, `olive`, `purple`, `green`, `gray`, `red`, `pink`, `yellow`, `orange`, `brown`) with contrast of at least 5.4:1 in light mode and 7.1:1 in dark mode. Chips use `--tone-fg` and `--tone-bg`; chart bars and spectrum legends use `--tone-bar`. Tea maps to `olive` so `blue` stays exclusive to Sealed.
+- **Flavor Family Tones**: eleven foreground/background/bar tone utilities (`blue`, `olive`, `teal`, `purple`, `green`, `gray`, `red`, `pink`, `yellow`, `orange`, `brown`) with contrast of at least 5.4:1 in light mode and 7.1:1 in dark mode. Chips use `--tone-fg` and `--tone-bg`; chart bars and spectrum legends use `--tone-bar`. The nine families are Floral (`pink`), Red fruit (`red`), Orchard fruit (`orange`), Tropical fruit (`green`), Citrus (`yellow`), Tea & herbal (`olive`), Dark fruit (`purple`), Sweet (`teal`) and Cocoa & spice (`brown`). `blue` stays exclusive to Sealed. A family's stored value isn't always its tone, so go through `FAMILY_TONE`.
 - **Roast Ramp** (`--color-roast-1` to `--color-roast-7`): seven warm browns, lightest for Ultralight through darkest for Dark, used only in the Stats roast level chart. Steps are spaced at equal contrast, and dark mode keeps the same order on lighter steps.
 
 ### Named Rules

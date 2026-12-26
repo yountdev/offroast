@@ -31,6 +31,8 @@ export function backupToSql(file) {
   for (const [table, columns] of TABLES) {
     for (const row of file[table] ?? []) {
       const value = (c) => {
+        // Tea joined Tea & herbal.
+        if (table === "tags" && c === "family" && row[c] === "blue") return "green";
         if (table === "bags" && c === "caffeine") return row[c] ?? "regular";
         if (table === "freezes" && c === "mode") return row[c] ?? "bag";
         if (table === "subscriptions" && c === "ended") return row[c] ?? 0;

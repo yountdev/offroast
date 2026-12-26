@@ -8,7 +8,7 @@
   import { composedBagTitle } from "../shared/bag-title";
   import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../shared/rest-window";
-  import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES } from "../shared/enums";
+  import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, readFamily } from "../shared/enums";
   import { sameText } from "../shared/text-values";
   import type { loadHistory } from "./History";
   export let data: Awaited<ReturnType<typeof loadHistory>>;
@@ -24,7 +24,7 @@
   const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
   const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
   const level = settings.show_roast_level ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null;
-  const family = FAMILIES.find((f) => f === params.get("family")) ?? null;
+  const family = readFamily(params.get("family"));
   const roaster = num("roaster");
   const origin = num("origin");
   const text = (key: string) => (params.get(key) ?? "").trim() || null;
