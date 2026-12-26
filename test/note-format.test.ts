@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { continueList, parseNote, type Block, type Inline } from "../src/shared/note-format";
+import { continueList, parseNote, styleNote, type Block, type Inline } from "../src/shared/note-format";
 
 const text = (...children: Inline[]): Block => ({ type: "text", children });
 const strong = (...children: Inline[]): Inline => ({ type: "strong", children });
@@ -141,4 +141,34 @@ it("continues a list on Enter, and ends it on an empty item", () => {
   expect(enter("- a\n- |")).toBe("- a\n|");
   expect(enter("- a\n- |\n- b")).toBe("- a\n|\n- b");
   for (const note of ["a|", "|- a", "-| a", "- - -|", "-5 clicks|", "- a\n  under|", "#1|", "|"]) expect(enter(note), note).toBeNull();
+});
+
+/** Marks in {}, bold in b(), italic in i(). */
+const styled = (note: string) =>
+  styleNote(note)
+    .map(({ text, mark, strong, em }) => {
+      const inner = mark ? `{${text}}` : text;
+      return `${strong ? "b(" : ""}${em ? "i(" : ""}${inner}${em ? ")" : ""}${strong ? ")" : ""}`;
+    })
+    .join("");
+
+it("points out the formatting in a note as it's typed, without changing the text", () => {
+  expect(styled("# Brew **plan**")).toBe("{# }Brew {**}b(plan){**}");
+  expect(styled("1. _a_ __b__ ***c***\n   - d\n     e")).toBe("{1. _}i(a){_} {__}b(b){__} {***}b(i(c)){***}\n   {- }d\n     e");
+  expect(styled("**a *b***")).toBe("{**}b(a )b({*})b(i(b))b({*}){**}");
+  expect(styled("[the **shop**](https://x.test) https://x.test/_a_")).toBe("{[}the {**}b(shop){**](https://x.test)} https://x.test/_a_");
+  for (const note of ["**a", "15g*2*3", "finca_el_paraiso", "- - -", "#1", "```\n**a**\n```", "[x](javascript:alert(1))", "\\*a\\*"]) expect(styled(note), note).toBe(note);
+});
+
+it("only points out what the saved note formats, and keeps every character", () => {
+  const bits = ["a", " ", "\n", "*", "**", "***", "_", "__", "- ", "  ", "1. ", "# ", "`", "```", "[z](https://q.test)", "https://x.test", "[", "](", "é", "👩‍🍳"];
+  let seed = 11;
+  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const formatted = (blocks: Block[]): boolean => blocks.some((b) => b.type !== "text" || b.children.some((c) => typeof c === "object" && (c.type !== "link" || words(c.children) !== c.href)));
+  for (let run = 0; run < 5000; run++) {
+    const note = Array.from({ length: 1 + next(14) }, () => bits[next(bits.length)]).join("");
+    const runs = styleNote(note);
+    expect(runs.map((r) => r.text).join("")).toBe(note);
+    expect(runs.some((r) => r.mark), JSON.stringify(note)).toBe(formatted(parseNote(note)));
+  }
 });

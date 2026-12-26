@@ -324,10 +324,61 @@
     @apply disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted disabled:opacity-75;
     @apply aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger;
   }
-  /* Grows with its text where the browser can, and has a drag handle everywhere else. */
-  textarea.field-grow {
-    @apply block resize-y py-2 leading-normal;
-    field-sizing: content;
+  /* A textarea with a copy of its text on top. The two must wrap alike, so they share every rule that affects width. */
+  .note-box {
+    --note-mark: color-mix(in srgb, var(--color-muted) 80%, var(--color-surface));
+    @apply block max-h-[40vh] resize-y overflow-y-auto p-0;
+    @apply has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-1 has-[:focus-visible]:outline-accent;
+    @apply has-[[aria-invalid=true]]:border-danger has-[[aria-invalid=true]:focus-visible]:outline-danger;
+  }
+  .note-box-text {
+    @apply grid min-h-full;
+    font-kerning: none;
+    font-variant-ligatures: none;
+  }
+  .note-box-text > * {
+    @apply col-start-1 row-start-1 m-0 min-w-0 border-0 bg-transparent px-[0.85rem] py-2 leading-normal break-words whitespace-pre-wrap;
+    tab-size: 4;
+  }
+  .note-box-text > textarea {
+    @apply block size-full min-h-0 resize-none overflow-hidden outline-none placeholder:text-[color-mix(in_srgb,var(--color-muted)_84%,var(--color-surface))];
+    font: inherit;
+    line-height: 1.5;
+    color: inherit;
+  }
+  .note-box-text > div {
+    @apply pointer-events-none invisible;
+    padding-inline: calc(0.85rem + var(--hidden-padding, 0px));
+  }
+  .note-box[data-ready] .note-box-text > div {
+    @apply visible;
+  }
+  .note-box[data-ready] textarea:not(:placeholder-shown) {
+    caret-color: var(--color-ink);
+    -webkit-text-fill-color: transparent;
+  }
+  .note-mark {
+    color: var(--note-mark);
+  }
+  /* Real bold is wider than regular, which would push the text away from the cursor. */
+  .note-strong:not(.note-mark) {
+    -webkit-text-stroke: 0.035em currentColor;
+  }
+  .note-box[data-slants] .note-em:not(.note-mark) {
+    font-style: italic;
+  }
+  @media (prefers-color-scheme: dark) {
+    .note-box {
+      --note-mark: color-mix(in srgb, var(--color-muted) 70%, var(--color-surface));
+    }
+  }
+  @media (forced-colors: active) {
+    .note-box[data-ready] .note-box-text > div {
+      @apply invisible;
+    }
+    .note-box[data-ready] textarea:not(:placeholder-shown) {
+      -webkit-text-fill-color: currentColor;
+    }
   }
   .field-small {
     @apply min-h-[2.1rem] w-auto text-ui pointer-coarse:min-h-11 pointer-coarse:text-base;

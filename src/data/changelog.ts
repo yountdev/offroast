@@ -46,6 +46,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Tasting notes",
       },
     ],
+    improvements: ["The note box shows bold and italic as you type."],
   },
   {
     id: "2026-12-24",
