@@ -304,16 +304,16 @@
     @apply disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-quiet {
-    @apply border-field bg-transparent text-ink hover:bg-sunken;
+    @apply border-line bg-transparent text-ink hover:bg-sunken;
   }
   .btn-danger {
-    @apply border-field bg-transparent text-danger hover:bg-sunken;
+    @apply border-line bg-transparent text-danger hover:bg-sunken;
   }
   .btn-small {
     @apply min-h-[2.1rem] px-3 text-ui pointer-coarse:min-h-11;
   }
   .view-switch {
-    @apply inline-flex min-h-[2.1rem] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-field bg-surface px-3 font-ui text-ui text-muted transition-colors duration-100 hover:border-muted hover:text-ink aria-checked:text-ink motion-reduce:transition-none pointer-coarse:min-h-11;
+    @apply inline-flex min-h-[2.1rem] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 font-ui text-ui text-muted transition-colors duration-100 hover:border-muted hover:text-ink aria-checked:text-ink motion-reduce:transition-none pointer-coarse:min-h-11;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
   .view-switch-track {

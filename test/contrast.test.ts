@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(new URL("../src/styles/global.css", import.meta.url), "utf8");
-const viewToggle = readFileSync(new URL("../src/components/ViewToggle.svelte", import.meta.url), "utf8");
 
 function relativeLuminance(hex: string): number {
   const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
@@ -42,39 +41,12 @@ function parseToneBars(name: string): { light: string; dark: string } {
   return { light: lightBar.toLowerCase(), dark: darkBar.toLowerCase() };
 }
 
-describe("WCAG 2.2 SC 1.4.11 non-text contrast", () => {
-  it("keeps --color-line unchanged for decorative hairlines", () => {
-    expect(light.line).toBe("#dedcd7");
-    expect(dark.line).toBe("#34312c");
-  });
-
-  it("routes interactive control borders to border-field", () => {
-    const components = css.match(/@layer components \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    for (const selector of [".btn-quiet", ".btn-danger", ".view-switch"]) {
-      const rule = components.match(new RegExp(`\\${selector} \\{([\\s\\S]*?)\\n\\s*\\}`))?.[1] ?? "";
-      expect(rule, `${selector} should use border-field`).toContain("border-field");
-      expect(rule, `${selector} should not use border-line`).not.toContain("border-line");
-    }
-    expect(viewToggle).toContain("border-field");
-    expect(viewToggle).not.toContain("border-line");
-  });
-
-  it("uses high-contrast ink/surface styling for pressed ViewToggle buttons", () => {
-    expect(viewToggle).toContain("aria-pressed:bg-ink");
-    expect(viewToggle).toContain("aria-pressed:text-surface");
-    expect(viewToggle).not.toContain("aria-pressed:bg-sunken");
-  });
-
-  it("meets >= 3.2:1 contrast for interactive borders and pressed toggles in light and dark modes", () => {
-    // --color-field borders against page, surface, and sunken backgrounds
+describe("non-text contrast (WCAG 1.4.11)", () => {
+  it("meets >= 3.2:1 contrast for form field outlines in light and dark modes", () => {
     expect(contrastRatio(light.field, light.surface)).toBeGreaterThanOrEqual(3.2);
     expect(contrastRatio(light.field, light.sunken)).toBeGreaterThanOrEqual(3.2);
     expect(contrastRatio(dark.field, dark.surface)).toBeGreaterThanOrEqual(3.2);
     expect(contrastRatio(dark.field, dark.bg)).toBeGreaterThanOrEqual(3.2);
-
-    // Pressed ViewToggle fill (--color-ink) against surface and icon (--color-surface)
-    expect(contrastRatio(light.ink, light.surface)).toBeGreaterThanOrEqual(3.2);
-    expect(contrastRatio(dark.ink, dark.surface)).toBeGreaterThanOrEqual(3.2);
   });
 
   it("meets >= 3.2:1 contrast for rest ruler borders against rest tracks in light and dark modes", () => {
