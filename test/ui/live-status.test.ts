@@ -83,7 +83,7 @@ describe("announceInRegion", () => {
     expect(el.textContent).toBe("");
   });
 
-  it("clears and re-applies repeated identical messages on the next animation frame", () => {
+  it("re-announces a repeated message only when asked, on the next animation frame", () => {
     const frames: FrameRequestCallback[] = [];
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       frames.push(cb);
@@ -96,6 +96,10 @@ describe("announceInRegion", () => {
     expect(el.textContent).toBe("Couldn’t open bag.");
 
     announceInRegion(el, "Couldn’t open bag.");
+    expect(el.textContent).toBe("Couldn’t open bag.");
+    expect(frames).toHaveLength(0);
+
+    announceInRegion(el, "Couldn’t open bag.", { reannounce: true });
     expect(el.textContent).toBe("");
     expect(frames).toHaveLength(1);
 
@@ -237,6 +241,33 @@ describe("RoasterChart live region", () => {
     await user.tab();
     expect(status.classList.contains("invisible")).toBe(false);
     expect(status.textContent).toBe("");
+  });
+
+  it("does not blank or re-announce when moving the pointer between parts of one row", () => {
+    const bars = [{ id: 1, name: "Sey", total: 3, counts: { open: 1, sealed: 2, frozen: 0, empty: 0 } }];
+    const { container } = render(RoasterChart, { props: { bars } });
+    initChart();
+
+    const status = screen.getByRole("status");
+    const row = container.querySelector<HTMLElement>("[data-row]")!;
+    const children = [...row.querySelectorAll<HTMLElement>("*")];
+    expect(children.length).toBeGreaterThanOrEqual(2);
+
+    const raf = vi.spyOn(window, "requestAnimationFrame");
+    const firePointerOver = (target: Element) => {
+      const event = new Event("pointerover", { bubbles: true });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      target.dispatchEvent(event);
+    };
+
+    firePointerOver(children[0]!);
+    expect(status.textContent).toBe("Sey: 3 bags (2 sealed, 1 open)");
+
+    firePointerOver(children[1]!);
+    expect(status.textContent).toBe("Sey: 3 bags (2 sealed, 1 open)");
+    expect(raf).not.toHaveBeenCalled();
+
+    raf.mockRestore();
   });
 });
 

@@ -29,8 +29,9 @@ function scheduleNextFrame(region: HTMLElement, fn: () => void) {
 
 /**
  * Updates a persistent ARIA live region without toggling display or visibility.
- * Clears and re-applies text on the next animation frame when re-announcing an
- * identical message so VoiceOver and NVDA announce repeated errors reliably.
+ * With `reannounce`, clears and re-applies the text on the next animation frame
+ * so VoiceOver and NVDA announce a repeated identical error. Otherwise an
+ * unchanged message is left alone, so hovering within one chart row stays quiet.
  */
 export function announceInRegion(
   region: HTMLElement | null | undefined,
@@ -45,7 +46,7 @@ export function announceInRegion(
     return;
   }
 
-  if (region.textContent === message || options?.reannounce) {
+  if (options?.reannounce) {
     region.textContent = "";
     scheduleNextFrame(region, () => {
       region.textContent = message;
@@ -53,5 +54,5 @@ export function announceInRegion(
     return;
   }
 
-  region.textContent = message;
+  if (region.textContent !== message) region.textContent = message;
 }
