@@ -238,3 +238,18 @@ it("puts the flavor bar and its list in family order, however many bags each has
   expect(groups.length).toBeGreaterThanOrEqual(2);
   for (const group of groups) expect(group).toEqual([...FAMILIES]);
 });
+
+it("keeps flavor spectrum segment focus rings unclipped with outer-edge rounding", () => {
+  const { container } = render(RewindDeck, { props: { report: buildRewind(sampleBags(), 2026, 200, 2026) } });
+  const bar = container.querySelector('[role="group"].rewind-bar-x');
+  expect(bar).toBeTruthy();
+  expect(bar!.classList.contains("overflow-hidden")).toBe(false);
+  const segments = [...bar!.querySelectorAll("button")];
+  expect(segments.length).toBeGreaterThan(0);
+  for (const seg of segments) {
+    expect(seg.classList.contains("relative")).toBe(true);
+    expect(seg.classList.contains("first:rounded-s")).toBe(true);
+    expect(seg.classList.contains("last:rounded-e")).toBe(true);
+    expect(seg.classList.contains("focus-visible:z-10")).toBe(true);
+  }
+});
