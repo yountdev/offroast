@@ -63,7 +63,7 @@ export async function passkeyAccount(db: D1Database, userId: number) {
 }
 
 /** Stands for an account and its name in the browser, without giving away either. */
-const renameCode = async (webauthnId: string, name: string) => (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
+export const renameCode = async (webauthnId: string, name: string) => (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
 
 /** The account's code if any of its passkeys may need renaming, otherwise null. */
 export async function passkeyRenameCode(db: D1Database, userId: number): Promise<string | null> {

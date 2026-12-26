@@ -4,7 +4,7 @@ import { unstable_readConfig } from "wrangler";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
 import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
-import { authenticationOptions, deletePasskey, NAMED_SINCE, passkeyAccount, passkeyRenameCode, registerPasskey, registrationOptions, verifyPasskey } from "../src/lib/auth/passkeys";
+import { authenticationOptions, deletePasskey, NAMED_SINCE, passkeyAccount, passkeyRenameCode, registerPasskey, registrationOptions, renameCode, verifyPasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
@@ -240,6 +240,13 @@ describe("passkeys", () => {
     expect(code).not.toContain(name.slice(-4));
     expect(await passkeyRenameCode(db(), other)).toBeNull();
     expect((await passkeyAccount(db(), other)).code).not.toBe(code);
+  });
+
+  test("the rename code depends on both the account and its name", async () => {
+    const code = await renameCode("QQ", "Off Roast 7KQ2");
+    expect(await renameCode("QQ", "Off Roast 7KQ2")).toBe(code);
+    expect(await renameCode("Qg", "Off Roast 7KQ2")).not.toBe(code);
+    expect(await renameCode("QQ", "Off Roast M4TX")).not.toBe(code);
   });
 
   test("a sign-in challenge works once", async () => {

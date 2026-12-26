@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { withRecentSignIn } from "../../lib/confirm-identity";
   import { clearNoteDrafts } from "../../lib/note-drafts";
-  import { forgetPasskeyRename } from "../../lib/passkey-names";
+  import { forgetPasskeyRenames } from "../../lib/passkey-names";
 
   let { email }: { email: string } = $props();
   let open = $state(false);
@@ -29,7 +29,7 @@
     const result = await withRecentSignIn(() => actions.account.delete({ email: typed }));
     if (result?.data) {
       clearNoteDrafts();
-      forgetPasskeyRename();
+      forgetPasskeyRenames();
       return location.replace("/login");
     }
     busy = false;

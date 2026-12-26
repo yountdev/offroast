@@ -47,10 +47,12 @@ export async function renameSavedPasskeys(signedInAt: string | undefined, code: 
   }
 }
 
-/** For when the account on this page is deleted. */
-export function forgetPasskeyRename() {
+/**
+ * For when an account is deleted. Clears every account's, since a page has no code once the old passkey is gone.
+ * Another account in this browser may send its name once more.
+ */
+export function forgetPasskeyRenames() {
   try {
-    const code = document.getElementById("main-content")?.dataset.passkeyRename;
-    if (code) localStorage.removeItem(RENAMED + code);
+    for (const key of Object.keys(localStorage)) if (key.startsWith(RENAMED)) localStorage.removeItem(key);
   } catch {}
 }

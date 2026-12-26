@@ -29,7 +29,7 @@ const showRewind = Astro.props.rewindInNav ?? Boolean(
   rewindSettings && rewindSettings.rewind_dismissed !== rewindYear && (await rewindAvailable(env.DB, userId, rewindSettings, today)),
 );
 const path = normalizePath(Astro.url.pathname);
-const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkeyRenameCode(env.DB, userId)]);
+const [readOnly, passkeyRename] = await Promise.all([isReadOnly(env.DB), passkeyRenameCode(env.DB, userId).catch(() => null)]);
 ---
 
 

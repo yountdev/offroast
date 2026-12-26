@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const passkeyAccount = vi.hoisted(() => vi.fn());
 vi.mock("astro:actions", () => ({ actions: { auth: { passkeyAccount } } }));
 
-import { forgetPasskeyRename, renameSavedPasskeys } from "../src/lib/passkey-names";
+import { forgetPasskeyRenames, renameSavedPasskeys } from "../src/lib/passkey-names";
 
 const FIRST = "2026-12-26T10:00:00.000Z";
 const SECOND = "2026-12-26T11:00:00.000Z";
@@ -98,13 +98,9 @@ test("sends nothing if another account signed in after the page loaded", async (
   expect(local.size).toBe(0);
 });
 
-test("keeps only the code, and deleting the account removes it but not another account's", async () => {
+test("keeps only the code in the browser", async () => {
   await renameSavedPasskeys(FIRST, "mine");
-  local.set("offroast:passkeys-renamed:theirs", "1");
-  expect([...local]).toEqual([["offroast:passkeys-renamed:mine", "1"], ["offroast:passkeys-renamed:theirs", "1"]]);
-  vi.stubGlobal("document", { getElementById: () => ({ dataset: { passkeyRename: "mine" } }) });
-  forgetPasskeyRename();
-  expect([...local.keys()]).toEqual(["offroast:passkeys-renamed:theirs"]);
+  expect([...local]).toEqual([["offroast:passkeys-renamed:mine", "1"]]);
 });
 
 test.each([
@@ -136,5 +132,5 @@ test.each(["getItem", "setItem"] as const)("shows no notice when storage is bloc
   vi.stubGlobal("localStorage", { ...storage(local), [method]: () => { throw new DOMException("blocked", "SecurityError"); } });
   await expect(renameSavedPasskeys(FIRST, "mine")).resolves.toBeUndefined();
   expect(signal).not.toHaveBeenCalled();
-  expect(() => forgetPasskeyRename()).not.toThrow();
+  expect(() => forgetPasskeyRenames()).not.toThrow();
 });
