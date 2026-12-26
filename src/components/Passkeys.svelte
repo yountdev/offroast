@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { withRecentSignIn } from "../lib/confirm-identity";
   import { showToast } from "../lib/toast";
+  import RowActionButton from "./RowActionButton.svelte";
 
   interface Passkey {
     id: string;
@@ -133,8 +134,8 @@
             </button>
             <button type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => (confirmRemove = null)}>Keep</button>
           {:else}
-            <button type="button" class="row-action" disabled={busyAction !== null} onclick={() => { editing = passkey.id; confirmRemove = null; draft = passkey.name; }}>Rename</button>
-            <button type="button" class="row-action row-action-danger" disabled={busyAction !== null} onclick={() => (confirmRemove = passkey.id)}>Remove</button>
+            <RowActionButton label="Rename" context={passkey.name} disabled={busyAction !== null} onclick={() => { editing = passkey.id; confirmRemove = null; draft = passkey.name; }} />
+            <RowActionButton label="Remove" context={passkey.name} class="row-action row-action-danger" disabled={busyAction !== null} onclick={() => (confirmRemove = passkey.id)} />
           {/if}
         </div>
       {/if}

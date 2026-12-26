@@ -1,12 +1,17 @@
 <script lang="ts">
   import { actions, route } from "../../lib/client";
+  import { fieldErrorAttrs } from "../../lib/form-error";
   import { reloadWithToast } from "../../lib/toast";
   import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
   import type { OrderListItem, SubscriptionView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
+  import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
+  import RowActionButton from "../RowActionButton.svelte";
   import SettingToggles from "../SettingToggles.svelte";
   import { untrack } from "svelte";
+
+  const errorId = "sub-error";
 
   let {
     subscriptions,
@@ -145,25 +150,31 @@
               </span>{/if}
           </div>
           <div class="settings-row-control">
-            <button type="button" class="row-action" disabled={busy} onclick={() => edit(sub)}>Edit</button>
-            <button
-              type="button"
+            <RowActionButton label="Edit" context={title(sub)} disabled={busy} onclick={() => edit(sub)} />
+            <RowActionButton
+              label={sub.active ? "Pause" : "Resume"}
+              context={title(sub)}
               class="row-action min-w-[4.75rem] justify-center"
               disabled={busy}
               onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`)}
-            >
-              {sub.active ? "Pause" : "Resume"}
-            </button>
-            {#if !sub.ended}<button type="button" class="row-action" disabled={busy} onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`)}>
-                End
-              </button>{/if}
+            />
+            {#if !sub.ended}<RowActionButton
+                label="End"
+                context={title(sub)}
+                disabled={busy}
+                onclick={() => run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`)}
+              />{/if}
             {#if sub.boxes.length === 0}
               {#if confirmDelete === sub.id}
-                <button type="button" class="row-action row-action-danger" disabled={busy} onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}>
-                  Remove
-                </button>
+                <RowActionButton
+                  label="Remove"
+                  context={title(sub)}
+                  class="row-action row-action-danger"
+                  disabled={busy}
+                  onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}
+                />
               {:else}
-                <button type="button" class="row-action" disabled={busy} onclick={() => (confirmDelete = sub.id)}>Remove</button>
+                <RowActionButton label="Remove" context={title(sub)} disabled={busy} onclick={() => (confirmDelete = sub.id)} />
               {/if}
             {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
               <span class="row-action invisible" aria-hidden="true">Remove</span>
@@ -211,31 +222,39 @@
 {#snippet form()}
   <form bind:this={formEl} class="grid w-full gap-3" onsubmit={save} novalidate>
     <div class="grid gap-3 min-[420px]:grid-cols-[minmax(0,1fr)_8rem]">
-      <Picker label="Seller" options={sellerOptions} placeholder="Shoebox, Airworks…" bind:value={draft.seller} />
+      <Picker
+        label="Seller"
+        options={sellerOptions}
+        placeholder="Shoebox, Airworks…"
+        required
+        invalid={Boolean(error) && invalid === "seller"}
+        describedBy={Boolean(error) && invalid === "seller" ? errorId : undefined}
+        bind:value={draft.seller}
+      />
       <label class="stack min-[420px]:col-span-2 min-[420px]:row-start-2">
         Name
         <input class="field" maxlength="40" bind:value={draft.name} placeholder="Optional, such as Decaf" />
       </label>
       <label class="stack">
         Bags per box
-        <input id="sub-bags" class="field" inputmode="numeric" bind:value={draft.bags} aria-invalid={invalid === "bags" ? "true" : undefined} />
+        <input id="sub-bags" class="field" inputmode="numeric" bind:value={draft.bags} {...fieldErrorAttrs(Boolean(error) && invalid === "bags", errorId)} />
       </label>
     </div>
     <div class="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3">
       <label class="stack col-span-full min-[420px]:col-span-1">
         Box price ($)
-        <input id="sub-price" class="field" inputmode="decimal" bind:value={draft.price} aria-invalid={invalid === "price" ? "true" : undefined} />
+        <input id="sub-price" class="field" inputmode="decimal" bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
       </label>
       <label class="stack">
         Shipping ($)
-        <input id="sub-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" aria-invalid={invalid === "shipping" ? "true" : undefined} />
+        <input id="sub-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
       </label>
       <label class="stack">
         Tax ($)
-        <input id="sub-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" aria-invalid={invalid === "tax" ? "true" : undefined} />
+        <input id="sub-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
       </label>
     </div>
-    {#if error}<p class="note note-error" role="alert">{error}</p>{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
+    {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
     <div class="flex gap-2">
       <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
       <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => ((editing = null), (error = ""), (invalid = null))}>Cancel</button>

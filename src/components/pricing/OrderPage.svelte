@@ -1,11 +1,15 @@
 <script lang="ts">
   import { actions, navigate, route } from "../../lib/client";
+  import { fieldErrorAttrs } from "../../lib/form-error";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
+  import FormError from "../FormError.svelte";
+
+  const errorId = "order-error";
 
   let { order, sellers = [], today }: { order: OrderView | null; sellers?: string[]; today: string } = $props();
 
@@ -162,23 +166,23 @@
         <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-5">
           <label class="stack">
             Total ($)
-            <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} aria-invalid={invalid === "total" ? "true" : undefined} />
+            <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} {...fieldErrorAttrs(Boolean(error) && invalid === "total", errorId)} />
           </label>
           <label class="stack">
             Items ($)
-            <input id="order-items" class="field" inputmode="decimal" bind:value={draft.items} placeholder="Optional" aria-invalid={invalid === "items" ? "true" : undefined} />
+            <input id="order-items" class="field" inputmode="decimal" bind:value={draft.items} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "items", errorId)} />
           </label>
           <label class="stack">
             Shipping ($)
-            <input id="order-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" aria-invalid={invalid === "shipping" ? "true" : undefined} />
+            <input id="order-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
           </label>
           <label class="stack">
             Tax ($)
-            <input id="order-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" aria-invalid={invalid === "tax" ? "true" : undefined} />
+            <input id="order-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
           </label>
           <label class="stack">
             Discount ($)
-            <input id="order-discount" class="field" inputmode="decimal" bind:value={draft.discount} placeholder="Optional" aria-invalid={invalid === "discount" ? "true" : undefined} />
+            <input id="order-discount" class="field" inputmode="decimal" bind:value={draft.discount} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "discount", errorId)} />
           </label>
         </div>
         <small class="muted">The total is what your card was charged. Any gap shows as other fees.</small>
@@ -186,7 +190,7 @@
           Note
           <input class="field" bind:value={draft.note} placeholder="Optional" />
         </label>
-        {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
+        <FormError id={errorId} message={error} />
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex gap-2">
             <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
