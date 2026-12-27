@@ -6,8 +6,6 @@ import { upperFirst } from "./ui";
 
 const ACTION_VERB: Record<string, string> = {
   thaw: "thawed",
-  "thaw-open": "thawed and opened",
-  "thaw-seal": "thawed and marked sealed",
   "thaw-empty": "thawed and marked empty",
   freeze: "frozen",
   seal: "marked sealed",
@@ -89,20 +87,19 @@ export async function runBagTransition(input: BagTransitionInput): Promise<BagTr
     };
   }
 
-  if (action === "thaw-open" || action === "thaw-seal" || action === "thaw-empty") {
-    const target = action === "thaw-open" ? "open" : action === "thaw-seal" ? "sealed" : "empty";
-    const thawed = await actions.bags.thaw({ id, today, state: target });
+  if (action === "thaw-empty") {
+    const thawed = await actions.bags.thaw({ id, today, state: "empty" });
     if (thawed.error) return { error: thawed.error };
     const previous = thawed.data?.previous;
     const undo: UndoSpec = {
       type: "freeze",
       id,
-      ...(previous && previous.state !== target && { restore: undoState(previous) }),
+      ...(previous && { restore: undoState(previous) }),
     };
     return {
       toast: {
         message: upperFirst(`${subject}${ACTION_VERB[action]}.`),
-        tone: stateToastTone(target),
+        tone: "muted",
         undo,
       },
     };

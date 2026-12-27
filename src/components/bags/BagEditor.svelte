@@ -45,7 +45,7 @@
     bag.state === "sealed"
       ? { action: "open", label: "Open bag", icon: "scissors" }
       : bag.state === "frozen"
-        ? { action: "thaw-open", label: "Thaw & open", icon: "scissors" }
+        ? { action: "thaw", label: "Thaw", icon: "box-arrow-up" }
         : null,
   );
   const menuId = $derived(`bag-detail-menu-${bag.id}`);

@@ -47,12 +47,7 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
   if (error) {
     const detail = error.message?.trim();
     if (upNextError) {
-      const actionLabel =
-        control.dataset.bagAction === "thaw" || control.dataset.bagAction === "thaw-seal"
-          ? "thaw"
-          : control.dataset.bagAction === "thaw-open"
-            ? "thaw and open"
-            : "open";
+      const actionLabel = control.dataset.bagAction === "thaw" ? "thaw" : "open";
       const bagName = control.dataset.bagName;
       const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
       announceInRegion(upNextError, message, { reannounce: message === prevUpNextError });

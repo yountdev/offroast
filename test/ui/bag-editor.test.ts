@@ -83,8 +83,8 @@ describe("header actions and overflow menu", () => {
       { bag: bag({ state: "sealed" }), primary: "Open bag", menuLabels: ["Freeze", "Mark empty"], controlCount: 4 },
       {
         bag: frozenFrom("sealed"),
-        primary: "Thaw & open",
-        menuLabels: ["Thaw", "Thaw & finish"],
+        primary: "Thaw",
+        menuLabels: ["Thaw & finish"],
         controlCount: 4,
       },
       {
@@ -192,49 +192,21 @@ describe("lifecycle transitions, tones, and undo", () => {
     await vi.waitFor(() => expect(queued()).toMatchObject({ tone, undo }));
   });
 
-  it("thaws and opens a frozen bag in one step with green open tone and restore undo", async () => {
+  it.each([
+    ["sealed", {}, "sealed"],
+    ["open", { opened_on: "2026-11-20" }, "open"],
+  ] as const)("thaws a bag frozen from %s back to that state without opening it", async (state, dates, tone) => {
     sessionStorage.clear();
     vi.spyOn(location, "reload").mockImplementation(() => {});
-    actions.bags.thaw = vi
-      .fn()
-      .mockResolvedValue({ data: { previous: { state: "sealed", opened_on: null, emptied_on: null } } });
+    actions.bags.thaw = vi.fn().mockResolvedValue({ data: { state } });
     actions.bags.update = vi.fn().mockResolvedValue({ data: {} });
-    setup(frozenFrom("sealed"));
+    setup(frozenFrom(state, dates));
 
-    await fireEvent.click(screen.getByRole("button", { name: "Thaw & open" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Thaw" }));
     await vi.waitFor(() =>
-      expect(queued()).toEqual({
-        message: "Kamwangi AA thawed and opened.",
-        tone: "open",
-        undo: {
-          type: "freeze",
-          id: 1,
-          restore: { state: "sealed", opened_on: null, emptied_on: null },
-        },
-      }),
+      expect(queued()).toEqual({ message: "Kamwangi AA thawed.", tone, undo: { type: "freeze", id: 1 } }),
     );
-    expect(actions.bags.thaw).toHaveBeenCalledExactlyOnceWith({ id: 1, today: "2026-12-10", state: "open" });
-    expect(actions.bags.update).not.toHaveBeenCalled();
-  });
-
-  it("thaws a frozen bag to sealed with blue sealed tone and undo", async () => {
-    sessionStorage.clear();
-    vi.spyOn(location, "reload").mockImplementation(() => {});
-    actions.bags.thaw = vi
-      .fn()
-      .mockResolvedValue({ data: { previous: { state: "sealed", opened_on: null, emptied_on: null } } });
-    actions.bags.update = vi.fn().mockResolvedValue({ data: {} });
-    setup(frozenFrom("sealed"));
-
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Thaw" }));
-    await vi.waitFor(() =>
-      expect(queued()).toEqual({
-        message: "Kamwangi AA thawed and marked sealed.",
-        tone: "sealed",
-        undo: { type: "freeze", id: 1 },
-      }),
-    );
-    expect(actions.bags.thaw).toHaveBeenCalledExactlyOnceWith({ id: 1, today: "2026-12-10", state: "sealed" });
+    expect(actions.bags.thaw).toHaveBeenCalledExactlyOnceWith({ id: 1, today: "2026-12-10" });
     expect(actions.bags.update).not.toHaveBeenCalled();
   });
 

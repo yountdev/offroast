@@ -139,7 +139,7 @@ describe("UpNext", () => {
 
     expect(screen.getByText("In peak")).toBeTruthy();
     const btn = screen.getByRole("button", { name: "Thaw (Las Flores Sidra)" });
-    expect(btn.dataset.bagAction).toBe("thaw-seal");
+    expect(btn.dataset.bagAction).toBe("thaw");
     expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
   });
 
@@ -175,7 +175,7 @@ describe("UpNext", () => {
     expect(screen.getByText("Resting")).toBeTruthy();
     const quietBtn = screen.getByRole("button", { name: "Thaw anyway (Frozen Pink Bourbon)" });
     expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
-    expect(quietBtn.dataset.bagAction).toBe("thaw-seal");
+    expect(quietBtn.dataset.bagAction).toBe("thaw");
   });
 
   it("shows CaffeineChip for decaf and low-caf bags", () => {
