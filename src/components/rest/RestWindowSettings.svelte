@@ -1,5 +1,6 @@
 <script lang="ts">
   import FieldStatus from "../FieldStatus.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import Icon from "../Icon.svelte";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
@@ -321,7 +322,7 @@
           <button class="btn btn-quiet" type="button" disabled={busy} onclick={discard}>Discard changes</button>
         {/if}
         <span class="ml-auto flex items-center gap-3">
-          {#if beforeReset}<small class="text-muted" role="status">Defaults loaded. Save to apply.</small>{/if}
+          <LiveStatus visibility="visible" class="text-xs text-muted" message={beforeReset ? "Defaults loaded. Save to apply." : ""} />
           <button class="btn btn-small btn-quiet" type="button" disabled={busy || isDefault} onclick={reset}>Reset to defaults</button>
         </span>
       </div>
