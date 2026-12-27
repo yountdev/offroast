@@ -576,4 +576,33 @@ describe("bag-row-tags", () => {
     expect(cell.dataset.tagOverflow).toBe("false");
     expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
   });
+
+  it("skips clamping and resets expanded/hidden state when tr[data-bag-row] uses mobile grid layout", () => {
+    const cell = buildCell(
+      [
+        { name: "SL28", width: 100 },
+        { name: "SL34", width: 100 },
+        { name: "Ruiru 11", width: 100 },
+      ],
+      { width: 144, singular: "variety", plural: "varieties" },
+    );
+    const { row } = buildTableRow([cell]);
+
+    // Desktop layout clamps overflowing tags
+    row.style.display = "table-row";
+    syncBagRow(row);
+    expect(cell.querySelector("[data-tag-toggle]")?.textContent).toBe("+1");
+    expect(cell.dataset.tagReady).toBe("true");
+
+    // Switching to mobile grid layout clears toggle, unhides all items, and clears row/cell state
+    row.dataset.rowExpanded = "true";
+    row.style.display = "grid";
+    syncBagRow(row);
+
+    expect(row.dataset.rowExpanded).toBeUndefined();
+    expect(cell.dataset.tagReady).toBeUndefined();
+    expect(cell.dataset.tagOverflow).toBeUndefined();
+    expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
+    expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
+  });
 });

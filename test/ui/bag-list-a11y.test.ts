@@ -102,5 +102,9 @@ describe("BagList table header scopes", () => {
     expect(groupHeaders[0]?.textContent?.trim()).toBe("Frozen");
     expect(groupHeaders[0]?.getAttribute("scope")).toBe("rowgroup");
     expect(groupHeaders[0]?.getAttribute("colspan")).toBe(String(columnHeaders.length));
+    expect(container.querySelector("table[data-bag-table] thead")?.className).toContain("max-lg:sr-only");
+    expect(container.querySelectorAll("tr[data-bag-row]")).toHaveLength(2);
+    expect(container.querySelectorAll("[data-bag-card]")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-bag-menu]")).toHaveLength(1);
   });
 });

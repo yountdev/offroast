@@ -468,8 +468,10 @@
   .chips {
     @apply flex flex-wrap items-center gap-[0.3rem];
   }
-  .chips-fit [data-tag-item] {
-    @apply inline-block max-w-full truncate;
+  @media (min-width: 64rem) {
+    .chips-fit [data-tag-item] {
+      @apply inline-block max-w-full truncate;
+    }
   }
   /* Same height as bordered chips so the pre-script clip in clamped cells is exactly two rows */
   [data-tag-clamp] .chip:not(.chip-plain, .chip-toggle) {
@@ -722,24 +724,162 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   display: none;
 }
 
-[data-bag-table] {
-  /* Keep in step with MAX_TAG_ROWS (2) in src/scripts/bag-row-tags.ts. Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
-  --bag-row-tags-h: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
-  --bag-row-h: 4.75rem;
+@media (width < 64rem) {
+  [data-bag-table] {
+    display: block;
+  }
+
+  [data-bag-table] tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  [data-bag-table] tbody + tbody {
+    margin-top: 1.25rem;
+  }
+
+  @media (min-width: 48rem) {
+    [data-bag-table] tbody {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  [data-bag-table] tbody tr:has(> th[scope="rowgroup"]),
+  [data-bag-table] tbody th[scope="rowgroup"] {
+    display: block;
+    grid-column: 1 / -1;
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  [data-bag-table] tr[data-bag-row] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0.75rem;
+    row-gap: 0.4rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 1rem 1.1rem;
+    overflow-wrap: anywhere;
+  }
+
+  [data-bag-table] tr[data-bag-row] .chip {
+    white-space: normal;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td {
+    padding: 0;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="state"] {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="rested"],
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="rested"] > div {
+    display: contents;
+  }
+
+  [data-bag-table] [data-bag-rest-days] {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    justify-self: end;
+  }
+
+  [data-bag-table] [data-bag-rest-ruler] {
+    order: 3;
+    grid-column: 1 / -1;
+    margin-block: 0.25rem;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-name-cell] {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-name-cell] a:first-child {
+    font-size: var(--text-card);
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="origin"] {
+    order: 2;
+    grid-column: 1 / -1;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="origin"] > span {
+    color: var(--color-muted);
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="process"] {
+    order: 4;
+    grid-column: 1 / -1;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="variety"] {
+    order: 5;
+    grid-column: 1 / -1;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="notes"] {
+    order: 6;
+    grid-column: 1 / -1;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="roasted"] {
+    order: 7;
+    grid-column: 1 / -1;
+    align-self: center;
+  }
+
+  [data-bag-table] tr[data-bag-row]:has(> td[data-bag-cell="actions"]) > td[data-bag-cell="roasted"] {
+    grid-column: 1;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="roasted"] > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.5rem;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td[data-bag-cell="actions"] {
+    order: 8;
+    grid-column: 2;
+    align-self: center;
+    justify-self: end;
+  }
+
+  [data-bag-table] tr[data-bag-row] > td:empty {
+    display: none;
+  }
 }
 
-[data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
-  height: var(--bag-row-h);
-}
+@media (min-width: 64rem) {
+  [data-bag-table] {
+    /* Keep in step with MAX_TAG_ROWS (2) in src/scripts/bag-row-tags.ts. Two chip rows: 0.82rem text at line-height 1.5, 0.1rem padding and 1px border each side, 0.3rem gap */
+    --bag-row-tags-h: calc(2 * (0.82rem * 1.5 + 0.2rem + 2px) + 0.3rem);
+    --bag-row-h: 4.75rem;
+  }
 
-/* Keep the collapsed inset around the tag block once the row grows (less half the 1px bottom border) */
-[data-bag-table] tbody tr[data-bag-row][data-row-expanded] > td {
-  padding-block: calc((var(--bag-row-h) - var(--bag-row-tags-h) - 1px) / 2);
-}
+  [data-bag-table] tbody tr[data-bag-row]:not([data-row-expanded]) > td {
+    height: var(--bag-row-h);
+  }
 
-[data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
-  max-height: var(--bag-row-tags-h);
-  overflow: hidden;
+  /* Keep the collapsed inset around the tag block once the row grows (less half the 1px bottom border) */
+  [data-bag-table] tbody tr[data-bag-row][data-row-expanded] > td {
+    padding-block: calc((var(--bag-row-h) - var(--bag-row-tags-h) - 1px) / 2);
+  }
+
+  [data-js] [data-bag-row]:not([data-row-expanded]) [data-tag-clamp]:not([data-tag-ready]) {
+    max-height: var(--bag-row-tags-h);
+    overflow: hidden;
+  }
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */

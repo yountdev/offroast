@@ -268,6 +268,26 @@ export function clampTagCell(cell: HTMLElement, expanded: boolean, maxRows = MAX
   return record.overflow;
 }
 
+function isDesktopTableRow(row: HTMLElement): boolean {
+  const display = getComputedStyle(row).display;
+  return display === "" || display === "table-row";
+}
+
+function resetRowTags(row: HTMLElement): void {
+  delete row.dataset.rowExpanded;
+  for (const cell of row.querySelectorAll<HTMLElement>("[data-tag-clamp]")) {
+    const list = cell.matches("[data-tag-list]") ? cell : cell.querySelector<HTMLElement>("[data-tag-list]");
+    if (list) {
+      for (const item of getTagItems(list)) {
+        if (item.hidden) item.hidden = false;
+      }
+      list.querySelector<HTMLButtonElement>(":scope > [data-tag-toggle]")?.remove();
+    }
+    delete cell.dataset.tagReady;
+    delete cell.dataset.tagOverflow;
+  }
+}
+
 function syncBagRows(rows: Iterable<HTMLElement>, maxRows = MAX_TAG_ROWS): void {
   const rowList = Array.from(rows);
   if (rowList.length === 0) return;
@@ -276,6 +296,10 @@ function syncBagRows(rows: Iterable<HTMLElement>, maxRows = MAX_TAG_ROWS): void 
   const rowRanges: { row: HTMLElement; expanded: boolean; start: number; end: number }[] = [];
 
   for (const row of rowList) {
+    if (!isDesktopTableRow(row)) {
+      resetRowTags(row);
+      continue;
+    }
     const expanded = row.dataset.rowExpanded === "true";
     const start = targets.length;
     for (const cell of row.querySelectorAll<HTMLElement>("[data-tag-clamp]")) {
@@ -283,6 +307,8 @@ function syncBagRows(rows: Iterable<HTMLElement>, maxRows = MAX_TAG_ROWS): void 
     }
     rowRanges.push({ row, expanded, start, end: targets.length });
   }
+
+  if (targets.length === 0) return;
 
   const records = clampTagCells(targets, maxRows);
 
@@ -343,7 +369,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-tag-toggle]");
     if (!button) return;
     const row = button.closest<HTMLElement>("tr[data-bag-row]");
-    if (!row) return;
+    if (!row || !isDesktopTableRow(row)) return;
     if (row.dataset.rowExpanded === "true") {
       delete row.dataset.rowExpanded;
     } else {
