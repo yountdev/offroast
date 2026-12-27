@@ -53,7 +53,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | GET | `/deleted-bags` | Deleted in the last 30 days |
 | POST | `/deleted-bags/:id/restore` | Uses the id from `/deleted-bags`, not the bag's |
 | POST | `/bags/:id/freeze` | `{ mode?: "bag" \| "doses" }` |
-| POST | `/bags/:id/thaw` | |
+| POST | `/bags/:id/thaw` | `{ state?: "sealed" \| "open" \| "empty" }`. Thaws into that state in one step and returns the earlier state and dates as `previous` |
 | PATCH, DELETE | `/freezes/:id` | |
 | GET, POST | `/bags/:id/notes` | Newest first. POST takes `{ body }`, plain text up to 5,000 characters (the site shows simple markdown in it as formatting), and answers `201` with the note. A bag holds 100 |
 | PATCH, DELETE | `/notes/:id` | `{ body }`. Editing keeps `created_at` |

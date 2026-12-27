@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { route } from "../lib/client";
   import type { RoasterBar } from "../lib/db/stats";
   import { STATE_LABEL, plural } from "../lib/ui";
+  import Icon from "./Icon.svelte";
 
   interface Props {
     bars: RoasterBar[];
@@ -19,12 +21,23 @@
       .map((s) => `${bar.counts[s]} ${STATE_LABEL[s].toLowerCase()}`)
       .join(", ")})`;
   const rowClass =
-    "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-left text-ui text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken @xl:grid-cols-[clamp(7rem,22%,11rem)_minmax(0,1fr)_2.5rem] @xl:items-center @xl:py-[0.3rem]";
+    "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-left text-ui text-ink transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent data-on:bg-sunken hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:content-center @xl:grid-cols-[clamp(7rem,22%,11rem)_minmax(0,1fr)_3rem] @xl:items-center @xl:py-[0.3rem]";
 </script>
 
 {#snippet rowBody(bar: RoasterBar)}
-  <span class="break-words">{bar.name}</span>
-  <span class="text-right tabular-nums text-muted @xl:col-start-3 @xl:row-start-1">{bar.total}</span>
+  <span
+    class={bar.id !== null
+      ? "break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-data-on:underline group-focus-visible:underline"
+      : "break-words"}>{bar.name}</span
+  >
+  <span class="inline-flex items-center justify-end gap-1 text-right tabular-nums text-muted @xl:col-start-3 @xl:row-start-1">
+    <span>{bar.total}</span>
+    {#if bar.id !== null}<span
+        aria-hidden="true"
+        class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-data-on:opacity-100 group-focus-visible:opacity-100"
+        ><Icon name="caret-right" size={12} /></span
+      >{:else}<span aria-hidden="true" class="inline-block w-3"></span>{/if}
+  </span>
   <span class="col-span-2 flex h-2.5 gap-[2px] @xl:col-span-1 @xl:col-start-2 @xl:row-start-1 @xl:h-[0.9rem]" style={`width: ${(bar.total / max) * 100}%`}>
     {#each order.filter((s) => bar.counts[s]) as s}
       <span class="min-w-[3px] last:rounded-r-[4px]" style={`flex: ${bar.counts[s]}; background: var(--color-mark-${s})`}></span>{/each}
@@ -32,10 +45,20 @@
 {/snippet}
 
 {#snippet row(bar: RoasterBar)}
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus and taps reveal the same breakdown as hover.) -->
-  <div tabindex="0" role="img" data-row class={rowClass} data-tip={tip(bar)} aria-label={tip(bar)}>
-    {@render rowBody(bar)}
-  </div>
+  {#if bar.id !== null}<a
+      href={route(`/all?roaster=${bar.id}`)}
+      data-row
+      class={`${rowClass} group no-underline`}
+      data-tip={tip(bar)}
+      aria-label={tip(bar)}
+    >
+      {@render rowBody(bar)}
+    </a>{:else}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus and taps reveal the same breakdown as hover.) -->
+    <div tabindex="0" role="img" data-row class={rowClass} data-tip={tip(bar)} aria-label={tip(bar)}>
+      {@render rowBody(bar)}
+    </div>
+  {/if}
 {/snippet}
 
 <figure data-chart class="@container m-0 rounded-md border border-line bg-surface px-5 py-4 font-ui">

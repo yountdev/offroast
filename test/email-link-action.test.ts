@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { LOGIN_COOKIE, issueLoginToken } from "../src/lib/auth/email-link";
+import { handleEmailLinkPage } from "../src/lib/auth/email-link-page";
 import { localD1 } from "./helpers/d1";
 
 const env = vi.hoisted(() => ({ RP_ID: "coffee.example.com" }) as { RP_ID: string; DB: D1Database });
@@ -27,11 +28,14 @@ const checkEmailLink = (
 const consumeEmailLink = (
   server.auth.consumeEmailLink as unknown as Handler<
     { token: string; timeZone?: string },
-    { ok: true; redirect: string } | { ok: false; reason: string; signup: boolean }
+    { ok: true; redirect: string; suggestPasskey: boolean } | { ok: false; reason: string; signup: boolean }
   >
 ).handler;
 const redeemEmailCode = (
-  server.auth.redeemEmailCode as unknown as Handler<{ code: string; timeZone?: string }, { isNew: boolean }>
+  server.auth.redeemEmailCode as unknown as Handler<
+    { code: string; timeZone?: string },
+    { isNew: boolean; suggestPasskey: boolean }
+  >
 ).handler;
 
 function makeCtx(browser?: string) {
@@ -58,6 +62,7 @@ beforeEach(async () => {
   await d1.db.batch(
     [
       "DELETE FROM login_tokens",
+      "DELETE FROM passkeys",
       "DELETE FROM sessions",
       "DELETE FROM settings WHERE user_id = 0",
       "DELETE FROM users WHERE id > 1",
@@ -85,7 +90,7 @@ test("redeemEmailCode returns the same error for wrong, missing and expired code
   }
 
   const ctx = makeCtx("browser-a");
-  expect(await redeemEmailCode({ code: issued.code }, ctx)).toEqual({ isNew: false });
+  expect(await redeemEmailCode({ code: issued.code }, ctx)).toEqual({ isNew: false, suggestPasskey: true });
   expect(ctx.jar.has(LOGIN_COOKIE)).toBe(false);
   expect(ctx.jar.size).toBe(1);
 });
@@ -107,9 +112,9 @@ test("checkEmailLink reports status without consuming the token, and consumeEmai
     signup: false,
   });
 
-  // Same browser consumes once and redirects.
+  // Same browser consumes once and redirects to the queue with a passkey suggestion.
   const ctx = makeCtx("browser-a");
-  expect(await consumeEmailLink({ token }, ctx)).toEqual({ ok: true, redirect: "/settings/account?from=email" });
+  expect(await consumeEmailLink({ token }, ctx)).toEqual({ ok: true, redirect: "/", suggestPasskey: true });
   expect(ctx.jar.has(LOGIN_COOKIE)).toBe(false);
   expect(ctx.jar.size).toBe(1);
 
@@ -130,4 +135,68 @@ test("consumeEmailLink reports refused when sign-ups closed after the email went
     reason: "refused",
     signup: true,
   });
+});
+
+test("returning users with a passkey redirect to / without suggesting a passkey", async () => {
+  await d1.db
+    .prepare(
+      "INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind("cred-1", 1, new Uint8Array([1, 2, 3]), 0, "[]", "Mac", "2026-12-23T12:00:00.000Z")
+    .run();
+
+  const linkIssued = (await issueLoginToken(d1.db, OWNER, "browser-link"))!;
+  expect(await consumeEmailLink({ token: linkIssued.token }, makeCtx("browser-link"))).toEqual({
+    ok: true,
+    redirect: "/",
+    suggestPasskey: false,
+  });
+
+  const codeIssued = (await issueLoginToken(d1.db, OWNER, "browser-code"))!;
+  expect(await redeemEmailCode({ code: codeIssued.code }, makeCtx("browser-code"))).toEqual({
+    isNew: false,
+    suggestPasskey: false,
+  });
+});
+
+test("signup links and codes route to /welcome without suggesting a passkey toast", async () => {
+  await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
+
+  const linkIssued = (await issueLoginToken(d1.db, NEW_SIGNUP, "browser-signup-link"))!;
+  expect(await consumeEmailLink({ token: linkIssued.token }, makeCtx("browser-signup-link"))).toEqual({
+    ok: true,
+    redirect: "/welcome",
+    suggestPasskey: false,
+  });
+
+  const codeIssued = (await issueLoginToken(
+    d1.db,
+    { email: "new2@example.com", purpose: "signup", inviteHash: null },
+    "browser-signup-code",
+  ))!;
+  expect(await redeemEmailCode({ code: codeIssued.code }, makeCtx("browser-signup-code"))).toEqual({
+    isNew: true,
+    suggestPasskey: false,
+  });
+});
+
+test("the no-JavaScript form post sends a returning member to the queue", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  const { token } = (await issueLoginToken(d1.db, OWNER, "browser-form"))!;
+  const astro = {
+    ...makeCtx("browser-form"),
+    url: new URL("https://coffee.example.com/login/email"),
+    request: new Request("https://coffee.example.com/login/email", {
+      method: "POST",
+      body: new URLSearchParams({ t: token }),
+    }),
+    locals: {},
+    redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+  };
+
+  const result = await handleEmailLinkPage(astro as never, false);
+  vi.unstubAllGlobals();
+
+  const response = "response" in result ? result.response : undefined;
+  expect([response?.status, response?.headers.get("location")]).toEqual([303, "/"]);
 });

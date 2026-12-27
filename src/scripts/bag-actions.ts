@@ -1,26 +1,12 @@
-import { actions } from "../lib/client";
+import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitions";
+import { NETWORK_ERROR } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
-import { reloadWithToast, showToast, undoState, type ToastSpec, type UndoSpec } from "../lib/toast";
-import { upperFirst } from "../lib/ui";
+import { reloadWithToast, showToast, type ToastSpec } from "../lib/toast";
 import { BAG_MENU_ICON_CLASS, bagMenuItems } from "../shared/bag-menu";
 import { localToday } from "../shared/dates";
 import type { BagState } from "../shared/rest";
 
-const ACTION_VERB: Record<string, string> = {
-  thaw: "thawed",
-  "thaw-open": "thawed and opened",
-  "thaw-seal": "thawed and marked sealed",
-  "thaw-empty": "thawed and marked empty",
-  freeze: "frozen",
-  seal: "marked sealed",
-  open: "opened",
-};
-
-async function run(
-  control: HTMLButtonElement | HTMLSelectElement,
-  work: Promise<{ error?: { message: string } }>,
-  afterToast?: ToastSpec,
-) {
+async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise<BagTransitionResult>) {
   const upNextError = control.closest("[data-up-next]")?.querySelector<HTMLElement>("[data-up-next-error]");
   const prevUpNextError = upNextError?.textContent?.trim() ?? "";
   if (upNextError) announceInRegion(upNextError, "");
@@ -36,16 +22,29 @@ async function run(
   } else if (control instanceof HTMLButtonElement) {
     control.textContent = "Saving…";
   }
-  const { error } = await work;
-  if (error) {
-    control.disabled = false;
-    control.removeAttribute("aria-busy");
-    if (labelEl && busyEl) {
-      labelEl.removeAttribute("aria-hidden");
-      busyEl.setAttribute("aria-hidden", "true");
-    } else if (contents) {
-      control.replaceChildren(...contents);
+  let error: { message: string } | undefined;
+  let toast: ToastSpec | undefined;
+  let succeeded = false;
+  try {
+    const result = await work;
+    error = result.error;
+    toast = result.toast;
+    if (!error) succeeded = true;
+  } catch {
+    error = { message: NETWORK_ERROR };
+  } finally {
+    if (!succeeded) {
+      control.disabled = false;
+      control.removeAttribute("aria-busy");
+      if (labelEl && busyEl) {
+        labelEl.removeAttribute("aria-hidden");
+        busyEl.setAttribute("aria-hidden", "true");
+      } else if (contents) {
+        control.replaceChildren(...contents);
+      }
     }
+  }
+  if (error) {
     const detail = error.message?.trim();
     if (upNextError) {
       const actionLabel =
@@ -68,11 +67,10 @@ async function run(
   if (onBoard) {
     control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
-    if (afterToast) showToast(afterToast.message, { undo: afterToast.undo });
+    if (toast) showToast(toast.message, { tone: toast.tone, undo: toast.undo });
     return true;
   }
-  const nextToast =
-    afterToast && control.hasAttribute("data-up-next-action") ? { ...afterToast, focusUpNext: true } : afterToast;
+  const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
   reloadWithToast(nextToast);
   return true;
 }
@@ -82,66 +80,20 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const id = Number(button.dataset.id);
   const today = localToday();
-  const action = button.dataset.bagAction;
-  const prevState = button.dataset.prevState as "sealed" | "open" | "frozen" | "empty" | undefined;
+  const action = button.dataset.bagAction ?? "";
+  const prevState = button.dataset.prevState as BagState | undefined;
   const bagName = button.dataset.bagName;
-  const subject = bagName ? `${bagName} ` : "";
 
-  if (action === "freeze-doses") {
-    void run(button, actions.bags.freeze({ id, today, mode: "doses" }), {
-      message: `${subject}frozen as doses.`,
-      undo: { type: "thaw", id },
-    });
-    return;
-  }
-  if (action === "thaw-doses") {
-    void run(button, actions.bags.thaw({ id, today }), {
-      message: `${subject}thawed.`,
-      undo: { type: "freeze", id, doses: true },
-    });
-    return;
-  }
-
-  const verb = action === "open" && prevState === "empty" ? "reopened" : (ACTION_VERB[action ?? ""] ?? "marked empty");
-  const message = upperFirst(`${subject}${verb}.`);
-
-  let undo: UndoSpec | undefined;
-  if (action === "freeze") {
-    undo = { type: "thaw", id };
-  } else if (action === "thaw" || action === "thaw-open" || action === "thaw-seal" || action === "thaw-empty") {
-    undo = { type: "freeze", id };
-  } else if ((action === "open" || action === "seal" || action === "empty") && prevState && prevState !== "frozen") {
-    undo = { type: "state", id, state: prevState };
-  }
-
-  const toast: ToastSpec = { message, undo };
-  const work = (async (): Promise<{ error?: { message: string } }> => {
-    if (action === "thaw") return actions.bags.thaw({ id, today });
-    if (action === "freeze") return actions.bags.freeze({ id, today });
-    if (action === "thaw-open" || action === "thaw-seal" || action === "thaw-empty") {
-      const target = action === "thaw-open" ? "open" : action === "thaw-seal" ? "sealed" : "empty";
-      const thawed = await actions.bags.thaw({ id, today });
-      if (thawed.error) return thawed;
-      if (thawed.data?.state !== target) {
-        toast.undo = { type: "freeze", id, restore: undoState(thawed.data) };
-        return actions.bags.update({ id, state: target, today });
-      }
-      return thawed;
-    }
-    const target = action === "open" ? "open" : action === "seal" ? "sealed" : "empty";
-    const updated = await actions.bags.update({ id, state: target, today });
-    if (toast.undo?.type === "state" && updated.data) {
-      toast.undo = {
-        ...toast.undo,
-        doses: updated.data.previous.doses,
-        opened_on: updated.data.previous.opened_on,
-        emptied_on: updated.data.previous.emptied_on,
-      };
-    }
-    return updated;
-  })();
-
-  void run(button, work, toast);
+  void run(
+    button,
+    runBagTransition({
+      id,
+      action,
+      today,
+      prevState,
+      bagName,
+    }),
+  );
 });
 
 const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();

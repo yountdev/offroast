@@ -278,6 +278,23 @@ describe("showToast", () => {
     dismissToasts();
     expect(getToasts()).toHaveLength(0);
   });
+
+  it("does not force green open tone on generic thawed messages and honors explicit resulting-state tones", () => {
+    showToast("Las Flores Sidra thawed.");
+    showToast("El Paraiso thawed.", { tone: "sealed" });
+    showToast("Worka thawed.", { tone: "open" });
+    showToast("Kamwangi AA thawed and marked sealed.");
+
+    const [generic, sealedExplicit, openExplicit, thawSealed] = getToasts();
+    expect(generic.classList.contains("offroast-toast-open")).toBe(false);
+    expect(generic.classList.contains("offroast-toast-default")).toBe(true);
+    expect(getToastParts(generic)).toMatchObject({ title: "Thawed", description: "Las Flores Sidra" });
+
+    expect(sealedExplicit.classList.contains("offroast-toast-sealed")).toBe(true);
+    expect(openExplicit.classList.contains("offroast-toast-open")).toBe(true);
+    expect(thawSealed.classList.contains("offroast-toast-sealed")).toBe(true);
+    expect(getToastParts(thawSealed)).toMatchObject({ title: "Thawed", description: "Kamwangi AA" });
+  });
 });
 
 describe("localizeBuildTimes", () => {

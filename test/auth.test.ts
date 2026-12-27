@@ -93,6 +93,7 @@ describe("who gets an email", () => {
     await ask("  Owner@Example.COM ");
     expect(send).toHaveBeenCalledOnce();
     expect(send.mock.calls[0][0]).toMatchObject({ to: OWNER, subject: "Sign in to Off Roast" });
+    expect(send.mock.calls[0][0].text).toContain(`${ORIGIN}/login/email#t=`);
     expect((await resolveUserForEmail(db(), await follow()))?.id).toBe(OWNER_ID);
   });
 
@@ -135,6 +136,7 @@ describe("creating an account", () => {
     await mode("open");
     await ask("New@Example.com");
     expect(send.mock.calls[0][0]).toMatchObject({ to: NEW, subject: "Finish creating your Off Roast account" });
+    expect(send.mock.calls[0][0].text).toContain(`${ORIGIN}/signup/email#t=`);
     expect(await users()).toBe(1);
     const id = (await resolveUserForEmail(db(), await follow(), "Europe/Paris"))!.id;
     expect(id).toBeGreaterThan(OWNER_ID);
@@ -149,6 +151,7 @@ describe("creating an account", () => {
 
     await ask(NEW);
     expect(send.mock.calls.at(-1)![0].subject).toBe("Sign in to Off Roast");
+    expect(send.mock.calls.at(-1)![0].text).toContain(`${ORIGIN}/login/email#t=`);
     expect((await resolveUserForEmail(db(), await follow()))?.id).toBe(id);
   });
 

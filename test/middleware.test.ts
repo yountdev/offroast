@@ -128,7 +128,7 @@ describe("anonymous route and action guards", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["/login", "/login/email"])("continues to serve %s", async (path) => {
+  it.each(["/login", "/login/email", "/signup", "/signup/email"])("continues to serve %s", async (path) => {
     const { next, response } = request(path);
 
     expect((await response).status).toBe(200);

@@ -1,52 +1,16 @@
 ---
-import { env, waitUntil } from "cloudflare:workers";
-import EmailLink, { type EmailLinkView } from "../../components/EmailLink.svelte";
+import EmailLink from "../../components/EmailLink.svelte";
 import AuthShell from "../../layouts/AuthShell.astro";
-import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink } from "../../lib/auth/email-link";
-import { readForm } from "../../lib/body";
-import { createSession } from "../../lib/auth/sessions";
-import { recordEvent } from "../../lib/auth/events";
-import { deviceName } from "../../lib/device-name";
-import { resolveUserForEmail } from "../../lib/auth/users";
-import { notifyNewMember } from "../../lib/notify";
+import { handleEmailLinkPage } from "../../lib/auth/email-link-page";
 
-// Legacy ?t= links are kept working for one release; new links use #t= so tokens stay out of request analytics.
-let token = Astro.url.searchParams.get("t") ?? "";
-const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
-let view: EmailLinkView = "expired";
-const preview = __DEMO_PREVIEW__ && Astro.locals.preview;
-
-if (Astro.request.method === "POST") {
-  const form = await readForm(Astro.request, 16 * 1024);
-  if (!form) return new Response("That request is too big.", { status: 413 });
-  token = String(form.get("t") ?? "");
-  const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
-  if (verified) view = "refused";
-  const resolved = verified && (await resolveUserForEmail(env.DB, verified, String(form.get("tz") ?? "")));
-  if (resolved) {
-    const device = deviceName(Astro.request.headers.get("user-agent"));
-    clearLoginBrowser(Astro.cookies);
-    await createSession(env.DB, Astro.cookies, resolved.id, "email", device);
-    await recordEvent(env.DB, resolved.id, "signin_email", device);
-    if (resolved.created) waitUntil(notifyNewMember(env));
-    return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
-  }
-} else if (preview) {
-  view = preview.emailLink === "code" ? "other-browser" : preview.emailLink;
-} else if (token) {
-  const check = await checkLoginToken(env.DB, token, browser);
-  if (check === "same-browser") view = "sign-in";
-  else if (check === "other-browser") view = "other-browser";
-}
-if (!token && !preview) view = "missing";
-const signup = view === "refused" || (preview ? preview.newAccount : !!token && (await isSignupLink(env.DB, token)));
-Astro.response.headers.set("Cache-Control", "no-store");
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const result = await handleEmailLinkPage(Astro, false);
+if ("response" in result) return result.response;
+const { view, token, signup, preview } = result;
 ---
 
 <AuthShell title={signup ? "Create an account" : "Sign in"} hills={signup}>
   <noscript>
     <p class="mb-4">Enable JavaScript to use this link, or type the code from your email in the browser where you asked.</p>
   </noscript>
-  <EmailLink client:load initialView={view} initialToken={token} initialSignup={signup} preview={!!preview} />
+  <EmailLink client:load initialView={view} initialToken={token} initialSignup={signup} {preview} />
 </AuthShell>

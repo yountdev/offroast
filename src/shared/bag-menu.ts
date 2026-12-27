@@ -14,8 +14,20 @@ export const BAG_MENU_ICON_CLASS: Record<BagMenuIcon, string> = {
   "test-tube": "icon-[ph--test-tube-bold]",
 };
 
+export type BagLifecycleAction =
+  | "open"
+  | "seal"
+  | "empty"
+  | "freeze"
+  | "freeze-doses"
+  | "thaw"
+  | "thaw-doses"
+  | "thaw-open"
+  | "thaw-seal"
+  | "thaw-empty";
+
 export interface BagMenuItem {
-  action: string;
+  action: BagLifecycleAction;
   label: string;
   icon: BagMenuIcon;
 }

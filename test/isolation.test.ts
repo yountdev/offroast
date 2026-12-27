@@ -300,6 +300,17 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "settings.setRoasterRest": () => [{ id: a.roaster, rest_min_days: 5 }],
   "pricing.orders": () => ({ ok: undefined }),
   "pricing.getOrder": () => [{ id: a.order }],
+  "pricing.createOrder": () => ({
+    ok: {
+      seller: "Airworks",
+      ordered_on: TODAY,
+      total_cents: 2400,
+      shipping_cents: 0,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: "x",
+    },
+  }),
   "pricing.updateOrder": () => [{ id: a.order, total_cents: 1 }],
   "pricing.deleteOrder": () => [{ id: a.order }],
   "pricing.subscriptions": () => ({ ok: undefined }),

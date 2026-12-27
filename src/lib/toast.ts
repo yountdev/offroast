@@ -1,4 +1,4 @@
-import { actions, demo, navigate, refresh, route } from "./client";
+import { NETWORK_ERROR, actions, demo, navigate, refresh, route } from "./client";
 import { dismissToasts, hasVisibleToasts, mountToastHost, pushToast } from "./toast-host";
 import { LATEST_CHANGELOG_ENTRY } from "../data/changelog";
 import { localToday } from "../shared/dates";
@@ -60,12 +60,12 @@ interface ParsedToast {
   tone?: ToastTone;
 }
 
-const BAG_SUFFIXES: Array<{ re: RegExp; title: string; tone: ToastTone }> = [
+const BAG_SUFFIXES: Array<{ re: RegExp; title: string; tone?: ToastTone }> = [
   { re: /^(.+?)\s+thawed and marked empty\.?$/i, title: "Thawed & finished", tone: "muted" },
   { re: /^(.+?)\s+thawed and opened\.?$/i, title: "Thawed & opened", tone: "open" },
   { re: /^(.+?)\s+thawed and marked sealed\.?$/i, title: "Thawed", tone: "sealed" },
   { re: /^(.+?)\s+frozen\.?$/i, title: "Frozen", tone: "frozen" },
-  { re: /^(.+?)\s+thawed\.?$/i, title: "Thawed", tone: "open" },
+  { re: /^(.+?)\s+thawed\.?$/i, title: "Thawed" },
   { re: /^(.+?)\s+reopened\.?$/i, title: "Reopened", tone: "open" },
   { re: /^(.+?)\s+opened\.?$/i, title: "Opened", tone: "open" },
   { re: /^(.+?)\s+marked empty\.?$/i, title: "Marked empty", tone: "muted" },
@@ -122,7 +122,7 @@ function parseToastMessage(message: string): ParsedToast {
 function inferTone(message: string): ToastTone {
   if (/\bfrozen\b/i.test(message)) return "frozen";
   if (/\bsealed\b/i.test(message)) return "sealed";
-  if (/\b(opened|reopened|thawed|added|saved|restored|undone)\b/i.test(message)) return "open";
+  if (/\b(opened|reopened|added|saved|restored|undone)\b/i.test(message)) return "open";
   if (/\b(deleted|removed|marked empty)\b/i.test(message)) return "muted";
   return "default";
 }
@@ -209,16 +209,20 @@ export function showToast(
       label: "Undo",
       onClick: () => {
         void (async () => {
-          const res = await runUndo(undoSpec, localToday());
-          if (res.error) {
-            showToast(res.error.message, { error: true });
-            return;
-          }
-          if (document.querySelector("[data-board]")) {
-            window.dispatchEvent(new CustomEvent("offroast:sync-board"));
-            showToast("Undone.");
-          } else {
-            reloadWithToast({ message: "Undone." });
+          try {
+            const res = await runUndo(undoSpec, localToday());
+            if (res.error) {
+              showToast(res.error.message, { error: true });
+              return;
+            }
+            if (document.querySelector("[data-board]")) {
+              window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+              showToast("Undone.");
+            } else {
+              reloadWithToast({ message: "Undone." });
+            }
+          } catch {
+            showToast(NETWORK_ERROR, { error: true });
           }
         })();
       },
