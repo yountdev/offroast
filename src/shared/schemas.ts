@@ -140,6 +140,8 @@ export const bagFilters = z
     roaster: id.optional(),
     tag: id.optional(),
     today: isoDate.optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    offset: z.number().int().min(0).max(100_000).optional(),
   })
   .default({});
 

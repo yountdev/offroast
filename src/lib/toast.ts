@@ -1,8 +1,9 @@
 import { actions, demo, navigate, refresh, route } from "./client";
-
-import { toast, type ExternalToast } from "svelte-sonner";
+import { dismissToasts, hasVisibleToasts, mountToastHost, pushToast } from "./toast-host";
 import { LATEST_CHANGELOG_ENTRY } from "../data/changelog";
 import { localToday } from "../shared/dates";
+
+export { dismissToasts };
 
 const TOAST_KEY = (demo ? "demo:" : "") + "offroast-toast";
 const SCROLL_KEY = (demo ? "demo:" : "") + "bag-actions-scroll";
@@ -183,29 +184,25 @@ export function showToast(
     opts.duration ?? (opts.error ? 6500 : opts.undo ? Number.POSITIVE_INFINITY : opts.link ? 6000 : 4500);
   const persistent = duration === Number.POSITIVE_INFINITY;
 
-  const options: ExternalToast = {
-    duration,
-    description,
-    ...(persistent ? {} : { style: `--toast-duration: ${duration}ms;` }),
-  };
-
   const id = opts.id ?? (opts.undo ? `bag-${opts.undo.id}` : parsed.dedupeId);
-  if (id !== undefined) options.id = id;
 
+  let className: string | undefined;
+  let finalDescription = description;
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
-    options.class = `offroast-toast-${tone}`;
-    if (opts.release) options.class += " offroast-toast-release";
-  } else if (!description) {
-    options.description = message;
+    className = `offroast-toast-${tone}`;
+    if (opts.release) className += " offroast-toast-release";
+  } else if (!finalDescription) {
+    finalDescription = message;
   }
   if (persistent) {
-    options.class = options.class ? `${options.class} offroast-toast-persistent` : "offroast-toast-persistent";
+    className = className ? `${className} offroast-toast-persistent` : "offroast-toast-persistent";
   }
 
+  let action: ToastAction | undefined;
   if (opts.undo) {
     const undoSpec = opts.undo;
-    options.action = {
+    action = {
       label: "Undo",
       onClick: () => {
         void (async () => {
@@ -224,10 +221,10 @@ export function showToast(
       },
     };
   } else if (opts.action) {
-    options.action = opts.action;
+    action = opts.action;
   } else if (opts.link) {
     const link = opts.link;
-    options.action = {
+    action = {
       label: link.label,
       onClick: () => {
         navigate(link.href);
@@ -235,11 +232,15 @@ export function showToast(
     };
   }
 
-  if (opts.error) {
-    return toast.error(description ? title : "Error", options);
-  }
-
-  return toast(title, options);
+  return pushToast({
+    id,
+    title: opts.error ? (description ? title : "Error") : title,
+    description: finalDescription,
+    error: opts.error,
+    className,
+    duration,
+    action,
+  });
 }
 
 export function flushQueuedToast() {
@@ -344,7 +345,7 @@ export function notifyIfUpdated(
     remember(!build.preview && seen && isNewerMinor(seen, current) ? seen : current);
     return noop;
   }
-  if (attempt < 3 && document.querySelector("[data-sonner-toast]")) {
+  if (attempt < 3 && hasVisibleToasts()) {
     let cancelNext = noop;
     const timer = setTimeout(() => {
       cancelNext = notifyIfUpdated(build, attempt + 1);
@@ -380,4 +381,23 @@ export function notifyIfUpdated(
     duration: 6000,
   });
   return noop;
+}
+
+/** Wires the persistent toast host, flushes any queued toast, and schedules the release check. */
+export function initToastHost(): () => void {
+  const unmount = mountToastHost();
+  restoreScroll();
+  flushQueuedToast();
+  let idle: number | undefined;
+  let cancel: (() => void) | undefined;
+  const timer = window.setTimeout(() => {
+    if (window.requestIdleCallback) idle = window.requestIdleCallback(() => (cancel = notifyIfUpdated()));
+    else cancel = notifyIfUpdated();
+  }, 3000);
+  return () => {
+    window.clearTimeout(timer);
+    if (idle !== undefined) window.cancelIdleCallback?.(idle);
+    cancel?.();
+    unmount();
+  };
 }

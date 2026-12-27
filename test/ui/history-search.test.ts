@@ -93,4 +93,20 @@ describe("History search", () => {
     vi.advanceTimersByTime(SEARCH_DELAY * 2);
     expect(go).not.toHaveBeenCalled();
   });
+
+  it("drops the page parameter when a filter dropdown or search query changes", () => {
+    mount("?state=open&page=3");
+    const select = document.querySelector("select")!;
+    select.value = "open";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).toHaveBeenCalledWith("/all?state=open");
+
+    go.mockClear();
+    const input2 = mount("?q=eth&page=2");
+    input2.focus();
+    input2.value = "ethi";
+    input2.dispatchEvent(new Event("input", { bubbles: true }));
+    vi.advanceTimersByTime(SEARCH_DELAY);
+    expect(go).toHaveBeenCalledWith("/all?q=ethi");
+  });
 });

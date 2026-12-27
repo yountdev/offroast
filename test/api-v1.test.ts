@@ -1,3 +1,5 @@
+import { LIMITS } from "../src/lib/limits";
+import { storeBagImageBytes } from "../src/lib/scrape-image";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { createBearerSession } from "../src/lib/auth/sessions";
@@ -218,6 +220,35 @@ describe("api v1 bags", () => {
     expect((await api(`/bags/${bag.id}`)).status).toBe(404);
   });
 
+  it("paginates GET /api/v1/bags with limit and offset while keeping unfiltered responses backward-compatible", async () => {
+    const dates = ["2026-12-01", "2026-12-05", "2026-12-10", "2026-12-15", "2026-12-20"];
+    for (let i = 0; i < dates.length; i++) {
+      const res = await api("/bags", {
+        method: "POST",
+        json: { name: `Bag ${i + 1}`, state: i % 2 === 0 ? "sealed" : "open", roast_date: dates[i] },
+      });
+      expect(res.status).toBe(201);
+    }
+
+    const all = (await (await api("/bags")).json()) as { id: number; name: string }[];
+    expect(Array.isArray(all)).toBe(true);
+    expect(all).toHaveLength(5);
+
+    const page1 = (await (await api("/bags?limit=2&offset=0")).json()) as { id: number; name: string }[];
+    const page2 = (await (await api("/bags?limit=2&offset=2")).json()) as { id: number; name: string }[];
+    const page3 = (await (await api("/bags?limit=2&offset=4")).json()) as { id: number; name: string }[];
+    expect(page1.map((b) => b.name)).toEqual(["Bag 5", "Bag 4"]);
+    expect(page2.map((b) => b.name)).toEqual(["Bag 3", "Bag 2"]);
+    expect(page3.map((b) => b.name)).toEqual(["Bag 1"]);
+
+    const filteredSlice = (await (await api("/bags?state=sealed&limit=2&offset=1")).json()) as { name: string }[];
+    expect(filteredSlice.map((b) => b.name)).toEqual(["Bag 3", "Bag 1"]);
+
+    for (const bad of ["/bags?limit=0", "/bags?limit=-5", "/bags?limit=201", "/bags?offset=-1", "/bags?limit=abc"]) {
+      expect((await api(bad)).status, bad).toBe(400);
+    }
+  });
+
   it("explains bad input, unknown routes and wrong methods", async () => {
     const bad = await api("/bags", { method: "POST", json: { name: "" } });
     expect(bad.status).toBe(400);
@@ -296,6 +327,87 @@ describe("api v1 bags", () => {
     const noLength = await api(`/bags/${bag.id}/image`, { method: "PUT", body: streamed, headers: { "Content-Type": "image/jpeg" }, duplex: "half" } as RequestInit);
     expect(noLength.status).toBe(413);
     expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
+  });
+
+  it("revalidates bag images with a conditional R2 get and cancels any fallback body on 304", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Cached photo bag" } })).json()) as { id: number };
+    const put = await api(`/bags/${bag.id}/image`, { method: "PUT", body: JPEG, headers: { "Content-Type": "image/jpeg" } });
+    expect(put.status).toBe(200);
+    const { image_key } = (await put.json()) as { image_key: string };
+
+    const initial = await api(`/bags/${bag.id}/image`);
+    expect(initial.status).toBe(200);
+    expect(new Uint8Array(await initial.arrayBuffer())).toEqual(JPEG);
+    const etag = initial.headers.get("ETag")!;
+
+    const origBucket = env.BACKUPS;
+    let bodyStreamsOpened = 0;
+    const getSpy = vi.fn(async (key: string, options?: R2GetOptions) => {
+      const result = await origBucket.get(key, options);
+      if (result && "body" in result) bodyStreamsOpened++;
+      return result;
+    });
+    env.BACKUPS = new Proxy(origBucket, {
+      get(target, prop, receiver) {
+        if (prop === "get") return getSpy;
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    try {
+      // Matching If-None-Match passes onlyIf and returns 304 without opening body streams.
+      for (let i = 0; i < 3; i++) {
+        const res = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
+        expect(res.status).toBe(304);
+        expect(res.headers.get("ETag")).toBe(etag);
+        expect(res.headers.get("Cache-Control")).toBe("private, no-cache");
+      }
+      expect(getSpy).toHaveBeenCalledTimes(3);
+      for (const [key, options] of getSpy.mock.calls) {
+        expect(key).toBe(image_key);
+        expect(options?.onlyIf).toBeInstanceOf(Headers);
+        expect((options?.onlyIf as Headers).get("if-none-match")).toBe(etag);
+      }
+      expect(bodyStreamsOpened).toBe(0);
+
+      // Weak and multi-value If-None-Match headers are evaluated natively by R2 without opening a body stream.
+      const weak = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": `W/${etag}` } });
+      expect(weak.status).toBe(304);
+      const multi = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": `"other-etag", ${etag}` } });
+      expect(multi.status).toBe(304);
+      expect(bodyStreamsOpened).toBe(0);
+
+      // Non-matching If-None-Match returns 200 with image bytes.
+      const stale = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": '"stale-etag"' } });
+      expect(stale.status).toBe(200);
+      expect(stale.headers.get("Content-Type")).toBe("image/jpeg");
+      expect(stale.headers.get("ETag")).toBe(etag);
+      expect(new Uint8Array(await stale.arrayBuffer())).toEqual(JPEG);
+      expect(bodyStreamsOpened).toBe(1);
+
+      // Defensive stream cancellation if a mocked R2 get returns a body on an ETag match.
+      const cancel = vi.fn(async () => {});
+      getSpy.mockResolvedValueOnce({
+        httpEtag: etag,
+        httpMetadata: { contentType: "image/jpeg" },
+        body: { cancel } as unknown as ReadableStream,
+      } as R2ObjectBody);
+      const fallback304 = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
+      expect(fallback304.status).toBe(304);
+      expect(fallback304.headers.get("ETag")).toBe(etag);
+      expect(fallback304.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(cancel).toHaveBeenCalledTimes(1);
+
+      // Missing R2 object still returns 404 and clears the stale image_key in D1.
+      await env.BACKUPS.delete(image_key);
+      const missing = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
+      expect(missing.status).toBe(404);
+      const row = await d1.db.prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?").bind(bag.id).first<{ image_key: string | null; image_bytes: number }>();
+      expect(row).toEqual({ image_key: null, image_bytes: 0 });
+    } finally {
+      env.BACKUPS = origBucket;
+    }
   });
 
   it("serves settings and stats", async () => {
@@ -437,4 +549,16 @@ describe("api v1 changes", () => {
     expect(res.full).toBe(true);
     expect((await api("/changes?since=yesterday")).status).toBe(400);
   });
+});
+
+it("rejects an upload if another bag used the remaining space after preflight", async () => {
+  const create = async (name: string) => (await (await api("/bags", { method: "POST", json: { name } })).json()) as { id: number };
+  const first = await create("First");
+  const second = await create("Second");
+  await d1.db.prepare("UPDATE bags SET image_bytes = ? WHERE id = ?").bind(LIMITS.imageBytes, first.id).run();
+  const prefix = `users/${OWNER_ID}/images/bags/${second.id}-`;
+  const before = await d1.bucket.list({ prefix });
+  const result = await storeBagImageBytes(d1.bucket, d1.db, OWNER_ID, second.id, JPEG.buffer, "image/jpeg", null, undefined, { usedBytes: 0 });
+  expect(result.ok).toBe(false);
+  expect((await d1.bucket.list({ prefix })).objects).toEqual(before.objects);
 });

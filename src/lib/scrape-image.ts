@@ -174,6 +174,17 @@ export interface BagImageGuard {
   imageKey: string | null;
 }
 
+export interface StoreBagImageOptions {
+  usedBytes?: number;
+  defer?: (work: Promise<unknown>) => void;
+}
+
+const imageBytesUsedSql = `(SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
+  + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1)`;
+
+export const imageBytesUsedQuery = (db: D1Database, userId: number, bagId: number) =>
+  db.prepare(`SELECT ${imageBytesUsedSql} AS n`).bind(userId, bagId);
+
 export async function storeBagImageBytes(
   bucket: R2Bucket,
   db: D1Database,
@@ -183,6 +194,7 @@ export async function storeBagImageBytes(
   contentType: string,
   oldKey?: string | null,
   guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
   if (isHeif(original, rawType)) return { ok: false, reason: HEIF_REASON };
@@ -192,14 +204,8 @@ export async function storeBagImageBytes(
     return { ok: false, reason: "Image must be under 5 MB." };
   }
   const bytes = stripPhotoMetadata(original, rawType);
-  const used = await db
-    .prepare(
-      `SELECT (SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
-            + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1) AS n`,
-    )
-    .bind(userId, bagId)
-    .first<{ n: number }>();
-  if (used!.n + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
+  const usedBytes = options?.usedBytes ?? (await imageBytesUsedQuery(db, userId, bagId).first<{ n: number }>())!.n;
+  if (usedBytes + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
   // Random, because a deleted bag keeps its photo for 30 days and its id can go to a new bag.
   const key = `users/${userId}/images/bags/${bagId}-${crypto.randomUUID()}.${ext}`;
   try {
@@ -207,23 +213,23 @@ export async function storeBagImageBytes(
   } catch (err) {
     return { ok: false, reason: `R2 store failed (${err instanceof Error ? err.message : "storage error"}).` };
   }
-  const updated = guard
-    ? await db
-        .prepare(
-          "UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND product_url IS ? AND image_key IS ?",
-        )
-        .bind(key, bytes.byteLength, userId, bagId, guard.productUrl, guard.imageKey)
-        .run()
-    : await db
-        .prepare("UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?")
-        .bind(key, bytes.byteLength, userId, bagId)
-        .run();
-  if (guard && !updated.meta.changes) {
+  // Other uploads may have used the remaining space since preflight.
+  const updated = await db
+    .prepare(
+      `UPDATE bags SET image_key = ?3, image_bytes = ?4, updated_at = datetime('now')
+        WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
+          AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
+    )
+    .bind(userId, bagId, key, bytes.byteLength, guard ? guard.imageKey : oldKey ?? null, LIMITS.imageBytes, ...(guard ? [guard.productUrl] : []))
+    .run();
+  if (!updated.meta.changes) {
     await bucket.delete(key).catch(() => {});
-    return { ok: false, reason: "Bag changed while fetching photo." };
+    return { ok: false, reason: guard ? "Bag changed while fetching photo." : "Bag or available photo storage changed. Try again." };
   }
   if (oldKey && oldKey !== key) {
-    await bucket.delete(oldKey).catch(() => {});
+    const cleanup = bucket.delete(oldKey).catch(() => {});
+    if (options?.defer) options.defer(cleanup);
+    else await cleanup;
   }
   return { ok: true, key };
 }
@@ -349,10 +355,24 @@ export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: n
 }
 
 /** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */
-export async function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null> {
+export function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null>;
+export function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  onlyIf: R2Conditional | Headers | undefined,
+): Promise<R2ObjectBody | R2Object | null>;
+export async function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  onlyIf?: R2Conditional | Headers,
+): Promise<R2ObjectBody | R2Object | null> {
   const row = await db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
-  const obj = await bucket.get(row.image_key);
+  const obj = onlyIf ? await bucket.get(row.image_key, { onlyIf }) : await bucket.get(row.image_key);
   if (!obj) await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
   return obj;
 }

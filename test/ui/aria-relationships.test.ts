@@ -13,7 +13,6 @@ vi.mock("astro:actions", () => ({
 
 import Board from "../../src/views/Board.svelte";
 import BagForm from "../../src/components/bags/BagForm.svelte";
-import BagList from "../../src/components/bags/BagList.svelte";
 import BoardCard from "../../src/components/bags/BoardCard.svelte";
 import ExportData from "../../src/components/ExportData.svelte";
 import TagManager from "../../src/components/TagManager.svelte";
@@ -304,28 +303,6 @@ describe("TagManager.svelte ARIA relationships", () => {
 });
 
 describe("BagMenu.svelte ARIA relationships", () => {
-  it("names role=menu popovers via their visible title in BagList.svelte", () => {
-    const bag = sampleBag({ id: 42, name: "Kamwangi AA" });
-    render(BagList, {
-      props: {
-        bags: [bag],
-        menu: true,
-        coffeeName: true,
-      },
-    });
-
-    const expectedTitle = bagTitle(bag, true);
-    const menu = screen.getByRole("menu", { name: expectedTitle });
-    expect(menu.id).toBe("bag-menu-42");
-    expect(menu.getAttribute("aria-labelledby")).toBe("bag-menu-title-42");
-
-    const titleEl = document.getElementById("bag-menu-title-42");
-    expect(titleEl).not.toBeNull();
-    expect(titleEl!.tagName).toBe("P");
-    expect(titleEl!.getAttribute("aria-hidden")).toBeNull();
-    expect(titleEl!.textContent?.trim()).toBe(expectedTitle);
-  });
-
   it("names role=menu popovers via bagTitle in BoardCard.svelte", () => {
     const bag = sampleBag({ id: 7, name: "Kamwangi AA" });
     render(BoardCard, {

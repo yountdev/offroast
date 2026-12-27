@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { OWNER_ID } from "../../src/lib/auth/users";
 import * as bagsDb from "../../src/lib/db/bags";
 import { createBag, updateBag } from "../../src/lib/db/bags";
-import * as bagTitleModule from "../../src/shared/bag-title";
 import { bagCreate } from "../../src/shared/schemas";
 import { loadHistory } from "../../src/views/History";
 import History from "../../src/views/History.svelte";
@@ -106,29 +105,64 @@ describe("History dropdown options and single-pass roast-date sort", () => {
     expect(producerSelected?.getAttribute("value")).toBe("UnknownProducer");
   });
 
-  it("sorts bags at most once per request by roast date on the filtered subset", async () => {
+  it("renders SQL-filtered and SQL-sorted bags without re-sorting in JavaScript", async () => {
     await createBag(d1.db, OWNER_ID, makeBag({ name: "Old Sealed", state: "sealed", roast_date: "2026-12-01" }), TODAY);
     await createBag(d1.db, OWNER_ID, makeBag({ name: "New Sealed", state: "sealed", roast_date: "2026-12-22" }), TODAY);
     await createBag(d1.db, OWNER_ID, makeBag({ name: "Mid Open", state: "open", roast_date: "2026-12-12" }), TODAY);
 
     const sortSpy = vi.spyOn(bagsDb, "sortByRoastDate");
-    const titleSpy = vi.spyOn(bagTitleModule, "bagTitle");
 
     const search = "?state=sealed";
     const data = await loadHistory(d1.db, OWNER_ID, TODAY, search);
-    // loadHistory skips both days_rested sorting and bagTitle computation.
-    expect(titleSpy).not.toHaveBeenCalled();
     expect(sortSpy).not.toHaveBeenCalled();
 
     render(History, { data, search });
 
-    // History.svelte runs sortByRoastDate exactly once on the 2-bag filtered subset.
-    expect(sortSpy).toHaveBeenCalledTimes(1);
-    expect(sortSpy.mock.calls[0][0]).toHaveLength(2);
+    // Sorting and filtering happen in SQL, so History.svelte never runs sortByRoastDate.
+    expect(sortSpy).not.toHaveBeenCalled();
 
     const rendered = [...document.querySelectorAll("tbody tr a")]
       .map((el) => el.textContent?.trim())
       .filter((t) => t === "New Sealed" || t === "Old Sealed" || t === "Mid Open");
     expect(rendered).toEqual(["New Sealed", "Old Sealed"]);
+  });
+
+  it("renders pagination controls preserving active filters and accurate full-dataset totals", async () => {
+    for (let i = 1; i <= 5; i++) {
+      await createBag(
+        d1.db,
+        OWNER_ID,
+        makeBag({
+          name: `Bag ${i}`,
+          state: i === 5 ? "empty" : "sealed",
+          roaster: "Sey",
+          amount_g: 250,
+          roast_date: `2026-12-${String(i).padStart(2, "0")}`,
+        }),
+        TODAY,
+      );
+    }
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      makeBag({ name: "Other Roaster", state: "open", roaster: "April", amount_g: 300, roast_date: "2026-12-20" }),
+      TODAY,
+    );
+
+    const first = await loadHistory(d1.db, OWNER_ID, TODAY, "", 2);
+    const seyId = first.options.roasters.find((r) => r.name === "Sey")!.id;
+    const search = `?roaster=${seyId}&page=2`;
+    const data = await loadHistory(d1.db, OWNER_ID, TODAY, search, 2);
+
+    render(History, { data, search });
+
+    expect(screen.getByText("5 of 6 bags")).toBeTruthy();
+    expect(screen.getByText("Page 2 of 3")).toBeTruthy();
+    const prev = screen.getByRole("link", { name: "Previous" });
+    const next = screen.getByRole("link", { name: "Next" });
+    expect(prev.getAttribute("href")).toBe(`/all?roaster=${seyId}`);
+    expect(next.getAttribute("href")).toBe(`/all?roaster=${seyId}&page=3`);
+    // Footer shows full filtered totals across all pages (5 bags, 1.25kg total, 1kg on hand).
+    expect(document.querySelector("footer")?.textContent?.trim()).toBe("5 bags / 1.25kg total / 1kg on hand");
   });
 });

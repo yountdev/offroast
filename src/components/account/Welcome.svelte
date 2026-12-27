@@ -23,6 +23,8 @@
   const count = $derived(found?.bags.length ?? 0);
   const noun = $derived(count === 1 ? "bag" : "bags");
 
+  const UPLOAD_CONCURRENCY = 4;
+
   async function finish(next: string) {
     if (!copy || !found) return window.location.assign(next);
     error = "";
@@ -33,15 +35,35 @@
       error = result?.error?.message ?? "The connection dropped. Try again.";
       return;
     }
-    let missed = 0;
+    const photos: { id: number; photo: File }[] = [];
     for (const { id, key } of result.data.bags) {
       const photo = found.photo(key);
-      if (!photo) continue;
-      progress = "Copying photos…";
-      const form = new FormData();
-      form.set("file", await shrinkPhoto(photo));
-      const sent = await fetch(`/api/bags/${id}/image`, { method: "POST", body: form }).catch(() => null);
-      if (!sent?.ok) missed++;
+      if (photo) photos.push({ id, photo });
+    }
+    let missed = 0;
+    if (photos.length) {
+      let nextPhoto = 0;
+      let finished = 0;
+      progress = `Copying photos (0/${photos.length})…`;
+      const uploadOne = async ({ id, photo }: { id: number; photo: File }) => {
+        try {
+          const form = new FormData();
+          form.set("file", await shrinkPhoto(photo));
+          const sent = await fetch(`/api/bags/${id}/image`, { method: "POST", body: form }).catch(() => null);
+          if (!sent?.ok) missed++;
+        } catch {
+          missed++;
+        } finally {
+          finished++;
+          progress = `Copying photos (${finished}/${photos.length})…`;
+        }
+      };
+      const worker = async () => {
+        while (nextPhoto < photos.length) {
+          await uploadOne(photos[nextPhoto++]);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, photos.length) }, worker));
     }
     progress = "";
     if (!missed) return window.location.assign(next);

@@ -352,11 +352,22 @@ on("DELETE", "notes/:id", async (call) => {
 });
 
 on("GET", "bags/:id/image", async (call) => {
-  const obj = await readBagImage(call.env.BACKUPS, call.env.DB, call.session!.userId, idParam(call));
+  const ifNoneMatch = call.request.headers.get("if-none-match");
+  const obj = await readBagImage(
+    call.env.BACKUPS,
+    call.env.DB,
+    call.session!.userId,
+    idParam(call),
+    ifNoneMatch ? new Headers({ "if-none-match": ifNoneMatch }) : undefined,
+  );
   if (!obj) throw new ApiError("NOT_FOUND", "This bag has no photo.");
   // The URL stays the same when the photo changes, so clients revalidate with the ETag every time.
   const headers = { "Cache-Control": "private, no-cache", ETag: obj.httpEtag };
-  if (call.request.headers.get("if-none-match") === obj.httpEtag) return new Response(null, { status: 304, headers });
+  if (!("body" in obj)) return new Response(null, { status: 304, headers });
+  if (ifNoneMatch === obj.httpEtag) {
+    await obj.body.cancel();
+    return new Response(null, { status: 304, headers });
+  }
   return new Response(obj.body, { headers: { ...headers, "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg" } });
 });
 

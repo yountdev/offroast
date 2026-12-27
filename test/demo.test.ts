@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
 import init from "sql.js";
@@ -256,5 +256,118 @@ describe("browser demo", () => {
     await expect(db.batch([insert, insert])).rejects.toThrow();
     expect(await db.prepare("SELECT * FROM items").first()).toBeNull();
     sql.close();
+  });
+
+  it("defers loading action definitions until first call, validates input, and retries after import failure", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.stubGlobal("location", new URL("https://example.org/demo#/"));
+    try {
+      const store = await open();
+      vi.resetModules();
+      vi.doMock("astro:actions", () => ({ actions: {} }));
+      const client = await import("../src/lib/client");
+      const { connect } = await import("../src/demo/actions");
+      const { definitions } = await import("../src/actions/definitions");
+
+      let attempts = 0;
+      const loadDefinitions = vi.fn(async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Network offline");
+        return definitions;
+      });
+
+      connect(store, loadDefinitions);
+      expect(loadDefinitions).not.toHaveBeenCalled();
+
+      // Proxy guards: groups must not look like thenables or break symbol lookups.
+      expect((client.actions.bags as unknown as Record<string, unknown>).then).toBeUndefined();
+      expect((client.actions.bags as unknown as Record<symbol, unknown>)[Symbol.toStringTag]).toBeUndefined();
+      expect(await Promise.resolve(client.actions.bags)).toBe(client.actions.bags);
+
+      // Photo uploads work without loading action definitions.
+      const photo = new File([new Uint8Array([1, 2, 3])], "bag.png", { type: "image/png" });
+      const uploadRes = await client.upload(1, photo);
+      expect(uploadRes.status).toBe(200);
+      expect(await uploadRes.json()).toEqual({ image_key: "upload-1" });
+      expect(loadDefinitions).not.toHaveBeenCalled();
+
+      // First action call fails during import -> returns error and clears cache for retry.
+      const failed = await client.actions.settings.get();
+      expect(failed).toEqual({ error: { message: "Network offline" } });
+      expect(loadDefinitions).toHaveBeenCalledTimes(1);
+
+      // Retry succeeds and caches definitions for subsequent calls.
+      const settingsRes = await client.actions.settings.get();
+      expect(settingsRes.error).toBeUndefined();
+      expect(settingsRes.data).toBeDefined();
+      expect(loadDefinitions).toHaveBeenCalledTimes(2);
+
+      // Subsequent write action reuses the cached definitions promise.
+      const created = await client.actions.bags.create({ name: "Lazy proxy roast", state: "sealed" });
+      expect(created.error).toBeUndefined();
+      expect(created.data).toMatchObject({ name: "Lazy proxy roast", state: "sealed" });
+      expect(loadDefinitions).toHaveBeenCalledTimes(2);
+
+      // Zod validation error is surfaced in the standard error shape.
+      const invalid = await client.actions.notes.add({ bag_id: -1, body: "" });
+      expect(invalid.data).toBeUndefined();
+      expect(invalid.error?.message).toBeTruthy();
+
+      // Unknown action key returns the standard error object.
+      const unknown = await (client.actions.bags as unknown as Record<string, () => Promise<{ error?: { message: string } }>>).nonexistent();
+      expect(unknown).toEqual({ error: { message: "Unknown action: bags.nonexistent" } });
+    } finally {
+      vi.doUnmock("astro:actions");
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("loads dynamically imported route branches for add, edit, and settings/prices", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const store = await open();
+      vi.stubGlobal("location", new URL("https://example.org/demo#/add"));
+      expect((await load(store)).page.view).toBe("Add a bag");
+      vi.stubGlobal("location", new URL("https://example.org/demo#/bags/1/edit"));
+      expect((await load(store)).page.view).toBe("Edit bag");
+      vi.stubGlobal("location", new URL("https://example.org/demo#/settings/prices"));
+      const pricesScreen = await load(store);
+      expect(pricesScreen.page.view).toBe("Settings");
+      if (pricesScreen.page.view === "Settings") expect(pricesScreen.page.prices).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps route loaders and action definitions out of static imports in demo entry modules", async () => {
+    const [loadSource, actionsSource] = await Promise.all([
+      readFile("src/demo/load.ts", "utf8"),
+      readFile("src/demo/actions.ts", "utf8"),
+    ]);
+
+    const staticImports = (source: string) =>
+      [...source.matchAll(/^import\s+(?!type\s).*?from\s+["']([^"']+)["'];?$/gm)].map((m) => m[1]);
+
+    const loadStatic = staticImports(loadSource);
+    for (const forbidden of [
+      "../views/Queue",
+      "../views/History",
+      "../views/Board",
+      "../views/Detail",
+      "../views/Stats",
+      "../views/Rewind",
+      "../views/Prices",
+      "../components/bags/types",
+      "../lib/db/bags",
+      "../lib/db/options",
+      "../lib/db/rest",
+      "../lib/db/pricing",
+    ]) {
+      expect(loadStatic).not.toContain(forbidden);
+    }
+
+    const actionsStatic = staticImports(actionsSource);
+    expect(actionsStatic).not.toContain("../actions/definitions");
   });
 });

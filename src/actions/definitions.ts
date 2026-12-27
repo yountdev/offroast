@@ -1,7 +1,7 @@
 // The data actions, written once against a plain database and image store. The server wraps them in
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
-import { createBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import { createBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBagForAction } from "../lib/db/bags";
 import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
 import { badRequest, notFound } from "../lib/db/errors";
@@ -127,18 +127,10 @@ export const bags = {
     return created;
   }),
   update: action(bagUpdate, async ({ today, ...patch }, ctx) => {
-    const before =
-      patch.product_url !== undefined
-        ? await ctx.db
-            .prepare("SELECT product_url, image_key FROM bags WHERE user_id = ? AND id = ?")
-            .bind(ctx.userId, patch.id)
-            .first<{ product_url: string | null; image_key: string | null }>()
-        : null;
-    if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, ctx.userId, patch.name);
-    const updated = await updateBag(ctx.db, ctx.userId, patch, today ?? ctx.today());
-    if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
+    const { bag: updated, before } = await updateBagForAction(ctx.db, ctx.userId, patch, today ?? ctx.today());
+    if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before.product_url) {
       const work = ctx.images
-        .scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before?.image_key, {
+        .scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before.image_key, {
           productUrl: updated.product_url,
           imageKey: updated.image_key,
         })
