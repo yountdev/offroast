@@ -65,7 +65,12 @@ export async function beforeEmail(db: D1Database, share: number | null, now = Da
 }
 
 /** Counts a notice to an account and returns how many of that kind it's had today. */
-export async function beforeNotice(db: D1Database, kind: "passkey" | "deletion", userId: number, now = Date.now()) {
+export async function beforeNotice(
+  db: D1Database,
+  kind: "passkey" | "deletion" | "old_address",
+  userId: number,
+  now = Date.now(),
+) {
   // Hour 24 sorts after the rest of the day, so pruneCounters keeps it until the day is over.
   const uses = await db
     .prepare(
