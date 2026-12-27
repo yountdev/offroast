@@ -1,0 +1,4 @@
+*.xcodeproj/
+OffRoast/Info.plist
+build/
+xcuserdata/
