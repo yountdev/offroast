@@ -9,6 +9,10 @@ import OrderPage from "../../src/components/pricing/OrderPage.svelte";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 import BagPhoto from "../../src/components/bags/BagPhoto.svelte";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
+import AppHeader from "../../src/components/nav/AppHeader.svelte";
+import Devices from "../../src/components/account/Devices.svelte";
+import DeletedBags from "../../src/components/account/DeletedBags.svelte";
+import { initAppNav } from "../../src/scripts/app-nav";
 import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import type { OrderView, SubscriptionView } from "../../src/lib/db/pricing";
@@ -479,5 +483,187 @@ describe("RewindDeck focus management", () => {
     const dismissBtn = await screen.findByRole("button", { name: "Dismiss" });
     await user.click(dismissBtn);
     expect(document.activeElement).toBe(copyBtn);
+  });
+});
+
+describe("AppHeader Rewind dismissal focus management", () => {
+  let teardown: (() => void) | undefined;
+
+  beforeEach(() => {
+    actions.settings = {
+      ...actions.settings,
+      update: vi.fn().mockResolvedValue({ data: { ok: true } }),
+    };
+    teardown = initAppNav();
+  });
+
+  afterEach(() => {
+    teardown?.();
+    teardown = undefined;
+  });
+
+  it("moves focus to the last visible main nav link when dismissing Rewind via keyboard", async () => {
+    const user = userEvent.setup();
+    render(AppHeader, { props: { path: "/", rewindYear: 2026 } });
+
+    const dismissBtn = screen.getByRole("button", { name: "Hide 2026 Rewind from the menu" });
+    dismissBtn.focus();
+    await user.keyboard("{Enter}");
+
+    const rewindNav = dismissBtn.closest<HTMLElement>("[data-rewind-nav]")!;
+    expect(rewindNav.style.display).toBe("none");
+
+    const mainNav = screen.getByRole("navigation", { name: "Main" });
+    const visibleMainLinks = Array.from(mainNav.querySelectorAll<HTMLAnchorElement>("a[href]")).filter(
+      (link) => !link.closest("[data-rewind-nav]"),
+    );
+    expect(visibleMainLinks.length).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(visibleMainLinks.at(-1));
+  });
+
+  it("falls back to the settings link and home link when main nav links are hidden", async () => {
+    const user = userEvent.setup();
+    render(AppHeader, { props: { path: "/", rewindYear: 2026 } });
+
+    const mainNav = screen.getByRole("navigation", { name: "Main" });
+    for (const link of mainNav.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+      if (!link.closest("[data-rewind-nav]")) link.style.display = "none";
+    }
+
+    const dismissBtn = screen.getByRole("button", { name: "Hide 2026 Rewind from the menu" });
+    dismissBtn.focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(document.querySelector("[data-settings-link]"));
+
+    // Reset Rewind visibility and also hide settings link to test home link fallback
+    const rewindNav = dismissBtn.closest<HTMLElement>("[data-rewind-nav]")!;
+    rewindNav.style.display = "";
+    const settingsLink = document.querySelector<HTMLElement>("[data-settings-link]")!;
+    settingsLink.style.display = "none";
+
+    dismissBtn.focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Off Roast home" }));
+  });
+
+  it("does not steal focus when clicking dismiss while focus is outside [data-rewind-nav]", async () => {
+    render(AppHeader, { props: { path: "/", rewindYear: 2026 } });
+
+    const addBagLink = screen.getByRole("link", { name: "Add bag" });
+    addBagLink.focus();
+    expect(document.activeElement).toBe(addBagLink);
+
+    const dismissBtn = screen.getByRole("button", { name: "Hide 2026 Rewind from the menu" });
+    await fireEvent.click(dismissBtn);
+
+    const rewindNav = dismissBtn.closest<HTMLElement>("[data-rewind-nav]")!;
+    expect(rewindNav.style.display).toBe("none");
+    expect(document.activeElement).toBe(addBagLink);
+  });
+});
+
+describe("Devices focus management", () => {
+  const initialDevices = [
+    { id: "dev-current", label: "MacBook Pro", current: true, active: "just now" },
+    { id: "dev-1+a/b=", label: "iPhone", current: false, active: "today" },
+    { id: "dev-2", label: "iPad", current: false, active: "yesterday" },
+    { id: "dev-3", label: "Work Laptop", current: false, active: "3 days ago" },
+  ];
+
+  beforeEach(() => {
+    actions.account = {
+      ...actions.account,
+      endSession: vi.fn().mockResolvedValue({ data: { ok: true } }),
+    };
+  });
+
+  it("moves focus to the next, previous, and container targets as devices are signed out", async () => {
+    const user = userEvent.setup();
+    const { container } = render(Devices, { props: { initial: initialDevices } });
+    const list = container.querySelector("ul")!;
+    expect(list.getAttribute("tabindex")).toBe("-1");
+
+    // Sign out middle non-current device (iPad) -> focuses next remaining Sign out button (Work Laptop)
+    await user.click(screen.getByRole("button", { name: "Sign out iPad" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out Work Laptop" })));
+
+    // Sign out last non-current device (Work Laptop) -> focuses previous remaining Sign out button (iPhone)
+    await user.click(screen.getByRole("button", { name: "Sign out Work Laptop" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out iPhone" })));
+
+    // Sign out the only remaining non-current device (iPhone) -> focuses list container
+    await user.click(screen.getByRole("button", { name: "Sign out iPhone" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(list));
+  });
+
+  it("keeps the row and focus and shows an alert when endSession fails", async () => {
+    const user = userEvent.setup();
+    actions.account = {
+      ...actions.account,
+      endSession: vi.fn().mockResolvedValue({ error: { code: "INTERNAL_SERVER_ERROR", message: "Could not sign out." } }),
+    };
+    render(Devices, { props: { initial: initialDevices } });
+
+    const btn = screen.getByRole("button", { name: "Sign out iPhone" });
+    await user.click(btn);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Could not sign out.");
+    expect(screen.getByRole("button", { name: "Sign out iPhone" })).toBeTruthy();
+    await vi.waitFor(() => expect(document.activeElement).toBe(btn));
+  });
+});
+
+describe("DeletedBags focus management", () => {
+  const initialRows = [
+    { id: 101, title: "Kamwangi AA", detail: "Deleted today" },
+    { id: 102, title: "Finca Takesi", detail: "Deleted yesterday" },
+    { id: 103, title: "El Paraiso", detail: "Deleted 2 days ago" },
+  ];
+
+  beforeEach(() => {
+    actions.bags = {
+      ...actions.bags,
+      restore: vi.fn().mockResolvedValue({ data: { ok: true } }),
+    };
+  });
+
+  it("moves focus to the next, previous, and container targets as deleted bags are restored", async () => {
+    const user = userEvent.setup();
+    const { container } = render(DeletedBags, { props: { initial: initialRows } });
+    const list = container.querySelector("ul")!;
+    expect(list.getAttribute("tabindex")).toBe("-1");
+
+    // Restore middle row (Finca Takesi) -> focuses next remaining Restore button (El Paraiso)
+    await user.click(screen.getByRole("button", { name: "Restore Finca Takesi" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore El Paraiso" })));
+
+    // Restore last row (El Paraiso) -> focuses previous remaining Restore button (Kamwangi AA)
+    await user.click(screen.getByRole("button", { name: "Restore El Paraiso" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore Kamwangi AA" })));
+
+    // Restore only remaining row (Kamwangi AA) -> empty state renders and list container receives focus
+    await user.click(screen.getByRole("button", { name: "Restore Kamwangi AA" }));
+    await vi.waitFor(() => {
+      expect(screen.getByText("Bags you delete can be restored here for 30 days.")).toBeTruthy();
+      expect(document.activeElement).toBe(list);
+    });
+  });
+
+  it("keeps the row and focus and shows an alert when restore fails", async () => {
+    const user = userEvent.setup();
+    actions.bags = {
+      ...actions.bags,
+      restore: vi.fn().mockResolvedValue({ error: { message: "Could not restore bag." } }),
+    };
+    render(DeletedBags, { props: { initial: initialRows } });
+
+    const btn = screen.getByRole("button", { name: "Restore Kamwangi AA" });
+    await user.click(btn);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Could not restore bag.");
+    expect(screen.getByRole("button", { name: "Restore Kamwangi AA" })).toBeTruthy();
+    await vi.waitFor(() => expect(document.activeElement).toBe(btn));
   });
 });

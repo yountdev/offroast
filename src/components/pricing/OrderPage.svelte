@@ -131,43 +131,45 @@
           No bags in this order. It still counts as spending; delete it if it shouldn’t.
         </p>
       {:else}
-        <table class="w-full border-collapse text-ui">
-          <thead>
-            <tr class="text-left text-label whitespace-nowrap text-muted">
-              <th scope="col" class="px-5 py-2 font-normal">Coffee</th>
-              <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
-              {#if order.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
-              <th scope="col" class="px-2 py-2 text-right font-normal">Share</th>
-              <th scope="col" class="px-5 py-2 text-right font-normal">Per 100g</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each order.bags as bag (bag.id)}<tr class="border-t border-line">
-                <td class="px-5 py-2.5">
-                  <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
-                  {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-label text-muted">{bag.roaster}</span>{/if}
-                </td>
-                <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
-                {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
-                    {formatMoney(bag.item_cents ?? 0)}
-                  </td>{/if}
-                <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents)}</td>
-                <td class="px-5 py-2.5 text-right text-muted">
-                  {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents)}
-                </td>
-              </tr>{/each}
-            {#if order.missing > 0}<tr class="border-t border-dashed border-line text-muted">
-                <td class="px-5 py-2.5">
-                  {plural(order.missing, "bag")} not added yet
-                  <span class="block text-label">Held back so the bags already added don’t look expensive.</span>
-                </td>
-                <td class="hidden sm:table-cell"></td>
-                {#if order.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
-                <td class="px-2 py-2.5 text-right">{formatMoney(order.missing_cents)}</td>
-                <td class="px-5 py-2.5"></td>
-              </tr>{/if}
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-ui">
+            <thead>
+              <tr class="text-left text-label text-muted">
+                <th scope="col" class="px-5 py-2 font-normal">Coffee</th>
+                <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
+                {#if order.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
+                <th scope="col" class="px-2 py-2 text-right font-normal">Share</th>
+                <th scope="col" class="px-5 py-2 text-right font-normal">Per 100g</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each order.bags as bag (bag.id)}<tr class="border-t border-line">
+                  <td class="px-5 py-2.5">
+                    <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
+                    {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-label text-muted">{bag.roaster}</span>{/if}
+                  </td>
+                  <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
+                  {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
+                      {formatMoney(bag.item_cents ?? 0)}
+                    </td>{/if}
+                  <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents)}</td>
+                  <td class="px-5 py-2.5 text-right text-muted">
+                    {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents)}
+                  </td>
+                </tr>{/each}
+              {#if order.missing > 0}<tr class="border-t border-dashed border-line text-muted">
+                  <td class="px-5 py-2.5">
+                    {plural(order.missing, "bag")} not added yet
+                    <span class="block text-label">Held back so the bags already added don’t look expensive.</span>
+                  </td>
+                  <td class="hidden sm:table-cell"></td>
+                  {#if order.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
+                  <td class="px-2 py-2.5 text-right">{formatMoney(order.missing_cents)}</td>
+                  <td class="px-5 py-2.5"></td>
+                </tr>{/if}
+            </tbody>
+          </table>
+        </div>
       {/if}
       {#if order.missing > 0 || !order.box}<div class="border-t border-line px-5 py-3">
           <a href={route(`/add?order=${order.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>

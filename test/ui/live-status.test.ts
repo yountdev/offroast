@@ -7,17 +7,20 @@ import RoasterChart from "../../src/components/RoasterChart.svelte";
 import TagManager from "../../src/components/TagManager.svelte";
 import UpNext from "../../src/components/bags/UpNext.svelte";
 import SearchBox from "../../src/components/help/SearchBox.svelte";
+import RestWindowSettings from "../../src/components/rest/RestWindowSettings.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import { announceInRegion } from "../../src/lib/live-region";
 import { buildRewind } from "../../src/lib/rewind";
 import { initChart } from "../../src/scripts/chart";
+import { DEFAULT_REST_CONFIG } from "../../src/shared/rest-window";
 import { actions } from "../helpers/astro-actions";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   delete actions.bags;
+  delete actions.settings;
 });
 
 describe("LiveStatus", () => {
@@ -360,5 +363,66 @@ describe("UpNext live alert", () => {
     expect(document.activeElement).toBe(button);
 
     raf.mockRestore();
+  });
+});
+
+describe("RestWindowSettings live region", () => {
+  it("keeps the reset status region mounted and updates text across reset, cancel, edit, and save", async () => {
+    const updateRest = vi.fn().mockResolvedValue({ data: DEFAULT_REST_CONFIG });
+    actions.settings = { updateRest };
+
+    const initial = structuredClone({ ...DEFAULT_REST_CONFIG, enabled: true });
+    initial.windows.ultralight.peak_end = 110;
+
+    const { container } = render(RestWindowSettings, {
+      props: { initial, defaults: DEFAULT_REST_CONFIG },
+    });
+
+    const levelsSection = container.querySelector("#rest-levels");
+    expect(levelsSection).not.toBeNull();
+
+    const status = levelsSection!.querySelector('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status!.getAttribute("aria-live")).toBe("polite");
+    expect(status!.getAttribute("aria-atomic")).toBe("true");
+    expect(status!.classList.contains("sr-only")).toBe(false);
+    expect(status!.classList.contains("hidden")).toBe(false);
+    expect(status!.classList.contains("invisible")).toBe(false);
+    expect(status!.textContent).toBe("");
+
+    const user = userEvent.setup();
+    const resetButton = screen.getByRole("button", { name: "Reset to defaults" });
+
+    // Clicking Reset to defaults populates the same mounted live region node.
+    await user.click(resetButton);
+    expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+    expect(status!.textContent).toBe("Defaults loaded. Save to apply.");
+
+    // Cancelling reset clears the message while keeping the same node mounted.
+    await user.click(screen.getByRole("button", { name: "Cancel reset" }));
+    expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+    expect(status!.textContent).toBe("");
+
+    // Resetting again re-announces on the same node, and manual editing clears it.
+    await user.click(resetButton);
+    expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+    expect(status!.textContent).toBe("Defaults loaded. Save to apply.");
+
+    const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
+    await user.clear(peakEnd);
+    await user.type(peakEnd, "105");
+    expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+    expect(status!.textContent).toBe("");
+
+    // Resetting and saving clears the message on the same node.
+    await user.click(resetButton);
+    expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+    expect(status!.textContent).toBe("Defaults loaded. Save to apply.");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(status!.textContent).toBe("");
+    });
+    expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
   });
 });

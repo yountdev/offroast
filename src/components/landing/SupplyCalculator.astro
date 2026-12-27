@@ -338,12 +338,14 @@ const bars = Array.from({ length: count }, (_, i) => {
     .bars .alt i { display: none; }
   }
   .roll { display: inline-block; line-height: 1; white-space: nowrap; letter-spacing: normal; text-align: right; }
-  .estimate .roll { width: 4ch; }
+  .estimate .roll { min-width: 4ch; }
   .roll :global([data-reel]) {
     display: inline-block;
     position: relative;
-    overflow: clip;
-    width: 1ch;
+    overflow-x: visible;
+    overflow-y: clip;
+    min-width: 1ch;
+    width: auto;
     text-align: center;
     letter-spacing: normal;
   }

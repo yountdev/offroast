@@ -2,9 +2,11 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { untrack } from "svelte";
+  import { focusAfterTick } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
   import { plural, possessive } from "../../lib/ui";
   import { findRoaster } from "../../shared/roaster-catalog";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let {
     id,
@@ -18,6 +20,7 @@
   let saved = $state(untrack(() => days?.toString() ?? ""));
   let status = $state<"idle" | "saving" | "saved" | "invalid" | "failed">("idle");
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let inputEl: HTMLInputElement | undefined = $state();
 
   const errorId = $derived(`rest-error-${id}`);
   const hasError = $derived(status === "invalid" || status === "failed");
@@ -25,7 +28,8 @@
 
   function usePublished(days: number) {
     value = String(days);
-    commit();
+    void focusAfterTick(() => inputEl);
+    void commit();
   }
 
   $effect(() => {
@@ -77,6 +81,7 @@
   <label class="flex items-center gap-1.5">
     {#if !bare}<span>Min rest</span>{/if}
     <input
+      bind:this={inputEl}
       class="field field-small w-16 px-2 text-right text-base tabular-nums"
       inputmode="numeric"
       pattern="[0-9]*"
@@ -102,11 +107,10 @@
     />
     <span>days</span>
   </label>
-  {#if status === "saving"}
-    <span role="status">Saving…</span>
-  {:else if status === "saved"}
-    <span class="sr-only" role="status">Saved</span>
-  {/if}
+  <LiveStatus
+    message={status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}
+    visibility={status === "saving" ? "visible" : "sr-only"}
+  />
 </span>
 {#if published?.rest_days != null && !hasError}
   <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-label text-muted">
@@ -131,9 +135,27 @@
       {name}: {status === "invalid" ? "Enter 0 to 365 whole days or leave blank." : "Couldn’t save the minimum rest."}
     </p>
     {#if status === "failed"}
-      <button type="button" class="btn btn-small" onclick={commit}>Retry</button>
+      <button
+        type="button"
+        class="btn btn-small"
+        onclick={() => {
+          void focusAfterTick(() => inputEl);
+          void commit();
+        }}
+      >
+        Retry
+      </button>
     {/if}
-    <button type="button" class="btn btn-small btn-quiet" onclick={revert}>Revert</button>
+    <button
+      type="button"
+      class="btn btn-small btn-quiet"
+      onclick={() => {
+        revert();
+        void focusAfterTick(() => inputEl);
+      }}
+    >
+      Revert
+    </button>
   </div>
 {/if}
 </div>

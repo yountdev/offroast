@@ -181,4 +181,146 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
     await screen.findByRole("radiogroup", { name: "Roast date range" });
     expect(mockExportSummary).toHaveBeenCalledTimes(2);
   });
+
+  it("mounts persistent status and alert live regions before opening and updates them without remounting", async () => {
+    let resolveFirst!: (value: { error?: { message: string }; data?: ExportSummary }) => void;
+    let resolveSecond!: (value: { error?: { message: string }; data?: ExportSummary }) => void;
+    let resolveThird!: (value: { error?: { message: string }; data?: ExportSummary }) => void;
+
+    mockExportSummary
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveSecond = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveThird = resolve)));
+    mockCheckRecent.mockResolvedValueOnce({ error: { message: "Please confirm your identity." } });
+
+    render(ExportData, { props: { today: "2026-12-10" } });
+
+    expect(document.getElementById("export-builder")).toBeNull();
+    const statusRegion = screen.getByRole("status");
+    const alertRegion = screen.getByRole("alert");
+    expect(statusRegion.textContent).toBe("");
+    expect(alertRegion.textContent).toBe("");
+
+    // Full backup download error updates the persistent alert region while closed
+    await fireEvent.click(screen.getByRole("link", { name: /Export everything/i }));
+    await waitFor(() => expect(alertRegion.textContent).toBe("Please confirm your identity."));
+    expect(screen.getByRole("alert")).toBe(alertRegion);
+
+    // Clear download error by opening builder and testing loading + repeated error
+    mockCheckRecent.mockResolvedValueOnce({ data: { ok: true } });
+    vi.stubGlobal("location", { assign: vi.fn() });
+    await fireEvent.click(screen.getByRole("link", { name: /Export everything/i }));
+    await waitFor(() => expect(alertRegion.textContent).toBe(""));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    expect(screen.getByRole("status")).toBe(statusRegion);
+    expect(statusRegion.textContent).toBe("Loading export options…");
+
+    // First failure announces error and clears status
+    resolveFirst({ error: { message: "Database temporarily unavailable." } });
+    await waitFor(() => expect(alertRegion.textContent).toBe("Database temporarily unavailable."));
+    expect(statusRegion.textContent).toBe("");
+    expect(screen.getByRole("alert")).toBe(alertRegion);
+
+    // Retry clears alert first and re-announces loading status
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(alertRegion.textContent).toBe("");
+    expect(statusRegion.textContent).toBe("Loading export options…");
+    expect(screen.getByRole("status")).toBe(statusRegion);
+    expect(screen.getByRole("alert")).toBe(alertRegion);
+
+    // Repeated failure with the same error string re-populates alert
+    resolveSecond({ error: { message: "Database temporarily unavailable." } });
+    await waitFor(() => expect(alertRegion.textContent).toBe("Database temporarily unavailable."));
+    expect(statusRegion.textContent).toBe("");
+
+    // Successful retry clears both regions
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    resolveThird({ data: SAMPLE_SUMMARY });
+    await screen.findByRole("radiogroup", { name: "Roast date range" });
+    expect(statusRegion.textContent).toBe("");
+    expect(alertRegion.textContent).toBe("");
+    expect(screen.getByRole("status")).toBe(statusRegion);
+    expect(screen.getByRole("alert")).toBe(alertRegion);
+
+    // Invalid custom date range announces through the same persistent alert node
+    await fireEvent.click(screen.getByRole("radio", { name: "Custom" }));
+    const roastedGroup = screen.getByRole("group", { name: "Roasted" });
+    await fireEvent.input(within(roastedGroup).getByLabelText(/^From\b/), { target: { value: "2026-12-01" } });
+    await fireEvent.input(within(roastedGroup).getByLabelText(/^To\b/), { target: { value: "2026-10-31" } });
+    expect(screen.getByRole("alert")).toBe(alertRegion);
+    expect(alertRegion.textContent).toBe("The start date is after the end date.");
+  });
+
+  it("keeps focus on Choose during initial load and manages focus across retry loading, failure, and success", async () => {
+    let resolveInitial!: (value: { error?: { message: string }; data?: ExportSummary }) => void;
+    let resolveRetryFail!: (value: { error?: { message: string }; data?: ExportSummary }) => void;
+    let resolveRetrySuccess!: (value: { error?: { message: string }; data?: ExportSummary }) => void;
+
+    mockExportSummary
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveInitial = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveRetryFail = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveRetrySuccess = resolve)));
+
+    render(ExportData, { props: { today: "2026-12-10" } });
+
+    const toggleBtn = screen.getByRole("button", { name: "Choose" });
+    toggleBtn.focus();
+    await fireEvent.click(toggleBtn);
+    expect(document.activeElement).toBe(toggleBtn);
+
+    // Initial failure leaves focus on the toggle button
+    resolveInitial({ error: { message: "Temporary outage." } });
+    const firstRetryBtn = await screen.findByRole("button", { name: "Try again" });
+    expect(document.activeElement).toBe(toggleBtn);
+
+    // Clicking Try again moves focus to #export-builder while loading (never document.body)
+    firstRetryBtn.focus();
+    await fireEvent.click(firstRetryBtn);
+    const builderEl = document.getElementById("export-builder")!;
+    await waitFor(() => expect(document.activeElement).toBe(builderEl));
+    expect(document.activeElement).not.toBe(document.body);
+
+    // Retry failure restores focus to the re-mounted Try again button
+    resolveRetryFail({ error: { message: "Still unavailable." } });
+    const secondRetryBtn = await screen.findByRole("button", { name: "Try again" });
+    await waitFor(() => expect(document.activeElement).toBe(secondRetryBtn));
+
+    // Clicking Try again moves focus back to #export-builder while loading
+    await fireEvent.click(secondRetryBtn);
+    await waitFor(() => expect(document.activeElement).toBe(builderEl));
+
+    // Retry success moves focus to the first focusable control inside #export-builder
+    resolveRetrySuccess({ data: SAMPLE_SUMMARY });
+    await screen.findByRole("radiogroup", { name: "Roast date range" });
+    const firstCheckbox = within(builderEl).getAllByRole("checkbox")[0];
+    await waitFor(() => expect(document.activeElement).toBe(firstCheckbox));
+  });
+
+  it.each([true, false])("preserves focus when leaving a pending retry (close builder %s)", async (close) => {
+    let resolveRetry!: (value: { data: ExportSummary }) => void;
+
+    mockExportSummary
+      .mockResolvedValueOnce({ error: { message: "Temporary outage." } })
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveRetry = resolve)));
+
+    render(ExportData, { props: { today: "2026-12-10" } });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    const retryBtn = await screen.findByRole("button", { name: "Try again" });
+    retryBtn.focus();
+    await fireEvent.click(retryBtn);
+
+    const closeBtn = screen.getByRole("button", { name: "Close" });
+    closeBtn.focus();
+    if (close) {
+      await fireEvent.click(closeBtn);
+      expect(document.getElementById("export-builder")).toBeNull();
+    }
+    expect(document.activeElement).toBe(closeBtn);
+
+    resolveRetry({ data: SAMPLE_SUMMARY });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.activeElement).toBe(closeBtn);
+  });
 });
