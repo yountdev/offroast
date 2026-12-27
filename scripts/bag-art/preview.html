@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face {
+    font-family: "Schibsted";
+    src: url("../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+    font-weight: 400 900;
+  }
+  html, body { margin: 0; }
+  #card { width: 1200px; height: 630px; position: relative; overflow: hidden; background: #fff; font-family: "Schibsted"; color: #14120f; }
+  .logo { position: absolute; left: 62px; top: 70px; height: 48px; }
+  h1 { position: absolute; left: 62px; top: 158px; margin: 0; font-size: 86px; line-height: 1.0; font-weight: 600; letter-spacing: -0.025em; }
+  svg.hills { position: absolute; left: 0; bottom: 0; width: 1200px; height: 200px; }
+  .bag { position: absolute; top: 25px; height: 666px; }
+  .nyeri { left: 496px; rotate: -8deg; }
+  .guji { left: 742px; rotate: 7deg; }
+</style>
+</head>
+<body>
+<div id="card">
+  <img class="logo" src="../../public/brand/wordmark.svg" alt="">
+  <h1>Which bag<br>should you<br>open next?</h1>
+  <svg class="hills" viewBox="0 0 1200 200" preserveAspectRatio="none">
+    <path d="M0 150 L 120 100 Q 140 92, 160 100 L 300 150 L 480 70 Q 505 60, 530 72 L 660 120 L 900 60 Q 940 48, 975 62 L 1200 160 V 200 H 0 Z" fill="#b9d6bf"/>
+    <path d="M0 175 L 220 140 L 420 155 L 700 112 L 1000 150 L 1200 118 V 200 H 0 Z" fill="#1f8a4c"/>
+  </svg>
+  <img class="bag nyeri" alt="">
+  <img class="bag guji" alt="">
+  <svg class="hills" viewBox="0 0 1200 200">
+    <path d="M0 200 V 168 C 260 140, 520 135, 760 150 C 950 160, 1090 156, 1200 150 V 200 Z" fill="#12452f"/>
+  </svg>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.querySelector(".nyeri").src = "file://" + q.get("nyeri");
+  document.querySelector(".guji").src = "file://" + q.get("guji");
+</script>
+</body>
+</html>

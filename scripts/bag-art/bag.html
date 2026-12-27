@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face {
+    font-family: "Schibsted";
+    src: url("../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+    font-weight: 400 900;
+  }
+  @font-face {
+    font-family: "Schibsted";
+    src: url("../../src/assets/fonts/schibsted-grotesk-okina-wght.woff2") format("woff2");
+    font-weight: 400 900;
+    unicode-range: U+02BB;
+  }
+  html, body { margin: 0; }
+  #art { height: 1600px; position: relative; overflow: hidden; font-family: "Schibsted"; }
+  svg { position: absolute; inset: 0; }
+  .label { position: absolute; left: 70px; right: 70px; top: 355px; text-align: center; }
+  .name { font-weight: 800; font-size: 156px; line-height: 0.96; letter-spacing: -0.025em; white-space: nowrap; }
+  .country { margin-top: 30px; font-weight: 650; font-size: 52px; letter-spacing: 0.4em; padding-left: 0.4em; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="art"><svg height="1600"></svg><div class="label"><div class="name"></div><div class="country"></div></div></div>
+<script>
+  // bag.html?name=Huye%20Mountain&country=Rwanda&bg=f3da81&ink=0a2460&a=cf3934&b=06296e&scene=mountain
+  const q = new URLSearchParams(location.search);
+  const W = Number(q.get("w") || 800);  // match the bag's front panel: 1600 x its width/height ratio
+  const c = (k, d) => "#" + (q.get(k) || d);
+  const art = document.getElementById("art");
+  art.style.width = W + "px";
+  const svg = art.querySelector("svg");
+  svg.setAttribute("width", W); svg.setAttribute("viewBox", `0 0 ${W} 1600`);
+  art.style.background = c("bg", "f3da81");
+  art.style.color = c("ink", "0a2460");
+  // Two balanced lines for names of more than one word.
+  const words = (q.get("name") || "Huye Mountain").split(" ");
+  let lines = [words.join(" ")];
+  if (words.length > 1) {
+    let best = null;
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+      const cost = Math.max(a.length, b.length);
+      if (!best || cost < best[0]) best = [cost, a, b];
+    }
+    lines = [best[1], best[2]];
+  }
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  art.querySelector(".name").innerHTML = lines.map(esc).join("<br>");
+  art.querySelector(".country").textContent = (q.get("country") || "Rwanda").toUpperCase();
+  const A = c("a", "cf3934"), B = c("b", "06296e"), C = c("c", "f6ead0"), BG = c("bg", "f3da81");
+  const mid = W / 2;
+  const leaf = (x, y, rot, len, fill) =>
+    `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M0 0 C ${len*0.25} ${-len*0.24}, ${len*0.75} ${-len*0.24}, ${len} 0 C ${len*0.75} ${len*0.24}, ${len*0.25} ${len*0.24}, 0 0 Z" fill="${fill}"/><path d="M${len*0.06} 0 L ${len*0.9} 0" stroke="${BG}" stroke-width="6" stroke-linecap="round" opacity="0.55"/></g>`;
+  const bean = (x, y, rot, fill) =>
+    `<g transform="translate(${x} ${y}) rotate(${rot})"><ellipse rx="44" ry="62" fill="${fill}"/><path d="M-4 -52 C 18 -20, -18 20, 4 52" stroke="${BG}" stroke-width="8" fill="none" stroke-linecap="round"/></g>`;
+  const scenes = {
+    // sun setting over two rolling hills
+    hills: `<circle cx="${W*0.5}" cy="1010" r="230" fill="${C}"/>
+      <path d="M0 1060 C ${W*0.2} 980, ${W*0.42} 990, ${W*0.6} 1060 C ${W*0.76} 1120, ${W*0.88} 1100, ${W} 1060 L ${W} 1600 L 0 1600 Z" fill="${A}"/>
+      <path d="M0 1240 C ${W*0.18} 1170, ${W*0.36} 1160, ${W*0.54} 1220 C ${W*0.72} 1280, ${W*0.86} 1260, ${W} 1210 L ${W} 1600 L 0 1600 Z" fill="${B}"/>`,
+    // two overlapping peaks
+    peaks: `<path d="M0 1180 L ${W*0.3} 880 Q ${W*0.34} 845, ${W*0.38} 880 L ${W*0.62} 1080 L ${W} 1300 L ${W} 1600 L 0 1600 Z" fill="${B}"/>
+      <path d="M${W*0.2} 1600 L ${W*0.62} 1000 Q ${W*0.66} 960, ${W*0.7} 1000 L ${W} 1330 L ${W} 1600 Z" fill="${A}"/>`,
+    // big mountain and sun
+    mountain: `<circle cx="${W*0.72}" cy="945" r="124" fill="${A}"/>
+      <path d="M0 1240 C ${W*0.15} 1140, ${W*0.32} 980, ${W*0.42} 860 Q ${W*0.452} 826, ${W*0.48} 850 C ${W*0.59} 950, ${W*0.82} 1150, ${W} 1280 L ${W} 1600 L 0 1600 Z" fill="${B}"/>`,
+    // a coffee branch with cherries growing in from the lower right
+    branch: `<g transform="translate(0 115)"><path d="M${W+20} 1600 C ${W*0.8} 1380, ${W*0.62} 1150, ${W*0.38} 900" stroke="${B}" stroke-width="22" fill="none" stroke-linecap="round"/>
+      ${leaf(W*0.86, 1420, -150, 390, B)}${leaf(W*0.8, 1340, -40, 360, C)}${leaf(W*0.66, 1200, -165, 390, C)}
+      ${leaf(W*0.62, 1150, -25, 340, B)}${leaf(W*0.5, 1030, -150, 320, B)}${leaf(W*0.42, 940, -60, 260, C)}
+      ${leaf(W*0.38, 900, -120, 220, B)}
+      <circle cx="${W*0.72}" cy="1290" r="44" fill="${A}"/><circle cx="${W*0.775}" cy="1250" r="40" fill="${A}"/><circle cx="${W*0.7}" cy="1215" r="36" fill="${A}"/>
+      <circle cx="${W*0.53}" cy="1080" r="38" fill="${A}"/><circle cx="${W*0.58}" cy="1045" r="34" fill="${A}"/></g>`,
+    // nested arches rising from the bottom
+    arches: [W*0.5, W*0.39, W*0.28, W*0.17].map((r, i) =>
+      `<path d="M${mid - r} 1600 L ${mid - r} ${1600 - r*0.55} A ${r} ${r} 0 0 1 ${mid + r} ${1600 - r*0.55} L ${mid + r} 1600 Z" fill="${[B, C, A, BG][i]}"/>`).join(""),
+    // bold diagonal bands
+    stripes: [0, 1, 2, 3].map(i =>
+      `<path d="M0 ${960 + i*150} L ${W} ${760 + i*150} L ${W} ${860 + i*150} L 0 ${1060 + i*150} Z" fill="${[A, C, B, A][i]}"/>`).join("") +
+      `<path d="M0 1510 L ${W} 1310 L ${W} 1600 L 0 1600 Z" fill="${B}"/>`,
+    // one big blossom and a bud
+    blossom: (() => {
+      const flower = (x, y, r, petal, core) => [0, 60, 120, 180, 240, 300].map(a =>
+        `<ellipse cx="${x}" cy="${y - r*0.55}" rx="${r*0.32}" ry="${r*0.55}" fill="${petal}" transform="rotate(${a} ${x} ${y})"/>`).join("") +
+        `<circle cx="${x}" cy="${y}" r="${r*0.2}" fill="${core}"/>`;
+      return `<path d="M${W*0.36} 1600 C ${W*0.38} 1400, ${W*0.4} 1300, ${W*0.4} 1160" stroke="${B}" stroke-width="14" fill="none"/>
+        ${leaf(W*0.39, 1380, -30, 220, B)}${leaf(W*0.39, 1450, -160, 200, B)}
+        ${flower(W*0.4, 1080, 300, A, C)}${flower(W*0.78, 1360, 150, C, A)}
+        <path d="M${W*0.78} 1600 L ${W*0.78} 1440" stroke="${B}" stroke-width="10"/>`;
+    })(),
+    // a field of coffee beans
+    beans: (() => {
+      let out = `<rect x="0" y="1010" width="${W}" height="590" fill="${C}"/>`;
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) {
+        const x = (k + (r % 2) * 0.5) * W / 6 - 20, y = 1080 + r * 125;
+        out += bean(x, y, (r * 37 + k * 23) % 60 - 30, (r + k) % 3 === 0 ? A : B);
+      }
+      return out;
+    })(),
+    // three rolling wave bands
+    waves: [0, 1, 2].map(i => {
+      const y = 940 + i * 140, last = i === 2;
+      return `<path d="M0 ${y} C ${W*0.16} ${y-50}, ${W*0.34} ${y-50}, ${W*0.5} ${y} S ${W*0.84} ${y+50}, ${W} ${y} ${last ? `L ${W} 1600 L 0 1600` : `L ${W} ${y+72} C ${W*0.84} ${y+122}, ${W*0.66} ${y+122}, ${W*0.5} ${y+72} S ${W*0.16} ${y+22}, 0 ${y+72}`} Z" fill="${[A, C, B][i]}"/>`;
+    }).join(""),
+  };
+  const scene = q.get("scene") || "mountain";
+  // What the side panels show. Scenes with patterns or shapes that touch the edge get plain
+  // background with a solid ground band (if any); band scenes just continue their edge colors.
+  const sides = { beans: [[1010, C]], arches: [], branch: [], blossom: [], peaks: [[1330, A]] };
+  if (q.get("side") && sides[scene]) {
+    svg.innerHTML = sides[scene].map(([y, fill]) => `<rect x="0" y="${y}" width="${W}" height="${1600 - y}" fill="${fill}"/>`).join("");
+    art.querySelector(".label").style.display = "none";
+  } else {
+    svg.innerHTML = scenes[scene];
+  }
+  document.fonts.ready.then(() => {
+    const box = art.querySelector(".label");
+    for (const el of box.children) {
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > box.clientWidth && size > 1) {
+        el.style.fontSize = --size + "px";
+      }
+    }
+  });
+</script>
+</body>
+</html>
