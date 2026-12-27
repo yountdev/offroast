@@ -104,6 +104,21 @@ extension APIClient {
     }
 
     /// Returns the changed bag, or nil when it was deleted.
+    /// Replaces the bag's tasting notes, in order. New names are saved as new notes.
+    func setTastingNotes(_ names: [String], for id: Bag.ID) async throws(APIError) -> Bag {
+        nonisolated struct Body: Encodable, Sendable { let tastingNotes: [String] }
+        return try await send(.patch, "bags/\(id)", body: Body(tastingNotes: names))
+    }
+
+    /// Tasting notes saved on any of the member's bags, for suggestions.
+    func savedTastingNotes() async throws(APIError) -> [Tag] {
+        nonisolated struct Option: Decodable, Sendable { let id: Int; let kind: String; let name: String; let family: String? }
+        nonisolated struct Options: Decodable, Sendable { let tags: [Option] }
+        return try await send(.get, "options", as: Options.self).tags
+            .filter { $0.kind == "tasting_note" }
+            .map { Tag(id: $0.id, name: $0.name, family: $0.family) }
+    }
+
     func deleteFreeze(_ id: Freeze.ID) async throws(APIError) -> Bag {
         try await send(.delete, "freezes/\(id)", as: Bag.self)
     }

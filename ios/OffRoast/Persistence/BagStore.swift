@@ -87,6 +87,10 @@ final class BagStore {
         try await reload(id, using: client)
     }
 
+    func setTastingNotes(_ names: [String], for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        replace(try await client.setTastingNotes(names, for: id))
+    }
+
     func removePhoto(for id: Bag.ID, using client: APIClient) async throws(APIError) {
         try await client.removeImage(for: id)
         await BagImageLoader.shared.remove(bagID: id)

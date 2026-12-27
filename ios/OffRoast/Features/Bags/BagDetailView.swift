@@ -61,20 +61,7 @@ struct BagDetailView: View {
                 }
             }
 
-            if !bag.tastingNotes.isEmpty {
-                Section("Tasting notes") {
-                    FlowLayout(spacing: 8) {
-                        ForEach(bag.tastingNotes) { note in
-                            Text(note.name)
-                                .font(.subheadline)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(note.familyColor.opacity(0.18), in: .capsule)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
+            TastingNotesSection(bag: bag)
 
             if !notes.isEmpty {
                 Section("Notes") {

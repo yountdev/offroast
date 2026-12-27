@@ -1,0 +1,86 @@
+import SwiftUI
+
+/// A bag's tasting notes as chips. Long-press a chip to remove it, or edit and reorder them all in a sheet.
+struct TastingNotesSection: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    let bag: Bag
+
+    /// Shown while a removal is saving, so the chip doesn't reappear.
+    @State private var pending: [Tag]?
+    @State private var isEditing = false
+    @State private var error: String?
+
+    private var tags: [Tag] { pending ?? bag.tastingNotes }
+
+    var body: some View {
+        Section {
+            if tags.isEmpty {
+                Button("Add Tasting Notes", systemImage: "plus") { isEditing = true }
+            } else {
+                FlowLayout(spacing: 8) {
+                    ForEach(tags) { tag in
+                        NoteChip(tag: tag)
+                            .contextMenu {
+                                Button("Remove", systemImage: "minus.circle", role: .destructive) {
+                                    save(tags.filter { $0.id != tag.id })
+                                }
+                            }
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Tasting notes")
+            }
+        } header: {
+            HStack {
+                Text("Tasting Notes")
+                Spacer()
+                if !tags.isEmpty {
+                    Button("Edit") { isEditing = true }
+                        .font(.subheadline)
+                        .textCase(nil)
+                        .accessibilityIdentifier("edit-notes")
+                }
+            }
+            // On the header, not the Section: a Section hands its modifiers to every row.
+            .sheet(isPresented: $isEditing) {
+                TastingNotesEditor(bag: bag)
+            }
+        } footer: {
+            if let error {
+                Text(error).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func save(_ new: [Tag]) {
+        guard new != tags else { return }
+        pending = new
+        error = nil
+        Task {
+            defer { pending = nil }
+            do throws(APIError) {
+                try await store.setTastingNotes(new.map(\.name), for: bag.id, using: session.client)
+            } catch {
+                self.error = error.localizedDescription
+                AccessibilityNotification.Announcement(error.localizedDescription).post()
+                session.handle(error)
+            }
+        }
+    }
+}
+
+struct NoteChip: View {
+    let tag: Tag
+
+    var body: some View {
+        Text(tag.name)
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(tag.familyColor.opacity(0.18), in: .capsule)
+            .contentShape(.capsule)
+            .accessibilityIdentifier("note-chip")
+    }
+}
