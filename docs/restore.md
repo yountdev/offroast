@@ -300,7 +300,7 @@ you delete it.
    RESTORED_ID=...  # uuid from the response
    ```
 
-4. Prepare the Worker, workflow and `predev` changes from "From a dump", step 3. Wait until the counts match before deploying.
+4. Prepare the database name and ID changes from "From a dump", step 3, in both Worker configs, the deploy workflow and `predev`. Wait until the counts match before deploying.
 
 5. Create the tables, then load the backup:
 
@@ -321,7 +321,7 @@ you delete it.
    cf d1 query "$RESTORED_ID" --sql "SELECT state, count(*) FROM bags GROUP BY state"
    ```
 
-7. Merge and deploy the changes from step 4. The deploy points the Worker at the restored database.
+7. Once the counts match, set `MAINTENANCE` to `"0"` in both Worker configs as in [Reopen](#6-reopen). Merge and deploy the changes from step 4. Verify that the deploy summary shows the restored database ID and the sign-in page loads.
 
 8. Sign in with the email link and add your passkey again in Settings.
 
