@@ -2,7 +2,7 @@ import { FAVICON, WORDMARK, WORDMARK_REVERSED } from "../shared/brand";
 
 /**
  * A page for when the app can't or shouldn't render one. `body` is HTML that goes under the heading, and `note` goes above everything.
- * The backup worker uses this too, and Wrangler bundles it without the constants from astro.config.mjs, so don't read them here.
+ * The backup worker uses this too, and it builds without the constants from astro.config.mjs, so don't read them here.
  */
 export const plainPage = (heading: string, body: string, note = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>${heading} / Off Roast</title><link rel="icon" href="${FAVICON}"><style>
 :root{color-scheme:light dark}body{display:flex;flex-direction:column;min-height:100dvh;margin:0;background:light-dark(#fff,#121110);color:light-dark(#14120f,#f1eee9);font:1rem/1.5 system-ui,sans-serif}

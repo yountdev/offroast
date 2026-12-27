@@ -6,6 +6,7 @@ import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { buildInfo, latestMigration } from "./scripts/version.mjs";
 import { contentSecurityPolicy, JS_FLAG } from "./src/shared/csp.mjs";
+import { CLIENT_DIR } from "./src/integrations/build-output.mjs";
 import { moduleGraph } from "./src/integrations/module-graph.mjs";
 
 const info = buildInfo();
@@ -20,8 +21,7 @@ const preview = process.env.PREVIEW_PR ? { pr: process.env.PREVIEW_PR, sha: proc
 const unlistedPreview = {
   name: "offroast:unlisted-preview",
   hooks: {
-    /** @param {{ dir: URL }} options */
-    "astro:build:done": ({ dir }) => appendFile(new URL("_headers", dir), "\n/*\n  X-Robots-Tag: noindex, nofollow\n"),
+    "astro:build:done": () => appendFile(`${CLIENT_DIR}/_headers`, "\n/*\n  X-Robots-Tag: noindex, nofollow\n"),
   },
 };
 /** Set only for the live site, so previews and other copies aren't counted. */

@@ -1,5 +1,6 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { CLIENT_DIR } from "./build-output.mjs";
 
 export const MODULE_GRAPH = "module-graph.json";
 
@@ -22,7 +23,7 @@ export function moduleGraph() {
     name: "offroast:module-graph",
     hooks: {
       "astro:config:done": ({ config }) => {
-        root = config.build.client;
+        root = new URL(`${CLIENT_DIR}/`, config.root);
         assets = new URL(config.build.assets + "/", root);
         base = `${config.base.replace(/\/$/, "")}/${config.build.assets}/`;
       },

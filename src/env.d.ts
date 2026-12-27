@@ -43,3 +43,7 @@ declare module "sql.js/dist/sql-wasm-browser.js" {
   import init from "sql.js";
   export default init;
 }
+declare module "*.wasm" {
+  const value: WebAssembly.Module;
+  export default value;
+}
