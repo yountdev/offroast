@@ -101,6 +101,39 @@ describe("OrderPage form error linking", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(input.getAttribute("aria-describedby")).toBe("order-error");
   });
+
+  it("applies text-muted only to muted charge lines without leaking falsy class tokens", () => {
+    render(OrderPage, {
+      props: {
+        order: makeOrder({
+          lines: [
+            { label: "Items", cents: 5800 },
+            { label: "Shipping", cents: 600, muted: false },
+            { label: "Other fees", cents: 200, muted: true },
+          ],
+        }),
+        sellers: ["Sey"],
+        today: "2026-12-10",
+      },
+    });
+
+    const rowFor = (label: string) => screen.getByText(label).closest("div")!;
+
+    const itemsRow = rowFor("Items");
+    expect(itemsRow.classList.contains("flex")).toBe(true);
+    expect(itemsRow.classList.contains("text-muted")).toBe(false);
+    expect(itemsRow.className).not.toContain("undefined");
+    expect(itemsRow.className).not.toContain("false");
+
+    const shippingRow = rowFor("Shipping");
+    expect(shippingRow.classList.contains("flex")).toBe(true);
+    expect(shippingRow.classList.contains("text-muted")).toBe(false);
+    expect(shippingRow.className).not.toContain("false");
+
+    const mutedRow = rowFor("Other fees");
+    expect(mutedRow.classList.contains("flex")).toBe(true);
+    expect(mutedRow.classList.contains("text-muted")).toBe(true);
+  });
 });
 
 describe("PricesSettings accessibility", () => {
