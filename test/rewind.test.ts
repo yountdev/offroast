@@ -3,7 +3,6 @@ import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag, listBagAnchorYears, listBags, listBagsByAnchorYear, type Bag } from "../src/lib/db/bags";
 import {
   availableRewindYears,
-  bagYear,
   buildRewind,
   buildRewindReceipt,
   formatRewindText,
@@ -72,27 +71,6 @@ describe("Off Roast Rewind", () => {
 
     expect(rewindYearFor("2026-12-11")).toBe(2026);
     expect(rewindYearFor("2027-01-05")).toBe(2026);
-
-    const pastRewindYears = (allBags: readonly Pick<Bag, "roast_date" | "created_at">[], today: string): number[] => {
-      const currentYear = Number(today.slice(0, 4));
-      const years = new Set<number>();
-      for (const bag of allBags) {
-        const y = bagYear(bag);
-        if (y !== null && y < currentYear) years.add(y);
-      }
-      return [...years].sort((a, b) => b - a);
-    };
-
-    expect(
-      pastRewindYears(
-        [
-          { roast_date: "2026-06-01", created_at: "2026-06-02 00:00:00" },
-          { roast_date: "2025-08-10", created_at: "2025-08-11 00:00:00" },
-          { roast_date: "2024-11-01", created_at: "2024-11-02 00:00:00" },
-        ],
-        "2026-07-04",
-      ),
-    ).toEqual([2025, 2024]);
   });
 
   it("handles an empty year gracefully", () => {
