@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import BagNotes from "../../src/components/bags/BagNotes.svelte";
+import * as NoteBoxModule from "../../src/components/bags/NoteBox.svelte";
 import { actions } from "../helpers/astro-actions";
+
+const { resetHiddenPaddingCache } = NoteBoxModule as unknown as { resetHiddenPaddingCache: () => void };
 
 vi.mock("../../src/lib/toast", () => ({ reloadWithToast: vi.fn() }));
 
@@ -13,10 +16,16 @@ const box = () => screen.getByLabelText<HTMLTextAreaElement>("New note");
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 
 beforeEach(() => {
+  resetHiddenPaddingCache();
   localStorage.clear();
   actions.notes = { add: vi.fn(async () => ({})), update: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetHiddenPaddingCache();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it("shows notes as plain text with the account's time", () => {
   const { container } = setup();
@@ -259,4 +268,100 @@ it("shows the formatting in both boxes as text, hidden from screen readers", asy
 it("switches to the formatted copy once the page is ready", async () => {
   setup([]);
   await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+});
+
+it("skips hidden-padding probe insertion on non-WebKit browsers", async () => {
+  const supports = vi.fn(() => false);
+  vi.stubGlobal("CSS", { supports });
+  const afterSpy = vi.spyOn(HTMLTextAreaElement.prototype, "after");
+
+  setup();
+  await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+  await fireEvent.click(button(/^Edit note/));
+  const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+
+  expect(supports).toHaveBeenCalledWith("-webkit-touch-callout", "none");
+  expect(afterSpy).not.toHaveBeenCalled();
+  expect(box().parentElement!.style.getPropertyValue("--hidden-padding")).toBe("");
+  expect(edit.parentElement!.style.getPropertyValue("--hidden-padding")).toBe("");
+});
+
+it("probes hidden padding once per computed font on WebKit browsers and caches the result", async () => {
+  vi.stubGlobal("CSS", {
+    supports: vi.fn((prop: string, value?: string) => prop === "-webkit-touch-callout" && value === "none"),
+  });
+  let font = "16px sans-serif";
+  const origGetComputedStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+    const style = origGetComputedStyle(el);
+    return new Proxy(style, {
+      get(target, prop) {
+        if (prop === "font") return font;
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+
+  const afterSpy = vi.spyOn(HTMLTextAreaElement.prototype, "after").mockImplementation(((
+    span: HTMLSpanElement,
+    probe: HTMLTextAreaElement,
+  ) => {
+    span.getBoundingClientRect = () => ({ width: 100, height: 20 }) as DOMRect;
+    Object.defineProperty(probe, "scrollHeight", {
+      configurable: true,
+      get: () => (Number.parseFloat(probe.style.width) >= 106.1 ? 20 : 40),
+    });
+  }) as unknown as typeof HTMLTextAreaElement.prototype.after);
+
+  setup();
+  await waitFor(() => expect(box().parentElement!.style.getPropertyValue("--hidden-padding")).toBe("3px"));
+  expect(afterSpy).toHaveBeenCalledTimes(1);
+
+  await fireEvent.click(button(/^Edit note/));
+  const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  expect(edit.parentElement!.style.getPropertyValue("--hidden-padding")).toBe("3px");
+  expect(afterSpy).toHaveBeenCalledTimes(1);
+
+  cleanup();
+  font = "18px serif";
+  setup([]);
+  await waitFor(() => expect(box().parentElement!.style.getPropertyValue("--hidden-padding")).toBe("3px"));
+  expect(afterSpy).toHaveBeenCalledTimes(2);
+});
+
+it("falls back to the cached probe when CSS.supports is unavailable", async () => {
+  vi.stubGlobal("CSS", undefined);
+  const afterSpy = vi.spyOn(HTMLTextAreaElement.prototype, "after");
+
+  setup();
+  await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+  await fireEvent.click(button(/^Edit note/));
+  expect(afterSpy).toHaveBeenCalledTimes(1);
+});
+
+it("reads copy.offsetHeight once per input update and scrolls when growing", async () => {
+  vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
+  setup([]);
+  const textarea = box();
+  const copy = textarea.nextElementSibling as HTMLDivElement;
+  const noteBox = textarea.closest(".note-box") as HTMLDivElement;
+  const scrollIntoView = vi.fn();
+  noteBox.scrollIntoView = scrollIntoView;
+
+  let currentHeight = 80;
+  const offsetHeightSpy = vi.fn(() => currentHeight);
+  Object.defineProperty(copy, "offsetHeight", { configurable: true, get: offsetHeightSpy });
+
+  textarea.focus();
+  await fireEvent.input(textarea, { target: { value: "First line\nSecond line" } });
+  expect(offsetHeightSpy).toHaveBeenCalledTimes(1);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+
+  currentHeight = 80;
+  offsetHeightSpy.mockClear();
+  scrollIntoView.mockClear();
+  await fireEvent.input(textarea, { target: { value: "First line\nSecond line!" } });
+  expect(offsetHeightSpy).toHaveBeenCalledTimes(1);
+  expect(scrollIntoView).not.toHaveBeenCalled();
 });
