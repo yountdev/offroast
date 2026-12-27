@@ -34,7 +34,7 @@ final class BagActionsUITests: XCTestCase {
     }
 
     @MainActor
-    func testFinishAndPutBackFromDetail() throws {
+    func testFinishAndReopenFromDetail() throws {
         app.showFilter("Open")
         let row = app.buttons.matching(identifier: "bag-row").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -50,7 +50,7 @@ final class BagActionsUITests: XCTestCase {
         attach("finished detail")
 
         app.buttons["Reopen"].tap()
-        XCTAssertTrue(app.staticTexts["Put back \(title)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Reopened \(title)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[title].exists)
     }
