@@ -110,7 +110,7 @@ html:has([data-form-actions]) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [aria-current="page"] > [data-nav-marker] {
+  :root:not([data-skip-nav-motion]) [aria-current="page"] > [data-nav-marker] {
     view-transition-name: nav-marker;
   }
   [data-side-motion] [data-side-nav] {

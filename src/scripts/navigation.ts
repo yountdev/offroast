@@ -20,6 +20,20 @@ function visibleLink(href: string) {
     .find((link) => link.getClientRects().length);
 }
 
+function canGlide(next: Document, selector: string) {
+  const marker = document.querySelector(selector);
+  const target = next.querySelector(selector);
+  if (!marker || !target) return false;
+  if (marker.closest("a")?.getAttribute("href") === target.closest("a")?.getAttribute("href")) return false;
+  const { top, bottom } = marker.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight && bottom > top;
+}
+
+function clearMotion() {
+  document.documentElement.removeAttribute("data-skip-nav-motion");
+  document.documentElement.removeAttribute("data-side-motion");
+}
+
 document.addEventListener("astro:before-preparation", (event) => {
   instant = false;
   sidebarTop = undefined;
@@ -33,7 +47,7 @@ document.addEventListener("astro:before-preparation", (event) => {
   };
   event.signal.addEventListener("abort", () => {
     clear();
-    root.removeAttribute("data-side-motion");
+    clearMotion();
     sidebarTop = undefined;
   }, { once: true });
   const load = event.loader;
@@ -45,11 +59,18 @@ document.addEventListener("astro:before-preparation", (event) => {
     }
     if (event.signal.aborted || event.defaultPrevented) return;
     const motion = pageMotion(event.from, event.to);
+    const next = event.newDocument;
+    const nav = canGlide(next, '[data-site-header] [aria-current="page"] > [data-nav-marker]') ||
+      canGlide(next, '[data-tabbar] [aria-current="page"] > [data-nav-marker]');
     // The sidebar only stays put between pages that share it. Scrolled down, the sticky sidebar returns to its
     // resting place on the new page, so naming it would leave a ghost of the old one fading out.
-    const sidebar = motion === "sidebar" && window.scrollY === 0;
-    root.toggleAttribute("data-side-motion", sidebar);
-    event.newDocument.documentElement.toggleAttribute("data-side-motion", sidebar);
+    const sidebar = motion === "sidebar" && window.scrollY === 0 &&
+      canGlide(next, '[aria-current="page"] > [data-side-marker]');
+    // Decide before Astro captures the old page, and use the same names in both snapshots.
+    for (const html of [root, next.documentElement]) {
+      html.toggleAttribute("data-skip-nav-motion", !nav);
+      html.toggleAttribute("data-side-motion", sidebar);
+    }
     sidebarTop = sidebar ? document.querySelector("[data-side-nav]")?.getBoundingClientRect().top : undefined;
     instant = motion === "none";
   };
@@ -69,7 +90,7 @@ document.addEventListener("astro:before-swap", (event) => {
   // Skipping also stops the header marker from gliding between sections.
   if (instant) event.viewTransition.skipTransition();
   instant = false;
-  void event.viewTransition.finished.finally(() => document.documentElement.removeAttribute("data-side-motion"));
+  void event.viewTransition.finished.finally(clearMotion);
   const origin = position(event.sourceElement);
   const traverse = event.navigationType === "traverse";
   const leavingIndex = traverse ? currentIndex : (history.state?.index ?? currentIndex);
