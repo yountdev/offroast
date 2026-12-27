@@ -39,7 +39,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);
     if (editing) {
       const { loadEditBag } = await import("../views/Detail");
-      return { view: "Edit bag", data: await loadEditBag(db, OWNER_ID, today, editing[1]) } as const;
+      return { view: "Edit bag", data: await loadEditBag(db, OWNER_ID, today, editing[1], store.image) } as const;
     }
     if (path.startsWith("/bags/")) {
       const { loadDetail } = await import("../views/Detail");
