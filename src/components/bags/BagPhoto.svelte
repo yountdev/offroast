@@ -238,13 +238,13 @@
 
 {#if imageChoices.length}
   <div class="rounded-md border border-line bg-sunken/50 p-3">
-    <div class="mb-2 flex items-center justify-between gap-2 font-ui text-label text-muted">
+    <div class="mb-1 flex items-center justify-between gap-2 font-ui text-label text-muted">
       <span>Choose a photo from the product page</span>
       <button type="button" class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted hover:text-ink pointer-coarse:px-2" onclick={dismissChoices}>
         Dismiss
       </button>
     </div>
-    <div class="flex gap-2.5 overflow-x-auto pb-1">
+    <div class="-mx-1.5 flex gap-2.5 overflow-x-auto px-1.5 py-1.5">
       {#each imageChoices as url, i (url)}
         <button
           type="button"

@@ -47,7 +47,7 @@ describe("Profile email change", () => {
 
     await user.type(codeInput, "EXPIRED1");
     await user.click(screen.getByRole("button", { name: "Change email" }));
-    expect(await screen.findByRole("alert")).toHaveProperty(
+    expect(await screen.findByText(/.+/, { selector: '#profile-email-error[role="alert"]' })).toHaveProperty(
       "textContent",
       "That code expired or had too many tries. Ask for a new one.",
     );
@@ -81,7 +81,9 @@ describe("Profile email change", () => {
     account.requestEmailChange.mockImplementationOnce(drop);
     const send = screen.getByRole("button", { name: "Send code" });
     await user.click(send);
-    expect((await screen.findByRole("alert")).textContent).toBe("The connection dropped. Try again.");
+    expect((await screen.findByText(/.+/, { selector: '#profile-email-error[role="alert"]' })).textContent).toBe(
+      "The connection dropped. Try again.",
+    );
     await waitFor(() => expect(document.activeElement).toBe(send));
 
     await user.click(send);
