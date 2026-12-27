@@ -156,7 +156,7 @@
       <span class="settings-row-hint">Narrow it down by section, bag state or roast date. Not a full backup.</span>
     </div>
     <div class="settings-row-control">
-      <button class="btn btn-quiet" type="button" aria-expanded={open} aria-controls="export-builder" onclick={toggleBuilder}>
+      <button class="btn btn-quiet" type="button" aria-expanded={open} aria-controls={open ? "export-builder" : undefined} onclick={toggleBuilder}>
         {open ? "Close" : "Choose"}
         <Icon name={open ? "caret-up" : "caret-down"} size={14} />
       </button>

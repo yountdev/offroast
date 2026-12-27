@@ -27,8 +27,8 @@
 </script>
 
 {#if items.length > 0}
-  <div id={`bag-menu-${bag.id}`} popover role="menu" class="bag-menu" data-bag-menu>
-    <p class="bag-menu-title" aria-hidden="true">{title}</p>
+  <div id={`bag-menu-${bag.id}`} popover role="menu" aria-labelledby={`bag-menu-title-${bag.id}`} class="bag-menu" data-bag-menu>
+    <p id={`bag-menu-title-${bag.id}`} class="bag-menu-title">{title}</p>
     {#each items as [action, label, icon]}<button
         type="button"
         role="menuitem"
