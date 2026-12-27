@@ -145,17 +145,19 @@ describe("coffee_name_enabled UI", () => {
     const varietyTh = [...container.querySelectorAll("thead th")].find((th) => th.textContent?.trim() === "Variety");
     expect(varietyTh?.className).not.toContain("hidden");
 
-    // Single responsive row: primary link is Origin ("Kenya"), roaster link follows, no duplicate mobile cards
+    // Desktop table row + mobile card: primary link is Origin ("Kenya"), roaster link follows
     expect(container.querySelectorAll("tr[data-bag-row]")).toHaveLength(1);
-    expect(container.querySelectorAll("[data-bag-card]")).toHaveLength(0);
+    expect(container.querySelectorAll("li[data-bag-card]")).toHaveLength(1);
     const nameLinks = [...container.querySelectorAll("tbody td[data-name-cell] a")].map((a) => a.textContent?.trim());
     expect(nameLinks).toEqual(["Kenya", "Hydrangea"]);
 
-    // Action menu button uses the composed title in aria-label and data-bag-name for the shared popover
+    // Action menu buttons in both mobile card and desktop table use composed title for the shared popover
     const menuButtons = [...container.querySelectorAll("[data-bag-menu-button]")];
-    expect(menuButtons).toHaveLength(1);
-    expect(menuButtons[0]?.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
-    expect(menuButtons[0]?.getAttribute("data-bag-name")).toBe("Washed Kenya Landrace");
+    expect(menuButtons).toHaveLength(2);
+    for (const button of menuButtons) {
+      expect(button.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
+      expect(button.getAttribute("data-bag-name")).toBe("Washed Kenya Landrace");
+    }
   });
 
   it("renders composed title without duplicating origin on BoardCard, UpNext, Detail, and HelpEmbed", () => {
@@ -238,7 +240,7 @@ describe("coffee_name_enabled UI", () => {
       inNotes: new Set<number>(),
     };
     render(History, { props: { data, search: "?q=washed+kenya" } as never });
-    expect(screen.getByRole("button", { name: "Actions for Washed Kenya Landrace" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Actions for Washed Kenya Landrace" })).toHaveLength(2);
   });
 
   it("does not duplicate roaster on roaster-only nameless bags in BagList when coffeeName is on", () => {
