@@ -106,7 +106,7 @@ struct NoteEditor: View {
                         .foregroundStyle(remaining < 0 ? .red : .secondary)
                 }
             }
-            .font(.footnote)
+            .brandFont(.footnote)
             .padding(.horizontal)
             .padding(.vertical, 8)
         }

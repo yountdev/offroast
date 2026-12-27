@@ -16,7 +16,7 @@ final class BagActionsUITests: XCTestCase {
 
     @MainActor
     func testOpenFromSwipeThenUndo() throws {
-        app.buttons["Sealed"].tap()
+        app.showFilter("Sealed")
         let row = app.buttons.matching(identifier: "bag-row").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let title = Self.title(of: row)
@@ -28,13 +28,13 @@ final class BagActionsUITests: XCTestCase {
         attach("after open")
 
         app.buttons["Undo"].tap()
-        app.buttons["Sealed"].tap()
+        app.showFilter("Sealed")
         XCTAssertTrue(app.staticTexts.matching(identifier: "bag-title").matching(NSPredicate(format: "label == %@", title)).firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor
     func testFinishAndPutBackFromDetail() throws {
-        app.buttons["Open"].firstMatch.tap()
+        app.showFilter("Open")
         let row = app.buttons.matching(identifier: "bag-row").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let title = Self.title(of: row)

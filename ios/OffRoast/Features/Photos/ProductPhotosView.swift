@@ -115,7 +115,7 @@ private struct CandidateTile: View {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color.accentColor)
-                        .font(.title3)
+                        .brandFont(.title3)
                         .padding(6)
                 }
             }

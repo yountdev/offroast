@@ -40,63 +40,85 @@ struct BagListView: View {
 
     @State private var filter = Filter.onHand
     @State private var isAdding = false
-    @State private var isConfirmingSignOut = false
+    @State private var isShowingSettings = false
+    @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
+    /// Rebuilds the navigation bar after the font changes, since UIKit only styles new bars.
+    @State private var titleStyle = Typeface.current
 
     private static let sectionOrder: [BagState] = [.open, .sealed, .frozen, .empty]
 
     var body: some View {
         NavigationStack {
-            List {
-                Group {
-                    ForEach(Self.sectionOrder, id: \.self) { state in
-                        let group = store.bags.filter { $0.state == state && filter.includes($0) }
-                        if !group.isEmpty {
-                            Section(state.title) {
-                                ForEach(group) { bag in
-                                    NavigationLink(value: bag) { BagRow(bag: bag) }
-                                        .accessibilityIdentifier("bag-row")
-                                        .bagActions(for: bag)
-                                }
+            list
+        }
+        .id(titleStyle)
+        .handlesBagActions()
+    }
+
+    private func refreshTitles() {
+        guard typeface != titleStyle else { return }
+        typeface.styleNavigationBars()
+        titleStyle = typeface
+    }
+
+    /// Picks which bags show. The current choice and its count are in the subtitle.
+    private var filterMenu: some View {
+        Menu {
+            Picker("Show", selection: $filter.animation()) {
+                ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } label: {
+            Label("Show", systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .accessibilityIdentifier("filter")
+        .accessibilityValue(Text(filter.title))
+    }
+
+    private var list: some View {
+        List {
+            Group {
+                ForEach(Self.sectionOrder, id: \.self) { state in
+                    let group = store.bags.filter { $0.state == state && filter.includes($0) }
+                    if !group.isEmpty {
+                        Section(state.title) {
+                            ForEach(group) { bag in
+                                NavigationLink(value: bag) { BagRow(bag: bag) }
+                                    .accessibilityIdentifier("bag-row")
+                                    .bagActions(for: bag)
                             }
                         }
                     }
                 }
-                .warmRows()
             }
-            .warmBackground()
-            .animation(.default, value: store.bags)
-            .overlay { emptyState }
-            .safeAreaBar(edge: .top) {
-                Picker("Show", selection: $filter) {
-                    ForEach(Filter.allCases, id: \.self) { Text($0.title) }
-                }
-                .pickerStyle(.tabs)
-                .padding(.horizontal)
-            }
-            .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
-            .navigationTitle("Bags")
-            .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Add Bag", systemImage: "plus") { isAdding = true }
-                }
-                ToolbarItem(placement: .secondaryAction) {
-                    Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right") {
-                        isConfirmingSignOut = true
-                    }
-                    .confirmationDialog("Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
-                        Button("Sign Out", role: .destructive) { Task { await session.signOut() } }
-                    }
-                }
-            }
-            .sheet(isPresented: $isAdding) {
-                AddBagView()
-            }
-            .navigationSubtitle(subtitle)
-            .refreshable { await refresh() }
-            .task { await refresh() }
+            .warmRows()
         }
-        .handlesBagActions()
+        .warmBackground()
+        .animation(.default, value: store.bags)
+        .overlay { emptyState }
+        .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
+        .navigationTitle("Bags")
+        .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                filterMenu
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add Bag", systemImage: "plus") { isAdding = true }
+            }
+        }
+        .sheet(isPresented: $isAdding) {
+            AddBagView()
+        }
+        .sheet(isPresented: $isShowingSettings, onDismiss: refreshTitles) {
+            SettingsView()
+        }
+        .navigationSubtitle(subtitle)
+        .refreshable { await refresh() }
+        .task { await refresh() }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -130,13 +152,17 @@ struct BagListView: View {
         }
     }
 
-    /// Says when the list is from the cache, and how old it is.
+    /// The filter and how many bags it shows, or that the list is from the cache and how old it is.
     private var subtitle: Text {
-        guard store.isOffline, !store.bags.isEmpty else { return Text(verbatim: "") }
-        if let synced = store.lastSynced {
-            return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
+        if store.isOffline, !store.bags.isEmpty {
+            if let synced = store.lastSynced {
+                return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
+            }
+            return Text("Offline")
         }
-        return Text("Offline")
+        guard store.hasLoaded else { return Text(verbatim: "") }
+        let count = store.bags.filter(filter.includes).count
+        return Text("\(filter.title), \(count == 1 ? String(localized: "1 bag") : String(localized: "\(count) bags"))")
     }
 
     private func refresh() async {
@@ -182,12 +208,12 @@ struct BagRow: View {
     private func details(withSummary: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(bag.title)
-                .font(.headline)
+                .brandFont(.headline)
                 .accessibilityIdentifier("bag-title")
             let subtitle = BagStatus.subtitle(for: bag)
             if !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.subheadline)
+                    .brandFont(.subheadline)
                     .foregroundStyle(.secondary)
             }
             if withSummary { summary }
@@ -198,7 +224,7 @@ struct BagRow: View {
     @ViewBuilder private var summary: some View {
         if let summary = BagStatus.summary(for: bag) {
             Text(summary)
-                .font(.subheadline.monospacedDigit())
+                .brandFont(.subheadline, monospacedDigits: true)
                 .foregroundStyle(.secondary)
                 .fixedSize()
         }

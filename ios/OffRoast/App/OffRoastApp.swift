@@ -1,8 +1,10 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 @main
 struct OffRoastApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     private let container: ModelContainer
     @State private var session = SessionStore()
     @State private var bags: BagStore
@@ -21,6 +23,7 @@ struct OffRoastApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .brandFont(.body)
                 .tint(.accentColor)
                 .environment(session)
                 .environment(bags)
@@ -41,7 +44,16 @@ extension OffRoastApp {
     }
 }
 
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // After launch, so UIKit has set up the app's accent color first.
+        Typeface.current.styleNavigationBars()
+        return true
+    }
+}
+
 struct RootView: View {
+    @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var bags
     @Environment(Connectivity.self) private var connectivity
@@ -56,6 +68,8 @@ struct RootView: View {
                 SignInView()
             }
         }
+        .environment(\.typeface, typeface)
+        .brandFont(.body)
         .task { await connectivity.monitor() }
         .onChange(of: connectivity.isConnected) { _, connected in
             if connected, bags.isOffline { sync() }

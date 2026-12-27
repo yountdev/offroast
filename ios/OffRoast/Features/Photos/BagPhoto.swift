@@ -32,7 +32,7 @@ struct BagPhoto: View {
         ZStack {
             Rectangle().fill(.fill.tertiary)
             Image(systemName: "bag")
-                .font(.title3)
+                .brandFont(.title3)
                 .foregroundStyle(.tertiary)
         }
     }

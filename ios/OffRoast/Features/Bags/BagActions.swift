@@ -128,7 +128,7 @@ private struct UndoBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(change.message)
-                .font(.subheadline)
+                .brandFont(.subheadline)
                 .lineLimit(2)
             Spacer(minLength: 0)
             if change.action.canUndo {

@@ -15,7 +15,7 @@ final class NotesUITests: XCTestCase {
 
     @MainActor
     func testAddEditAndDeleteNote() throws {
-        app.buttons["Sealed"].firstMatch.tap()
+        app.showFilter("Sealed")
         openBag(at: 0)
 
         // Add a note.

@@ -15,7 +15,7 @@ final class PhotoUITests: XCTestCase {
 
     @MainActor
     func testPhotoMenuAndProductPhotos() throws {
-        app.buttons["Sealed"].firstMatch.tap()
+        app.showFilter("Sealed")
         let rows = app.buttons.matching(identifier: "bag-row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
         attach("list with photos")
@@ -52,7 +52,7 @@ final class PhotoUITests: XCTestCase {
 
     @MainActor
     func testDetailWithPhoto() throws {
-        app.buttons["Sealed"].firstMatch.tap()
+        app.showFilter("Sealed")
         let rows = app.buttons.matching(identifier: "bag-row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
 

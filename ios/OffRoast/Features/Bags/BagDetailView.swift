@@ -166,7 +166,7 @@ private struct RestSummary: View {
                 // Sealed bags say the same thing as the numeral, so only the other states get a line.
                 if bag.state != .sealed, let summary = BagStatus.summary(for: bag) {
                     Text(summary)
-                        .font(.subheadline)
+                        .brandFont(.subheadline)
                         .foregroundStyle(Color.inkMuted)
                 }
             }
@@ -174,10 +174,10 @@ private struct RestSummary: View {
             if let days = bag.daysRested {
                 VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
                     Text(days, format: .number)
-                        .font(.largeTitle.bold())
+                        .brandFont(.largeTitle, weight: .bold)
                         .monospacedDigit()
                     Text(days == 1 ? "day rested" : "days rested")
-                        .font(.subheadline)
+                        .brandFont(.subheadline)
                         .foregroundStyle(Color.inkMuted)
                 }
             }

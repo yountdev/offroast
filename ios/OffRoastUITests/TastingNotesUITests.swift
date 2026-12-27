@@ -15,7 +15,7 @@ final class TastingNotesUITests: XCTestCase {
 
     @MainActor
     func testAddAndRemoveNote() throws {
-        app.buttons["Open"].firstMatch.tap()
+        app.showFilter("Open")
         openBag(at: 0)
 
         openEditor()

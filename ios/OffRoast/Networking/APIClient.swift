@@ -94,6 +94,18 @@ extension APIClient {
         try await send(.get, "bags/\(id)")
     }
 
+    func account() async throws(APIError) -> Account {
+        try await send(.get, "account")
+    }
+
+    func settings() async throws(APIError) -> AccountSettings {
+        try await send(.get, "settings")
+    }
+
+    func updateSettings(_ change: AccountSettingsChange) async throws(APIError) -> AccountSettings {
+        try await send(.patch, "settings", body: change)
+    }
+
     /// Rows changed since `cursor`, or everything when it's nil.
     func changes(since cursor: String?) async throws(APIError) -> ChangeSet {
         try await send(.get, "changes", query: cursor.map { [URLQueryItem(name: "since", value: $0)] } ?? [])

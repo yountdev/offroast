@@ -40,7 +40,7 @@ struct StateChip: View {
             StateDot(state: state)
             Text(state.title)
         }
-        .font(.subheadline)
+        .brandFont(.subheadline)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(state.color.opacity(0.16), in: .rect(cornerRadius: 4))

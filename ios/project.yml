@@ -58,6 +58,7 @@ targets:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.offroast.ios.refresh]
+        UIAppFonts: [SchibstedGrotesk-Variable.ttf, SchibstedGrotesk-Italic-Variable.ttf]
   OffRoastTests:
     type: bundle.unit-test
     platform: iOS

@@ -38,7 +38,7 @@ struct TastingNotesSection: View {
                 Spacer()
                 if !tags.isEmpty {
                     Button("Edit") { isEditing = true }
-                        .font(.subheadline)
+                        .brandFont(.subheadline)
                         .textCase(nil)
                         .accessibilityIdentifier("edit-notes")
                 }
@@ -76,7 +76,7 @@ struct NoteChip: View {
 
     var body: some View {
         Text(tag.name)
-            .font(.subheadline)
+            .brandFont(.subheadline)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             // DESIGN.md chips are small rounded rectangles, not pills.

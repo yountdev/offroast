@@ -103,7 +103,7 @@ private struct NoteRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let created = note.created {
                 Text(created, format: .relative(presentation: .named))
-                    .font(.footnote)
+                    .brandFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
