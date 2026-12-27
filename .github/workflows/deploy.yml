@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  WRANGLER_SEND_METRICS: "false"
+  CF_SEND_TELEMETRY: "false"
   ASTRO_TELEMETRY_DISABLED: "1"
   CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
 
@@ -40,6 +40,7 @@ jobs:
           fi
           node scripts/check-commits.mjs "$BASE..$HEAD"
       - run: npm ci
+      - run: npm ci --prefix workers/backup
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -52,6 +53,8 @@ jobs:
     environment: production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+      # The production D1 database. `cf d1` commands take an ID and act on the remote database, so every one below names this.
+      D1_DATABASE_ID: d4af1d30-737e-4cf4-a1a3-01da4fb19bf8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,6 +64,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix workers/backup
       - name: Configure production domain and email
         env:
           APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
@@ -72,7 +76,7 @@ jobs:
             for (const k of ["APP_DOMAIN", "OWNER_EMAIL", "MAIL_FROM"]) {
               if (!process.env[k]) throw new Error(`Missing secret: ${k}`);
             }
-            for (const file of ["wrangler.jsonc", "workers/backup/wrangler.jsonc"]) {
+            for (const file of ["cloudflare.config.ts", "workers/backup/cloudflare.config.ts"]) {
               const cfg = fs.readFileSync(file, "utf8")
                 .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
                 .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
@@ -86,9 +90,23 @@ jobs:
           # Public: it appears in the page source.
           ANALYTICS_TOKEN: 4273976cd04d49a4be32766dbf278e99
         run: npm run build
+      - name: Check the D1 database
+        run: |
+          npx cf d1 get "$D1_DATABASE_ID" > database.json
+          node -e '
+            const fs = require("node:fs");
+            const id = process.env.D1_DATABASE_ID;
+            const db = JSON.parse(fs.readFileSync("database.json", "utf8"));
+            const app = JSON.parse(fs.readFileSync(".cloudflare/output/v1/workers/default/worker.config.json", "utf8"));
+            if (app.env.DB?.id !== id) throw new Error(`The build binds DB to ${app.env.DB?.id}, not ${id}`);
+            if (db.uuid !== id || !db.name || db.name !== app.env.DB.name) throw new Error(`Expected ${app.env.DB.name} (${id}), got ${db.name} (${db.uuid})`);
+            const { buildContext } = JSON.parse(fs.readFileSync(".cloudflare/output/v1/config.json", "utf8"));
+            if (buildContext.isPreview !== false) throw new Error("Expected a production build");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
+          '
       - name: Record a D1 restore point
         run: |
-          npx wrangler d1 time-travel info DB --json --config wrangler.jsonc | tee bookmark.json
+          npx cf d1 time-travel get-bookmark "$D1_DATABASE_ID" > bookmark.json
           node -e '
             const { bookmark } = JSON.parse(require("node:fs").readFileSync("bookmark.json", "utf8"));
             if (!bookmark) throw new Error("No D1 bookmark");
@@ -107,9 +125,10 @@ jobs:
             if (!email || !sql.includes("owner@example.com")) throw new Error("Could not fill in the owner address");
             fs.writeFileSync(file, sql.replaceAll("owner@example.com", () => email.replaceAll("\x27", "\x27\x27")));
           '
-      - run: npx wrangler d1 migrations apply DB --remote --config wrangler.jsonc
-      - run: npx wrangler deploy
-      - run: npx wrangler deploy --config workers/backup/wrangler.jsonc
+      - run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
+      - run: npx cf deploy --prebuilt
+      - run: npx cf deploy
+        working-directory: workers/backup
 
   preview:
     needs: check
@@ -132,16 +151,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Build
-        run: PREVIEW_PR="$PR" PREVIEW_SHA="$(git rev-parse --short ${{ github.event.pull_request.head.sha }})" npm run build
-      - name: Upload the preview
-        run: npx wrangler preview --name "pr-$PR" --message "Pull request $PR" --json | tee preview.json
+      # Builds with the preview config, which has no data bindings.
+      - name: Build and upload the preview
+        run: PREVIEW_PR="$PR" PREVIEW_SHA="$(git rev-parse --short ${{ github.event.pull_request.head.sha }})" npx cf previews deploy --preview-name "pr-$PR" > preview.json
       - name: Comment the preview links
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          url=$(grep -oE "https://pr-$PR\.[a-zA-Z0-9.-]+" preview.json | head -1)
-          if [ -z "$url" ]; then echo "No preview URL in the wrangler output"; exit 1; fi
+          url=$(node -e 'const { preview_urls: urls = [] } = JSON.parse(require("node:fs").readFileSync("preview.json", "utf8")); console.log(urls.find((u) => u.startsWith(`https://pr-${process.env.PR}.`)) ?? "")')
+          if [ -z "$url" ]; then echo "No preview URL in the cf output"; exit 1; fi
           body="<!-- pr-preview -->
           Preview of this pull request.
 

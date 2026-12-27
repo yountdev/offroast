@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    directories: ["/", "/workers/backup"]
     schedule:
       interval: weekly
     # Time for a hijacked release to be caught. Security updates skip the wait.

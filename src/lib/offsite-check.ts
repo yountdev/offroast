@@ -10,7 +10,7 @@ const STATE_KEY = "offsite_watchdog";
 
 export interface OffsiteCheckEnv {
   DB: D1Database;
-  /** "1" turns the check on. Set it in workers/backup/wrangler.jsonc too. */
+  /** "1" turns the check on. Set it in workers/backup/cloudflare.config.ts too. */
   OFFSITE?: string;
   B2_BUCKET_ID?: string;
   B2_CHECK_KEY_ID?: string;

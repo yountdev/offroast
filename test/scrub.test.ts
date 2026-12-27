@@ -140,7 +140,7 @@ test("asks for the missing migrations instead of guessing", async () => {
   await expect(planScrub(restored, { purged: new Set() })).rejects.toThrow("missing deleted_notes, deleted_bags. Deploy first");
 });
 
-/** The same shape as `wrangler d1 export`. */
+/** The same shape as a D1 export. */
 function dump(db: DatabaseSync) {
   const schema = all(db, "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'");
   const rows = schema.filter((s) => s.type === "table").flatMap(({ name }) => {

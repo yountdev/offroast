@@ -9,21 +9,32 @@ In the new Cloudflare account, first make the two buckets with the same settings
 `offroast-backups`. Set `CLOUDFLARE_ACCOUNT_ID` to the new account, then:
 
 ```sh
-npx wrangler r2 bucket create offroast-backups --location enam
-npx wrangler r2 bucket lifecycle add offroast-backups expire-nightly-85d nightly/ --expire-days 85
-npx wrangler r2 bucket create offroast-dumps --location enam
-npx wrangler r2 bucket lifecycle add offroast-dumps expire-daily-35d daily/ --expire-days 35
-npx wrangler r2 bucket lifecycle add offroast-dumps expire-monthly-85d monthly/ --expire-days 85
-npx wrangler r2 bucket lifecycle add offroast-dumps expire-offsite-manifests-7d offsite-manifests/ --expire-days 7
-npx wrangler r2 bucket lock add offroast-dumps keep-daily-35d daily/ --retention-days 35
-npx wrangler r2 bucket lock add offroast-dumps keep-monthly-85d monthly/ --retention-days 85
+cf r2 buckets create --name offroast-backups --location-hint enam
+cf r2 buckets create --name offroast-dumps --location-hint enam
 ```
 
-Leave public access off on both. Check them with `npx wrangler r2 bucket lifecycle list NAME` and `npx wrangler r2 bucket lock list NAME`. **Keep the
-prefixes exactly as they are:** the bag photos share `offroast-backups`, and a rule without one would delete them. Put the new account's
-ID in `ACCOUNT_ID` in `workers/backup/wrangler.jsonc` and in the deploy workflow.
+Each `replace` writes the entire rule set. These commands are for new buckets. For an existing bucket, read its rules first and preserve any others you need. Ages are in seconds.
 
-Then merge `MAINTENANCE` as `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`. That deploy fails, since there's no
+```sh
+cf r2 buckets lifecycle replace offroast-backups --rules '[
+  {"id":"expire-nightly-85d","enabled":true,"conditions":{"prefix":"nightly/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":7344000}}}
+]'
+cf r2 buckets lifecycle replace offroast-dumps --rules '[
+  {"id":"expire-daily-35d","enabled":true,"conditions":{"prefix":"daily/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":3024000}}},
+  {"id":"expire-monthly-85d","enabled":true,"conditions":{"prefix":"monthly/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":7344000}}},
+  {"id":"expire-offsite-manifests-7d","enabled":true,"conditions":{"prefix":"offsite-manifests/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":604800}}}
+]'
+cf r2 buckets locks replace offroast-dumps --rules '[
+  {"id":"keep-daily-35d","enabled":true,"prefix":"daily/","condition":{"type":"Age","maxAgeSeconds":3024000}},
+  {"id":"keep-monthly-85d","enabled":true,"prefix":"monthly/","condition":{"type":"Age","maxAgeSeconds":7344000}}
+]'
+```
+
+Leave public access off on both. Check them with `cf r2 buckets lifecycle get NAME` and `cf r2 buckets locks get NAME`. **Keep the
+prefixes exactly as they are:** the bag photos share `offroast-backups`, and a rule without one would delete them. Put the new account's
+ID in `accountId` in both Worker configs, in `ACCOUNT_ID` in `workers/backup/cloudflare.config.ts` and in the deploy workflow.
+
+Then merge `MAINTENANCE` as `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`. That deploy fails, since there's no
 database yet, but the next one will start the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
 "From a dump", along with "From the off-site copy".
 
@@ -36,21 +47,30 @@ Time Travel can also put the live database back to any minute in the last 30 day
 Both bring back signed-out devices, removed passkeys, old email addresses and deleted accounts, so the site stays in
 maintenance until step 5 has cleaned them up.
 
-Wrangler and `cf` both need to be signed in to the Cloudflare account with the live database, with permission to change D1
-and R2 and to stop Workflows. Check with `npx wrangler whoami` and `cf auth whoami`. `cf` can't replace Wrangler here, because it can't
-export or import a database.
-
-Work in the folder for production exports:
+Run commands from the repo root. Check `cf auth whoami` for access to D1, R2 and Workflows on the intended account.
+Check each command with `--dry-run` first. D1 commands target a remote database by ID unless given `--local`.
 
 ```sh
 mkdir -p -m 700 ~/offroast-exports
 export X=~/offroast-exports
-export CLOUDFLARE_ACCOUNT_ID=...   # in .github/workflows/deploy.yml
+export CLOUDFLARE_ACCOUNT_ID=...   # from .github/workflows/deploy.yml
+LIVE_ID=...                       # D1_DATABASE_ID from the same file
 ```
+
+For SQL export and import, `scripts/restore/d1.mjs` calls the D1 API directly. Give it a short-lived token with D1 Edit on
+that account. Read the token without echoing it or putting it in shell history, then pass it only to the script so other
+commands keep using your signed-in account. The script has no dry run. Verify the ID before every import.
+
+```sh
+read -rs D1_TOKEN
+d1_file() { CLOUDFLARE_API_TOKEN="$D1_TOKEN" node scripts/restore/d1.mjs "$@"; }
+```
+
+Revoke the token, run `unset D1_TOKEN` and empty `$X` before ending the session.
 
 ### 1. Turn on maintenance
 
-Set `MAINTENANCE` to `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc`, then merge and deploy. Everyone sees a
+Set `MAINTENANCE` to `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`, then merge and deploy. Everyone sees a
 maintenance page, and the scheduled jobs in both Workers stop. That includes the nightly dump, so a half-finished restore is never saved.
 
 **If the database can't be read, or you're in a hurry,** change the variable on both Workers in the Cloudflare dashboard first. A deploy reads the
@@ -61,18 +81,18 @@ Before going on, check that the site shows the maintenance page and that no back
 earlier may not see the change, and a dump can't be replaced once it's saved:
 
 ```sh
-npx wrangler workflows instances list offroast-backup --status running
-npx wrangler workflows instances list offroast-backup --status queued
+cf workflows instances list --workflow-name offroast-backup --status running
+cf workflows instances list --workflow-name offroast-backup --status queued
 ```
 
-Wait for any to finish, or stop them with `npx wrangler workflows instances terminate offroast-backup ID`.
+Wait for any to finish, or stop them with `cf workflows instances terminate ID --workflow-name offroast-backup --status terminate`.
 
 ### 2. Save the current database and the purge list
 
 The export has email changes, removed passkeys and account deletions from after the backup:
 
 ```sh
-npx wrangler d1 export offroast --remote --config wrangler.jsonc --output $X/before.sql
+d1_file export "$LIVE_ID" $X/before.sql
 ```
 
 Leave it out if it can't be read, or if the failure changed accounts, emails or passkeys, such as a bad migration or someone getting in.
@@ -88,17 +108,18 @@ It has to be a complete list. The script stops if it's cut off, or if it's an er
 
 ### 3. Restore
 
-**Before any deploy in this step,** check that `main` says `"MAINTENANCE": "1"` in both files. Otherwise the deploy reopens the site
+**Before any deploy in this step,** check that `main` says `MAINTENANCE: text("1")` in both files. Otherwise the deploy reopens the site
 on a database that hasn't been cleaned up:
 
 ```sh
-git fetch origin && git grep '"MAINTENANCE"' origin/main -- wrangler.jsonc workers/backup/wrangler.jsonc
+git fetch origin && git grep -F 'MAINTENANCE: text("1")' origin/main -- cloudflare.config.ts workers/backup/cloudflare.config.ts
 ```
 
 **With Time Travel**, which replaces the live database in place. Write down the bookmark it prints, since it undoes the restore:
 
 ```sh
-npx wrangler d1 time-travel restore offroast --config wrangler.jsonc --timestamp 2027-01-15T06:00:00Z
+RESTORED_ID=$LIVE_ID
+cf d1 time-travel restore "$LIVE_ID" --timestamp 2027-01-15T06:00:00Z
 ```
 
 Then start a new deploy, in case the database is now older than the code. It runs any missing migrations. Don't re-run an old one, since that
@@ -114,7 +135,7 @@ gh workflow run Deploy --ref main
    tables they reference exist.
 
    ```sh
-   npx wrangler r2 object get offroast-dumps/daily/2027-01-15.sql.gz --remote --file $X/dump.sql.gz
+   cf r2 objects get daily/2027-01-15.sql.gz --bucket-name offroast-dumps > $X/dump.sql.gz
    gunzip $X/dump.sql.gz
    node scripts/restore/reorder-dump.mjs $X/dump.sql > $X/restore.sql
    ```
@@ -122,20 +143,22 @@ gh workflow run Deploy --ref main
 2. Make a new, empty database and load the dump. Don't run migrations first, since the dump includes the tables:
 
    ```sh
-   npx wrangler d1 create offroast-restored
-   npx wrangler d1 execute offroast-restored --remote --file $X/restore.sql
+   cf d1 create --name offroast-restored
+   RESTORED_ID=...  # uuid from the response
+   d1_file import "$RESTORED_ID" $X/restore.sql
    ```
 
-3. Set the `DB` binding's `database_name` and `database_id` in `wrangler.jsonc`, and `database_id` and `DATABASE_ID` in
-   `workers/backup/wrangler.jsonc`, to the new database. Leave `MAINTENANCE` at `"1"`. Merge and deploy, which also runs any
-   migrations the dump is missing.
+3. In `cloudflare.config.ts`, set `DATABASE_ID` to the new UUID and update the name in `DB: bindings.d1({ name: "offroast-restored", id: DATABASE_ID })`.
+   In `workers/backup/cloudflare.config.ts`, update both `DB` fields (`name` and `id`) and the `DATABASE_ID` text binding.
+   Update `D1_DATABASE_ID` in `.github/workflows/deploy.yml` and the local `predev` ID in `package.json` to match.
+   Keep `--local` in `predev`. Leave both Workers in maintenance. Merge and deploy to apply any missing migrations.
 
 ### 4. Work out the cleanup
 
-Export the restored database, now that its migrations have run. Use `offroast` instead of `offroast-restored` after Time Travel:
+Export the restored database, now that its migrations have run. Check that `RESTORED_ID` matches the deployed database.
 
 ```sh
-npx wrangler d1 export offroast-restored --remote --config wrangler.jsonc --output $X/restored.sql
+d1_file export "$RESTORED_ID" $X/restored.sql
 node scripts/restore/scrub.mjs $X/restored.sql --before $X/before.sql --purged $X/purged.json > $X/scrub.sql
 ```
 
@@ -155,15 +178,15 @@ deleted before the list existed (December 2026), or the failure you're recoverin
 
 ```sh
 date -u +%F > $X/today.txt
-npx wrangler r2 object put offroast-backups/ledger/purged/NAME --remote --content-type text/plain --file $X/today.txt
+cf r2 objects put ledger/purged/NAME --bucket-name offroast-backups --content-type text/plain --file $X/today.txt
 ```
 
 ### 5. Clean up and check
 
-Read `scrub.sql`, then run it. After Time Travel, use `offroast` instead of `offroast-restored` in this step too:
+Read `scrub.sql`, then run it. Check the target again before importing.
 
 ```sh
-npx wrangler d1 execute offroast-restored --remote --config wrangler.jsonc --file $X/scrub.sql
+d1_file import "$RESTORED_ID" $X/scrub.sql
 ```
 
 Export the database again and run step 4 on the new file, without `--delete`. Every count of things to clear, delete or carry over should be 0.
@@ -184,7 +207,7 @@ check the upload dates in the listing first: photos added after the account was 
 Do this before reopening, because a new account can get the same number. Then check the counts:
 
 ```sh
-npx wrangler d1 execute offroast-restored --remote --config wrangler.jsonc --command "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM bags) AS bags, (SELECT count(*) FROM sessions) AS sessions"
+cf d1 query "$RESTORED_ID" --sql "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM bags) AS bags, (SELECT count(*) FROM sessions) AS sessions"
 ```
 
 ### 6. Reopen
@@ -197,13 +220,13 @@ delete the old database within 90 days, since it holds members' data too.
 
 ### Open a copy from Backblaze
 
-1. In Backblaze's **Browse Files**, download every file in the newest dated folder into a new folder. If it has no `manifest.json.age`, that copy
+1. In Backblaze's **Browse Files**, download every file in the newest dated folder into a new folder under `$X`. If it has no `manifest.json.age`, that copy
    wasn't finished, so use the one before. Then download the newest file in the `removals` folder into the same new folder. It lists
    accounts removed since the copy was made.
 2. With `age` installed, check and unpack it. It asks for the private key and never saves it. Pasting the whole key file works too:
 
    ```sh
-   scripts/restore/offsite.sh open ~/Downloads/2027-01-01 $X
+   scripts/restore/offsite.sh open $X/2027-01-01 $X
    ```
 
    That leaves `$X/dump.sql`, `$X/photos` and `$X/removals.json`. It stops if a file is missing or damaged, or the removal
@@ -211,7 +234,7 @@ delete the old database within 90 days, since it holds members' data too.
 3. After step 4 has cleaned up the photos, upload them to the new account's bucket:
 
    ```sh
-   scripts/restore/upload-photos.sh $X/photos offroast-backups --remote
+   scripts/restore/upload-photos.sh $X/photos offroast-backups
    ```
 
 To only test a copy, run `scripts/restore/offsite.sh test FOLDER`. It deletes everything it opened.
@@ -258,51 +281,51 @@ passkeys or sessions, so after a restore you sign in with the email link and add
 Restore into a new database and switch the Worker to it. The old database stays untouched until
 you delete it.
 
-1. Download the backup you want:
+1. Set up `$X`, the account and `d1_file` as above. Download the backup you want.
 
    ```sh
-   npx wrangler r2 object get offroast-backups/nightly/offroast-2026-12-11.json --remote --file backup.json
+   cf r2 objects get nightly/offroast-2026-12-11.json --bucket-name offroast-backups > $X/backup.json
    ```
 
 2. Turn it into SQL:
 
    ```sh
-   node scripts/restore/backup-to-sql.mjs backup.json > restore.sql
+   node scripts/restore/backup-to-sql.mjs $X/backup.json > $X/restore.sql
    ```
 
-3. Make a new database and note the `database_id` it prints:
+3. Make a new database and note the `uuid` it prints:
 
    ```sh
-   npx wrangler d1 create offroast-restored
+   cf d1 create --name offroast-restored
+   RESTORED_ID=...  # uuid from the response
    ```
 
-4. In `wrangler.jsonc`, set the `DB` binding's `database_name` and `database_id` to the new database.
-   Set `database_id` and `DATABASE_ID` in `workers/backup/wrangler.jsonc` to the same ID, so the nightly dumps follow it.
+4. Prepare the database name and ID changes from "From a dump", step 3, in both Worker configs, the deploy workflow and `predev`. Wait until the counts match before deploying.
 
 5. Create the tables, then load the backup:
 
    ```sh
-   npx wrangler d1 migrations apply DB --remote
-   npx wrangler d1 execute DB --remote --file restore.sql
+   cf d1 migrations apply "$RESTORED_ID" --dir migrations
+   d1_file import "$RESTORED_ID" $X/restore.sql
    ```
 
    The migrations give your account a placeholder address. Set the one you sign in with, or no email will arrive:
 
    ```sh
-   npx wrangler d1 execute DB --remote --command "UPDATE users SET email = 'you@example.com' WHERE id = 1"
+   cf d1 query "$RESTORED_ID" --sql "UPDATE users SET email = 'you@example.com' WHERE id = 1"
    ```
 
-6. Check the counts against the backup (`jq '.bags | length' backup.json`):
+6. Check the counts against the backup (`jq '.bags | length' $X/backup.json`):
 
    ```sh
-   npx wrangler d1 execute DB --remote --command "SELECT state, count(*) FROM bags GROUP BY state"
+   cf d1 query "$RESTORED_ID" --sql "SELECT state, count(*) FROM bags GROUP BY state"
    ```
 
-7. Commit both files and push. The deploy points the Worker at the restored database.
+7. Once the counts match, set `MAINTENANCE` to `"0"` in both Worker configs as in [Reopen](#6-reopen). Merge and deploy the changes from step 4. Verify that the deploy summary shows the restored database ID and the sign-in page loads.
 
 8. Sign in with the email link and add your passkey again in Settings.
 
-Once everything looks right, delete the old database in the Cloudflare dashboard.
+Once everything looks right, delete the old database in the Cloudflare dashboard. Revoke the token, unset it and empty `$X`.
 
 ## Practice run
 

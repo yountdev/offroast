@@ -1,6 +1,5 @@
 import { recordEvent } from "../src/lib/auth/events";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { unstable_readConfig } from "wrangler";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
 import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
@@ -8,12 +7,13 @@ import { authenticationOptions, deletePasskey, NAMED_SINCE, passkeyAccount, pass
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
-import { emailPurpose, findUserByEmail, hashInvite, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
+import { emailPurpose, hashInvite, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
 import { getSettings } from "../src/lib/db/stats";
 import { loadQueue } from "../src/views/Queue";
 import { loadStats } from "../src/views/Stats";
 import { authenticator } from "./helpers/authenticator";
 import { localD1 } from "./helpers/d1";
+import { appConfig } from "./helpers/config";
 
 const T0 = Date.parse("2026-12-10T12:00:00Z");
 const MIN = 60_000;
@@ -361,5 +361,5 @@ test("people are told when the day's emails have run out, whoever they are", asy
 });
 
 test("sign-in and invite codes in links stay out of Worker logs", () => {
-  expect(unstable_readConfig({ config: "wrangler.jsonc" }).observability?.redact_query_string).toBe(true);
+  expect(appConfig().observability?.redactQueryString).toBe(true);
 });
