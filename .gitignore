@@ -8,7 +8,8 @@ dist/
 
 scripts/data/
 
-.claude/
+.claude/*
+!.claude/skills/
 
 .agents/
 .codex/
