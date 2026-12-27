@@ -32,22 +32,45 @@ export const withinAddressLimit = (email: string, now: number) => {
 export const pruneLoginTokens = (db: D1Database, now: number) => db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)).run();
 
 /** Null when the address has had too many emails lately. */
-export async function issueLoginToken(db: D1Database, to: VerifiedEmail, browser: string, now = Date.now()): Promise<string | null> {
+export async function issueLoginToken(
+  db: D1Database,
+  to: VerifiedEmail,
+  browser: string,
+  now = Date.now(),
+  codeTtl = TOKEN_TTL,
+): Promise<{ token: string; code: string } | null> {
   const token = randomToken();
+  const code = newCode();
+  const tokenHash = await sha256(token);
+  const browserHash = await sha256(browser);
   const limit = withinAddressLimit(to.email, now);
   const [, inserted] = await db.batch([
     db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)),
     db
       .prepare(
-        `INSERT INTO login_tokens (token_hash, email, purpose, invite_hash, created_at, expires_at, browser_hash)
-         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${limit.sql}`,
+        `INSERT INTO login_tokens (token_hash, email, purpose, invite_hash, created_at, expires_at, browser_hash, code_hash, code_expires_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${limit.sql}`,
       )
       .bind(
-        await sha256(token), to.email, to.purpose, to.inviteHash, iso(now), iso(now + TOKEN_TTL), await sha256(browser),
+        tokenHash,
+        to.email,
+        to.purpose,
+        to.inviteHash,
+        iso(now),
+        iso(now + TOKEN_TTL),
+        browserHash,
+        await sha256(code),
+        iso(now + Math.min(codeTtl, TOKEN_TTL)),
         ...limit.binds,
       ),
   ]);
-  return inserted.meta.changes === 1 ? token : null;
+  if (inserted.meta.changes !== 1) return null;
+  // Turn off older codes from the same browser only, while keeping older links valid until they expire.
+  await db
+    .prepare("UPDATE login_tokens SET code_hash = NULL, code_expires_at = NULL WHERE browser_hash = ? AND token_hash != ? AND code_hash IS NOT NULL")
+    .bind(browserHash, tokenHash)
+    .run();
+  return { token, code };
 }
 
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "lax" } as const;
@@ -109,18 +132,6 @@ export function newCode(): string {
 
 export const normalizeCode = (input: string) => input.toUpperCase().replace(/[^0-9A-Z]/g, "");
 
-export async function issueLoginCode(db: D1Database, token: string, now = Date.now()): Promise<string | null> {
-  const code = newCode();
-  const result = await db
-    .prepare(
-      `UPDATE login_tokens SET code_hash = ?, code_expires_at = min(?, expires_at)
-        WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND code_attempts < ?`,
-    )
-    .bind(await sha256(code), iso(now + CODE_TTL), await sha256(token), iso(now), MAX_CODE_ATTEMPTS)
-    .run();
-  return result.meta.changes === 1 ? code : null;
-}
-
 export type CodeResult = VerifiedEmail | "wrong" | "expired";
 
 export async function redeemLoginCode(db: D1Database, input: string, browser: string | undefined, now = Date.now()): Promise<CodeResult> {
@@ -174,11 +185,10 @@ export async function sendMail(env: MailEnv, to: string, message: Message, now =
 /** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
 export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: string, browser: string, now = Date.now()): Promise<boolean> {
   const to: VerifiedEmail = { email, purpose: "signin", inviteHash: null };
-  const token = await issueLoginToken(env.DB, to, browser, now);
-  const code = token && (await issueLoginCode(env.DB, token, now));
-  if (!code) return false;
-  if (rp.local) console.log(`Sign-in code: ${code}`);
-  else await sendMail(env, email, confirmCodeEmail(email, code));
+  const issued = await issueLoginToken(env.DB, to, browser, now, CODE_TTL);
+  if (!issued) return false;
+  if (rp.local) console.log(`Sign-in code: ${issued.code}`);
+  else await sendMail(env, email, confirmCodeEmail(email, issued.code));
   return true;
 }
 
@@ -210,24 +220,27 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
     if (!allowed) return void (await repeatPause(env.DB, now));
     const to = { email, ...allowed };
     // First, so repeated requests stop counting at the same point for a member and a new address.
-    const token = await issueLoginToken(env.DB, to, request.browser, now);
-    if (!token) return console.warn("Sign-in email skipped: too many for one address");
+    const issued = await issueLoginToken(env.DB, to, request.browser, now);
+    if (!issued) return console.warn("Sign-in email skipped: too many for one address");
     const window = allowed.purpose === "signup" ? await claimSignupEmail(env.DB, now) : null;
     if (allowed.purpose === "signup" && !window) {
+      // Keep the row for per-address counting, but disable the token and code since no email will go out.
+      await env.DB
+        .prepare("UPDATE login_tokens SET used_at = ?, code_hash = NULL, code_expires_at = NULL WHERE token_hash = ?")
+        .bind(iso(now), await sha256(issued.token))
+        .run();
       await repeatPause(env.DB, now);
       return console.warn("Sign-up email skipped: the rest of the quota is for members");
     }
     // Sign-up emails stay out of the members' hourly limit, so a rush of them can't stop members from signing in.
     const mail = (message: Message) => (window ? deliver(env, email, message, window, now) : sendMail(env, email, message, now));
     if (request.via === "link") {
-      const link = `${rp.origin}/login/email?t=${encodeURIComponent(token)}`;
-      if (rp.local) console.log(`Sign-in link: ${link}`);
-      else await mail(linkEmail(email, to.purpose, link));
+      const link = `${rp.origin}/login/email#t=${encodeURIComponent(issued.token)}`;
+      if (rp.local) console.log(`Sign-in link: ${link} (code: ${issued.code})`);
+      else await mail(linkEmail(email, to.purpose, link, issued.code));
     } else {
-      const code = await issueLoginCode(env.DB, token, now);
-      if (!code) return;
-      if (rp.local) console.log(`Sign-in code: ${code}`);
-      else await mail(signInCodeEmail(email, to.purpose, code));
+      if (rp.local) console.log(`Sign-in code: ${issued.code}`);
+      else await mail(signInCodeEmail(email, to.purpose, issued.code));
     }
   } catch (err) {
     const { code, message } = (err ?? {}) as { code?: string; message?: string };

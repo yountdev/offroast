@@ -21,8 +21,8 @@ afterEach(() => vi.unstubAllGlobals());
 test("sign-in pages ignore preview values in a normal build", async () => {
   expect(await render("signup", true)).not.toContain("Sign-ups are closed");
   expect(await render("signup", false)).toContain("Sign-ups are closed");
-  expect(await render("login/email", true)).toContain("Your sign-in code");
-  expect(await render("login/email", false)).toContain("Open the link from your email");
+  expect(await render("login/email", true)).toContain("Go back to where you asked");
+  expect(await render("login/email", false)).toContain("Open the link or use the code");
   expect(await render("login", true)).toContain("Create an account");
   expect(await render("login", false)).not.toContain("Create an account");
 });

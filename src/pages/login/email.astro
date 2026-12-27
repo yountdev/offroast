@@ -1,17 +1,18 @@
 ---
 import { env } from "cloudflare:workers";
+import EmailLink, { type EmailLinkView } from "../../components/EmailLink.svelte";
 import AuthShell from "../../layouts/AuthShell.astro";
-import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink, issueLoginCode } from "../../lib/auth/email-link";
+import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink } from "../../lib/auth/email-link";
 import { readForm } from "../../lib/body";
 import { createSession } from "../../lib/auth/sessions";
 import { recordEvent } from "../../lib/auth/events";
 import { deviceName } from "../../lib/device-name";
 import { userForEmail } from "../../lib/auth/users";
 
+// Legacy ?t= links are kept working for one release; new links use #t= so tokens stay out of request analytics.
 let token = Astro.url.searchParams.get("t") ?? "";
 const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
-let view: "sign-in" | "code" | "expired" | "missing" | "refused" = "expired";
-let code = "";
+let view: EmailLinkView = "expired";
 const preview = __DEMO_PREVIEW__ && Astro.locals.preview;
 
 if (Astro.request.method === "POST") {
@@ -29,15 +30,11 @@ if (Astro.request.method === "POST") {
     return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
   }
 } else if (preview) {
-  view = preview.emailLink;
-  if (view === "code") code = "ABCD2345";
+  view = preview.emailLink === "code" ? "other-browser" : preview.emailLink;
 } else if (token) {
   const check = await checkLoginToken(env.DB, token, browser);
   if (check === "same-browser") view = "sign-in";
-  else if (check === "other-browser") {
-    code = (await issueLoginCode(env.DB, token)) ?? "";
-    if (code) view = "code";
-  }
+  else if (check === "other-browser") view = "other-browser";
 }
 if (!token && !preview) view = "missing";
 const signup = view === "refused" || (preview ? preview.newAccount : !!token && (await isSignupLink(env.DB, token)));
@@ -46,48 +43,8 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
 
 <AuthShell title={signup ? "Create an account" : "Sign in"} hills={signup}>
-  <div class="card">
-    {
-      view === "sign-in" ? (
-        <form method="post">
-          <h1 class="page-title mb-4">{signup ? "Finish creating your account" : "Confirm sign-in"}</h1>
-          <input type="hidden" name="t" value={token} />
-          <input type="hidden" name="tz" data-time-zone />
-          <button class="btn" type="submit">{signup ? "Create account" : "Sign in"}</button>
-        </form>
-      ) : view === "code" ? (
-        <>
-          <h1 class="page-title mb-3">{signup ? "Your sign-up code" : "Your sign-in code"}</h1>
-          <p class="muted mb-4">Enter this code in the browser where you requested the link.</p>
-          <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-hero font-semibold tracking-[0.18em] tabular-nums select-all">
-            {code.slice(0, 4)} {code.slice(4)}
-          </p>
-          <p class="muted text-ui">It works once and expires in 10 minutes. Never give it to anyone else.</p>
-        </>
-      ) : view === "missing" ? (
-        <>
-          <h1 class="page-title mb-4">Open the link from your email</h1>
-          <p class="muted mb-5">This page needs the sign-in link from your email. If you don’t have one, request a new link.</p>
-          <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
-        </>
-      ) : view === "refused" ? (
-        <>
-          <h1 class="page-title mb-4">We couldn’t create your account</h1>
-          <p class="muted mb-5">Your invite may have expired or been used up, or sign-ups may have closed.</p>
-          <a class="btn btn-quiet" href="/signup">Back to sign-up</a>
-        </>
-      ) : (
-        <>
-          <h1 class="page-title mb-4">Link expired</h1>
-          <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
-          <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>Get a new link</a>
-        </>
-      )
-    }
-  </div>
+  <noscript>
+    <p class="mb-4">Enable JavaScript to use this link, or type the code from your email in the browser where you asked.</p>
+  </noscript>
+  <EmailLink client:load initialView={view} initialToken={token} initialSignup={signup} preview={!!preview} />
 </AuthShell>
-
-<script>
-  const zone = document.querySelector<HTMLInputElement>("[data-time-zone]");
-  if (zone) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
-</script>

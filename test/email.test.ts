@@ -5,12 +5,12 @@ import * as messages from "../src/lib/email/messages";
 
 const TO = "person@example.com";
 const ORIGIN = "https://coffee.example.com";
-const LINK = `${ORIGIN}/login/email?t=abc&x=1`;
+const LINK = `${ORIGIN}/login/email#t=abc&x=1`;
 const CODE = "ABCD2345";
 
 const ALL: Record<string, Message> = {
-  signInLink: messages.linkEmail(TO, "signin", LINK),
-  signUpLink: messages.linkEmail(TO, "signup", LINK),
+  signInLink: messages.linkEmail(TO, "signin", LINK, CODE),
+  signUpLink: messages.linkEmail(TO, "signup", LINK, CODE),
   signInCode: messages.signInCodeEmail(TO, "signin", CODE),
   signUpCode: messages.signInCodeEmail(TO, "signup", CODE),
   confirmCode: messages.confirmCodeEmail(TO, CODE),
@@ -44,14 +44,17 @@ describe.each(Object.entries(ALL))("%s email", (_, message) => {
   });
 });
 
-it("carries the link and the code in both versions", () => {
+it("carries the link and the code in both versions, and never puts codes in subjects", () => {
   const link = render(ALL.signInLink!, ORIGIN);
   expect(link.text).toContain(LINK);
+  expect(link.text).toContain(CODE);
   expect(link.html).toContain(`href="${LINK.replace("&", "&#38;")}"`);
+  expect(link.html).toContain("ABCD 2345");
   expect(link.html.split(LINK.replace("&", "&#38;"))).toHaveLength(2);
   const code = render(ALL.signInCode!, ORIGIN);
   expect(code.text).toContain(CODE);
   expect(code.html).toContain("ABCD 2345");
+  for (const message of Object.values(ALL)) expect(message.subject).not.toContain(CODE);
 });
 
 it("gives addresses the color of the text around them", () => {
@@ -70,13 +73,13 @@ it("gives addresses the color of the text around them", () => {
 });
 
 it("keeps unusual addresses intact", () => {
-  const { html } = render(messages.linkEmail("o'brien+a&b@example.co.uk", "signin", LINK), ORIGIN);
+  const { html } = render(messages.linkEmail("o'brien+a&b@example.co.uk", "signin", LINK, CODE), ORIGIN);
   expect(html).toContain('href="mailto:o&#39;brien%2Ba%26b@example.co.uk"');
   expect(html).toContain(">o&#39;brien+a&#38;b@example.co.uk</a>.");
 });
 
 it("escapes text typed by people", () => {
-  const { html } = render(messages.linkEmail(`"<img src=x>"@example.com`, "signin", LINK), ORIGIN);
+  const { html } = render(messages.linkEmail(`"<img src=x>"@example.com`, "signin", LINK, CODE), ORIGIN);
   expect(html).not.toContain("<img src=x");
   expect(html).toContain("&#60;img");
 });

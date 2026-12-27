@@ -2,7 +2,7 @@ import { recordEvent } from "../src/lib/auth/events";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
-import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
+import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
 import { authenticationOptions, deletePasskey, NAMED_SINCE, passkeyAccount, passkeyRenameCode, registerPasskey, registrationOptions, renameCode, verifyPasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
@@ -41,7 +41,7 @@ const invite = async (code: string, uses = 1, expires: string | null = null) =>
 const users = async () => (await db().prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>())!.n;
 const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
   emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
-const linkToken = () => decodeURIComponent(/t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
+const linkToken = () => decodeURIComponent(/#t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
 const follow = async (now = T0) => (await consumeLoginToken(db(), linkToken(), "browser", now))!;
 
 describe("who gets an email", () => {
@@ -140,8 +140,7 @@ describe("creating an account", () => {
 });
 
 test("a token made for something else never signs anyone in", async () => {
-  const token = (await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0))!;
-  const code = (await issueLoginCode(db(), token, T0))!;
+  const { token, code } = (await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0))!;
   await db().prepare("UPDATE login_tokens SET purpose = 'change_email' WHERE token_hash = ?").bind(await sha256(token)).run();
   expect(await checkLoginToken(db(), token, "browser", T0)).toBe("expired");
   expect(await consumeLoginToken(db(), token, "browser", T0)).toBeNull();
@@ -149,8 +148,7 @@ test("a token made for something else never signs anyone in", async () => {
 });
 
 test("parallel guesses still lock a code after 5 tries", async () => {
-  const token = (await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0))!;
-  await issueLoginCode(db(), token, T0);
+  await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0);
   const results = await Promise.all(Array.from({ length: 12 }, () => redeemLoginCode(db(), "ZZZZZZZ", "browser", T0)));
   expect(results.filter((r) => r === "wrong")).toHaveLength(5);
 });
