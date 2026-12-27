@@ -3,6 +3,8 @@
   import { demo, navigate, route } from "../../lib/client";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
+  import { firstFocusable, focusAfterTick } from "../../lib/focus";
   import { formatShortDate } from "../../lib/ui";
   import { hasBagIdentity } from "../../shared/bag-title";
   import { isIsoDate } from "../../shared/dates";
@@ -115,6 +117,7 @@
   let pendingAddAnother = false;
   let draftRestored = $state(false);
   let draftReady = $state(false);
+  let draftStatusMessage = $state("");
 
   let formEl: HTMLFormElement;
   let nameInput = $state<HTMLInputElement>();
@@ -493,7 +496,9 @@
     fieldErrors = {};
     badExtras = [];
     draftRestored = false;
+    draftStatusMessage = "Draft cleared.";
     clearStoredDraft();
+    void focusAfterTick(() => nameInput ?? firstFocusable(identityBox) ?? firstFocusable(formEl));
   }
 
   onMount(() => {
@@ -535,6 +540,7 @@
             }
             if (dirty || coffeeName) {
               draftRestored = true;
+              draftStatusMessage = "Unfinished bag restored.";
               restored = true;
             } else {
               clearStoredDraft();
@@ -596,6 +602,9 @@
       confirmDiscard = false;
       confirmClearDraft = false;
       draftRestored = false;
+      if (draftStatusMessage === "Unfinished bag restored.") draftStatusMessage = "";
+    } else if (!draftRestored && draftStatusMessage) {
+      draftStatusMessage = "";
     }
   });
 
@@ -888,10 +897,10 @@
   {/if}
 
   <div class={sectionNav ? "grid min-w-0 gap-5" : "contents"}>
+  <LiveStatus message={draftStatusMessage} />
   {#if draftRestored}
     <div
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-label text-muted"
-      role="status"
     >
       {#if confirmClearDraft}
         <span>Clear restored draft?</span>
