@@ -44,7 +44,7 @@ describe.each(Object.entries(ALL))("%s email", (_, message) => {
   });
 });
 
-it("carries the link and the code in both versions, and never puts codes in subjects", () => {
+it("carries the link and the code in both versions, and keeps codes out of subjects and inbox previews", () => {
   const link = render(ALL.signInLink!, ORIGIN);
   expect(link.text).toContain(LINK);
   expect(link.text).toContain(CODE);
@@ -54,7 +54,18 @@ it("carries the link and the code in both versions, and never puts codes in subj
   const code = render(ALL.signInCode!, ORIGIN);
   expect(code.text).toContain(CODE);
   expect(code.html).toContain("ABCD 2345");
-  for (const message of Object.values(ALL)) expect(message.subject).not.toContain(CODE);
+  for (const [name, message] of Object.entries(ALL)) {
+    expect(message.subject, name).not.toContain(CODE);
+    const rendered = render(message, ORIGIN);
+    const preview = rendered.html
+      .replace(/<head>[\s\S]*?<\/head>/, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 140);
+    expect(preview, name).not.toContain(CODE);
+    expect(preview, name).not.toContain("ABCD 2345");
+  }
 });
 
 it("gives addresses the color of the text around them", () => {

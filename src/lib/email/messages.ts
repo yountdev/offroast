@@ -9,15 +9,32 @@ const NOT_YOU = "If this wasn't you, sign in, remove any passkeys you don't reco
 const IGNORE_LINK = "If you didn't ask for this, ignore it and don't share the link or code.";
 const IGNORE_CODE = "If you didn't ask for this, you can ignore it. Never give the code to anyone else.";
 const LINK_NOTE = "This link and code work once and expire in 15 minutes.";
+const CODE_WARNING = "Only type this at offroast.app, in the browser where you asked. We'll never ask you for it.";
 const SIGNIN_CODE_NOTE = "It works once and expires in 15 minutes.";
 const CODE_NOTE = "It works once and expires in 10 minutes.";
 
 export const linkEmail = (to: string, purpose: LoginPurpose, url: string, code: string): Message => ({
   ...(purpose === "signup"
-    ? { subject: "Finish creating your Off Roast account", heading: "Finish creating your account", body: [LINK_NOTE], action: { label: "Create account", url } }
-    : { subject: "Sign in to Off Roast", heading: "Sign in to Off Roast", body: [LINK_NOTE], action: { label: "Sign in", url } }),
+    ? {
+        subject: "Finish creating your Off Roast account",
+        heading: "Finish creating your account",
+        body: [
+          LINK_NOTE,
+          "Open the button in the browser where you asked, or type the code below on offroast.app. We'll never ask you for it.",
+        ],
+        action: { label: "Create account", url },
+      }
+    : {
+        subject: "Sign in to Off Roast",
+        heading: "Sign in to Off Roast",
+        body: [
+          LINK_NOTE,
+          "Open the button in the browser where you asked, or type the code below on offroast.app. We'll never ask you for it.",
+        ],
+        action: { label: "Sign in", url },
+      }),
   code,
-  note: "Only type this at offroast.app, in the browser where you asked. We'll never ask you for it.",
+  note: CODE_WARNING,
   notYou: IGNORE_LINK,
   footer: SENT_TO(to),
   sunset: true,
@@ -36,20 +53,48 @@ export const signInCodeEmail = (to: string, purpose: LoginPurpose, code: string)
     to,
     code,
     purpose === "signup"
-      ? { subject: "Your Off Roast sign-up code", heading: "Your sign-up code", body: ["Type this code in the Off Roast app to finish creating your account."] }
-      : { subject: "Your Off Roast sign-in code", heading: "Your sign-in code", body: ["Type this code in the Off Roast app to sign in."] },
+      ? {
+          subject: "Your Off Roast sign-up code",
+          heading: "Your sign-up code",
+          body: [
+            "Type this code in the Off Roast app to finish creating your account.",
+            "Only enter it where you asked for it. We'll never ask you to share this code.",
+          ],
+        }
+      : {
+          subject: "Your Off Roast sign-in code",
+          heading: "Your sign-in code",
+          body: [
+            "Type this code in the Off Roast app to sign in.",
+            "Only enter it where you asked for it. We'll never ask you to share this code.",
+          ],
+        },
     SIGNIN_CODE_NOTE,
   ),
   sunset: true,
 });
 
 export const confirmCodeEmail = (to: string, code: string): Message => ({
-  ...codeEmail(to, code, { subject: "Confirm it's you on Off Roast", heading: "Confirm it's you", body: ["Type this code in Off Roast to continue with a change to your account."] }),
+  ...codeEmail(to, code, {
+    subject: "Confirm it's you on Off Roast",
+    heading: "Confirm it's you",
+    body: [
+      "Type this code in Off Roast to continue with a change to your account.",
+      "Only enter it at offroast.app where you asked for it. We'll never ask you for it.",
+    ],
+  }),
   notYou: `Never give the code to anyone else. ${NOT_YOU}`,
 });
 
 export const newAddressCodeEmail = (to: string, code: string) =>
-  codeEmail(to, code, { subject: "Confirm your new Off Roast email", heading: "Confirm your new email", body: ["Type this code in Off Roast to use this address for your account."] });
+  codeEmail(to, code, {
+    subject: "Confirm your new Off Roast email",
+    heading: "Confirm your new email",
+    body: [
+      "Type this code in Off Roast to use this address for your account.",
+      "Only enter it at offroast.app where you asked for it. We'll never ask you for it.",
+    ],
+  });
 
 const notice = (origin: string, words: Pick<Message, "subject" | "heading" | "body">): Message => ({
   ...words,

@@ -63,14 +63,16 @@ export async function issueLoginToken(
         iso(now + Math.min(codeTtl, TOKEN_TTL)),
         ...limit.binds,
       ),
+    // Turn off older codes from the same browser atomically when the insert succeeds, keeping older links valid.
+    db
+      .prepare(
+        `UPDATE login_tokens SET code_hash = NULL, code_expires_at = NULL
+          WHERE browser_hash = ? AND token_hash != ? AND code_hash IS NOT NULL AND ${SIGNS_IN}
+            AND EXISTS (SELECT 1 FROM login_tokens WHERE token_hash = ?)`,
+      )
+      .bind(browserHash, tokenHash, tokenHash),
   ]);
-  if (inserted.meta.changes !== 1) return null;
-  // Turn off older codes from the same browser only, while keeping older links valid until they expire.
-  await db
-    .prepare("UPDATE login_tokens SET code_hash = NULL, code_expires_at = NULL WHERE browser_hash = ? AND token_hash != ? AND code_hash IS NOT NULL")
-    .bind(browserHash, tokenHash)
-    .run();
-  return { token, code };
+  return inserted.meta.changes === 1 ? { token, code } : null;
 }
 
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "lax" } as const;
