@@ -53,8 +53,8 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Open, finish and put back undo by restoring the state and its dates, and freeze by thawing and removing that freeze.
-    /// Thaw can't be undone: the server won't reopen a freeze that has ended.
-    var canUndo: Bool { [.open, .finish, .putBack, .freeze].contains(self) }
+    /// Thaw undoes by freezing again: on the same day, the server resumes the freeze that just ended.
+    var canUndo: Bool { self != .delete }
 }
 
 /// A PATCH that puts a bag's state and dates back the way they were.

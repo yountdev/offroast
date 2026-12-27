@@ -2,6 +2,9 @@ import SwiftUI
 
 /// The website's rest ruler: a track with the ready and peak windows, a marker for today, and a legend that names them.
 struct RestRulerView: View {
+    /// Room the page keeps clear beside the text for its info button.
+    static let infoWidth = 44.0
+
     let ruler: RestRuler
     @ScaledMetric(relativeTo: .subheadline) private var trackHeight = 10.0
     @ScaledMetric(relativeTo: .caption) private var swatch = 10.0
@@ -20,6 +23,7 @@ struct RestRulerView: View {
                     .brandFont(.footnote)
                     .foregroundStyle(Color.inkMuted)
             }
+            .padding(.trailing, Self.infoWidth)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ruler.label)
@@ -98,5 +102,50 @@ struct RestRulerView: View {
                 Capsule().strokeBorder(ruler.isPaused ? Color.inkMuted : Color.surface, lineWidth: 1)
             }
             .frame(width: markerWidth, height: trackHeight + 10)
+    }
+}
+
+/// What the ruler's stages mean, in the words of the website's Rest Windows help.
+struct RestWindowsInfo: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Group {
+                    Section {
+                        stage("Resting", "Not ready yet. Most coffee needs time after roasting.")
+                        stage("Ready", "Rested enough to open.")
+                        stage("Peak", "Expected to taste best.")
+                        stage("Fading", "Past peak, starting the day after it ends.")
+                    } footer: {
+                        Text("These are rough estimates from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. Days in the freezer don't count.")
+                    }
+                    Section {
+                        Link("More About Rest Windows", destination: APIClient.configuredBaseURL.appending(path: "help/rest-windows"))
+                    }
+                }
+                .warmRows()
+            }
+            .warmBackground()
+            .navigationTitle("Rest Windows")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func stage(_ name: LocalizedStringKey, _ meaning: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).brandFont(.body, weight: .semibold)
+            Text(meaning)
+                .brandFont(.subheadline)
+                .foregroundStyle(Color.inkMuted)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

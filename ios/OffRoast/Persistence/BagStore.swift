@@ -190,6 +190,8 @@ final class BagStore {
             if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
                 replace(try await client.deleteFreeze(added.id))
             }
+        } else if change.action == .thaw {
+            if let refrozen = try await client.perform(.freeze, on: change.before.id) { replace(refrozen) }
         } else {
             replace(try await client.update(change.before.id, StatePatch(restoring: change.before)))
         }

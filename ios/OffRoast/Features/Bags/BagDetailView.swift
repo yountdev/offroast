@@ -87,7 +87,6 @@ struct BagDetailView: View {
                             HStack(spacing: 8) {
                                 Label("Product Page", systemImage: "safari")
                                     .layoutPriority(1)
-                                Spacer(minLength: 12)
                                 // The site's name when it fits on the row; never a wrapped half-domain.
                                 ViewThatFits {
                                     Text(host.replacingOccurrences(of: "www.", with: ""))
@@ -95,6 +94,7 @@ struct BagDetailView: View {
                                     Color.clear.frame(width: 0, height: 0)
                                 }
                                 .foregroundStyle(Color.inkMuted)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                                 Image(systemName: "arrow.up.forward")
                                     .brandFont(.footnote, weight: .semibold)
                                     .foregroundStyle(.tertiary)
@@ -204,12 +204,22 @@ private struct RestSummary: View {
     let bag: Bag
     var showLevel = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isExplaining = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             summary
             if let ruler = RestRuler(bag: bag, showLevel: showLevel) {
                 RestRulerView(ruler: ruler)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button("About Rest Windows", systemImage: "info.circle") { isExplaining = true }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .frame(width: RestRulerView.infoWidth, height: 44, alignment: .trailing)
+                            .contentShape(.rect)
+                            .accessibilityIdentifier("rest-info")
+                    }
+                    .sheet(isPresented: $isExplaining) { RestWindowsInfo() }
             }
         }
         .padding(.vertical, 4)

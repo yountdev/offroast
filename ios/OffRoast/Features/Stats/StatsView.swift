@@ -112,7 +112,7 @@ struct StatsView: View {
         let total = onHand.reduce(0) { $0 + $1.amountG }
         guard let weekly = store.stats?.settings.weeklyGrams, weekly > 0, total > 0 else { return "–" }
         let weeks = max(1, Int((Double(total) / Double(weekly)).rounded()))
-        return weeks == 1 ? String(localized: "~1 wk") : String(localized: "~\(weeks) wk")
+        return weeks == 1 ? String(localized: "~1 week") : String(localized: "~\(weeks) weeks")
     }
 
     private func stat(_ value: Text, label: LocalizedStringResource) -> some View {

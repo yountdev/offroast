@@ -10,7 +10,7 @@ struct QueueView: View {
 
         var title: LocalizedStringResource {
             switch self {
-            case .onHand: "On hand"
+            case .onHand: "On Hand"
             case .open: "Open"
             case .sealed: "Sealed"
             case .frozen: "Frozen"
@@ -164,6 +164,7 @@ struct QueueView: View {
                 } actions: {
                     Button("Add Bag") { isAdding = true }
                         .buttonStyle(.glassProminent)
+                        .accentFillTint()
                         .foregroundStyle(.onAccent)
                 }
             } else {
@@ -176,7 +177,7 @@ struct QueueView: View {
         }
     }
 
-    /// Like the website's Queue header: "4 bags / 1.14 kg / ~6 wk of coffee". Offline, how old the list is.
+    /// Like the website's Queue header: "4 bags / 1.14 kg / about 6 weeks of coffee". Offline, how old the list is.
     private var subtitle: Text {
         if store.isOffline, !store.bags.isEmpty {
             if let synced = store.lastSynced {
@@ -196,7 +197,7 @@ struct QueueView: View {
         var parts = [bags, kilograms]
         if let weekly = store.stats?.settings.weeklyGrams, weekly > 0, grams > 0 {
             let weeks = max(1, Int((Double(grams) / Double(weekly)).rounded()))
-            parts.append(String(localized: "~\(weeks) wk of coffee"))
+            parts.append(weeks == 1 ? String(localized: "about 1 week of coffee") : String(localized: "about \(weeks) weeks of coffee"))
         }
         return Text(parts.joined(separator: " / "))
     }
@@ -238,6 +239,7 @@ struct HistoryView: View {
             }
             .warmRows()
         }
+        .listSectionSpacing(0)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {

@@ -22,6 +22,10 @@ struct BagActionTests {
         }
     }
 
+    @Test func everythingButDeleteCanBeUndone() {
+        #expect(BagAction.allCases.filter { !$0.canUndo } == [.delete])
+    }
+
     @Test func plainPatchSendsOnlyTheState() throws {
         #expect(try json(StatePatch(state: .open)) == ["state": "open"])
     }

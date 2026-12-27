@@ -16,7 +16,7 @@ final class QueueUITests: XCTestCase {
 
     @MainActor
     func testUpNextOpensTheBagThenUndo() throws {
-        // Only sealed bags: Up Next can also suggest thawing a frozen one, which has no undo.
+        // Only sealed bags: Up Next can also suggest thawing a frozen one.
         app.showFilter("Sealed")
         let card = app.buttons["up-next"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
@@ -29,6 +29,20 @@ final class QueueUITests: XCTestCase {
 
         app.buttons["Undo"].tap()
         XCTAssertTrue(app.buttons["up-next"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testUpNextThawsTheBagThenUndo() throws {
+        app.showFilter("Frozen")
+        let card = app.buttons["up-next"].firstMatch
+        guard card.waitForExistence(timeout: 5) else { throw XCTSkip("No frozen bag") }
+        let title = try XCTUnwrap(card.staticTexts.allElementsBoundByIndex.first?.label)
+
+        app.buttons["up-next-action"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Thawed \(title)"].waitForExistence(timeout: 5))
+        app.buttons["Undo"].tap()
+        let refrozen = app.buttons.matching(NSPredicate(format: "identifier == 'up-next' AND label CONTAINS %@", title)).firstMatch
+        XCTAssertTrue(refrozen.waitForExistence(timeout: 5))
     }
 
     @MainActor

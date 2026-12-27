@@ -77,10 +77,11 @@ extension View {
     }
 }
 
-/// The accent color, stored on the device. Off Roast brown is the default. The rest are system colors
-/// that can't be mistaken for a bag's state (blue, purple, green) or a destructive action (red).
+/// The accent color, stored on the device. Off Roast brown is the default. The rest are hues
+/// that can't be mistaken for a bag's state (blue, purple, green) or a destructive action (red),
+/// deep enough that white text on them and accent text on a light canvas both read well.
 nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
-    case brand, pink, orange, graphite
+    case brand, pink, graphite
 
     static let storageKey = "accent"
     var id: Self { self }
@@ -89,7 +90,6 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .brand: "Off Roast Brown"
         case .pink: "Pink"
-        case .orange: "Orange"
         case .graphite: "Graphite"
         }
     }
@@ -98,7 +98,8 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var tint: Color {
         switch self {
         case .brand: .accentColor
-        default: fill
+        case .pink: .adaptive(light: Self.deepPink, dark: .systemPink)
+        case .graphite: .adaptive(light: Self.deepGraphite, dark: .systemGray)
         }
     }
 
@@ -106,16 +107,13 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var fill: Color {
         switch self {
         case .brand: Color("BrandFill")
-        case .pink: .pink
-        case .orange: .orange
-        case .graphite: .gray
+        case .pink: Color(uiColor: Self.deepPink)
+        case .graphite: Color(uiColor: Self.deepGraphite)
         }
     }
 
-    /// Text on `fill`.
-    var onFill: Color {
-        self == .brand ? Color("OnBrandFill") : .white
-    }
+    private static let deepPink = UIColor(red: 0.82, green: 0.07, blue: 0.29, alpha: 1)
+    private static let deepGraphite = UIColor(red: 0.39, green: 0.39, blue: 0.41, alpha: 1)
 }
 
 private nonisolated struct AccentKey: EnvironmentKey {
@@ -137,19 +135,19 @@ struct AccentFillStyle: ShapeStyle {
     }
 }
 
-/// Text on the accent fill.
-struct OnAccentStyle: ShapeStyle {
-    func resolve(in environment: EnvironmentValues) -> Color.Resolved {
-        environment.accent.onFill.resolve(in: environment)
-    }
-}
-
 extension ShapeStyle where Self == AccentFillStyle {
     static var accentFill: AccentFillStyle { AccentFillStyle() }
 }
 
-extension ShapeStyle where Self == OnAccentStyle {
-    static var onAccent: OnAccentStyle { OnAccentStyle() }
+extension ShapeStyle where Self == Color {
+    /// Text on the accent fill, in both themes. The system's own prominent buttons use white too.
+    static var onAccent: Color { .white }
+}
+
+private nonisolated extension Color {
+    static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
 }
 
 private struct AccentFillTint: ViewModifier {

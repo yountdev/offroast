@@ -16,6 +16,7 @@ struct BagFormSections: View {
     var showsRequirement = true
 
     @State private var isCustomWeight = false
+    @Environment(\.accent) private var accent
 
     private static let weightPresets = [100, 200, 250, 300]
     private var isAdding: Bool { if case .add = mode { true } else { false } }
@@ -119,15 +120,18 @@ struct BagFormSections: View {
                 FlowLayout(spacing: 6) {
                     ForEach(Self.weightPresets, id: \.self) { grams in
                         let isOn = edit.amountG == grams
-                        Button { edit.amountG = grams } label: { Text(grams, format: .number) }
+                        Button { edit.amountG = grams } label: {
+                            Text(grams, format: .number)
+                                .foregroundStyle(isOn ? accent.tint : .primary)
+                        }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                            .tint(isOn ? AnyShapeStyle(.accentFill) : AnyShapeStyle(.secondary))
+                            .tint(isOn ? accent.tint : .secondary)
                             .accessibilityLabel("\(grams) g")
                             .accessibilityAddTraits(isOn ? .isSelected : [])
                             .accessibilityIdentifier("weight-\(grams)")
                     }
-                    Button("Other") { withAnimation { isCustomWeight = true } }
+                    Button { withAnimation { isCustomWeight = true } } label: { Text("Other").foregroundStyle(.primary) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(.secondary)
