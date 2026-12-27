@@ -1,6 +1,7 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { untrack } from "svelte";
+  import { restoreFocus } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
 
   interface Device {
@@ -14,19 +15,37 @@
   let devices = $state(untrack(() => [...initial]));
   let busy = $state<string | null>(null);
   let error = $state("");
+  let listEl = $state<HTMLUListElement>();
+
+  const findSignOutButton = (id: string) =>
+    Array.from(listEl?.querySelectorAll<HTMLElement>("[data-device-signout]") ?? []).find(
+      (el) => el.getAttribute("data-device-signout") === id,
+    ) ?? null;
 
   async function signOut(device: Device) {
     busy = device.id;
     error = "";
     const result = await actions.account.endSession({ id: device.id });
     busy = null;
-    if (result.error && result.error.code !== "NOT_FOUND") return void (error = result.error.message);
+    if (result.error && result.error.code !== "NOT_FOUND") {
+      error = result.error.message;
+      void restoreFocus(() => findSignOutButton(device.id), () => listEl);
+      return;
+    }
+    const removable = devices.filter((d) => !d.current);
+    const idx = removable.findIndex((d) => d.id === device.id);
+    const remainingRemovable = removable.filter((d) => d.id !== device.id);
+    const nextDevice = remainingRemovable[idx] ?? remainingRemovable[idx - 1] ?? null;
     devices = devices.filter((d) => d.id !== device.id);
     showToast("Signed out", { description: device.label ?? "Unknown device" });
+    void restoreFocus(
+      () => (nextDevice ? findSignOutButton(nextDevice.id) : null),
+      () => listEl,
+    );
   }
 </script>
 
-<ul class="settings-panel">
+<ul bind:this={listEl} tabindex="-1" class="settings-panel outline-none">
   {#each devices as device (device.id)}
     <li class="settings-row">
       <div class="settings-row-text">
@@ -35,7 +54,14 @@
       </div>
       {#if !device.current}
         <div class="settings-row-control">
-          <button type="button" class="row-action" disabled={busy !== null} onclick={() => signOut(device)} aria-label={`Sign out ${device.label ?? "unknown device"}`}>
+          <button
+            type="button"
+            class="row-action"
+            data-device-signout={device.id}
+            disabled={busy !== null}
+            onclick={() => signOut(device)}
+            aria-label={`Sign out ${device.label ?? "unknown device"}`}
+          >
             {busy === device.id ? "Signing out…" : "Sign out"}
           </button>
         </div>
