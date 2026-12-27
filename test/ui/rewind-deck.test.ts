@@ -258,6 +258,36 @@ it("keeps flavor spectrum segment focus rings unclipped with outer-edge rounding
   }
 });
 
+it("allows the flavor spectrum readout row to wrap without truncating default or active values", async () => {
+  const user = userEvent.setup();
+  const { container } = render(RewindDeck, { props: { report: buildRewind(sampleBags(), 2026, 200, 2026) } });
+  const label = screen.getByText("Flavor spectrum");
+  const row = label.parentElement!;
+
+  expect(row.classList.contains("min-h-5")).toBe(true);
+  expect(row.classList.contains("flex-wrap")).toBe(true);
+  expect(row.classList.contains("gap-y-1")).toBe(true);
+  expect(row.classList.contains("h-5")).toBe(false);
+  expect(label.classList.contains("shrink-0")).toBe(false);
+
+  const defaultValue = row.querySelector<HTMLSpanElement>(":scope > span.tabular-nums");
+  expect(defaultValue).toBeTruthy();
+  expect(defaultValue!.textContent).toMatch(/tasting note/);
+  expect(defaultValue!.classList.contains("truncate")).toBe(false);
+
+  const familyButton = container.querySelector<HTMLButtonElement>('[aria-label="Flavor families"] button')!;
+  await user.click(familyButton);
+
+  const activeGroup = row.querySelector<HTMLSpanElement>(":scope > span.inline-flex");
+  expect(activeGroup).toBeTruthy();
+  const activeDot = activeGroup!.querySelector<HTMLSpanElement>(":scope > span:first-child");
+  const activeValue = activeGroup!.querySelector<HTMLSpanElement>(":scope > span:last-child");
+  expect(activeDot?.classList.contains("shrink-0")).toBe(true);
+  expect(activeValue).toBeTruthy();
+  expect(activeValue!.textContent).toMatch(/,\s*\d+\s+bags?$/);
+  expect(activeValue!.classList.contains("truncate")).toBe(false);
+});
+
 describe("RewindDeck keyboard", () => {
   it("moves between slides with arrow keys before anything is focused", async () => {
     window.history.replaceState(null, "", "/");
