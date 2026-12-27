@@ -45,7 +45,7 @@
   </span>{/if}
 </div>
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
-{#if next}
+{#if next && view !== "open"}
   <UpNext bag={next} coffeeName={settings.coffee_name_enabled} />
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -73,7 +73,7 @@
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} upNextId={view !== "open" ? next?.id : undefined} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<section class="mt-2 grid overflow-hidden rounded-md border border-line bg-surface sm:min-h-[25rem] sm:grid-cols-2">
       <div class="self-center px-5 py-6 sm:p-10">
