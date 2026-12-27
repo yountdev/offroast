@@ -1,3 +1,5 @@
+import { firstFocusable, focusElement } from "./focus";
+
 export interface ToastHostAction {
   label: string;
   onClick: () => void;
@@ -29,7 +31,68 @@ let active: ActiveToast[] = [];
 let hovered = false;
 let focused = false;
 let listEl: HTMLOListElement | null = null;
+let politeAnnouncerEl: HTMLElement | null = null;
+let assertiveAnnouncerEl: HTMLElement | null = null;
+let previousFocusEl: HTMLElement | null = null;
+let lastOutsideFocusEl: HTMLElement | null = null;
 const listControllers = new WeakMap<HTMLOListElement, AbortController>();
+const announcerSeq = new WeakMap<HTMLElement, number>();
+
+function isRestorableOutsideElement(node: EventTarget | null, list: HTMLOListElement): node is HTMLElement {
+  return (
+    node instanceof HTMLElement &&
+    node.isConnected &&
+    node !== document.body &&
+    node !== document.documentElement &&
+    !list.contains(node)
+  );
+}
+
+function formatAnnouncement(title: string, description?: string): string {
+  const trimmedTitle = title.trim();
+  const trimmedDescription = description?.trim();
+  if (!trimmedDescription) return trimmedTitle;
+  if (!trimmedTitle) return trimmedDescription;
+  const separator = /[.!?:]$/.test(trimmedTitle) ? " " : ": ";
+  return `${trimmedTitle}${separator}${trimmedDescription}`;
+}
+
+function announceToast(opts: ToastHostOptions): void {
+  const el = opts.error ? assertiveAnnouncerEl : politeAnnouncerEl;
+  if (!el || !el.isConnected) return;
+  const message = formatAnnouncement(opts.title, opts.description);
+  if (!message) return;
+
+  const seq = (announcerSeq.get(el) ?? 0) + 1;
+  announcerSeq.set(el, seq);
+
+  if (el.textContent === message) {
+    el.textContent = "";
+    queueMicrotask(() => {
+      if (announcerSeq.get(el) !== seq || !el.isConnected) return;
+      el.textContent = message;
+    });
+  } else {
+    el.textContent = message;
+  }
+}
+
+function restoreFocusAfterDismiss(nextIndex?: number): void {
+  if (nextIndex !== undefined && active.length > 0) {
+    const candidate = active[nextIndex] ?? active[nextIndex - 1];
+    if (candidate && focusElement(firstFocusable(candidate.el))) {
+      return;
+    }
+  }
+
+  const saved = previousFocusEl;
+  previousFocusEl = null;
+  if (saved && (!listEl || !listEl.contains(saved)) && focusElement(saved)) {
+    return;
+  }
+
+  focusElement(document.getElementById("main-content"));
+}
 
 function isPaused(): boolean {
   return hovered || focused || (typeof document !== "undefined" && document.hidden);
@@ -104,9 +167,29 @@ function attachList(list: HTMLOListElement): void {
     },
     { signal },
   );
+  if (isRestorableOutsideElement(document.activeElement, list)) {
+    lastOutsideFocusEl = document.activeElement;
+  }
+
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      if (isRestorableOutsideElement(event.target, list)) {
+        lastOutsideFocusEl = event.target;
+      }
+    },
+    { signal },
+  );
   list.addEventListener(
     "focusin",
-    () => {
+    (event) => {
+      if (!focused) {
+        if (isRestorableOutsideElement(event.relatedTarget, list)) {
+          previousFocusEl = event.relatedTarget;
+        } else if (isRestorableOutsideElement(lastOutsideFocusEl, list)) {
+          previousFocusEl = lastOutsideFocusEl;
+        }
+      }
       focused = true;
       pauseAllTimers();
     },
@@ -118,6 +201,7 @@ function attachList(list: HTMLOListElement): void {
       const next = event.relatedTarget;
       if (next instanceof Node && list.contains(next)) return;
       focused = false;
+      previousFocusEl = null;
       syncAllTimers();
     },
     { signal },
@@ -141,6 +225,20 @@ function attachList(list: HTMLOListElement): void {
   );
 }
 
+function ensureAnnouncer(host: HTMLElement, list: HTMLOListElement, politeness: "polite" | "assertive"): HTMLElement {
+  let el = host.querySelector<HTMLElement>(`[data-toast-live="${politeness}"]`);
+  if (!el) {
+    el = document.createElement("div");
+    el.setAttribute("data-toast-live", politeness);
+    el.setAttribute("role", politeness === "assertive" ? "alert" : "status");
+    el.setAttribute("aria-live", politeness);
+    el.setAttribute("aria-atomic", "true");
+    el.className = "sr-only";
+    host.insertBefore(el, list);
+  }
+  return el;
+}
+
 function ensureList(): HTMLOListElement | null {
   if (typeof document === "undefined" || !document.body) return null;
 
@@ -149,6 +247,10 @@ function ensureList(): HTMLOListElement | null {
     active = [];
     hovered = false;
     focused = false;
+    previousFocusEl = null;
+    lastOutsideFocusEl = null;
+    politeAnnouncerEl = null;
+    assertiveAnnouncerEl = null;
     detachList(listEl);
     listEl = null;
   }
@@ -162,6 +264,9 @@ function ensureList(): HTMLOListElement | null {
     list.setAttribute("data-toast-list", "");
     host.appendChild(list);
   }
+
+  politeAnnouncerEl = ensureAnnouncer(host, list, "polite");
+  assertiveAnnouncerEl = ensureAnnouncer(host, list, "assertive");
 
   if (listEl && listEl !== list) {
     detachList(listEl);
@@ -187,9 +292,6 @@ function applyToastElement(li: HTMLLIElement, id: string, opts: ToastHostOptions
   li.className = classes.join(" ");
   li.setAttribute("data-toast", "");
   li.dataset.toastId = id;
-  li.setAttribute("role", opts.error ? "alert" : "status");
-  li.setAttribute("aria-live", opts.error ? "assertive" : "polite");
-  li.setAttribute("aria-atomic", "true");
 
   if (persistent) {
     li.style.removeProperty("--toast-duration");
@@ -262,6 +364,9 @@ export function pushToast(opts: ToastHostOptions): string {
     const keepFocus = existing.el.contains(document.activeElement);
     if (keepFocus) {
       applyToastElement(existing.el, id, opts);
+      if (!existing.el.contains(document.activeElement)) {
+        focusElement(firstFocusable(existing.el));
+      }
     } else {
       const nextEl = document.createElement("li");
       applyToastElement(nextEl, id, opts);
@@ -274,13 +379,16 @@ export function pushToast(opts: ToastHostOptions): string {
     existing.startedAt = null;
     active.splice(existingIndex, 1);
     active.push(existing);
+    announceToast(opts);
     startToastTimer(existing);
     return id;
   }
 
+  let evictedFocused = false;
   while (active.length >= MAX_VISIBLE_TOASTS) {
     const oldest = active.shift();
     if (!oldest) break;
+    if (oldest.el.contains(document.activeElement)) evictedFocused = true;
     clearToastTimer(oldest);
     oldest.el.remove();
   }
@@ -298,6 +406,10 @@ export function pushToast(opts: ToastHostOptions): string {
     el: li,
   };
   active.push(item);
+  if (evictedFocused) {
+    focusElement(firstFocusable(active[0]?.el));
+  }
+  announceToast(opts);
   startToastTimer(item);
   return id;
 }
@@ -307,19 +419,27 @@ export function dismissToast(id: string | number): void {
   const index = active.findIndex((item) => item.id === key);
   if (index === -1) return;
   const [item] = active.splice(index, 1);
+  const hadFocus = item.el.contains(document.activeElement);
   clearToastTimer(item);
   item.el.remove();
+
+  if (hadFocus) {
+    restoreFocusAfterDismiss(index);
+  }
 
   if (active.length === 0) {
     hovered = false;
     focused = false;
+    previousFocusEl = null;
   } else if (listEl && !listEl.contains(document.activeElement)) {
     focused = false;
+    previousFocusEl = null;
     syncAllTimers();
   }
 }
 
 export function dismissToasts(): void {
+  const hadFocus = active.some((item) => item.el.contains(document.activeElement));
   for (const item of active) {
     clearToastTimer(item);
     item.el.remove();
@@ -327,6 +447,13 @@ export function dismissToasts(): void {
   active = [];
   hovered = false;
   focused = false;
+  if (politeAnnouncerEl) politeAnnouncerEl.textContent = "";
+  if (assertiveAnnouncerEl) assertiveAnnouncerEl.textContent = "";
+  if (hadFocus) {
+    restoreFocusAfterDismiss();
+  } else {
+    previousFocusEl = null;
+  }
 }
 
 export function hasVisibleToasts(): boolean {
@@ -338,6 +465,12 @@ export function mountToastHost(): () => void {
   const list = ensureList();
   return () => {
     if (list) detachList(list);
-    if (listEl === list) listEl = null;
+    if (listEl === list) {
+      listEl = null;
+      politeAnnouncerEl = null;
+      assertiveAnnouncerEl = null;
+      previousFocusEl = null;
+      lastOutsideFocusEl = null;
+    }
   };
 }

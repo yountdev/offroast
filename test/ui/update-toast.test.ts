@@ -208,13 +208,16 @@ describe("showToast", () => {
     expect(parts.duration).toBe("");
     expect(toastEl.classList.contains("offroast-toast-open")).toBe(true);
     expect(toastEl.classList.contains("offroast-toast-persistent")).toBe(true);
-    expect(toastEl.getAttribute("role")).toBe("status");
+    expect(toastEl.getAttribute("role")).toBeNull();
+    expect(toastEl.getAttribute("aria-live")).toBeNull();
+    expect(toastEl.getAttribute("aria-atomic")).toBeNull();
+    expect(document.querySelector('[data-toast-live="polite"]')?.textContent).toBe("Opened: El Paraiso");
 
     vi.advanceTimersByTime(60000);
     expect(getToasts()).toHaveLength(1);
   });
 
-  it("keeps standard, link, and error toast durations, roles, and timer styles", () => {
+  it("keeps standard, link, and error toast durations, live announcements, and timer styles", () => {
     showToast("Undone.");
     showToast("Saved.", { link: { label: "View", href: "/bags/1" } });
     showToast("Couldn’t save.", { error: true });
@@ -225,7 +228,7 @@ describe("showToast", () => {
       duration: "4500ms",
     });
     expect(standard.classList.contains("offroast-toast-open")).toBe(true);
-    expect(standard.getAttribute("role")).toBe("status");
+    expect(standard.getAttribute("role")).toBeNull();
 
     expect(getToastParts(link)).toMatchObject({
       title: "Saved.",
@@ -233,6 +236,7 @@ describe("showToast", () => {
     });
     expect(link.classList.contains("offroast-toast-open")).toBe(true);
     expect(getToastParts(link).action?.textContent).toBe("View");
+    expect(document.querySelector('[data-toast-live="polite"]')?.textContent).toBe("Saved.");
 
     expect(getToastParts(error)).toMatchObject({
       title: "Error",
@@ -240,7 +244,8 @@ describe("showToast", () => {
       duration: "6500ms",
     });
     expect(error.classList.contains("offroast-toast-error")).toBe(true);
-    expect(error.getAttribute("role")).toBe("alert");
+    expect(error.getAttribute("role")).toBeNull();
+    expect(document.querySelector('[data-toast-live="assertive"]')?.textContent).toBe("Error: Couldn’t save.");
   });
 
   it("respects an explicit duration override on undo toasts", () => {
