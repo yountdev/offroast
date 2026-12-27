@@ -81,7 +81,16 @@
       return `<path d="M0 ${y} C ${W*0.16} ${y-50}, ${W*0.34} ${y-50}, ${W*0.5} ${y} S ${W*0.84} ${y+50}, ${W} ${y} ${last ? `L ${W} 1600 L 0 1600` : `L ${W} ${y+72} C ${W*0.84} ${y+122}, ${W*0.66} ${y+122}, ${W*0.5} ${y+72} S ${W*0.16} ${y+22}, 0 ${y+72}`} Z" fill="${[A, C, B][i]}"/>`;
     }).join(""),
   };
-  svg.innerHTML = scenes[q.get("scene") || "mountain"];
+  const scene = q.get("scene") || "mountain";
+  // What the side panels show. Scenes with patterns or shapes that touch the edge get plain
+  // background with a solid ground band (if any); band scenes just continue their edge colors.
+  const sides = { beans: [[1010, C]], arches: [], branch: [], blossom: [] };
+  if (q.get("side") && sides[scene]) {
+    svg.innerHTML = sides[scene].map(([y, fill]) => `<rect x="0" y="${y}" width="${W}" height="${1600 - y}" fill="${fill}"/>`).join("");
+    art.querySelector(".label").style.display = "none";
+  } else {
+    svg.innerHTML = scenes[scene];
+  }
   // Shrink long names until every line fits inside the margins.
   const nameEl = art.querySelector(".name"), box = art.querySelector(".label");
   let size = 156;

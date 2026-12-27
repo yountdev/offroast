@@ -46,6 +46,14 @@ args = ap.parse_args(argv)
 # roughness, specular, clear coat weight, coat roughness, sheen
 FINISH = {"matte": (0.5, 0.35, 0.0, 0.3, 0.1), "satin": (0.32, 0.5, 0.0, 0.3, 0.05), "gloss": (0.16, 0.5, 0.7, 0.04, 0.0)}[args.finish]
 os.makedirs(args.out, exist_ok=True)
+VR = np.random.default_rng(1000 + args.seed)
+if args.seed:
+    args.yaw += VR.uniform(-3, 3)
+    args.pitch += VR.uniform(-1.2, 1.2)
+    args.aspect *= VR.uniform(0.97, 1.03)
+    args.taper = VR.uniform(0.0, 0.04)
+    args.flatten = VR.uniform(0.1, 0.26)
+    print("VARY yaw %.1f pitch %.1f aspect %.3f taper %.3f flatten %.2f" % (args.yaw, args.pitch, args.aspect, args.taper, args.flatten))
 
 ext = os.path.splitext(args.model)[1].lower()
 if ext == ".blend":
@@ -105,6 +113,15 @@ lo, hi = co.min(0), co.max(0)
 s = 2.0 / (hi[1] - lo[1])
 co = (co - [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]) * s
 co[:, 0] *= args.aspect / ((co[:, 0].max() - co[:, 0].min()) / (co[:, 1].max() - co[:, 1].min()))
+if args.seed:
+    # how this bag settled: a slight lean, a little sag below the seal, and a few soft dents
+    co[:, 0] += VR.uniform(-0.015, 0.015) * (co[:, 1] / 2.0)
+    sag_ = np.exp(-((co[:, 1] - 1.55) / 0.18) ** 2)
+    co[:, 2] *= 1 - VR.uniform(0.0, 0.06) * sag_
+    for _ in range(3):
+        cx_, cy_, r_ = VR.uniform(-0.25, 0.25), VR.uniform(0.3, 1.5), VR.uniform(0.15, 0.3)
+        d_ = np.exp(-((co[:, 0] - cx_) ** 2 + (co[:, 1] - cy_) ** 2) / (2 * r_ ** 2))
+        co[:, 2] -= np.sign(co[:, 2]) * VR.uniform(0.005, 0.014) * d_
 # Calm the pillowy lower bulge: pull depth in over the lower body, and narrow the base a touch.
 yl_ = co[:, 1] / 2.0
 bulge_ = np.clip(np.sin(np.clip(yl_ / 0.75, 0, 1) * math.pi), 0, 1)
@@ -161,6 +178,8 @@ if len(uv.data) != len(me.loops):  # some meshes hand back an empty layer; write
     attr.data.foreach_set("vector", uvv.ravel())
 else:
     uv.data.foreach_set("uv", uvv.ravel())
+sattr = me.attributes.new("Side", "FLOAT", "CORNER")
+sattr.data.foreach_set("value", side_l.astype(float))
 me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
 bag.rotation_mode = "XYZ"
 bag.rotation_euler = (0, math.radians(args.yaw), 0)
@@ -313,8 +332,14 @@ def uv_mat():
     nt.nodes.remove(nt.nodes["Principled BSDF"])
     uvn = nt.nodes.new("ShaderNodeUVMap")
     uvn.uv_map = "Art"
+    sep_ = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(uvn.outputs["UV"], sep_.inputs["Vector"])
+    sa = nt.nodes.new("ShaderNodeAttribute"); sa.attribute_name = "Side"
+    comb = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(sep_.outputs["X"], comb.inputs["X"]); nt.links.new(sep_.outputs["Y"], comb.inputs["Y"])
+    nt.links.new(sa.outputs["Fac"], comb.inputs["Z"])
     em = nt.nodes.new("ShaderNodeEmission")
-    nt.links.new(uvn.outputs["UV"], em.inputs["Color"])
+    nt.links.new(comb.outputs["Vector"], em.inputs["Color"])
     nt.links.new(em.outputs["Emission"], nt.nodes["Material Output"].inputs["Surface"])
     return m
 

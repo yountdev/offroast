@@ -17,7 +17,8 @@ i=0
 for entry in $bags; do
   name=${entry%%|*}; params=${entry#*|}; i=$((i+1))
   node $D/art.mjs "$D/bag.html?w=${ART_W:-992}&$params" $OUT/$name-art.png
+  node $D/art.mjs "$D/bag.html?w=${ART_W:-992}&side=1&$params" $OUT/$name-side.png
   blender -b --factory-startup --disable-autoexec --python $D/blank_from_model.py -- \
-    --out $OUT/$name-blank --model "$MODEL" --object bag --samples ${SAMPLES:-128} --film_tex "$FILM" --seed $i 2>&1 | grep -E 'DONE|Error|Traceback'
-  blender -b --factory-startup --python $D/print.py -- $OUT/$name-blank $OUT/$name-art.png $OUT/$name.png 2>&1 | grep -E 'wrote|Error'
+    --out $OUT/$name-blank --model "$MODEL" --object bag --samples ${SAMPLES:-128} --film_tex "$FILM" --seed $i 2>&1 | grep -E 'VARY|DONE|Error|Traceback'
+  blender -b --factory-startup --python $D/print.py -- $OUT/$name-blank $OUT/$name-art.png $OUT/$name.png --side $OUT/$name-side.png 2>&1 | grep -E 'wrote|Error'
 done

@@ -43,6 +43,14 @@ x0, y0 = np.floor(fx).astype(int), np.floor(fy).astype(int)
 x1, y1 = np.minimum(x0 + 1, aw - 1), np.minimum(y0 + 1, ah - 1)
 tx, ty = (fx - x0)[..., None], (fy - y0)[..., None]
 sample = (art[y0, x0] * (1 - tx) + art[y0, x1] * tx) * (1 - ty) + (art[y1, x0] * (1 - tx) + art[y1, x1] * tx) * ty
+if "--side" in opts:
+    # side panels show their own strip (background and any solid ground), not the art's edge column
+    side_img = to_lin(read(opts["--side"])[..., :3])
+    sh_, sw_ = side_img.shape[:2]
+    sy = np.clip(((1 - v) * (sh_ - 1)).round().astype(int), 0, sh_ - 1)
+    sx = np.where(u < 0.5, 0, sw_ - 1)
+    sflag = np.clip(uv[..., 2] / cov[..., 0], 0, 1)[..., None]
+    sample = sample * (1 - sflag) + side_img[sy, sx] * sflag
 
 a_ = np.maximum(alpha, 1e-6)
 k = float(opts.get("--exposure", 1))
