@@ -4,6 +4,7 @@ blender -b --factory-startup --python print.py -- RENDER_DIR ART.png OUT.png [--
 
 color = art (linear) x shade + gloss, sampled through the UV layer, so the art follows every crease.
 """
+import os
 import sys
 import numpy as np
 import OpenImageIO as oiio
@@ -64,44 +65,41 @@ lit = lit * (lum2 / lum)  # compress brightness, keep the hue
 rgb = to_srgb(lit)
 
 h, w = rgb.shape[:2]
-if "--bg" in opts or True:
-    bg = np.array([int(opts.get("--bg", "f2ecdf")[i:i + 2], 16) / 255 for i in (0, 2, 4)])
-    def blur(img, r):
-        for _ in range(3):
-            for ax in (0, 1):
-                c = np.cumsum(np.pad(img, [(r + 1, r) if i == ax else (0, 0) for i in range(img.ndim)], mode="edge"), axis=ax)
-                img = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax)) / (2 * r + 1)
-        return img
+bg = np.array([int(opts.get("--bg", "f2ecdf")[i:i + 2], 16) / 255 for i in (0, 2, 4)])
 
-    m = alpha[..., 0]
-    rows = np.nonzero(m.max(1) > 0.5)[0]
-    cols = np.nonzero(m.max(0) > 0.5)[0]
-    yb, cx, half = rows[-1], (cols[0] + cols[-1]) / 2, (cols[-1] - cols[0]) / 2
-    yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
-    import os
-    if os.path.exists(f"{rdir}/shadow.exr"):
-        shadow = read(f"{rdir}/shadow.exr")[..., 3] * 0.7
-        m_ = alpha[..., 0]
-        rows_ = np.nonzero(m_.max(1) > 0.5)[0]; cols_ = np.nonzero(m_.max(0) > 0.5)[0]
-        cy_, cx_, hw_ = rows_[-1], (cols_[0] + cols_[-1]) / 2, (cols_[-1] - cols_[0]) / 2
-        yy_, xx_ = np.mgrid[0:m_.shape[0], 0:m_.shape[1]]
-        d_ = np.sqrt(((xx_ - cx_) / (hw_ * 1.25)) ** 2 + ((yy_ - cy_) / (hw_ * 0.35)) ** 2)
-        shadow *= np.clip(1.3 - d_, 0, 1) ** 1.5  # fade the cast shadow out close to the bag
-    else:
-      contact = np.clip(1 - ((xx - cx) / (half * 1.02)) ** 2 - ((yy - yb) / (half * 0.06)) ** 2, 0, 1)
-      drop = np.roll(m, int(half * 0.03), axis=0)
-      shadow = 0.5 * blur(contact, max(2, int(half * 0.04))) + 0.18 * blur(drop, max(2, int(half * 0.08)))
-    bgimg = bg * (1 - np.clip(shadow, 0, 0.75))[..., None]
-    comp = rgb * alpha + bgimg * (1 - alpha)
-    canvas = [comp]
-    if "--ref" in opts:
-        ref = read(opts["--ref"])[..., :3]
-        rh, rw = ref.shape[:2]
-        # scale the reference to the same height with nearest sampling, good enough for a side-by-side
-        ys = (np.arange(h) * rh / h).astype(int)
-        xs = (np.arange(int(rw * h / rh)) * rh / h).astype(int)
-        canvas = [ref[ys][:, xs], np.ones((h, 24, 3)), comp]
-    full = np.concatenate(canvas, axis=1)
+
+def blur(img, r):
+    for _ in range(3):
+        for ax in (0, 1):
+            c = np.cumsum(np.pad(img, [(r + 1, r) if i == ax else (0, 0) for i in range(img.ndim)], mode="edge"), axis=ax)
+            img = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax)) / (2 * r + 1)
+    return img
+
+
+m = alpha[..., 0]
+rows = np.nonzero(m.max(1) > 0.5)[0]
+cols = np.nonzero(m.max(0) > 0.5)[0]
+yb, cx, half = rows[-1], (cols[0] + cols[-1]) / 2, (cols[-1] - cols[0]) / 2
+yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
+if os.path.exists(f"{rdir}/shadow.exr"):
+    shadow = read(f"{rdir}/shadow.exr")[..., 3] * 0.7
+    d_ = np.sqrt(((xx - cx) / (half * 1.25)) ** 2 + ((yy - yb) / (half * 0.35)) ** 2)
+    shadow *= np.clip(1.3 - d_, 0, 1) ** 1.5  # fade the cast shadow out close to the bag
+else:
+    contact = np.clip(1 - ((xx - cx) / (half * 1.02)) ** 2 - ((yy - yb) / (half * 0.06)) ** 2, 0, 1)
+    drop = np.roll(m, int(half * 0.03), axis=0)
+    shadow = 0.5 * blur(contact, max(2, int(half * 0.04))) + 0.18 * blur(drop, max(2, int(half * 0.08)))
+bgimg = bg * (1 - np.clip(shadow, 0, 0.75))[..., None]
+comp = rgb * alpha + bgimg * (1 - alpha)
+canvas = [comp]
+if "--ref" in opts:
+    ref = read(opts["--ref"])[..., :3]
+    rh, rw = ref.shape[:2]
+    # scale the reference to the same height with nearest sampling, good enough for a side-by-side
+    ys = (np.arange(h) * rh / h).astype(int)
+    xs = (np.arange(int(rw * h / rh)) * rh / h).astype(int)
+    canvas = [ref[ys][:, xs], np.ones((h, 24, 3)), comp]
+full = np.concatenate(canvas, axis=1)
 
 if "--transparent" in a:
     # bag plus its shadow on a clear background

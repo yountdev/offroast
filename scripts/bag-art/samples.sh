@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Renders a few sample bags on the blank, each with its own crinkle seed, and a sheet of all of them.
+# Renders a few sample bags on the blank, each with its own crinkle seed.
 # Usage: scripts/bag-art/samples.sh [OUT_DIR]
 set -e
 D=${0:A:h}; REPO=${D:h:h}; OUT=${1:-$D/out/samples}; mkdir -p $OUT
@@ -22,3 +22,4 @@ for entry in $bags; do
     --out $OUT/$name-blank --model "$MODEL" --object bag --samples ${SAMPLES:-128} --film_tex "$FILM" --seed $i 2>&1 | grep -E 'VARY|DONE|Error|Traceback'
   blender -b --factory-startup --python $D/print.py -- $OUT/$name-blank $OUT/$name-art.png $OUT/$name.png --side $OUT/$name-side.png 2>&1 | grep -E 'wrote|Error'
 done
+
