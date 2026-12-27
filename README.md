@@ -77,8 +77,10 @@ Set these Worker secrets with `cf workers secrets update NAME --worker offroast`
 
 New accounts are off until `signup_mode` says otherwise. It lives in the database, so it changes without a deploy: `closed`, `invite` or `open`.
 
+Set `LIVE_ID` to the UUID of the live Worker's `DB` binding. Check it against the latest successful production deploy summary, especially after a restore. To switch to invite-only sign-ups, verify the account, database ID and SQL in the dry run below before repeating it without `--dry-run`.
+
 ```sh
-npx cf d1 query d4af1d30-737e-4cf4-a1a3-01da4fb19bf8 --sql "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
+npx cf d1 query "${LIVE_ID:?Set LIVE_ID to the verified database UUID}" --dry-run --sql "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
 ```
 
 `node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
