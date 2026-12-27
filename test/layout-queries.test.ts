@@ -7,6 +7,8 @@ import { updateSettings } from "../src/lib/db/stats";
 import { loadAppLayout } from "../src/lib/layout";
 import { bagCreate } from "../src/shared/schemas";
 import { loadDetail, loadEditBag } from "../src/views/Detail";
+import { loadRewindPage } from "../src/views/Rewind";
+import { loadStats } from "../src/views/Stats";
 import { authenticator } from "./helpers/authenticator";
 import { localD1 } from "./helpers/d1";
 
@@ -40,14 +42,31 @@ const TODAY = "2026-12-20";
 
 interface QueryLog {
   roundTrips: number;
+  stages: number;
+  stageStatements: string[][];
   batchCalls: number;
   unbatchedCalls: number;
   statements: string[];
 }
 
 function spyDb(raw: D1Database): { db: D1Database; log: QueryLog } {
-  const log: QueryLog = { roundTrips: 0, batchCalls: 0, unbatchedCalls: 0, statements: [] };
+  const log: QueryLog = { roundTrips: 0, stages: 0, stageStatements: [], batchCalls: 0, unbatchedCalls: 0, statements: [] };
   const sqlByStmt = new WeakMap<object, string>();
+  let inFlight = 0;
+
+  const track = <T>(stmts: string[], run: () => Promise<T>): Promise<T> => {
+    if (inFlight === 0) {
+      log.stages++;
+      log.stageStatements.push([]);
+    }
+    log.stageStatements[log.stageStatements.length - 1].push(...stmts);
+    inFlight++;
+    return Promise.resolve()
+      .then(() => run())
+      .finally(() => {
+        inFlight--;
+      });
+  };
 
   const wrapStmt = (stmt: D1PreparedStatement, sql: string): D1PreparedStatement => {
     sqlByStmt.set(stmt, sql);
@@ -61,7 +80,7 @@ function spyDb(raw: D1Database): { db: D1Database; log: QueryLog } {
             log.roundTrips++;
             log.unbatchedCalls++;
             log.statements.push(sql);
-            return (target[prop] as (...a: unknown[]) => unknown)(...args);
+            return track([sql], () => (target[prop] as (...a: unknown[]) => Promise<unknown>)(...args));
           };
         }
         if (prop === "__raw") return target;
@@ -79,12 +98,15 @@ function spyDb(raw: D1Database): { db: D1Database; log: QueryLog } {
         return (stmts: D1PreparedStatement[]) => {
           log.roundTrips++;
           log.batchCalls++;
+          const batchSql: string[] = [];
           const unwrapped = stmts.map((s) => {
             const rawStmt = (s as unknown as { __raw?: D1PreparedStatement }).__raw ?? s;
-            log.statements.push(sqlByStmt.get(rawStmt) ?? "<unknown>");
+            const sql = sqlByStmt.get(rawStmt) ?? "<unknown>";
+            log.statements.push(sql);
+            batchSql.push(sql);
             return rawStmt;
           });
-          return target.batch(unwrapped);
+          return track(batchSql, () => target.batch(unwrapped));
         };
       }
       return Reflect.get(target, prop, receiver);
@@ -166,6 +188,7 @@ describe("query batching and index regressions", () => {
     expect(unpricedDetail.bag?.id).toBe(unpricedBag.id);
     expect(unpricedDetail.notes).toHaveLength(1);
     expect(unpricedDetail.price).toBeNull();
+    expect(unpricedSpy.log.stages).toBe(1);
     expect(unpricedSpy.log.statements.some((s) => s.includes("SELECT order_id FROM bags"))).toBe(false);
 
     const pricedBag = await createBag(
@@ -183,6 +206,7 @@ describe("query batching and index regressions", () => {
     const pricedDetail = await loadDetail(pricedSpy.db, OWNER_ID, TODAY, String(pricedBag.id));
     expect(pricedDetail.bag?.id).toBe(pricedBag.id);
     expect(pricedDetail.price?.cost_cents).toBe(2400);
+    expect(pricedSpy.log.stages).toBe(1);
     expect(pricedSpy.log.statements.some((s) => s.includes("SELECT order_id FROM bags"))).toBe(false);
 
     const missingDetail = await loadDetail(local.db, OWNER_ID, TODAY, "999999");
@@ -199,10 +223,122 @@ describe("query batching and index regressions", () => {
     expect(missingEdit.lists).toBeNull();
     expect(missingEdit.pricing).toBeNull();
 
-    const editData = await loadEditBag(local.db, OWNER_ID, TODAY, String(pricedBag.id));
+    const editSpy = spyDb(local.db);
+    const editData = await loadEditBag(editSpy.db, OWNER_ID, TODAY, String(pricedBag.id));
     expect(editData.bag?.id).toBe(pricedBag.id);
     expect(editData.lists).not.toBeNull();
     expect(editData.pricing).not.toBeNull();
+    expect(editSpy.log.stages).toBe(1);
+  });
+
+  test("loadStats co-batches stats and spend into 1 D1 batch round trip with price_tracking on and off", async () => {
+    await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({
+        name: "Worka",
+        roaster: "Sey",
+        amount_g: 250,
+        roast_date: "2026-06-10",
+        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-06-08", shipping_cents: 400, tax_cents: 0, discount_cents: 0, total_cents: 2400 },
+      }),
+      TODAY,
+    );
+
+    await updateSettings(local.db, OWNER_ID, { price_tracking: true });
+    const onSpy = spyDb(local.db);
+    const withPrices = await loadStats(onSpy.db, OWNER_ID, TODAY);
+    expect(onSpy.log.stages).toBe(1);
+    expect(onSpy.log.batchCalls).toBe(1);
+    expect(onSpy.log.unbatchedCalls).toBe(0);
+    expect(onSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(1);
+    expect(withPrices.spend).not.toBeNull();
+    expect(withPrices.spend?.total).toBe(2400);
+    expect(withPrices.spend?.pricedBags).toBe(1);
+
+    await updateSettings(local.db, OWNER_ID, { price_tracking: false });
+    const offSpy = spyDb(local.db);
+    const withoutPrices = await loadStats(offSpy.db, OWNER_ID, TODAY);
+    expect(offSpy.log.stages).toBe(1);
+    expect(offSpy.log.batchCalls).toBe(1);
+    expect(offSpy.log.unbatchedCalls).toBe(0);
+    expect(withoutPrices.spend).toBeNull();
+  });
+
+  test("loadEditBag includes old bag orders via subquery in 1 stage and gates pricing on price_tracking", async () => {
+    const oldBag = await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({
+        name: "Spring Lot",
+        amount_g: 250,
+        roast_date: "2026-03-10",
+        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-03-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2200 },
+      }),
+      TODAY,
+    );
+
+    await updateSettings(local.db, OWNER_ID, { price_tracking: true });
+    const onSpy = spyDb(local.db);
+    const editOn = await loadEditBag(onSpy.db, OWNER_ID, TODAY, String(oldBag.id));
+    expect(onSpy.log.stages).toBe(1);
+    expect(editOn.pricing?.orders.some((o) => o.id === oldBag.order_id)).toBe(true);
+
+    await updateSettings(local.db, OWNER_ID, { price_tracking: false });
+    const offSpy = spyDb(local.db);
+    const editOff = await loadEditBag(offSpy.db, OWNER_ID, TODAY, String(oldBag.id));
+    expect(offSpy.log.stages).toBe(1);
+    expect(editOff.pricing).toBeNull();
+
+    const detailOffSpy = spyDb(local.db);
+    const detailOff = await loadDetail(detailOffSpy.db, OWNER_ID, TODAY, String(oldBag.id));
+    expect(detailOffSpy.log.stages).toBe(1);
+    expect(detailOff.price).toBeNull();
+  });
+
+  test("loadRewindPage loads bags, settings, and spend in 1 parallel stage and gates readiness and spend", async () => {
+    // No bags yet -> not ready -> returns null in 1 stage
+    const emptySpy = spyDb(local.db);
+    expect(await loadRewindPage(emptySpy.db, OWNER_ID, TODAY, null)).toBeNull();
+    expect(emptySpy.log.stages).toBe(1);
+
+    await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({
+        name: "Winter Lot",
+        roaster: "Sey",
+        amount_g: 250,
+        roast_date: "2026-02-15",
+        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-02-10", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2600 },
+      }),
+      TODAY,
+    );
+
+    // price_tracking on -> returns report + spend in 1 parallel stage
+    await updateSettings(local.db, OWNER_ID, { rewind_enabled: true, price_tracking: true });
+    const onSpy = spyDb(local.db);
+    const withPrices = await loadRewindPage(onSpy.db, OWNER_ID, TODAY, null);
+    expect(onSpy.log.stages).toBe(1);
+    expect(onSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(1);
+    expect(withPrices).not.toBeNull();
+    expect(withPrices?.report.year).toBe(2026);
+    expect(withPrices?.spend?.total).toBe(2600);
+    expect(withPrices?.rewindInNav).toBe(true);
+
+    // price_tracking off -> spend is null in 1 parallel stage
+    await updateSettings(local.db, OWNER_ID, { price_tracking: false });
+    const offSpy = spyDb(local.db);
+    const withoutPrices = await loadRewindPage(offSpy.db, OWNER_ID, TODAY, null);
+    expect(offSpy.log.stages).toBe(1);
+    expect(withoutPrices).not.toBeNull();
+    expect(withoutPrices?.spend).toBeNull();
+
+    // rewind_enabled off -> returns null in 1 parallel stage
+    await updateSettings(local.db, OWNER_ID, { rewind_enabled: false });
+    const disabledSpy = spyDb(local.db);
+    expect(await loadRewindPage(disabledSpy.db, OWNER_ID, TODAY, null)).toBeNull();
+    expect(disabledSpy.log.stages).toBe(1);
   });
 
   test("NAMED_SINCE boundary still returns null for passkeys created at or after NAMED_SINCE", async () => {

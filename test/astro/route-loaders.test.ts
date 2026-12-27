@@ -1,0 +1,241 @@
+import svelteRenderer from "@astrojs/svelte/server.js";
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+interface StageLog {
+  stages: string[][];
+}
+
+interface MockState {
+  settings: { key: string; value: string }[];
+  bags: Record<string, unknown>[];
+  orders: Record<string, unknown>[];
+  user: { id: number; email: string; time_zone: string; webauthn_user_id: Uint8Array | null; created_at: string };
+}
+
+const state: MockState = {
+  settings: [],
+  bags: [],
+  orders: [],
+  user: {
+    id: 1,
+    email: "owner@example.com",
+    time_zone: "UTC",
+    webauthn_user_id: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+  },
+};
+
+let log: StageLog = { stages: [] };
+let inFlight = 0;
+
+function trackStage<T>(sqls: string[], run: () => T): Promise<T> {
+  if (inFlight === 0) log.stages.push([]);
+  log.stages[log.stages.length - 1].push(...sqls);
+  inFlight++;
+  return Promise.resolve()
+    .then(run)
+    .finally(() => {
+      inFlight--;
+    });
+}
+
+function executeSql(sql: string): { results: unknown[] } {
+  if (sql.includes("service_mode")) return { results: [] };
+  if (sql.includes("FROM settings")) return { results: state.settings };
+  if (sql.includes("FROM orders")) return { results: state.orders };
+  if (sql.includes("FROM bags b") && sql.includes("LEFT JOIN roasters")) return { results: state.bags };
+  if (sql.includes("FROM users WHERE id = ?")) return { results: [state.user] };
+  return { results: [] };
+}
+
+interface FakeStatement {
+  sql: string;
+  params: unknown[];
+  bind: (...params: unknown[]) => FakeStatement;
+  first: () => Promise<unknown>;
+  all: () => Promise<{ results: unknown[] }>;
+  run: () => Promise<{ results: unknown[] }>;
+}
+
+const db = {
+  prepare(sql: string): FakeStatement {
+    const stmt: FakeStatement = {
+      sql,
+      params: [],
+      bind(...params: unknown[]) {
+        stmt.params = params;
+        return stmt;
+      },
+      first() {
+        return trackStage([sql], () => executeSql(sql).results[0] ?? null);
+      },
+      all() {
+        return trackStage([sql], () => executeSql(sql));
+      },
+      run() {
+        return trackStage([sql], () => ({ results: [] }));
+      },
+    };
+    return stmt;
+  },
+  batch(stmts: FakeStatement[]) {
+    return trackStage(
+      stmts.map((s) => s.sql),
+      () => stmts.map((s) => executeSql(s.sql)),
+    );
+  },
+};
+
+vi.mock("cloudflare:workers", () => ({ env: { DB: db } }));
+
+const SESSION = {
+  userId: 1,
+  timeZone: "UTC",
+  createdAt: "2026-12-20T10:00:00.000Z",
+  tokenHash: "hash",
+  device: "Test Browser",
+};
+
+async function renderPage(modulePath: string, url: string, params: Record<string, string> = {}) {
+  const { default: Page } = await import(/* @vite-ignore */ modulePath);
+  const container = await AstroContainer.create();
+  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
+  const response = await container.renderToResponse(Page, {
+    request: new Request(`https://coffee.example.com${url}`),
+    params,
+    locals: { session: SESSION } as never,
+  });
+  return response;
+}
+
+const settingsQueries = () => log.stages.flat().filter((sql) => sql.includes("FROM settings") && !sql.includes("service_mode"));
+
+beforeEach(() => {
+  state.settings = [];
+  state.bags = [];
+  state.orders = [];
+  log = { stages: [] };
+  inFlight = 0;
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("route loader parallelization and SettingsShell settings forwarding", () => {
+  test("/add runs its page loader in 1 parallel stage and queries settings once", async () => {
+    state.settings = [
+      { key: "price_tracking", value: "1" },
+      { key: "rest_enabled", value: "1" },
+    ];
+    const resOn = await renderPage("../../src/pages/add.astro", "/add");
+    expect(resOn.status).toBe(200);
+    // Stage 0: page loader (listOptions, getSettingsAndRest, orderChoices, lastRoastDate); Stage 1: App.astro layout
+    expect(log.stages).toHaveLength(2);
+    expect(log.stages[0].some((s) => s.includes("FROM orders"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+
+    log = { stages: [] };
+    state.settings = [{ key: "price_tracking", value: "0" }];
+    const resOff = await renderPage("../../src/pages/add.astro", "/add");
+    expect(resOff.status).toBe(200);
+    expect(log.stages).toHaveLength(2);
+    expect(settingsQueries()).toHaveLength(1);
+  });
+
+  test("/rewind loads in 1 parallel stage, redirects when unavailable, and omits settingsQuery from layout when rendered", async () => {
+    // No bags -> redirects to /stats in 1 stage (layout never runs)
+    const redirectRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
+    expect(redirectRes.status).toBe(302);
+    expect(redirectRes.headers.get("location")).toBe("/stats");
+    expect(log.stages).toHaveLength(1);
+    expect(settingsQueries()).toHaveLength(1);
+
+    // With roast history > 1 month old -> renders in 1 loader stage + 1 layout stage
+    log = { stages: [] };
+    state.settings = [
+      { key: "rewind_enabled", value: "1" },
+      { key: "price_tracking", value: "1" },
+    ];
+    state.bags = [
+      {
+        id: 1,
+        name: "Worka",
+        state: "empty",
+        caffeine: "regular",
+        decaf_method: null,
+        low_caf_reason: null,
+        product_url: null,
+        image_key: null,
+        region: null,
+        producer: null,
+        farm: null,
+        amount_g: 250,
+        roast_date: "2026-02-15",
+        roast_level: null,
+        agtron: null,
+        rest_days: null,
+        opened_on: null,
+        emptied_on: null,
+        order_id: null,
+        item_cents: null,
+        created_at: "2026-02-16 00:00:00",
+        updated_at: "2026-02-16 00:00:00",
+        roaster_id: null,
+        roaster_name: null,
+        roaster_rest_days: null,
+        origin_id: null,
+        origin_name: null,
+      },
+    ];
+    const okRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
+    expect(okRes.status).toBe(200);
+    expect(log.stages).toHaveLength(2);
+    expect(log.stages[0].some((s) => s.includes("FROM orders"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+  });
+
+  test("/settings/rest reads settings once and omits settingsQuery from loadAppLayout", async () => {
+    state.settings = [{ key: "rest_enabled", value: "1" }];
+    const res = await renderPage("../../src/pages/settings/rest.astro", "/settings/rest");
+    expect(res.status).toBe(200);
+    expect(log.stages).toHaveLength(2);
+    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+  });
+
+  test("/settings/[list] reads settings once for roasters and other lists and omits settingsQuery from loadAppLayout", async () => {
+    state.settings = [{ key: "rest_enabled", value: "1" }];
+    const roastersRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/roasters", { list: "roasters" });
+    expect(roastersRes.status).toBe(200);
+    expect(log.stages).toHaveLength(2);
+    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+
+    log = { stages: [] };
+    const originsRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/origins", { list: "origins" });
+    expect(originsRes.status).toBe(200);
+    expect(log.stages).toHaveLength(2);
+    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+  });
+
+  test("/settings/account fetches settings in parallel and omits settingsQuery from loadAppLayout", async () => {
+    const res = await renderPage("../../src/pages/settings/account.astro", "/settings/account");
+    expect(res.status).toBe(200);
+    const layoutStage = log.stages[log.stages.length - 1];
+    expect(layoutStage.some((s) => s.includes("service_mode"))).toBe(true);
+    expect(layoutStage.some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+  });
+});

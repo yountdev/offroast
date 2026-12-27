@@ -308,8 +308,8 @@ interface OpenedFreezeRow {
   mode: FreezeMode | null;
 }
 
-export async function getStatsPage(db: D1Database, userId: number, today: string): Promise<StatsPageData> {
-  const [settingsRes, overviewRes, procBagsRes, openedRes, perRoasterRes, ...tagRes] = await db.batch([
+export function statsPageStatements(db: D1Database, userId: number): D1PreparedStatement[] {
+  return [
     db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId),
     db
       .prepare(
@@ -354,7 +354,13 @@ export async function getStatsPage(db: D1Database, userId: number, today: string
       .bind(userId),
     roasterStatsStatement(db, userId),
     ...tagStatsStatements(db, userId),
-  ]);
+  ];
+}
+
+export function buildStatsPage(
+  [settingsRes, overviewRes, procBagsRes, openedRes, perRoasterRes, ...tagRes]: D1Result[],
+  today: string,
+): StatsPageData {
 
   const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
   const overview = (overviewRes.results[0] ?? {
@@ -433,4 +439,8 @@ export async function getStatsPage(db: D1Database, userId: number, today: string
     firstRoast: overview.first_roast,
     anchorYears,
   };
+}
+
+export async function getStatsPage(db: D1Database, userId: number, today: string): Promise<StatsPageData> {
+  return buildStatsPage(await db.batch(statsPageStatements(db, userId)), today);
 }

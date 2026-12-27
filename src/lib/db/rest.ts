@@ -1,6 +1,7 @@
 import { DEFAULT_REST_CONFIG, parseRestConfig, type RestConfig } from "../../shared/rest-window";
 import type { RestSettingsUpdate } from "../../shared/schemas";
 import { notFound } from "./errors";
+import { parseSettings, settingsQuery, type Settings } from "./stats";
 
 export const REST_KEYS = { windows: "rest_windows", decaf: "rest_decaf", enabled: "rest_enabled" } as const;
 
@@ -14,6 +15,18 @@ export interface RoasterRest {
 export interface RestSettings extends RestConfig {
   defaults: RestConfig;
   roasters: RoasterRest[];
+}
+
+export function parseSettingsAndRest(rows: { key: string; value: string }[]): { settings: Settings; rest: RestConfig } {
+  const settings = parseSettings(rows);
+  const setting = new Map(rows.map((r) => [r.key, r.value]));
+  const rest = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
+  return { settings, rest };
+}
+
+export async function getSettingsAndRest(db: D1Database, userId: number): Promise<{ settings: Settings; rest: RestConfig }> {
+  const { results } = await settingsQuery(db, userId).all<{ key: string; value: string }>();
+  return parseSettingsAndRest(results);
 }
 
 export async function getRestConfig(db: D1Database, userId: number): Promise<RestConfig> {

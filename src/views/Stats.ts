@@ -1,10 +1,14 @@
-import { getStatsPage } from "../lib/db/stats";
-import { loadSpend } from "../lib/db/pricing";
+import { buildStatsPage, statsPageStatements } from "../lib/db/stats";
+import { buildSpend, spendStatements } from "../lib/db/pricing";
 import { hasRewindHistory, isRewindSeason, rewindYearFor } from "../lib/rewind";
 
 const ISO_YEAR = /^(\d{4})-\d{2}-\d{2}/;
 
 export async function loadStats(db: D1Database, userId: number, today: string) {
+  const year = today.slice(0, 4);
+  const statsStmts = statsPageStatements(db, userId);
+  const spendStmts = spendStatements(db, userId, year);
+  const results = await db.batch([...statsStmts, ...spendStmts]);
   const {
     settings,
     stats,
@@ -17,8 +21,10 @@ export async function loadStats(db: D1Database, userId: number, today: string) {
     opening,
     firstRoast,
     anchorYears,
-  } = await getStatsPage(db, userId, today);
-  const spend = settings.price_tracking ? await loadSpend(db, userId, today) : null;
+  } = buildStatsPage(results.slice(0, statsStmts.length), today);
+  const spend = settings.price_tracking
+    ? buildSpend(results.slice(statsStmts.length) as [D1Result, D1Result, D1Result], today, year, settings.coffee_name_enabled)
+    : null;
   const inSeason = isRewindSeason(today);
   const rewindOn = settings.rewind_enabled && hasRewindHistory(firstRoast, today);
   const yearMatch = ISO_YEAR.exec(today);

@@ -16,6 +16,7 @@ import type { SecurityEvent } from "../../lib/auth/events";
 import { listDeletedBags } from "../../lib/db/trash";
 import { todayIn } from "../../shared/dates";
 import { exportSummary } from "../../lib/db/export";
+import { getSettings } from "../../lib/db/stats";
 
 const signedOut = Astro.getActionResult(actions.auth.signOut) ?? Astro.getActionResult(actions.auth.signOutEverywhere);
 if (signedOut?.data) return Astro.redirect("/login", 303);
@@ -23,12 +24,13 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, { name: passkeyName }, { bags: exportBags, counts }, account, deleted] = await Promise.all([
+const [passkeys, { name: passkeyName }, { bags: exportBags, counts }, account, deleted, settings] = await Promise.all([
   listPasskeys(env.DB, userId),
   passkeyAccount(env.DB, userId),
   exportSummary(env.DB, userId),
   accountOverview(env.DB, Astro.locals.session!),
   listDeletedBags(env.DB, userId),
+  getSettings(env.DB, userId),
 ]);
 
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone });
@@ -50,7 +52,7 @@ const EVENTS: Record<SecurityEvent, string> = {
 };
 ---
 
-<SettingsShell page="account" title="Account settings">
+<SettingsShell page="account" title="Account settings" {settings}>
   <ConfirmIdentity client:load email={account.email} hasPasskey={passkeys.length > 0} />
 
   <section id="profile" class="settings-section">

@@ -178,15 +178,36 @@ export async function prepareOrder(
 }
 
 export async function bagPrice(db: D1Database, userId: number, bagId: number, knownOrderId?: number | null) {
-  const orderId =
+  if (knownOrderId === null) return null;
+  const [orders, siblings] = await db.batch(
     knownOrderId !== undefined
-      ? knownOrderId
-      : (await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>())?.order_id ?? null;
-  if (!orderId) return null;
-  const [orders, siblings] = await db.batch([
-    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, orderId),
-    db.prepare("SELECT id, amount_g, item_cents FROM bags WHERE user_id = ? AND order_id = ? ORDER BY id").bind(userId, orderId),
-  ]);
+      ? [
+          db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, knownOrderId),
+          db.prepare("SELECT id, amount_g, item_cents FROM bags WHERE user_id = ? AND order_id = ? ORDER BY id").bind(userId, knownOrderId),
+        ]
+      : [
+          db
+            .prepare(
+              `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name, o.ordered_on, o.items_cents, o.shipping_cents,
+                      o.tax_cents, o.discount_cents, o.total_cents, o.note
+                 FROM bags target
+                 JOIN orders o ON o.user_id = target.user_id AND o.id = target.order_id
+                 LEFT JOIN sellers s ON s.id = o.seller_id
+                 LEFT JOIN subscriptions sub ON sub.id = o.subscription_id
+                WHERE target.user_id = ? AND target.id = ?`,
+            )
+            .bind(userId, bagId),
+          db
+            .prepare(
+              `SELECT b.id, b.amount_g, b.item_cents
+                 FROM bags target
+                 JOIN bags b ON b.user_id = target.user_id AND b.order_id = target.order_id
+                WHERE target.user_id = ? AND target.id = ? AND target.order_id IS NOT NULL
+                ORDER BY b.id`,
+            )
+            .bind(userId, bagId),
+        ],
+  );
   const order = orders.results[0] as unknown as OrderRow | undefined;
   const bags = siblings.results as unknown as { id: number; amount_g: number; item_cents: number | null }[];
   if (!order) return null;
@@ -388,14 +409,24 @@ export async function deleteSubscription(db: D1Database, userId: number, id: num
 }
 
 /** What the bag form's Order field offers. */
-export async function orderChoices(db: D1Database, userId: number, today: string, currentOrderId: number | null = null) {
+export async function orderChoices(db: D1Database, userId: number, today: string, current: number | { bagId: number } | null = null) {
   const since = addDays(today, -60);
-  const [orderRows, subRows, sellerRows] = await db.batch([
-    currentOrderId === null
+  const ordersStatement =
+    current === null
       ? db.prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? ORDER BY o.ordered_on DESC, o.id DESC`).bind(userId, since)
-      : db
-          .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on >= ? OR o.id = ?) ORDER BY o.ordered_on DESC, o.id DESC`)
-          .bind(userId, since, currentOrderId),
+      : typeof current === "number"
+        ? db
+            .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on >= ? OR o.id = ?) ORDER BY o.ordered_on DESC, o.id DESC`)
+            .bind(userId, since, current)
+        : db
+            .prepare(
+              `${ORDER_SUMMARY_SELECT.replace("FROM orders o", ", o.id = (SELECT b.order_id FROM bags b WHERE b.user_id = ? AND b.id = ?) AS is_current FROM orders o")}
+               WHERE o.user_id = ? AND (o.ordered_on >= ? OR o.id = (SELECT b.order_id FROM bags b WHERE b.user_id = ? AND b.id = ?))
+               ORDER BY o.ordered_on DESC, o.id DESC`,
+            )
+            .bind(userId, current.bagId, userId, since, userId, current.bagId);
+  const [orderRows, subRows, sellerRows] = await db.batch([
+    ordersStatement,
     db
       .prepare(
         `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents
@@ -406,9 +437,12 @@ export async function orderChoices(db: D1Database, userId: number, today: string
       .bind(userId),
     db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
   ]);
-  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
+  const orders = (orderRows.results as unknown as (OrderSummaryRow & { is_current?: number | null })[]).map((row) => ({
+    ...toOrderListItem(row),
+    isCurrent: typeof current === "number" ? row.id === current : Boolean(row.is_current),
+  }));
   const recent = orders
-    .filter((o) => o.id === currentOrderId || (o.ordered_on >= since && (o.open || !o.box)))
+    .filter((o) => o.isCurrent || (o.ordered_on >= since && (o.open || !o.box)))
     .sort((a, b) => Number(b.open) - Number(a.open) || b.ordered_on.localeCompare(a.ordered_on));
   const thisMonth = today.slice(0, 7);
   const openThisMonth = new Set(
@@ -444,10 +478,14 @@ export type OrderChoices = Awaited<ReturnType<typeof orderChoices>>;
 
 const per100 = (cents: number, grams: number) => (grams > 0 ? Math.round((cents * 100) / grams) : 0);
 
-export async function loadSpend(db: D1Database, userId: number, today: string, year = today.slice(0, 4)) {
+export function spendStatements(
+  db: D1Database,
+  userId: number,
+  year: string,
+): [D1PreparedStatement, D1PreparedStatement, D1PreparedStatement] {
   const yearStart = `${year}-01-01`;
   const nextYearStart = `${String(Number(year) + 1).padStart(4, "0")}-01-01`;
-  const [orderRows, bagRows, tagRows, setting] = await db.batch([
+  return [
     db
       .prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? AND o.ordered_on < ? ORDER BY o.ordered_on DESC, o.id DESC`)
       .bind(userId, yearStart, nextYearStart),
@@ -465,20 +503,27 @@ export async function loadSpend(db: D1Database, userId: number, today: string, y
       .bind(userId, yearStart, nextYearStart),
     db
       .prepare(
-        `SELECT bt.bag_id, t.kind, t.name
+        `SELECT b.id AS bag_id, t.kind, t.name
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
            JOIN bag_tags bt ON bt.bag_id = b.id
            JOIN tags t ON t.id = bt.tag_id
           WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
             AND t.kind IN ('processing', 'varietal')
+          GROUP BY b.id, t.id
           ORDER BY t.name COLLATE NOCASE`,
       )
       .bind(userId, yearStart, nextYearStart),
-    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
-  ]);
+  ];
+}
+
+export function buildSpend(
+  [orderRows, bagRows, tagRows]: [D1Result, D1Result, D1Result],
+  today: string,
+  year: string,
+  coffeeNameEnabled: boolean,
+) {
   const inYear = orderRows.results as unknown as OrderRow[];
-  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
   const resolvedBags = resolveOrderBags(bagRows.results as unknown as RawOrderBag[], tagRows.results as unknown as BagTagRow[], coffeeNameEnabled);
   const members = Map.groupBy(resolvedBags, (b) => b.order_id);
 
@@ -552,5 +597,14 @@ export async function loadSpend(db: D1Database, userId: number, today: string, y
     best: byValue[0] ?? null,
     priciest: byValue.at(-1) ?? null,
   };
+}
+
+export async function loadSpend(db: D1Database, userId: number, today: string, year = today.slice(0, 4)) {
+  const [orderRows, bagRows, tagRows, setting] = await db.batch([
+    ...spendStatements(db, userId, year),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  return buildSpend([orderRows, bagRows, tagRows], today, year, coffeeNameEnabled);
 }
 export type SpendView = Awaited<ReturnType<typeof loadSpend>>;
