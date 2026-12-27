@@ -622,4 +622,55 @@ describe("bag-row-tags", () => {
     expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
     expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
   });
+
+  it("skips clamping when the desktop table container is hidden on mobile and ignores mobile cards", () => {
+    const mobileList = document.createElement("ul");
+    const mobileCard = document.createElement("li");
+    mobileCard.dataset.bagCard = "";
+    const mobileTags = document.createElement("span");
+    mobileTags.className = "chips";
+    mobileTags.dataset.tagList = "";
+    for (const name of ["SL28", "SL34", "Ruiru 11", "Batian"]) {
+      const chip = document.createElement("span");
+      chip.className = "chip chip-plain";
+      chip.dataset.tagItem = "";
+      chip.textContent = name;
+      mobileTags.appendChild(chip);
+    }
+    mobileCard.appendChild(mobileTags);
+    mobileList.appendChild(mobileCard);
+    document.body.appendChild(mobileList);
+
+    const wrapper = document.createElement("div");
+    const cell = buildCell(
+      [
+        { name: "SL28", width: 100 },
+        { name: "SL34", width: 100 },
+        { name: "Ruiru 11", width: 100 },
+      ],
+      { width: 144, singular: "variety", plural: "varieties" },
+    );
+    const { table, row } = buildTableRow([cell]);
+    wrapper.appendChild(table);
+    document.body.appendChild(wrapper);
+
+    // Desktop visible: clamps desktop row only, leaves mobile card untouched
+    wrapper.style.display = "block";
+    row.style.display = "table-row";
+    const stop = initBagRowTags(document);
+    expect(cell.querySelector("[data-tag-toggle]")?.textContent).toBe("+1");
+    expect(mobileCard.querySelector("[data-tag-toggle]")).toBeNull();
+    expect([...mobileCard.querySelectorAll("[data-tag-item]")].every((el) => !(el as HTMLElement).hidden)).toBe(true);
+
+    // Mobile viewport: desktop wrapper is display: none, resets desktop row state
+    row.dataset.rowExpanded = "true";
+    wrapper.style.display = "none";
+    syncBagRow(row);
+    expect(row.dataset.rowExpanded).toBeUndefined();
+    expect(cell.dataset.tagReady).toBeUndefined();
+    expect(cell.dataset.tagOverflow).toBeUndefined();
+    expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
+    expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
+    stop();
+  });
 });

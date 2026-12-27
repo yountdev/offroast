@@ -122,7 +122,7 @@ describe("Profile time zone control and inline save confirmation", () => {
     const select = screen.getByLabelText(/Time zone/) as unknown as HTMLSelectElement;
     await fireEvent.change(select, { target: { value: "America/Los_Angeles" } });
 
-    const alert = await screen.findByRole("alert");
+    const alert = await screen.findByText("Invalid zone.", { selector: '#time-zone-error[role="alert"]' });
     expect(alert.textContent).toBe("Invalid zone.");
     expect(select.value).toBe("UTC");
   });

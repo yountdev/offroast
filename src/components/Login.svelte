@@ -5,6 +5,7 @@
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { queueToast } from "../lib/toast";
   import { mountTurnstile } from "../lib/turnstile";
+  import LiveStatus from "./LiveStatus.svelte";
   import SignupPaused from "./SignupPaused.svelte";
 
   interface Props {
@@ -24,6 +25,7 @@
   let error = $state("");
   let emailError = $state("");
   let inviteError = $state("");
+  let codeError = $state("");
   let sent = $state(false);
   let sentTo = $state("");
   /** Set if sign-ups paused after the page loaded. */
@@ -68,6 +70,7 @@
   async function changeEmail() {
     sent = false;
     error = "";
+    codeError = "";
     check?.reset();
     await tick();
     emailField.focus();
@@ -133,11 +136,12 @@
     event.preventDefault();
     busy = "code";
     error = "";
+    codeError = "";
     const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
     const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     busy = null;
     if (result.error) {
-      error = result.error.message;
+      codeError = result.error.message;
       refocus(event.submitter);
     } else {
       if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
@@ -194,6 +198,16 @@
         spellcheck="false"
         maxlength="12"
         required
+        aria-invalid={codeError ? "true" : undefined}
+        aria-describedby={codeError ? "code-error" : undefined}
+        oninput={() => (codeError = "")}
+      />
+      <LiveStatus
+        id="code-error"
+        message={codeError}
+        politeness="alert"
+        visibility={codeError ? "visible" : "sr-only"}
+        class={codeError ? "note note-error block" : ""}
       />
       <button class="btn mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "code" ? "Checking…" : signup ? "Continue" : "Sign in with code"}
@@ -248,9 +262,12 @@
       </button>
     </form>
 
-  {#if error}
-    <p class="note note-error mt-5" role="alert">{error}</p>
-  {/if}
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "note note-error mt-5 block" : ""}
+  />
 
   {#if signup}
     <p class="muted mt-6 text-ui">Already have an account? <a class="touch-link" href="/login">Sign in</a>.</p>

@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import type { EmailLinkView } from "../lib/auth/email-link-page";
   import { queueToast } from "../lib/toast";
+  import LiveStatus from "./LiveStatus.svelte";
 
   interface Props {
     initialView: EmailLinkView;
@@ -143,7 +144,7 @@
   }
 </script>
 
-<div class={["card", view === "checking" && "noscript:hidden"]} aria-live="polite" aria-busy={view === "checking"}>
+<div class={["card", view === "checking" && "noscript:hidden"]}>
   {#if view === "checking"}
     <h1 class="page-title mb-4 focus:outline-none" tabindex="-1" bind:this={heading}>Checking your link…</h1>
     <p class="muted">One moment.</p>
@@ -179,7 +180,11 @@
     <p class="muted mb-5">This link has expired or was already used.</p>
     <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>Get a new link</a>
   {/if}
-  {#if error}
-    <p class="note note-error mt-4" role="alert">{error}</p>
-  {/if}
+  <LiveStatus message={view === "checking" ? "Checking your link…" : ""} politeness="status" />
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "note note-error mt-4 block" : ""}
+  />
 </div>
