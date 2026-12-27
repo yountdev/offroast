@@ -6,7 +6,8 @@ import { dataContext } from "../lib/data-context";
 import { beforeWrite } from "../lib/limits";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "./definitions";
 
-const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone, waitUntil);
+const context = (ctx: ActionAPIContext) =>
+  dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone, waitUntil);
 
 async function run<T>(ctx: ActionAPIContext, writes: boolean, work: (data: DataContext) => Promise<T>) {
   try {
@@ -21,7 +22,10 @@ async function run<T>(ctx: ActionAPIContext, writes: boolean, work: (data: DataC
 }
 
 function action<S extends z.ZodType, R>({ input, handler, writes }: ActionDef<S, R>) {
-  return { input, handler: (value: z.output<S>, ctx: ActionAPIContext) => run(ctx, writes, (data) => handler(value, data)) };
+  return {
+    input,
+    handler: (value: z.output<S>, ctx: ActionAPIContext) => run(ctx, writes, (data) => handler(value, data)),
+  };
 }
 function query<R>({ handler, writes }: QueryDef<R>) {
   return defineAction({ handler: (_input, ctx) => run(ctx, writes, (data) => handler(undefined, data)) });

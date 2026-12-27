@@ -40,7 +40,10 @@ function git(...args) {
 /** Name of the newest migration, such as "0017_subscription_name". */
 export function latestMigration() {
   const files = readdirSync(new URL("../migrations/", import.meta.url)).filter((f) => f.endsWith(".sql"));
-  return files.sort().at(-1).replace(/\.sql$/, "");
+  return files
+    .sort()
+    .at(-1)
+    .replace(/\.sql$/, "");
 }
 
 export function buildInfo() {

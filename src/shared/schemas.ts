@@ -5,7 +5,7 @@ import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, readFamily, TAG_K
 import { MAX_NOTE } from "./note";
 import { ROAST_LEVELS } from "./rest-window";
 
-export { BAG_STATES, CAFFEINE_LEVELS, TAG_KINDS, FAMILIES, OPTION_TABLES } from "./enums";
+export { BAG_STATES } from "./enums";
 export type { CaffeineLevel, TagKind, Family, OptionTable } from "./enums";
 
 export const isoDate = z.string().refine(isIsoDate, "Use a YYYY-MM-DD date");
@@ -16,7 +16,10 @@ export const settableState = z.enum(["sealed", "open", "empty"]);
 export const family = z.enum([...FAMILIES, "blue", "orange"]).transform((v) => (v === "blue" ? "green" : v));
 /** A family from an earlier copy of a note, which can be from another version of the app. */
 export const storedFamily = z.string().max(40).nullable();
-export const readNote = <T extends { name: string; family?: string | null }>(note: T) => ({ ...note, family: readFamily(note.family, note.name) });
+export const readNote = <T extends { name: string; family?: string | null }>(note: T) => ({
+  ...note,
+  family: readFamily(note.family, note.name),
+});
 export const optionTable = z.enum(OPTION_TABLES);
 export const id = z.number().int().positive();
 export const roastLevel = z.enum(ROAST_LEVELS);
@@ -25,7 +28,13 @@ const restDays = z.number().int().min(0).max(365);
 
 const name = z.string().trim().min(1).max(120);
 const bagName = z.string().trim().max(120);
-const optionalName = z.string().trim().max(120).nullable().optional().transform((v) => (v ? v : null));
+const optionalName = z
+  .string()
+  .trim()
+  .max(120)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null));
 const patchName = z
   .string()
   .trim()
@@ -140,6 +149,8 @@ export const bagFilters = z
     roaster: id.optional(),
     tag: id.optional(),
     today: isoDate.optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    offset: z.number().int().min(0).max(100_000).optional(),
   })
   .default({});
 
@@ -194,21 +205,32 @@ const position = z.number().int().min(0).max(10_000).nullable();
 export const mergeUndo = z.object({
   table: optionTable,
   into: id,
-  from: z.object({
-    id,
-    name,
-    kind: z.enum(TAG_KINDS).optional(),
-    family: storedFamily.optional(),
-    rest_min_days: restDays.nullable().optional(),
-  }).transform(readNote),
+  from: z
+    .object({
+      id,
+      name,
+      kind: z.enum(TAG_KINDS).optional(),
+      family: storedFamily.optional(),
+      rest_min_days: restDays.nullable().optional(),
+    })
+    .transform(readNote),
   bags: idList,
   added: idList,
   /** For tasting notes: each bag, where the merged note was on it, and where the one it became was. */
-  positions: z.array(z.tuple([id, position, position])).max(10_000).optional(),
+  positions: z
+    .array(z.tuple([id, position, position]))
+    .max(10_000)
+    .optional(),
 });
 export type MergeUndo = z.output<typeof mergeUndo>;
 
-const note = z.string().trim().max(500).nullable().optional().transform((v) => (v === undefined ? undefined : v || null));
+const note = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .optional()
+  .transform((v) => (v === undefined ? undefined : v || null));
 
 export const orderUpdate = z.object({
   id,
@@ -225,7 +247,13 @@ export type OrderUpdate = z.output<typeof orderUpdate>;
 
 const subscriptionBase = z.object({
   seller: sellerName,
-  name: z.string().trim().max(40).nullable().transform((v) => v || null).optional(),
+  name: z
+    .string()
+    .trim()
+    .max(40)
+    .nullable()
+    .transform((v) => v || null)
+    .optional(),
   bags_per_box: z.number().int().min(1).max(50),
   price_cents: cents,
   shipping_cents: cents,

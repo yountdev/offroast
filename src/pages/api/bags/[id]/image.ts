@@ -1,9 +1,9 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { readForm } from "../../../../lib/body";
 import { DbError } from "../../../../lib/db/errors";
-import { beforeWrite } from "../../../../lib/limits";
-import { MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
+import { beforeWriteStatements, checkBeforeWrite, type WritePreflightResult } from "../../../../lib/limits";
+import { imageBytesUsedQuery, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
 
 /** Room for the form around the photo. */
 const FORM_BYTES = 16 * 1024;
@@ -29,13 +29,21 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) return new Response("Not found", { status: 404 });
 
-  const row = await env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(locals.session!.userId, id).first<{ image_key: string | null }>();
+  const userId = locals.session!.userId;
+  const [bagResult, modeResult, usesResult, usedResult] = await env.DB.batch([
+    env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
+    ...beforeWriteStatements(env.DB, userId),
+    imageBytesUsedQuery(env.DB, userId, id),
+  ]);
+
+  const row = bagResult.results[0] as { image_key: string | null } | undefined;
   if (!row) return new Response("Not found", { status: 404 });
 
   try {
-    await beforeWrite(env.DB, locals.session!.userId);
+    checkBeforeWrite(modeResult as WritePreflightResult, usesResult as WritePreflightResult);
   } catch (err) {
-    if (err instanceof DbError) return new Response(err.message, { status: err.code === "SERVICE_UNAVAILABLE" ? 503 : 429 });
+    if (err instanceof DbError)
+      return new Response(err.message, { status: err.code === "SERVICE_UNAVAILABLE" ? 503 : 429 });
     throw err;
   }
 
@@ -45,7 +53,21 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   if (!(file instanceof File)) return new Response("Missing image file.", { status: 400 });
   if (file.size > MAX_IMAGE_BYTES) return tooBig();
 
-  const res = await storeBagImageBytes(env.BACKUPS, env.DB, locals.session!.userId, id, await file.arrayBuffer(), file.type, row.image_key);
+  const usedBytes = Number((usedResult.results[0] as { n: number } | undefined)?.n ?? 0);
+  const res = await storeBagImageBytes(
+    env.BACKUPS,
+    env.DB,
+    userId,
+    id,
+    await file.arrayBuffer(),
+    file.type,
+    row.image_key,
+    undefined,
+    {
+      usedBytes,
+      defer: typeof waitUntil === "function" ? waitUntil : undefined,
+    },
+  );
   if (!res.ok) return new Response(res.reason, { status: 400 });
   return Response.json({ image_key: res.key });
 };

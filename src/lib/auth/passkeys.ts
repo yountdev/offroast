@@ -49,7 +49,10 @@ async function passkeyAccountName(webauthnId: Uint8Array<ArrayBuffer>): Promise<
 }
 
 async function webauthnUserId(db: D1Database, userId: number) {
-  const id = await db.prepare("SELECT webauthn_user_id FROM users WHERE id = ?").bind(userId).first<ArrayBuffer>("webauthn_user_id");
+  const id = await db
+    .prepare("SELECT webauthn_user_id FROM users WHERE id = ?")
+    .bind(userId)
+    .first<ArrayBuffer>("webauthn_user_id");
   if (!id) throw new Error("No such user");
   return new Uint8Array(id);
 }
@@ -63,16 +66,21 @@ export async function passkeyAccount(db: D1Database, userId: number) {
 }
 
 /** Stands for an account and its name in the browser, without giving away either. */
-export const renameCode = async (webauthnId: string, name: string) => (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
+export const renameCode = async (webauthnId: string, name: string) =>
+  (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
 
 /** Prepared statement that fetches webauthn_user_id if the user has any passkey older than NAMED_SINCE. */
 export const passkeyRenameQuery = (db: D1Database, userId: number) =>
   db
-    .prepare("SELECT u.webauthn_user_id FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.created_at < ? LIMIT 1")
+    .prepare(
+      "SELECT u.webauthn_user_id FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.created_at < ? LIMIT 1",
+    )
     .bind(userId, NAMED_SINCE);
 
 /** Derives the rename code from a raw webauthn_user_id value, or null if absent. */
-export async function passkeyRenameCodeFromId(id: ArrayBuffer | ArrayLike<number> | null | undefined): Promise<string | null> {
+export async function passkeyRenameCodeFromId(
+  id: ArrayBuffer | ArrayLike<number> | null | undefined,
+): Promise<string | null> {
   if (!id) return null;
   const bytes = new Uint8Array(id);
   const userIdText = base64url(bytes);
@@ -80,13 +88,19 @@ export async function passkeyRenameCodeFromId(id: ArrayBuffer | ArrayLike<number
   return renameCode(userIdText, name);
 }
 
-/** The account's code if any of its passkeys may need renaming, otherwise null. */
+/** @internal The account's code if any of its passkeys may need renaming, otherwise null. */
 export async function passkeyRenameCode(db: D1Database, userId: number): Promise<string | null> {
   const row = await passkeyRenameQuery(db, userId).first<{ webauthn_user_id: ArrayBuffer }>();
   return passkeyRenameCodeFromId(row?.webauthn_user_id);
 }
 
-async function saveChallenge(db: D1Database, kind: ChallengeKind, challenge: string, userId: number | null, now: number) {
+async function saveChallenge(
+  db: D1Database,
+  kind: ChallengeKind,
+  challenge: string,
+  userId: number | null,
+  now: number,
+) {
   await db.batch([
     db.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(iso(now)),
     db
@@ -95,7 +109,13 @@ async function saveChallenge(db: D1Database, kind: ChallengeKind, challenge: str
   ]);
 }
 
-async function takeChallenge(db: D1Database, kind: ChallengeKind, challenge: string, userId: number | null, now: number) {
+async function takeChallenge(
+  db: D1Database,
+  kind: ChallengeKind,
+  challenge: string,
+  userId: number | null,
+  now: number,
+) {
   const result = await db
     .prepare("DELETE FROM auth_challenges WHERE kind = ? AND challenge = ? AND user_id IS ? AND expires_at > ?")
     .bind(kind, challenge, userId, iso(now))
@@ -112,7 +132,10 @@ export async function listPasskeys(db: D1Database, userId: number): Promise<Pass
 }
 
 export async function registrationOptions(db: D1Database, userId: number, rp: RelyingParty, now = Date.now()) {
-  const { results } = await db.prepare("SELECT id, transports FROM passkeys WHERE user_id = ?").bind(userId).all<Pick<PasskeyRow, "id" | "transports">>();
+  const { results } = await db
+    .prepare("SELECT id, transports FROM passkeys WHERE user_id = ?")
+    .bind(userId)
+    .all<Pick<PasskeyRow, "id" | "transports">>();
   const userID = await webauthnUserId(db, userId);
   const name = await passkeyAccountName(userID);
   const options = await generateRegistrationOptions({
@@ -150,8 +173,18 @@ export async function registerPasskey(
   const { credential } = verification.registrationInfo;
   const createdAt = iso(now);
   const added = await db
-    .prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING")
-    .bind(credential.id, userId, credential.publicKey, credential.counter, JSON.stringify(credential.transports ?? []), name, createdAt)
+    .prepare(
+      "INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(
+      credential.id,
+      userId,
+      credential.publicKey,
+      credential.counter,
+      JSON.stringify(credential.transports ?? []),
+      name,
+      createdAt,
+    )
     .run();
   if (added.meta.changes !== 1) return null;
   return { id: credential.id, name, createdAt, lastUsedAt: null };
@@ -209,7 +242,9 @@ export async function renamePasskey(db: D1Database, userId: number, id: string, 
 export async function deletePasskey(db: D1Database, userId: number, id: string, keep: string) {
   const others = "user_id = ?1 AND id_hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?1 AND id = ?3)";
   const [, , removed] = await db.batch<{ name: string }>([
-    db.prepare(`DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE ${others})`).bind(userId, keep, id),
+    db
+      .prepare(`DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE ${others})`)
+      .bind(userId, keep, id),
     db.prepare(`DELETE FROM sessions WHERE ${others}`).bind(userId, keep, id),
     db.prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ? RETURNING name").bind(userId, id),
   ]);

@@ -35,6 +35,18 @@ test("App layout renders a shared skip link and places VersionFooter outside mai
   expect(html.slice(mainMatch!.index + mainMatch![0].length)).toContain("<footer");
 });
 
+test("App layout mounts no client islands and renders static toast host and build time", async () => {
+  const html = await renderAstro("../../src/layouts/App.astro", {
+    locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
+    request: new Request("https://offroast.example/"),
+  });
+
+  expect(html).not.toContain("<astro-island");
+  expect(html).toContain("data-toast-host");
+  expect(html).toContain("data-toast-list");
+  expect(html).toContain("data-build-time");
+});
+
 test("demo page renders top-level DemoBanner aside without a header wrapper and uses demo-skip", async () => {
   vi.stubGlobal("__DEMO_PREVIEW__", null);
   const html = await renderAstro("../../src/pages/demo.astro", {
@@ -90,8 +102,9 @@ test("PublicHeader renders Demo as a quiet button beside Create account when sig
   });
   expect(homeHtml).toMatch(/<a[^>]+href="\/demo"[^>]+class="[^"]*action quiet[^"]*"[^>]*>Demo<\/a>/);
   expect(homeHtml).toMatch(/<a[^>]+href="\/signup"[^>]+class="[^"]*action[^"]*"[^>]*>Create account<\/a>/);
-  const mainNav = /<nav[^>]+aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(homeHtml);
-  expect(mainNav?.[1]).not.toContain('href="/demo"');
+  expect(homeHtml).toContain("data-site-menu");
+  expect(homeHtml).not.toContain('href="/help"');
+  expect(homeHtml).not.toContain('href="/changelog"');
 
   const signupReq = new Request("https://offroast.example/signup");
   setPageMode(signupReq, "open");
@@ -101,4 +114,17 @@ test("PublicHeader renders Demo as a quiet button beside Create account when sig
   });
   expect(signupHtml).not.toContain("action quiet");
   expect(signupHtml).toMatch(/<a[^>]+href="\/demo"[^>]+class="[^"]*action[^"]*"[^>]*>Try the demo<\/a>/);
+});
+
+test("PublicHeader omits Help and Changelog links and hides the mobile menu when sign-ups are closed", async () => {
+  const html = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/"),
+  });
+  expect(html).not.toContain('href="/help"');
+  expect(html).not.toContain('href="/changelog"');
+  expect(html).not.toContain("data-site-menu");
+  expect(html).not.toContain('aria-label="Main"');
+  expect(html).toContain('href="/login"');
+  expect(html).toContain('href="/demo"');
 });

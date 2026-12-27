@@ -5,6 +5,7 @@ const TURNSTILE = "https://challenges.cloudflare.com";
 const ANALYTICS = "https://static.cloudflareinsights.com";
 
 /**
+ * @internal
  * @param {string[]} scriptHashes
  * @param {boolean} [analytics]
  */

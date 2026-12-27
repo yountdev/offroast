@@ -33,6 +33,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         href: "/signup",
         linkLabel: "Sign up",
       },
+      {
+        lead: "History shows 50 bags per page",
+        body: "Search and filters still cover your whole collection.",
+        href: "/all",
+        linkLabel: "Open History",
+      },
     ],
   },
   {
@@ -53,7 +59,9 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Keyboard settings",
       },
     ],
-    improvements: ["Off Roast is easier to use with a keyboard or screen reader. Focus stays where you expect after you edit or remove something, and updates are read aloud."],
+    improvements: [
+      "Off Roast is easier to use with a keyboard or screen reader. Focus stays where you expect after you edit or remove something, and updates are read aloud.",
+    ],
   },
   {
     id: "2026-12-25",
@@ -143,7 +151,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Open Prices",
       },
     ],
-    improvements: ["The Board now shows only the bags you still have. Finished bags are in History.", "Removing a passkey now signs out your other devices."],
+    improvements: [
+      "The Board now shows only the bags you still have. Finished bags are in History.",
+      "Removing a passkey now signs out your other devices.",
+    ],
   },
   {
     id: "2026-12-20-demo",
@@ -209,9 +220,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Adding a bag now offers a one-tap preset for your most recently entered roast date, speeding up multi-bag orders.",
       },
     ],
-    improvements: [
-      "Yearly Rewind stays hidden until your oldest roasted bag is over a month old.",
-    ],
+    improvements: ["Yearly Rewind stays hidden until your oldest roasted bag is over a month old."],
   },
   {
     id: "2026-12-15",

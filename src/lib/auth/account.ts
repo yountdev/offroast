@@ -1,6 +1,13 @@
 import { conflict, DbError } from "../db/errors";
 import type { Message } from "../email/layout";
-import { deletionEmail, emailChangedEmail, newAddressCodeEmail, oldAddressEmail, passkeyAddedEmail, passkeyRemovedEmail } from "../email/messages";
+import {
+  deletionEmail,
+  emailChangedEmail,
+  newAddressCodeEmail,
+  oldAddressEmail,
+  passkeyAddedEmail,
+  passkeyRemovedEmail,
+} from "../email/messages";
 import { siteOrigin } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
@@ -30,22 +37,41 @@ export interface Activity {
 export async function accountOverview(db: D1Database, session: Session, now = Date.now()) {
   const [user, sessions, events] = await db.batch([
     db.prepare("SELECT email, time_zone FROM users WHERE id = ?").bind(session.userId),
-    db.prepare("SELECT id_hash, kind, label, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY expires_at DESC").bind(session.userId, iso(now)),
-    db.prepare("SELECT kind, label, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20").bind(session.userId),
+    db
+      .prepare(
+        "SELECT id_hash, kind, label, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY expires_at DESC",
+      )
+      .bind(session.userId, iso(now)),
+    db
+      .prepare(
+        "SELECT kind, label, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20",
+      )
+      .bind(session.userId),
   ]);
   const { email, time_zone } = user.results[0] as { email: string; time_zone: string };
-  const devices = (sessions.results as { id_hash: string; kind: SessionKind; label: string | null; expires_at: string }[]).map(
-    (s): Device => ({ id: s.id_hash, kind: s.kind, label: s.label, lastUsedAt: sessionLastUsed(s.kind, s.expires_at), current: s.id_hash === session.idHash }),
+  const devices = (
+    sessions.results as { id_hash: string; kind: SessionKind; label: string | null; expires_at: string }[]
+  ).map(
+    (s): Device => ({
+      id: s.id_hash,
+      kind: s.kind,
+      label: s.label,
+      lastUsedAt: sessionLastUsed(s.kind, s.expires_at),
+      current: s.id_hash === session.idHash,
+    }),
   );
   return {
     email,
     timeZone: time_zone,
     devices: devices.sort((a, b) => Number(b.current) - Number(a.current)),
-    activity: (events.results as { kind: SecurityEvent; label: string | null; created_at: string }[]).map((e): Activity => ({ kind: e.kind, label: e.label, at: e.created_at })),
+    activity: (events.results as { kind: SecurityEvent; label: string | null; created_at: string }[]).map(
+      (e): Activity => ({ kind: e.kind, label: e.label, at: e.created_at }),
+    ),
   };
 }
 
-const emailOf = (db: D1Database, userId: number) => db.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<string>("email");
+const emailOf = (db: D1Database, userId: number) =>
+  db.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<string>("email");
 
 const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemovedEmail };
 
@@ -80,13 +106,24 @@ export async function requestEmailChange(env: MailEnv, session: Session, input: 
   if (email === (await emailOf(env.DB, session.userId))) throw conflict("That's already your email.");
   const limit = withinAddressLimit(email, now);
   const code = newCode();
-  const saved = await env.DB
-    .prepare(
-      `INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at, browser_hash, code_hash, code_expires_at)
+  const saved = await env.DB.prepare(
+    `INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at, browser_hash, code_hash, code_expires_at)
        SELECT ?, ?, 'change_email', ?, ?, ?, ?, ?, ? WHERE ${limit.sql}
           AND (SELECT count(*) FROM login_tokens WHERE user_id = ? AND created_at > ?) < 10`,
+  )
+    .bind(
+      await sha256(randomToken()),
+      email,
+      session.userId,
+      iso(now),
+      iso(now + CODE_TTL),
+      session.idHash,
+      await sha256(code),
+      iso(now + CODE_TTL),
+      ...limit.binds,
+      session.userId,
+      iso(now - DAY),
     )
-    .bind(await sha256(randomToken()), email, session.userId, iso(now), iso(now + CODE_TTL), session.idHash, await sha256(code), iso(now + CODE_TTL), ...limit.binds, session.userId, iso(now - DAY))
     .run();
   if (saved.meta.changes === 0) throw new DbError("TOO_MANY_REQUESTS", "Too many codes sent. Try again later.");
   return async () => {
@@ -116,12 +153,18 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
     .first<{ token_hash: string; code_hash: string; email: string }>();
   const expired = () => new DbError("BAD_REQUEST", "That code expired or had too many tries. Ask for a new one.");
   if (!row) throw expired();
-  if ((await sha256(normalizeCode(input))) !== row.code_hash) throw new DbError("BAD_REQUEST", "That code didn't match. Check it and try again.");
+  if ((await sha256(normalizeCode(input))) !== row.code_hash)
+    throw new DbError("BAD_REQUEST", "That code didn't match. Check it and try again.");
   const old = await emailOf(db, session.userId);
-  const used = await db.prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").bind(iso(now), row.token_hash).run();
+  const used = await db
+    .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL")
+    .bind(iso(now), row.token_hash)
+    .run();
   if (used.meta.changes === 0) throw expired();
   const moved = await db
-    .prepare("UPDATE users SET email = ?1, verified_at = ?2 WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM users WHERE email = ?1 AND id != ?3)")
+    .prepare(
+      "UPDATE users SET email = ?1, verified_at = ?2 WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM users WHERE email = ?1 AND id != ?3)",
+    )
     .bind(row.email, iso(now), session.userId)
     .run();
   if (moved.meta.changes === 0) throw expired();
@@ -129,7 +172,11 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
   await recordEvent(db, session.userId, "email_changed", null, now);
   return {
     email: row.email,
-    notices: () => Promise.all([notify(env, old!, oldAddressEmail(siteOrigin(env))), notify(env, row.email, emailChangedEmail(siteOrigin(env)))]),
+    notices: () =>
+      Promise.all([
+        notify(env, old!, oldAddressEmail(siteOrigin(env))),
+        notify(env, row.email, emailChangedEmail(siteOrigin(env))),
+      ]),
   };
 }
 
@@ -137,11 +184,14 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
 export async function scheduleDeletion(env: MailEnv, session: Session, typedEmail: string, now = Date.now()) {
   const db = env.DB;
   const email = await emailOf(db, session.userId);
-  if (normalizeEmail(typedEmail) !== email?.toLowerCase()) throw new DbError("BAD_REQUEST", "That doesn't match your account's email.");
+  if (normalizeEmail(typedEmail) !== email?.toLowerCase())
+    throw new DbError("BAD_REQUEST", "That doesn't match your account's email.");
   const at = iso(now + GRACE_DAYS * DAY);
   await db.batch([
     db.prepare("UPDATE users SET deleting_at = ? WHERE id = ? AND deleting_at IS NULL").bind(at, session.userId),
-    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(session.userId),
+    db
+      .prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)")
+      .bind(session.userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.userId),
   ]);
   await recordEvent(db, session.userId, "deletion_started", null, now);
@@ -153,7 +203,10 @@ export async function scheduleDeletion(env: MailEnv, session: Session, typedEmai
 
 /** False once the grace period is over, since the purge may already be running. */
 export async function keepAccount(db: D1Database, userId: number, now = Date.now()): Promise<boolean> {
-  const kept = await db.prepare("UPDATE users SET deleting_at = NULL WHERE id = ? AND deleting_at > ?").bind(userId, iso(now)).run();
+  const kept = await db
+    .prepare("UPDATE users SET deleting_at = NULL WHERE id = ? AND deleting_at > ?")
+    .bind(userId, iso(now))
+    .run();
   if (kept.meta.changes === 0) return false;
   await recordEvent(db, userId, "deletion_canceled", null, now);
   return true;
@@ -166,7 +219,11 @@ export interface PurgeAccountsOptions {
 
 const DEFAULT_PURGE_CONCURRENCY = 4;
 
-async function runWithConcurrency<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
   if (!items.length) return;
   const cap = Math.max(1, Math.min(Math.floor(limit) || 1, items.length));
   let index = 0;
@@ -184,7 +241,12 @@ async function runWithConcurrency<T>(items: readonly T[], limit: number, worker:
  * Permanently deletes accounts whose grace period is over. Each one goes on the purge list first, so a restored
  * backup can't bring it back. If any step fails, the account keeps its deletion date and the next run tries again.
  */
-export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date.now(), options: PurgeAccountsOptions = {}) {
+export async function purgeAccounts(
+  db: D1Database,
+  bucket: R2Bucket,
+  now = Date.now(),
+  options: PurgeAccountsOptions = {},
+) {
   const { results } = await db
     .prepare("SELECT id, email, webauthn_user_id FROM users WHERE id > ? AND deleting_at <= ?")
     .bind(SYSTEM_ID, iso(now))
@@ -193,7 +255,9 @@ export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date
   let failed = 0;
   await runWithConcurrency(results, concurrency, async (user) => {
     try {
-      await bucket.put(await purgedKey(user.webauthn_user_id), iso(now).slice(0, 10), { httpMetadata: { contentType: "text/plain" } });
+      await bucket.put(await purgedKey(user.webauthn_user_id), iso(now).slice(0, 10), {
+        httpMetadata: { contentType: "text/plain" },
+      });
       await purgeAccount(db, bucket, user.id, user.email);
     } catch (err) {
       failed += 1;
@@ -208,7 +272,9 @@ export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date
 async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email: string) {
   const [{ results: photos }, listedKeys] = await Promise.all([
     db
-      .prepare("SELECT image_key FROM bags WHERE user_id = ?1 AND image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1 AND image_key IS NOT NULL")
+      .prepare(
+        "SELECT image_key FROM bags WHERE user_id = ?1 AND image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1 AND image_key IS NOT NULL",
+      )
       .bind(id)
       .all<{ image_key: string }>(),
     collectKeys(bucket, `users/${id}/`),
@@ -219,7 +285,8 @@ async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email:
   await db.batch([
     db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(id),
     ...OWNED.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),
-    db.prepare("DELETE FROM login_tokens WHERE email = ? OR user_id = ?").bind(email, id),
+    db.prepare("DELETE FROM login_tokens WHERE email = ?").bind(email),
+    db.prepare("DELETE FROM login_tokens WHERE user_id = ?").bind(id),
     // Passkeys, sessions, challenges and activity go with the user.
     db.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
@@ -234,7 +301,8 @@ async function collectKeys(bucket: R2Bucket, prefix: string): Promise<string[]> 
 /** Forgets purged accounts once every backup that could hold them has expired. */
 export async function prunePurgeList(bucket: R2Bucket, now = Date.now()) {
   const old: string[] = [];
-  for await (const object of listAll(bucket, PURGED_PREFIX)) if (object.uploaded.getTime() < now - PURGED_DAYS * DAY) old.push(object.key);
+  for await (const object of listAll(bucket, PURGED_PREFIX))
+    if (object.uploaded.getTime() < now - PURGED_DAYS * DAY) old.push(object.key);
   await deleteAll(bucket, old);
   return old.length;
 }

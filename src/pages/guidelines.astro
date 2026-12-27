@@ -142,8 +142,8 @@ const dont = [
         </p>
         <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
           {logos.map((l) => (
-            <li class="overflow-hidden rounded-md border border-line bg-surface">
-              <a href={l.file} class="grid min-h-36 place-items-center p-6" style={`background:${l.ground}`} aria-label={`${l.name} (SVG)`}>
+            <li class="rounded-md border border-line bg-surface">
+              <a href={l.file} class="grid min-h-36 place-items-center rounded-t-[calc(var(--radius-md)-1px)] p-6 focus-visible:relative focus-visible:z-10" style={`background:${l.ground}`} aria-label={`${l.name} (SVG)`}>
                 <img src={l.file} alt="Off Roast" class="max-h-20 w-full max-w-[13rem] object-contain" loading="lazy" />
               </a>
               <div class="border-t border-line px-4 py-3">
@@ -153,8 +153,8 @@ const dont = [
             </li>
           ))}
           {marks.map((m) => (
-            <li class="overflow-hidden rounded-md border border-line bg-surface">
-              <a href={m.file} class="grid min-h-36 place-items-center bg-sunken p-6" aria-label={`${m.name} (SVG)`}>
+            <li class="rounded-md border border-line bg-surface">
+              <a href={m.file} class="grid min-h-36 place-items-center rounded-t-[calc(var(--radius-md)-1px)] bg-sunken p-6 focus-visible:relative focus-visible:z-10" aria-label={`${m.name} (SVG)`}>
                 <img src={m.file} alt={m.name} width="72" height="72" class="size-[4.5rem]" loading="lazy" />
               </a>
               <div class="border-t border-line px-4 py-3">

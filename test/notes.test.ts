@@ -28,7 +28,12 @@ const ctx = () => ({ ...dataContext({ DB: d1.db, BACKUPS: d1.bucket }, OWNER_ID)
 
 beforeAll(async () => {
   d1 = await localD1();
-  await db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'new@example.com', X'07', '', '')").bind(NEW).run();
+  await db()
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'new@example.com', X'07', '', '')",
+    )
+    .bind(NEW)
+    .run();
 }, 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(() => d1.reset());
@@ -37,7 +42,8 @@ const { bags, notes } = definitions;
 const make = (name = "Grinch 267") => bags.create.handler(bags.create.input.parse({ name, roaster: "H&S" }), ctx());
 const add = (bag_id: number, body: string) => notes.add.handler(notes.add.input.parse({ bag_id, body }), ctx());
 const list = (bag_id: number) => notes.list.handler({ bag_id }, ctx());
-const at = (id: number, time: string) => db().prepare("UPDATE bag_notes SET created_at = ? WHERE id = ?").bind(time, id).run();
+const at = (id: number, time: string) =>
+  db().prepare("UPDATE bag_notes SET created_at = ? WHERE id = ?").bind(time, id).run();
 
 test("notes are listed newest first, and editing one keeps its time and place", async () => {
   const { id } = await make();
@@ -58,17 +64,26 @@ test("text is kept as written, apart from outside spaces and characters nobody c
   const { id } = await make();
   const html = `<b>15g</b> in &amp; "250g" out\n\n\t<script>alert('x')</script>`;
   expect((await add(id, `  ${html.replaceAll("\n", "\r\n")}\u0000\u0007 \n`)).body).toBe(html);
-  for (const body of ["", " \n\t ", "\u0000"]) expect(notes.add.input.safeParse({ bag_id: id, body }).success).toBe(false);
+  for (const body of ["", " \n\t ", "\u0000"])
+    expect(notes.add.input.safeParse({ bag_id: id, body }).success).toBe(false);
   expect(notes.add.input.safeParse({ bag_id: id, body: "x".repeat(MAX_NOTE) }).success).toBe(true);
-  expect(notes.add.input.safeParse({ bag_id: id, body: "x".repeat(MAX_NOTE + 1) }).error!.issues[0].message).toBe("A note can be at most 5,000 characters.");
-  await expect(db().prepare(NOTE).bind(OWNER_ID, id, "x".repeat(MAX_NOTE + 1)).run()).rejects.toThrow("CHECK");
+  expect(notes.add.input.safeParse({ bag_id: id, body: "x".repeat(MAX_NOTE + 1) }).error!.issues[0].message).toBe(
+    "A note can be at most 5,000 characters.",
+  );
+  await expect(
+    db()
+      .prepare(NOTE)
+      .bind(OWNER_ID, id, "x".repeat(MAX_NOTE + 1))
+      .run(),
+  ).rejects.toThrow("CHECK");
 });
 
 test("a bag full of the longest notes can still be deleted and restored", async () => {
   const { id } = await make();
   // Three bytes per character is the most UTF-8 needs for each one JavaScript counts.
   const longest = "豆".repeat(MAX_NOTE);
-  for (let i = 0; i < 100; i += 20) await db().batch(Array.from({ length: 20 }, () => db().prepare(NOTE).bind(OWNER_ID, id, longest)));
+  for (let i = 0; i < 100; i += 20)
+    await db().batch(Array.from({ length: 20 }, () => db().prepare(NOTE).bind(OWNER_ID, id, longest)));
   const refused = await add(id, "One more").catch(asDbError);
   expect(refused).toMatchObject({ code: "CONFLICT", message: "You've reached the limit of 100 notes on a bag." });
   const before = await list(id);
@@ -89,7 +104,10 @@ test("a restored bag brings back its own notes with their times, not a newer bag
   await add(newer.id, "Newer note");
   await bags.restore.handler({ id: (await listDeletedBags(db(), OWNER_ID))[0].id }, ctx());
   const restored = (await bags.list.handler({}, ctx())).find((b) => b.name === "Old")!;
-  expect((await list(restored.id)).map((n) => [n.body, n.created_at])).toEqual([["Second", "2026-12-01T09:00:00.000Z"], ["First", "2026-12-01T09:00:00.000Z"]]);
+  expect((await list(restored.id)).map((n) => [n.body, n.created_at])).toEqual([
+    ["Second", "2026-12-01T09:00:00.000Z"],
+    ["First", "2026-12-01T09:00:00.000Z"],
+  ]);
   expect((await list(newer.id)).map((n) => n.body)).toEqual(["Newer note"]);
 });
 
@@ -99,7 +117,13 @@ test("clearing a deleted bag after 30 days clears its notes, and leaves newer on
   await deleteBag(db(), OWNER_ID, old.id, Date.parse("2026-11-01"));
   await deleteBag(db(), OWNER_ID, recent.id, Date.parse("2026-12-01"));
   await purgeDeletedBags(db(), d1.bucket, Date.parse("2026-12-10"));
-  expect((await db().prepare("SELECT b.bag ->> 'name' AS name FROM deleted_notes n JOIN deleted_bags b ON b.id = n.deleted_bag_id").all()).results).toEqual([{ name: "Recent" }]);
+  expect(
+    (
+      await db()
+        .prepare("SELECT b.bag ->> 'name' AS name FROM deleted_notes n JOIN deleted_bags b ON b.id = n.deleted_bag_id")
+        .all()
+    ).results,
+  ).toEqual([{ name: "Recent" }]);
 });
 
 test("two deleted bags that had the same id each keep their own notes", async () => {
@@ -109,9 +133,14 @@ test("two deleted bags that had the same id each keep their own notes", async ()
     await bags.delete.handler({ id }, ctx());
   }
   const deleted = await listDeletedBags(db(), OWNER_ID);
-  expect(new Set((await db().prepare("SELECT bag_id FROM deleted_bags").all<{ bag_id: number }>()).results.map((r) => r.bag_id)).size).toBe(1);
+  expect(
+    new Set(
+      (await db().prepare("SELECT bag_id FROM deleted_bags").all<{ bag_id: number }>()).results.map((r) => r.bag_id),
+    ).size,
+  ).toBe(1);
   for (const { id } of deleted) await bags.restore.handler({ id }, ctx());
-  for (const bag of await bags.list.handler({}, ctx())) expect((await list(bag.id)).map((n) => n.body)).toEqual([bag.name]);
+  for (const bag of await bags.list.handler({}, ctx()))
+    expect((await list(bag.id)).map((n) => n.body)).toEqual([bag.name]);
   expect(await db().prepare("SELECT count(*) AS n FROM deleted_notes").first("n")).toBe(0);
 });
 
@@ -134,7 +163,9 @@ test("sync sends new, edited and deleted notes", async () => {
   await notes.update.handler({ id: kept.id, body: "Edited" }, ctx());
   await notes.delete.handler({ id: gone.id }, ctx());
   const next = await changesSince(db(), OWNER_ID, cursor);
-  expect(next.changes.bag_notes).toMatchObject([{ id: kept.id, bag_id: id, body: "Edited", created_at: kept.created_at }]);
+  expect(next.changes.bag_notes).toMatchObject([
+    { id: kept.id, bag_id: id, body: "Edited", created_at: kept.created_at },
+  ]);
   expect(next.changes.bags).toEqual([]);
   expect(next.deleted).toMatchObject([{ table: "bag_notes", key: String(gone.id) }]);
 });
@@ -142,7 +173,9 @@ test("sync sends new, edited and deleted notes", async () => {
 test("search finds words in notes, whatever their case", async () => {
   const [bag] = [await make(), await make("Other")];
   await add(bag.id, "From the CAFÉ in Zürich, 100% arabica_x");
-  const found = async (q: string) => [...(await loadHistory(db(), OWNER_ID, TODAY, `?${new URLSearchParams({ q })}`)).inNotes];
+  const found = async (q: string) => [
+    ...(await loadHistory(db(), OWNER_ID, TODAY, `?${new URLSearchParams({ q })}`)).inNotes,
+  ];
   for (const q of ["café", "CAFÉ", "zürich", " the caf", "100%"]) expect(await found(q), q).toEqual([bag.id]);
   await db().prepare("DELETE FROM bag_notes").run();
   await add(bag.id, "École à Paris");
@@ -164,7 +197,10 @@ test("notes written in the demo come along, but not from the future", async () =
   const now = Date.parse("2026-12-10T12:00:00Z");
   const [{ id }] = await importDemoBags(db(), NEW, send(), now);
   const copied = await notes.list.handler({ bag_id: id }, { ...ctx(), userId: NEW });
-  expect(copied.map((n) => [n.body, n.created_at])).toEqual([["One\ntwo", "2026-12-10T12:00:00.000Z"], ["Three", "2026-12-01T09:00:00.000Z"]]);
+  expect(copied.map((n) => [n.body, n.created_at])).toEqual([
+    ["One\ntwo", "2026-12-10T12:00:00.000Z"],
+    ["Three", "2026-12-01T09:00:00.000Z"],
+  ]);
   // A demo saved before this release has no notes table.
   sql.run("DROP TABLE bag_notes");
   expect(send()[0].notes).toEqual([]);
@@ -176,16 +212,31 @@ test("the demo's sample notes move with its dates", async () => {
   const sql = new SQL.Database();
   populate(sql, "2027-12-13");
   const days = (query: string) => sql.exec(query)[0].values.flat();
-  expect(days("SELECT date(created_at) FROM bag_notes ORDER BY created_at")).toEqual(["2027-11-20", "2027-12-01", "2027-12-08"]);
+  expect(days("SELECT date(created_at) FROM bag_notes ORDER BY created_at")).toEqual([
+    "2027-11-20",
+    "2027-12-01",
+    "2027-12-08",
+  ]);
   expect(days("SELECT opened_on FROM bags WHERE id = 67")).toEqual(["2027-12-01"]);
   sql.close();
 });
 
 test("the code from before notes still works after the migration", () => {
   const old = new DatabaseSync(":memory:");
-  for (const file of readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort()) old.exec(readFileSync(`migrations/${file}`, "utf8"));
-  old.exec("INSERT INTO bags (id, user_id, name) VALUES (1, 1, 'A'); INSERT INTO bag_notes (user_id, bag_id, body) VALUES (1, 1, 'x'); DELETE FROM bags WHERE user_id = 1 AND id = 1;");
-  expect(old.prepare("SELECT (SELECT count(*) FROM bag_notes) AS notes, (SELECT count(*) FROM tombstones WHERE tbl = 'bag_notes') AS gone").get()).toEqual({ notes: 0, gone: 1 });
+  for (const file of readdirSync("migrations")
+    .filter((f) => f.endsWith(".sql"))
+    .sort())
+    old.exec(readFileSync(`migrations/${file}`, "utf8"));
+  old.exec(
+    "INSERT INTO bags (id, user_id, name) VALUES (1, 1, 'A'); INSERT INTO bag_notes (user_id, bag_id, body) VALUES (1, 1, 'x'); DELETE FROM bags WHERE user_id = 1 AND id = 1;",
+  );
+  expect(
+    old
+      .prepare(
+        "SELECT (SELECT count(*) FROM bag_notes) AS notes, (SELECT count(*) FROM tombstones WHERE tbl = 'bag_notes') AS gone",
+      )
+      .get(),
+  ).toEqual({ notes: 0, gone: 1 });
   old.close();
 });
 

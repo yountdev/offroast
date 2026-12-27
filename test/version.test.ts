@@ -24,13 +24,19 @@ describe("versionFrom", () => {
 });
 
 describe("isConventional", () => {
-  it.each(["feat: add", "fix(bag): fix", "feat(api)!: drop", "chore(deps-dev): bump", "revert: undo"])("accepts %s", (s) => {
-    expect(isConventional(s)).toBe(true);
-  });
+  it.each(["feat: add", "fix(bag): fix", "feat(api)!: drop", "chore(deps-dev): bump", "revert: undo"])(
+    "accepts %s",
+    (s) => {
+      expect(isConventional(s)).toBe(true);
+    },
+  );
 
-  it.each(["Add thing", "feat:missing space", "feat(): empty scope", "feature: add", "Fix: caps", "feat: "])("rejects %s", (s) => {
-    expect(isConventional(s)).toBe(false);
-  });
+  it.each(["Add thing", "feat:missing space", "feat(): empty scope", "feature: add", "Fix: caps", "feat: "])(
+    "rejects %s",
+    (s) => {
+      expect(isConventional(s)).toBe(false);
+    },
+  );
 });
 
 describe("bump", () => {

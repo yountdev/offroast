@@ -38,11 +38,10 @@ export default defineConfig(({ isPreview }) => ({
     entrypoint: "./src/worker.ts",
     workersDev: false,
     previewUrls: false,
-    domains: [
-      "coffee.example.com",
-      { hostname: "beta.coffee.example.com", production: false, previews: true },
-    ],
-    triggers: isPreview ? [] : [triggers.scheduled({ schedule: "0 8 * * *" }), triggers.scheduled({ schedule: "0 * * * *" })],
+    domains: ["coffee.example.com", { hostname: "beta.coffee.example.com", production: false, previews: true }],
+    triggers: isPreview
+      ? []
+      : [triggers.scheduled({ schedule: "0 8 * * *" }), triggers.scheduled({ schedule: "0 * * * *" })],
     // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
     limits: { cpuMs: 5000 },
     // Sign-in and invite links carry their codes in the query string.

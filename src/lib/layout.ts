@@ -56,7 +56,10 @@ export async function loadAppLayout(
         appSettings.rewind_enabled &&
         appSettings.rewind_dismissed !== rewindYear &&
         rewindIdx >= 0 &&
-        hasRewindHistory((results[rewindIdx].results[0] as { first?: string | null } | undefined)?.first ?? null, today),
+        hasRewindHistory(
+          (results[rewindIdx].results[0] as { first?: string | null } | undefined)?.first ?? null,
+          today,
+        ),
     );
 
   return { appSettings, readOnly, passkeyRename, showRewind, rewindYear };

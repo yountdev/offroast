@@ -79,8 +79,8 @@
     </div>
 
     <p class="m-0 min-w-0 overflow-hidden text-ui max-sm:text-label leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
-      <span class={["-ml-[1em] flex flex-wrap items-baseline gap-y-0.5", !demoPreview && "max-sm:flex-nowrap"]}>
-        {#if place && !demoPreview}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span class="truncate" title={place}>{place}</span></span>{/if}
+      <span class="-ml-[1em] flex flex-wrap items-baseline gap-y-0.5">
+        {#if place && !demoPreview}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span title={place}>{place}</span></span>{/if}
         <span class={`inline-flex max-w-full items-baseline ${urgencyClass}${demoPreview || reasonInfo?.urgency ? "" : " max-sm:hidden"}`}>{@render sep()}<span>{reasonText ?? fallback}</span></span>
         {#if bag.days_rested !== null}
           <span class="inline-flex max-w-full shrink-0 items-baseline whitespace-nowrap tabular-nums" title={restTitle}>

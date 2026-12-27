@@ -2,7 +2,9 @@ import { actions } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, undoState, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { upperFirst } from "../lib/ui";
+import { BAG_MENU_ICON_CLASS, bagMenuItems } from "../shared/bag-menu";
 import { localToday } from "../shared/dates";
+import type { BagState } from "../shared/rest";
 
 const ACTION_VERB: Record<string, string> = {
   thaw: "thawed",
@@ -24,7 +26,8 @@ async function run(
   if (upNextError) announceInRegion(upNextError, "");
   control.disabled = true;
   control.setAttribute("aria-busy", "true");
-  const labelEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
+  const labelEl =
+    control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
   const busyEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-busy]") : null;
   const contents = control instanceof HTMLButtonElement && !labelEl ? Array.from(control.childNodes) : null;
   if (labelEl && busyEl) {
@@ -68,7 +71,8 @@ async function run(
     if (afterToast) showToast(afterToast.message, { undo: afterToast.undo });
     return true;
   }
-  const nextToast = afterToast && control.hasAttribute("data-up-next-action") ? { ...afterToast, focusUpNext: true } : afterToast;
+  const nextToast =
+    afterToast && control.hasAttribute("data-up-next-action") ? { ...afterToast, focusUpNext: true } : afterToast;
   reloadWithToast(nextToast);
   return true;
 }
@@ -85,13 +89,15 @@ document.addEventListener("click", (event) => {
 
   if (action === "freeze-doses") {
     void run(button, actions.bags.freeze({ id, today, mode: "doses" }), {
-      message: `${subject}frozen as doses.`, undo: { type: "thaw", id },
+      message: `${subject}frozen as doses.`,
+      undo: { type: "thaw", id },
     });
     return;
   }
   if (action === "thaw-doses") {
     void run(button, actions.bags.thaw({ id, today }), {
-      message: `${subject}thawed.`, undo: { type: "freeze", id, doses: true },
+      message: `${subject}thawed.`,
+      undo: { type: "freeze", id, doses: true },
     });
     return;
   }
@@ -125,7 +131,12 @@ document.addEventListener("click", (event) => {
     const target = action === "open" ? "open" : action === "seal" ? "sealed" : "empty";
     const updated = await actions.bags.update({ id, state: target, today });
     if (toast.undo?.type === "state" && updated.data) {
-      toast.undo = { ...toast.undo, doses: updated.data.previous.doses, opened_on: updated.data.previous.opened_on, emptied_on: updated.data.previous.emptied_on };
+      toast.undo = {
+        ...toast.undo,
+        doses: updated.data.previous.doses,
+        opened_on: updated.data.previous.opened_on,
+        emptied_on: updated.data.previous.emptied_on,
+      };
     }
     return updated;
   })();
@@ -133,22 +144,100 @@ document.addEventListener("click", (event) => {
   void run(button, work, toast);
 });
 
+const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();
+let pendingTrigger: HTMLElement | null = null;
+
+function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
+  const id = trigger.dataset.bagId;
+  const state = trigger.dataset.bagState as BagState | undefined;
+  if (!id || !state) return;
+  const name = trigger.dataset.bagName ?? "";
+  const frozenDoses = trigger.dataset.hasFrozenDoses === "true";
+
+  const titleEl = document.createElement("p");
+  titleEl.className = "bag-menu-title";
+  titleEl.id = "bag-menu-title";
+  popover.setAttribute("aria-labelledby", titleEl.id);
+  titleEl.textContent = name;
+
+  const buttons = bagMenuItems(state, frozenDoses).map((item) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.className = "bag-menu-item";
+    button.dataset.bagAction = item.action;
+    button.dataset.id = id;
+    button.dataset.prevState = state;
+    button.dataset.bagName = name;
+
+    const icon = document.createElement("span");
+    icon.setAttribute("aria-hidden", "true");
+    icon.className = `${BAG_MENU_ICON_CLASS[item.icon]} shrink-0`;
+    icon.style.fontSize = "17px";
+
+    button.appendChild(icon);
+    button.appendChild(document.createTextNode(item.label));
+    return button;
+  });
+
+  popover.replaceChildren(titleEl, ...buttons);
+}
+
+document.addEventListener(
+  "click",
+  (event) => {
+    const trigger = (event.target as Element | null)?.closest<HTMLButtonElement>(
+      "[data-bag-menu-button][popovertarget]",
+    );
+    if (!trigger) return;
+    const targetId = trigger.getAttribute("popovertarget");
+    if (!targetId) return;
+    const popover = document.getElementById(targetId);
+    if (!popover?.matches("[data-bag-menu]")) return;
+    const current = activeTriggers.get(popover);
+    pendingTrigger = trigger;
+    if (popover.hasAttribute("data-shared-bag-menu")) {
+      populateSharedMenu(popover, trigger);
+      if (current && current !== trigger && popover.matches(":popover-open")) {
+        popover.hidePopover?.();
+      }
+    }
+  },
+  true,
+);
+
 document.addEventListener(
   "toggle",
   (event) => {
     const popover = event.target as HTMLElement;
     if (!popover.matches?.("[data-bag-menu]")) return;
-    const buttons = document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(popover.id)}"]`);
     const open = (event as ToggleEvent).newState === "open";
-    const button = open ? [...buttons].find((el) => el.getClientRects().length) : null;
-    for (const trigger of buttons) trigger.setAttribute("aria-expanded", String(trigger === button));
+    const previous = activeTriggers.get(popover);
+    if (!open) {
+      previous?.setAttribute("aria-expanded", "false");
+      activeTriggers.delete(popover);
+      return;
+    }
+    const source = (event as ToggleEvent & { source?: Element | null }).source;
+    const button =
+      (source instanceof HTMLElement && source.matches("[data-bag-menu-button]") ? source : null) ??
+      (pendingTrigger && pendingTrigger.getAttribute("popovertarget") === popover.id ? pendingTrigger : null) ??
+      document.querySelector<HTMLElement>(`[popovertarget="${CSS.escape(popover.id)}"]`);
+    pendingTrigger = null;
+    if (previous && previous !== button) previous.setAttribute("aria-expanded", "false");
     if (!button) return;
+    if (popover.hasAttribute("data-shared-bag-menu") || button.hasAttribute("data-bag-id")) {
+      populateSharedMenu(popover, button);
+    }
+    activeTriggers.set(popover, button);
+    button.setAttribute("aria-expanded", "true");
     const r = button.getBoundingClientRect();
     const width = popover.offsetWidth;
     const height = popover.offsetHeight;
     const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
     const bar = document.querySelector<HTMLElement>("[data-tabbar]");
-    const floor = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
+    const floor =
+      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
     const below = r.bottom + 4 + height <= floor - 8;
     popover.style.left = `${left}px`;
     popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
@@ -178,8 +267,12 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-window.addEventListener("scroll", () => {
-  for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
-    if (!popover.querySelector("button:disabled")) popover.hidePopover();
-  }
-}, { passive: true });
+window.addEventListener(
+  "scroll",
+  () => {
+    for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
+      if (!popover.querySelector("button:disabled")) popover.hidePopover();
+    }
+  },
+  { passive: true },
+);

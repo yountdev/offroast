@@ -51,7 +51,9 @@ export const claimSignupEmail = (db: D1Database, now = Date.now()) => count(db, 
 /** Takes back an email that wasn't sent. */
 export const uncountEmail = (db: D1Database, window: string) =>
   db
-    .prepare(`UPDATE settings SET value = json_set(value, '$.sent', max(${field("sent")} - 1, 0)) WHERE user_id = 0 AND key = '${KEY}' AND ${field("resets_at")} = ?`)
+    .prepare(
+      `UPDATE settings SET value = json_set(value, '$.sent', max(${field("sent")} - 1, 0)) WHERE user_id = 0 AND key = '${KEY}' AND ${field("resets_at")} = ?`,
+    )
     .bind(window)
     .run();
 
@@ -67,12 +69,18 @@ export const markRefused = (db: D1Database, now = Date.now()) =>
 
 /** An email that went out shows there's room again. */
 export const clearRefused = async (db: D1Database) =>
-  db.prepare(`UPDATE settings SET value = json_set(value, '$.refused', 0) WHERE user_id = 0 AND key = '${KEY}' AND ${field("refused")}`).run();
+  db
+    .prepare(
+      `UPDATE settings SET value = json_set(value, '$.refused', 0) WHERE user_id = 0 AND key = '${KEY}' AND ${field("refused")}`,
+    )
+    .run();
 
 /** Cloudflare refused an email, and a check in the last two hours found no room. */
 export const stillRefused = async (db: D1Database, now = Date.now()) =>
   (await db
-    .prepare(`SELECT ${REFUSED} AND coalesce(${field("full_at")} > ?2, 0) AS refused FROM settings WHERE user_id = 0 AND key = '${KEY}'`)
+    .prepare(
+      `SELECT ${REFUSED} AND coalesce(${field("full_at")} > ?2, 0) AS refused FROM settings WHERE user_id = 0 AND key = '${KEY}'`,
+    )
     .bind(iso(now), iso(now - 2 * HOUR))
     .first<number>("refused")) === 1;
 
@@ -95,7 +103,15 @@ export async function saveEmailLimits(db: D1Database, { quota, usage }: EmailLim
          '$.resets_at', coalesce(?5, ${field("resets_at")}),
          '$.exact', CASE WHEN ?5 IS NULL THEN ${field("exact")} ELSE 1 END)`,
     )
-    .bind(iso(now), quota?.value ?? null, quota?.unit ?? null, usage?.sent ?? null, resets, room ? 1 : 0, full ? iso(now) : null)
+    .bind(
+      iso(now),
+      quota?.value ?? null,
+      quota?.unit ?? null,
+      usage?.sent ?? null,
+      resets,
+      room ? 1 : 0,
+      full ? iso(now) : null,
+    )
     .run();
   if (room) {
     await db.prepare("DELETE FROM settings WHERE user_id = 0 AND key = 'email_paused_until'").run();

@@ -1,0 +1,57 @@
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+env:
+  CF_SEND_TELEMETRY: "false"
+  ASTRO_TELEMETRY_DISABLED: "1"
+  CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
+
+jobs:
+  preview:
+    # Opt in with the preview label. Dependabot's pull requests don't get the preview token.
+    if: contains(github.event.pull_request.labels.*.name, 'preview') && (github.event.action != 'labeled' || github.event.label.name == 'preview') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Builds with the preview config, which has no data bindings.
+      - name: Build and upload the preview
+        run: PREVIEW_PR="$PR" PREVIEW_SHA="$(git rev-parse --short ${{ github.event.pull_request.head.sha }})" npx cf previews deploy --preview-name "pr-$PR" > preview.json
+      - name: Comment the preview links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(node -e 'const { preview_urls: urls = [] } = JSON.parse(require("node:fs").readFileSync("preview.json", "utf8")); console.log(urls.find((u) => u.startsWith(`https://pr-${process.env.PR}.`)) ?? "")')
+          if [ -z "$url" ]; then echo "No preview URL in the cf output"; exit 1; fi
+          sha=$(git rev-parse --short "${{ github.event.pull_request.head.sha }}")
+          body="<!-- pr-preview -->
+          Preview for $sha: [open as a sample member]($url/?member) or [see the homepage]($url/). It uses made-up data that resets on its own."
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- pr-preview -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          fi

@@ -24,7 +24,24 @@ const B = 2;
 const SECRET = "Zanzibar";
 /** User A's weekly_grams. The only four digits in a row in an ISO timestamp are its year, so this can't match one. */
 const SECRET_GRAMS = 9973;
-const TABLES = ["roasters", "origins", "sellers", "tags", "subscriptions", "orders", "bags", "freezes", "bag_notes", "bag_tags", "settings", "notifications_sent", "deleted_bags", "deleted_notes", "tombstones", "passkeys"];
+const TABLES = [
+  "roasters",
+  "origins",
+  "sellers",
+  "tags",
+  "subscriptions",
+  "orders",
+  "bags",
+  "freezes",
+  "bag_notes",
+  "bag_tags",
+  "settings",
+  "notifications_sent",
+  "deleted_bags",
+  "deleted_notes",
+  "tombstones",
+  "passkeys",
+];
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -32,28 +49,112 @@ const as = (userId: number): DataContext => ({ ...dataContext(env, userId), toda
 
 beforeAll(async () => {
   d1 = await localD1();
-  env = { DB: d1.db, BACKUPS: d1.bucket, ORIGIN: "https://coffee.example.com", RP_ID: "coffee.example.com" } as unknown as ApiEnv;
-  await d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')").bind(B).run();
+  env = {
+    DB: d1.db,
+    BACKUPS: d1.bucket,
+    ORIGIN: "https://coffee.example.com",
+    RP_ID: "coffee.example.com",
+  } as unknown as ApiEnv;
+  await d1.db
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
+    )
+    .bind(B)
+    .run();
 });
 afterAll(() => d1.dispose());
 
-interface Ids { bag: number; frozen: number; freeze: number; past: number; roaster: number; roaster2: number; origin: number; note: number; note2: number; written: number; order: number; subscription: number; spare: number; trashed: number }
+interface Ids {
+  bag: number;
+  frozen: number;
+  freeze: number;
+  past: number;
+  roaster: number;
+  roaster2: number;
+  origin: number;
+  note: number;
+  note2: number;
+  written: number;
+  order: number;
+  subscription: number;
+  spare: number;
+  trashed: number;
+}
 
 const run = (userId: number, name: string, input?: unknown) => {
   const [group, key] = name.split(".");
-  const def = (definitions as Record<string, Record<string, { input?: { parse(v: unknown): unknown }; handler(i: unknown, ctx: DataContext): Promise<unknown> }>>)[group][key];
+  const def = (
+    definitions as Record<
+      string,
+      Record<
+        string,
+        { input?: { parse(v: unknown): unknown }; handler(i: unknown, ctx: DataContext): Promise<unknown> }
+      >
+    >
+  )[group][key];
   return def.handler(def.input?.parse(input), as(userId));
 };
 
 async function seed(userId: number, mark: string): Promise<Ids> {
   const go = <T>(name: string, input?: unknown) => run(userId, name, input) as Promise<T>;
-  const sub = await go<{ id: number }>("pricing.createSubscription", { seller: "Airworks", name: mark, bags_per_box: 2, price_cents: 4000, shipping_cents: 0, tax_cents: 0, active: true });
-  const spare = await go<{ id: number }>("pricing.createSubscription", { seller: "Airworks", name: mark, bags_per_box: 1, price_cents: 1, shipping_cents: 0, tax_cents: 0, active: true });
-  const order = { kind: "new", seller: null, subscription_id: sub.id, ordered_on: "2026-12-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 4000 };
-  type Made = { id: number; order_id: number; roaster: { id: number }; origin: { id: number }; tasting_notes: { id: number }[] };
-  const text = { name: mark, region: mark, producer: mark, farm: mark, roast_date: "2026-11-01", processing: ["Washed"] };
-  const bag = await go<Made>("bags.create", { ...text, roaster: "Sey", origin: "Peru", tasting_notes: ["Plum", mark], order });
-  const frozen = await go<Made>("bags.create", { ...text, roaster: mark, origin: mark, tasting_notes: ["Plums"], frozen: true, today: "2026-11-10" });
+  const sub = await go<{ id: number }>("pricing.createSubscription", {
+    seller: "Airworks",
+    name: mark,
+    bags_per_box: 2,
+    price_cents: 4000,
+    shipping_cents: 0,
+    tax_cents: 0,
+    active: true,
+  });
+  const spare = await go<{ id: number }>("pricing.createSubscription", {
+    seller: "Airworks",
+    name: mark,
+    bags_per_box: 1,
+    price_cents: 1,
+    shipping_cents: 0,
+    tax_cents: 0,
+    active: true,
+  });
+  const order = {
+    kind: "new",
+    seller: null,
+    subscription_id: sub.id,
+    ordered_on: "2026-12-01",
+    shipping_cents: 0,
+    tax_cents: 0,
+    discount_cents: 0,
+    total_cents: 4000,
+  };
+  type Made = {
+    id: number;
+    order_id: number;
+    roaster: { id: number };
+    origin: { id: number };
+    tasting_notes: { id: number }[];
+  };
+  const text = {
+    name: mark,
+    region: mark,
+    producer: mark,
+    farm: mark,
+    roast_date: "2026-11-01",
+    processing: ["Washed"],
+  };
+  const bag = await go<Made>("bags.create", {
+    ...text,
+    roaster: "Sey",
+    origin: "Peru",
+    tasting_notes: ["Plum", mark],
+    order,
+  });
+  const frozen = await go<Made>("bags.create", {
+    ...text,
+    roaster: mark,
+    origin: mark,
+    tasting_notes: ["Plums"],
+    frozen: true,
+    today: "2026-11-10",
+  });
   await go("bags.freeze", { id: bag.id, today: "2026-11-05" });
   const thawed = await go<{ freezes: { id: number }[] }>("bags.thaw", { id: bag.id, today: "2026-11-08" });
   const open = await go<{ freezes: { id: number }[] }>("bags.get", { id: frozen.id });
@@ -63,24 +164,54 @@ async function seed(userId: number, mark: string): Promise<Ids> {
   await go("notes.add", { bag_id: gone.id, body: mark });
   await go("bags.delete", { id: gone.id });
   await d1.db.batch([
-    d1.db.prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, X'00', ?, '')").bind(`key-${userId}`, userId, mark),
+    d1.db
+      .prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, X'00', ?, '')")
+      .bind(`key-${userId}`, userId, mark),
     d1.db.prepare("UPDATE bags SET image_key = ? WHERE id = ?").bind(`images/bags/${mark}.jpg`, bag.id),
     d1.db.prepare("UPDATE orders SET note = ? WHERE id = ?").bind(mark, bag.order_id),
-    d1.db.prepare("INSERT INTO notifications_sent (user_id, bag_id, kind, sent_on) VALUES (?, ?, 'ready', '2026-12-01')").bind(userId, bag.id),
+    d1.db
+      .prepare("INSERT INTO notifications_sent (user_id, bag_id, kind, sent_on) VALUES (?, ?, 'ready', '2026-12-01')")
+      .bind(userId, bag.id),
   ]);
   await d1.bucket.put(`images/bags/${mark}.jpg`, new Uint8Array([1]), { httpMetadata: { contentType: "image/jpeg" } });
-  return { bag: bag.id, frozen: frozen.id, freeze: open.freezes[0].id, past: thawed.freezes[0].id, roaster: bag.roaster.id, roaster2: frozen.roaster.id, origin: bag.origin.id, note: bag.tasting_notes[0].id, note2: frozen.tasting_notes[0].id, written: written.id, order: bag.order_id, subscription: sub.id, spare: spare.id, trashed: (await go<{ id: number }[]>("bags.deleted"))[0].id };
+  return {
+    bag: bag.id,
+    frozen: frozen.id,
+    freeze: open.freezes[0].id,
+    past: thawed.freezes[0].id,
+    roaster: bag.roaster.id,
+    roaster2: frozen.roaster.id,
+    origin: bag.origin.id,
+    note: bag.tasting_notes[0].id,
+    note2: frozen.tasting_notes[0].id,
+    written: written.id,
+    order: bag.order_id,
+    subscription: sub.id,
+    spare: spare.id,
+    trashed: (await go<{ id: number }[]>("bags.deleted"))[0].id,
+  };
 }
 
 const ownedByA = async () =>
-  Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, (await d1.db.prepare(`SELECT * FROM ${t} WHERE user_id = ? ORDER BY rowid`).bind(OWNER_ID).all()).results])));
+  Object.fromEntries(
+    await Promise.all(
+      TABLES.map(async (t) => [
+        t,
+        (await d1.db.prepare(`SELECT * FROM ${t} WHERE user_id = ? ORDER BY rowid`).bind(OWNER_ID).all()).results,
+      ]),
+    ),
+  );
 
 let a: Ids;
 let b: Ids;
 let before: Awaited<ReturnType<typeof ownedByA>>;
 beforeEach(async () => {
   await d1.reset();
-  await d1.db.batch([d1.db.prepare("DELETE FROM settings"), d1.db.prepare("DELETE FROM passkeys"), d1.db.prepare("DELETE FROM tombstones")]);
+  await d1.db.batch([
+    d1.db.prepare("DELETE FROM settings"),
+    d1.db.prepare("DELETE FROM passkeys"),
+    d1.db.prepare("DELETE FROM tombstones"),
+  ]);
   a = await seed(OWNER_ID, SECRET);
   b = await seed(B, "Mine");
   before = await ownedByA();
@@ -92,8 +223,26 @@ const box = (id: number) => ({ kind: "existing", id });
 const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "bags.list": () => ({ ok: { roaster: undefined } }),
   "bags.get": () => [{ id: a.bag }],
-  "bags.create": () => [{ name: "x", order: box(a.order) }, { name: "x", order: { kind: "new", seller: null, subscription_id: a.subscription, ordered_on: TODAY, shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 1 } }],
-  "bags.update": () => [{ id: a.bag, name: "x" }, { id: b.bag, order: box(a.order) }],
+  "bags.create": () => [
+    { name: "x", order: box(a.order) },
+    {
+      name: "x",
+      order: {
+        kind: "new",
+        seller: null,
+        subscription_id: a.subscription,
+        ordered_on: TODAY,
+        shipping_cents: 0,
+        tax_cents: 0,
+        discount_cents: 0,
+        total_cents: 1,
+      },
+    },
+  ],
+  "bags.update": () => [
+    { id: a.bag, name: "x" },
+    { id: b.bag, order: box(a.order) },
+  ],
   "bags.listImages": () => [{ id: a.bag }],
   "bags.setImageFromUrl": () => [{ id: a.bag, imageUrl: "https://example.com/x.jpg" }],
   "bags.refreshImage": () => [{ id: a.bag }],
@@ -110,13 +259,37 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "notes.update": () => [{ id: a.written, body: "x" }],
   "notes.delete": () => [{ id: a.written }],
   "options.list": () => ({ ok: undefined }),
-  "options.update": () => [{ table: "roasters", id: a.roaster, name: "x" }, { table: "origins", id: a.origin, name: "x" }, { table: "tags", id: a.note, family: "red" }],
-  "options.merge": () => [{ table: "roasters", id: a.roaster, into: b.roaster }, { table: "roasters", id: b.roaster, into: a.roaster }, { table: "tags", id: a.note, into: b.note }, { table: "tags", id: b.note, into: a.note }],
-  "options.undoMerge": () => [
-    { table: "roasters", into: b.roaster, from: { id: 987654, name: "New", rest_min_days: null }, bags: [a.bag], added: [] },
-    { table: "tags", into: b.note, from: { id: 987654, name: "New", kind: "tasting_note", family: null }, bags: [a.bag], added: [] },
+  "options.update": () => [
+    { table: "roasters", id: a.roaster, name: "x" },
+    { table: "origins", id: a.origin, name: "x" },
+    { table: "tags", id: a.note, family: "red" },
   ],
-  "options.delete": () => [{ table: "roasters", id: a.roaster }, { table: "tags", id: a.note }],
+  "options.merge": () => [
+    { table: "roasters", id: a.roaster, into: b.roaster },
+    { table: "roasters", id: b.roaster, into: a.roaster },
+    { table: "tags", id: a.note, into: b.note },
+    { table: "tags", id: b.note, into: a.note },
+  ],
+  "options.undoMerge": () => [
+    {
+      table: "roasters",
+      into: b.roaster,
+      from: { id: 987654, name: "New", rest_min_days: null },
+      bags: [a.bag],
+      added: [],
+    },
+    {
+      table: "tags",
+      into: b.note,
+      from: { id: 987654, name: "New", kind: "tasting_note", family: null },
+      bags: [a.bag],
+      added: [],
+    },
+  ],
+  "options.delete": () => [
+    { table: "roasters", id: a.roaster },
+    { table: "tags", id: a.note },
+  ],
   "stats.get": () => ({ ok: undefined }),
   "settings.get": () => ({ ok: undefined }),
   "settings.update": () => ({ ok: { weekly_grams: 99 } }),
@@ -130,7 +303,17 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "pricing.updateOrder": () => [{ id: a.order, total_cents: 1 }],
   "pricing.deleteOrder": () => [{ id: a.order }],
   "pricing.subscriptions": () => ({ ok: undefined }),
-  "pricing.createSubscription": () => ({ ok: { seller: "Airworks", name: "x", bags_per_box: 1, price_cents: 1, shipping_cents: 0, tax_cents: 0, active: true } }),
+  "pricing.createSubscription": () => ({
+    ok: {
+      seller: "Airworks",
+      name: "x",
+      bags_per_box: 1,
+      price_cents: 1,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    },
+  }),
   "pricing.updateSubscription": () => [{ id: a.subscription, price_cents: 1 }],
   "pricing.deleteSubscription": () => [{ id: a.spare }, { id: a.subscription }],
 };
@@ -153,18 +336,34 @@ describe("one user can't reach another's data", () => {
 
   test.each(every)("%s", async (name) => {
     const attempt = attempts[name]();
-    if (Array.isArray(attempt)) for (const input of attempt) await expect(run(B, name, input), JSON.stringify(input)).rejects.toMatchObject({ code: MISSING });
+    if (Array.isArray(attempt))
+      for (const input of attempt)
+        await expect(run(B, name, input), JSON.stringify(input)).rejects.toMatchObject({ code: MISSING });
     else expectNothingOfA(await run(B, name, attempt.ok));
     expect(await ownedByA()).toEqual(before);
   });
 
   test("pages, export and sync", async () => {
     const { db } = d1;
-    expectNothingOfA(await Promise.all([
-      loadQueue(db, B, TODAY), loadBoard(db, B, TODAY), loadHistory(db, B, TODAY), loadHistory(db, B, TODAY, `?q=${SECRET}`), loadStats(db, B, TODAY), loadPrices(db, B),
-      loadRewind(db, B, TODAY, "2026", 150, true), loadDetail(db, B, TODAY, String(a.bag)), loadEditBag(db, B, TODAY, String(a.bag)),
-      loadEditBag(db, B, TODAY, String(b.bag)), loadOrderPage(db, B, String(a.order)), buildExport(db, B), exportSummary(db, B), changesSince(db, B, null), listPasskeys(db, B),
-    ]));
+    expectNothingOfA(
+      await Promise.all([
+        loadQueue(db, B, TODAY),
+        loadBoard(db, B, TODAY),
+        loadHistory(db, B, TODAY),
+        loadHistory(db, B, TODAY, `?q=${SECRET}`),
+        loadStats(db, B, TODAY),
+        loadPrices(db, B),
+        loadRewind(db, B, TODAY, "2026", 150, true),
+        loadDetail(db, B, TODAY, String(a.bag)),
+        loadEditBag(db, B, TODAY, String(a.bag)),
+        loadEditBag(db, B, TODAY, String(b.bag)),
+        loadOrderPage(db, B, String(a.order)),
+        buildExport(db, B),
+        exportSummary(db, B),
+        changesSince(db, B, null),
+        listPasskeys(db, B),
+      ]),
+    );
     expect((await loadDetail(db, B, TODAY, String(a.bag))).bag).toBeNull();
     // Search answers with bag ids, which the check above can't tell apart.
     expect((await loadHistory(db, B, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set());
@@ -188,13 +387,33 @@ describe("one user can't reach another's data", () => {
   test("the native API", async () => {
     const { token } = await createBearerSession(d1.db, B, "email", null);
     const call = (method: string, path: string, body?: unknown) =>
-      handleApi(new Request(`https://coffee.example.com/api/v1/${path}`, { method, headers: { Authorization: `Bearer ${token}` }, body: body === undefined ? undefined : body instanceof Uint8Array ? body : JSON.stringify(body) } as RequestInit), env, (id) => dataContext(env, id));
+      handleApi(
+        new Request(`https://coffee.example.com/api/v1/${path}`, {
+          method,
+          headers: { Authorization: `Bearer ${token}` },
+          body: body === undefined ? undefined : body instanceof Uint8Array ? body : JSON.stringify(body),
+        } as RequestInit),
+        env,
+        (id) => dataContext(env, id),
+      );
     for (const path of ["bags", "options", "changes", "auth/passkeys"]) {
       const res = await call("GET", path);
       expect(res.status, path).toBe(200);
       expectNothingOfA(await res.json());
     }
-    for (const [method, path, body] of [["GET", `bags/${a.bag}`], ["PATCH", `bags/${a.bag}`, { name: "x" }], ["DELETE", `bags/${a.bag}`], ["GET", `bags/${a.bag}/image`], ["PUT", `bags/${a.bag}/image`, new Uint8Array([1])], ["DELETE", `bags/${a.bag}/image`], ["DELETE", `freezes/${a.past}`], ["GET", `bags/${a.bag}/notes`], ["POST", `bags/${a.bag}/notes`, { body: "x" }], ["PATCH", `notes/${a.written}`, { body: "x" }], ["DELETE", `notes/${a.written}`]] as const) {
+    for (const [method, path, body] of [
+      ["GET", `bags/${a.bag}`],
+      ["PATCH", `bags/${a.bag}`, { name: "x" }],
+      ["DELETE", `bags/${a.bag}`],
+      ["GET", `bags/${a.bag}/image`],
+      ["PUT", `bags/${a.bag}/image`, new Uint8Array([1])],
+      ["DELETE", `bags/${a.bag}/image`],
+      ["DELETE", `freezes/${a.past}`],
+      ["GET", `bags/${a.bag}/notes`],
+      ["POST", `bags/${a.bag}/notes`, { body: "x" }],
+      ["PATCH", `notes/${a.written}`, { body: "x" }],
+      ["DELETE", `notes/${a.written}`],
+    ] as const) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(404);
     }
     expect(await ownedByA()).toEqual(before);
@@ -205,12 +424,17 @@ describe("one user can't reach another's data", () => {
     await run(OWNER_ID, "settings.resetRest");
     expect((await changesSince(d1.db, OWNER_ID, null)).full).toBe(true);
     const since = "2026-01-01T00:00:00.000Z";
-    const keys = async (user: number) => (await changesSince(d1.db, user, since, Date.parse("2026-01-02"))).deleted.filter((t) => t.table === "bags").map((t) => t.key);
+    const keys = async (user: number) =>
+      (await changesSince(d1.db, user, since, Date.parse("2026-01-02"))).deleted
+        .filter((t) => t.table === "bags")
+        .map((t) => t.key);
     expect(await keys(OWNER_ID)).toContain(String(a.bag));
     expect(await keys(B)).not.toContain(String(a.bag));
 
     // SQLite hands the deleted id to the next row, whoever adds it.
-    const insert = d1.db.prepare("INSERT INTO bags (id, user_id, name, state) VALUES (?, ?, 'New', 'sealed')").bind(a.bag, B);
+    const insert = d1.db
+      .prepare("INSERT INTO bags (id, user_id, name, state) VALUES (?, ?, 'New', 'sealed')")
+      .bind(a.bag, B);
     await insert.run();
     expect(await keys(OWNER_ID)).toContain(String(a.bag));
     await d1.db.prepare("DELETE FROM bags WHERE id = ?").bind(a.bag).run();
@@ -219,16 +443,33 @@ describe("one user can't reach another's data", () => {
   });
 
   test("every sync trigger clears only its own user's tombstones", async () => {
-    const { results } = await d1.db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%_sync_insert'").all<{ sql: string }>();
+    const { results } = await d1.db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%_sync_insert'")
+      .all<{ sql: string }>();
     expect(results).toHaveLength(11);
     for (const { sql } of results) expect(sql).toContain("DELETE FROM tombstones WHERE user_id = NEW.user_id");
   });
 
   test("adding a passkey through the API needs a recent sign-in", async () => {
-    const env = { DB: d1.db, BACKUPS: d1.bucket, RP_ID: "coffee.example.com", ORIGIN: "https://coffee.example.com" } as unknown as ApiEnv;
+    const env = {
+      DB: d1.db,
+      BACKUPS: d1.bucket,
+      RP_ID: "coffee.example.com",
+      ORIGIN: "https://coffee.example.com",
+    } as unknown as ApiEnv;
     const post = async (path: string, signedInAt: number) => {
       const { token } = await createBearerSession(d1.db, B, "email", null, signedInAt);
-      return (await handleApi(new Request(`https://coffee.example.com/api/v1/${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}" }), env, (id) => dataContext(env, id))).status;
+      return (
+        await handleApi(
+          new Request(`https://coffee.example.com/api/v1/${path}`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: "{}",
+          }),
+          env,
+          (id) => dataContext(env, id),
+        )
+      ).status;
     };
     const old = Date.now() - 16 * 60_000;
     expect(await post("auth/passkeys/options", old)).toBe(403);
@@ -238,11 +479,18 @@ describe("one user can't reach another's data", () => {
 
   test("names are unique per user, not across users", async () => {
     expect(a.roaster).not.toBe(b.roaster);
-    await expect(d1.db.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'sey')").bind(B).run()).rejects.toThrow("UNIQUE");
+    await expect(d1.db.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'sey')").bind(B).run()).rejects.toThrow(
+      "UNIQUE",
+    );
   });
 
   test("rewind availableYears and year-scoped bags stay isolated per user", async () => {
-    await run(OWNER_ID, "bags.create", { name: `${SECRET} 2024`, roast_date: "2024-06-15", roaster: SECRET, origin: SECRET });
+    await run(OWNER_ID, "bags.create", {
+      name: `${SECRET} 2024`,
+      roast_date: "2024-06-15",
+      roaster: SECRET,
+      origin: SECRET,
+    });
     const rewindB2026 = await loadRewind(d1.db, B, TODAY, "2026", 150, true);
     expectNothingOfA(rewindB2026);
     expect(rewindB2026.report.availableYears).toEqual([2026]);

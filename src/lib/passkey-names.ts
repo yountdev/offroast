@@ -21,7 +21,9 @@ interface UserDetails {
  */
 export async function renameSavedPasskeys(signedInAt: string | undefined, code: string | undefined) {
   try {
-    const credential = window.PublicKeyCredential as unknown as { signalCurrentUserDetails?: (details: UserDetails) => Promise<void> } | undefined;
+    const credential = window.PublicKeyCredential as unknown as
+      | { signalCurrentUserDetails?: (details: UserDetails) => Promise<void> }
+      | undefined;
     if (!signedInAt || !code || !credential?.signalCurrentUserDetails) return;
     const key = RENAMED + code;
     // Several tabs can open at once. The others skip it.
@@ -37,7 +39,12 @@ export async function renameSavedPasskeys(signedInAt: string | undefined, code: 
       // Saved first, so a browser that can't remember it never shows the notice.
       localStorage.setItem(key, "1");
       try {
-        await credential.signalCurrentUserDetails!({ rpId: data.rpId, userId: data.userId, name: data.name, displayName: data.name });
+        await credential.signalCurrentUserDetails!({
+          rpId: data.rpId,
+          userId: data.userId,
+          name: data.name,
+          displayName: data.name,
+        });
       } catch {
         localStorage.removeItem(key);
       }

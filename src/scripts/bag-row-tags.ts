@@ -1,13 +1,7 @@
 export const MAX_TAG_ROWS = 2;
-export const ROW_TOLERANCE_PX = 4;
 const WIDTH_EPSILON_PX = 0.05;
 
-function findOverflowIndex(
-  widths: readonly number[],
-  containerWidth: number,
-  gap: number,
-  maxRows: number,
-): number {
+function findOverflowIndex(widths: readonly number[], containerWidth: number, gap: number, maxRows: number): number {
   if (widths.length === 0) return -1;
   let rows = 1;
   let lineWidth = widths[0];
@@ -221,7 +215,7 @@ function clampTagCells(targets: readonly { cell: HTMLElement; expanded: boolean 
       if (toggle.hidden) toggle.hidden = false;
       toggle.textContent = "Less";
       toggle.setAttribute("aria-expanded", "true");
-      toggle.setAttribute("aria-label", "Show fewer tags in this row");
+      toggle.setAttribute("aria-label", "Less, collapse row tags");
       toggle.title = "Collapse row tags";
       cell.dataset.tagReady = "true";
       if (record.hadFocus) focusTargets.push(toggle);
@@ -263,9 +257,30 @@ function clampTagCells(targets: readonly { cell: HTMLElement; expanded: boolean 
   return records;
 }
 
+/** @internal */
 export function clampTagCell(cell: HTMLElement, expanded: boolean, maxRows = MAX_TAG_ROWS): boolean {
   const [record] = clampTagCells([{ cell, expanded }], maxRows);
   return record.overflow;
+}
+
+function isDesktopTableRow(row: HTMLElement): boolean {
+  const display = getComputedStyle(row).display;
+  return display === "" || display === "table-row";
+}
+
+function resetRowTags(row: HTMLElement): void {
+  delete row.dataset.rowExpanded;
+  for (const cell of row.querySelectorAll<HTMLElement>("[data-tag-clamp]")) {
+    const list = cell.matches("[data-tag-list]") ? cell : cell.querySelector<HTMLElement>("[data-tag-list]");
+    if (list) {
+      for (const item of getTagItems(list)) {
+        if (item.hidden) item.hidden = false;
+      }
+      list.querySelector<HTMLButtonElement>(":scope > [data-tag-toggle]")?.remove();
+    }
+    delete cell.dataset.tagReady;
+    delete cell.dataset.tagOverflow;
+  }
 }
 
 function syncBagRows(rows: Iterable<HTMLElement>, maxRows = MAX_TAG_ROWS): void {
@@ -276,6 +291,10 @@ function syncBagRows(rows: Iterable<HTMLElement>, maxRows = MAX_TAG_ROWS): void 
   const rowRanges: { row: HTMLElement; expanded: boolean; start: number; end: number }[] = [];
 
   for (const row of rowList) {
+    if (!isDesktopTableRow(row)) {
+      resetRowTags(row);
+      continue;
+    }
     const expanded = row.dataset.rowExpanded === "true";
     const start = targets.length;
     for (const cell of row.querySelectorAll<HTMLElement>("[data-tag-clamp]")) {
@@ -283,6 +302,8 @@ function syncBagRows(rows: Iterable<HTMLElement>, maxRows = MAX_TAG_ROWS): void 
     }
     rowRanges.push({ row, expanded, start, end: targets.length });
   }
+
+  if (targets.length === 0) return;
 
   const records = clampTagCells(targets, maxRows);
 
@@ -311,19 +332,25 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
 
   const rows = tables.flatMap((table) => [...table.querySelectorAll<HTMLElement>("tbody tr[data-bag-row]")]);
   const visible = new Set<HTMLElement>();
-  const observer = rows.length <= 12 || typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-    const entered: HTMLElement[] = [];
-    for (const entry of entries) {
-      const row = entry.target as HTMLElement;
-      if (entry.isIntersecting) {
-        visible.add(row);
-        entered.push(row);
-      } else {
-        visible.delete(row);
-      }
-    }
-    if (entered.length > 0) syncBagRows(entered, maxRows);
-  }, { rootMargin: "400px 0px" });
+  const observer =
+    rows.length <= 12 || typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver(
+          (entries) => {
+            const entered: HTMLElement[] = [];
+            for (const entry of entries) {
+              const row = entry.target as HTMLElement;
+              if (entry.isIntersecting) {
+                visible.add(row);
+                entered.push(row);
+              } else {
+                visible.delete(row);
+              }
+            }
+            if (entered.length > 0) syncBagRows(entered, maxRows);
+          },
+          { rootMargin: "400px 0px" },
+        );
   for (const row of rows) observer?.observe(row);
 
   const syncAll = () => {
@@ -343,7 +370,7 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-tag-toggle]");
     if (!button) return;
     const row = button.closest<HTMLElement>("tr[data-bag-row]");
-    if (!row) return;
+    if (!row || !isDesktopTableRow(row)) return;
     if (row.dataset.rowExpanded === "true") {
       delete row.dataset.rowExpanded;
     } else {
@@ -375,9 +402,10 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
   }
 
   let active = true;
-  if (document.fonts?.status === "loading") document.fonts.ready.then(() => {
-    if (active) syncAll();
-  });
+  if (document.fonts?.status === "loading")
+    document.fonts.ready.then(() => {
+      if (active) syncAll();
+    });
 
   syncAll();
 

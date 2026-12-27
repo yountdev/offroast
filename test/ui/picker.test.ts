@@ -35,7 +35,12 @@ describe("Picker, many values", () => {
   });
 
   it("colors a new value by its name, but never one that's in the list", async () => {
-    const { user, input } = setup({ multiple: true, options: [...notes, { name: "Mango", tone: null }], value: ["Mango"], toneForNew: (name: string) => (name === "Petrichor" ? null : "green") });
+    const { user, input } = setup({
+      multiple: true,
+      options: [...notes, { name: "Mango", tone: null }],
+      value: ["Mango"],
+      toneForNew: (name: string) => (name === "Petrichor" ? null : "green"),
+    });
     await user.type(input, "Papaya{Enter}Petrichor{Enter}");
     const chip = (name: string) => screen.getByText(name).closest(".chip")!.className;
     expect(chip("Papaya")).toContain("tone-green");
@@ -159,7 +164,10 @@ describe("Picker, ordered values", () => {
     ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
       chip(name).parentElement!.getBoundingClientRect = () => new DOMRect(i * 100, 0, 90, 20);
     });
-    const grab = (x: number) => [{ keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } }, { coords: { clientX: x, clientY: 10 } }];
+    const grab = (x: number) => [
+      { keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } },
+      { coords: { clientX: x, clientY: 10 } },
+    ];
     await user.pointer(grab(260));
     await user.keyboard("{Escape}");
     await user.pointer("[/MouseLeft]");
@@ -207,9 +215,12 @@ describe("Picker, ordered values", () => {
   });
 
   const layOut = (top = 0) => {
-    const at = (el: HTMLElement, x: number, width: number) => (el.getBoundingClientRect = () => new DOMRect(x, top, width, 20));
+    const at = (el: HTMLElement, x: number, width: number) =>
+      (el.getBoundingClientRect = () => new DOMRect(x, top, width, 20));
     at(chip("Plum").closest<HTMLElement>(".field")!, 0, 400);
-    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => at(chip(name).parentElement!, i * 100, 90));
+    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
+      at(chip(name).parentElement!, i * 100, 90);
+    });
   };
 
   it("keeps a dragged note under the pointer when the page scrolls", async () => {

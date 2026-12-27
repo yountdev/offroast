@@ -121,7 +121,9 @@ it("starts a new export when retried after a failure", async () => {
 
 it("saves nothing when the export fails, stalls or isn't SQL", async () => {
   const { bucket, objects } = fakeBucket();
-  await expect(save(bucket, ["daily/x"], (async () => new Response("", { status: 403 })) as typeof fetch)).rejects.toThrow("HTTP 403");
+  await expect(
+    save(bucket, ["daily/x"], (async () => new Response("", { status: 403 })) as typeof fetch),
+  ).rejects.toThrow("HTTP 403");
   await expect(save(bucket, ["daily/x"], api([{ at_bookmark: "b1" }]))).rejects.toThrow("too long");
   await expect(save(bucket, ["daily/x"], api([READY], "<html>"))).rejects.toThrow("isn't SQL");
   expect(objects.size).toBe(0);
@@ -140,9 +142,13 @@ it("throws the dump away when maintenance starts during the export", async () =>
   let paused = false;
   const request = (async (url: string) => {
     paused = true;
-    return String(url).startsWith("https://api.cloudflare.com/") ? Response.json({ result: READY }) : new Response(DUMP);
+    return String(url).startsWith("https://api.cloudflare.com/")
+      ? Response.json({ result: READY })
+      : new Response(DUMP);
   }) as unknown as typeof fetch;
-  await expect(saveDump({ ...config, paused: () => paused }, bucket, ["daily/x"], request, 0)).rejects.toThrow("Maintenance started");
+  await expect(saveDump({ ...config, paused: () => paused }, bucket, ["daily/x"], request, 0)).rejects.toThrow(
+    "Maintenance started",
+  );
   expect(objects.size).toBe(0);
 });
 
@@ -238,7 +244,9 @@ it("chunks dumps larger than the part threshold into uniform multipart uploads",
   // At or below the exact threshold, saveDump uses a single put instead of multipart.
   const exactSize = objects.get(keys[0]!)!.byteLength;
   const small = fakeBucket();
-  expect(await saveDump(config, small.bucket, ["daily/exact"], api([READY], sql), 0, exactSize)).toEqual(["daily/exact"]);
+  expect(await saveDump(config, small.bucket, ["daily/exact"], api([READY], sql), 0, exactSize)).toEqual([
+    "daily/exact",
+  ]);
   expect(small.getPutCalls()).toBe(1);
   expect(small.multipart).toHaveLength(0);
   expect(small.metadata.get("daily/exact")).toEqual({ contentType: "application/gzip" });
@@ -264,7 +272,9 @@ it("aborts all open multipart uploads when maintenance starts or an error occurs
       };
       return upload;
     };
-    await expect(saveDump({ ...config, paused: () => paused }, bucket, keys, api([READY], sql), 0, partBytes)).rejects.toThrow("Maintenance started");
+    await expect(
+      saveDump({ ...config, paused: () => paused }, bucket, keys, api([READY], sql), 0, partBytes),
+    ).rejects.toThrow("Maintenance started");
     expect(multipart).toHaveLength(2);
     expect(multipart.every((u) => u.aborted && !u.completed)).toBe(true);
     expect(objects.size).toBe(0);
@@ -287,7 +297,16 @@ it("aborts all open multipart uploads when maintenance starts or an error occurs
         controller.error(new Error("stream broke"));
       },
     });
-    await expect(saveDump(config, bucket, keys, apiWithResponse(() => new Response(failingStream)), 0, partBytes)).rejects.toThrow("stream broke");
+    await expect(
+      saveDump(
+        config,
+        bucket,
+        keys,
+        apiWithResponse(() => new Response(failingStream)),
+        0,
+        partBytes,
+      ),
+    ).rejects.toThrow("stream broke");
     expect(multipart).toHaveLength(2);
     expect(multipart.every((u) => u.aborted && !u.completed)).toBe(true);
     expect(objects.size).toBe(0);
@@ -379,7 +398,10 @@ it("reorders a dump so parent rows load first", () => {
   expect(() => load(EXPORT)).toThrow(/no such table/);
 
   const db = load(reorderDump(EXPORT));
-  expect(db.prepare("SELECT name, order_id FROM bags").get()).toEqual({ name: 'Sey; "it\'s"\n-- not a comment', order_id: 3 });
+  expect(db.prepare("SELECT name, order_id FROM bags").get()).toEqual({
+    name: 'Sey; "it\'s"\n-- not a comment',
+    order_id: 3,
+  });
   expect(db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'bags'").get()).toEqual({ seq: 42 });
   expect(db.prepare("SELECT count(*) n FROM log").get()).toEqual({ n: 0 });
   db.exec("INSERT INTO bags (name) VALUES ('new')");

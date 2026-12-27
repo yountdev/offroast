@@ -1,10 +1,26 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { definitions } from "../src/actions/definitions";
-import { accountOverview, confirmEmailChange, GRACE_DAYS, keepAccount, prunePurgeList, purgeAccounts, requestEmailChange, scheduleDeletion, setTimeZone } from "../src/lib/auth/account";
+import {
+  accountOverview,
+  confirmEmailChange,
+  GRACE_DAYS,
+  keepAccount,
+  prunePurgeList,
+  purgeAccounts,
+  requestEmailChange,
+  scheduleDeletion,
+  setTimeZone,
+} from "../src/lib/auth/account";
 import { issueLoginToken, consumeLoginToken } from "../src/lib/auth/email-link";
 import { recordEvent } from "../src/lib/auth/events";
 import { PURGED_PREFIX, purgedKey } from "../src/lib/auth/purged";
-import { createBearerSession, endUserSession, pruneSessions, readBearerSession, type Session } from "../src/lib/auth/sessions";
+import {
+  createBearerSession,
+  endUserSession,
+  pruneSessions,
+  readBearerSession,
+  type Session,
+} from "../src/lib/auth/sessions";
 import { findUserByEmail, OWNER_ID } from "../src/lib/auth/users";
 import { API_PREFIX, handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { dataContext } from "../src/lib/data-context";
@@ -20,7 +36,11 @@ const OWNER_EMAIL = "owner@example.com";
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
 
-interface Mail { to: string; subject: string; text: string }
+interface Mail {
+  to: string;
+  subject: string;
+  text: string;
+}
 let sent: Mail[] = [];
 let env: ApiEnv;
 
@@ -47,8 +67,14 @@ beforeEach(async () => {
     db().prepare("DELETE FROM settings WHERE user_id > 1"),
     db().prepare("DELETE FROM tombstones"),
     db().prepare("DELETE FROM users WHERE id > 1"),
-    db().prepare("UPDATE users SET email = ?, deleting_at = NULL, time_zone = 'America/New_York' WHERE id = 1").bind(OWNER_EMAIL),
-    db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')").bind(OTHER),
+    db()
+      .prepare("UPDATE users SET email = ?, deleting_at = NULL, time_zone = 'America/New_York' WHERE id = 1")
+      .bind(OWNER_EMAIL),
+    db()
+      .prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
+      )
+      .bind(OTHER),
   ]);
 });
 
@@ -57,8 +83,12 @@ async function signIn(userId: number, label = "iPhone", now = T0) {
   const request = new Request("https://coffee.example.com/", { headers: { Authorization: `Bearer ${token}` } });
   return { token, session: (await readBearerSession(db(), request, now)) as Session };
 }
-const codeIn = (mail: Mail) => /code: ([A-Z0-9]{8})/.exec(mail.subject)![1];
-const count = (sql: string, ...binds: unknown[]) => db().prepare(sql).bind(...binds).first<number>("n");
+const codeIn = (mail: Mail) => /\n([2-9A-Z]{8})\n/.exec(mail.text)![1];
+const count = (sql: string, ...binds: unknown[]) =>
+  db()
+    .prepare(sql)
+    .bind(...binds)
+    .first<number>("n");
 
 test("changing email needs the code from the new address, then signs out other devices", async () => {
   const { session } = await signIn(OWNER_ID);
@@ -74,7 +104,12 @@ test("changing email needs the code from the new address, then signs out other d
   const { email, notices } = await confirmEmailChange(env, session, code, T0);
   expect(email).toBe("new@example.com");
   await notices();
-  expect(sent.slice(1).map((m) => m.to).sort()).toEqual(["new@example.com", OWNER_EMAIL].sort());
+  expect(
+    sent
+      .slice(1)
+      .map((m) => m.to)
+      .sort(),
+  ).toEqual(["new@example.com", OWNER_EMAIL].sort());
   expect(sent.slice(1).find((m) => m.to === OWNER_EMAIL)!.text).not.toContain("new@example.com");
   expect(sent.slice(1).find((m) => m.to === OWNER_EMAIL)!.text).toContain("sign in with a passkey");
   expect((await findUserByEmail(db(), "new@example.com"))?.id).toBe(OWNER_ID);
@@ -90,7 +125,8 @@ test("an email change code never signs anyone in, and stops after 5 wrong tries"
   await (await requestEmailChange(env, session, "new@example.com", T0))();
   const row = await db().prepare("SELECT purpose, browser_hash FROM login_tokens").first();
   expect(row).toEqual({ purpose: "change_email", browser_hash: session.idHash });
-  for (let i = 0; i < 5; i++) await expect(confirmEmailChange(env, session, "WRONGWRO", T0)).rejects.toThrow("didn't match");
+  for (let i = 0; i < 5; i++)
+    await expect(confirmEmailChange(env, session, "WRONGWRO", T0)).rejects.toThrow("didn't match");
   await expect(confirmEmailChange(env, session, codeIn(sent[0]), T0)).rejects.toThrow("too many tries");
 });
 
@@ -104,7 +140,14 @@ test("asking for an address that has an account looks the same but sends nothing
 
 test("a failed send gives the same answer as a sent one", async () => {
   const { session } = await signIn(OWNER_ID);
-  const failing = { ...env, EMAIL: { send: async () => { throw new Error("down"); } } } as unknown as ApiEnv;
+  const failing = {
+    ...env,
+    EMAIL: {
+      send: async () => {
+        throw new Error("down");
+      },
+    },
+  } as unknown as ApiEnv;
   await expect((await requestEmailChange(failing, session, "new@example.com", T0))()).resolves.toBeUndefined();
 });
 
@@ -118,7 +161,12 @@ test("an address taken after the code was sent can't be claimed twice", async ()
 
 test("a link sent to the old address stops working after a change", async () => {
   const { session } = await signIn(OWNER_ID);
-  const link = (await issueLoginToken(db(), { email: OWNER_EMAIL, purpose: "signin", inviteHash: null }, "browser", T0))!;
+  const link = (await issueLoginToken(
+    db(),
+    { email: OWNER_EMAIL, purpose: "signin", inviteHash: null },
+    "browser",
+    T0,
+  ))!.token;
   await (await requestEmailChange(env, session, "new@example.com", T0))();
   await confirmEmailChange(env, session, codeIn(sent[0]), T0);
   const verified = await consumeLoginToken(db(), link, "browser", T0);
@@ -131,7 +179,10 @@ test("devices are listed and ended only by their owner", async () => {
   const phone = await signIn(OWNER_ID, "iPhone");
   await signIn(OWNER_ID, "Expired", T0 - 100 * DAY);
   const { devices } = await accountOverview(db(), mine.session, T0);
-  expect(devices.map((d) => [d.label, d.current])).toEqual([["Chrome on Mac", true], ["iPhone", false]]);
+  expect(devices.map((d) => [d.label, d.current])).toEqual([
+    ["Chrome on Mac", true],
+    ["iPhone", false],
+  ]);
   expect(devices[0].lastUsedAt).toBe(new Date(T0).toISOString());
   expect(await endUserSession(db(), OWNER_ID, theirs.session.idHash)).toBe(false);
   expect(await endUserSession(db(), OWNER_ID, phone.session.idHash)).toBe(true);
@@ -148,11 +199,30 @@ async function fill(userId: number) {
   const ctx = { ...dataContext({ DB: d1.db, BACKUPS: d1.bucket }, userId), today: () => "2026-12-10" };
   const make = (name: string) =>
     definitions.bags.create.handler(
-      definitions.bags.create.input.parse({ name, roaster: "Sey", origin: "Peru", tasting_notes: ["Plum"], roast_date: "2026-11-01", order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-11-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2000 } }),
+      definitions.bags.create.input.parse({
+        name,
+        roaster: "Sey",
+        origin: "Peru",
+        tasting_notes: ["Plum"],
+        roast_date: "2026-11-01",
+        order: {
+          kind: "new",
+          seller: "Sey",
+          subscription_id: null,
+          ordered_on: "2026-11-01",
+          shipping_cents: 0,
+          tax_cents: 0,
+          discount_cents: 0,
+          total_cents: 2000,
+        },
+      }),
       ctx,
     );
   const [bag, gone] = [await make("Kept"), await make("Gone")];
-  for (const { id } of [bag, gone]) expect(await storeBagImageBytes(d1.bucket, db(), userId, id, new Uint8Array(9).fill(id).buffer, "image/jpeg", null)).toMatchObject({ ok: true });
+  for (const { id } of [bag, gone])
+    expect(
+      await storeBagImageBytes(d1.bucket, db(), userId, id, new Uint8Array(9).fill(id).buffer, "image/jpeg", null),
+    ).toMatchObject({ ok: true });
   await definitions.bags.freeze.handler({ id: bag.id, today: "2026-11-05" }, ctx);
   for (const { id } of [bag, gone]) await definitions.notes.add.handler({ bag_id: id, body: "Juicy" }, ctx);
   await deleteBag(db(), userId, gone.id);
@@ -160,8 +230,29 @@ async function fill(userId: number) {
   await recordEvent(db(), userId, "signin_email");
 }
 
-const TABLES = ["bags", "deleted_bags", "deleted_notes", "bag_tags", "freezes", "bag_notes", "orders", "sellers", "tags", "roasters", "origins", "settings", "tombstones", "sessions", "security_events"];
-const rowsOf = async (userId: number) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count(`SELECT count(*) AS n FROM ${t} WHERE user_id = ?`, userId)])));
+const TABLES = [
+  "bags",
+  "deleted_bags",
+  "deleted_notes",
+  "bag_tags",
+  "freezes",
+  "bag_notes",
+  "orders",
+  "sellers",
+  "tags",
+  "roasters",
+  "origins",
+  "settings",
+  "tombstones",
+  "sessions",
+  "security_events",
+];
+const rowsOf = async (userId: number) =>
+  Object.fromEntries(
+    await Promise.all(
+      TABLES.map(async (t) => [t, await count(`SELECT count(*) AS n FROM ${t} WHERE user_id = ?`, userId)]),
+    ),
+  );
 const photosOf = async (userId: number) => (await d1.bucket.list({ prefix: `users/${userId}/` })).objects.length;
 
 test("a deleted account is purged after the grace period, and nobody else's data is touched", async () => {
@@ -202,7 +293,11 @@ test("signing in during the grace period can keep the account, but not after", a
 test("the API needs a recent sign-in to delete, and locks a closing account", async () => {
   const call = async (token: string, method: string, path: string, body?: unknown) => {
     const res = await handleApi(
-      new Request(`https://coffee.example.com${API_PREFIX}/${path}`, { method, headers: { Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined }),
+      new Request(`https://coffee.example.com${API_PREFIX}/${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}` },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
       env,
       (userId, zone) => dataContext(env, userId, zone),
     );
@@ -214,7 +309,10 @@ test("the API needs a recent sign-in to delete, and locks a closing account", as
   expect(await call(stale.token, "POST", "account/email", { email: "x@example.com" })).toMatchObject({ status: 403 });
 
   const fresh = await signIn(OTHER, "New", Date.now());
-  expect(await call(fresh.token, "GET", "account")).toMatchObject({ status: 200, body: { email: "b@example.com", deleting_at: null } });
+  expect(await call(fresh.token, "GET", "account")).toMatchObject({
+    status: 200,
+    body: { email: "b@example.com", deleting_at: null },
+  });
   expect(await call(fresh.token, "DELETE", "account", del)).toMatchObject({ status: 200 });
   expect(await call(fresh.token, "GET", "bags")).toMatchObject({ status: 401 });
 
@@ -226,19 +324,40 @@ test("the API needs a recent sign-in to delete, and locks a closing account", as
 });
 
 test("device names come from the browser", () => {
-  expect(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1")).toBe("Safari on iPhone");
-  expect(deviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36")).toBe("Chrome on Mac");
-  expect(deviceName("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0")).toBe("Edge on Windows");
+  expect(
+    deviceName(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1",
+    ),
+  ).toBe("Safari on iPhone");
+  expect(
+    deviceName(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
+    ),
+  ).toBe("Chrome on Mac");
+  expect(
+    deviceName(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0",
+    ),
+  ).toBe("Edge on Windows");
   expect(deviceName(null)).toBeNull();
 });
 
 const ledger = async () => (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects.map((o) => o.key);
-const keyOf = async (userId: number) => purgedKey((await db().prepare("SELECT webauthn_user_id AS k FROM users WHERE id = ?").bind(userId).first<ArrayBuffer>("k"))!);
+const keyOf = async (userId: number) =>
+  purgedKey(
+    (await db().prepare("SELECT webauthn_user_id AS k FROM users WHERE id = ?").bind(userId).first<ArrayBuffer>("k"))!,
+  );
 /** The bucket, with some calls replaced. */
 const bucketWith = (changes: Partial<R2Bucket>) =>
-  new Proxy(d1.bucket, { get: (target, name) => (name in changes ? changes[name as keyof R2Bucket] : (...args: unknown[]) => (target[name as "put"] as (...a: unknown[]) => unknown)(...args)) });
+  new Proxy(d1.bucket, {
+    get: (target, name) =>
+      name in changes
+        ? changes[name as keyof R2Bucket]
+        : (...args: unknown[]) => (target[name as "put"] as (...a: unknown[]) => unknown)(...args),
+  });
 const DUE = T0 + GRACE_DAYS * DAY;
-const askToDelete = (userId: number) => db().prepare("UPDATE users SET deleting_at = ? WHERE id = ?").bind(new Date(DUE).toISOString(), userId).run();
+const askToDelete = (userId: number) =>
+  db().prepare("UPDATE users SET deleting_at = ? WHERE id = ?").bind(new Date(DUE).toISOString(), userId).run();
 
 test("a purged account is listed by a hash and a date, and nothing else", async () => {
   const key = await keyOf(OTHER);
@@ -255,7 +374,11 @@ test("an account that can't be listed keeps all its data and is purged on the ne
   await fill(OTHER);
   await askToDelete(OTHER);
   const [rows, photos] = [await rowsOf(OTHER), await photosOf(OTHER)];
-  const down = bucketWith({ put: (async () => { throw new Error("R2 is down"); }) as unknown as R2Bucket["put"] });
+  const down = bucketWith({
+    put: (async () => {
+      throw new Error("R2 is down");
+    }) as unknown as R2Bucket["put"],
+  });
   await expect(purgeAccounts(db(), down, DUE)).rejects.toThrow("1 of 1 accounts");
   expect(await rowsOf(OTHER)).toEqual(rows);
   expect(await photosOf(OTHER)).toBe(photos);
@@ -271,7 +394,11 @@ test("a purge that fails after listing the account is finished on the next run",
   await fill(OTHER);
   await askToDelete(OTHER);
   const key = await keyOf(OTHER);
-  const failing = bucketWith({ delete: (async () => { throw new Error("R2 is down"); }) as unknown as R2Bucket["delete"] });
+  const failing = bucketWith({
+    delete: (async () => {
+      throw new Error("R2 is down");
+    }) as unknown as R2Bucket["delete"],
+  });
   await expect(purgeAccounts(db(), failing, DUE)).rejects.toThrow("1 of 1 accounts");
   expect(await ledger()).toEqual([key]);
   expect(await count("SELECT count(*) AS n FROM bags WHERE user_id = ?", OTHER)).toBe(1);
@@ -303,12 +430,19 @@ test("the purge list forgets accounts after 100 days", async () => {
 
 test("a purge only takes the account's own photos, from every page of the listing", async () => {
   const OTHERS = OTHER * 10;
-  await db().prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'c@example.com', X'20', '', '')").bind(OTHERS).run();
+  await db()
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'c@example.com', X'20', '', '')",
+    )
+    .bind(OTHERS)
+    .run();
   const photo = (userId: number, n: number) => `users/${userId}/images/bags/${n}-x.jpg`;
   for (const n of [1, 2, 3]) await d1.bucket.put(photo(OTHER, n), "x");
   await d1.bucket.put(photo(OTHERS, 1), "x");
   await askToDelete(OTHER);
-  const paged = bucketWith({ list: ((options: R2ListOptions) => d1.bucket.list({ ...options, limit: 1 })) as R2Bucket["list"] });
+  const paged = bucketWith({
+    list: ((options: R2ListOptions) => d1.bucket.list({ ...options, limit: 1 })) as R2Bucket["list"],
+  });
   expect(await purgeAccounts(db(), paged, DUE)).toBe(1);
   expect(await photosOf(OTHER)).toBe(0);
   expect(await photosOf(OTHERS)).toBe(1);
@@ -324,7 +458,9 @@ test("purgeAccounts processes expired users with bounded concurrency and cuts wa
     await db().prepare("DELETE FROM users WHERE id > 1").run();
     for (const id of ids) {
       await db()
-        .prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '', '', ?)")
+        .prepare(
+          "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '', '', ?)",
+        )
         .bind(id, `u${id}@example.com`, new Uint8Array([id]), new Date(DUE).toISOString())
         .run();
       await d1.bucket.put(`users/${id}/images/bags/1.jpg`, "x");

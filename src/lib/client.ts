@@ -1,7 +1,8 @@
 import { actions as live } from "astro:actions";
 
 export const demo = typeof location !== "undefined" && location.pathname.replace(/\/+$/, "") === "/demo";
-export const route = (path: string) => (demo && path.startsWith("/") && !path.startsWith("/demo#") ? "/demo#" + path : path);
+export const route = (path: string) =>
+  demo && path.startsWith("/") && !path.startsWith("/demo#") ? "/demo#" + path : path;
 let routeTo: ((href: string, options?: { history: "replace" }) => Promise<void>) | undefined;
 
 export function installNavigation(navigate: NonNullable<typeof routeTo>) {
@@ -19,8 +20,7 @@ export function refresh() {
         history.replaceState(history.state, "", hash);
       }
     });
-  }
-  else location.reload();
+  } else location.reload();
 }
 export const NAV_FROM_KEY = "nav-from-depth";
 /** Notes that the next page load comes from inside the app, so its Back button can use browser history. */

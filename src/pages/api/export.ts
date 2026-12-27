@@ -22,7 +22,10 @@ function readOptions(params: URLSearchParams): ExportOptions | string {
   const opts: ExportOptions = {};
   if (scoped || params.has("include")) opts.sections = pick<ExportSection>(params, "include", EXPORT_SECTIONS);
   if (scoped || params.has("state")) opts.states = pick<BagState>(params, "state", BAG_STATES);
-  for (const [key, field] of [["from", "roastedFrom"], ["to", "roastedTo"]] as const) {
+  for (const [key, field] of [
+    ["from", "roastedFrom"],
+    ["to", "roastedTo"],
+  ] as const) {
     const value = params.get(key)?.trim();
     if (!value) continue;
     if (!isIsoDate(value)) return `Use a YYYY-MM-DD date for "${key}".`;
@@ -30,7 +33,8 @@ function readOptions(params: URLSearchParams): ExportOptions | string {
   }
   if (opts.sections && !opts.sections.length) return "Pick at least one thing to export.";
   const withBags = !opts.sections || opts.sections.includes("bags");
-  if (withBags && opts.roastedFrom && opts.roastedTo && opts.roastedFrom > opts.roastedTo) return "The start date is after the end date.";
+  if (withBags && opts.roastedFrom && opts.roastedTo && opts.roastedFrom > opts.roastedTo)
+    return "The start date is after the end date.";
   return opts;
 }
 

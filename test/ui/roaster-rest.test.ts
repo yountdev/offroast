@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import RoasterRestField from "../../src/components/rest/RoasterRestField.svelte";
 import { actions } from "../helpers/astro-actions";
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   delete actions.settings;
 });
@@ -93,4 +94,113 @@ it("shows no published rest for an unknown roaster", () => {
   actions.settings = { setRoasterRest: vi.fn() };
   render(RoasterRestField, { id: 3, name: "Klover", days: null });
   expect(screen.queryByText(/says/)).toBeNull();
+});
+
+it("restores focus to the numeric input after clicking Use 14", async () => {
+  const save = vi.fn().mockResolvedValue({});
+  actions.settings = { setRoasterRest: save };
+  render(RoasterRestField, { id: 2, name: "Sey", days: null });
+  const input = screen.getByRole<HTMLInputElement>("textbox");
+  const useButton = screen.getByRole("button", { name: "Use 14" });
+  await userEvent.setup().click(useButton);
+  expect(screen.queryByRole("button", { name: "Use 14" })).toBeNull();
+  await waitFor(() => {
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+it("restores focus to the numeric input after clicking Retry or Revert", async () => {
+  const { input, save, user } = setup();
+  const pending = Promise.withResolvers<unknown>();
+  save
+    .mockResolvedValueOnce({ error: { message: "Failed" } })
+    .mockReturnValueOnce(pending.promise)
+    .mockRejectedValueOnce(new Error("Offline"));
+
+  await user.clear(input);
+  await user.tab();
+  const retryButton = await screen.findByRole("button", { name: "Retry" });
+  await user.click(retryButton);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  await waitFor(() => {
+    expect(document.activeElement).toBe(input);
+  });
+
+  pending.resolve({});
+  await waitFor(() => {
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  await user.type(input, "14");
+  await user.tab();
+  const revertButton = await screen.findByRole("button", { name: "Revert" });
+  await user.click(revertButton);
+  expect(screen.queryByRole("button", { name: "Revert" })).toBeNull();
+  await waitFor(() => {
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+it("does not pull focus back to the input on Tab blur", async () => {
+  const { input, save, user } = setup(42);
+  save.mockResolvedValue({});
+  const after = document.createElement("button");
+  after.type = "button";
+  after.textContent = "After";
+  document.body.appendChild(after);
+
+  try {
+    await user.clear(input);
+    await user.type(input, "14");
+    await user.tab();
+    expect(document.activeElement).toBe(after);
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("Saved");
+    });
+    expect(document.activeElement).toBe(after);
+
+    // Reverting an unchanged value on blur also leaves focus on the next control
+    await user.clear(input);
+    await user.type(input, "14");
+    await user.tab();
+    expect(document.activeElement).toBe(after);
+  } finally {
+    after.remove();
+  }
+});
+
+it("keeps a single persistent role=status node mounted from idle through saving, saved, and back to idle", async () => {
+  vi.useFakeTimers();
+  const save = vi.fn();
+  const pending = Promise.withResolvers<unknown>();
+  save.mockReturnValueOnce(pending.promise);
+  actions.settings = { setRoasterRest: save };
+
+  render(RoasterRestField, { id: 1, name: "CETO", days: 42 });
+  const input = screen.getByRole<HTMLInputElement>("textbox");
+  const statusEl = screen.getByRole("status");
+
+  expect(statusEl.getAttribute("aria-live")).toBe("polite");
+  expect(statusEl.getAttribute("aria-atomic")).toBe("true");
+  expect(statusEl.textContent).toBe("");
+  expect(statusEl.classList.contains("sr-only")).toBe(true);
+
+  await fireEvent.input(input, { target: { value: "14" } });
+  await fireEvent.change(input);
+
+  expect(screen.getByRole("status")).toBe(statusEl);
+  expect(statusEl.textContent).toBe("Saving…");
+  expect(statusEl.classList.contains("sr-only")).toBe(false);
+
+  pending.resolve({});
+  await waitFor(() => {
+    expect(statusEl.textContent).toBe("Saved");
+  });
+  expect(screen.getByRole("status")).toBe(statusEl);
+  expect(statusEl.classList.contains("sr-only")).toBe(true);
+
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(screen.getByRole("status")).toBe(statusEl);
+  expect(statusEl.textContent).toBe("");
+  expect(statusEl.classList.contains("sr-only")).toBe(true);
 });

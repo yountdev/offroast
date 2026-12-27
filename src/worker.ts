@@ -11,6 +11,7 @@ import { operatorEmail } from "./lib/email/messages";
 import { pruneCounters } from "./lib/limits";
 import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
+import { notifyOperator } from "./lib/notify";
 import { checkOffsite } from "./lib/offsite-check";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
@@ -34,7 +35,14 @@ async function nightly(env: Env, time: Date) {
       "prunePurgeList+purgeAccounts",
       async () => {
         await prunePurgeList(env.BACKUPS, now);
-        await purgeAccounts(env.DB, env.BACKUPS, now);
+        const purged = await purgeAccounts(env.DB, env.BACKUPS, now);
+        if (purged > 0) {
+          await notifyOperator(env, {
+            title: "Accounts purged",
+            body: `Removed ${purged === 1 ? "1 expired account" : `${purged} expired accounts`} after the 7-day grace period.`,
+            metadata: { event: "accounts_purged", accounts_purged: purged },
+          });
+        }
       },
     ],
   ];
@@ -67,7 +75,9 @@ export default {
       return appleAppSiteAssociation(env.APPLE_APP_IDS);
     }
     if (inMaintenance(env)) return maintenanceResponse(request);
-    return withPageCache(request, env, ctx, async () => withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin));
+    return withPageCache(request, env, ctx, async () =>
+      withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
+    );
   },
   async scheduled(controller, env, ctx) {
     if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
@@ -75,6 +85,24 @@ export default {
     if (controller.cron === REMINDER_CRON) return ctx.waitUntil(reminders(env, time));
     ctx.waitUntil(nightly(env, time));
     // Separate, so neither can stop the other.
-    ctx.waitUntil(checkOffsite(env, (to, subject, text) => sendMail(env, to, operatorEmail(subject, text)), time.getTime()));
+    ctx.waitUntil(
+      checkOffsite(
+        env,
+        async (to, subject, text) => {
+          const [mailed] = await Promise.allSettled([
+            sendMail(env, to, operatorEmail(subject, text)),
+            notifyOperator(env, {
+              title: subject,
+              body: text.split("\n\n")[0]!,
+              sound: "bell",
+              actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+              metadata: { category: "backups", check: "offsite" },
+            }),
+          ]);
+          if (mailed.status === "rejected") throw mailed.reason;
+        },
+        time.getTime(),
+      ),
+    );
   },
 } satisfies ExportedHandler<Env>;

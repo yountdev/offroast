@@ -1,11 +1,44 @@
 import { NAV_FROM_KEY, actions, demo, markInAppNav, navigate } from "../lib/client";
+import { focusElement } from "../lib/focus";
 import { keyboardShortcutsEnabled } from "../lib/shortcuts";
 import { showToast } from "../lib/toast";
 
-export const currentPath = () => (demo ? new URL(location.hash.slice(1) || "/", location.origin).pathname : location.pathname);
+export const currentPath = () =>
+  demo ? new URL(location.hash.slice(1) || "/", location.origin).pathname : location.pathname;
 
 const setRewindNav = (hidden: boolean) =>
-  document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", hidden ? "none" : ""));
+  document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => {
+    el.style.setProperty("display", hidden ? "none" : "");
+  });
+
+function isVisibleHeaderControl(el: HTMLElement): boolean {
+  if (el.getAttribute("aria-hidden") === "true" || el.closest("[inert]")) return false;
+  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+    if (cur.hidden || cur.style.display === "none") return false;
+    const style = getComputedStyle(cur);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
+
+function focusRewindDismissFallback(dismiss: HTMLButtonElement) {
+  const header = dismiss.closest("header") ?? document.querySelector<HTMLElement>("header[data-site-header], header");
+  if (!header) return;
+  const mainLinks = Array.from(header.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Main"] a[href]')).filter(
+    isVisibleHeaderControl,
+  );
+  const settingsLink = header.querySelector<HTMLElement>("[data-settings-link]");
+  const homeLink =
+    header.querySelector<HTMLAnchorElement>("a[href]:not([data-back])") ??
+    header.querySelector<HTMLAnchorElement>("a[href]");
+  const target =
+    mainLinks.at(-1) ??
+    (settingsLink && isVisibleHeaderControl(settingsLink) ? settingsLink : null) ??
+    (homeLink && isVisibleHeaderControl(homeLink) ? homeLink : null) ??
+    Array.from(header.querySelectorAll<HTMLAnchorElement>("a[href]")).find(isVisibleHeaderControl) ??
+    null;
+  focusElement(target);
+}
 
 async function saveRewindDismissed(year: number) {
   const { error } = await actions.settings.update({ rewind_dismissed: year });
@@ -37,9 +70,24 @@ export function initAppNav() {
     document.addEventListener(
       "click",
       (event) => {
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
         const link = (event.target as Element | null)?.closest<HTMLAnchorElement>("a[href]");
-        if (!link || link.target || link.hasAttribute("download") || link.origin !== location.origin || link.matches("[data-back]")) return;
+        if (
+          !link ||
+          link.target ||
+          link.hasAttribute("download") ||
+          link.origin !== location.origin ||
+          link.matches("[data-back]")
+        )
+          return;
         if (link.pathname === location.pathname && link.search === location.search && link.hash) return;
         markInAppNav();
       },
@@ -48,11 +96,7 @@ export function initAppNav() {
     document.addEventListener("submit", () => markInAppNav(), { signal });
   } else {
     trackDepth(() => 0);
-    window.addEventListener(
-      "hashchange",
-      () => trackDepth(() => depth + 1),
-      { signal },
-    );
+    window.addEventListener("hashchange", () => trackDepth(() => depth + 1), { signal });
   }
 
   document.addEventListener(
@@ -64,7 +108,11 @@ export function initAppNav() {
       const dismiss = target?.closest<HTMLButtonElement>("[data-rewind-dismiss]");
       if (dismiss) {
         const year = Number(dismiss.dataset.rewindDismiss);
+        const rewindNav = dismiss.closest<HTMLElement>("[data-rewind-nav]");
+        const active = document.activeElement;
+        const hadFocus = Boolean(active && (active === dismiss || rewindNav?.contains(active)));
         setRewindNav(true);
+        if (hadFocus) focusRewindDismissFallback(dismiss);
         if (!(await saveRewindDismissed(year))) return setRewindNav(false);
         showToast(`${year} Rewind hidden.`, {
           description: "Find it on the Stats page.",
@@ -106,7 +154,8 @@ export function initAppNav() {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector(":popover-open")) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable))
+        return;
       const path = currentPath();
       const busy = () => Boolean(document.querySelector("main form:not([data-shortcut-safe])"));
       if (event.key === "n" && path !== "/add" && path !== "/rewind" && !busy()) {

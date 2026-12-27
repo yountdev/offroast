@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { bagSubtitle, bagTablePrimary, bagTitle, composedBagTitle, hasBagIdentity, usesExplicitName } from "../src/shared/bag-title";
+import {
+  bagSubtitle,
+  bagTablePrimary,
+  bagTitle,
+  composedBagTitle,
+  hasBagIdentity,
+  usesExplicitName,
+} from "../src/shared/bag-title";
 import { bagCreate } from "../src/shared/schemas";
 
 describe("bag-title", () => {
@@ -85,7 +92,10 @@ describe("bag-title", () => {
     expect(bagTitle({ name: "", roaster: { name: "Airworks" } }, false)).toBe("Airworks");
     expect(bagSubtitle({ name: "", roaster: { name: "Airworks" } }, false)).toBe("");
     expect(bagTitle({ name: "" }, false)).toBe("Untitled bag");
-    expect(bagTablePrimary({ name: "", roaster: { name: "Airworks" } })).toEqual({ text: "Airworks", usedRoaster: true });
+    expect(bagTablePrimary({ name: "", roaster: { name: "Airworks" } })).toEqual({
+      text: "Airworks",
+      usedRoaster: true,
+    });
     expect(bagTablePrimary({ name: "", origin: { name: "Kenya" }, roaster: { name: "Hydrangea" } })).toEqual({
       text: "Kenya",
       usedRoaster: false,

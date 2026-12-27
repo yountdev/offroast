@@ -10,6 +10,8 @@ export function resumesIn(until: string, now = Date.now()) {
 export function resumesAt(until: string, now = Date.now(), timeZone?: string) {
   const at = new Date(Math.ceil(Date.parse(until) / MINUTE) * MINUTE);
   const day = (time: number | Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(time);
-  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(at).replace(/\s/, "\u00a0");
+  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone })
+    .format(at)
+    .replace(/\s/, "\u00a0");
   return `after ${time}${day(at) === day(now) ? " today" : " tomorrow"}`;
 }

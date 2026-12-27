@@ -30,7 +30,8 @@ export const hashInvite = (code: string) => sha256(code.toUpperCase().replace(/[
 
 const MODE = `COALESCE((SELECT value FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'signup_mode'), 'closed')`;
 const PAUSED = `EXISTS (SELECT 1 FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'service_mode' AND value = 'read_only')`;
-const VALID_INVITE = "EXISTS (SELECT 1 FROM invites WHERE code_hash = ? AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?))";
+const VALID_INVITE =
+  "EXISTS (SELECT 1 FROM invites WHERE code_hash = ? AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?))";
 const MAY_SIGN_UP = `NOT ${PAUSED} AND (${MODE} = 'open' OR (${MODE} = 'invite' AND ${VALID_INVITE}))`;
 
 /** Closed also while changes are paused. */
@@ -49,10 +50,18 @@ export const pageMode = async (request: Request, db: D1Database): Promise<Signup
   pageModes.get(request) ?? (await signupMode(db).catch(() => "closed" as const));
 
 export const findUserByEmail = (db: D1Database, email: string) =>
-  db.prepare("SELECT id, email FROM users WHERE email = ? AND id > ?").bind(normalizeEmail(email), SYSTEM_ID).first<User>();
+  db
+    .prepare("SELECT id, email FROM users WHERE email = ? AND id > ?")
+    .bind(normalizeEmail(email), SYSTEM_ID)
+    .first<User>();
 
 /** What an email to this address should do, or null when it shouldn't get one. */
-export async function emailPurpose(db: D1Database, email: string, invite: string | undefined, now = Date.now()): Promise<Omit<VerifiedEmail, "email"> | null> {
+export async function emailPurpose(
+  db: D1Database,
+  email: string,
+  invite: string | undefined,
+  now = Date.now(),
+): Promise<Omit<VerifiedEmail, "email"> | null> {
   if (await findUserByEmail(db, email)) return { purpose: "signin", inviteHash: null };
   if (!isEmail(email)) return null;
   const inviteHash = invite ? await hashInvite(invite) : null;
@@ -70,16 +79,21 @@ export function validTimeZone(timeZone: string | undefined) {
 }
 
 /**
- * The account behind a verified address, created on first use. Null when signup closed
- * or ran out of invites after the email went out.
+ * The account behind a verified address, created on first use, plus whether this call created it.
+ * Null when signup closed or ran out of invites after the email went out.
  */
-export async function userForEmail(db: D1Database, verified: VerifiedEmail, timeZone?: string, now = Date.now()): Promise<number | null> {
+export async function resolveUserForEmail(
+  db: D1Database,
+  verified: VerifiedEmail,
+  timeZone?: string,
+  now = Date.now(),
+): Promise<{ id: number; created: boolean } | null> {
   const existing = await findUserByEmail(db, verified.email);
-  if (existing || verified.purpose !== "signup") return existing?.id ?? null;
+  if (existing || verified.purpose !== "signup") return existing ? { id: existing.id, created: false } : null;
 
   const webauthnId = randomBytes(32);
   const zone = validTimeZone(timeZone) ?? HOME_TIME_ZONE;
-  await db.batch([
+  const [inserted] = await db.batch([
     db
       .prepare(
         `INSERT INTO users (email, webauthn_user_id, created_at, verified_at, time_zone)
@@ -89,8 +103,19 @@ export async function userForEmail(db: D1Database, verified: VerifiedEmail, time
       .bind(verified.email, webauthnId, iso(now), iso(now), zone, verified.inviteHash, iso(now)),
     // Only spends the invite if the insert above happened.
     db
-      .prepare("UPDATE invites SET uses = uses + 1 WHERE code_hash = ? AND EXISTS (SELECT 1 FROM users WHERE webauthn_user_id = ?)")
+      .prepare(
+        "UPDATE invites SET uses = uses + 1 WHERE code_hash = ? AND EXISTS (SELECT 1 FROM users WHERE webauthn_user_id = ?)",
+      )
       .bind(verified.inviteHash, webauthnId),
   ]);
-  return (await findUserByEmail(db, verified.email))?.id ?? null;
+  const user = await findUserByEmail(db, verified.email);
+  return user ? { id: user.id, created: inserted.meta.changes === 1 } : null;
 }
+
+/** @internal */
+export const userForEmail = async (
+  db: D1Database,
+  verified: VerifiedEmail,
+  timeZone?: string,
+  now = Date.now(),
+): Promise<number | null> => (await resolveUserForEmail(db, verified, timeZone, now))?.id ?? null;

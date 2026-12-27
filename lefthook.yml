@@ -1,0 +1,13 @@
+pre-commit:
+  commands:
+    biome:
+      glob: "*.{ts,js,mjs,cjs,json,css}"
+      exclude: "(^|/)package-lock\\.json$"
+      run: npx biome check --no-errors-on-unmatched {staged_files}
+      fail_text: "Biome check failed. Run `npm run format` and `npm run lint` to fix."
+
+commit-msg:
+  commands:
+    conventional-commit:
+      run: node scripts/check-commits.mjs --file {1}
+      fail_text: "Commit message must follow Conventional Commits (e.g. `feat: add feature` or `fix(scope): fix bug`)."

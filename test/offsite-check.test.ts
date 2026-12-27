@@ -17,11 +17,16 @@ const file = (fileName: string, age: number, lock = 85, mode: string | null = "c
   action: "upload",
   fileName,
   uploadTimestamp: NOW - age * DAY,
-  fileRetention: { isClientAuthorizedToRead: true, value: { mode, retainUntilTimestamp: mode ? NOW + (lock - age) * DAY : null } },
+  fileRetention: {
+    isClientAuthorizedToRead: true,
+    value: { mode, retainUntilTimestamp: mode ? NOW + (lock - age) * DAY : null },
+  },
 });
-const copy = (age: number, lock?: number, mode?: string | null) => ["db.sql.gz.age", "manifest.json.age"].map((name) => file(`copy-${age}/${name}`, age, lock, mode));
+const copy = (age: number, lock?: number, mode?: string | null) =>
+  ["db.sql.gz.age", "manifest.json.age"].map((name) => file(`copy-${age}/${name}`, age, lock, mode));
 
-const list = (age: number, lock?: number, mode?: string | null) => file(`removals/day-${age}.removals.json.age`, age, lock, mode);
+const list = (age: number, lock?: number, mode?: string | null) =>
+  file(`removals/day-${age}.removals.json.age`, age, lock, mode);
 
 test("a recent, locked copy is fine, along with older ones", () => {
   expect(findProblems([list(1), ...copy(9), ...copy(40), ...copy(88)], NOW)).toEqual([]);
@@ -34,7 +39,16 @@ test("notices a missing, unfinished or late copy", () => {
 });
 
 test("notices files that aren't locked, or are locked for the wrong time", () => {
-  for (const files of [copy(9, 85, null), copy(9, 1), copy(9, 850), copy(9, 85, "governance"), copy(9, 80), copy(9, 83.9), copy(9, 86.1)]) expect(findProblems([list(1), ...files], NOW)[0]).toContain("85 days: 2.");
+  for (const files of [
+    copy(9, 85, null),
+    copy(9, 1),
+    copy(9, 850),
+    copy(9, 85, "governance"),
+    copy(9, 80),
+    copy(9, 83.9),
+    copy(9, 86.1),
+  ])
+    expect(findProblems([list(1), ...files], NOW)[0]).toContain("85 days: 2.");
   expect(findProblems([list(1), ...copy(9, 84.5), ...copy(8, 85.5)], NOW)).toEqual([]);
   const unreadable = copy(9).map((f) => ({ ...f, fileRetention: { isClientAuthorizedToRead: false, value: null } }));
   expect(findProblems([list(1), ...unreadable], NOW)[0]).toContain("aren't locked");
@@ -47,9 +61,16 @@ test("notices files kept past the promise on the privacy page", () => {
 test("notices a missing, late or unlocked removal list, and never takes one for a copy", () => {
   expect(findProblems(copy(1), NOW)).toEqual(["Backblaze has no list of removed accounts."]);
   expect(findProblems([...copy(1), list(3), list(4)], NOW)).toEqual([]);
-  expect(findProblems([...copy(1), list(3.1), list(9)], NOW)).toEqual([expect.stringContaining("The newest list of removed accounts is from 2027-02-07")]);
-  for (const bad of [list(1, 85, null), list(1, 1), list(1, 100)]) expect(findProblems([...copy(1), list(2), bad], NOW)).toEqual([expect.stringContaining("list of removed accounts isn't locked")]);
-  expect(findProblems([...copy(1), list(1), list(90)], NOW)).toEqual([expect.stringContaining("more than 89 days old: 1.")]);
+  expect(findProblems([...copy(1), list(3.1), list(9)], NOW)).toEqual([
+    expect.stringContaining("The newest list of removed accounts is from 2027-02-07"),
+  ]);
+  for (const bad of [list(1, 85, null), list(1, 1), list(1, 100)])
+    expect(findProblems([...copy(1), list(2), bad], NOW)).toEqual([
+      expect.stringContaining("list of removed accounts isn't locked"),
+    ]);
+  expect(findProblems([...copy(1), list(1), list(90)], NOW)).toEqual([
+    expect.stringContaining("more than 89 days old: 1."),
+  ]);
   expect(findProblems([list(1)], NOW)).toEqual(["Backblaze has no finished copy."]);
 });
 
@@ -97,13 +118,23 @@ test("does nothing while it's off", async () => {
 
 const answers = (capabilities: string[]) =>
   vi.fn(async (url: string, init: RequestInit) => {
-    if (url.endsWith("/b2_authorize_account")) return Response.json({ authorizationToken: "t", apiInfo: { storageApi: { apiUrl: "https://b2.test", allowed: { capabilities, buckets: [{ id: "bucket" }] } } } });
-    return Response.json(JSON.parse(init.body as string).startFileName ? { files: copy(2), nextFileName: null, nextFileId: null } : { files: copy(1), nextFileName: "n", nextFileId: "i" });
+    if (url.endsWith("/b2_authorize_account"))
+      return Response.json({
+        authorizationToken: "t",
+        apiInfo: { storageApi: { apiUrl: "https://b2.test", allowed: { capabilities, buckets: [{ id: "bucket" }] } } },
+      });
+    return Response.json(
+      JSON.parse(init.body as string).startFileName
+        ? { files: copy(2), nextFileName: null, nextFileId: null }
+        : { files: copy(1), nextFileName: "n", nextFileId: "i" },
+    );
   }) as unknown as typeof fetch;
 const config = { DB: null as never, B2_BUCKET_ID: "bucket", B2_CHECK_KEY_ID: "id", B2_CHECK_KEY: "k" };
 
 test("reads every page, with a key that can only list", async () => {
   expect(await readFiles(config, answers(["readFileRetentions", "listFiles"]))).toHaveLength(4);
-  await expect(readFiles(config, answers(["readFileRetentions", "listFiles", "readFiles"]))).rejects.toThrow("should only have");
+  await expect(readFiles(config, answers(["readFileRetentions", "listFiles", "readFiles"]))).rejects.toThrow(
+    "should only have",
+  );
   await expect(readFiles({ ...config, B2_CHECK_KEY: undefined })).rejects.toThrow("isn't set");
 });

@@ -2,7 +2,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FAVICON } from "../src/shared/brand";
 
-const files = ["public/brand", "public/brand/logo"].flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".svg")).map((f) => `${dir}/${f}`));
+const files = ["public/brand", "public/brand/logo"].flatMap((dir) =>
+  readdirSync(dir)
+    .filter((f) => f.endsWith(".svg"))
+    .map((f) => `${dir}/${f}`),
+);
 
 describe("logo files", () => {
   // Safari draws masks and clip paths at low resolution, which smeared the bean.
@@ -11,6 +15,8 @@ describe("logo files", () => {
   });
 
   it("uses one version for the logo URLs and the manifest", () => {
-    expect(readFileSync("public/manifest.webmanifest", "utf8")).toContain(`app-icon.svg${FAVICON.slice(FAVICON.indexOf("?"))}"`);
+    expect(readFileSync("public/manifest.webmanifest", "utf8")).toContain(
+      `app-icon.svg${FAVICON.slice(FAVICON.indexOf("?"))}"`,
+    );
   });
 });

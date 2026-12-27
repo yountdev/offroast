@@ -18,7 +18,10 @@ const storage = (map: Map<string, string>) => ({
   removeItem: (k: string) => void map.delete(k),
 });
 let tab: Map<string, string>;
-const newTab = () => vi.stubGlobal("sessionStorage", storage((tab = new Map())));
+const newTab = () => {
+  tab = new Map();
+  return vi.stubGlobal("sessionStorage", storage(tab));
+};
 
 beforeEach(() => {
   local.clear();
@@ -50,12 +53,19 @@ test("sends the name once, however many tabs and sign-ins follow", async () => {
   newTab();
   await renameSavedPasskeys(FIRST, "mine");
   await renameSavedPasskeys(SECOND, "mine");
-  expect(signal.mock.calls).toEqual([[{ rpId: "coffee.example.com", userId: "QQ", name: "Off Roast 7KQ2", displayName: "Off Roast 7KQ2" }]]);
+  expect(signal.mock.calls).toEqual([
+    [{ rpId: "coffee.example.com", userId: "QQ", name: "Off Roast 7KQ2", displayName: "Off Roast 7KQ2" }],
+  ]);
   expect(passkeyAccount).toHaveBeenCalledTimes(1);
 });
 
 test("sends it once for each of two accounts, and again if the name changes", async () => {
-  for (const [at, account] of [[FIRST, MINE], [SECOND, THEIRS], [FIRST, MINE], [SECOND, THEIRS]] as const) {
+  for (const [at, account] of [
+    [FIRST, MINE],
+    [SECOND, THEIRS],
+    [FIRST, MINE],
+    [SECOND, THEIRS],
+  ] as const) {
     newTab();
     passkeyAccount.mockResolvedValue({ data: account });
     await renameSavedPasskeys(at, account.code);
@@ -69,10 +79,12 @@ test("sends it once for each of two accounts, and again if the name changes", as
 });
 
 test("sends it once when several tabs open together", async () => {
-  await Promise.all([1, 2, 3].map(() => {
-    newTab();
-    return renameSavedPasskeys(FIRST, "mine");
-  }));
+  await Promise.all(
+    [1, 2, 3].map(() => {
+      newTab();
+      return renameSavedPasskeys(FIRST, "mine");
+    }),
+  );
   expect(signal).toHaveBeenCalledTimes(1);
 });
 
@@ -129,7 +141,12 @@ test.each([
 });
 
 test.each(["getItem", "setItem"] as const)("shows no notice when storage is blocked (%s)", async (method) => {
-  vi.stubGlobal("localStorage", { ...storage(local), [method]: () => { throw new DOMException("blocked", "SecurityError"); } });
+  vi.stubGlobal("localStorage", {
+    ...storage(local),
+    [method]: () => {
+      throw new DOMException("blocked", "SecurityError");
+    },
+  });
   await expect(renameSavedPasskeys(FIRST, "mine")).resolves.toBeUndefined();
   expect(signal).not.toHaveBeenCalled();
   expect(() => forgetPasskeyRenames()).not.toThrow();

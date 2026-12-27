@@ -4,7 +4,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { PreviewState } from "../../src/lib/preview";
 
 // A database that says sign-ups are closed, so a page that uses the preview's answer looks different.
-vi.mock("cloudflare:workers", () => ({ env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } } }));
+vi.mock("cloudflare:workers", () => ({
+  env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } },
+}));
 
 const preview: PreviewState = { signups: "open", paused: false, emailLink: "code", newAccount: false };
 
@@ -13,7 +15,10 @@ async function render(page: string, built: boolean, locals: object = { preview }
   const { default: Page } = await import(/* @vite-ignore */ `../../src/pages/${page}.astro`);
   const container = await AstroContainer.create();
   container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
-  return container.renderToString(Page, { locals: { session: null, ...locals } as never, request: new Request("https://offroast.example/") });
+  return container.renderToString(Page, {
+    locals: { session: null, ...locals } as never,
+    request: new Request("https://offroast.example/"),
+  });
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -21,8 +26,8 @@ afterEach(() => vi.unstubAllGlobals());
 test("sign-in pages ignore preview values in a normal build", async () => {
   expect(await render("signup", true)).not.toContain("Sign-ups are closed");
   expect(await render("signup", false)).toContain("Sign-ups are closed");
-  expect(await render("login/email", true)).toContain("Your sign-in code");
-  expect(await render("login/email", false)).toContain("Open the link from your email");
+  expect(await render("login/email", true)).toContain("Go back to where you asked");
+  expect(await render("login/email", false)).toContain("Open the link or use the code");
   expect(await render("login", true)).toContain("Create an account");
   expect(await render("login", false)).not.toContain("Create an account");
 });

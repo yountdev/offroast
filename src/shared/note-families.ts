@@ -15,7 +15,8 @@ const NOTES: Record<Family, string> = {
 };
 
 /** These have no family of their own, and would drown out a fruit in the same note: "Blueberry wine". */
-const NO_FAMILY = "alcohol, beer, boozy, bourbon, brandy, champagne, cider, cocktail, cognac, ferment, fermented, funk, funky, gin, liqueur, port, rum, sangria, sherry, sour beer, vinegar, whiskey, whisky, wine, winey";
+const NO_FAMILY =
+  "alcohol, beer, boozy, bourbon, brandy, champagne, cider, cocktail, cognac, ferment, fermented, funk, funky, gin, liqueur, port, rum, sangria, sherry, sour beer, vinegar, whiskey, whisky, wine, winey";
 
 /** Only has to treat a name and its plural alike, so "Hibiscus" can lose its s too. */
 const singular = (word: string) => {
@@ -43,9 +44,13 @@ const key = (name: string) => words(name).join("");
 
 const KNOWN = new Map<string, Family | null>([
   ...NO_FAMILY.split(", ").map((name) => [key(name), null] as const),
-  ...(Object.entries(NOTES) as [Family, string][]).flatMap(([family, names]) => names.split(", ").map((name) => [key(name), family] as const)),
+  ...(Object.entries(NOTES) as [Family, string][]).flatMap(([family, names]) =>
+    names.split(", ").map((name) => [key(name), family] as const),
+  ),
 ]);
-const LONGEST = Math.max(...[NO_FAMILY, ...Object.values(NOTES)].flatMap((names) => names.split(", ").map((name) => words(name).length)));
+const LONGEST = Math.max(
+  ...[NO_FAMILY, ...Object.values(NOTES)].flatMap((names) => names.split(", ").map((name) => words(name).length)),
+);
 
 /** The family for a new note, or null when it isn't clear. Every part it knows has to agree, since blank is better than wrong. */
 export function noteFamily(name: string): Family | null {

@@ -46,7 +46,7 @@ Local data moved to `.cloudflare/state` and starts empty. Existing local data st
 
 ## Deploy
 
-GitHub Actions checks, tests and builds every push and pull request with the [`cf` CLI](https://developers.cloudflare.com/cf/). Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `offroast` and `offroast-backup` Workers. The Workers are configured in [`cloudflare.config.ts`](cloudflare.config.ts) and [`workers/backup/cloudflare.config.ts`](workers/backup/cloudflare.config.ts).
+GitHub Actions checks, tests and builds every push and pull request with the [`cf` CLI](https://developers.cloudflare.com/cf/) ([`ci.yml`](.github/workflows/ci.yml)). Pull requests with the `preview` label get their own Cloudflare preview ([`preview.yml`](.github/workflows/preview.yml)), which is deleted when the pull request closes or loses the label ([`preview-cleanup.yml`](.github/workflows/preview-cleanup.yml)). Pushes to `main` run the checks again, then apply D1 migrations and deploy the `offroast` and `offroast-backup` Workers ([`deploy.yml`](.github/workflows/deploy.yml)). The Workers are configured in [`cloudflare.config.ts`](cloudflare.config.ts) and [`workers/backup/cloudflare.config.ts`](workers/backup/cloudflare.config.ts).
 
 The `production` environment needs these secrets:
 
@@ -72,6 +72,7 @@ Set these Worker secrets with `cf workers secrets update NAME --worker offroast`
 | `TURNSTILE_SECRET_KEY` | Checks the Turnstile spam test on the email sign-in form. Without it, email sign-in is refused everywhere but `localhost`. Its site key is `TURNSTILE_SITE_KEY` in `cloudflare.config.ts`, and the widget has to allow the site's domain. Turnstile's test keys don't work, because they don't report the site or form |
 | `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
+| `ACTIVITYSMITH_API_KEY` | Optional ActivitySmith API key for count-only operator push alerts, metadata, action buttons and backup/quota Live Activities. Set on `offroast` and `offroast-backup` |
 
 ## Sign-ups
 

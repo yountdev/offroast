@@ -1,24 +1,54 @@
-import { definitions, type DataContext } from "../actions/definitions";
+import type { DataContext } from "../actions/definitions";
 import { installDemo, type actions } from "../lib/client";
 import { OWNER_ID } from "../lib/auth/users";
 import { localToday } from "../shared/dates";
 import { StaleDemoError, type open } from "./database";
 
-export function connect(store: Awaited<ReturnType<typeof open>>) {
+const GROUPS = ["bags", "notes", "options", "stats", "settings", "pricing"] as const;
+const READ_ACTIONS = new Set(["get", "list", "rest", "orders", "getOrder", "subscriptions"]);
+
+type Definitions = typeof import("../actions/definitions").definitions;
+type DefinitionEntry = {
+  input?: {
+    safeParse: (
+      value: unknown,
+    ) => { success: true; data: unknown } | { success: false; error: { issues: { message: string }[] } };
+  };
+  handler: (input: never, ctx: DataContext) => Promise<unknown>;
+};
+
+export function connect(
+  store: Awaited<ReturnType<typeof open>>,
+  loadDefinitions: () => Promise<Definitions> = () => import("../actions/definitions").then((m) => m.definitions),
+) {
   const unavailable = async () => ({ ok: false as const, reason: "Product photos are unavailable in the demo." });
-  const local = Object.fromEntries(
-    Object.entries(definitions).map(([name, group]) => [
-      name,
-      Object.fromEntries(
-        Object.entries(group).map(([key, def]) => [
-          key,
-          async (input: unknown) => {
+  let pending: Promise<Definitions> | undefined;
+  const getDefinitions = () => {
+    if (!pending) {
+      pending = loadDefinitions().catch((error) => {
+        pending = undefined;
+        throw error;
+      });
+    }
+    return pending;
+  };
+  const groupProxy = (name: (typeof GROUPS)[number]) =>
+    new Proxy<Record<string, (input?: unknown) => Promise<{ data: unknown } | { error: { message: string } }>>>(
+      {},
+      {
+        get(_target, key) {
+          if (typeof key !== "string" || key === "then") return undefined;
+          return async (input: unknown) => {
             try {
+              const defs = await getDefinitions();
+              const group = defs[name] as Record<string, DefinitionEntry>;
+              const def = Object.hasOwn(group, key) ? group[key] : undefined;
+              if (!def) throw new Error(`Unknown action: ${name}.${key}`);
               const parsed = def.input?.safeParse(input);
               if (parsed && !parsed.success) throw new Error(parsed.error.issues[0].message);
               const run = (db: D1Database) => {
-                const remove = async (key: string) => {
-                  await db.prepare("DELETE FROM photos WHERE key=?").bind(key).run();
+                const remove = async (photoKey: string) => {
+                  await db.prepare("DELETE FROM photos WHERE key=?").bind(photoKey).run();
                 };
                 const ctx: DataContext = {
                   db,
@@ -28,25 +58,28 @@ export function connect(store: Awaited<ReturnType<typeof open>>) {
                     scrape: unavailable,
                     listUrls: unavailable,
                     storeFromUrl: unavailable,
-                    async remove(db, userId, id, key) {
-                      await db.prepare("UPDATE bags SET image_key=NULL WHERE user_id=? AND id=?").bind(userId, id).run();
-                      if (key) await remove(key);
+                    async remove(db, userId, id, photoKey) {
+                      await db
+                        .prepare("UPDATE bags SET image_key=NULL WHERE user_id=? AND id=?")
+                        .bind(userId, id)
+                        .run();
+                      if (photoKey) await remove(photoKey);
                     },
                   },
                 };
                 return def.handler(parsed?.data as never, ctx);
               };
-              const data = ["get", "list", "rest", "orders", "getOrder", "subscriptions"].includes(key) ? await run(store.db) : await store.write<unknown>(run);
+              const data = READ_ACTIONS.has(key) ? await run(store.db) : await store.write<unknown>(run);
               return { data };
             } catch (error) {
               return { error: { message: error instanceof Error ? error.message : "Unable to save changes." } };
             }
-          },
-        ]),
-      ),
-    ]),
-  );
-  installDemo(local as typeof actions, async (id, file) => {
+          };
+        },
+      },
+    );
+  const local = Object.fromEntries(GROUPS.map((name) => [name, groupProxy(name)]));
+  installDemo(local as unknown as typeof actions, async (id, file) => {
     if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type) || file.size > 5 * 1024 * 1024)
       return new Response("Choose an image under 5 MB.", { status: 400 });
     try {

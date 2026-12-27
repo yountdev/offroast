@@ -96,7 +96,10 @@ it("focuses the first invalid milestone on save and never writes invalid windows
   render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
   const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
   const save = screen.getByRole("button", { name: "Save" });
-  for (const [value, message] of [["", "0 to 730"], ["50", "on or after day 56"]]) {
+  for (const [value, message] of [
+    ["", "0 to 730"],
+    ["50", "on or after day 56"],
+  ]) {
     await fireEvent.input(peakEnd, { target: { value } });
     await fireEvent.click(save);
     expect(document.activeElement).toBe(peakEnd);

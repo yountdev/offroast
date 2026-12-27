@@ -2,8 +2,24 @@ import { recordEvent } from "../src/lib/auth/events";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { networkOf, passesTurnstile, withinSignInLimit } from "../src/lib/auth/abuse";
 import { sha256 } from "../src/lib/auth/crypto";
-import { checkLoginToken, consumeLoginToken, emailSignIn, issueLoginCode, issueLoginToken, redeemLoginCode } from "../src/lib/auth/email-link";
-import { authenticationOptions, deletePasskey, NAMED_SINCE, passkeyAccount, passkeyRenameCode, registerPasskey, registrationOptions, renameCode, verifyPasskey } from "../src/lib/auth/passkeys";
+import {
+  checkLoginToken,
+  consumeLoginToken,
+  emailSignIn,
+  issueLoginToken,
+  redeemLoginCode,
+} from "../src/lib/auth/email-link";
+import {
+  authenticationOptions,
+  deletePasskey,
+  NAMED_SINCE,
+  passkeyAccount,
+  passkeyRenameCode,
+  registerPasskey,
+  registrationOptions,
+  renameCode,
+  verifyPasskey,
+} from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
@@ -26,22 +42,49 @@ const OWNER = "owner@example.com";
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
 const send = vi.fn(async (_: { to: string; subject: string; text: string }) => ({}));
-const env = () => ({ DB: db(), EMAIL: { send } as unknown as SendEmail, MAIL_FROM: "coffee@example.com", ORIGIN: "https://coffee.example.com" });
+const env = () => ({
+  DB: db(),
+  EMAIL: { send } as unknown as SendEmail,
+  MAIL_FROM: "coffee@example.com",
+  ORIGIN: "https://coffee.example.com",
+});
 
-beforeAll(async () => void (d1 = await localD1()), 60_000);
+beforeAll(async () => {
+  d1 = await localD1();
+}, 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
-  await db().batch(["DELETE FROM usage_counters", "DELETE FROM login_tokens", "DELETE FROM invites", "DELETE FROM passkeys", "DELETE FROM sessions", "DELETE FROM settings WHERE user_id = 0", "DELETE FROM users WHERE id > 1"].map((sql) => db().prepare(sql)));
+  await db().batch(
+    [
+      "DELETE FROM usage_counters",
+      "DELETE FROM login_tokens",
+      "DELETE FROM invites",
+      "DELETE FROM passkeys",
+      "DELETE FROM sessions",
+      "DELETE FROM settings WHERE user_id = 0",
+      "DELETE FROM users WHERE id > 1",
+    ].map((sql) => db().prepare(sql)),
+  );
 });
 
-const mode = (value: string) => db().prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(value).run();
+const mode = (value: string) =>
+  db()
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(value)
+    .run();
 const invite = async (code: string, uses = 1, expires: string | null = null) =>
-  db().prepare("INSERT INTO invites (code_hash, max_uses, expires_at, created_at) VALUES (?, ?, ?, '')").bind(await hashInvite(code), uses, expires).run();
-const users = async () => (await db().prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>())!.n;
+  db()
+    .prepare("INSERT INTO invites (code_hash, max_uses, expires_at, created_at) VALUES (?, ?, ?, '')")
+    .bind(await hashInvite(code), uses, expires)
+    .run();
+const users = async () =>
+  (await db().prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>())!.n;
 const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
   emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
-const linkToken = () => decodeURIComponent(/t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
+const linkToken = () => decodeURIComponent(/#t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
 const follow = async (now = T0) => (await consumeLoginToken(db(), linkToken(), "browser", now))!;
 
 describe("who gets an email", () => {
@@ -94,7 +137,10 @@ describe("creating an account", () => {
     expect(await users()).toBe(1);
     const id = (await userForEmail(db(), await follow(), "Europe/Paris"))!;
     expect(id).toBeGreaterThan(OWNER_ID);
-    const row = await db().prepare("SELECT time_zone, length(webauthn_user_id) AS n FROM users WHERE id = ?").bind(id).first();
+    const row = await db()
+      .prepare("SELECT time_zone, length(webauthn_user_id) AS n FROM users WHERE id = ?")
+      .bind(id)
+      .first();
     expect(row).toEqual({ time_zone: "Europe/Paris", n: 32 });
     expect((await getSettings(db(), id)).price_tracking).toBe(false);
     expect(await loadQueue(db(), id, "2026-12-10")).toMatchObject({ onHand: [], isNew: true });
@@ -126,7 +172,10 @@ describe("creating an account", () => {
     expect(send).toHaveBeenCalledTimes(2);
     const inviteHash = await hashInvite("ABCD-2345");
     const signup = (email: string): VerifiedEmail => ({ email, purpose: "signup", inviteHash });
-    const made = await Promise.all([userForEmail(db(), signup(NEW), undefined, T0), userForEmail(db(), signup("second@example.com"), undefined, T0)]);
+    const made = await Promise.all([
+      userForEmail(db(), signup(NEW), undefined, T0),
+      userForEmail(db(), signup("second@example.com"), undefined, T0),
+    ]);
     expect(made.filter(Boolean)).toHaveLength(1);
     expect(await db().prepare("SELECT uses FROM invites").first("uses")).toBe(1);
     expect(await emailPurpose(db(), "third@example.com", "ABCD-2345", T0)).toBeNull();
@@ -140,17 +189,23 @@ describe("creating an account", () => {
 });
 
 test("a token made for something else never signs anyone in", async () => {
-  const token = (await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0))!;
-  const code = (await issueLoginCode(db(), token, T0))!;
-  await db().prepare("UPDATE login_tokens SET purpose = 'change_email' WHERE token_hash = ?").bind(await sha256(token)).run();
+  const { token, code } = (await issueLoginToken(
+    db(),
+    { email: OWNER, purpose: "signin", inviteHash: null },
+    "browser",
+    T0,
+  ))!;
+  await db()
+    .prepare("UPDATE login_tokens SET purpose = 'change_email' WHERE token_hash = ?")
+    .bind(await sha256(token))
+    .run();
   expect(await checkLoginToken(db(), token, "browser", T0)).toBe("expired");
   expect(await consumeLoginToken(db(), token, "browser", T0)).toBeNull();
   expect(await redeemLoginCode(db(), code, "browser", T0)).toBe("expired");
 });
 
 test("parallel guesses still lock a code after 5 tries", async () => {
-  const token = (await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0))!;
-  await issueLoginCode(db(), token, T0);
+  await issueLoginToken(db(), { email: OWNER, purpose: "signin", inviteHash: null }, "browser", T0);
   const results = await Promise.all(Array.from({ length: 12 }, () => redeemLoginCode(db(), "ZZZZZZZ", "browser", T0)));
   expect(results.filter((r) => r === "wrong")).toHaveLength(5);
 });
@@ -167,16 +222,20 @@ describe("passkeys", () => {
     const theirs = authenticator(rp.rpID, ORIGIN);
     const options = await registrationOptions(db(), OWNER_ID, rp);
     expect(options.user).toMatchObject({ id: Buffer.from("owner").toString("base64url") });
-    expect(await registerPasskey(db(), rp, mine.register(options.challenge), "Mac", OWNER_ID)).toMatchObject({ name: "Mac" });
+    expect(await registerPasskey(db(), rp, mine.register(options.challenge), "Mac", OWNER_ID)).toMatchObject({
+      name: "Mac",
+    });
     const second = await registrationOptions(db(), other, rp);
     expect(second.excludeCredentials).toEqual([]);
     expect(await registerPasskey(db(), rp, theirs.register(second.challenge), "Phone", other)).not.toBeNull();
 
-    const signIn = async (key: typeof mine) => verifyPasskey(db(), rp, key.signIn((await authenticationOptions(db(), rp)).challenge));
+    const signIn = async (key: typeof mine) =>
+      verifyPasskey(db(), rp, key.signIn((await authenticationOptions(db(), rp)).challenge));
     expect(await signIn(mine)).toBe(OWNER_ID);
     expect(await signIn(theirs)).toBe(other);
 
-    const read = (token: string) => readBearerSession(db(), new Request(ORIGIN, { headers: { Authorization: `Bearer ${token}` } }));
+    const read = (token: string) =>
+      readBearerSession(db(), new Request(ORIGIN, { headers: { Authorization: `Bearer ${token}` } }));
     const [here, there] = await Promise.all([1, 2].map(() => createBearerSession(db(), OWNER_ID, "email", null)));
     const keep = (await read(here.token))!.idHash;
     expect(await deletePasskey(db(), other, mine.id, "")).toBeNull();
@@ -227,7 +286,9 @@ describe("passkeys", () => {
     const add = async (user: number, at: string) => {
       const now = Date.parse(at);
       const { challenge } = await registrationOptions(db(), user, rp, now);
-      expect(await registerPasskey(db(), rp, authenticator(rp.rpID, ORIGIN).register(challenge), "x", user, now)).not.toBeNull();
+      expect(
+        await registerPasskey(db(), rp, authenticator(rp.rpID, ORIGIN).register(challenge), "x", user, now),
+      ).not.toBeNull();
     };
     expect(await passkeyRenameCode(db(), OWNER_ID)).toBeNull();
     await add(OWNER_ID, NAMED_SINCE);
@@ -251,7 +312,13 @@ describe("passkeys", () => {
 
   test("a sign-in challenge works once", async () => {
     const key = authenticator(rp.rpID, ORIGIN);
-    await registerPasskey(db(), rp, key.register((await registrationOptions(db(), OWNER_ID, rp)).challenge), "x", OWNER_ID);
+    await registerPasskey(
+      db(),
+      rp,
+      key.register((await registrationOptions(db(), OWNER_ID, rp)).challenge),
+      "x",
+      OWNER_ID,
+    );
     const { challenge } = await authenticationOptions(db(), rp);
     expect(await verifyPasskey(db(), rp, key.signIn(challenge))).toBe(OWNER_ID);
     expect(await verifyPasskey(db(), rp, key.signIn(challenge))).toBeNull();
@@ -261,8 +328,11 @@ describe("passkeys", () => {
 test("signing out other devices leaves this one and other users alone", async () => {
   await mode("open");
   const other = (await userForEmail(db(), { email: NEW, purpose: "signup", inviteHash: null }))!;
-  const read = (token: string) => readBearerSession(db(), new Request(ORIGIN, { headers: { Authorization: `Bearer ${token}` } }));
-  const [here, there, theirs] = await Promise.all([OWNER_ID, OWNER_ID, other].map((id) => createBearerSession(db(), id, "email", null)));
+  const read = (token: string) =>
+    readBearerSession(db(), new Request(ORIGIN, { headers: { Authorization: `Bearer ${token}` } }));
+  const [here, there, theirs] = await Promise.all(
+    [OWNER_ID, OWNER_ID, other].map((id) => createBearerSession(db(), id, "email", null)),
+  );
   await endOtherSessions(db(), OWNER_ID, (await read(here.token))!.idHash);
   expect(await read(here.token)).toMatchObject({ userId: OWNER_ID });
   expect(await read(there.token)).toBeNull();
@@ -270,7 +340,14 @@ test("signing out other devices leaves this one and other users alone", async ()
 });
 
 test("only a recent sign-in counts for sensitive actions", () => {
-  const session = { idHash: "", userId: 1, timeZone: "UTC", method: "email" as const, createdAt: new Date(T0).toISOString(), expiresAt: "" };
+  const session = {
+    idHash: "",
+    userId: 1,
+    timeZone: "UTC",
+    method: "email" as const,
+    createdAt: new Date(T0).toISOString(),
+    expiresAt: "",
+  };
   expect(signedInRecently(session, T0 + 14 * MIN)).toBe(true);
   expect(signedInRecently(session, T0 + 16 * MIN)).toBe(false);
 });
@@ -278,7 +355,10 @@ test("only a recent sign-in counts for sensitive actions", () => {
 test("the network limit uses a hashed address", async () => {
   const limit = vi.fn(async (_: { key: string }) => ({ success: false }));
   const passkeys = vi.fn(async () => ({ success: true }));
-  const limiters = { EMAIL_LIMITER: { limit } as unknown as RateLimit, SIGN_IN_LIMITER: { limit: passkeys } as unknown as RateLimit };
+  const limiters = {
+    EMAIL_LIMITER: { limit } as unknown as RateLimit,
+    SIGN_IN_LIMITER: { limit: passkeys } as unknown as RateLimit,
+  };
   const request = new Request(ORIGIN, { headers: { "cf-connecting-ip": "203.0.113.9" } });
   expect(await withinSignInLimit(limiters, request, "email")).toBe(false);
   expect(passkeys).not.toHaveBeenCalled();
@@ -310,11 +390,18 @@ describe("Turnstile", () => {
     expect(await passesTurnstile("s", undefined, rp, answer(good))).toBe(false);
     expect(await passesTurnstile("s", "t", rp, answer(good))).toBe(true);
     expect(await passesTurnstile("s", "t", rp, answer({ ...good, success: false }))).toBe(false);
-    expect(await passesTurnstile("s", "t", rp, (async () => Promise.reject(new Error("down"))) as typeof fetch)).toBe(false);
+    expect(await passesTurnstile("s", "t", rp, (async () => Promise.reject(new Error("down"))) as typeof fetch)).toBe(
+      false,
+    );
   });
 
   test("refuses a token from another site or form", async () => {
-    for (const wrong of [{ hostname: "evil.example.com" }, { hostname: undefined }, { action: "comment" }, { action: undefined }]) {
+    for (const wrong of [
+      { hostname: "evil.example.com" },
+      { hostname: undefined },
+      { action: "comment" },
+      { action: undefined },
+    ]) {
       expect(await passesTurnstile("s", "t", rp, answer({ ...good, ...wrong }))).toBe(false);
     }
     const two = { ...rp, origins: ["https://other.example.com", ORIGIN] };
@@ -333,7 +420,10 @@ test("IPv6 addresses are limited by network", () => {
 test("sign-up emails have no overall cap, and don't use up members' sign-in emails", async () => {
   await mode("open");
   // One email short of the limit members share.
-  await db().prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)").bind(`email:0:${new Date().toISOString().slice(0, 13)}`, LIMITS.emailsPerHour - 1).run();
+  await db()
+    .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
+    .bind(`email:0:${new Date().toISOString().slice(0, 13)}`, LIMITS.emailsPerHour - 1)
+    .run();
   for (let i = 0; i < 25; i++) await ask(`s${i}@example.com`);
   expect(send).toHaveBeenCalledTimes(25);
   await ask(OWNER);

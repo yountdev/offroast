@@ -12,8 +12,11 @@ import { moduleGraph } from "./src/integrations/module-graph.mjs";
 const info = buildInfo();
 // The only inline scripts the pages contain: Astro's own, plus the one in Base.astro.
 const sha256 = (/** @type {string} */ text) => createHash("sha256").update(text).digest("base64");
-const runtime = (/** @type {string} */ file) => import(`@astrojs/runtime/_internal/${file}.prebuilt.js`).then((m) => m.default);
-const scripts = await Promise.all(["server/astro-island", "client/load", "client/visible", "client/idle", "client/media", "client/only"].map(runtime));
+const runtime = (/** @type {string} */ file) =>
+  import(`@astrojs/runtime/_internal/${file}.prebuilt.js`).then((m) => m.default);
+const scripts = await Promise.all(
+  ["server/astro-island", "client/load", "client/visible", "client/idle", "client/media", "client/only"].map(runtime),
+);
 const scriptHashes = [JS_FLAG, ...scripts].map(sha256);
 
 const preview = process.env.PREVIEW_PR ? { pr: process.env.PREVIEW_PR, sha: process.env.PREVIEW_SHA ?? "" } : null;

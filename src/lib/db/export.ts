@@ -26,7 +26,14 @@ export interface ExportFile {
   tags?: { id: number; kind: string; name: string; family: string | null }[];
   bags?: Record<string, unknown>[];
   bag_tags?: { bag_id: number; tag_id: number; position: number | null }[];
-  freezes?: { id: number; bag_id: number; started_on: string; ended_on: string | null; state_before: string; mode: string }[];
+  freezes?: {
+    id: number;
+    bag_id: number;
+    started_on: string;
+    ended_on: string | null;
+    state_before: string;
+    mode: string;
+  }[];
   bag_notes?: { id: number; bag_id: number; body: string; created_at: string }[];
   sellers?: { id: number; name: string }[];
   subscriptions?: Record<string, unknown>[];
@@ -61,7 +68,12 @@ export type FullExportFile = ExportFile & Required<Omit<ExportFile, "partial">>;
 
 export function buildExport(db: D1Database, userId: number, now?: Date): Promise<FullExportFile>;
 export function buildExport(db: D1Database, userId: number, now: Date, opts: ExportOptions): Promise<ExportFile>;
-export async function buildExport(db: D1Database, userId: number, now = new Date(), opts: ExportOptions = {}): Promise<ExportFile> {
+export async function buildExport(
+  db: D1Database,
+  userId: number,
+  now = new Date(),
+  opts: ExportOptions = {},
+): Promise<ExportFile> {
   const has = (s: ExportSection) => !opts.sections || opts.sections.includes(s);
   const rows = <T>(r: D1Result) => r.results as unknown as T[];
   const file: ExportFile = { format: "offroast", version: 1, exported_at: now.toISOString() };
@@ -69,10 +81,17 @@ export async function buildExport(db: D1Database, userId: number, now = new Date
 
   const queries: [keyof ExportFile, D1PreparedStatement][] = [];
   if (has("places")) {
-    queries.push(["roasters", db.prepare("SELECT id, name, rest_min_days FROM roasters WHERE user_id = ? ORDER BY id").bind(userId)]);
+    queries.push([
+      "roasters",
+      db.prepare("SELECT id, name, rest_min_days FROM roasters WHERE user_id = ? ORDER BY id").bind(userId),
+    ]);
     queries.push(["origins", db.prepare("SELECT id, name FROM origins WHERE user_id = ? ORDER BY id").bind(userId)]);
   }
-  if (has("tags")) queries.push(["tags", db.prepare("SELECT id, kind, name, family FROM tags WHERE user_id = ? ORDER BY id").bind(userId)]);
+  if (has("tags"))
+    queries.push([
+      "tags",
+      db.prepare("SELECT id, kind, name, family FROM tags WHERE user_id = ? ORDER BY id").bind(userId),
+    ]);
   if (has("bags")) {
     const { where, binds } = bagFilter(userId, opts);
     const inBags = `WHERE bag_id IN (SELECT id FROM bags ${where})`;
@@ -85,27 +104,41 @@ export async function buildExport(db: D1Database, userId: number, now = new Date
         )
         .bind(...binds),
     ]);
-    queries.push(["bag_tags", db.prepare(`SELECT bag_id, tag_id, position FROM bag_tags ${inBags} ORDER BY bag_id, tag_id`).bind(...binds)]);
+    queries.push([
+      "bag_tags",
+      db.prepare(`SELECT bag_id, tag_id, position FROM bag_tags ${inBags} ORDER BY bag_id, tag_id`).bind(...binds),
+    ]);
     queries.push([
       "freezes",
       db
-        .prepare(`SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ${inBags} ORDER BY bag_id, id`)
+        .prepare(
+          `SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ${inBags} ORDER BY bag_id, id`,
+        )
         .bind(...binds),
     ]);
-    queries.push(["bag_notes", db.prepare(`SELECT id, bag_id, body, created_at FROM bag_notes ${inBags} ORDER BY bag_id, id`).bind(...binds)]);
+    queries.push([
+      "bag_notes",
+      db.prepare(`SELECT id, bag_id, body, created_at FROM bag_notes ${inBags} ORDER BY bag_id, id`).bind(...binds),
+    ]);
   }
 
   if (has("prices")) {
     queries.push(["sellers", db.prepare("SELECT id, name FROM sellers WHERE user_id = ? ORDER BY id").bind(userId)]);
     queries.push([
       "subscriptions",
-      db.prepare("SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions WHERE user_id = ? ORDER BY id").bind(userId),
+      db
+        .prepare(
+          "SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions WHERE user_id = ? ORDER BY id",
+        )
+        .bind(userId),
     ]);
     queries.push([
       "orders",
-      db.prepare(
-        "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders WHERE user_id = ? ORDER BY id",
-      ).bind(userId),
+      db
+        .prepare(
+          "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders WHERE user_id = ? ORDER BY id",
+        )
+        .bind(userId),
     ]);
   }
 
@@ -116,7 +149,9 @@ export async function buildExport(db: D1Database, userId: number, now = new Date
   ]);
   if (settings) file.settings = settings;
   if (rest) file.rest = rest;
-  queries.forEach(([key], i) => Object.assign(file, { [key]: rows(results[i]) }));
+  queries.forEach(([key], i) => {
+    Object.assign(file, { [key]: rows(results[i]) });
+  });
   return file;
 }
 
@@ -144,7 +179,9 @@ export interface ExportSummary {
 export async function exportSummary(db: D1Database, userId: number): Promise<ExportSummary> {
   const count = (table: string) => `(SELECT count(*) FROM ${table} WHERE user_id = ?1) AS ${table}`;
   const [bags, counts] = await db.batch([
-    db.prepare("SELECT state, roast_date, count(*) AS count FROM bags WHERE user_id = ? GROUP BY state, roast_date").bind(userId),
+    db
+      .prepare("SELECT state, roast_date, count(*) AS count FROM bags WHERE user_id = ? GROUP BY state, roast_date")
+      .bind(userId),
     db.prepare(`SELECT ${["roasters", "origins", "tags", "orders"].map(count).join(", ")}`).bind(userId),
   ]);
   const row = counts.results[0] as ExportCounts | undefined;
