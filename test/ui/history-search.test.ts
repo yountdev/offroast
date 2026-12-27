@@ -93,4 +93,27 @@ describe("History search", () => {
     vi.advanceTimersByTime(SEARCH_DELAY * 2);
     expect(go).not.toHaveBeenCalled();
   });
+
+  it("does not navigate when a select filter changes", () => {
+    mount();
+    const select = document.querySelector("select")!;
+    select.value = "open";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    vi.advanceTimersByTime(SEARCH_DELAY * 2);
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("navigates with selected filter parameters on explicit form submit", () => {
+    mount();
+    const form = document.querySelector("form")!;
+    const select = document.querySelector("select")!;
+    select.value = "open";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).not.toHaveBeenCalled();
+
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(go).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledWith("/all?state=open");
+    expect(location.assign).toBe(go);
+  });
 });

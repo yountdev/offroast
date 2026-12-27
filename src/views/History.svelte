@@ -104,6 +104,7 @@
       <option value="">Flavor family</option>
       {#each FAMILIES as f}<option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>{/each}
     </select>
+    <button class="btn btn-small max-sm:col-span-2" type="submit">Apply filters</button>
     {#if filtered}<a class="btn btn-small btn-quiet max-sm:col-span-2" href={route("/all")}>Clear</a>{/if}
   </div>
 
@@ -137,7 +138,6 @@
         </select>{/each}
     </div>
   </details>
-  <noscript><button class="btn btn-small" type="submit">Filter</button></noscript>
 </form>
 
 <div>

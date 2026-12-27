@@ -55,9 +55,6 @@ export function initHistory(go: Go = reload) {
       // Typing replaces the entry so Back skips each partial query
       go(target, { history: typed ? "replace" : "push" });
     };
-    form.addEventListener("change", (event) => {
-      if ((event.target as HTMLElement).tagName === "SELECT") submit();
-    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       submit();
