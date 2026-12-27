@@ -1276,6 +1276,7 @@
         <div
           bind:this={identityBox}
           role="group"
+          aria-label="Roaster and origin"
           aria-describedby={fieldErrors.identity ? `${formId}-identity-error` : undefined}
           class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />

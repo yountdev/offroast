@@ -27,7 +27,7 @@
       type="button"
       data-board-tab={col.state}
       aria-pressed={col.state === firstActive}
-      aria-controls={`col-${col.state}`}
+      aria-controls={`col-panel-${col.state}`}
       class={`tone-${STATE_TONE[col.state]} flex min-h-11 flex-col items-center justify-center rounded-md border border-line bg-surface px-1 text-label leading-tight text-muted aria-pressed:border-tone-fg aria-pressed:bg-tone-bg aria-pressed:font-semibold aria-pressed:text-tone-fg`}
     >
       <span>{STATE_LABEL[col.state]}</span>
@@ -36,6 +36,7 @@
 </div>
 <div data-board data-active={firstActive} class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
   {#each columns as col}<section
+      id={`col-panel-${col.state}`}
       data-board-column={col.state}
       class={`rounded-md border-line bg-[color-mix(in_srgb,var(--tone-bg)_35%,var(--color-bg))] max-lg:bg-transparent lg:border lg:p-[0.9rem] tone-${STATE_TONE[col.state]}`}
       aria-labelledby={`col-${col.state}`}
