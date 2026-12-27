@@ -6,36 +6,38 @@
   import UpNext from "../components/bags/UpNext.svelte";
   import { compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
-  import type { loadQueue } from "./Queue";
-  export let data: Awaited<ReturnType<typeof loadQueue>>;
-  const { settings, grams, weeks: runway } = data;
-  const onHand = data.onHand.sort(compareQueue);
-  const next = settings.up_next_enabled ? nextToOpen(onHand) : null;
-  const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
-
-  export let search: string;
-  const viewParam = new URLSearchParams(search).get("view");
   import { queueViews as views } from "../lib/motion";
+  import type { loadQueue } from "./Queue";
   type QueueView = (typeof views)[number];
-  const view: QueueView = views.find((v) => v === viewParam) ?? "all";
-  const bags =
-    view === "all" ? onHand : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view);
-  const frozenAt = view === "all" ? bags.findIndex((b) => b.state === "frozen") : -1;
+  let { data, search }: { data: Awaited<ReturnType<typeof loadQueue>>; search: string } = $props();
+  const { settings, grams, weeks: runway } = $derived(data);
+  const onHand = $derived([...data.onHand].sort(compareQueue));
+  const next = $derived(settings.up_next_enabled ? nextToOpen(onHand) : null);
+  const sealedBags = $derived(onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness));
 
-  const counts: Record<QueueView, number> = {
+  const viewParam = $derived(new URLSearchParams(search).get("view"));
+  const view: QueueView = $derived(views.find((v) => v === viewParam) ?? "all");
+  const bags = $derived(
+    view === "all" ? onHand : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view),
+  );
+  const frozenAt = $derived(view === "all" ? bags.findIndex((b) => b.state === "frozen") : -1);
+
+  const counts: Record<QueueView, number> = $derived({
     all: onHand.length,
     open: onHand.filter((b) => b.state === "open").length,
     sealed: sealedBags.length,
     frozen: onHand.filter((b) => b.state === "frozen").length,
-  };
+  });
   const pills: { key: QueueView; label: string; href: string }[] = [
     { key: "all", label: "All", href: "/" },
     { key: "open", label: "Open", href: "/?view=open" },
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
   ];
-  const weeks = runway.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  const tooltip = `${formatGrams(grams)} on hand, ${weeks} ${runway === 1 ? "week" : "weeks"} at ${formatGrams(settings.weekly_grams)}/week`;
+  const weeks = $derived(runway.toLocaleString("en-US", { maximumFractionDigits: 1 }));
+  const tooltip = $derived(
+    `${formatGrams(grams)} on hand, ${weeks} ${runway === 1 ? "week" : "weeks"} at ${formatGrams(settings.weekly_grams)}/week`,
+  );
 </script>
 
 <div class="page-head">

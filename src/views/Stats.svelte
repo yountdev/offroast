@@ -7,7 +7,7 @@
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, STATE_LABEL, plural } from "../lib/ui";
   import Spend from "../components/pricing/Spend.svelte";
   import type { loadStats } from "./Stats";
-  export let data: Awaited<ReturnType<typeof loadStats>>;
+  let { data }: { data: Awaited<ReturnType<typeof loadStats>> } = $props();
   const {
     today,
     showRewind,
@@ -25,39 +25,43 @@
     opening,
     pastYears,
     spend,
-  } = data;
-  const stateSlices = (["sealed", "open", "frozen"] as const).map((state) => ({
-    key: state,
-    label: STATE_LABEL[state],
-    count: stateCounts[state],
-    color: `var(--color-mark-${state})`,
-  }));
-  const levelSlices = ROAST_LEVELS.map((level, i) => ({
-    key: level,
-    label: ROAST_LEVEL_LABEL[level],
-    count: roastLevelCounts[level],
-    color: `var(--color-roast-${i + 1})`,
-  }));
-  const emptyCount = stateCounts.empty;
-  const unleveled = unleveledCount;
-  const roasterCount = roasters.filter((r) => r.id !== null).length;
-  const showOpening = opening.rest !== null || opening.finish !== null;
+  } = $derived(data);
+  const stateSlices = $derived(
+    (["sealed", "open", "frozen"] as const).map((state) => ({
+      key: state,
+      label: STATE_LABEL[state],
+      count: stateCounts[state],
+      color: `var(--color-mark-${state})`,
+    })),
+  );
+  const levelSlices = $derived(
+    ROAST_LEVELS.map((level, i) => ({
+      key: level,
+      label: ROAST_LEVEL_LABEL[level],
+      count: roastLevelCounts[level],
+      color: `var(--color-roast-${i + 1})`,
+    })),
+  );
+  const emptyCount = $derived(stateCounts.empty);
+  const unleveled = $derived(unleveledCount);
+  const roasterCount = $derived(roasters.filter((r) => r.id !== null).length);
+  const showOpening = $derived(opening.rest !== null || opening.finish !== null);
   // With roast level off, the opening card sits beside the one donut instead of above both.
-  const pair = showOpening && !showRoastLevel;
-  const families = [...stats.families].sort((a, b) => compareFamilies(a.family, b.family));
-  const maxFamily = Math.max(1, ...families.map((f) => f.bags));
+  const pair = $derived(showOpening && !showRoastLevel);
+  const families = $derived([...stats.families].sort((a, b) => compareFamilies(a.family, b.family)));
+  const maxFamily = $derived(Math.max(1, ...families.map((f) => f.bags)));
   // The header shows Rewind on desktop all season and on phones only in December.
-  const rewindButton = !rewindInNav ? "" : today.slice(5, 7) === "12" ? "hidden" : "md:hidden";
+  const rewindButton = $derived(!rewindInNav ? "" : today.slice(5, 7) === "12" ? "hidden" : "md:hidden");
   const section = "mb-10 scroll-mt-4 outline-none";
   const sectionHead = "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1";
-  const barCards = [
+  const barCards = $derived([
     { title: "Origins", unit: ["origin"], items: stats.origins, donut: "origins" },
     { title: "Processes", unit: ["process", "processes"], items: stats.processes, donut: "processes", bagTotal: processingBagCount, note: "A bag with two processes counts in both." },
     { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties },
     { title: "Regions", unit: ["region"], items: stats.regions },
     { title: "Producers", unit: ["producer"], items: stats.producers },
-  ] as const;
-  const shownCards = barCards.filter((c, i) => i < 3 || c.items.length > 0);
+  ] as const);
+  const shownCards = $derived(barCards.filter((c, i) => i < 3 || c.items.length > 0));
   // Six-column grid on wide screens: rows of two or three cards with no empty slots.
   const span = (i: number) => {
     const n = shownCards.length;
