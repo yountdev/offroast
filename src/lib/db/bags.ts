@@ -8,6 +8,7 @@ import { parseSettings } from "./stats";
 import { REST_KEYS } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { familySql } from "./family";
+import { onHandStateSql } from "./states";
 import { badRequest, conflict, notFound } from "./errors";
 import { prepareOrder } from "./pricing";
 
@@ -284,7 +285,7 @@ export function sortByRoastDate<T extends Pick<Bag, "roast_date" | "name" | "id"
 export function loadCollection(db: D1Database, userId: number, today: string, scope: "all" | "onHand" | "active" | { id: number }) {
   if (typeof scope === "object") return queryBags(db, userId, bagWhere(userId, scope), today);
   const where = bagWhere(userId, {});
-  if (scope === "onHand") where.sql += " AND b.state != 'empty'";
+  if (scope === "onHand") where.sql += ` AND ${onHandStateSql("b.state")}`;
   else if (scope === "active") where.sql += " AND b.state IN ('sealed', 'open')";
   return queryBags(db, userId, where, today);
 }

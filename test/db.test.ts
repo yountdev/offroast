@@ -10,6 +10,7 @@ import {
   lastRoastDate,
   lifecycleDates,
   listBags,
+  loadCollection,
   sortByRoastDate,
   thawBag,
   updateBag,
@@ -979,5 +980,89 @@ describe("nameless bag validation and sorting", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("seeks bags_user_state index for on-hand loadCollection and getStats without scanning empty bags", async () => {
+    const sealed = await add({ name: "Sealed", state: "sealed", amount_g: 250, roast_date: "2026-11-20" });
+    const open = await add({ name: "Open", state: "open", amount_g: 200, roast_date: "2026-11-15" });
+    const frozen = await add({ name: "Frozen", state: "sealed", frozen: true, amount_g: 300, roast_date: "2026-11-10" });
+
+    const emptyCount = 60;
+    const insertEmpty = Array.from({ length: emptyCount }, (_, i) =>
+      db()
+        .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date) VALUES (?, ?, 'empty', 250, '2026-01-15')")
+        .bind(OWNER_ID, `Empty ${i}`),
+    );
+    await db().batch(insertEmpty);
+
+    const traceBatch = () => {
+      const captured: { sql: string; params: unknown[]; rowsRead: number }[] = [];
+      const meta = new WeakMap<object, { sql: string; params: unknown[] }>();
+      const tracedDb = new Proxy(db(), {
+        get(target, prop, receiver) {
+          if (prop === "prepare") {
+            return (sql: string) => {
+              const stmt = target.prepare(sql);
+              meta.set(stmt as unknown as object, { sql, params: [] });
+              return new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === "bind") {
+                    return (...params: unknown[]) => {
+                      const bound = sTarget.bind(...params);
+                      meta.set(bound as unknown as object, { sql, params });
+                      return bound;
+                    };
+                  }
+                  return Reflect.get(sTarget, sProp, sReceiver);
+                },
+              });
+            };
+          }
+          if (prop === "batch") {
+            return async (stmts: D1PreparedStatement[]) => {
+              const results = await target.batch(stmts);
+              for (let i = 0; i < stmts.length; i++) {
+                const info = meta.get(stmts[i] as unknown as object);
+                captured.push({
+                  sql: info?.sql ?? "",
+                  params: info?.params ?? [],
+                  rowsRead: results[i].meta.rows_read,
+                });
+              }
+              return results;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      return { tracedDb, captured };
+    };
+
+    const collectionTrace = traceBatch();
+    const { bags } = await loadCollection(collectionTrace.tracedDb, OWNER_ID, TODAY, "onHand");
+    expect(bags.map((b) => b.id).sort((a, b) => a - b)).toEqual([sealed.id, open.id, frozen.id].sort((a, b) => a - b));
+
+    // All three bag-filtering queries in queryBags (bags, bag_tags subquery, freezes subquery) must seek bags_user_state.
+    for (const entry of collectionTrace.captured.slice(0, 3)) {
+      const plan = await db().prepare(`EXPLAIN QUERY PLAN ${entry.sql}`).bind(...entry.params).all<{ detail: string }>();
+      const details = plan.results.map((r) => r.detail).join("\n");
+      expect(details).toMatch(/USING (?:COVERING )?INDEX bags_user_state \(user_id=\? AND state=\?\)/);
+      expect(entry.rowsRead).toBeLessThan(emptyCount);
+    }
+
+    const statsTrace = traceBatch();
+    const stats = await getStats(statsTrace.tracedDb, OWNER_ID);
+    expect(stats.bags_on_hand).toBe(3);
+    expect(stats.grams_on_hand).toBe(750);
+
+    const onHandStats = statsTrace.captured.find((c) => c.sql.includes("sum(amount_g)"));
+    expect(onHandStats).toBeDefined();
+    const statsPlan = await db()
+      .prepare(`EXPLAIN QUERY PLAN ${onHandStats!.sql}`)
+      .bind(...onHandStats!.params)
+      .all<{ detail: string }>();
+    const statsDetails = statsPlan.results.map((r) => r.detail).join("\n");
+    expect(statsDetails).toMatch(/USING (?:COVERING )?INDEX bags_user_state \(user_id=\? AND state=\?\)/);
+    expect(onHandStats!.rowsRead).toBeLessThan(emptyCount);
   });
 });

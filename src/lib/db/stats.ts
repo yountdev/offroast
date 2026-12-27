@@ -1,6 +1,7 @@
 import { hasRewindHistory } from "../rewind";
 import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../opening";
 import { familySql } from "./family";
+import { onHandStateSql } from "./states";
 import { byName, mergeSpellings, sameText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, type BagState, type FreezeMode, type FreezePeriod } from "../../shared/rest";
 import type { RoastLevel } from "../../shared/rest-window";
@@ -262,7 +263,7 @@ export async function getStats(db: D1Database, userId: number, settingsPromise: 
   const [settings, [onHand, perRoaster]] = await Promise.all([
     settingsPromise,
     db.batch([
-      db.prepare("SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE user_id = ? AND state != 'empty'").bind(userId),
+      db.prepare(`SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE user_id = ? AND ${onHandStateSql()}`).bind(userId),
       roasterStatsStatement(db, userId),
     ]),
   ]);
