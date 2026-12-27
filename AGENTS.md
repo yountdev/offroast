@@ -3,9 +3,10 @@
 If `AGENTS.local.md` exists in the repo root, read it too. It holds private notes and is never committed.
 
 - **Price tracking:** behind the `price_tracking` setting and off by default. It must stay entirely optional.
-- **Cloudflare:** prod is the `offroast` Worker with D1 `offroast` and R2 `offroast-backups`, deployed by GitHub Actions on pushes to `main`.
-    - To deploy a preview: `npm run build`, patch `dist/server/wrangler.json` (name, D1, R2, vars, workers_dev; no routes, crons or send_email), then run wrangler with `--config dist/server/wrangler.json`.
-    - Always pass an explicit `--config` and database name to wrangler, and dry-run first. Without `--config`, a migration once went to prod D1 by mistake.
+- **Cloudflare:** prod is the `offroast` Worker with D1 `offroast` and R2 `offroast-backups`, deployed by GitHub Actions on pushes to `main`. Use only the `cf` CLI. The Workers are configured in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts` (its own package: `npm ci --prefix workers/backup`).
+    - Look commands up with `cf cli search` and `--help`, and run them with `--dry-run` first.
+    - `cf d1` commands take a database ID and act on the remote database unless given `--local`. The production ID is in `cloudflare.config.ts`, so pass `--local` for anything that isn't meant for prod. A migration once went to prod D1 by mistake.
+    - Pull requests get a preview from CI (`cf previews deploy`), with sample data and no D1 or R2. To deploy one by hand: `npx cf previews deploy --preview-name NAME`.
 - **Production exports:** save anything exported from production (database dumps, JSON backups, query results with member data, photos) in `~/offroast-exports`, made with `mkdir -p -m 700 ~/offroast-exports`. Never put it in the repo, a temp folder or Downloads. Delete it in the same session, along with any files made from it, and check that the folder is empty before you finish.
 - **Design:** use the impeccable skill for UI design and polish work. Its project config is `.impeccable/`, and the design system is `DESIGN.md`.
 - **Changelog:** most PRs don't belong in `src/data/changelog.ts`. Leave it alone unless a member would want to know, and when unsure, leave it out.

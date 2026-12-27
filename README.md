@@ -25,6 +25,7 @@ You need Node 26 (see `.nvmrc`).
 
 ```sh
 npm install
+npm ci --prefix workers/backup
 cp .dev.vars.example .dev.vars
 npm run dev
 ```
@@ -33,23 +34,19 @@ With `RP_ID=localhost`, sign-in links print to the console instead of being emai
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Applies pending migrations to the local database, then starts the Astro dev server |
-| `npm run preview` | Builds, then runs the real Worker with Wrangler |
-| `npm run check` | `astro check` and TypeScript |
+| `npm run dev` | Applies pending migrations to the local database, then starts the Astro dev server with `cf dev` |
+| `npm run preview` | Builds with `cf build`, then runs the built Worker locally |
+| `npm run check` | Generates the binding types from `cloudflare.config.ts`, then runs `astro check` and TypeScript |
 | `npm test` | Vitest suite |
 | `npm run changelog:draft` | Lists commits since the latest changelog entry |
 
-To see the signed-out page while the local auth bypass is on:
+To see the signed-out page while the local auth bypass is on, set `DEV_BYPASS_AUTH` to `0` in `.dev.vars`, restart the server and open the local URL in a signed-out browser.
 
-```sh
-npm run preview -- --var DEV_BYPASS_AUTH:0 --infer-origin-from-routes=false
-```
-
-Then open the local URL in a signed-out browser.
+Local data moved to `.cloudflare/state` and starts empty. Existing local data stays in its old directory. Every `cf d1` command acts on the live database unless you pass `--local`.
 
 ## Deploy
 
-GitHub Actions checks, tests and builds every push and pull request. Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `offroast` Worker.
+GitHub Actions checks, tests and builds every push and pull request with the [`cf` CLI](https://developers.cloudflare.com/cf/). Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `offroast` and `offroast-backup` Workers. The Workers are configured in [`cloudflare.config.ts`](cloudflare.config.ts) and [`workers/backup/cloudflare.config.ts`](workers/backup/cloudflare.config.ts).
 
 The `production` environment needs these secrets:
 
@@ -68,11 +65,11 @@ Two cron triggers run: a nightly job at 08:00 UTC that writes the backup and pru
 
 The Worker serves a bearer-token JSON API at `/api/v1` for a future iOS client. No iOS app exists yet. [docs/ios-api.md](docs/ios-api.md) documents the endpoints.
 
-Set these Worker secrets with `wrangler secret put`. All but the first are optional:
+Set these Worker secrets with `cf workers secrets update NAME --worker offroast`. All but the first are optional:
 
 | Secret | Purpose |
 | --- | --- |
-| `TURNSTILE_SECRET_KEY` | Checks the Turnstile spam test on the email sign-in form. Without it, email sign-in is refused everywhere but `localhost`. Its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, and the widget has to allow the site's domain. Turnstile's test keys don't work, because they don't report the site or form |
+| `TURNSTILE_SECRET_KEY` | Checks the Turnstile spam test on the email sign-in form. Without it, email sign-in is refused everywhere but `localhost`. Its site key is `TURNSTILE_SITE_KEY` in `cloudflare.config.ts`, and the widget has to allow the site's domain. Turnstile's test keys don't work, because they don't report the site or form |
 | `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
 
@@ -81,7 +78,7 @@ Set these Worker secrets with `wrangler secret put`. All but the first are optio
 New accounts are off until `signup_mode` says otherwise. It lives in the database, so it changes without a deploy: `closed`, `invite` or `open`.
 
 ```sh
-npx wrangler d1 execute DB --remote --config wrangler.jsonc --command "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
+npx cf d1 query d4af1d30-737e-4cf4-a1a3-01da4fb19bf8 --sql "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
 ```
 
 `node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
@@ -93,14 +90,14 @@ Cloudflare limits how many emails the account can send in a day, and raises the 
 The `offroast-backup` Worker reads the limit every hour and saves it in the database, and the app counts its own emails in between. This needs an `EMAIL_LIMITS_TOKEN` secret on that Worker with only Email Sending Read. It isn't on the app Worker, which is public. Without the token the app assumes 200 a day, and if a check fails it keeps the last known limit.
 
 ```sh
-npx wrangler secret put EMAIL_LIMITS_TOKEN --config workers/backup/wrangler.jsonc
+npx cf workers secrets update EMAIL_LIMITS_TOKEN --worker offroast-backup
 ```
 
 ## Pausing changes
 
 Set `service_mode` to `read_only` the same way to stop sign-ups and changes to bags, orders and settings. Everyone can still sign in, see their data and manage their account and passkeys. Delete the row to turn changes back on.
 
-To take the whole site down, for example during a restore, set `MAINTENANCE` to `"1"` in `wrangler.jsonc` and `workers/backup/wrangler.jsonc` and deploy. It shows a maintenance page and stops the scheduled jobs. It isn't in the database, so a restore can't turn it off.
+To take the whole site down, for example during a restore, set `MAINTENANCE` to `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts` and deploy. It shows a maintenance page and stops the scheduled jobs. It isn't in the database, so a restore can't turn it off.
 
 The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and this check never pauses anything. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
 
@@ -126,9 +123,9 @@ Once a month, the `offroast-backup` Worker also encrypts the first good dump and
 
 | Where | Name | What it is |
 | --- | --- | --- |
-| Both `wrangler.jsonc` files | `OFFSITE`, `B2_BUCKET_ID` | `"1"` to turn it on, and the bucket |
-| `workers/backup/wrangler.jsonc` | `OFFSITE_RECIPIENT`, `B2_UPLOAD_KEY_ID` | The public key (`age1pq1...`) and the upload key's ID |
-| `wrangler.jsonc` | `B2_CHECK_KEY_ID` | The check key's ID |
+| Both `cloudflare.config.ts` files | `OFFSITE`, `B2_BUCKET_ID` | `"1"` to turn it on, and the bucket |
+| `workers/backup/cloudflare.config.ts` | `OFFSITE_RECIPIENT`, `B2_UPLOAD_KEY_ID` | The public key (`age1pq1...`) and the upload key's ID |
+| `cloudflare.config.ts` | `B2_CHECK_KEY_ID` | The check key's ID |
 | Secret in `offroast-backup` | `B2_UPLOAD_KEY` | A key with only `writeFiles` |
 | Secret in `offroast` | `B2_CHECK_KEY` | A key with only `listFiles` and `readFileRetentions` |
 
