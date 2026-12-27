@@ -15,6 +15,35 @@ it("pins every action to a full commit hash", async () => {
   for (const line of uses) expect(line).toMatch(/^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });
 
+it("audits every non-root npm directory tracked by Dependabot", async () => {
+  const [audit, dependabot] = await Promise.all([
+    readFile(".github/workflows/audit.yml", "utf8"),
+    readFile(".github/dependabot.yml", "utf8"),
+  ]);
+  const activeDependabot = dependabot.replace(/^\s*#.*$/gm, "");
+  const npmBlocks = activeDependabot
+    .split(/\n(?=\s*-\s+package-ecosystem:)/)
+    .filter((block) => /package-ecosystem:\s*["']?npm["']?\b/.test(block));
+  const directories = npmBlocks.flatMap((block) => {
+    const inline = block.match(/^\s*directories:\s*\[([^\]]*)\]/m);
+    if (inline) return inline[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, ""));
+    const list = block.match(/^\s*directories:\s*\n((?:\s*-\s+.+\n?)+)/m);
+    if (list) return list[1].match(/^\s*-\s+(.+)$/gm)?.map((line) => line.replace(/^\s*-\s+/, "").trim().replace(/^["']|["']$/g, "")) ?? [];
+    const single = block.match(/^\s*directory:\s*(.+)$/m);
+    return single ? [single[1].trim().replace(/^["']|["']$/g, "")] : [];
+  });
+  const nonRootDirs = directories.map((dir) => dir.replace(/^\/+|\/+$/g, "")).filter(Boolean);
+  expect(nonRootDirs.length).toBeGreaterThan(0);
+
+  const activeAudit = audit.replace(/^\s*#.*$/gm, "");
+  for (const dir of nonRootDirs) {
+    const escaped = dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(activeAudit).toMatch(
+      new RegExp(`\\bnpm\\s+(?:audit\\b[^\\n]*--prefix(?:=|\\s+)["']?${escaped}["']?(?:\\s|$)|--prefix(?:=|\\s+)["']?${escaped}["']?\\s+audit\\b)`),
+    );
+  }
+});
+
 it.each([
   ["reorder-dump.mjs", "PRAGMA defer_foreign_keys=TRUE;\n"],
   ["backup-to-sql.mjs", JSON.stringify({ format: "offroast", version: 1 })],
