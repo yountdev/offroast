@@ -99,7 +99,12 @@ export const account = {
         waitUntil(
           Promise.allSettled([
             notice(),
-            notifyOperator(env, { title: "Account deletion scheduled", body: "An account entered the 7-day deletion grace period.", group: "accounts" }),
+            notifyOperator(env, {
+              title: "Account deletion scheduled",
+              body: "An account entered the 7-day deletion grace period.",
+              redirection: env.ORIGIN,
+              metadata: { event: "deletion_scheduled", grace_days: 7, source: "web" },
+            }),
           ]),
         );
         return { deletingAt };
@@ -111,7 +116,14 @@ export const account = {
     accept: "form",
     handler: async (_input, ctx) => {
       if (!(await keepAccount(env.DB, ctx.locals.session!.userId))) throw new ActionError({ code: "NOT_FOUND", message: "It's too late to keep this account." });
-      waitUntil(notifyOperator(env, { title: "Account deletion cancelled", body: "A member chose to keep their account.", group: "accounts" }));
+      waitUntil(
+        notifyOperator(env, {
+          title: "Account deletion cancelled",
+          body: "A member chose to keep their account.",
+          redirection: env.ORIGIN,
+          metadata: { event: "deletion_cancelled", source: "web" },
+        }),
+      );
       return { ok: true };
     },
   }),

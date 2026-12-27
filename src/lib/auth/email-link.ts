@@ -9,7 +9,7 @@ import { beforeEmail, pauseEmail } from "../limits";
 import { notifyOperatorOnce } from "../notify";
 import { emailPurpose, normalizeEmail, OWNER_ID, type LoginPurpose, type VerifiedEmail } from "./users";
 
-export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN" | "BARK_URL">;
+export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN" | "ACTIVITYSMITH_API_KEY">;
 
 const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
@@ -176,8 +176,9 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
         {
           title: "Daily email limit reached",
           body: "Cloudflare refused an email over the daily quota. Email sign-in is paused for up to 30 minutes.",
-          group: "quota",
-          level: "timeSensitive",
+          sound: "bell",
+          actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+          metadata: { event: "email_daily_limit", pause_minutes: 30 },
         },
         now,
       );
@@ -251,8 +252,9 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
         {
           title: "Sign-ups paused",
           body: "Email usage hit the 75% reserve. New sign-ups are paused until the quota resets; members can still sign in.",
-          group: "quota",
-          level: "timeSensitive",
+          sound: "bell",
+          actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+          metadata: { event: "signup_reserve", threshold_pct: 75 },
         },
         now,
       );
