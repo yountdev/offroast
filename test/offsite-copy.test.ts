@@ -64,11 +64,35 @@ function backblaze({ capabilities = ["writeFiles"], buckets = [{ id: "bucket" }]
   return { files, request: request as unknown as typeof fetch & typeof request };
 }
 
-const dumps = (sql = dumpOf(PHOTOS), uploaded = new Date()) =>
-  ({
+const dumps = (sql = dumpOf(PHOTOS), uploaded = new Date()) => {
+  const objects = new Map<string, string>();
+  const compressed = gzipSync(sql);
+  return {
     head: async () => ({}),
-    get: async (key: string) => (key === KEY ? { uploaded, body: new Response(gzipSync(sql)).body, arrayBuffer: async () => new Uint8Array(gzipSync(sql)).buffer } : null),
-  }) as unknown as R2Bucket;
+    get: async (key: string) => {
+      if (key === KEY) return { uploaded, body: new Response(compressed).body, arrayBuffer: async () => new Uint8Array(compressed).buffer };
+      const value = objects.get(key);
+      if (value === undefined) return null;
+      return {
+        uploaded: new Date(),
+        body: new Response(value).body,
+        arrayBuffer: async () => new TextEncoder().encode(value).buffer,
+        json: async () => JSON.parse(value),
+      };
+    },
+    put: async (key: string, value: string | Uint8Array) => {
+      objects.set(key, typeof value === "string" ? value : new TextDecoder().decode(value));
+      return {};
+    },
+    delete: async (keys: string | string[]) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);
+    },
+    list: async (options?: { prefix?: string }) => ({
+      objects: [...objects.keys()].filter((key) => !options?.prefix || key.startsWith(options.prefix)).map((key) => ({ key })),
+      truncated: false,
+    }),
+  } as unknown as R2Bucket;
+};
 
 const env = (extra: Partial<OffsiteEnv> = {}): OffsiteEnv => ({
   DB: d1.db,
@@ -186,7 +210,8 @@ test("refuses to encrypt with anything but a post-quantum key", async () => {
 test("checks the dump's age again just before uploading it", async () => {
   const { files, request } = backblaze();
   let reads = 0;
-  const DUMPS = { get: (key: string) => dumps(undefined, new Date(Date.now() - (reads++ ? 25 : 1) * 3_600_000)).get(key) } as unknown as R2Bucket;
+  const base = dumps();
+  const DUMPS = { ...base, get: (key: string) => (key === KEY ? dumps(undefined, new Date(Date.now() - (reads++ ? 25 : 1) * 3_600_000)).get(key) : base.get(key)) } as unknown as R2Bucket;
   await expect(copy(env({ DUMPS }), request)).rejects.toThrow("more than a day old");
   expect(reads).toBe(2);
   expect(files.size).toBe(0);
@@ -417,4 +442,150 @@ test("a list is saved on nights without a monthly copy, but not during maintenan
   };
   expect(await night({})).toEqual([expect.stringMatching(LIST)]);
   expect(await night({ MAINTENANCE: "1" })).toEqual([]);
+});
+
+test("reads the SQL dump exactly twice regardless of photo piece count", async () => {
+  // Create enough large photos to split into multiple pieces (3+ pieces in images/ plus users/ and ledger/).
+  const photo = new Uint8Array(MAX_IMAGE_BYTES);
+  const extraPhotos: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const key = `images/bags/multi-${i}.webp`;
+    extraPhotos.push(key);
+    await d1.bucket.put(key, photo);
+  }
+  const base = dumps(dumpOf([...PHOTOS, ...extraPhotos]));
+  let dumpGets = 0;
+  const DUMPS = {
+    ...base,
+    get: vi.fn(async (key: string) => {
+      if (key === KEY) dumpGets++;
+      return base.get(key);
+    }),
+  } as unknown as R2Bucket;
+
+  const { files, request } = backblaze();
+  await copy(env({ DUMPS }), request);
+  const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
+  // db.sql.gz.age + at least 5 photo pieces
+  expect(manifest.files.length).toBeGreaterThanOrEqual(6);
+  expect(manifest.missing).toBe(0);
+  // Once in planCopy and once in "Copy the database off-site".
+  expect(dumpGets).toBe(2);
+});
+
+test("deletes temporary piece manifest objects from DUMPS after a successful copy", async () => {
+  const base = dumps();
+  const putKeys: string[] = [];
+  const deletedKeys: string[] = [];
+  const DUMPS = {
+    ...base,
+    put: vi.fn(async (key: string, value: string | Uint8Array) => {
+      putKeys.push(key);
+      return base.put(key, value);
+    }),
+    delete: vi.fn(async (keys: string | string[]) => {
+      deletedKeys.push(...(Array.isArray(keys) ? keys : [keys]));
+      return base.delete(keys);
+    }),
+  } as unknown as R2Bucket;
+
+  const { request } = backblaze();
+  await copy(env({ DUMPS }), request);
+  expect(putKeys.length).toBe(3);
+  expect(putKeys.every((key) => key.startsWith(`offsite-manifests/${DAY}/`))).toBe(true);
+  expect(deletedKeys).toEqual(putKeys);
+  expect((await DUMPS.list({ prefix: "offsite-manifests/" })).objects).toEqual([]);
+});
+
+test("bounds piece step concurrency to 2 and preserves manifest.files order", async () => {
+  const { files, request } = backblaze();
+  let active = 0;
+  let maxActive = 0;
+  const baseStep = steps().step as { do: (name: string, ...rest: unknown[]) => Promise<unknown> };
+  const trackingStep = {
+    do: async (name: string, ...rest: unknown[]) => {
+      if (!name.startsWith("Copy photos-")) return baseStep.do(name, ...rest);
+      active++;
+      maxActive = Math.max(maxActive, active);
+      try {
+        // Delay photos-001 slightly so photos-002 finishes first inside the first batch of 2.
+        if (name.includes("photos-001")) await new Promise((resolve) => setTimeout(resolve, 40));
+        return await baseStep.do(name, ...rest);
+      } finally {
+        active--;
+      }
+    },
+  };
+
+  await copyOffsite(env(), trackingStep as never, KEY, DAY, request);
+  expect(maxActive).toBe(2);
+  const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
+  expect(manifest.files.map((file: { name: string }) => file.name)).toEqual(["db.sql.gz.age", "photos-001.tar.age", "photos-002.tar.age", "photos-003.tar.age"]);
+});
+
+test("avoids repeated decompression of a large gzipped SQL dump across multiple pieces", async () => {
+  // Build a multi-megabyte uncompressed SQL dump (~4 MB) with many rows so gzip decompression + scanning is measurable.
+  const filler = "x".repeat(400);
+  const bigSql = [
+    "PRAGMA defer_foreign_keys=TRUE;\n",
+    TABLES,
+    ...PHOTOS.map((name, i) => `INSERT INTO "bags" ("id","image_key") VALUES(${i},'${name}');\n`),
+    ...Array.from({ length: 8_000 }, (_, i) => `INSERT INTO "t0" ("id","note") VALUES(${i},'${filler}');\n`),
+  ].join("");
+  const compressed = gzipSync(bigSql);
+  expect(bigSql.length).toBeGreaterThan(3_000_000);
+
+  let dumpGets = 0;
+  let decompressCalls = 0;
+  const base = dumps(bigSql);
+  const DUMPS = {
+    ...base,
+    get: async (key: string) => {
+      if (key !== KEY) return base.get(key);
+      dumpGets++;
+      return {
+        uploaded: new Date(),
+        get body() {
+          decompressCalls++;
+          return new Response(compressed).body;
+        },
+        arrayBuffer: async () => new Uint8Array(compressed).buffer,
+      };
+    },
+  } as unknown as R2Bucket;
+
+  // Put enough photos to create 5 pieces (3 in images/, 1 in users/, 1 in ledger/).
+  const photo = new Uint8Array(MAX_IMAGE_BYTES);
+  await d1.bucket.put("images/bags/bench-0.webp", photo);
+  await d1.bucket.put("images/bags/bench-1.webp", photo);
+  await d1.bucket.put("images/bags/bench-2.webp", photo);
+
+  const plan = await planCopy(env({ DUMPS }), KEY, Date.now(), undefined, DAY);
+  expect(plan.pieces.length).toBeGreaterThanOrEqual(4);
+
+  // Measure reading persisted per-piece manifests vs decompressing + scanning the dump once per piece.
+  const manifestStart = performance.now();
+  for (let i = 0; i < plan.pieces.length; i++) {
+    const obj = await DUMPS.get(`${plan.manifestPrefix}${i}.json`);
+    await obj!.json<string[]>();
+  }
+  const manifestReadMs = performance.now() - manifestStart;
+
+  const repeatedStart = performance.now();
+  for (let i = 0; i < plan.pieces.length; i++) {
+    const decoder = new TextDecoder();
+    for await (const chunk of new Response(compressed).body!.pipeThrough(new DecompressionStream("gzip")) as unknown as AsyncIterable<Uint8Array>) {
+      decoder.decode(chunk, { stream: true }).split("\n");
+    }
+  }
+  const repeatedDecompressMs = performance.now() - repeatedStart;
+  expect(manifestReadMs).toBeLessThan(repeatedDecompressMs);
+
+  // Reset counters and verify a full copyOffsite run fetches the dump twice and decompresses it only once.
+  dumpGets = 0;
+  decompressCalls = 0;
+  const { request } = backblaze();
+  await copy(env({ DUMPS }), request);
+  expect(dumpGets).toBe(2);
+  expect(decompressCalls).toBe(1);
 });
