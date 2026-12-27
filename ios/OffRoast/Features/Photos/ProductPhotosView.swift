@@ -25,6 +25,8 @@ struct ProductPhotosView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Use Photo", role: .confirm) { choose() }
+                            .buttonStyle(.glassProminent)
+                            .tint(.accentFill)
                             .disabled(selection == nil || isSaving)
                     }
                 }

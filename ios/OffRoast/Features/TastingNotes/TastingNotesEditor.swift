@@ -37,59 +37,63 @@ struct TastingNotesEditor: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    if names.isEmpty {
-                        Text("No tasting notes yet.")
-                            .foregroundStyle(.secondary)
+                Group {
+                    Section {
+                        if names.isEmpty {
+                            Text("No tasting notes yet.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(names, id: \.self) { name in
+                            Text(name)
+                        }
+                        .onMove { names.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { names.remove(atOffsets: $0) }
+                    } header: {
+                        Text("On This Bag")
+                    } footer: {
+                        if names.count > 1 {
+                            Text("Drag to put the strongest note first.")
+                        }
                     }
-                    ForEach(names, id: \.self) { name in
-                        Text(name)
-                    }
-                    .onMove { names.move(fromOffsets: $0, toOffset: $1) }
-                    .onDelete { names.remove(atOffsets: $0) }
-                } header: {
-                    Text("On This Bag")
-                } footer: {
-                    if names.count > 1 {
-                        Text("Drag to put the strongest note first.")
-                    }
-                }
 
-                Section {
-                    TextField("Add Note", text: $newName)
-                        .textInputAutocapitalization(.words)
-                        .submitLabel(.done)
-                        .focused($isAdding)
-                        .onSubmit { add(trimmed) }
-                        .accessibilityIdentifier("new-note")
-                    if !trimmed.isEmpty, !names.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }),
-                       !suggestions.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-                        Button("Add “\(trimmed)”", systemImage: "plus.circle.fill") { add(trimmed) }
+                    Section {
+                        TextField("Add Note", text: $newName)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                            .focused($isAdding)
+                            .onSubmit { add(trimmed) }
+                            .accessibilityIdentifier("new-note")
+                        if !trimmed.isEmpty, !names.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }),
+                           !suggestions.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                            Button("Add “\(trimmed)”", systemImage: "plus.circle.fill") { add(trimmed) }
+                        }
+                    } footer: {
+                        if let error {
+                            Text(error).foregroundStyle(.red)
+                        }
                     }
-                } footer: {
-                    if let error {
-                        Text(error).foregroundStyle(.red)
-                    }
-                }
 
-                if !suggestions.isEmpty {
-                    Section(trimmed.isEmpty ? "Used Before" : "Matches") {
-                        ForEach(suggestions) { tag in
-                            Button {
-                                add(tag.name)
-                            } label: {
-                                Label {
-                                    Text(tag.name)
-                                } icon: {
-                                    Image(systemName: "plus.circle.fill")
-                                        .foregroundStyle(tag.familyColor)
+                    if !suggestions.isEmpty {
+                        Section(trimmed.isEmpty ? "Used Before" : "Matches") {
+                            ForEach(suggestions) { tag in
+                                Button {
+                                    add(tag.name)
+                                } label: {
+                                    Label {
+                                        Text(tag.name)
+                                    } icon: {
+                                        Image(systemName: "plus.circle.fill")
+                                            .foregroundStyle(tag.familyColor)
+                                    }
                                 }
+                                .accessibilityLabel("Add \(tag.name)")
                             }
-                            .accessibilityLabel("Add \(tag.name)")
                         }
                     }
                 }
+                .warmRows()
             }
+            .warmBackground()
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Tasting Notes")
             .navigationBarTitleDisplayMode(.inline)
@@ -105,6 +109,8 @@ struct TastingNotesEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save() }
+                        .buttonStyle(.glassProminent)
+                        .tint(.accentFill)
                         .disabled(!hasEdits || isSaving)
                 }
             }

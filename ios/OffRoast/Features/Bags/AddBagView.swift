@@ -18,37 +18,41 @@ struct AddBagView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Name", text: $draft.name)
-                        .textInputAutocapitalization(.words)
-                    TextField("Roaster", text: $roaster)
-                        .textInputAutocapitalization(.words)
-                    TextField("Origin", text: $origin)
-                        .textInputAutocapitalization(.words)
+                Group {
+                    Section {
+                        TextField("Name", text: $draft.name)
+                            .textInputAutocapitalization(.words)
+                        TextField("Roaster", text: $roaster)
+                            .textInputAutocapitalization(.words)
+                        TextField("Origin", text: $origin)
+                            .textInputAutocapitalization(.words)
+                    }
+                    Section {
+                        Stepper(value: $draft.amountG, in: 25...5000, step: 25) {
+                            Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
+                        }
+                        Toggle("Roast Date", isOn: $hasRoastDate.animation())
+                        if hasRoastDate {
+                            DatePicker("Roasted On", selection: $roastDate, in: ...Date.now, displayedComponents: .date)
+                        }
+                        Picker("State", selection: $draft.state) {
+                            ForEach([BagState.sealed, .open], id: \.self) { Text($0.title) }
+                        }
+                        Picker("Caffeine", selection: $draft.caffeine) {
+                            ForEach(Caffeine.allCases, id: \.self) { Text($0.title) }
+                        }
+                    }
+                    Section {
+                        TextField("Tasting notes, separated by commas", text: $notes, axis: .vertical)
+                    } footer: {
+                        if let error {
+                            Text(error).foregroundStyle(.red)
+                        }
+                    }
                 }
-                Section {
-                    Stepper(value: $draft.amountG, in: 25...5000, step: 25) {
-                        Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
-                    }
-                    Toggle("Roast Date", isOn: $hasRoastDate.animation())
-                    if hasRoastDate {
-                        DatePicker("Roasted On", selection: $roastDate, in: ...Date.now, displayedComponents: .date)
-                    }
-                    Picker("State", selection: $draft.state) {
-                        ForEach([BagState.sealed, .open], id: \.self) { Text($0.title) }
-                    }
-                    Picker("Caffeine", selection: $draft.caffeine) {
-                        ForEach(Caffeine.allCases, id: \.self) { Text($0.title) }
-                    }
-                }
-                Section {
-                    TextField("Tasting notes, separated by commas", text: $notes, axis: .vertical)
-                } footer: {
-                    if let error {
-                        Text(error).foregroundStyle(.red)
-                    }
-                }
+                .warmRows()
             }
+            .warmBackground()
             .navigationTitle("Add Bag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -67,6 +71,8 @@ struct AddBagView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm, action: save)
+                        .buttonStyle(.glassProminent)
+                        .tint(.accentFill)
                         .disabled(isSaving || !bag.isIdentifiable)
                 }
             }

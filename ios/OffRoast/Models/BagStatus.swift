@@ -7,7 +7,7 @@ nonisolated enum BagStatus {
         case .open:
             bag.daysOpen.map { $0 == 0 ? String(localized: "Opened today") : String(localized: "Open \(days($0))") }
         case .sealed:
-            bag.daysRested.map { $0 == 0 ? String(localized: "Roasted today") : String(localized: "\(days($0)) off roast") }
+            bag.daysRested.map { $0 == 0 ? String(localized: "Roasted today") : String(localized: "\(days($0)) rested") }
         case .frozen:
             bag.daysFrozen.map { String(localized: "Frozen \(days($0))") }
         case .empty:

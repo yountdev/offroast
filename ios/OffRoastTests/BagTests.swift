@@ -31,7 +31,7 @@ struct BagTests {
         (.open, 1, "Open 1 day"),
         (.open, 9, "Open 9 days"),
         (.sealed, 0, "Roasted today"),
-        (.sealed, 15, "15 days off roast"),
+        (.sealed, 15, "15 days rested"),
         (.frozen, 3, "Frozen 3 days"),
     ])
     func summarizesStatus(state: BagState, days: Int, expected: String) throws {

@@ -16,55 +16,51 @@ struct BagDetailView: View {
 
     var body: some View {
         List {
-            PhotoSection(bag: bag)
+            Group {
+                PhotoSection(bag: bag)
 
-            Section {
-                LabeledContent("State") {
-                    HStack(spacing: 6) {
-                        StateDot(state: bag.state)
-                        Text(bag.state.title)
+                Section {
+                    RestSummary(bag: bag)
+                    if let roaster = bag.roaster {
+                        LabeledContent("Roaster", value: roaster.name)
+                    }
+                    if let roastDate = bag.roastDate.flatMap(Self.parseDate) {
+                        LabeledContent("Roasted", value: roastDate, format: .dateTime.month().day().year())
+                    }
+                    if let openedOn = bag.openedOn.flatMap(Self.parseDate) {
+                        LabeledContent("Opened", value: openedOn, format: .dateTime.month().day().year())
+                    }
+                    if let emptiedOn = bag.emptiedOn.flatMap(Self.parseDate) {
+                        LabeledContent("Finished", value: emptiedOn, format: .dateTime.month().day().year())
+                    }
+                    LabeledContent("Amount", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
+                    if bag.caffeine != .regular {
+                        LabeledContent("Caffeine", value: [bag.caffeine.title, bag.decafMethod].compactMap(\.self).formatted(.list(type: .and, width: .narrow)))
                     }
                 }
-                if let summary = BagStatus.summary(for: bag) {
-                    LabeledContent("Status", value: summary)
+
+                let place = [bag.origin?.name, bag.region, bag.producer, bag.farm].compactMap(\.self)
+                if !place.isEmpty || !bag.processing.isEmpty || !bag.varietals.isEmpty {
+                    Section("Coffee") {
+                        if !place.isEmpty {
+                            LabeledContent("Origin", value: place.formatted(.list(type: .and, width: .narrow)))
+                        }
+                        if !bag.processing.isEmpty {
+                            LabeledContent("Process", value: bag.processing.map(\.name).formatted(.list(type: .and, width: .narrow)))
+                        }
+                        if !bag.varietals.isEmpty {
+                            LabeledContent("Variety", value: bag.varietals.map(\.name).formatted(.list(type: .and, width: .narrow)))
+                        }
+                    }
                 }
-                if let roaster = bag.roaster {
-                    LabeledContent("Roaster", value: roaster.name)
-                }
-                if let roastDate = bag.roastDate.flatMap(Self.parseDate) {
-                    LabeledContent("Roasted", value: roastDate, format: .dateTime.month().day().year())
-                }
-                if let openedOn = bag.openedOn.flatMap(Self.parseDate) {
-                    LabeledContent("Opened", value: openedOn, format: .dateTime.month().day().year())
-                }
-                if let emptiedOn = bag.emptiedOn.flatMap(Self.parseDate) {
-                    LabeledContent("Finished", value: emptiedOn, format: .dateTime.month().day().year())
-                }
-                LabeledContent("Amount", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
-                if bag.caffeine != .regular {
-                    LabeledContent("Caffeine", value: [bag.caffeine.title, bag.decafMethod].compactMap(\.self).formatted(.list(type: .and, width: .narrow)))
-                }
+
+                TastingNotesSection(bag: bag)
+
+                NotesSection(bag: bag, notes: $notes)
             }
-
-            let place = [bag.origin?.name, bag.region, bag.producer, bag.farm].compactMap(\.self)
-            if !place.isEmpty || !bag.processing.isEmpty || !bag.varietals.isEmpty {
-                Section("Coffee") {
-                    if !place.isEmpty {
-                        LabeledContent("Origin", value: place.formatted(.list(type: .and, width: .narrow)))
-                    }
-                    if !bag.processing.isEmpty {
-                        LabeledContent("Process", value: bag.processing.map(\.name).formatted(.list(type: .and, width: .narrow)))
-                    }
-                    if !bag.varietals.isEmpty {
-                        LabeledContent("Variety", value: bag.varietals.map(\.name).formatted(.list(type: .and, width: .narrow)))
-                    }
-                }
-            }
-
-            TastingNotesSection(bag: bag)
-
-            NotesSection(bag: bag, notes: $notes)
+            .warmRows()
         }
+        .warmBackground()
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -84,6 +80,8 @@ struct BagDetailView: View {
                     } label: {
                         Label(primary.title, systemImage: primary.systemImage)
                             .frame(maxWidth: .infinity)
+                            // White on the light dark-mode terracotta is under 3:1, so dark mode uses ink, as on the web.
+                            .foregroundStyle(Color.onAccent)
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
@@ -152,3 +150,40 @@ struct FlowLayout: Layout {
         return (points, maxX, y + rowHeight)
     }
 }
+
+/// The bag's state and how long it has rested, with the days as the page's one hero numeral (DESIGN.md).
+private struct RestSummary: View {
+    let bag: Bag
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 6) {
+                StateChip(state: bag.state)
+                // Sealed bags say the same thing as the numeral, so only the other states get a line.
+                if bag.state != .sealed, let summary = BagStatus.summary(for: bag) {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.inkMuted)
+                }
+            }
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            if let days = bag.daysRested {
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
+                    Text(days, format: .number)
+                        .font(.largeTitle.bold())
+                        .monospacedDigit()
+                    Text(days == 1 ? "day rested" : "days rested")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.inkMuted)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+

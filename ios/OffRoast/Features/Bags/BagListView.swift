@@ -17,6 +17,16 @@ struct BagListView: View {
             }
         }
 
+        var emptyHint: LocalizedStringResource {
+            switch self {
+            case .onHand: "Add the coffee you have on hand."
+            case .open: "Bags you open show up here."
+            case .sealed: "Bags waiting to be opened show up here."
+            case .frozen: "Bags you freeze show up here."
+            case .finished: "Bags you finish show up here."
+            }
+        }
+
         func includes(_ bag: Bag) -> Bool {
             switch self {
             case .onHand: bag.isOnHand
@@ -37,19 +47,23 @@ struct BagListView: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(Self.sectionOrder, id: \.self) { state in
-                    let group = store.bags.filter { $0.state == state && filter.includes($0) }
-                    if !group.isEmpty {
-                        Section(state.title) {
-                            ForEach(group) { bag in
-                                NavigationLink(value: bag) { BagRow(bag: bag) }
-                                    .accessibilityIdentifier("bag-row")
-                                    .bagActions(for: bag)
+                Group {
+                    ForEach(Self.sectionOrder, id: \.self) { state in
+                        let group = store.bags.filter { $0.state == state && filter.includes($0) }
+                        if !group.isEmpty {
+                            Section(state.title) {
+                                ForEach(group) { bag in
+                                    NavigationLink(value: bag) { BagRow(bag: bag) }
+                                        .accessibilityIdentifier("bag-row")
+                                        .bagActions(for: bag)
+                                }
                             }
                         }
                     }
                 }
+                .warmRows()
             }
+            .warmBackground()
             .animation(.default, value: store.bags)
             .overlay { emptyState }
             .safeAreaBar(edge: .top) {
@@ -104,9 +118,14 @@ struct BagListView: View {
                 } actions: {
                     Button("Add Bag") { isAdding = true }
                         .buttonStyle(.glassProminent)
+                        .foregroundStyle(Color.onAccent)
                 }
             } else {
-                ContentUnavailableView("No \(filter.title) Bags", systemImage: "line.3.horizontal.decrease")
+                ContentUnavailableView {
+                    Label("No \(filter.title) Bags", systemImage: "line.3.horizontal.decrease")
+                } description: {
+                    Text(filter.emptyHint)
+                }
             }
         }
     }
@@ -131,15 +150,16 @@ struct BagListView: View {
 
 struct BagRow: View {
     let bag: Bag
+    @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
 
     var body: some View {
         HStack(spacing: 12) {
             BagPhoto(bag: bag, cornerRadius: 8)
-                .frame(width: 44, height: 44)
+                .frame(width: thumbnail, height: thumbnail)
                 .overlay(alignment: .bottomTrailing) {
                     StateDot(state: bag.state)
                         .padding(2)
-                        .background(.background, in: .circle)
+                        .background(Color.surface, in: .circle)
                         .offset(x: 4, y: 4)
                 }
                 .accessibilityHidden(true)
@@ -156,7 +176,7 @@ struct BagRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 56 }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + thumbnail + 12 }
     }
 
     private func details(withSummary: Bool) -> some View {
@@ -191,7 +211,7 @@ private extension View {
         let actions = BagAction.available(for: bag.state)
         return swipeActions(edge: .leading) {
             if let first = actions.first, !first.isDestructive {
-                BagActionButton(action: first, bag: bag).tint(.accentColor)
+                BagActionButton(action: first, bag: bag).tint(.accentFill)
             }
         }
         .swipeActions(edge: .trailing) {

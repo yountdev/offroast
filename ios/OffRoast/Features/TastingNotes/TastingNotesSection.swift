@@ -77,10 +77,11 @@ struct NoteChip: View {
     var body: some View {
         Text(tag.name)
             .font(.subheadline)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(tag.familyColor.opacity(0.18), in: .capsule)
-            .contentShape(.capsule)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            // DESIGN.md chips are small rounded rectangles, not pills.
+            .background(tag.familyColor.opacity(0.18), in: .rect(cornerRadius: 4))
+            .contentShape(.rect(cornerRadius: 4))
             .accessibilityIdentifier("note-chip")
     }
 }

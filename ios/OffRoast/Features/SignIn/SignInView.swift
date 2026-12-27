@@ -20,50 +20,54 @@ struct SignInView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    switch step {
-                    case .email:
-                        TextField("Email", text: $email)
-                            .textContentType(.emailAddress)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .onSubmit(sendCode)
-                        Button("Email Me a Code", action: sendCode)
-                            .disabled(email.isEmpty || isWorking)
-                    case .code(let request):
-                        TextField("Code", text: $code)
-                            .textContentType(.oneTimeCode)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .onSubmit { verify(request) }
-                        Button("Sign In") { verify(request) }
-                            .disabled(code.isEmpty || isWorking)
-                        Button("Use a Different Email") {
-                            step = .email
-                            code = ""
+                Group {
+                    Section {
+                        switch step {
+                        case .email:
+                            TextField("Email", text: $email)
+                                .textContentType(.emailAddress)
+                                .keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .onSubmit(sendCode)
+                            Button("Email Me a Code", action: sendCode)
+                                .disabled(email.isEmpty || isWorking)
+                        case .code(let request):
+                            TextField("Code", text: $code)
+                                .textContentType(.oneTimeCode)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .onSubmit { verify(request) }
+                            Button("Sign In") { verify(request) }
+                                .disabled(code.isEmpty || isWorking)
+                            Button("Use a Different Email") {
+                                step = .email
+                                code = ""
+                            }
+                        }
+                    } footer: {
+                        if case .code = step {
+                            Text("Check \(email) for a sign-in code.")
+                        }
+                        if let error {
+                            Text(error).foregroundStyle(.red)
                         }
                     }
-                } footer: {
-                    if case .code = step {
-                        Text("Check \(email) for a sign-in code.")
-                    }
-                    if let error {
-                        Text(error).foregroundStyle(.red)
-                    }
-                }
 
-                #if DEBUG
-                Section("Development") {
-                    LabeledContent("Server", value: APIClient.configuredBaseURL.absoluteString)
-                    SecureField("Dev Token", text: $devToken)
-                    Button("Use Token") {
-                        session.signIn(token: devToken.trimmingCharacters(in: .whitespacesAndNewlines))
+                    #if DEBUG
+                    Section("Development") {
+                        LabeledContent("Server", value: APIClient.configuredBaseURL.absoluteString)
+                        SecureField("Dev Token", text: $devToken)
+                        Button("Use Token") {
+                            session.signIn(token: devToken.trimmingCharacters(in: .whitespacesAndNewlines))
+                        }
+                        .disabled(devToken.isEmpty)
                     }
-                    .disabled(devToken.isEmpty)
+                    #endif
                 }
-                #endif
+                .warmRows()
             }
+            .warmBackground()
             .navigationTitle("Off Roast")
         }
     }
