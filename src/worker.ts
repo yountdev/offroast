@@ -35,7 +35,14 @@ async function nightly(env: Env, time: Date) {
       "prunePurgeList+purgeAccounts",
       async () => {
         await prunePurgeList(env.BACKUPS, now);
-        await purgeAccounts(env.DB, env.BACKUPS, now);
+        const purged = await purgeAccounts(env.DB, env.BACKUPS, now);
+        if (purged > 0) {
+          await notifyOperator(env, {
+            title: "Accounts purged",
+            body: `Removed ${purged === 1 ? "1 expired account" : `${purged} expired accounts`} after the 7-day grace period.`,
+            metadata: { event: "accounts_purged", accounts_purged: purged },
+          });
+        }
       },
     ],
   ];
@@ -82,7 +89,13 @@ export default {
         async (to, subject, text) => {
           const [mailed] = await Promise.allSettled([
             sendMail(env, to, operatorEmail(subject, text)),
-            notifyOperator(env, { title: subject, body: text.split("\n\n")[0]!, group: "backups", level: "timeSensitive" }),
+            notifyOperator(env, {
+              title: subject,
+              body: text.split("\n\n")[0]!,
+              sound: "bell",
+              actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+              metadata: { category: "backups", check: "offsite" },
+            }),
           ]);
           if (mailed.status === "rejected") throw mailed.reason;
         },

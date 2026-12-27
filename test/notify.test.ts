@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { resolveUserForEmail } from "../src/lib/auth/users";
-import { notifyNewMember, notifyOperator, notifyOperatorOnce } from "../src/lib/notify";
+import { endLiveActivity, notifyNewMember, notifyOperator, notifyOperatorOnce, updateLiveActivity } from "../src/lib/notify";
 import { localD1 } from "./helpers/d1";
 
-const BARK_URL = "https://api.day.app/secret-device-key";
+const API_KEY = "ask_secret_test_key";
+const ORIGIN = "https://offroast.app";
 const T0 = Date.parse("2026-12-27T12:00:00Z");
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -13,78 +14,116 @@ beforeEach(async () => {
   await d1.db.batch(["DELETE FROM settings WHERE user_id = 0", "DELETE FROM users WHERE id > 1"].map((sql) => d1.db.prepare(sql)));
 });
 
-describe("Bark operator alerts", () => {
-  test("skips when BARK_URL is missing, non-HTTPS, or has no path", async () => {
+describe("ActivitySmith operator alerts", () => {
+  test("skips when ACTIVITYSMITH_API_KEY is missing or blank", async () => {
     const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
-    for (const raw of [undefined, "", "http://api.day.app/key", "https://api.day.app", "https://api.day.app/", "not-a-url"]) {
-      expect(await notifyOperator({ BARK_URL: raw }, { title: "Hi", body: "Test" }, fetcher)).toBe(false);
+    for (const key of [undefined, "", "   "]) {
+      expect(await notifyOperator({ ACTIVITYSMITH_API_KEY: key }, { title: "Hi", body: "Test" }, fetcher)).toBe(false);
+      expect(await updateLiveActivity({ ACTIVITYSMITH_API_KEY: key }, "s", { title: "Hi", type: "progress", percentage: 50 }, undefined, fetcher)).toBe(false);
+      expect(await endLiveActivity({ ACTIVITYSMITH_API_KEY: key }, "s", fetcher)).toBe(false);
     }
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  test("posts to /push with device_key in JSON, strips trailing slashes, and cancels response body", async () => {
+  test("posts push notification with default Off Roast icon, actions, channels, metadata, and cancels response body", async () => {
     const cancel = vi.fn(async () => {});
     const fetcher = vi.fn(async () => ({ ok: true, status: 200, body: { cancel } }) as unknown as Response) as unknown as typeof fetch;
     const ok = await notifyOperator(
-      { BARK_URL: `  ${BARK_URL}///  ` },
-      { title: "Sign-ups paused", body: "Hit 75% reserve.", group: "quota", level: "timeSensitive", url: "https://offroast.app" },
+      { ACTIVITYSMITH_API_KEY: `  ${API_KEY}  `, ORIGIN },
+      {
+        title: "Sign-ups paused",
+        body: "Hit 75% reserve.",
+        sound: "bell",
+        media: "https://offroast.app/brand/preview.png",
+        actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+        channels: ["offroast-ops"],
+        metadata: { event: "signup_reserve", threshold_pct: 75 },
+      },
       fetcher,
     );
     expect(ok).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledWith(
-      "https://api.day.app/push",
+      "https://activitysmith.com/api/push-notification",
       expect.objectContaining({
         method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
+        headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({
-          device_key: "secret-device-key",
           title: "Sign-ups paused",
-          body: "Hit 75% reserve.",
-          group: "quota",
-          level: "timeSensitive",
-          url: "https://offroast.app",
+          message: "Hit 75% reserve.",
+          icon: "https://offroast.app/brand/touch-icon.png",
+          sound: "bell",
+          actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+          target: { channels: ["offroast-ops"] },
+          metadata: { event: "signup_reserve", threshold_pct: 75 },
         }),
       }),
     );
   });
 
-  test("swallows failures without leaking the Bark URL or key", async () => {
+  test("starts, updates, and ends Live Activity streams", async () => {
+    const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+    expect(
+      await updateLiveActivity(
+        { ACTIVITYSMITH_API_KEY: API_KEY },
+        "offroast-backup",
+        { title: "Off Roast Backup", subtitle: "Step 1", type: "segmented_progress", current_step: 1, number_of_steps: 4 },
+        { dump_key: "daily/2026-12-27.sql.gz" },
+        fetcher,
+      ),
+    ).toBe(true);
+    expect(fetcher).toHaveBeenLastCalledWith(
+      "https://activitysmith.com/api/live-activity/stream/offroast-backup",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          content_state: { title: "Off Roast Backup", subtitle: "Step 1", type: "segmented_progress", current_step: 1, number_of_steps: 4 },
+          metadata: { dump_key: "daily/2026-12-27.sql.gz" },
+        }),
+      }),
+    );
+
+    expect(await endLiveActivity({ ACTIVITYSMITH_API_KEY: API_KEY }, "offroast-backup", fetcher)).toBe(true);
+    expect(fetcher).toHaveBeenLastCalledWith(
+      "https://activitysmith.com/api/live-activity/stream/offroast-backup",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  test("swallows failures without leaking the API key", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const badStatus = vi.fn(async () => new Response("nope", { status: 502 })) as unknown as typeof fetch;
-    expect(await notifyOperator({ BARK_URL }, { title: "Hi", body: "Test" }, badStatus)).toBe(false);
-    const network = vi.fn(async () => Promise.reject(new Error(`failed for ${BARK_URL}`))) as unknown as typeof fetch;
-    expect(await notifyOperator({ BARK_URL }, { title: "Hi", body: "Test" }, network)).toBe(false);
-    for (const call of error.mock.calls) expect(call.join(" ")).not.toContain("secret-device-key");
+    expect(await notifyOperator({ ACTIVITYSMITH_API_KEY: API_KEY }, { title: "Hi", body: "Test" }, badStatus)).toBe(false);
+    const network = vi.fn(async () => Promise.reject(new Error(`failed for ${API_KEY}`))) as unknown as typeof fetch;
+    expect(await notifyOperator({ ACTIVITYSMITH_API_KEY: API_KEY }, { title: "Hi", body: "Test" }, network)).toBe(false);
+    for (const call of error.mock.calls) expect(call.join(" ")).not.toContain(API_KEY);
     error.mockRestore();
   });
 
-  test("notifyNewMember sends total account count with zero PII and falls back on D1 error", async () => {
+  test("notifyNewMember sends total account count and signup mode with zero PII", async () => {
+    await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
     await d1.db.prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES ('secret@example.com', X'02', '', '')").run();
     const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
-    expect(await notifyNewMember({ BARK_URL, DB: d1.db }, fetcher)).toBe(true);
+    expect(await notifyNewMember({ ACTIVITYSMITH_API_KEY: API_KEY, ORIGIN, DB: d1.db }, fetcher)).toBe(true);
     const body = String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
     expect(JSON.parse(body)).toEqual({
-      device_key: "secret-device-key",
       title: "New Off Roast sign-up",
-      body: "Total accounts: 2",
-      group: "signups",
-      level: "active",
+      message: "Account #2 joined Off Roast.",
+      icon: "https://offroast.app/brand/touch-icon.png",
+      sound: "pop",
+      redirection: ORIGIN,
+      metadata: { total_accounts: 2, signup_mode: "open" },
     });
     expect(body).not.toContain("secret@example.com");
-
-    const brokenDb = { prepare: () => ({ first: () => Promise.reject(new Error("down")) }) } as unknown as D1Database;
-    expect(await notifyNewMember({ BARK_URL, DB: brokenDb }, fetcher)).toBe(true);
-    expect(JSON.parse(String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[1][1].body)).body).toBe("A new account was created.");
   });
 
   test("notifyOperatorOnce deduplicates per key during the cooldown window", async () => {
     const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
-    const alert = { title: "Sign-ups paused", body: "75% reserve", group: "quota", level: "timeSensitive" as const };
-    expect(await notifyOperatorOnce({ BARK_URL, DB: d1.db }, "signup_reserve", alert, T0, fetcher)).toBe(true);
-    expect(await notifyOperatorOnce({ BARK_URL, DB: d1.db }, "signup_reserve", alert, T0 + 60_000, fetcher)).toBe(false);
-    expect(await notifyOperatorOnce({ BARK_URL, DB: d1.db }, "email_daily_limit", alert, T0 + 60_000, fetcher)).toBe(true);
-    expect(await notifyOperatorOnce({ BARK_URL, DB: d1.db }, "signup_reserve", alert, T0 + 7 * 3_600_000, fetcher)).toBe(true);
+    const alert = { title: "Sign-ups paused", body: "75% reserve", sound: "bell" };
+    expect(await notifyOperatorOnce({ ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db }, "signup_reserve", alert, T0, fetcher)).toBe(true);
+    expect(await notifyOperatorOnce({ ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db }, "signup_reserve", alert, T0 + 60_000, fetcher)).toBe(false);
+    expect(await notifyOperatorOnce({ ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db }, "email_daily_limit", alert, T0 + 60_000, fetcher)).toBe(true);
+    expect(await notifyOperatorOnce({ ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db }, "signup_reserve", alert, T0 + 7 * 3_600_000, fetcher)).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 

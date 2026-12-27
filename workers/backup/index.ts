@@ -3,7 +3,7 @@ import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
 import { saveEmailLimits } from "../../src/lib/email-quota";
 import { inMaintenance } from "../../src/lib/maintenance";
-import { notifyOperator } from "../../src/lib/notify";
+import { endLiveActivity, notifyOperator, updateLiveActivity, type AlertMetadata } from "../../src/lib/notify";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { copyOffsite, type OffsiteEnv } from "./offsite";
@@ -22,16 +22,31 @@ interface BackupEnv extends OffsiteEnv {
   D1_EXPORT_TOKEN: string;
   /** Reads the email quota. Without it, the app assumes the last known one. */
   EMAIL_LIMITS_TOKEN?: string;
-  /** Optional Bark push endpoint for operator alerts. */
-  BARK_URL?: string;
+  /** Optional ActivitySmith API key for operator alerts and Live Activities. */
+  ACTIVITYSMITH_API_KEY?: string;
 }
 
-const emailOwner = async (env: BackupEnv, subject: string, text: string, group: "backups" | "usage" = "backups") => {
+const BACKUP_STREAM = "offroast-backup";
+const QUOTA_STREAM = "offroast-email-quota";
+
+const emailOwner = async (
+  env: BackupEnv,
+  subject: string,
+  text: string,
+  group: "backups" | "usage" = "backups",
+  metadata?: AlertMetadata,
+) => {
   const paragraphs = text.split("\n\n");
   const body = group === "usage" ? paragraphs.slice(0, 2).join("\n\n") : paragraphs[0]!;
   const [mailed] = await Promise.allSettled([
     env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) }),
-    notifyOperator(env, { title: subject, body, group, level: "timeSensitive" }),
+    notifyOperator(env, {
+      title: subject,
+      body,
+      sound: "bell",
+      actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+      metadata: { category: group, ...metadata },
+    }),
   ]);
   if (mailed.status === "rejected") throw mailed.reason;
 };
@@ -42,6 +57,29 @@ async function checkEmailLimits(env: BackupEnv) {
     const limits = await readEmailLimits({ accountId: env.ACCOUNT_ID, token: env.EMAIL_LIMITS_TOKEN });
     await saveEmailLimits(env.DB, limits);
     console.log("Email limits", JSON.stringify(limits));
+    const quota = limits.quota?.value ?? 0;
+    const sent = limits.usage?.sent ?? 0;
+    if (quota > 0) {
+      const pct = Math.min(100, Math.round((sent / quota) * 100));
+      if (pct >= 75 || limits.usage?.over_quota) {
+        await updateLiveActivity(
+          env,
+          QUOTA_STREAM,
+          {
+            title: "Off Roast Email Quota",
+            subtitle: limits.usage?.over_quota ? "Limit reached" : "Sign-ups paused at 75% reserve",
+            type: "metrics",
+            metrics: [
+              { label: "Used", value: pct, unit: "%" },
+              { label: "Sent", value: sent },
+            ],
+          },
+          { sent, quota, over_quota: Boolean(limits.usage?.over_quota) },
+        );
+      } else {
+        await endLiveActivity(env, QUOTA_STREAM);
+      }
+    }
   } catch (error) {
     console.error("Email limits check failed", error instanceof Error ? error.message : "unknown error");
   }
@@ -56,6 +94,15 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     const { env } = this;
     const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
+    const reportStep = (current_step: number, subtitle: string) =>
+      updateLiveActivity(
+        env,
+        BACKUP_STREAM,
+        { title: "Off Roast Backup", subtitle, type: "segmented_progress", current_step, number_of_steps: 4, color: "orange" },
+        { dump_key: keys[0]! },
+      );
+
+    if (!inMaintenance(env)) await reportStep(1, "Exporting D1 database");
 
     let failed: { error: unknown } | undefined;
     try {
@@ -68,6 +115,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     // After the dump, so a night's list is always newer than its copy. On its own, so neither can stop the other.
     // The app's nightly check notices if lists stop.
     if (!inMaintenance(env)) {
+      await reportStep(2, "Saving removal list");
       try {
         console.log("Removal list:", await saveRemovals(env, step));
       } catch (error) {
@@ -77,11 +125,14 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 
     if (failed) {
       const { error } = failed;
+      await endLiveActivity(env, BACKUP_STREAM);
       await step.do("Email the owner", async () => {
         await emailOwner(
           env,
           "Off Roast backup failed",
           `The database backup for ${keys[0]} failed: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
+          "backups",
+          { dump_key: keys[0]!, stage: "d1_dump" },
         );
       });
       throw error;
@@ -90,14 +141,20 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     // Maintenance skips the dump, so there may be nothing to copy.
     if (inMaintenance(env)) return;
     try {
+      await reportStep(3, "Syncing off-site copy to Backblaze");
       const day = new Date(event.timestamp).toISOString().slice(0, 10);
       console.log("Off-site copy:", await copyOffsite(env, step, keys[0]!, day));
+      await reportStep(4, "Backup complete");
+      await endLiveActivity(env, BACKUP_STREAM);
     } catch (error) {
+      await endLiveActivity(env, BACKUP_STREAM);
       await step.do("Email the owner about the off-site copy", async () => {
         await emailOwner(
           env,
           "Off Roast's off-site backup failed",
           `This month's copy to Backblaze failed: ${error instanceof Error ? error.message : "unknown error"}\n\nThe nightly database backup in Cloudflare was saved. The off-site copy is tried again tomorrow night with a new one.`,
+          "backups",
+          { dump_key: keys[0]!, stage: "offsite_copy" },
         );
       });
       throw error;
