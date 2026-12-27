@@ -385,4 +385,149 @@ describe("initBoardDrag", () => {
 
     stop();
   });
+
+  it("caches matchMedia, bottom floor, and dock target bounds across pointermove events and rAF ticks", () => {
+    const matchMediaSpy = vi.fn().mockReturnValue({ matches: false });
+    Object.defineProperty(window, "matchMedia", { writable: true, value: matchMediaSpy });
+
+    const tabbar = document.createElement("nav");
+    tabbar.dataset.tabbar = "";
+    const tabbarRectSpy = vi.fn(
+      () => ({ left: 0, right: 400, top: 720, bottom: 780, width: 400, height: 60 }) as DOMRect,
+    );
+    tabbar.getBoundingClientRect = tabbarRectSpy;
+    document.body.appendChild(tabbar);
+
+    const getComputedStyleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ display: "flex" } as CSSStyleDeclaration);
+
+    let rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+
+    const dockTargets = [...document.querySelectorAll<HTMLElement>("[data-dock-target]")];
+    expect(dockTargets.length).toBe(3);
+    const dockRectSpies = dockTargets.map((target, idx) => {
+      const spy = vi.fn(
+        () => ({ left: idx * 100, right: idx * 100 + 80, top: 10, bottom: 60, width: 80, height: 50 }) as DOMRect,
+      );
+      target.getBoundingClientRect = spy;
+      return spy;
+    });
+
+    // Run 5 pointermoves and 5 animation frames
+    for (let i = 1; i <= 5; i++) {
+      firePointer(window, "pointermove", { clientX: 40 + i * 10, clientY: 500 });
+      const pending = rafQueue;
+      rafQueue = [];
+      for (const cb of pending) cb(i * 16);
+    }
+
+    expect(matchMediaSpy).toHaveBeenCalledTimes(1);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(1);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(1);
+    for (const spy of dockRectSpies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+
+    firePointer(window, "pointercancel", { clientX: 90, clientY: 500 });
+    stop();
+  });
+
+  it("invalidates cached geometry on resize, orientationchange, and dock animationend during a drag", () => {
+    mockReducedMotion();
+
+    const tabbar = document.createElement("nav");
+    tabbar.dataset.tabbar = "";
+    let tabbarTop = 720;
+    const tabbarRectSpy = vi.fn(
+      () => ({ left: 0, right: 400, top: tabbarTop, bottom: tabbarTop + 60, width: 400, height: 60 }) as DOMRect,
+    );
+    tabbar.getBoundingClientRect = tabbarRectSpy;
+    document.body.appendChild(tabbar);
+
+    const getComputedStyleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ display: "flex" } as CSSStyleDeclaration);
+
+    let rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const flushRaf = (ts: number) => {
+      const pending = rafQueue;
+      rafQueue = [];
+      for (const cb of pending) cb(ts);
+    };
+
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+
+    const dock = document.querySelector<HTMLElement>(".board-dock")!;
+    const openTarget = dock.querySelector<HTMLElement>('[data-dock-target="open"]')!;
+    let openRect = { left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 } as DOMRect;
+    const openRectSpy = vi.fn(() => openRect);
+    openTarget.getBoundingClientRect = openRectSpy;
+
+    // Initial read populates caches
+    firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
+    flushRaf(16);
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(1);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(1);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(1);
+
+    // animationend invalidates dock rects (e.g., after board-dock-in finishes)
+    openRect = { left: 100, right: 200, top: 20, bottom: 70, width: 100, height: 50 } as DOMRect;
+    dock.dispatchEvent(new Event("animationend"));
+    firePointer(window, "pointermove", { clientX: 150, clientY: 65 });
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(2);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(1);
+
+    // resize invalidates both bottom floor and dock rects
+    tabbarTop = 640;
+    openRect = { left: 220, right: 320, top: 20, bottom: 70, width: 100, height: 50 } as DOMRect;
+    window.dispatchEvent(new Event("resize"));
+    firePointer(window, "pointermove", { clientX: 250, clientY: 40 });
+    flushRaf(32);
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(3);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(2);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(2);
+
+    // orientationchange invalidates both bottom floor and dock rects
+    tabbarTop = 500;
+    openRect = { left: 340, right: 440, top: 20, bottom: 70, width: 100, height: 50 } as DOMRect;
+    window.dispatchEvent(new Event("orientationchange"));
+    firePointer(window, "pointermove", { clientX: 380, clientY: 40 });
+    flushRaf(48);
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(4);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(3);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(3);
+
+    firePointer(window, "pointercancel", { clientX: 380, clientY: 40 });
+    stop();
+  });
 });

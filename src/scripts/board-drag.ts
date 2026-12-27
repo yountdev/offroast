@@ -268,6 +268,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   let hiddenPlaceholder: HTMLElement | null = null;
   let dock: HTMLElement | null = null;
   let dockHover: HTMLElement | null = null;
+  let cachedBottomFloor: number | null = null;
+  let cachedDockTargets: HTMLElement[] = [];
+  let cachedDockRects: Array<{ target: HTMLElement; rect: DOMRect }> | null = null;
+  let dragReducedMotion = false;
 
   let startX = 0;
   let startY = 0;
@@ -438,6 +442,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const el = document.createElement("div");
     el.className = "board-dock";
     el.setAttribute("aria-hidden", "true");
+    const dockTargets: HTMLElement[] = [];
     for (const col of targets) {
       const to = col.dataset.boardColumn as BagState;
       const target = document.createElement("div");
@@ -454,21 +459,40 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       hint.textContent = dropWhisper(from, to);
       for (const part of [name, count, hint]) target.appendChild(part);
       el.appendChild(target);
+      dockTargets.push(target);
     }
     document.body.appendChild(el);
     dock = el;
+    cachedDockTargets = dockTargets;
+    cachedDockRects = null;
+    el.addEventListener(
+      "animationend",
+      () => {
+        if (dock === el) {
+          cachedDockRects = null;
+        }
+      },
+      { once: true, signal },
+    );
   }
 
   function removeDock() {
     dock?.remove();
     dock = null;
     dockHover = null;
+    cachedDockTargets = [];
+    cachedDockRects = null;
   }
 
   function dockTargetAtPoint(x: number, y: number): HTMLElement | null {
     if (!dock) return null;
-    for (const target of dock.querySelectorAll<HTMLElement>("[data-dock-target]")) {
-      const r = target.getBoundingClientRect();
+    if (cachedDockRects === null) {
+      cachedDockRects = cachedDockTargets.map((target) => ({
+        target,
+        rect: target.getBoundingClientRect(),
+      }));
+    }
+    for (const { target, rect: r } of cachedDockRects) {
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return target;
     }
     return null;
@@ -515,11 +539,12 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   }
 
   function getBottomFloor(): number {
+    if (cachedBottomFloor !== null) return cachedBottomFloor;
     const bar = document.querySelector<HTMLElement>("[data-tabbar]");
-    if (bar && getComputedStyle(bar).display !== "none") {
-      return bar.getBoundingClientRect().top;
-    }
-    return window.innerHeight;
+    const floor =
+      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
+    if (active) cachedBottomFloor = floor;
+    return floor;
   }
 
   function tick(now: number) {
@@ -532,7 +557,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const vx = x - prevGhostX;
     prevGhostX = x;
 
-    const reduced = prefersReducedMotion();
+    const reduced = dragReducedMotion;
     const targetTilt = reduced ? 0 : Math.max(-MAX_TILT_DEG, Math.min(MAX_TILT_DEG, vx * 0.35));
     currentTilt += (targetTilt - currentTilt) * 0.22;
     if (Math.abs(currentTilt) < 0.05) currentTilt = 0;
@@ -584,6 +609,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     lastTickTime = 0;
     document.body.classList.remove("board-is-dragging");
     removeDock();
+    cachedBottomFloor = null;
+    cachedDockTargets = [];
+    cachedDockRects = null;
+    dragReducedMotion = false;
     window.removeEventListener("touchmove", preventTouchScroll);
     window.removeEventListener("contextmenu", preventContextMenu);
     pointerId = null;
@@ -684,10 +713,13 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
 
     prevGhostX = pointerX - offsetX;
     currentTilt = 0;
-    currentScale = prefersReducedMotion() ? 1 : 1.02;
+    dragReducedMotion = prefersReducedMotion();
+    cachedBottomFloor = null;
+    cachedBottomFloor = getBottomFloor();
+    currentScale = dragReducedMotion ? 1 : 1.02;
     currentTrail = 0;
     lastTickTime = 0;
-    updateGhostTransform(prevGhostX, pointerY - offsetY, 0, prefersReducedMotion() ? 1 : 1.02);
+    updateGhostTransform(prevGhostX, pointerY - offsetY, 0, currentScale);
 
     card.dataset.dragging = "true";
     document.body.classList.add("board-is-dragging");
@@ -1014,6 +1046,15 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     },
     { signal },
   );
+
+  function invalidateDragLayout() {
+    if (!active) return;
+    cachedBottomFloor = null;
+    cachedDockRects = null;
+  }
+
+  window.addEventListener("resize", invalidateDragLayout, { signal });
+  window.addEventListener("orientationchange", invalidateDragLayout, { signal });
 
   window.addEventListener(
     "blur",
