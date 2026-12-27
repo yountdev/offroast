@@ -35,9 +35,13 @@ interface OffsiteEnv {
   /** Backblaze key that can only list the backups and read their locks. */
   B2_CHECK_KEY?: string;
 }
-interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv {}
+interface NotifyEnv {
+  /** Optional Bark push endpoint for operator alerts (no member PII). */
+  BARK_URL?: string;
+}
+interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv, NotifyEnv {}
 declare namespace Cloudflare {
-  interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv {}
+  interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv, NotifyEnv {}
 }
 declare module "sql.js/dist/sql-wasm-browser.js" {
   import init from "sql.js";

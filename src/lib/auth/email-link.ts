@@ -6,9 +6,10 @@ import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
 import { claimSignupEmail, clearRefused, countMemberEmail, stillRefused, uncountEmail } from "../email-quota";
 import { beforeEmail, pauseEmail } from "../limits";
+import { notifyOperatorOnce } from "../notify";
 import { emailPurpose, normalizeEmail, OWNER_ID, type LoginPurpose, type VerifiedEmail } from "./users";
 
-export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN">;
+export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN" | "BARK_URL">;
 
 const TOKEN_TTL = 15 * MINUTE;
 const CODE_TTL = 10 * MINUTE;
@@ -167,8 +168,20 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
   try {
     await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message, siteOrigin(env)) });
   } catch (err) {
-    if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") await pauseEmail(env.DB, now);
-    else if (window) await uncountEmail(env.DB, window);
+    if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") {
+      await pauseEmail(env.DB, now);
+      await notifyOperatorOnce(
+        env,
+        "email_daily_limit",
+        {
+          title: "Daily email limit reached",
+          body: "Cloudflare refused an email over the daily quota. Email sign-in is paused for up to 30 minutes.",
+          group: "quota",
+          level: "timeSensitive",
+        },
+        now,
+      );
+    } else if (window) await uncountEmail(env.DB, window);
     throw err;
   }
 }
@@ -232,6 +245,17 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
         .bind(iso(now), await sha256(issued.token))
         .run();
       await repeatPause(env.DB, now);
+      await notifyOperatorOnce(
+        env,
+        "signup_reserve",
+        {
+          title: "Sign-ups paused",
+          body: "Email usage hit the 75% reserve. New sign-ups are paused until the quota resets; members can still sign in.",
+          group: "quota",
+          level: "timeSensitive",
+        },
+        now,
+      );
       return console.warn("Sign-up email skipped: the rest of the quota is for members");
     }
     // Sign-up emails stay out of the members' hourly limit, so a rush of them can't stop members from signing in.

@@ -18,6 +18,7 @@ import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
 import { AT_CAPACITY, beforeWrite, openSignupPause, whenEmailWorks } from "../limits";
+import { notifyNewMember, notifyOperator } from "../notify";
 import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
@@ -26,7 +27,7 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "EMAIL_LIMITER" | "APPLE_APP_IDS">;
+export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "EMAIL_LIMITER" | "APPLE_APP_IDS" | "BARK_URL">;
 
 type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
@@ -222,6 +223,7 @@ on(
     // One answer for every failure: a wrong code only exists for addresses that got an email.
     if (!userId) throw new ApiError("UNAUTHORIZED", "That code didn't work. Check it, or ask for a new one.");
     await recordEvent(call.env.DB, userId, "signin_email", device ?? null);
+    if (typeof result === "object" && result.purpose === "signup") call.defer(notifyNewMember(call.env));
     return new Created(await createBearerSession(call.env.DB, userId, "email", device ?? null));
   },
   false,
@@ -262,11 +264,17 @@ on("DELETE", "account", async (call) => {
   const session = needsRecentSignIn(call);
   const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
   const { deletingAt, notice } = await scheduleDeletion(call.env, session, email);
-  call.defer(notice());
+  call.defer(
+    Promise.allSettled([
+      notice(),
+      notifyOperator(call.env, { title: "Account deletion scheduled", body: "An account entered the 7-day deletion grace period.", group: "accounts" }),
+    ]),
+  );
   return { deleting_at: deletingAt };
 });
-on("POST", "account/keep", async ({ env, session }) => {
-  if (!(await keepAccount(env.DB, session!.userId))) throw new ApiError("NOT_FOUND", "This account isn't being deleted, or it's too late to keep it.");
+on("POST", "account/keep", async (call) => {
+  if (!(await keepAccount(call.env.DB, call.session!.userId))) throw new ApiError("NOT_FOUND", "This account isn't being deleted, or it's too late to keep it.");
+  call.defer(notifyOperator(call.env, { title: "Account deletion cancelled", body: "A member chose to keep their account.", group: "accounts" }));
   return new NoContent();
 });
 on("POST", "account/email", async (call) => {

@@ -3,6 +3,7 @@ import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
 import { saveEmailLimits } from "../../src/lib/email-quota";
 import { inMaintenance } from "../../src/lib/maintenance";
+import { notifyOperator } from "../../src/lib/notify";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { copyOffsite, type OffsiteEnv } from "./offsite";
@@ -21,10 +22,18 @@ interface BackupEnv extends OffsiteEnv {
   D1_EXPORT_TOKEN: string;
   /** Reads the email quota. Without it, the app assumes the last known one. */
   EMAIL_LIMITS_TOKEN?: string;
+  /** Optional Bark push endpoint for operator alerts. */
+  BARK_URL?: string;
 }
 
-const emailOwner = (env: BackupEnv, subject: string, text: string) =>
-  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) });
+const emailOwner = async (env: BackupEnv, subject: string, text: string) => {
+  const group = subject.toLowerCase().includes("usage") ? "usage" : "backups";
+  const [mailed] = await Promise.allSettled([
+    env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) }),
+    notifyOperator(env, { title: subject, body: text.split("\n\n")[0]!, group, level: "timeSensitive" }),
+  ]);
+  if (mailed.status === "rejected") throw mailed.reason;
+};
 
 async function checkEmailLimits(env: BackupEnv) {
   if (!env.EMAIL_LIMITS_TOKEN) return console.log("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");

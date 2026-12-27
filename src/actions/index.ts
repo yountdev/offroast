@@ -30,6 +30,7 @@ import {
 import { createSession, endAllSessions, endSession, endSessionByHash, type Session, type SessionMethod } from "../lib/auth/sessions";
 import { findUserByEmail, userForEmail } from "../lib/auth/users";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
+import { notifyNewMember } from "../lib/notify";
 import { deviceName } from "../lib/device-name";
 import { account, needsRecentSignIn } from "./account";
 import { bags, notes, options, pricing, settings, stats } from "./data";
@@ -147,6 +148,7 @@ export const server = {
         clearLoginBrowser(ctx.cookies);
         await createSession(env.DB, ctx.cookies, userId, "email", device);
         await recordEvent(env.DB, userId, "signin_email", device);
+        if (verified.purpose === "signup") waitUntil(notifyNewMember(env));
         return { ok: true as const, redirect: verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email" };
       },
     }),
@@ -164,7 +166,9 @@ export const server = {
         const device = deviceName(ctx.request.headers.get("user-agent"));
         await createSession(env.DB, ctx.cookies, userId, "email", device);
         await recordEvent(env.DB, userId, "signin_email", device);
-        return { isNew: typeof result === "object" && result.purpose === "signup" };
+        const isNew = typeof result === "object" && result.purpose === "signup";
+        if (isNew) waitUntil(notifyNewMember(env));
+        return { isNew };
       },
     }),
 
