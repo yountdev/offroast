@@ -64,7 +64,9 @@ beforeEach(async () => {
   await d1.reset();
   for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
   await db().batch([
-    ...["devices", "sessions", "login_tokens", "security_events"].map((t) => db().prepare(`DELETE FROM ${t}`)),
+    ...["devices", "sessions", "login_tokens", "security_events", "usage_counters"].map((t) =>
+      db().prepare(`DELETE FROM ${t}`),
+    ),
     db().prepare("DELETE FROM settings WHERE user_id > 1"),
     db().prepare("DELETE FROM tombstones"),
     db().prepare("DELETE FROM users WHERE id > 1"),
@@ -193,8 +195,18 @@ test("warnings about a new email or a deletion get through after a run of passke
   sent = [];
   await (await confirmEmailChange(env, session, code, T0)).notices();
   expect(sent.map((m) => m.to)).toEqual(["b@example.com"]);
-  await (await scheduleDeletion(env, session, "thief@example.com")).notice();
-  expect(sent.map((m) => m.to)).toEqual(["b@example.com", "thief@example.com"]);
+  await db().prepare("DELETE FROM settings WHERE user_id = 0 AND key = 'email_quota'").run();
+  await (await requestEmailChange(env, session, "again@example.com", T0 + 1000))();
+  const second = await confirmEmailChange(env, session, codeIn(sent[1]), T0 + 1000);
+  await db()
+    .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+    .bind(JSON.stringify(quota))
+    .run();
+  sent = [];
+  await second.notices();
+  expect(sent).toHaveLength(0);
+  await (await scheduleDeletion(env, session, "again@example.com")).notice();
+  expect(sent.map((m) => m.to)).toEqual(["again@example.com"]);
   await db().batch(
     ["DELETE FROM settings WHERE user_id = 0 AND key = 'email_quota'", "DELETE FROM usage_counters"].map((sql) =>
       db().prepare(sql),
