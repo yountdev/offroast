@@ -221,9 +221,9 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
       .prepare(
         `SELECT bt.bag_id, t.kind, t.name
            FROM bags b
-           JOIN bag_tags bt ON bt.bag_id = b.id
-           JOIN tags t ON t.id = bt.tag_id
-          WHERE b.user_id = ? AND b.order_id = ? AND t.kind IN ('processing', 'varietal')
+           CROSS JOIN tags t ON t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
+           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+          WHERE b.user_id = ? AND b.order_id = ?
           ORDER BY t.name COLLATE NOCASE`,
       )
       .bind(userId, id),
@@ -394,8 +394,14 @@ export async function orderChoices(db: D1Database, userId: number, today: string
     currentOrderId === null
       ? db.prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? ORDER BY o.ordered_on DESC, o.id DESC`).bind(userId, since)
       : db
-          .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on >= ? OR o.id = ?) ORDER BY o.ordered_on DESC, o.id DESC`)
-          .bind(userId, since, currentOrderId),
+          .prepare(
+            `SELECT * FROM (
+               ${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ?
+               UNION ALL
+               ${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.id = ? AND o.ordered_on < ?
+             ) ORDER BY ordered_on DESC, id DESC`,
+          )
+          .bind(userId, since, userId, currentOrderId, since),
     db
       .prepare(
         `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents
@@ -468,10 +474,9 @@ export async function loadSpend(db: D1Database, userId: number, today: string, y
         `SELECT bt.bag_id, t.kind, t.name
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
-           JOIN bag_tags bt ON bt.bag_id = b.id
-           JOIN tags t ON t.id = bt.tag_id
+           CROSS JOIN tags t ON t.user_id = ord.user_id AND t.kind IN ('processing', 'varietal')
+           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
           WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
-            AND t.kind IN ('processing', 'varietal')
           ORDER BY t.name COLLATE NOCASE`,
       )
       .bind(userId, yearStart, nextYearStart),
