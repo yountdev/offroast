@@ -23,9 +23,6 @@ const tooMany = () => new DbError("TOO_MANY_REQUESTS", "That's a lot of changes 
 export const serviceModeQuery = (db: D1Database) =>
   db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID);
 
-/** @internal True while an operator has paused all changes, for example during a restore. */
-export const isReadOnly = async (db: D1Database) => (await serviceModeQuery(db).first("value")) === "read_only";
-
 export type WritePreflightResult = Pick<D1Result<{ value: string | number }>, "results">;
 
 /** Statements for checking service mode and incrementing the hourly write counter in a D1 batch. */

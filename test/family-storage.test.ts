@@ -4,13 +4,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { backupToSql } from "../scripts/restore/backup-to-sql.mjs";
 import { adapter } from "../src/demo/adapter";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, getBag, listBags, updateBag } from "../src/lib/db/bags";
+import { createBag, getBag, listBags, updateBagForAction } from "../src/lib/db/bags";
 import { changesSince } from "../src/lib/db/changes";
 import { importDemoBags } from "../src/lib/db/demo-import";
 import { buildExport } from "../src/lib/db/export";
 import { familySql } from "../src/lib/db/family";
 import { listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
-import { getTagStats } from "../src/lib/db/stats";
+import { loadStats } from "../src/views/Stats";
 import { deleteBag, listDeletedBags, restoreBag } from "../src/lib/db/trash";
 import { demoBags } from "../src/shared/demo-bags";
 import { FAMILIES, ORCHARD, readFamily } from "../src/shared/enums";
@@ -99,7 +99,7 @@ describe("Tea, Orchard fruit and unknown families in the app", () => {
     const now = ["stone", "green_fruit", null];
     expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).tasting_notes.map((t) => t.family)).toEqual(now);
     expect((await listOptions(db(), OWNER_ID)).tags.map((t) => t.family)).toEqual(expect.arrayContaining(now));
-    const { families, unclassifiedNotes } = await getTagStats(db(), OWNER_ID);
+    const { families, unclassifiedNotes } = (await loadStats(db(), OWNER_ID, TODAY)).stats;
     expect(families.map((f) => f.family).sort()).toEqual(["green_fruit", "stone"]);
     expect(unclassifiedNotes.map((n) => n.name)).toEqual(["Persimmon"]);
     expect((await changesSince(db(), OWNER_ID, null)).changes.tags.map((t) => t.family)).toEqual(
@@ -119,7 +119,7 @@ describe("Tea, Orchard fruit and unknown families in the app", () => {
     ]);
     expect((await listBags(db(), OWNER_ID, {}, TODAY))[0].tasting_notes[0].family).toBe("green");
     expect((await listOptions(db(), OWNER_ID)).tags.find((t) => t.name === "Black tea")!.family).toBe("green");
-    const { families, unclassifiedNotes } = await getTagStats(db(), OWNER_ID);
+    const { families, unclassifiedNotes } = (await loadStats(db(), OWNER_ID, TODAY)).stats;
     expect(families.map((f) => [f.family, f.bags, f.notes.length])).toEqual([
       ["green", 1, 2],
       ["sweet", 1, 1],
@@ -265,7 +265,7 @@ describe("Tea, Orchard fruit and unknown families in the app", () => {
     await add(["mango", "Peach"]);
     expect([await stored("Mango"), await stored("Peach")]).toEqual([null, null]);
     await store("Mango", "pink");
-    await updateBag(db(), OWNER_ID, { id: bag.id, tasting_notes: ["Mango", "Lime"] }, TODAY);
+    await updateBagForAction(db(), OWNER_ID, { id: bag.id, tasting_notes: ["Mango", "Lime"] }, TODAY);
     expect([await stored("Mango"), await stored("Lime")]).toEqual(["pink", "yellow"]);
   });
 

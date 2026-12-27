@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { appleAppSiteAssociation } from "../src/lib/apple-app-site-association";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
-import { createBag, freezeBag, getBag, listBags, loadCollection, updateBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, listBags, loadCollection, updateBagForAction } from "../src/lib/db/bags";
 import { setRestEnabled } from "../src/lib/db/rest";
 import { getSettings } from "../src/lib/db/stats";
 import {
@@ -13,7 +13,13 @@ import {
   sendAlert,
   type ApnsConfig,
 } from "../src/lib/push/apns";
-import { alertsFor, planReminders, sendRestReminders, SUMMARY_AFTER, type Reminder } from "../src/lib/push/reminders";
+import {
+  plannedAlerts,
+  planReminders,
+  sendRestReminders,
+  SUMMARY_AFTER,
+  type Reminder,
+} from "../src/lib/push/reminders";
 import { isHeif } from "../src/lib/scrape-image";
 import { addDays } from "../src/shared/dates";
 import { bagCreate } from "../src/shared/schemas";
@@ -222,8 +228,8 @@ describe("planning rest reminders", () => {
       title: `t${i}`,
       body: "b",
     }));
-    expect(alertsFor(many)).toHaveLength(1);
-    expect(alertsFor(many.slice(0, SUMMARY_AFTER))).toHaveLength(SUMMARY_AFTER);
+    expect(plannedAlerts(many)).toHaveLength(1);
+    expect(plannedAlerts(many.slice(0, SUMMARY_AFTER))).toHaveLength(SUMMARY_AFTER);
   });
 });
 
@@ -394,7 +400,7 @@ describe("sending rest reminders", () => {
     );
     await freezeBag(db, OWNER_ID, frozen.id, TODAY);
     const empty = await createBag(db, OWNER_ID, mk({ name: "Empty Lot", origin: "Peru", state: "open" }), TODAY);
-    await updateBag(db, OWNER_ID, { id: empty.id, state: "empty" }, TODAY);
+    await updateBagForAction(db, OWNER_ID, { id: empty.id, state: "empty" }, TODAY);
 
     const active = await loadCollection(db, OWNER_ID, TODAY, "active");
     expect(active.bags.map((b) => b.id).sort((a, b) => a - b)).toEqual([sealed.id, open.id].sort((a, b) => a - b));
@@ -818,7 +824,7 @@ describe("sending rest reminders", () => {
           settings.coffee_name_enabled,
         );
         for (const device of own) {
-          for (const alert of alertsFor(reminders)) {
+          for (const { alert } of plannedAlerts(reminders)) {
             await sendAlert(config, device, alert, fetcher);
           }
         }

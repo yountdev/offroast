@@ -144,11 +144,6 @@ export function extractImageUrls(html: string, baseUrl: string): string[] {
   return out;
 }
 
-/** @internal */
-export function extractImageUrl(html: string, baseUrl: string): string | null {
-  return extractImageUrls(html, baseUrl)[0] ?? null;
-}
-
 /** Fetches a public page or photo, checking every redirect the same way as the first address. */
 async function fetchPublic(
   raw: string,

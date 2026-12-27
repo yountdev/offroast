@@ -976,7 +976,7 @@
               Today
             </button>
             {#if recentRoastDate}
-              {@const recentLabel = formatShortDate(recentRoastDate, today)}
+              {const recentLabel = $derived(formatShortDate(recentRoastDate, today))}
               <button
                 type="button"
                 aria-pressed={values.roast_date === recentRoastDate}

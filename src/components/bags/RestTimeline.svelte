@@ -2,6 +2,7 @@
   import { route } from "../../lib/client";
   import type { Bag } from "../../lib/db/bags";
   import { approxMark, approxRange, rulerView } from "../../lib/rest-ui";
+  import RestBar from "./RestBar.svelte";
 
   interface Props {
     bag: Bag;
@@ -33,18 +34,7 @@
           {view.source}
         </a>{:else}<span class="text-label text-muted">{view.source}</span>{/if}
     </div>
-    <div class="relative mt-1 h-2" aria-hidden="true">
-      <div class="absolute inset-0 overflow-hidden rounded border border-rest-border bg-rest-track">
-        <div class="absolute inset-y-0 bg-rest-ready" style={view.readyStyle}></div>
-        <div class="absolute inset-y-0 bg-rest-peak" style={view.peakStyle}></div>
-        {#if view.fading}
-          <div class="absolute inset-y-0 right-0 bg-danger/25" style={`left:${view.peakEndLeft}%`}></div>{/if}
-      </div>
-      <div
-        class={`absolute -inset-y-1 rounded-[1px] ring-1 ring-surface ${view.paused ? "w-1 border border-muted bg-surface" : "w-0.5 bg-ink"}`}
-        style={`left:calc(${view.pct(bag.days_rested ?? 0)}% - ${view.paused ? "2px" : "1px"})`}
-      ></div>
-    </div>
+    <RestBar {view} daysRested={bag.days_rested} size="expanded" class="mt-1" />
     <dl class="m-0 flex flex-wrap gap-x-10 gap-y-3 text-label">
       {#each marks as m}<div class="grid content-start gap-0.5">
           <dt class="flex items-center gap-1.5 text-muted">

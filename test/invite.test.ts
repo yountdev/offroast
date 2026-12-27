@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { newInvite } from "../scripts/invite.mjs";
-import { hashInvite, signupMode, userForEmail } from "../src/lib/auth/users";
+import { hashInvite, resolveUserForEmail, signupMode } from "../src/lib/auth/users";
 import { localD1 } from "./helpers/d1";
 
 test("the SQL holds the hash the sign-up check looks for, never the code", async () => {
@@ -20,7 +20,7 @@ test("sign-ups close while changes are paused, however many accounts there are",
   expect(await signupMode(db)).toBe("open");
   await set("service_mode", "read_only");
   expect(await signupMode(db)).toBe("closed");
-  expect(await userForEmail(db, verified)).toBeNull();
+  expect(await resolveUserForEmail(db, verified)).toBeNull();
   await set("service_mode", "normal");
   await db
     .prepare(
@@ -28,6 +28,6 @@ test("sign-ups close while changes are paused, however many accounts there are",
     )
     .run();
   expect(await signupMode(db)).toBe("open");
-  expect(await userForEmail(db, verified)).toBeGreaterThan(1);
+  expect((await resolveUserForEmail(db, verified))?.id).toBeGreaterThan(1);
   await dispose();
 }, 60_000);

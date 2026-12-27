@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { isReadOnly } from "../src/lib/limits";
+import { serviceModeQuery } from "../src/lib/limits";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
 import { backupConfig, crons } from "./helpers/config";
@@ -97,7 +97,7 @@ it("emails once at 75% and once at 100%, and never pauses the app", async () => 
   await at(0.1);
   await at(0.8);
   expect(notify).toHaveBeenCalledTimes(3);
-  expect(await isReadOnly(local.db)).toBe(false);
+  expect(await serviceModeQuery(local.db).first("value")).not.toBe("read_only");
 });
 
 it("sends a failed email again an hour later", async () => {
@@ -123,7 +123,7 @@ it("tells the owner when usage can't be read", async () => {
   expect(notify).toHaveBeenCalledTimes(1);
   await expect(fail()).rejects.toThrow();
   expect(notify).toHaveBeenCalledTimes(2);
-  expect(await isReadOnly(local.db)).toBe(false);
+  expect(await serviceModeQuery(local.db).first("value")).not.toBe("read_only");
   await watchUsage(local.db, async () => quiet, notify);
   await expect(fail()).rejects.toThrow();
   expect(notify).toHaveBeenCalledTimes(2);

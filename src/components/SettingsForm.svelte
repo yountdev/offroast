@@ -90,7 +90,7 @@
 
 <form class="settings-panel" data-shortcut-safe novalidate onsubmit={(e) => e.preventDefault()}>
   {#each fields as field (field.key)}
-    {@const s = status[field.key]}
+    {const s = $derived(status[field.key])}
     <div class="settings-row settings-row-wrap">
       <label class="settings-row-text" for={`setting-${field.key}`}>
         <span class="settings-row-title">{field.label}</span>

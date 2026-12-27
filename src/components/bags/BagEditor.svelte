@@ -222,7 +222,7 @@
         {#each history as entry (entry.key)}
           <li class="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
             {#if entry.kind === "freeze"}
-              {@const f = entry.freeze}
+              {const f = $derived(entry.freeze)}
               {#if editingFreeze === f.id}
                 <div bind:this={freezeEditEl} class="col-span-full flex flex-wrap items-end gap-[0.6rem]">
                   <label class="stack">

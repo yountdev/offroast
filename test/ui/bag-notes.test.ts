@@ -154,7 +154,11 @@ const shown = (body: string) => setup([{ ...note, body }]).container.querySelect
 it("formats lists, bold, italic, headings and links", () => {
   const el = shown("## Pours\n3. *Third* pour\n   - **slow**\n\nFrom [the shop](https://x.test/?a=1&b=2)");
   expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
-  expect(el.querySelector("p")!.textContent).toBe("Pours");
+  const paragraphs = [...el.querySelectorAll("p")];
+  expect(paragraphs[0]!.textContent).toBe("Pours");
+  expect(paragraphs[0]!.classList.contains("font-semibold")).toBe(true);
+  expect(paragraphs.at(-1)!.textContent).toBe("From the shop");
+  expect(paragraphs.at(-1)!.classList.contains("font-semibold")).toBe(false);
   expect(el.querySelector("ol > li > span")!.textContent).toBe("3.");
   expect(el.querySelector("ol ul strong")!.textContent).toBe("slow");
   expect(el.querySelector("ol em")!.textContent).toBe("Third");
@@ -245,6 +249,8 @@ it("shows the formatting in both boxes as text, hidden from screen readers", asy
   expect([...copy.querySelectorAll(".note-mark")].map((el) => el.textContent)).toEqual(["**", "**", "_", "_"]);
   expect(copy.querySelector(".note-strong")!.textContent).toBe("a");
   expect(copy.querySelector(".note-em")!.textContent).toBe("b");
+  const plainSpan = [...copy.querySelectorAll("span")].find((el) => el.textContent === " ");
+  expect(plainSpan?.getAttribute("class") ?? "").toBe("");
   await fireEvent.click(button(/^Edit note/));
   const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
   expect(edit.nextElementSibling!.querySelector(".note-mark")!.textContent).toBe("# ");

@@ -56,7 +56,7 @@
     </td>
     <td data-name-cell class={`${td} break-words lg:max-w-[14rem] lg:min-w-40`}>
       {#if coffeeName}
-        {@const title = titleOf(bag)}
+        {const title = $derived(titleOf(bag))}
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <a
             class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
@@ -75,7 +75,7 @@
             {bag.roaster.name}
           </a>{/if}
       {:else}
-        {@const primary = bagTablePrimary(bag)}
+        {const primary = $derived(bagTablePrimary(bag))}
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <a
             class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"

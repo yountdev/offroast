@@ -14,59 +14,62 @@
   import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
+  import type { Attachment } from "svelte/attachments";
   import type { DetailData } from "./Detail";
-  export let data: DetailData;
-  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = data;
-  const title = bag ? bagTitle(bag, coffeeName) : "";
-  const showOriginRow = Boolean(bag?.origin && !usesExplicitName(bag, coffeeName));
-  const since = bag ? dosesSince(bag) : null;
-  const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
-  const restedDays = bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null;
-  const cafInfo = bag ? caffeineSummary(bag) : null;
+  let { data }: { data: DetailData } = $props();
+  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = $derived(data);
+  const title = $derived(bag ? bagTitle(bag, coffeeName) : "");
+  const showOriginRow = $derived(Boolean(bag?.origin && !usesExplicitName(bag, coffeeName)));
+  const since = $derived(bag ? dosesSince(bag) : null);
+  const otherFrozenDays = $derived(bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0);
+  const restedDays = $derived(bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null);
+  const cafInfo = $derived(bag ? caffeineSummary(bag) : null);
 
-  const needsRoastLevelHint = Boolean(
-    bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level,
+  const needsRoastLevelHint = $derived(
+    Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level),
   );
-  const hasProfile = Boolean(
-    bag &&
-    (price ||
-      showOriginRow ||
-      bag.region ||
-      bag.producer ||
-      bag.farm ||
-      (roastLevel && bag.roast_level) ||
-      (agtron && bag.agtron !== null) ||
-      (restConfig?.enabled && bag.rest_days !== null) ||
-      bag.processing.length ||
-      bag.varietals.length ||
-      bag.tasting_notes.length ||
-      cafInfo ||
-      bag.product_url),
+  const hasProfile = $derived(
+    Boolean(
+      bag &&
+        (price ||
+          showOriginRow ||
+          bag.region ||
+          bag.producer ||
+          bag.farm ||
+          (roastLevel && bag.roast_level) ||
+          (agtron && bag.agtron !== null) ||
+          (restConfig?.enabled && bag.rest_days !== null) ||
+          bag.processing.length ||
+          bag.varietals.length ||
+          bag.tasting_notes.length ||
+          cafInfo ||
+          bag.product_url),
+    ),
   );
-  const provenance = bag
-    ? [
-        showOriginRow && bag.origin && { label: "Origin", value: bag.origin.name },
-        bag.region && { label: "Region", value: bag.region },
-        bag.producer && { label: "Producer", value: bag.producer },
-        bag.farm && { label: "Farm or station", value: bag.farm },
-      ].filter((row): row is { label: string; value: string } => Boolean(row))
-    : [];
+  const provenance = $derived(
+    bag
+      ? [
+          showOriginRow && bag.origin && { label: "Origin", value: bag.origin.name },
+          bag.region && { label: "Region", value: bag.region },
+          bag.producer && { label: "Producer", value: bag.producer },
+          bag.farm && { label: "Farm or station", value: bag.farm },
+        ].filter((row): row is { label: string; value: string } => Boolean(row))
+      : [],
+  );
 
-  let imgStatus: "loading" | "loaded" | "failed" = "loading";
-  function watchImage(img: HTMLImageElement) {
+  let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
+  const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
       if (img.complete) imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
     };
     img.addEventListener("load", sync);
     img.addEventListener("error", sync);
     sync();
-    return {
-      destroy() {
-        img.removeEventListener("load", sync);
-        img.removeEventListener("error", sync);
-      },
+    return () => {
+      img.removeEventListener("load", sync);
+      img.removeEventListener("error", sync);
     };
-  }
+  };
 </script>
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
@@ -129,7 +132,7 @@
         {#if imgSrc && imgStatus !== "failed"}<figure
             class={`m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" use:watchImage />
+            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" {@attach watchImage} />
           </figure>{/if}
         </div>
 

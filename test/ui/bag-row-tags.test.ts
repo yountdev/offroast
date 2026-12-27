@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clampTagCell, initBagRowTags, syncBagRow } from "../../src/scripts/bag-row-tags";
+import { initBagRowTags, syncBagRow } from "../../src/scripts/bag-row-tags";
 
 interface ChipSpec {
   name: string;
@@ -249,10 +249,9 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "process", plural: "processes" },
     );
-    document.body.appendChild(cell);
+    const { row } = buildTableRow([cell]);
 
-    const overflow = clampTagCell(cell, false);
-    expect(overflow).toBe(false);
+    syncBagRow(row);
     expect(cell.dataset.tagOverflow).toBe("false");
     expect(cell.dataset.tagReady).toBe("true");
     expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
@@ -271,9 +270,10 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "variety", plural: "varieties", toggleWidth: 34 },
     );
-    document.body.appendChild(fitsCell);
+    const { row: fitsRow } = buildTableRow([fitsCell]);
 
-    expect(clampTagCell(fitsCell, false)).toBe(true);
+    syncBagRow(fitsRow);
+    expect(fitsCell.dataset.tagOverflow).toBe("true");
     const fitsToggle = fitsCell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(fitsToggle.textContent).toBe("+2");
     expect(fitsToggle.getAttribute("aria-label")).toBe("Show 2 more varieties");
@@ -295,9 +295,10 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "tasting note", plural: "tasting notes", toggleWidth: 34 },
     );
-    document.body.appendChild(wrapsCell);
+    const { row: wrapsRow } = buildTableRow([wrapsCell]);
 
-    expect(clampTagCell(wrapsCell, false)).toBe(true);
+    syncBagRow(wrapsRow);
+    expect(wrapsCell.dataset.tagOverflow).toBe("true");
     const wrapsToggle = wrapsCell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(wrapsToggle.textContent).toBe("+2");
     expect(wrapsToggle.getAttribute("aria-label")).toBe("Show 2 more tasting notes");
@@ -319,9 +320,10 @@ describe("bag-row-tags", () => {
       ],
       { width: 155, singular: "tasting note", plural: "tasting notes", toggleWidth: 35 },
     );
-    document.body.appendChild(cell);
+    const { row } = buildTableRow([cell]);
 
-    expect(clampTagCell(cell, false)).toBe(true);
+    syncBagRow(row);
+    expect(cell.dataset.tagOverflow).toBe("true");
     const toggle = cell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(toggle.textContent).toBe("+1");
     expect(toggle.getAttribute("aria-label")).toBe("Show 1 more tasting note");
@@ -561,9 +563,10 @@ describe("bag-row-tags", () => {
       plural: "notes",
       toggleWidth: (text) => (text.length >= 3 ? 42 : 34),
     });
-    document.body.appendChild(cell);
+    const { row } = buildTableRow([cell]);
 
-    expect(clampTagCell(cell, false)).toBe(true);
+    syncBagRow(row);
+    expect(cell.dataset.tagOverflow).toBe("true");
     const toggle = cell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(toggle.textContent).toBe("+9");
     const items = [...cell.querySelectorAll<HTMLElement>("[data-tag-item]")];
@@ -584,9 +587,9 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "note", plural: "notes" },
     );
-    document.body.appendChild(cell);
+    const { row } = buildTableRow([cell]);
 
-    expect(clampTagCell(cell, false)).toBe(false);
+    syncBagRow(row);
     expect(cell.dataset.tagOverflow).toBe("false");
     expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
   });

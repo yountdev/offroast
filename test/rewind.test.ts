@@ -8,7 +8,6 @@ import {
   formatRewindText,
   hasRewindHistory,
   isRewindSeason,
-  pastRewindYears,
   rewindYearFor,
 } from "../src/lib/rewind";
 import { loadRewind } from "../src/views/Rewind";
@@ -72,17 +71,6 @@ describe("Off Roast Rewind", () => {
 
     expect(rewindYearFor("2026-12-11")).toBe(2026);
     expect(rewindYearFor("2027-01-05")).toBe(2026);
-
-    expect(
-      pastRewindYears(
-        [
-          { roast_date: "2026-06-01", created_at: "2026-06-02 00:00:00" },
-          { roast_date: "2025-08-10", created_at: "2025-08-11 00:00:00" },
-          { roast_date: "2024-11-01", created_at: "2024-11-02 00:00:00" },
-        ],
-        "2026-07-04",
-      ),
-    ).toEqual([2025, 2024]);
   });
 
   it("handles an empty year gracefully", () => {
