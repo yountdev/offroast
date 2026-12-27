@@ -19,7 +19,7 @@
       error = result.error.message;
       return;
     }
-    reloadWithToast({ message: `${name} thawed.`, undo: { type: "freeze", id, doses: true } });
+    reloadWithToast({ message: `${name} thawed.`, tone: "open", undo: { type: "freeze", id, doses: true } });
   }
 </script>
 

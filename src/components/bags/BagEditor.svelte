@@ -1,14 +1,16 @@
 <script lang="ts">
   import { actions, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
+  import { runBagTransition } from "../../lib/bag-transitions";
   import { deviceToday } from "../../lib/device-today.svelte";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
+  import { type BagLifecycleAction, bagMenuItems } from "../../shared/bag-menu";
   import { daysBetween } from "../../shared/dates";
   import { bagTitle, usesExplicitName } from "../../shared/bag-title";
-  import Icon from "../Icon.svelte";
+  import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import { hasFrozenDoses } from "../../shared/rest";
@@ -33,9 +35,23 @@
   let historyEl = $state<HTMLUListElement>();
   let freezeEditEl = $state<HTMLDivElement>();
   let dateEditEl = $state<HTMLDivElement>();
+  let menuEl = $state<HTMLDivElement>();
+  let menuButtonEl = $state<HTMLButtonElement>();
+  let menuOpen = $state(false);
 
   const doses = $derived(hasFrozenDoses(bag));
   const title = $derived(bagTitle(bag, coffeeName));
+  const primaryAction = $derived<{ action: BagLifecycleAction; label: string; icon: IconName } | null>(
+    bag.state === "sealed"
+      ? { action: "open", label: "Open bag", icon: "scissors" }
+      : bag.state === "frozen"
+        ? { action: "thaw-open", label: "Thaw & open", icon: "scissors" }
+        : null,
+  );
+  const menuId = $derived(`bag-detail-menu-${bag.id}`);
+  const menuItems = $derived(
+    bagMenuItems(bag.state, doses).filter((item) => item.action !== primaryAction?.action),
+  );
   const meta = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
@@ -54,6 +70,82 @@
     }
     errorAt = null;
     reloadWithToast(afterToast);
+  }
+
+  async function runLifecycle(action: BagLifecycleAction) {
+    if (menuOpen) menuEl?.hidePopover?.();
+    busy = true;
+    error = "";
+    errorAt = null;
+    const result = await runBagTransition({
+      id: bag.id,
+      action,
+      today,
+      prevState: bag.state,
+      bagName: title,
+      doses,
+      opened_on: bag.opened_on,
+      emptied_on: bag.emptied_on,
+    });
+    if (result.error) {
+      busy = false;
+      error = result.error.message;
+      return;
+    }
+    reloadWithToast(result.toast);
+  }
+
+  function positionMenu(popover: HTMLElement, trigger: HTMLElement) {
+    const r = trigger.getBoundingClientRect();
+    const width = popover.offsetWidth;
+    const height = popover.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    const bar = document.querySelector<HTMLElement>("[data-tabbar]");
+    const floor =
+      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
+    const below = r.bottom + 4 + height <= floor - 8;
+    popover.style.left = `${left}px`;
+    popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
+  }
+
+  function onMenuToggle(event: Event) {
+    const open = (event as ToggleEvent).newState === "open";
+    menuOpen = open;
+    if (!open) {
+      if (!busy && menuEl && (menuEl.contains(document.activeElement) || document.activeElement === document.body)) {
+        menuButtonEl?.focus();
+      }
+      return;
+    }
+    if (menuEl && menuButtonEl) positionMenu(menuEl, menuButtonEl);
+    menuEl?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }
+
+  function onMenuKeydown(event: KeyboardEvent) {
+    if (!menuEl) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      menuEl.hidePopover?.();
+      menuOpen = false;
+      menuButtonEl?.focus();
+      return;
+    }
+    const items = [...menuEl.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(idx + 1) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(idx - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
   }
 
   function startEditFreeze(f: Freeze) {
@@ -155,6 +247,8 @@
   };
 </script>
 
+<svelte:window onscroll={() => { if (menuOpen && !busy) menuEl?.hidePopover?.(); }} />
+
 <div class="mb-5 grid gap-3">
   <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div class="grid min-w-0 gap-2">
@@ -173,43 +267,66 @@
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-        {#if bag.state === "sealed"}
-          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${title} opened.`, undo: { type: "state", id: bag.id, state: "sealed", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
-            <Icon name="scissors" size={16} /> Open bag
-          </button>
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${title} frozen.`, undo: { type: "thaw", id: bag.id } })}>
-            <Icon name="snowflake" size={16} /> Freeze
-          </button>
-        {:else if bag.state === "open"}
-          {#if !doses}
-            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today }), { message: `${title} frozen.`, undo: { type: "thaw", id: bag.id } })}>
-              <Icon name="snowflake" size={16} /> Freeze bag
-            </button>
-            <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.freeze({ id: bag.id, today, mode: "doses" }), { message: `${title} frozen as doses.`, undo: { type: "thaw", id: bag.id } })}>
-              <Icon name="test-tube" size={16} /> Freeze doses
-            </button>
-          {/if}
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "empty", today }), { message: `${title} marked empty.`, undo: { type: "state", id: bag.id, state: "open", doses, opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
-            <Icon name="check-circle" size={16} /> Mark empty
-          </button>
-        {:else if bag.state === "frozen"}
-          <button type="button" class="btn btn-small" disabled={busy} onclick={() => act(() => actions.bags.thaw({ id: bag.id, today }), { message: `${title} thawed.`, undo: { type: "freeze", id: bag.id } })}>
-            <Icon name="box-arrow-up" size={16} /> Thaw
-          </button>
-        {:else}
-          <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => act(() => actions.bags.update({ id: bag.id, state: "open", today }), { message: `${title} reopened.`, undo: { type: "state", id: bag.id, state: "empty", opened_on: bag.opened_on, emptied_on: bag.emptied_on } })}>
-            <Icon name="arrow-counter-clockwise" size={16} /> Reopen
-          </button>
-        {/if}
-        <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
-          <Icon name="note-pencil" size={16} /> Add note
+    <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-[1fr_1fr_auto] max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight">
+      {#if primaryAction}
+        <button
+          type="button"
+          class="btn btn-small max-sm:col-span-full"
+          disabled={busy}
+          onclick={() => runLifecycle(primaryAction.action)}
+        >
+          <Icon name={primaryAction.icon} size={16} /> {primaryAction.label}
         </button>
-        <a class="btn btn-small btn-quiet no-underline" href={route(`/bags/${bag.id}/edit`)}>
-          <Icon name="pencil-simple" size={16} /> Edit
-        </a>
-      </div>
+      {/if}
+      <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
+        <Icon name="note-pencil" size={16} /> Add note
+      </button>
+      <a class="btn btn-small btn-quiet no-underline" href={route(`/bags/${bag.id}/edit`)}>
+        <Icon name="pencil-simple" size={16} /> Edit
+      </a>
+      {#if menuItems.length > 0}
+        <button
+          bind:this={menuButtonEl}
+          type="button"
+          class="btn btn-small btn-quiet px-2 max-sm:min-w-11 pointer-coarse:min-w-11"
+          popovertarget={menuId}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={`Actions for ${title}`}
+          disabled={busy}
+        >
+          <Icon name="dots-three" size={20} />
+        </button>
+      {/if}
+    </div>
   </div>
+
+  {#if menuItems.length > 0}
+    <div
+      bind:this={menuEl}
+      id={menuId}
+      popover
+      role="menu"
+      aria-labelledby={`${menuId}-title`}
+      class="bag-menu"
+      ontoggle={onMenuToggle}
+      onkeydown={onMenuKeydown}
+    >
+      <p id={`${menuId}-title`} class="bag-menu-title">{title}</p>
+      {#each menuItems as item (item.action)}
+        <button
+          type="button"
+          role="menuitem"
+          class="bag-menu-item"
+          disabled={busy}
+          onclick={() => runLifecycle(item.action)}
+        >
+          <Icon name={item.icon} size={17} />
+          {item.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   {#if error && !errorAt}<p class="note note-error" role="alert">{error}</p>{/if}
 </div>
