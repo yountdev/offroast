@@ -10,7 +10,9 @@ const { view, token, signup, preview } = result;
 
 <AuthShell title={signup ? "Create an account" : "Sign in"} hills={signup}>
   <noscript>
-    <p class="mb-4">Enable JavaScript to use this link, or type the code from your email in the browser where you asked.</p>
+    <h1 class="page-title mb-3">Use the code from your email</h1>
+    <p class="mb-4">Links need JavaScript. Turn it on and open the link again, or type the code from your email in the browser where you asked.</p>
+    <p><a href="/login">Back to sign-in</a></p>
   </noscript>
   <EmailLink client:load initialView={view} initialToken={token} initialSignup={signup} {preview} />
 </AuthShell>

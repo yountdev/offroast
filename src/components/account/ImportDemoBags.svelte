@@ -7,6 +7,7 @@
   let found = $state.raw<AddedBags | null>(null);
   let progress = $state("");
   let error = $state("");
+  let copied = $state(0);
   let done = $state(false);
 
   onMount(async () => {
@@ -31,6 +32,7 @@
       error = outcome.error;
       return;
     }
+    copied = outcome.count;
     done = true;
     if (outcome.missed) {
       error = `Your bags are here, but ${outcome.missed === 1 ? "a photo" : `${outcome.missed} photos`} didn’t copy. You can add ${outcome.missed === 1 ? "it" : "them"} from each bag’s page.`;
@@ -44,7 +46,7 @@
       <div class="settings-row-text">
         <span class="settings-row-title">Import demo bags</span>
         {#if done}
-          <span class="settings-row-hint" role="status">Copied {plural(count, "bag")} from this browser’s demo. Any bag already in your account was left as is.</span>
+          <span class="settings-row-hint" role="status">{plural(copied, "demo bag")} from this browser {copied === 1 ? "is" : "are"} now in your account. Any that were already there were left as is.</span>
         {:else}
           <span class="settings-row-hint">Found {plural(count, "bag")} you added in the demo in this browser. Orders, prices and demo settings stay behind.</span>
           <ul class="muted m-0 mt-1.5 grid list-none gap-0.5 p-0 text-label">

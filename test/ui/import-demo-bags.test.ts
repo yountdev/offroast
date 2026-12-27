@@ -74,7 +74,7 @@ it("lists found demo bags and imports them into the account", async () => {
   await user.click(screen.getByRole("button", { name: "Import 2 bags" }));
 
   const status = await screen.findByRole("status");
-  expect(status.textContent).toContain("Copied 2 bags");
+  expect(status.textContent).toContain("2 demo bags from this browser are now in your account");
   expect(screen.getByRole("link", { name: "See your bags" }).getAttribute("href")).toBe("/");
 });
 

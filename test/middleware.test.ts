@@ -220,3 +220,28 @@ describe("native API", () => {
     expect(next).not.toHaveBeenCalled();
   });
 });
+
+describe("content security policy", () => {
+  it.each([
+    ["/settings/account", true],
+    ["/", true],
+    ["/login", false],
+  ])("on %s allows WebAssembly only when signed in", async (path, signedIn) => {
+    vi.stubEnv("PROD", true);
+    vi.stubGlobal("__CSP__", "default-src 'self'; script-src 'self'");
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const headers = signedIn ? { Cookie: SESSION_COOKIE + "=session-token" } : undefined;
+    const policy = (await request(path, { headers }).response).headers.get("Content-Security-Policy");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    expect(policy?.includes("'wasm-unsafe-eval'")).toBe(signedIn);
+  });
+});

@@ -143,7 +143,7 @@
   }
 </script>
 
-<div class="card" aria-live="polite" aria-busy={view === "checking"}>
+<div class={["card", view === "checking" && "noscript:hidden"]} aria-live="polite" aria-busy={view === "checking"}>
   {#if view === "checking"}
     <h1 class="page-title mb-4 focus:outline-none" tabindex="-1" bind:this={heading}>Checking your link…</h1>
     <p class="muted">One moment.</p>

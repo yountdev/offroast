@@ -180,6 +180,38 @@ test("unnamed bags from different roasters or origins and identical demo bags ar
   expect(await d1.db.prepare("SELECT count(*) AS n FROM bags WHERE user_id = ?").bind(NEW).first("n")).toBe(4);
 });
 
+test("bags that differ only in region, producer, weight or process are never treated as the same", async () => {
+  const shared = { roaster: "Onyx", origin: "Ethiopia" };
+  const guji = await createBag(
+    d1.db,
+    NEW,
+    bagCreate.parse({ ...shared, region: "Guji", producer: "A", processing: ["Washed"] }),
+    TODAY,
+  );
+  const washed = [{ kind: "processing" as const, name: "washed", family: null }];
+  const same = { ...shared, name: "", region: "Guji", producer: "A", tags: washed };
+  const made = await importDemoBags(
+    d1.db,
+    NEW,
+    demoBags.parse([
+      bag({ ...same, key: "1", region: "Sidama" }),
+      bag({ ...same, key: "2", producer: "B" }),
+      bag({ ...same, key: "3", amount_g: 250 }),
+      bag({ ...same, key: "4", tags: [] }),
+      bag({ ...same, key: "5" }),
+    ]),
+  );
+  expect(new Set(made.map((m) => m.id)).size).toBe(5);
+  expect(made.map((m) => m.id === guji.id)).toEqual([false, false, false, false, true]);
+});
+
+test("another account's matching bag is never used", async () => {
+  const theirs = await createBag(d1.db, OWNER_ID, bagCreate.parse({ name: "A" }), TODAY);
+  const [mine] = await importDemoBags(d1.db, NEW, demoBags.parse([bag()]));
+  expect(mine.id).not.toBe(theirs.id);
+  expect(await d1.db.prepare("SELECT user_id FROM bags WHERE id = ?").bind(mine.id).first("user_id")).toBe(NEW);
+});
+
 test("imported bags stop being offered without leaving the demo", async () => {
   const sql = await demo();
   sql.run("INSERT INTO bags (user_id, name, state, created_at) VALUES (1, 'Mine', 'sealed', 'a')");

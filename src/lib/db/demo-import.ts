@@ -3,19 +3,33 @@ import type { DemoBag } from "../../shared/demo-bags";
 // Roaster and origin names are NOCASE in the database, which folds ASCII only.
 const foldAscii = (s: string | null | undefined) => (s ?? "").replace(/[A-Z]/g, (c) => c.toLowerCase());
 
-const bagKey = (bag: {
-  name?: string | null;
-  roast_date?: string | null;
-  roaster?: string | null;
-  origin?: string | null;
-}) => JSON.stringify([bag.name || "", bag.roast_date || "", foldAscii(bag.roaster), foldAscii(bag.origin)]);
-
-interface ExistingBag {
-  id: number;
+interface BagIdentity {
   name: string | null;
   roast_date: string | null;
   roaster: string | null;
   origin: string | null;
+  region: string | null;
+  producer: string | null;
+  farm: string | null;
+  amount_g: number;
+  tags: { kind: string; name: string }[];
+}
+
+const bagKey = (bag: BagIdentity) =>
+  JSON.stringify([
+    bag.name || "",
+    bag.roast_date || "",
+    bag.amount_g,
+    ...[bag.roaster, bag.origin, bag.region, bag.producer, bag.farm].map(foldAscii),
+    [
+      ...new Set(
+        bag.tags.filter((t) => t.kind !== "tasting_note").map((t) => JSON.stringify([t.kind, foldAscii(t.name)])),
+      ),
+    ].sort(),
+  ]);
+
+interface ExistingBag extends BagIdentity {
+  id: number;
   has_photo: number;
 }
 
@@ -29,13 +43,16 @@ export interface ImportedBag {
 async function listExisting(db: D1Database, userId: number): Promise<ExistingBag[]> {
   const { results } = await db
     .prepare(
-      `SELECT b.id, b.name, b.roast_date, r.name AS roaster, o.name AS origin, b.image_key IS NOT NULL AS has_photo
+      `SELECT b.id, b.name, b.roast_date, b.region, b.producer, b.farm, b.amount_g, r.name AS roaster, o.name AS origin,
+              b.image_key IS NOT NULL AS has_photo,
+              (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name))
+                 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = b.id AND bt.user_id = b.user_id) AS tags
          FROM bags b LEFT JOIN roasters r ON r.id = b.roaster_id LEFT JOIN origins o ON o.id = b.origin_id
         WHERE b.user_id = ? ORDER BY b.id`,
     )
     .bind(userId)
-    .all<ExistingBag>();
-  return results;
+    .all<Omit<ExistingBag, "tags"> & { tags: string }>();
+  return results.map((row) => ({ ...row, tags: JSON.parse(row.tags) }));
 }
 
 function partitionBags(existing: ExistingBag[], bags: DemoBag[]) {
@@ -64,8 +81,8 @@ const answer = (matched: Map<number, Omit<ImportedBag, "key">>, bags: DemoBag[])
 
 /**
  * Copies the bags someone added in the demo into their account, skipping those
- * already there (same name, roast date, roaster and origin) so repeated imports
- * stay idempotent.
+ * already there (same name, roast date, weight, roaster, places, processes and
+ * varieties) so repeated imports stay idempotent.
  * One statement per table however many bags there are, since D1 limits queries per request.
  */
 export async function importDemoBags(
