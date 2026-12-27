@@ -1,6 +1,6 @@
 """Print flat art onto the rendered bag.
 
-blender -b --factory-startup --python print.py -- RENDER_DIR ART.png OUT.png [--bg HEX | --transparent] [--ref REF.webp]
+blender -b --factory-startup --python print.py -- RENDER_DIR ART.png OUT.png [--bg HEX | --transparent] [--ref REF.webp] [--cutout PATH]
 
 color = art (linear) x shade + gloss, sampled through the UV layer, so the art follows every crease.
 """
@@ -108,9 +108,17 @@ if "--transparent" in a:
     sh_a = np.clip(shadow, 0, 0.75)[..., None] * (1 - alpha)
     out_a = alpha + sh_a
     full = np.concatenate([rgb * alpha / np.maximum(out_a, 1e-6), out_a], axis=2)
-spec = oiio.ImageSpec(full.shape[1], full.shape[0], full.shape[2], "uint8")
-o = oiio.ImageOutput.create(out)
-o.open(out, spec)
-o.write_image((full * 255 + 0.5).astype(np.uint8))
-o.close()
-print("wrote", out)
+
+
+def write(path, pixels):
+    spec = oiio.ImageSpec(pixels.shape[1], pixels.shape[0], pixels.shape[2], "uint8")
+    image = oiio.ImageOutput.create(path)
+    image.open(path, spec)
+    image.write_image((pixels * 255 + 0.5).astype(np.uint8))
+    image.close()
+    print("wrote", path)
+
+
+write(out, full)
+if "--cutout" in opts:
+    write(opts["--cutout"], np.concatenate([rgb, alpha], axis=2))

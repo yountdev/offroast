@@ -167,11 +167,13 @@ const slots = [];
 for (const job of hero) {
   job.tag = `hero-${job.slug}`;
   const png = `${OUT}${job.tag}.png`;
-  await printBag(job, png, ["--transparent"]);
-  const input = await sharp(png).resize(512, 640).png().toBuffer();
+  // The frost mask uses the sheet's alpha, so keep floor shadows out of it.
+  const cutout = `${OUT}${job.tag}-cutout.png`;
+  await printBag(job, png, ["--transparent", "--cutout", cutout]);
+  const input = await sharp(cutout).resize(512, 640).png().toBuffer();
   slots.push({ input, left: slots.length * 512, top: 0 });
   if (job.slug !== "guji") {
-    await sharp(input).webp({ quality: 90, alphaQuality: 100 })
+    await sharp(png).resize(512, 640).webp({ quality: 90, alphaQuality: 100 })
       .toFile(`${REPO}public/brand/coffee-bag-${job.slug}.webp`);
   }
 }

@@ -419,7 +419,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     position: absolute;
     width: 49%;
     left: 25.5%;
-    top: 0;
+    top: 9%;
     transform-origin: 50% 85%;
     transform: translate(var(--x), var(--y)) rotate(var(--angle));
   }
@@ -430,7 +430,7 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
     .fan > div { transition: transform 520ms var(--ease); }
     .closing .action:is(:hover, :focus-visible) + .fan .left { --angle: -26deg; --y: 9%; }
     .closing .action:is(:hover, :focus-visible) + .fan .right { --angle: 26deg; --y: 7%; }
-    .closing .action:is(:hover, :focus-visible) + .fan .center { --angle: 0deg; --y: -6%; }
+    .closing .action:is(:hover, :focus-visible) + .fan .center { --angle: 0deg; --y: 2%; }
   }
   @media (max-width: 62rem) {
     h1 { font-size: 7.25vw; }
