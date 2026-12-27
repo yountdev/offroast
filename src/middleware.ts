@@ -16,7 +16,7 @@ import {
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
-const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup"]);
+const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup", "/signup/email"]);
 /** Readable by anyone, signed in or not. */
 const OPEN_PAGES = new Set(["/changelog", "/privacy", "/terms"]);
 const PUBLIC_ACTIONS = new Set([
@@ -31,7 +31,7 @@ const PUBLIC_ACTIONS = new Set([
 const CLOSING_PAGE = "/closing";
 const CLOSING_ACTIONS = new Set(["account.keep", "auth.signOut"]);
 
-/** `readsDemo` allows WebAssembly, which reads the demo's saved database. */
+/** `readsDemo` allows WebAssembly, which reads the demo's saved database. In-app navigation keeps the first page's policy, so every signed-in page needs it. */
 function secure(response: Response, readsDemo = false) {
   const headers = response.headers;
   try {
@@ -165,5 +165,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (session && (path === "/login" || path === "/signup")) return context.redirect("/", 303);
 
-  return secure(await next(), path === "/welcome");
+  return secure(await next(), !!session);
 });

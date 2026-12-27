@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "../../lib/client";
+  import { NETWORK_ERROR, actions } from "../../lib/client";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
@@ -13,13 +13,20 @@
   async function thaw() {
     busy = true;
     error = "";
-    const result = await actions.bags.thaw({ id, today });
-    if (result.error) {
-      busy = false;
-      error = result.error.message;
-      return;
+    let succeeded = false;
+    try {
+      const result = await actions.bags.thaw({ id, today });
+      if (result.error) {
+        error = result.error.message;
+        return;
+      }
+      succeeded = true;
+      reloadWithToast({ message: `${name} thawed.`, tone: "open", undo: { type: "freeze", id, doses: true } });
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
+      if (!succeeded) busy = false;
     }
-    reloadWithToast({ message: `${name} thawed.`, undo: { type: "freeze", id, doses: true } });
   }
 </script>
 

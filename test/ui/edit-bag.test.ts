@@ -65,7 +65,8 @@ function bag(overrides: Partial<Bag>): Bag {
   };
 }
 
-const setup = (b: Bag) => render(EditBag, { props: { bag: b, lists, today: "2026-12-10" } });
+const setup = (b: Bag, imgSrc: string | null = null) =>
+  render(EditBag, { props: { bag: b, lists, today: "2026-12-10", imgSrc } });
 
 it("uses the sectioned layout from Add bag, with Photo in the section nav", () => {
   setup(bag({}));
@@ -77,11 +78,17 @@ it("uses the sectioned layout from Add bag, with Photo in the section nav", () =
   expect(screen.getByRole("heading", { name: "Delete bag" })).toBeTruthy();
 });
 
-it("removes a photo in place without losing unsaved form edits", async () => {
+it("shows the current photo thumbnail on load and clears it when removed", async () => {
   sessionStorage.clear();
   const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
   actions.bags.removeImage = vi.fn().mockResolvedValue({ data: { ok: true } });
-  setup(bag({ image_key: "images/bags/1-abc.webp" }));
+  const { container } = setup(
+    bag({ image_key: "images/bags/1-abc.webp" }),
+    "/api/bags/1/image?v=images%2Fbags%2F1-abc.webp",
+  );
+
+  const img = screen.getByRole("img", { name: "Kamwangi AA" }) as HTMLImageElement;
+  expect(img.getAttribute("src")).toBe("/api/bags/1/image?v=images%2Fbags%2F1-abc.webp");
 
   const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
   await fireEvent.input(nameInput, { target: { value: "Edited Kamwangi" } });
@@ -91,7 +98,93 @@ it("removes a photo in place without losing unsaved form edits", async () => {
   await vi.waitFor(() => expect(actions.bags.removeImage).toHaveBeenCalledWith({ id: 1 }));
   expect(reload).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "Kamwangi AA" })).toBeNull();
+  expect(container.querySelector("[data-photo-preview]")?.getAttribute("aria-hidden")).toBe("true");
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Edited Kamwangi");
+});
+
+it("falls back to the empty frame when the photo fails to load", async () => {
+  const { container } = setup(bag({ image_key: "images/bags/1-broken.webp" }), "/api/bags/1/image?v=broken");
+  const img = screen.getByRole("img", { name: "Kamwangi AA" });
+  await fireEvent.error(img);
+  expect(screen.queryByRole("img", { name: "Kamwangi AA" })).toBeNull();
+  expect(container.querySelector("[data-photo-preview]")?.getAttribute("aria-hidden")).toBe("true");
+  expect(screen.getByText("Upload photo")).toBeTruthy();
+});
+
+it("falls back to the empty frame when the photo failed before the listener attached", async () => {
+  const proto = HTMLImageElement.prototype;
+  const complete = vi.spyOn(proto, "complete", "get").mockReturnValue(true);
+  Object.defineProperty(proto, "decode", { configurable: true, value: () => Promise.reject(new Error("broken")) });
+  try {
+    setup(bag({ image_key: "images/bags/1-broken.webp" }), "/api/bags/1/image?v=broken");
+    await vi.waitFor(() => expect(screen.queryByRole("img", { name: "Kamwangi AA" })).toBeNull());
+  } finally {
+    complete.mockRestore();
+    Reflect.deleteProperty(proto, "decode");
+  }
+});
+
+it("updates the thumbnail immediately on upload and revokes prior object URLs on replace and unmount", async () => {
+  let seq = 0;
+  const createUrl = vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:preview-${++seq}`);
+  const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(JSON.stringify({ image_key: "k1" }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ image_key: "k2" }), { status: 200 }));
+
+  try {
+    const { container, unmount } = setup(bag({}));
+    expect(screen.queryByRole("img", { name: "Kamwangi AA" })).toBeNull();
+    expect(container.querySelector("[data-photo-preview]")?.getAttribute("aria-hidden")).toBe("true");
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const first = new File(["first"], "first.jpg", { type: "image/jpeg" });
+    await fireEvent.change(fileInput, { target: { files: [first] } });
+
+    await vi.waitFor(() => {
+      const img = screen.getByRole("img", { name: "Kamwangi AA" });
+      expect(img.getAttribute("src")).toBe("blob:preview-1");
+    });
+    expect(revokeUrl).not.toHaveBeenCalled();
+
+    const second = new File(["second"], "second.jpg", { type: "image/jpeg" });
+    await fireEvent.change(fileInput, { target: { files: [second] } });
+
+    await vi.waitFor(() => {
+      const img = screen.getByRole("img", { name: "Kamwangi AA" });
+      expect(img.getAttribute("src")).toBe("blob:preview-2");
+    });
+    expect(revokeUrl).toHaveBeenCalledWith("blob:preview-1");
+
+    unmount();
+    expect(revokeUrl).toHaveBeenCalledWith("blob:preview-2");
+  } finally {
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    fetchMock.mockRestore();
+  }
+});
+
+it("updates the thumbnail to the saved image URL when picking from a product page", async () => {
+  actions.bags.listImages = vi.fn().mockResolvedValue({
+    data: { urls: ["https://example.com/1.jpg", "https://example.com/2.jpg"] },
+  });
+  actions.bags.setImageFromUrl = vi.fn().mockResolvedValue({
+    data: { image_key: "picked-42" },
+  });
+
+  setup(bag({ product_url: "https://example.com/coffee" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Pick image" }));
+  const choice = await screen.findByRole("button", { name: "Use photo 2" });
+  await fireEvent.click(choice);
+
+  await vi.waitFor(() => {
+    const img = screen.getByRole("img", { name: "Kamwangi AA" });
+    expect(img.getAttribute("src")).toBe("/api/bags/1/image?v=picked-42");
+  });
+  expect(screen.queryByRole("button", { name: "Use photo 2" })).toBeNull();
 });
 
 it("saves and replaces the edit page with the bag page", async () => {

@@ -21,6 +21,7 @@ import { recordEvent } from "../lib/auth/events";
 import {
   authenticationOptions,
   deletePasskey,
+  hasPasskey,
   listPasskeys,
   passkeyAccount,
   registerPasskey,
@@ -204,9 +205,12 @@ export const server = {
         await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
         await recordEvent(env.DB, resolved.id, "signin_email", device);
         if (resolved.created) waitUntil(notifyNewMember(env));
+        const isSignup = verified.purpose === "signup";
+        const suggestPasskey = !isSignup && !(await hasPasskey(env.DB, resolved.id));
         return {
           ok: true as const,
-          redirect: verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email",
+          redirect: isSignup ? "/welcome" : "/",
+          suggestPasskey,
         };
       },
     }),
@@ -228,7 +232,9 @@ export const server = {
         await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
         await recordEvent(env.DB, resolved.id, "signin_email", device);
         if (resolved.created) waitUntil(notifyNewMember(env));
-        return { isNew: typeof result === "object" && result.purpose === "signup" };
+        const isNew = typeof result === "object" && result.purpose === "signup";
+        const suggestPasskey = !isNew && !(await hasPasskey(env.DB, resolved.id));
+        return { isNew, suggestPasskey };
       },
     }),
 

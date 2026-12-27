@@ -15,6 +15,7 @@
     bag,
     lists,
     today: serverToday,
+    imgSrc = null,
     pricing = null,
     agtron = false,
     coffeeName = true,
@@ -23,6 +24,7 @@
     bag: Bag;
     lists: PickerLists;
     today: string;
+    imgSrc?: string | null;
     pricing?: OrderChoices | null;
     agtron?: boolean;
     coffeeName?: boolean;
@@ -54,7 +56,7 @@
   </div>
 </div>
 
-{#snippet photo()}<BagPhoto {bag} />{/snippet}
+{#snippet photo()}<BagPhoto {bag} {imgSrc} alt={title} />{/snippet}
 {#snippet remove()}<DeleteBag id={bag.id} {title} onDeleted={() => (suppressUnload = true)} />{/snippet}
 
 <BagForm

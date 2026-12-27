@@ -254,13 +254,25 @@ describe("query batching and index regressions", () => {
     expect(missingEdit.bag).toBeNull();
     expect(missingEdit.lists).toBeNull();
     expect(missingEdit.pricing).toBeNull();
+    expect(missingEdit.imgSrc).toBeNull();
+
+    await local.db
+      .prepare("UPDATE bags SET image_key = ? WHERE user_id = ? AND id = ?")
+      .bind("bags/1/photo.webp", OWNER_ID, pricedBag.id)
+      .run();
 
     const editSpy = spyDb(local.db);
     const editData = await loadEditBag(editSpy.db, OWNER_ID, TODAY, String(pricedBag.id));
     expect(editData.bag?.id).toBe(pricedBag.id);
     expect(editData.lists).not.toBeNull();
     expect(editData.pricing).not.toBeNull();
+    expect(editData.imgSrc).toBe(`/api/bags/${pricedBag.id}/image?v=${encodeURIComponent("bags/1/photo.webp")}`);
     expect(editSpy.log.stages).toBe(2);
+
+    const customEdit = await loadEditBag(local.db, OWNER_ID, TODAY, String(pricedBag.id), (b) =>
+      b.image_key ? `/demo-bags/${b.image_key}` : null,
+    );
+    expect(customEdit.imgSrc).toBe("/demo-bags/bags/1/photo.webp");
   });
 
   test("loadStats only loads spend when price tracking is enabled", async () => {

@@ -18,7 +18,7 @@ export const HELP_GROUPS: { label: string; topics: HelpTopic[] }[] = [
         title: "Rest windows",
         summary: "Where Ready and Peak come from, and what moves them: roast level, Agtron, roaster and decaf.",
       },
-      { slug: "freezing", title: "Freezing", summary: "Freezing a whole bag versus doses, and what each Thaw does." },
+      { slug: "freezing", title: "Freezing", summary: "Freezing a whole bag versus doses, and what Thaw does." },
       { slug: "queue", title: "Queue", summary: "How Up next picks a bag, and where the weeks of coffee come from." },
     ],
   },
@@ -52,7 +52,7 @@ export const HELP_POPULAR: [string, string][] = [
   ["bags", "how-are-days-rested-counted"],
   ["rest-windows", "how-is-a-rest-window-worked-out"],
   ["queue", "how-does-up-next-pick-a-bag"],
-  ["freezing", "what-do-the-thaw-options-do"],
+  ["freezing", "what-does-thaw-do"],
   ["prices", "how-is-a-bag-s-cost-worked-out"],
   ["stats", "what-do-the-charts-leave-out"],
 ];

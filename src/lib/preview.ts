@@ -6,8 +6,8 @@ export interface PreviewState {
   signups: SignupMode;
   /** Shows the page people get when sign-ups are open but the day's emails have run out. */
   paused: boolean;
-  /** Which version of /login/email to show. */
-  emailLink: "sign-in" | "other-browser" | "code" | "expired" | "missing" | "refused";
+  /** Which version of /login/email or /signup/email to show. */
+  emailLink: "sign-in" | "other-browser" | "code" | "expired" | "missing" | "refused" | "error";
   newAccount: boolean;
 }
 
@@ -16,7 +16,7 @@ export const PREVIEW_NOTE = __DEMO_PREVIEW__
   ? `<p style="margin:0;padding:.75rem 1.25rem;background:light-dark(#9a4a1f,#e08a55);color:light-dark(#fff,#121110);font-weight:600">Preview of PR #${__DEMO_PREVIEW__.pr}, not the live site</p>`
   : "";
 
-const PAGES = /^\/(?:login|login\/email|signup|changelog|privacy|terms|help(?:\/[^/]+)?|r\/[^/]+)?$/;
+const PAGES = /^\/(?:login|login\/email|signup|signup\/email|changelog|privacy|terms|help(?:\/[^/]+)?|r\/[^/]+)?$/;
 const MESSAGE = "This is a preview, so nothing was sent or saved.";
 
 /** Opens the app as the sample member, and says whose copy of the bags to use. It isn't a session, and the live site never reads it. */
@@ -41,7 +41,12 @@ export function previewState(params: URLSearchParams): PreviewState {
     signups: signups === "closed" || signups === "invite" ? signups : "open",
     paused: signups === "paused",
     emailLink:
-      link === "sign-in" || link === "other-browser" || link === "code" || link === "expired" || link === "refused"
+      link === "sign-in" ||
+      link === "other-browser" ||
+      link === "code" ||
+      link === "expired" ||
+      link === "refused" ||
+      link === "error"
         ? link
         : "missing",
     newAccount: params.has("new"),

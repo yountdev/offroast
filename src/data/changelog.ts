@@ -25,7 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-27",
     date: "2026-12-27",
-    title: "Browsing History",
+    title: "Browsing History and Stats",
     highlights: [
       {
         lead: "History shows 50 bags per page",
@@ -33,6 +33,22 @@ export const CHANGELOG: ChangelogEntry[] = [
         href: "/all",
         linkLabel: "Open History",
       },
+      {
+        lead: "Open matching bags from Stats",
+        body: "Select a chart row, slice or tasting note to see those bags in History.",
+        href: "/stats",
+        linkLabel: "Open Stats",
+      },
+      {
+        lead: "Keep the bags you add in the demo",
+        body: "Bring them along when you create an account, or import them later from Account settings.",
+        href: "/demo",
+        linkLabel: "Open demo",
+      },
+    ],
+    improvements: [
+      "If you track prices, you can add and filter orders, and attach or unlink bags from an order.",
+      "Settings and orders ask before you lose unsaved changes.",
     ],
   },
   {

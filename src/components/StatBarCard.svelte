@@ -1,13 +1,16 @@
 <script lang="ts">
   import { plural } from "../lib/ui";
   import type { NamedCount, RegionCount, TextCount } from "../lib/db/stats";
-  import DonutChart from "./DonutChart.svelte";
+  import DonutChart, { type Slice } from "./DonutChart.svelte";
+  import Icon from "./Icon.svelte";
   import ViewToggle from "./ViewToggle.svelte";
+
+  type StatBarItem = (NamedCount | TextCount | RegionCount) & { href?: string };
 
   interface Props {
     title: string;
     unit: [one: string, many?: string];
-    items: (NamedCount | TextCount | RegionCount)[];
+    items: StatBarItem[];
     limit?: number;
     class?: string;
     /** Adds a donut of the top five plus Other, toggled against the bars and remembered under this id. */
@@ -21,7 +24,7 @@
   const max = $derived(Math.max(1, ...items.map((i) => i.bags)));
   const shown = $derived(items.slice(0, limit));
   const hidden = $derived(items.slice(limit));
-  const label = (item: NamedCount | TextCount | RegionCount) => ("label" in item ? item.label : item.name);
+  const label = (item: StatBarItem) => ("label" in item ? item.label : item.name);
   const TOP = 5;
   const tone = (i: number) =>
     i < TOP
@@ -30,24 +33,53 @@
   const slices = $derived.by(() => {
     const top = items.slice(0, items.length > TOP + 1 ? TOP : TOP + 1);
     const rest = items.slice(top.length);
-    const list = top.map((item, i) => ({ key: label(item), label: label(item), count: item.bags, color: tone(i) }));
+    const list: Slice[] = top.map((item, i) => ({
+      key: label(item),
+      label: label(item),
+      count: item.bags,
+      color: tone(i),
+      href: item.href,
+    }));
     if (rest.length > 0) {
       const count = rest.reduce((n, item) => n + item.bags, 0);
-      list.push({ key: "other", label: `${rest.length} other ${rest.length === 1 ? unit[0] : (unit[1] ?? `${unit[0]}s`)}`, count, color: tone(TOP), showsBars: true } as (typeof list)[number]);
+      list.push({
+        key: "other",
+        label: `${rest.length} other ${rest.length === 1 ? unit[0] : (unit[1] ?? `${unit[0]}s`)}`,
+        count,
+        color: tone(TOP),
+        showsBars: true,
+      });
     }
     return list;
   });
 </script>
 
-{#snippet row(item: NamedCount | TextCount | RegionCount)}
-  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] px-1.5 py-[0.3rem] text-ui text-ink">
-    <span class="break-words">{label(item)}</span>
-    <span class="text-label tabular-nums text-muted">{item.bags}</span>
-    <span
-      class="col-span-2 h-1.5 min-w-[4px] rounded-r-[3px]"
-      style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
-    ></span>
-  </div>
+{#snippet row(item: StatBarItem)}
+  {#if item.href}<a
+      href={item.href}
+      class="group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11 pointer-coarse:content-center"
+    >
+      <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{label(item)}</span>
+      <span class="inline-flex items-center gap-1 text-label tabular-nums text-muted">
+        <span>{item.bags}</span>
+        <span
+          aria-hidden="true"
+          class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100"
+          ><Icon name="caret-right" size={12} /></span
+        >
+      </span>
+      <span
+        class="col-span-2 h-1.5 min-w-[4px] rounded-r-[3px]"
+        style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
+      ></span>
+    </a>{:else}<div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] px-1.5 py-[0.3rem] text-ui text-ink">
+      <span class="break-words">{label(item)}</span>
+      <span class="text-label tabular-nums text-muted">{item.bags}</span>
+      <span
+        class="col-span-2 h-1.5 min-w-[4px] rounded-r-[3px]"
+        style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
+      ></span>
+    </div>{/if}
 {/snippet}
 
 <section
