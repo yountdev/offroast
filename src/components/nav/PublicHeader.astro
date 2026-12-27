@@ -9,12 +9,13 @@ const path = normalizePath(Astro.url.pathname);
 // The sign-up page gets the demo button instead of a link to itself.
 const open = path !== "/signup" && (await pageMode(Astro.request, env.DB)) === "open";
 const links = [
-  ...(open ? [{ href: "/demo", label: "Demo" }] : []),
   { href: "/help", label: "Help" },
   { href: "/changelog", label: "Changelog" },
 ];
+const demo = { href: "/demo", label: "Demo" };
 const signIn = { href: "/login", label: "Sign in" };
 const action = open ? { href: "/signup", label: "Create account" } : { href: "/demo", label: "Try the demo" };
+const menuLinks = [...(open ? [demo] : []), ...links, signIn];
 const current = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined);
 ---
 
@@ -35,6 +36,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
         <span class="bold-reserve" data-label={signIn.label}>{signIn.label}</span>
         <span data-nav-marker></span>
       </a>
+      {open && <a href={demo.href} class="action quiet">{demo.label}</a>}
       <a href={action.href} class="action">{action.label}</a>
       <details data-site-menu>
         <summary aria-label="Menu">
@@ -44,7 +46,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
           </svg>
         </summary>
         <nav aria-label="Menu" class="menu">
-          {[...links, signIn].map((l) => <a href={l.href} aria-current={current(l.href)}>{l.label}</a>)}
+          {menuLinks.map((l) => <a href={l.href} aria-current={current(l.href)}>{l.label}</a>)}
         </nav>
       </details>
     </div>
@@ -114,6 +116,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
     align-items: center;
     min-height: 2.25rem;
     padding-inline: 0.875rem;
+    border: 1px solid transparent;
     border-radius: 6px;
     background: var(--color-accent);
     color: var(--color-surface);
@@ -123,6 +126,13 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
   }
   .action:hover { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink)); }
   .action:active { background: color-mix(in srgb, var(--color-accent) 74%, var(--color-ink)); }
+  .action.quiet {
+    border-color: var(--color-line);
+    background: transparent;
+    color: var(--color-ink);
+  }
+  .action.quiet:hover { background: var(--color-sunken); }
+  .action.quiet:active { background: color-mix(in srgb, var(--color-sunken) 70%, var(--color-line)); }
   header :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .links a:focus-visible, .end .sign-in:focus-visible { outline-offset: -4px; }
   details { display: none; }
@@ -147,7 +157,7 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
   /* A 44px touch target around a button that fits the bar. */
   .action::after { content: ""; position: absolute; inset: -0.25rem 0; }
   @media (max-width: 47.99rem) {
-    .links, .sign-in { display: none; }
+    .links, .sign-in, .action.quiet { display: none; }
     details { display: block; }
     .bar { gap: 0.5rem; }
     .mark { width: 7rem; }
