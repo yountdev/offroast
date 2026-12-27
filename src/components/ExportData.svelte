@@ -4,6 +4,8 @@
   import type { ExportSummary } from "../lib/db/export";
   import Icon from "./Icon.svelte";
   import DateInput from "./DateInput.svelte";
+  import LiveStatus from "./LiveStatus.svelte";
+  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
   import { addDays } from "../shared/dates";
   import { BAG_STATES } from "../shared/enums";
   import { plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
@@ -24,16 +26,25 @@
   let summaryData = $state<ExportSummary | null>(null);
   let loading = $state(false);
   let loadError = $state("");
+  let toggleBtn = $state<HTMLButtonElement>();
+  let builderEl = $state<HTMLDivElement>();
+  let retryBtn = $state<HTMLButtonElement>();
   let sections = $state<Section[]>(["bags", "places", "tags", "settings", "prices"]);
   let states = $state<BagState[]>([...BAG_STATES]);
   let preset = $state<(typeof presets)[number]["key"]>("any");
   let customFrom = $state("");
   let customTo = $state("");
 
-  async function loadSummary() {
+  async function loadSummary(fromRetry = false) {
     if (summaryData || loading) return;
     loading = true;
     loadError = "";
+    if (fromRetry) {
+      void restoreFocus(
+        () => (loading && open ? builderEl : null),
+        () => (loading ? toggleBtn : null),
+      );
+    }
     try {
       const result = await actions.account.exportSummary();
       if (result.error) {
@@ -48,6 +59,13 @@
       loadError = "Couldn't load export counts.";
     } finally {
       loading = false;
+    }
+    if (fromRetry && open && document.activeElement === builderEl) {
+      if (summaryData) {
+        await focusAfterTick(() => firstFocusable(builderEl) ?? builderEl ?? toggleBtn);
+      } else if (loadError) {
+        await restoreFocus(() => retryBtn, () => toggleBtn);
+      }
     }
   }
 
@@ -125,6 +143,8 @@
   const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
   let error = $state("");
+  const statusMessage = $derived(open && loading ? "Loading export options…" : "");
+  const alertMessage = $derived((open ? loadError || rangeError : "") || error);
 
   async function download(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
     event.preventDefault();
@@ -156,7 +176,7 @@
       <span class="settings-row-hint">Narrow it down by section, bag state or roast date. Not a full backup.</span>
     </div>
     <div class="settings-row-control">
-      <button class="btn btn-quiet" type="button" aria-expanded={open} aria-controls="export-builder" onclick={toggleBuilder}>
+      <button bind:this={toggleBtn} class="btn btn-quiet" type="button" aria-expanded={open} aria-controls={open ? "export-builder" : undefined} onclick={toggleBuilder}>
         {open ? "Close" : "Choose"}
         <Icon name={open ? "caret-up" : "caret-down"} size={14} />
       </button>
@@ -164,15 +184,15 @@
   </div>
 
   {#if open}
-    <div id="export-builder" class="grid gap-6 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5">
+    <div id="export-builder" bind:this={builderEl} tabindex="-1" class="grid gap-6 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5">
       {#if !summaryData}
         {#if loadError}
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="note note-error m-0" role="alert">{loadError}</p>
-            <button class="btn btn-small btn-quiet" type="button" onclick={loadSummary}>Try again</button>
+            <p class="note note-error m-0">{loadError}</p>
+            <button bind:this={retryBtn} class="btn btn-small btn-quiet" type="button" onclick={() => void loadSummary(true)}>Try again</button>
           </div>
         {:else}
-          <p class="m-0 text-ui text-muted" role="status">Loading export options…</p>
+          <p class="m-0 text-ui text-muted">Loading export options…</p>
         {/if}
 
         <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-line pt-4">
@@ -221,7 +241,7 @@
               </div>
             {/if}
             {#if rangeError}
-              <p class="note note-error mt-2" role="alert">{rangeError}</p>
+              <p class="note note-error mt-2">{rangeError}</p>
             {:else if bagStats.undated}
               <p class="mt-2 mb-0 text-label text-muted">{plural(bagStats.undated, "bag")} without a roast date left out.</p>
             {/if}
@@ -262,4 +282,6 @@
     </div>
   {/if}
 </div>
-{#if error}<p class="note note-error mt-3" role="alert">{error}</p>{/if}
+{#if error}<p class="note note-error mt-3">{error}</p>{/if}
+<LiveStatus message={statusMessage} politeness="status" />
+<LiveStatus message={alertMessage} politeness="alert" />

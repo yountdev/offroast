@@ -454,7 +454,7 @@
     @apply flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded px-3 text-left transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-progress disabled:opacity-60;
   }
   .chip {
-    @apply inline-flex items-center gap-[0.3rem] rounded bg-tone-bg px-[0.5rem] py-[0.1rem] font-ui text-label leading-normal whitespace-nowrap text-tone-fg;
+    @apply inline-flex items-center gap-[0.3rem] rounded bg-tone-bg px-[0.5rem] py-[0.1rem] font-ui text-label leading-normal whitespace-normal wrap-break-word text-tone-fg;
   }
   .chip-plain {
     @apply border border-line;
@@ -469,7 +469,7 @@
     @apply flex flex-wrap items-center gap-[0.3rem];
   }
   .chips-fit [data-tag-item] {
-    @apply inline-block max-w-full truncate;
+    @apply inline-block max-w-full whitespace-normal wrap-anywhere;
   }
   /* Same height as bordered chips so the pre-script clip in clamped cells is exactly two rows */
   [data-tag-clamp] .chip:not(.chip-plain, .chip-toggle) {
