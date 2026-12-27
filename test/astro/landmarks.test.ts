@@ -91,3 +91,16 @@ test("Landing renders skip link and focusable main", async () => {
   expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
   expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
 });
+
+test("PublicHeader omits Help and Changelog links and hides the mobile menu when sign-ups are closed", async () => {
+  const html = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/"),
+  });
+  expect(html).not.toContain('href="/help"');
+  expect(html).not.toContain('href="/changelog"');
+  expect(html).not.toContain("data-site-menu");
+  expect(html).not.toContain('aria-label="Main"');
+  expect(html).toContain('href="/login"');
+  expect(html).toContain('href="/demo"');
+});
