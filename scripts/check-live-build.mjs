@@ -37,10 +37,18 @@ const closure = (entry) => {
   for (const file of seen) for (const dep of graph[file] ?? []) seen.add(dep);
   return [...seen];
 };
-for (const entry of clientChunks.filter((file) => /^(?:SearchBox|_topic_\.astro_)/.test(file))) {
+const helpEntries = clientChunks.filter((file) => /^(?:SearchBox|_topic_\.astro_)/.test(file));
+if (!helpEntries.some((file) => file.startsWith("SearchBox.astro_")))
+  problems.push(`${CLIENT_DIR}/_astro is missing the static SearchBox.astro script chunk`);
+for (const entry of helpEntries) {
   for (const dep of closure(entry)) {
-    if (/^(?:search|render|marked)\./i.test(dep))
+    if (/^(?:search|render|marked|_astro_actions)\./i.test(dep) || /svelte/i.test(dep)) {
       problems.push(`${CLIENT_DIR}/_astro/${entry} statically imports ${dep}`);
+      continue;
+    }
+    const code = readFileSync(`${CLIENT_DIR}/_astro/${dep}`, "utf8");
+    if (code.includes("svelte.dev/e/"))
+      problems.push(`${CLIENT_DIR}/_astro/${entry} statically imports Svelte runtime (${dep})`);
   }
 }
 
