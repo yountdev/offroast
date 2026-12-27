@@ -185,45 +185,66 @@ export async function updateOption(
   if (statements.length) await db.batch(statements);
 }
 
+interface OptionSnapshot {
+  id: number;
+  name: string;
+  kind?: TagKind;
+  family?: Family | null;
+  rest_min_days?: number | null;
+}
+
 export async function mergeOption(
   db: D1Database,
   userId: number,
   input: { table: OptionTable; id: number; into: number },
 ): Promise<{ moved: number; undo: MergeUndo }> {
   if (input.id === input.into) throw badRequest("Pick a different option to merge into.");
-  const [from, into] = await Promise.all([
-    findOption(db, userId, input.table, input.id),
-    findOption(db, userId, input.table, input.into),
-  ]);
-  if (from.kind !== into.kind) throw badRequest("Tags can only merge into a tag of the same kind.");
+  const columns =
+    input.table === "tags"
+      ? "id, name, kind, family"
+      : input.table === "roasters"
+        ? "id, name, rest_min_days"
+        : "id, name";
+  const optionQuery = `SELECT ${columns} FROM ${input.table} WHERE user_id = ? AND id = ?`;
+  const usageStatement =
+    input.table === "tags"
+      ? db
+          .prepare(
+            `SELECT f.bag_id AS bag, f.position AS was, i.bag_id AS has_into, i.position AS into_was
+               FROM bag_tags f
+               LEFT JOIN bag_tags i ON i.user_id = f.user_id AND i.bag_id = f.bag_id AND i.tag_id = ?
+              WHERE f.user_id = ? AND f.tag_id = ?`,
+          )
+          .bind(input.into, userId, input.id)
+      : db
+          .prepare(`SELECT id FROM bags WHERE user_id = ? AND ${BAG_COLUMN[input.table]} = ?`)
+          .bind(userId, input.id);
 
-  const snapshot = await db
-    .prepare(`SELECT * FROM ${input.table} WHERE user_id = ? AND id = ?`)
-    .bind(userId, input.id)
-    .first<{ id: number; name: string; kind?: TagKind; family?: Family | null; rest_min_days?: number | null }>();
-  const ids = async (sql: string, ...params: unknown[]) =>
-    ((await db.prepare(sql).bind(...params).all<{ id: number }>()).results ?? []).map((r) => r.id);
+  const [fromRes, intoRes, usageRes] = await db.batch([
+    db.prepare(optionQuery).bind(userId, input.id),
+    db.prepare(optionQuery).bind(userId, input.into),
+    usageStatement,
+  ]);
+  const from = fromRes.results[0] as unknown as OptionSnapshot | undefined;
+  if (!from) throw notFound(LABEL[input.table]);
+  const into = intoRes.results[0] as unknown as OptionSnapshot | undefined;
+  if (!into) throw notFound(LABEL[input.table]);
+  if (from.kind !== into.kind) throw badRequest("Tags can only merge into a tag of the same kind.");
 
   let bagIds: number[];
   let added: number[] = [];
   let positions: MergeUndo["positions"];
   if (input.table === "tags") {
-    bagIds = await ids("SELECT bag_id AS id FROM bag_tags WHERE user_id = ? AND tag_id = ?", userId, input.id);
-    const already = new Set(
-      await ids(
-        "SELECT bag_id AS id FROM bag_tags WHERE user_id = ? AND tag_id = ? AND bag_id IN (SELECT bag_id FROM bag_tags WHERE tag_id = ?)",
-        userId,
-        input.into,
-        input.id,
-      ),
-    );
-    added = bagIds.filter((b) => !already.has(b));
+    const rows = usageRes.results as unknown as {
+      bag: number;
+      was: number | null;
+      has_into: number | null;
+      into_was: number | null;
+    }[];
+    bagIds = rows.map((r) => r.bag);
+    added = rows.filter((r) => r.has_into === null).map((r) => r.bag);
     if (from.kind === "tasting_note") {
-      const { results } = await db
-        .prepare("SELECT f.bag_id AS bag, f.position AS was, i.position AS into_was FROM bag_tags f LEFT JOIN bag_tags i ON i.bag_id = f.bag_id AND i.tag_id = ? WHERE f.user_id = ? AND f.tag_id = ?")
-        .bind(input.into, userId, input.id)
-        .all<{ bag: number; was: number | null; into_was: number | null }>();
-      positions = results.map((r) => [r.bag, r.was, r.into_was]);
+      positions = rows.map((r) => [r.bag, r.was, r.into_was]);
     }
     await db.batch([
       // A bag with both notes keeps one, in the earlier of the two places.
@@ -242,7 +263,7 @@ export async function mergeOption(
     ]);
   } else {
     const column = BAG_COLUMN[input.table];
-    bagIds = await ids(`SELECT id FROM bags WHERE user_id = ? AND ${column} = ?`, userId, input.id);
+    bagIds = (usageRes.results as unknown as { id: number }[]).map((r) => r.id);
     await db.batch([
       db
         .prepare(`UPDATE bags SET ${column} = ?, updated_at = datetime('now') WHERE user_id = ? AND ${column} = ?`)
@@ -252,8 +273,8 @@ export async function mergeOption(
   }
 
   const restored: MergeUndo["from"] = { id: from.id, name: from.name, family: null };
-  if (input.table === "tags") Object.assign(restored, { kind: snapshot?.kind, family: readFamily(snapshot?.family, from.name) });
-  if (input.table === "roasters") restored.rest_min_days = snapshot?.rest_min_days ?? null;
+  if (input.table === "tags") Object.assign(restored, { kind: from.kind, family: readFamily(from.family, from.name) });
+  if (input.table === "roasters") restored.rest_min_days = from.rest_min_days ?? null;
   return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added, ...(positions && { positions }) } };
 }
 
@@ -261,19 +282,20 @@ export async function mergeOption(
 export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo): Promise<void> {
   const { table, from, into } = undo;
   const sameKind = table === "tags" ? " AND kind = ?" : "";
-  const params = table === "tags" ? [from.name, from.kind] : [from.name];
-  const clash = await db
-    .prepare(`SELECT id FROM ${table} WHERE user_id = ? AND (id = ? OR (name = ?${sameKind}))`)
-    .bind(userId, from.id, ...params)
-    .first();
-  if (clash) throw conflict(`"${from.name}" exists again, so the merge can't be undone.`);
-  // The id comes from the client, so it has to be one this user deleted.
-  const deleted = await db
-    .prepare("SELECT 1 FROM tombstones WHERE user_id = ? AND tbl = ? AND row_key = ?")
-    .bind(userId, table, String(from.id))
-    .first();
-  if (!deleted) throw notFound(LABEL[table]);
-  await findOption(db, userId, table, into);
+  const params = table === "tags" ? [from.name, from.kind ?? null] : [from.name];
+  const [clashRes, deletedRes, intoRes] = await db.batch([
+    db
+      .prepare(`SELECT id FROM ${table} WHERE user_id = ? AND (id = ? OR (name = ?${sameKind}))`)
+      .bind(userId, from.id, ...params),
+    // The id comes from the client, so it has to be one this user deleted.
+    db
+      .prepare("SELECT 1 FROM tombstones WHERE user_id = ? AND tbl = ? AND row_key = ?")
+      .bind(userId, table, String(from.id)),
+    db.prepare(`SELECT id FROM ${table} WHERE user_id = ? AND id = ?`).bind(userId, into),
+  ]);
+  if (clashRes.results[0]) throw conflict(`"${from.name}" exists again, so the merge can't be undone.`);
+  if (!deletedRes.results[0]) throw notFound(LABEL[table]);
+  if (!intoRes.results[0]) throw notFound(LABEL[table]);
 
   const list = JSON.stringify(undo.bags);
   const positions = JSON.stringify(undo.positions ?? []);

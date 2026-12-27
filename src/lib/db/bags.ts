@@ -9,7 +9,7 @@ import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind }
 import { familySql } from "./family";
 import { onHandStateSql } from "./states";
 import { badRequest, conflict, notFound } from "./errors";
-import { prepareOrder } from "./pricing";
+import { buildOrderStatements, prepareOrder, prepareOrderCheck } from "./pricing";
 
 export interface Named {
   id: number;
@@ -156,9 +156,9 @@ export interface LoadCollectionOptions {
 
 type BagConfig = ReturnType<typeof parseSettingsAndRest>;
 
-async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false, sort: BagSort = "daysRested", config?: BagConfig) {
+function bagReadStatements(db: D1Database, userId: number, where: Where, bagsOnly = false, config?: BagConfig): D1PreparedStatement[] {
   const ids = `SELECT b.id FROM bags b ${where.sql}`;
-  const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
+  return [
     db
       .prepare(
         `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.order_id, b.item_cents, b.created_at, b.updated_at,
@@ -186,7 +186,11 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
     ...(config ? [] : [db.prepare(bagsOnly
       ? `SELECT key, value FROM settings WHERE user_id = ? AND key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
       : "SELECT key, value FROM settings WHERE user_id = ?").bind(userId)]),
-  ]);
+  ];
+}
+
+function hydrateBags(results: D1Result[], today: string, sort: BagSort = "daysRested", config?: BagConfig) {
+  const [bagRows, tagRows, freezeRows, settingRows] = results;
   const { settings, rest: restConfig } = config ?? parseSettingsAndRest(settingRows.results as unknown as { key: string; value: string }[]);
   const { agtron_enabled: agtronOn, coffee_name_enabled: coffeeNameOn } = settings;
 
@@ -256,6 +260,17 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
     return { bags: keyed.map((entry) => entry.bag), settings, restConfig };
   }
   return { bags, settings, restConfig };
+}
+
+function hydrateSingleBag(results: D1Result[], today: string): Bag {
+  const { bags: [bag] } = hydrateBags(results, today, "none");
+  if (!bag) throw notFound("Bag");
+  return bag;
+}
+
+async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false, sort: BagSort = "daysRested", config?: BagConfig) {
+  const results = await db.batch(bagReadStatements(db, userId, where, bagsOnly, config));
+  return hydrateBags(results, today, sort, config);
 }
 
 export function compareByRoastDate(
@@ -469,21 +484,26 @@ export interface LifecycleRow extends LifecycleDates {
   roast_date: string | null;
   doses_since?: string | null;
   first_freeze?: string | null;
+  open_freeze_started_on?: string | null;
   /** The state a frozen bag returns to on thaw; null unless frozen. */
   frozen_from: "sealed" | "open" | null;
 }
 
-async function currentRow(db: D1Database, userId: number, id: number): Promise<LifecycleRow> {
-  const row = await db
+function currentRowStatement(db: D1Database, userId: number, id: number): D1PreparedStatement {
+  return db
     .prepare(
       `SELECT state, roast_date, opened_on, emptied_on,
               (SELECT state_before FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL) AS frozen_from,
+              (SELECT started_on FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL) AS open_freeze_started_on,
               (SELECT started_on FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL AND mode = 'doses') AS doses_since,
               (SELECT min(started_on) FROM freezes WHERE bag_id = bags.id) AS first_freeze
          FROM bags WHERE user_id = ? AND id = ?`,
     )
-    .bind(userId, id)
-    .first<LifecycleRow>();
+    .bind(userId, id);
+}
+
+async function currentRow(db: D1Database, userId: number, id: number): Promise<LifecycleRow> {
+  const row = await currentRowStatement(db, userId, id).first<LifecycleRow>();
   if (!row) throw notFound("Bag");
   return row;
 }
@@ -530,8 +550,84 @@ export type BagPatch = Partial<Omit<BagUpdate, "id" | "today">> & { id: number }
 /** The bag after the update, with its state and dates from before so the change can be undone. */
 export type UpdatedBag = Bag & { previous: LifecycleDates & { state: BagState; doses?: boolean } };
 
-export async function updateBag(db: D1Database, userId: number, input: BagPatch, today: string): Promise<UpdatedBag> {
-  const before = await currentRow(db, userId, input.id);
+interface UpdatePreReadRow extends LifecycleRow {
+  product_url: string | null;
+  image_key: string | null;
+  name?: string;
+  region?: string | null;
+  producer?: string | null;
+  farm?: string | null;
+  roaster_name?: string | null;
+  origin_name?: string | null;
+}
+
+export interface UpdatedBagWithMeta {
+  bag: UpdatedBag;
+  before: { product_url: string | null; image_key: string | null };
+}
+
+const IDENTITY_FIELDS = ["name", "origin", "roaster", "region", "producer", "farm", "processing", "varietals"] as const;
+
+async function updateBagCore(
+  db: D1Database,
+  userId: number,
+  input: BagPatch,
+  today: string,
+  options?: { enforceCoffeeName?: boolean },
+): Promise<UpdatedBagWithMeta> {
+  const needsCoffeeNameCheck = Boolean(options?.enforceCoffeeName && input.name !== undefined && !input.name.trim());
+  const needsIdentityCheck = IDENTITY_FIELDS.some((field) => input[field] !== undefined) && !hasBagIdentity(input);
+  const needsIdentityTags = needsIdentityCheck && (input.processing === undefined || input.varietals === undefined);
+  const orderCheck = prepareOrderCheck(db, userId, input.order);
+
+  const bagPreReadStmt = needsIdentityCheck
+    ? db
+        .prepare(
+          `SELECT b.state, b.roast_date, b.opened_on, b.emptied_on, b.product_url, b.image_key,
+                  b.name, b.region, b.producer, b.farm, r.name AS roaster_name, o.name AS origin_name,
+                  (SELECT state_before FROM freezes WHERE bag_id = b.id AND ended_on IS NULL) AS frozen_from,
+                  (SELECT started_on FROM freezes WHERE bag_id = b.id AND ended_on IS NULL AND mode = 'doses') AS doses_since,
+                  (SELECT min(started_on) FROM freezes WHERE bag_id = b.id) AS first_freeze
+             FROM bags b
+             LEFT JOIN roasters r ON r.id = b.roaster_id
+             LEFT JOIN origins o ON o.id = b.origin_id
+            WHERE b.user_id = ? AND b.id = ?`,
+        )
+        .bind(userId, input.id)
+    : db
+        .prepare(
+          `SELECT state, roast_date, opened_on, emptied_on, product_url, image_key,
+                  (SELECT state_before FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL) AS frozen_from,
+                  (SELECT started_on FROM freezes WHERE bag_id = bags.id AND ended_on IS NULL AND mode = 'doses') AS doses_since,
+                  (SELECT min(started_on) FROM freezes WHERE bag_id = bags.id) AS first_freeze
+             FROM bags WHERE user_id = ? AND id = ?`,
+        )
+        .bind(userId, input.id);
+
+  const preReadStatements: D1PreparedStatement[] = [bagPreReadStmt];
+  const coffeeNameIdx = needsCoffeeNameCheck ? preReadStatements.push(
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ) - 1 : -1;
+  const identityTagsIdx = needsIdentityTags ? preReadStatements.push(
+    db
+      .prepare(
+        `SELECT t.kind, t.name
+           FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
+          WHERE bt.user_id = ? AND bt.bag_id = ? AND t.kind IN ('processing', 'varietal')`,
+      )
+      .bind(userId, input.id),
+  ) - 1 : -1;
+  const orderCheckIdx = orderCheck ? preReadStatements.push(orderCheck.statement) - 1 : -1;
+
+  const preReadResults = await db.batch(preReadStatements);
+
+  if (coffeeNameIdx !== -1) {
+    const settingRow = preReadResults[coffeeNameIdx].results[0] as { value?: string } | undefined;
+    if ((settingRow?.value ?? "1") === "1") throw badRequest("Give the bag a name.");
+  }
+
+  const before = preReadResults[0].results[0] as unknown as UpdatePreReadRow | undefined;
+  if (!before) throw notFound("Bag");
   const state = before.state;
   if (input.state && input.state !== state && state === "frozen") {
     throw conflict("Thaw this bag before changing its state.");
@@ -541,22 +637,34 @@ export async function updateBag(db: D1Database, userId: number, input: BagPatch,
     throw badRequest("The roast date is after this bag was first frozen.");
   }
 
-  const IDENTITY_FIELDS = ["name", "origin", "roaster", "region", "producer", "farm", "processing", "varietals"] as const;
-  if (IDENTITY_FIELDS.some((field) => input[field] !== undefined) && !hasBagIdentity(input)) {
-    const existing = await getBag(db, userId, input.id, today);
+  if (needsIdentityCheck) {
+    const existingTags = (identityTagsIdx !== -1 ? preReadResults[identityTagsIdx].results : []) as unknown as {
+      kind: TagKind;
+      name: string;
+    }[];
     const merged: BagTitleFields = {
-      name: input.name !== undefined ? input.name : existing.name,
-      origin: input.origin !== undefined ? input.origin : existing.origin,
-      roaster: input.roaster !== undefined ? input.roaster : existing.roaster,
-      region: input.region !== undefined ? input.region : existing.region,
-      producer: input.producer !== undefined ? input.producer : existing.producer,
-      farm: input.farm !== undefined ? input.farm : existing.farm,
-      processing: input.processing !== undefined ? input.processing : existing.processing,
-      varietals: input.varietals !== undefined ? input.varietals : existing.varietals,
+      name: input.name !== undefined ? input.name : before.name,
+      origin: input.origin !== undefined ? input.origin : before.origin_name,
+      roaster: input.roaster !== undefined ? input.roaster : before.roaster_name,
+      region: input.region !== undefined ? input.region : before.region,
+      producer: input.producer !== undefined ? input.producer : before.producer,
+      farm: input.farm !== undefined ? input.farm : before.farm,
+      processing:
+        input.processing !== undefined
+          ? input.processing
+          : existingTags.filter((t) => t.kind === "processing").map((t) => t.name),
+      varietals:
+        input.varietals !== undefined
+          ? input.varietals
+          : existingTags.filter((t) => t.kind === "varietal").map((t) => t.name),
     };
     if (!hasBagIdentity(merged)) {
       throw badRequest("Add a name, origin, process, variety, or roaster to identify this bag.");
     }
+  }
+
+  if (orderCheck && orderCheckIdx !== -1 && !preReadResults[orderCheckIdx].results[0]) {
+    throw notFound(orderCheck.missingLabel);
   }
 
   const sets: string[] = ["updated_at = datetime('now')"];
@@ -586,7 +694,7 @@ export async function updateBag(db: D1Database, userId: number, input: BagPatch,
   if (input.agtron !== undefined) set("agtron", input.agtron);
   if (input.rest_days !== undefined) set("rest_days", input.rest_days);
   if (input.item_cents !== undefined) set("item_cents", input.item_cents);
-  const order = await prepareOrder(db, userId, input.order);
+  const order = buildOrderStatements(db, userId, input.order);
   if (order) {
     sets.push(`order_id = ${order.idSql}`);
     params.push(...order.params);
@@ -620,13 +728,34 @@ export async function updateBag(db: D1Database, userId: number, input: BagPatch,
       ...linkTags(db, userId, "?", [input.id], kind, names),
     );
   }
-  await db.batch(statements);
+  const readStmts = bagReadStatements(db, userId, bagWhere(userId, { id: input.id }), true);
+  const results = await db.batch([...statements, ...readStmts]);
+  const bag = hydrateSingleBag(results.slice(statements.length), today);
   const previous = { ...(before.doses_since && { doses: true }), state: before.state, opened_on: before.opened_on, emptied_on: before.emptied_on };
-  return { ...(await getBag(db, userId, input.id, today)), previous };
+  return {
+    bag: { ...bag, previous },
+    before: { product_url: before.product_url, image_key: before.image_key },
+  };
+}
+
+export async function updateBag(db: D1Database, userId: number, input: BagPatch, today: string): Promise<UpdatedBag> {
+  return (await updateBagCore(db, userId, input, today)).bag;
+}
+
+export async function updateBagForAction(db: D1Database, userId: number, input: BagPatch, today: string): Promise<UpdatedBagWithMeta> {
+  return updateBagCore(db, userId, input, today, { enforceCoffeeName: true });
 }
 
 export async function freezeBag(db: D1Database, userId: number, id: number, today: string, mode: FreezeMode = "bag"): Promise<Bag> {
-  const { state, doses_since, opened_on, roast_date } = await currentRow(db, userId, id);
+  const [currentRes, lastRes] = await db.batch([
+    currentRowStatement(db, userId, id),
+    db
+      .prepare("SELECT id, ended_on, state_before, mode FROM freezes WHERE user_id = ? AND bag_id = ? ORDER BY ended_on DESC LIMIT 1")
+      .bind(userId, id),
+  ]);
+  const row = currentRes.results[0] as unknown as LifecycleRow | undefined;
+  if (!row) throw notFound("Bag");
+  const { state, doses_since, opened_on, roast_date } = row;
   if (doses_since) throw conflict("Thaw the frozen doses first.");
   if (state === "frozen") throw conflict("This bag is already frozen.");
   if (state === "empty") throw conflict("Empty bags can't be frozen.");
@@ -637,14 +766,12 @@ export async function freezeBag(db: D1Database, userId: number, id: number, toda
     }
   }
 
-  const last = await db
-    .prepare("SELECT id, ended_on, state_before, mode FROM freezes WHERE user_id = ? AND bag_id = ? ORDER BY ended_on DESC LIMIT 1")
-    .bind(userId, id)
-    .first<Freeze>();
+  const last = lastRes.results[0] as unknown as Freeze | undefined;
   if (last?.ended_on && today < last.ended_on) throw badRequest("That date is before the last thaw.");
 
   const resume = last && last.ended_on === today && last.state_before === state && last.mode === mode;
-  const [, updated] = await db.batch([
+  const readStmts = bagReadStatements(db, userId, bagWhere(userId, { id }), true);
+  const [, updated, ...bagResults] = await db.batch([
     resume
       ? db.prepare("UPDATE freezes SET ended_on = NULL WHERE user_id = ? AND id = ? AND EXISTS (SELECT 1 FROM bags WHERE id = ? AND state = ?)")
           .bind(userId, last.id, id, state)
@@ -652,10 +779,11 @@ export async function freezeBag(db: D1Database, userId: number, id: number, toda
           .bind(today, mode, userId, id, state),
     db.prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
       .bind(mode === "doses" ? "open" : "frozen", userId, id, state),
+    ...readStmts,
   ]);
   // Sync triggers add to the change count (migrations/0016_sync.sql), so only zero means no match.
   if (updated.meta.changes === 0) throw conflict("This bag changed while freezing. Reload and try again.");
-  return getBag(db, userId, id, today);
+  return hydrateSingleBag(bagResults, today);
 }
 
 function endFreeze(db: D1Database, userId: number, id: number, start: string, end: string) {
@@ -666,26 +794,30 @@ function endFreeze(db: D1Database, userId: number, id: number, start: string, en
 }
 
 export async function thawBag(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {
-  const { state, doses_since } = await currentRow(db, userId, id);
+  const { state, doses_since, frozen_from, open_freeze_started_on } = await currentRow(db, userId, id);
   if (state !== "frozen" && !doses_since) throw conflict("This bag isn't frozen.");
+  if (!open_freeze_started_on || !frozen_from) throw conflict("This bag has no open freeze to end.");
 
-  const open = await db
-    .prepare("SELECT started_on, state_before FROM freezes WHERE user_id = ? AND bag_id = ? AND ended_on IS NULL")
-    .bind(userId, id)
-    .first<Pick<Freeze, "started_on" | "state_before">>();
-  if (!open) throw conflict("This bag has no open freeze to end.");
-
-  const [updated] = await db.batch([
+  const readStmts = bagReadStatements(db, userId, bagWhere(userId, { id }), true);
+  const [updated, , ...bagResults] = await db.batch([
     db.prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
-      .bind(open.state_before, userId, id, state),
-    endFreeze(db, userId, id, open.started_on, today),
+      .bind(frozen_from, userId, id, state),
+    endFreeze(db, userId, id, open_freeze_started_on, today),
+    ...readStmts,
   ]);
   if (updated.meta.changes === 0) throw conflict("This bag changed while thawing. Reload and try again.");
-  return getBag(db, userId, id, today);
+  return hydrateSingleBag(bagResults, today);
 }
 
 interface FreezeRecord extends Freeze {
   bag_id: number;
+}
+
+interface EditFreezePreReadRow extends FreezeRecord {
+  parent_bag_id: number | null;
+  roast_date: string | null;
+  opened_on: string | null;
+  emptied_on: string | null;
 }
 
 async function findFreeze(db: D1Database, userId: number, id: number): Promise<FreezeRecord> {
@@ -703,7 +835,27 @@ export async function editFreeze(
   input: { id: number; started_on: string; ended_on?: string | null },
   today: string,
 ): Promise<Bag> {
-  const freeze = await findFreeze(db, userId, input.id);
+  const [freezeRes, othersRes] = await db.batch([
+    db
+      .prepare(
+        `SELECT f.id, f.bag_id, f.started_on, f.ended_on, f.state_before, f.mode,
+                b.id AS parent_bag_id, b.roast_date, b.opened_on, b.emptied_on
+           FROM freezes f
+           LEFT JOIN bags b ON b.user_id = f.user_id AND b.id = f.bag_id
+          WHERE f.user_id = ? AND f.id = ?`,
+      )
+      .bind(userId, input.id),
+    db
+      .prepare(
+        `SELECT o.started_on, o.ended_on
+           FROM freezes f
+           JOIN freezes o ON o.user_id = f.user_id AND o.bag_id = f.bag_id AND o.id != f.id
+          WHERE f.user_id = ? AND f.id = ?`,
+      )
+      .bind(userId, input.id),
+  ]);
+  const freeze = freezeRes.results[0] as unknown as EditFreezePreReadRow | undefined;
+  if (!freeze) throw notFound("Freeze");
   const open = freeze.ended_on === null;
   const ended = input.ended_on ?? null;
   if (open && ended !== null) throw badRequest("Use Thaw to end the current freeze.");
@@ -711,29 +863,29 @@ export async function editFreeze(
   if (input.started_on > today || (ended !== null && ended > today)) throw badRequest("Dates can't be in the future.");
   if (ended !== null && ended < input.started_on) throw badRequest("The end date is before the start date.");
 
-  const bag = await currentRow(db, userId, freeze.bag_id);
-  if (bag.roast_date && input.started_on < bag.roast_date && input.started_on !== freeze.started_on) throw badRequest("A freeze can't start before the roast date.");
+  if (freeze.parent_bag_id === null) throw notFound("Bag");
+  if (freeze.roast_date && input.started_on < freeze.roast_date && input.started_on !== freeze.started_on) throw badRequest("A freeze can't start before the roast date.");
   if (freeze.mode === "doses") {
-    if ((bag.roast_date && input.started_on < bag.roast_date) || (bag.opened_on && input.started_on < bag.opened_on)) {
+    if ((freeze.roast_date && input.started_on < freeze.roast_date) || (freeze.opened_on && input.started_on < freeze.opened_on)) {
       throw badRequest("Freeze doses on or after the bag was roasted and opened.");
     }
-    if (ended && bag.emptied_on && ended > bag.emptied_on) throw badRequest("The doses must end by the date the bag was emptied.");
+    if (ended && freeze.emptied_on && ended > freeze.emptied_on) throw badRequest("The doses must end by the date the bag was emptied.");
   }
 
-  const { results: others } = await db
-    .prepare("SELECT started_on, ended_on FROM freezes WHERE user_id = ? AND bag_id = ? AND id != ?")
-    .bind(userId, freeze.bag_id, freeze.id)
-    .all<{ started_on: string; ended_on: string | null }>();
+  const others = othersRes.results as unknown as { started_on: string; ended_on: string | null }[];
   const end = ended ?? "9999-12-31";
   if (others.some((o) => input.started_on < (o.ended_on ?? "9999-12-31") && o.started_on < end)) {
     throw conflict("Those dates overlap another freeze.");
   }
 
-  await db
-    .prepare("UPDATE freezes SET started_on = ?, ended_on = ? WHERE user_id = ? AND id = ?")
-    .bind(input.started_on, ended, userId, freeze.id)
-    .run();
-  return getBag(db, userId, freeze.bag_id, today);
+  const readStmts = bagReadStatements(db, userId, bagWhere(userId, { id: freeze.bag_id }), true);
+  const [, ...bagResults] = await db.batch([
+    db
+      .prepare("UPDATE freezes SET started_on = ?, ended_on = ? WHERE user_id = ? AND id = ?")
+      .bind(input.started_on, ended, userId, freeze.id),
+    ...readStmts,
+  ]);
+  return hydrateSingleBag(bagResults, today);
 }
 
 export async function deleteFreeze(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {
