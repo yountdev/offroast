@@ -17,6 +17,7 @@ export function dataContext(
     await beforeScrape(env.DB, userId);
     return work();
   };
+  const imageOptions = defer ? { defer } : undefined;
   return {
     userId,
     get db() {
@@ -25,9 +26,11 @@ export function dataContext(
     today: () => todayIn(timeZone),
     ...(defer ? { defer } : {}),
     images: {
-      scrape: (...args) => fetching(() => scrapeAndStoreBagImage(env.BACKUPS, ...args)),
+      scrape: (db, uid, bagId, productUrl, oldKey, guard) =>
+        fetching(() => scrapeAndStoreBagImage(env.BACKUPS, db, uid, bagId, productUrl, oldKey, guard, imageOptions)),
       listUrls: (url) => fetching(() => listProductImageUrls(url)),
-      storeFromUrl: (...args) => fetching(() => storeBagImageFromUrl(env.BACKUPS, ...args)),
+      storeFromUrl: (db, uid, bagId, imageUrl, oldKey) =>
+        fetching(() => storeBagImageFromUrl(env.BACKUPS, db, uid, bagId, imageUrl, oldKey, undefined, imageOptions)),
       remove: (...args) => removeBagImage(env.BACKUPS, ...args),
     },
   };
