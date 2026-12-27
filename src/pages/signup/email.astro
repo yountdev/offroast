@@ -1,0 +1,16 @@
+---
+import EmailLink from "../../components/EmailLink.svelte";
+import AuthShell from "../../layouts/AuthShell.astro";
+import { handleEmailLinkPage } from "../../lib/auth/email-link-page";
+
+const result = await handleEmailLinkPage(Astro, true);
+if ("response" in result) return result.response;
+const { view, token, signup, preview } = result;
+---
+
+<AuthShell title={signup ? "Create an account" : "Sign in"} hills={signup}>
+  <noscript>
+    <p class="mb-4">Enable JavaScript to use this link, or type the code from your email in the browser where you asked.</p>
+  </noscript>
+  <EmailLink client:load initialView={view} initialToken={token} initialSignup={signup} {preview} />
+</AuthShell>

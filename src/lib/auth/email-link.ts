@@ -318,7 +318,8 @@ export async function emailSignIn(
     const mail = (message: Message) =>
       window ? deliver(env, email, message, window, now) : sendMail(env, email, message, now);
     if (request.via === "link") {
-      const link = `${rp.origin}/login/email#t=${encodeURIComponent(issued.token)}`;
+      const path = to.purpose === "signup" ? "/signup/email" : "/login/email";
+      const link = `${rp.origin}${path}#t=${encodeURIComponent(issued.token)}`;
       if (rp.local) console.log(`Sign-in link: ${link} (code: ${issued.code})`);
       else await mail(linkEmail(email, to.purpose, link, issued.code));
     } else {
