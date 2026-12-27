@@ -42,17 +42,34 @@ function pemToPkcs8(pem: string): ArrayBuffer {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 }
 
+export const DEFAULT_APNS_TIMEOUT_MS = 5_000;
+
 let cached: { keyId: string; jwt: string; issuedAt: number } | null = null;
+let inFlight: { keyId: string; issuedAt: number; promise: Promise<string> } | null = null;
 
 /** The provider token: an ES256 JWT. WebCrypto's ECDSA signature is already the raw r||s form JWS wants. */
-export async function providerToken(config: ApnsConfig, now = Date.now()): Promise<string> {
-  if (cached && cached.keyId === config.keyId && now - cached.issuedAt < JWT_LIFETIME_MS) return cached.jwt;
-  const key = await crypto.subtle.importKey("pkcs8", pemToPkcs8(config.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  const unsigned = `${text(JSON.stringify({ alg: "ES256", kid: config.keyId }))}.${text(JSON.stringify({ iss: config.teamId, iat: Math.floor(now / 1000) }))}`;
-  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned));
-  const jwt = `${unsigned}.${base64url(new Uint8Array(signature))}`;
-  cached = { keyId: config.keyId, jwt, issuedAt: now };
-  return jwt;
+export function providerToken(config: ApnsConfig, now = Date.now()): Promise<string> {
+  if (cached && cached.keyId === config.keyId && now - cached.issuedAt < JWT_LIFETIME_MS) return Promise.resolve(cached.jwt);
+  if (inFlight && inFlight.keyId === config.keyId && now - inFlight.issuedAt < JWT_LIFETIME_MS) return inFlight.promise;
+  const entry: { keyId: string; issuedAt: number; promise: Promise<string> } = {
+    keyId: config.keyId,
+    issuedAt: now,
+    promise: null as unknown as Promise<string>,
+  };
+  inFlight = entry;
+  entry.promise = (async () => {
+    try {
+      const key = await crypto.subtle.importKey("pkcs8", pemToPkcs8(config.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+      const unsigned = `${text(JSON.stringify({ alg: "ES256", kid: config.keyId }))}.${text(JSON.stringify({ iss: config.teamId, iat: Math.floor(now / 1000) }))}`;
+      const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned));
+      const jwt = `${unsigned}.${base64url(new Uint8Array(signature))}`;
+      if (inFlight === entry) cached = { keyId: config.keyId, jwt, issuedAt: now };
+      return jwt;
+    } finally {
+      if (inFlight === entry) inFlight = null;
+    }
+  })();
+  return entry.promise;
 }
 
 export async function sendAlert(
@@ -60,6 +77,7 @@ export async function sendAlert(
   device: { token: string; environment: ApnsEnvironment },
   alert: ApnsAlert,
   fetcher: typeof fetch = fetch,
+  timeoutMs = DEFAULT_APNS_TIMEOUT_MS,
 ): Promise<ApnsResult> {
   const headers: Record<string, string> = {
     authorization: `bearer ${await providerToken(config)}`,
@@ -73,6 +91,7 @@ export async function sendAlert(
     method: "POST",
     headers,
     body: JSON.stringify({ aps: { alert: { title: alert.title, body: alert.body }, sound: "default" }, ...alert.data }),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (res.ok) return { ok: true };
   const reason = ((await res.json().catch(() => null)) as { reason?: string } | null)?.reason ?? `HTTP ${res.status}`;
@@ -81,4 +100,5 @@ export async function sendAlert(
 
 export function resetProviderTokenCache() {
   cached = null;
+  inFlight = null;
 }

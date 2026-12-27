@@ -257,10 +257,11 @@ export function compareByRoastDate(
   );
 }
 
-export function loadCollection(db: D1Database, userId: number, today: string, scope: "all" | "onHand" | { id: number }) {
+export function loadCollection(db: D1Database, userId: number, today: string, scope: "all" | "onHand" | "active" | { id: number }) {
   if (typeof scope === "object") return queryBags(db, userId, bagWhere(userId, scope), today);
   const where = bagWhere(userId, {});
   if (scope === "onHand") where.sql += " AND b.state != 'empty'";
+  else if (scope === "active") where.sql += " AND b.state IN ('sealed', 'open')";
   return queryBags(db, userId, where, today);
 }
 
