@@ -22,9 +22,10 @@
     agtron?: boolean;
     coffeeName?: boolean;
     group?: { at: number; label: string };
+    upNextId?: number;
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, coffeeName = true, group }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, coffeeName = true, group, upNextId }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -65,6 +66,7 @@
           >
             {title}
           </a>
+          {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
         </div>
         {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
             class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
@@ -84,6 +86,7 @@
           >
             {primary.text}
           </a>
+          {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
         </div>
         {#if bag.roaster && !primary.usedRoaster}<a
             class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"

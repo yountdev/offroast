@@ -50,7 +50,7 @@ export const account = {
     handler: (_input, ctx) => run(() => exportSummary(env.DB, ctx.locals.session!.userId)),
   }),
 
-  /** Brings along the bags someone added in the demo. Only an account with no bags can. */
+  /** Brings along the bags someone added in the demo, skipping any already in the account. */
   importDemoBags: defineAction({
     input: z.object({ bags: demoBags }),
     handler: ({ bags }, ctx) =>

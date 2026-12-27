@@ -1,9 +1,10 @@
 <script lang="ts">
   import { actions } from "astro:actions";
+  import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
+  import type { EmailLinkView } from "../lib/auth/email-link-page";
+  import { queueToast } from "../lib/toast";
   import LiveStatus from "./LiveStatus.svelte";
-
-  export type EmailLinkView = "checking" | "sign-in" | "other-browser" | "expired" | "missing" | "refused";
 
   interface Props {
     initialView: EmailLinkView;
@@ -31,29 +32,49 @@
     heading?.focus();
   }
 
-  async function checkHashToken() {
-    const next = readHashToken();
+  function scrubUrl() {
+    if (window.location.hash || window.location.search.includes("t=")) {
+      history.replaceState(null, "", window.location.pathname);
+    }
+  }
+
+  async function verifyToken(next: string) {
     if (!next) return false;
-    history.replaceState(null, "", window.location.pathname);
     token = next;
     view = "checking";
     error = "";
     try {
       const result = await actions.auth.checkEmailLink({ token: next });
       if (token !== next) return true;
-      if (result.error) {
+      if (result.error?.code === "BAD_REQUEST") {
+        scrubUrl();
         view = "expired";
+      } else if (result.error) {
+        view = "error";
       } else {
+        scrubUrl();
         signup = result.data.signup;
         view = result.data.status === "same-browser" ? "sign-in" : result.data.status === "other-browser" ? "other-browser" : "expired";
       }
     } catch {
       if (token !== next) return true;
-      view = "missing";
-      error = "The connection dropped. Open the link from your email again, or type the code where you asked.";
+      view = "error";
     }
     await focusHeading();
     return true;
+  }
+
+  async function checkHashToken() {
+    const next = readHashToken();
+    if (!next) return false;
+    return verifyToken(next);
+  }
+
+  function retryCheck() {
+    if (preview) return;
+    const next = token || readHashToken();
+    if (next) void verifyToken(next);
+    else view = "missing";
   }
 
   onMount(() => {
@@ -63,8 +84,15 @@
       void checkHashToken();
     } else if (window.location.search.includes("t=")) {
       history.replaceState(null, "", window.location.pathname);
+    } else if (view === "checking") {
+      view = "missing";
     }
-    const onHash = () => void checkHashToken();
+    const onHash = () => {
+      const next = readHashToken();
+      if (!next) return;
+      if (next !== token) void verifyToken(next);
+      else if (view !== "checking" && view !== "error") scrubUrl();
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   });
@@ -98,6 +126,15 @@
         return;
       }
       notifyTabs();
+      if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
+        queueToast({
+          id: "suggest-passkey",
+          message: "Signed in",
+          description: "Skip the email next time.",
+          tone: "default",
+          link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
+        });
+      }
       window.location.assign(result.data.redirect);
     } catch {
       error = "The connection dropped. Try again.";
@@ -107,7 +144,7 @@
   }
 </script>
 
-<div class="card">
+<div class={["card", view === "checking" && "noscript:hidden"]}>
   {#if view === "checking"}
     <h1 class="page-title mb-4 focus:outline-none" tabindex="-1" bind:this={heading}>Checking your link…</h1>
     <p class="muted">One moment.</p>
@@ -126,7 +163,14 @@
   {:else if view === "missing"}
     <h1 class="page-title mb-4 focus:outline-none" tabindex="-1" bind:this={heading}>Open the link or use the code</h1>
     <p class="muted mb-5">Go back to where you asked and type the code from your email, or open the link from your email again.</p>
-    <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
+    <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>{signup ? "Back to sign-up" : "Get a sign-in link"}</a>
+  {:else if view === "error"}
+    <h1 class="page-title mb-4 focus:outline-none" tabindex="-1" bind:this={heading}>We couldn’t check your link</h1>
+    <p class="muted mb-5">The connection dropped before we could verify your link. Try again, or type the code from your email in the browser where you asked.</p>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn" type="button" onclick={retryCheck}>Try again</button>
+      <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>{signup ? "Back to sign-up" : "Back to sign-in"}</a>
+    </div>
   {:else if view === "refused"}
     <h1 class="page-title mb-4 focus:outline-none" tabindex="-1" bind:this={heading}>We couldn’t create your account</h1>
     <p class="muted mb-5">Your invite may have expired or been used up, or sign-ups may have closed.</p>

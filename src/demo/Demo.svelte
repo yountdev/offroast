@@ -1,3 +1,10 @@
+<script module lang="ts">
+  export function revokeScreenImage({ view, data }: { view: string; data: object }) {
+    if ((view === "Bag" || view === "Edit bag") && "imgSrc" in data && typeof data.imgSrc === "string" && data.imgSrc.startsWith("blob:"))
+      URL.revokeObjectURL(data.imgSrc);
+  }
+</script>
+
 <script lang="ts">
   import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
@@ -94,8 +101,8 @@
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
     const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
+    const chart = view === "Stats" ? mods.chart!.initChart() : undefined;
     if (view === "Stats") {
-      mods.chart!.initChart();
       mods.chartView!.initChartViews();
       mods.chart!.initSectionJumps();
     }
@@ -103,10 +110,33 @@
       cleanup?.();
       history?.();
       donuts?.();
+      chart?.();
     };
   }
   function updateTitle(view: string) {
     document.title = view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+  }
+  async function syncBanner() {
+    if (preview || !store) return;
+    const banner = document.querySelector<HTMLElement>("[data-demo-banner]");
+    if (!banner) return;
+    const count =
+      (await store.db
+        .prepare(
+          "SELECT count(*) AS n FROM bags b WHERE NOT EXISTS (SELECT 1 FROM sample_bags s WHERE s.id = b.id AND s.created_at = b.created_at)",
+        )
+        .first<number>("n")) ?? 0;
+    const hasAdded = count > 0;
+    banner.toggleAttribute("data-has-added", hasAdded);
+    const privacy = banner.querySelector<HTMLElement>("[data-demo-privacy]");
+    if (privacy) privacy.hidden = hasAdded;
+    const counter = banner.querySelector<HTMLElement>("[data-demo-added-count]");
+    if (counter) {
+      counter.hidden = !hasAdded;
+      counter.textContent = `${count} ${count === 1 ? "bag" : "bags"} added`;
+    }
+    const signup = banner.querySelector<HTMLAnchorElement>("[data-demo-signup]");
+    if (signup) signup.textContent = hasAdded ? "Keep your bags" : "Create account";
   }
   async function render(scroll = false) {
     const request = ++version;
@@ -114,11 +144,11 @@
       const next = await load(store);
       await need(modulesFor(next));
       if (request !== version) return;
+      await syncBanner();
       const swap = async () => {
         dispose();
         previewing = false;
-        if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
-          URL.revokeObjectURL(screenData.page.data.imgSrc);
+        if (screenData) revokeScreenImage(screenData.page);
         screenData = next;
         updateTitle(next.page.view);
         await tick();
@@ -267,7 +297,7 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>

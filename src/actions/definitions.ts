@@ -18,6 +18,7 @@ import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from 
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import {
+  createOrder,
   createSubscription,
   deleteOrder,
   deleteSubscription,
@@ -38,6 +39,7 @@ import {
   mergeUndo,
   noteBody,
   optionTable,
+  orderCreate,
   orderUpdate,
   subscriptionFields,
   subscriptionUpdate,
@@ -214,7 +216,10 @@ export const bags = {
   freeze: action(byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }), ({ id, today, mode }, ctx) =>
     freezeBag(ctx.db, ctx.userId, id, today ?? ctx.today(), mode),
   ),
-  thaw: action(byIdOnDay, ({ id, today }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
+  thaw: action(
+    byIdOnDay.extend({ state: z.enum(["sealed", "open", "empty"]).optional() }),
+    ({ id, today, state }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today(), state),
+  ),
   editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) =>
     editFreeze(ctx.db, ctx.userId, freeze, today ?? ctx.today()),
   ),
@@ -280,6 +285,7 @@ export const pricing = {
     if (!order) throw notFound("Order");
     return order;
   }),
+  createOrder: action(orderCreate, (input, ctx) => createOrder(ctx.db, ctx.userId, input)),
   updateOrder: action(orderUpdate, async (patch, ctx) => {
     await updateOrder(ctx.db, ctx.userId, patch);
     return { ok: true };

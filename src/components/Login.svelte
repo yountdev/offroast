@@ -3,6 +3,7 @@
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
   import { passkeyErrorMessage } from "../lib/passkey-error";
+  import { queueToast } from "../lib/toast";
   import { mountTurnstile } from "../lib/turnstile";
   import LiveStatus from "./LiveStatus.svelte";
   import SignupPaused from "./SignupPaused.svelte";
@@ -142,8 +143,18 @@
     if (result.error) {
       codeError = result.error.message;
       refocus(event.submitter);
+    } else {
+      if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
+        queueToast({
+          id: "suggest-passkey",
+          message: "Signed in",
+          description: "Skip the email next time.",
+          tone: "default",
+          link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
+        });
+      }
+      window.location.assign(result.data.isNew ? "/welcome" : "/");
     }
-    else window.location.assign(result.data.isNew ? "/welcome" : "/");
   }
 </script>
 

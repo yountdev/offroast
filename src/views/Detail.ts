@@ -59,19 +59,27 @@ export async function loadDetail(
 
 export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings">;
 
-export async function loadEditBag(db: D1Database, userId: number, today: string, idParam: string) {
+export async function loadEditBag(
+  db: D1Database,
+  userId: number,
+  today: string,
+  idParam: string,
+  image: (bag: Bag) => string | null = bagImageSrc,
+) {
   const id = parseBagId(idParam);
   const [{ bag, settings, restConfig }, lists] = await Promise.all([
     loadBag(db, userId, today, id),
     id !== null ? listOptions(db, userId).then(pickerLists) : Promise.resolve(null),
   ]);
   const pricing = bag && settings?.price_tracking ? await orderChoices(db, userId, today, bag.order_id) : null;
+  const imgSrc = bag ? image(bag) : null;
   return {
     bag,
     lists: bag ? lists : null,
     pricing,
     settings,
     today,
+    imgSrc,
     agtron: Boolean(settings?.agtron_enabled),
     coffeeName: settings ? settings.coffee_name_enabled : true,
     rest: Boolean(restConfig?.enabled),

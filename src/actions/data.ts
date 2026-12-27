@@ -75,6 +75,7 @@ export const settings = {
 export const pricing = {
   orders: query(definitions.pricing.orders),
   getOrder: defineAction(action(definitions.pricing.getOrder)),
+  createOrder: defineAction(action(definitions.pricing.createOrder)),
   updateOrder: defineAction(action(definitions.pricing.updateOrder)),
   deleteOrder: defineAction(action(definitions.pricing.deleteOrder)),
   subscriptions: query(definitions.pricing.subscriptions),

@@ -4,12 +4,14 @@
     label: string;
     count: number;
     color: string;
+    href?: string;
     /** Turns the legend row into a button that switches the card to its bars view. */
     showsBars?: boolean;
   }
 </script>
 
 <script lang="ts">
+  import Icon from "./Icon.svelte";
 
   interface Props {
     title: string;
@@ -59,27 +61,49 @@
   });
   const row =
     "col-span-4 -mx-1.5 grid min-h-8 grid-cols-subgrid items-center rounded-md border-0 bg-transparent px-1.5 text-left font-ui text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken data-on:bg-sunken pointer-coarse:min-h-11";
+  const hasLinks = $derived(shown.some((s) => Boolean(s.href && !s.showsBars)));
 </script>
 
 {#snippet cells(s: Slice)}
   <i class="size-[0.7rem] rounded-[3px] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]" style={`background: ${s.color}`}></i>
-  <span class={s.showsBars ? "break-words underline decoration-line decoration-1 underline-offset-[0.2em]" : "break-words"}>{s.label}</span>
+  <span
+    class={s.showsBars
+      ? "break-words underline decoration-line decoration-1 underline-offset-[0.2em]"
+      : s.href
+        ? "break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-data-on:underline group-focus-visible:underline"
+        : "break-words"}>{s.label}</span
+  >
   <span class="pl-4 text-right tabular-nums">{s.count}</span>
-  <span class="min-w-[2.4rem] text-right text-label tabular-nums text-muted">{pct(s.count)}%</span>
+  {#if hasLinks}<span class="inline-flex min-w-[2.4rem] items-center justify-end gap-1 text-right text-label tabular-nums text-muted">
+      <span>{pct(s.count)}%</span>
+      {#if s.href && !s.showsBars}<span
+          aria-hidden="true"
+          class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-data-on:opacity-100 group-focus-visible:opacity-100"
+          ><Icon name="caret-right" size={12} /></span
+        >{:else}<span aria-hidden="true" class="inline-block w-3"></span>{/if}
+    </span>{:else}<span class="min-w-[2.4rem] text-right text-label tabular-nums text-muted">{pct(s.count)}%</span>{/if}
 {/snippet}
 
 <!-- Side by side once the card fits the donut and a legend; narrower cards stack it over a full-width legend. -->
 <div data-donut class="flex flex-1 flex-col items-center justify-center gap-x-7 gap-y-4 @[23rem]:flex-row @[23rem]:justify-start">
   <div class="relative size-[8.5rem] shrink-0 @[30rem]:size-[9.5rem]">
     <svg viewBox="0 0 100 100" class="block size-full overflow-visible" aria-hidden="true">
-      {#each arcs as a (a.key)}<g
+      {#each arcs as a (a.key)}{#if a.href && !a.showsBars}<a
+          href={a.href}
+          tabindex="-1"
+          class="cursor-pointer"
+          data-slice={a.key}
+          data-label={a.label}
+          data-pct={`${pct(a.count)}%`}
+          >{#if a.hit}<path data-hit d={a.hit} fill="transparent" />{/if}<path d={a.d} fill={a.color} fill-rule="evenodd" /></a
+        >{:else}<g
           class={a.showsBars ? "cursor-pointer" : ""}
           data-view-set={a.showsBars ? "bars" : undefined}
           data-slice={a.key}
           data-label={a.label}
           data-pct={`${pct(a.count)}%`}
           >{#if a.hit}<path data-hit d={a.hit} fill="transparent" />{/if}<path d={a.d} fill={a.color} fill-rule="evenodd" /></g
-        >{/each}
+        >{/if}{/each}
     </svg>
     <div class="pointer-events-none absolute inset-0 grid place-content-center justify-items-center text-center" aria-hidden="true">
       <span data-center-value data-default={center} class="text-stat leading-none font-bold tabular-nums text-ink">{center}</span>
@@ -95,6 +119,10 @@
   >
     {#each shown as s (s.key)}<li class="col-span-4 grid grid-cols-subgrid border-t border-line/60 first:border-t-0 @[23rem]:border-t-0">
         {#if s.showsBars}<button type="button" data-view-set="bars" data-slice={s.key} class={`${row} cursor-pointer`}>{@render cells(s)}</button
+          >{:else if s.href}<a
+            href={s.href}
+            data-slice={s.key}
+            class={`${row} group cursor-pointer focus-visible:outline-2 focus-visible:outline-accent`}>{@render cells(s)}</a
           >{:else}<div data-slice={s.key} class={row}>{@render cells(s)}</div>{/if}
       </li>{/each}
   </ul>

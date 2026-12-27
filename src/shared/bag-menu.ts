@@ -14,8 +14,10 @@ export const BAG_MENU_ICON_CLASS: Record<BagMenuIcon, string> = {
   "test-tube": "icon-[ph--test-tube-bold]",
 };
 
+export type BagLifecycleAction = "open" | "seal" | "empty" | "freeze" | "freeze-doses" | "thaw" | "thaw-doses";
+
 export interface BagMenuItem {
-  action: string;
+  action: BagLifecycleAction;
   label: string;
   icon: BagMenuIcon;
 }
@@ -25,11 +27,7 @@ const SEAL: BagMenuItem = { action: "seal", label: "Mark sealed", icon: "package
 
 export function bagMenuItems(state: BagState, frozenDoses: boolean): BagMenuItem[] {
   if (state === "frozen") {
-    return [
-      { action: "thaw-open", label: "Thaw & open", icon: "scissors" },
-      { action: "thaw-seal", label: "Thaw", icon: "box-arrow-up" },
-      { action: "thaw-empty", label: "Thaw & finish", icon: "check-circle" },
-    ];
+    return [{ action: "thaw", label: "Thaw", icon: "box-arrow-up" }];
   }
   if (state === "sealed") {
     return [
