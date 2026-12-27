@@ -25,13 +25,19 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-27",
     date: "2026-12-27",
-    title: "Browsing History",
+    title: "Browsing History and managing orders",
     highlights: [
       {
         lead: "History shows 50 bags per page",
         body: "Search and filters still cover your whole collection.",
         href: "/all",
         linkLabel: "Open History",
+      },
+      {
+        lead: "Create and filter orders",
+        body: "Add new orders, filter them by seller, and attach or unlink bags from an order page.",
+        href: "/settings/prices",
+        linkLabel: "Open Prices",
       },
     ],
   },
