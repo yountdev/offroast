@@ -1,5 +1,6 @@
 import { bagTitle, type BagTitleFields } from "../../shared/bag-title";
 import { iso } from "../auth/time";
+import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
 import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 import { todayIn } from "../../shared/dates";
@@ -103,24 +104,6 @@ export interface SendRestRemindersOptions {
 
 const DEFAULT_USER_CONCURRENCY = 4;
 const DEFAULT_APNS_CONCURRENCY = 5;
-
-async function runWithConcurrency<T>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
-  if (!items.length) return;
-  const cap = Math.max(1, Math.min(limit, items.length));
-  let index = 0;
-  await Promise.all(
-    Array.from({ length: cap }, async () => {
-      while (index < items.length) {
-        const current = items[index++];
-        await worker(current);
-      }
-    }),
-  );
-}
 
 function createLimiter(limit: number) {
   const cap = Math.max(1, limit);
