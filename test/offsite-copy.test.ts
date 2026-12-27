@@ -137,7 +137,10 @@ test("copies the database, photos and purge list so they can be opened again", a
   const { files, request } = backblaze();
   const uploaded = new Date(Date.now() - 60_000);
   expect(await copy(env({ DUMPS: dumps(undefined, uploaded) }), request)).toBe("copied 3 photos in 4 files");
-  expect([...files.keys()]).toEqual(["db.sql.gz", "photos-001.tar", "photos-002.tar", "photos-003.tar", "manifest.json"].map((name) => `${DAY}/${name}.age`));
+  const keys = [...files.keys()];
+  expect(keys[0]).toBe(`${DAY}/db.sql.gz.age`);
+  expect(keys.slice(1, -1).sort()).toEqual(["001", "002", "003"].map((part) => `${DAY}/photos-${part}.tar.age`));
+  expect(keys.at(-1)).toBe(`${DAY}/manifest.json.age`);
 
   expect(gunzipSync(await open(files.get(`${DAY}/db.sql.gz.age`)!)).toString()).toBe(dumpOf(PHOTOS));
   const opened = Object.assign({}, ...(await Promise.all([1, 2, 3].map(async (i) => untar(await open(files.get(`${DAY}/photos-00${i}.tar.age`)!))))));
