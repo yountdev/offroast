@@ -1,6 +1,6 @@
 """Print flat art onto the rendered bag.
 
-blender -b --factory-startup --python print.py -- RENDER_DIR ART.png OUT.png [--bg HEX] [--ref REF.webp]
+blender -b --factory-startup --python print.py -- RENDER_DIR ART.png OUT.png [--bg HEX | --transparent] [--ref REF.webp]
 
 color = art (linear) x shade + gloss, sampled through the UV layer, so the art follows every crease.
 """
@@ -10,7 +10,8 @@ import OpenImageIO as oiio
 
 a = sys.argv[sys.argv.index("--") + 1:]
 rdir, art_path, out = a[:3]
-opts = dict(zip(a[3::2], a[4::2]))
+pairs = [x for x in a[3:] if x != "--transparent"]
+opts = dict(zip(pairs[0::2], pairs[1::2]))
 
 
 def read(path):
@@ -102,7 +103,12 @@ if "--bg" in opts or True:
         canvas = [ref[ys][:, xs], np.ones((h, 24, 3)), comp]
     full = np.concatenate(canvas, axis=1)
 
-spec = oiio.ImageSpec(full.shape[1], full.shape[0], 3, "uint8")
+if "--transparent" in a:
+    # bag plus its shadow on a clear background
+    sh_a = np.clip(shadow, 0, 0.75)[..., None] * (1 - alpha)
+    out_a = alpha + sh_a
+    full = np.concatenate([rgb * alpha / np.maximum(out_a, 1e-6), out_a], axis=2)
+spec = oiio.ImageSpec(full.shape[1], full.shape[0], full.shape[2], "uint8")
 o = oiio.ImageOutput.create(out)
 o.open(out, spec)
 o.write_image((full * 255 + 0.5).astype(np.uint8))

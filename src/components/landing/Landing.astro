@@ -417,15 +417,15 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
   .fan { position: absolute; bottom: 0.5rem; right: 0; width: 49%; aspect-ratio: 1.49; pointer-events: none; }
   .fan > div {
     position: absolute;
-    width: 41%;
-    left: 29.5%;
+    width: 49%;
+    left: 25.5%;
     top: 0;
     transform-origin: 50% 85%;
     transform: translate(var(--x), var(--y)) rotate(var(--angle));
   }
   .fan .left { --x: -40%; --y: 14%; --angle: -22deg; }
   .fan .right { --x: 37%; --y: 12%; --angle: 22deg; }
-  .fan .center { --x: 0%; --y: 0%; --angle: -1deg; }
+  .fan .center { --x: 0%; --y: 5%; --angle: -1deg; }
   @media (prefers-reduced-motion: no-preference) {
     .fan > div { transition: transform 520ms var(--ease); }
     .closing .action:is(:hover, :focus-visible) + .fan .left { --angle: -26deg; --y: 9%; }

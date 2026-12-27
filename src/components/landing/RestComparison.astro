@@ -183,7 +183,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
     figure { width: 100%; max-width: max(28rem, 100dvh - 15rem); justify-self: center; }
   }
   .bags { display: flex; align-items: center; justify-content: center; padding-block: 4% 1%; }
-  .bag { position: relative; text-align: center; width: 35%; --angle: -11deg; --lean: 4deg; --fan: 5deg; }
+  .bag { position: relative; text-align: center; width: 43%; --angle: -11deg; --lean: 4deg; --fan: 5deg; }
   .bag + .bag { margin-left: -3%; --angle: 10deg; --lean: -4deg; --fan: -5deg; --offset: 3%; }
   .artwork {
     position: relative;
@@ -199,7 +199,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   .frost {
     position: absolute;
     inset: 0;
-    mask: url("/brand/coffee-bags-hd.webp") center 55% / 300% auto no-repeat;
+    mask: url("/brand/coffee-bags-hd.webp") center / 300% 100% no-repeat;
     opacity: 0;
   }
   .frost::before {
@@ -216,7 +216,7 @@ function restDetail(target: number, nyeriDays: number, gujiDays: number) {
   .rest-days {
     position: relative;
     display: inline-block;
-    margin-top: max(14px, 2.5cqw);
+    margin-top: max(18px, 5cqw);
     font-size: clamp(0.875rem, 3.4cqw, 1.125rem);
     color: var(--color-muted);
     font-weight: 500;

@@ -129,7 +129,7 @@ describe("browser demo", () => {
     }
   });
 
-  it("updates redrawn images in a saved demo and keeps its changes", async () => {
+  it.each(["4-acf3eaff145d", "4-5c14f4bf8289"])("updates saved demo image %s and keeps edits", async (oldImage) => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const file = (name: string) => `images/bags/${name}.webp`;
     try {
@@ -138,7 +138,7 @@ describe("browser demo", () => {
       await saved.write(async (db) => {
         for (const [from, to] of Object.entries(REPLACED_IMAGES))
           await db.prepare("UPDATE bags SET image_key=? WHERE image_key=?").bind(file(from), file(to)).run();
-        await db.prepare("UPDATE bags SET name='Renamed' WHERE id=4").run();
+        await db.prepare("UPDATE bags SET name='Renamed', image_key=? WHERE id=4").bind(file(oldImage)).run();
         await db.prepare("UPDATE bags SET image_key='upload-5' WHERE id=5").run();
         await db.prepare("UPDATE bags SET image_key=NULL WHERE id=7").run();
         await deleteBag(db, OWNER_ID, 13);
@@ -151,7 +151,7 @@ describe("browser demo", () => {
         const bags = await listBags(store.db, OWNER_ID, {}, "2026-12-13");
         const image = (id: number) => bags.find((b) => b.id === id)!.image_key;
         expect(bags.filter((b) => b.image_key && b.image_key !== "upload-5" && !existsSync("public/demo-bags/" + b.image_key.split("/").pop()))).toEqual([]);
-        expect(bags.find((b) => b.id === 4)).toMatchObject({ name: "Renamed", image_key: file("4-5c14f4bf8289") });
+        expect(bags.find((b) => b.id === 4)).toMatchObject({ name: "Renamed", image_key: file(REPLACED_IMAGES[oldImage]) });
         expect(image(5)).toBe("upload-5");
         expect(image(7)).toBeNull();
         expect(bags.find((b) => b.id === added)!.name).toBe("Mine");
@@ -159,7 +159,7 @@ describe("browser demo", () => {
       await check();
       await expect(store.write(async () => { throw new Error("failed edit"); })).rejects.toThrow("failed edit");
       await check();
-      expect(await store.db.prepare("SELECT image_key FROM deleted_bags").first()).toEqual({ image_key: file("13-9bd4610356b9") });
+      expect(await store.db.prepare("SELECT image_key FROM deleted_bags").first()).toEqual({ image_key: file(REPLACED_IMAGES["13-9bd4610356b9"]) });
     } finally {
       vi.unstubAllGlobals();
     }
