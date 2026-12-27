@@ -219,7 +219,8 @@ async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email:
   await db.batch([
     db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(id),
     ...OWNED.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),
-    db.prepare("DELETE FROM login_tokens WHERE email = ? OR user_id = ?").bind(email, id),
+    db.prepare("DELETE FROM login_tokens WHERE email = ?").bind(email),
+    db.prepare("DELETE FROM login_tokens WHERE user_id = ?").bind(id),
     // Passkeys, sessions, challenges and activity go with the user.
     db.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
