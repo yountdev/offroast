@@ -108,4 +108,18 @@ struct SyncTests {
         #expect(store.cachedNotes(for: 1).isEmpty)
         #expect(defaults.string(forKey: "syncCursor") == nil)
     }
+
+    @Test func insertingABagTheSyncAlreadyBroughtInKeepsOneCopy() throws {
+        let (store, container, _) = makeStore()
+        _ = container
+        let object: [String: Any] = [
+            "id": 42, "name": "Kamwangi", "state": "sealed", "caffeine": "regular", "amount_g": 250,
+            "processing": [], "varietals": [], "tasting_notes": [],
+        ]
+        let bag = try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+        store.insert(bag)
+        store.insert(bag)
+        #expect(store.bags.filter { $0.id == 42 }.count == 1)
+        store.clear()
+    }
 }

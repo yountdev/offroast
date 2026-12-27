@@ -95,18 +95,30 @@ nonisolated struct BagNote: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A `POST /bags` body. Empty text is left out, so the server applies its defaults.
 nonisolated struct NewBag: Encodable, Sendable {
     var name = ""
     var roaster: String?
     var origin: String?
+    var region: String?
+    var producer: String?
+    var farm: String?
+    var productUrl: String?
     var amountG = 250
     var roastDate: String?
+    var roastLevel: String?
     var state: BagState = .sealed
+    var frozen: Bool?
     var caffeine: Caffeine = .regular
+    var decafMethod: String?
+    var processing: [String] = []
+    var varietals: [String] = []
     var tastingNotes: [String] = []
+    var today: String = LocalDate.today
 
     /// The server refuses a bag with nothing to identify it.
     var isIdentifiable: Bool {
         [name, roaster ?? "", origin ?? ""].contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            || !processing.isEmpty || !varietals.isEmpty
     }
 }

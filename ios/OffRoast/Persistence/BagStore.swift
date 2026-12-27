@@ -229,8 +229,13 @@ final class BagStore {
         save(bags)
     }
 
+    /// Adds a new bag, or updates it if a sync already brought it in. A bag listed twice crashes the list.
     func insert(_ bag: Bag) {
-        bags.insert(bag, at: 0)
+        if let index = bags.firstIndex(where: { $0.id == bag.id }) {
+            bags[index] = bag
+        } else {
+            bags.insert(bag, at: 0)
+        }
         save(bags)
     }
 

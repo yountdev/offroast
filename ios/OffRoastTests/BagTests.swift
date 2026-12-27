@@ -51,6 +51,40 @@ struct BagTests {
         #expect(bag.isIdentifiable)
     }
 
+    @Test func frozenBagsAreCreatedSealedAndFrozen() {
+        var edit = BagEdit()
+        edit.name = "Kamwangi"
+        let bag = edit.newBag(state: .frozen)
+        #expect(bag.state == .sealed)
+        #expect(bag.frozen == true)
+        #expect(edit.newBag(state: .open).frozen == nil)
+    }
+
+    @Test func newBagLeavesOutEmptyText() throws {
+        var edit = BagEdit()
+        edit.name = "Kamwangi"
+        edit.roaster = "  "
+        edit.caffeine = .regular
+        edit.decafMethod = "Swiss Water"
+        let json = try #require(try JSONSerialization.jsonObject(with: APIClient.encoder.encode(edit.newBag(state: .sealed))) as? [String: Any])
+        #expect(json["roaster"] == nil)
+        #expect(json["decaf_method"] == nil)
+        #expect(json["roast_date"] as? String == LocalDate.today)
+    }
+
+    @Test func editPatchSendsOnlyChangesAndNullsForCleared() throws {
+        var original = BagEdit()
+        original.name = "Kamwangi"
+        original.roaster = "Sey"
+        var changed = original
+        changed.roaster = ""
+        changed.amountG = 340
+        let patch = changed.patch(from: original)
+        #expect(patch.values.count == 2)
+        #expect(patch.values[.roaster] == .null)
+        #expect(patch.values[.amountG] == .int(340))
+    }
+
     @Test func localDateUsesTheGivenTimeZone() throws {
         let instant = try #require(ISO8601DateFormatter().date(from: "2026-12-28T03:00:00Z"))
         #expect(LocalDate.string(from: instant, timeZone: try #require(TimeZone(identifier: "America/New_York"))) == "2026-12-27")

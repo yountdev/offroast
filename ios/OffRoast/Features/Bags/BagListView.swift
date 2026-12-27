@@ -49,19 +49,42 @@ struct QueueView: View {
         return RestQueue.nextToOpen(visible)
     }
 
+    enum QueueSection: Identifiable {
+        case upNext(Bag)
+        case state(BagState, [Bag])
+
+        var id: String {
+            switch self {
+            case .upNext: "up-next"
+            case .state(let state, _): state.rawValue
+            }
+        }
+    }
+
+    private var sections: [QueueSection] {
+        let bags = visible
+        var sections: [QueueSection] = upNext.map { [.upNext($0)] } ?? []
+        for state in Self.sectionOrder {
+            let group = bags.filter { $0.state == state }
+            if !group.isEmpty { sections.append(.state(state, group)) }
+        }
+        return sections
+    }
+
     var body: some View {
         List {
             Group {
-                if let upNext {
-                    Section("Up Next") {
-                        UpNextRow(bag: upNext)
-                    }
-                }
-                ForEach(Self.sectionOrder, id: \.self) { state in
-                    let group = visible.filter { $0.state == state }
-                    if !group.isEmpty {
+                // Sections come from one identified list, so the list can animate rows and sections changing together.
+                ForEach(sections) { section in
+                    switch section {
+                    case .upNext(let bag):
+                        Section("Up Next") {
+                            UpNextRow(bag: bag)
+                                .id(bag.id)
+                        }
+                    case .state(let state, let bags):
                         Section(state.title) {
-                            ForEach(group) { bag in
+                            ForEach(bags) { bag in
                                 NavigationLink(value: bag) { BagRow(bag: bag) }
                                     .accessibilityIdentifier("bag-row")
                                     .bagActions(for: bag)
@@ -401,7 +424,7 @@ extension View {
         }
         .swipeActions(edge: .trailing) {
             ForEach(actions.dropFirst().reversed()) { action in
-                BagActionButton(action: action, bag: bag)
+                BagActionButton(action: action, bag: bag, isSwipe: true)
                     .tint(action.isDestructive ? .red : action == .freeze ? BagState.frozen.color : .gray)
             }
         }

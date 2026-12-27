@@ -40,6 +40,47 @@ nonisolated struct BagEdit: Equatable, Sendable {
     var varietals: [String]
     var openedOn: Date?
     var emptiedOn: Date?
+    /// Only used when adding; existing bags edit tasting notes on their own page.
+    var tastingNotes: [String] = []
+
+    /// A blank form for a new bag.
+    init() {
+        name = ""; roaster = ""; origin = ""; region = ""; producer = ""; farm = ""
+        amountG = 250
+        roastDate = .now
+        roastLevel = nil
+        caffeine = .regular
+        decafMethod = ""; productUrl = ""
+        processing = []; varietals = []
+        openedOn = nil; emptiedOn = nil
+    }
+
+    /// The create request for this form. Frozen bags are created sealed and frozen, as on the website.
+    func newBag(state: AddBagState) -> NewBag {
+        func value(_ s: String) -> String? { s.trimmed.isEmpty ? nil : s.trimmed }
+        var bag = NewBag()
+        bag.name = name.trimmed
+        bag.roaster = value(roaster)
+        bag.origin = value(origin)
+        bag.region = value(region)
+        bag.producer = value(producer)
+        bag.farm = value(farm)
+        bag.productUrl = value(productUrl)
+        bag.amountG = amountG
+        bag.roastDate = roastDate.map { LocalDate.string(from: $0) }
+        bag.roastLevel = roastLevel?.rawValue
+        bag.caffeine = caffeine
+        bag.decafMethod = caffeine == .decaf ? value(decafMethod) : nil
+        bag.processing = processing
+        bag.varietals = varietals
+        bag.tastingNotes = tastingNotes
+        switch state {
+        case .sealed: bag.state = .sealed
+        case .open: bag.state = .open
+        case .frozen: bag.state = .sealed; bag.frozen = true
+        }
+        return bag
+    }
 
     init(_ bag: Bag) {
         name = bag.name
@@ -165,5 +206,18 @@ nonisolated struct SavedNames: Decodable, Sendable {
 
     func tags(_ kind: String) -> [String] {
         tags.filter { $0.kind == kind }.sorted { ($0.bags ?? 0) > ($1.bags ?? 0) }.map(\.name)
+    }
+}
+
+/// What a new bag starts as.
+nonisolated enum AddBagState: String, CaseIterable, Identifiable, Sendable {
+    case sealed, open, frozen
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .sealed: String(localized: "Sealed")
+        case .open: String(localized: "Open")
+        case .frozen: String(localized: "Frozen")
+        }
     }
 }

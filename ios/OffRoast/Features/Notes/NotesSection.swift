@@ -19,7 +19,9 @@ struct NotesSection: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Edits the note")
                 .swipeActions {
-                    Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = note }
+                    // No destructive role: it would remove the row before Delete is confirmed (see BagActionButton).
+                    Button("Delete", systemImage: "trash") { pendingDelete = note }
+                        .tint(.red)
                 }
                 .contextMenu {
                     Button("Edit", systemImage: "pencil") { editing = .edit(note) }

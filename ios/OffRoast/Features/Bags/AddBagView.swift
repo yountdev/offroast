@@ -5,64 +5,80 @@ struct AddBagView: View {
     @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    @State private var draft = NewBag()
-    @State private var roaster = ""
-    @State private var origin = ""
-    @State private var hasRoastDate = true
-    @State private var roastDate = Date.now
-    @State private var notes = ""
+    @State private var edit: BagEdit
+    /// The form as it started (or as Add Another reset it), to tell whether anything was typed.
+    @State private var blank: BagEdit
+    @State private var state = AddBagState.sealed
+    @State private var saved = SavedNames.empty
     @State private var isSaving = false
     @State private var isConfirmingDiscard = false
     @State private var error: String?
+    /// How many bags this sheet has added, for the Add Another confirmation.
+    @State private var added: [String] = []
+
+    /// The roast date on the most recently added bag, for the Last Bag shortcut.
+    private var lastRoastDate: Date? {
+        store.bags.max { $0.id < $1.id }?.roastDate.flatMap(LocalDate.parse)
+    }
+
+    init() {
+        let blank = BagEdit()
+        _edit = State(initialValue: blank)
+        _blank = State(initialValue: blank)
+    }
+
+    private var hasEdits: Bool { edit != blank || (added.isEmpty && state != .sealed) }
+    private var canSave: Bool { edit.isIdentifiable && edit.problem == nil && !isSaving }
 
     var body: some View {
         NavigationStack {
             Form {
                 Group {
                     Section {
-                        TextField("Name", text: $draft.name)
-                            .textInputAutocapitalization(.words)
-                        TextField("Roaster", text: $roaster)
-                            .textInputAutocapitalization(.words)
-                        TextField("Origin", text: $origin)
-                            .textInputAutocapitalization(.words)
-                    }
-                    Section {
-                        Stepper(value: $draft.amountG, in: 25...5000, step: 25) {
-                            Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
+                        Picker("State", selection: $state) {
+                            ForEach(AddBagState.allCases) { Text($0.title) }
                         }
-                        Toggle("Roast Date", isOn: $hasRoastDate.animation())
-                        if hasRoastDate {
-                            DatePicker("Roasted On", selection: $roastDate, in: ...Date.now, displayedComponents: .date)
-                        }
-                        Picker("State", selection: $draft.state) {
-                            ForEach([BagState.sealed, .open], id: \.self) { Text($0.title) }
-                        }
-                        Picker("Caffeine", selection: $draft.caffeine) {
-                            ForEach(Caffeine.allCases, id: \.self) { Text($0.title) }
-                        }
-                    }
-                    Section {
-                        TextField("Tasting notes, separated by commas", text: $notes, axis: .vertical)
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("add-state")
                     } footer: {
-                        if let error {
-                            Text(error).foregroundStyle(.red)
+                        if let last = added.last {
+                            Text("Added \(last). Add the next one.")
+                                .foregroundStyle(Color.inkMuted)
+                        }
+                    }
+
+                    BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate))
+
+                    if let message = error ?? edit.problem {
+                        Section {
+                            Text(message).foregroundStyle(.red)
                         }
                     }
                 }
                 .warmRows()
             }
             .warmBackground()
+            // Always in reach, above the keyboard too, for adding a whole order at once.
+            .safeAreaBar(edge: .bottom) {
+                Button {
+                    save(addAnother: true)
+                } label: {
+                    Text("Save and Add Another")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .disabled(!canSave)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+                .accessibilityIdentifier("add-another")
+            }
             .navigationTitle("Add Bag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {
-                        if hasEdits {
-                            isConfirmingDiscard = true
-                        } else {
-                            dismiss()
-                        }
+                        if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .confirmationDialog("Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
@@ -70,52 +86,49 @@ struct AddBagView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm, action: save)
+                    Button("Save", role: .confirm) { save(addAnother: false) }
                         .buttonStyle(.glassProminent)
                         .tint(.accentFill)
-                        .disabled(isSaving || !bag.isIdentifiable)
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("add-save")
                 }
             }
             .interactiveDismissDisabled(isSaving || hasEdits)
+            .sensoryFeedback(.success, trigger: added.count)
+            .task { await loadNames() }
         }
     }
 
-    private var hasEdits: Bool {
-        !draft.name.isEmpty
-            || !roaster.isEmpty
-            || !origin.isEmpty
-            || !notes.isEmpty
-            || draft.amountG != NewBag().amountG
-            || draft.state != NewBag().state
-            || draft.caffeine != NewBag().caffeine
-            || !hasRoastDate
+    private func loadNames() async {
+        do throws(APIError) {
+            saved = try await session.client.savedNames()
+        } catch {
+            session.handle(error)
+        }
     }
 
-    private var bag: NewBag {
-        var bag = draft
-        bag.roaster = roaster.trimmingCharacters(in: .whitespaces).nilIfEmpty
-        bag.origin = origin.trimmingCharacters(in: .whitespaces).nilIfEmpty
-        bag.roastDate = hasRoastDate ? LocalDate.string(from: roastDate) : nil
-        bag.tastingNotes = notes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return bag
-    }
-
-    private func save() {
+    private func save(addAnother: Bool) {
         isSaving = true
         error = nil
         Task {
             defer { isSaving = false }
             do throws(APIError) {
-                store.insert(try await session.client.create(bag))
-                dismiss()
+                let bag = try await session.client.create(edit.newBag(state: state))
+                store.insert(bag)
+                guard addAnother else { return dismiss() }
+                // The next bag is often from the same order: keep the roaster, roast date, weight and state.
+                var next = BagEdit()
+                next.roaster = edit.roaster
+                next.roastDate = edit.roastDate
+                next.amountG = edit.amountG
+                edit = next
+                blank = next
+                added.append(bag.title)
+                await loadNames()
             } catch {
                 self.error = error.localizedDescription
                 session.handle(error)
             }
         }
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

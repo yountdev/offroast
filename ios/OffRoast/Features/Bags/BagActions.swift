@@ -19,9 +19,12 @@ struct BagActionButton: View {
     @Environment(\.bagAction) private var bagAction
     let action: BagAction
     let bag: Bag
+    /// In a swipe action the destructive role removes the row before Delete is confirmed, and the list then
+    /// crashes removing it a second time. Swipes leave the role off and are tinted red instead.
+    var isSwipe = false
 
     var body: some View {
-        Button(role: action.isDestructive ? .destructive : nil) {
+        Button(role: action.isDestructive && !isSwipe ? .destructive : nil) {
             bagAction(action, bag)
         } label: {
             Label(action.title, systemImage: action.systemImage)
