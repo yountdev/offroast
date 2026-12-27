@@ -1,4 +1,7 @@
+import { fetchOk } from "../../src/lib/fetch-timeout";
+
 const GB = 1e9;
+const USAGE_TIMEOUT_MS = 15_000;
 
 /** What Workers Paid and the R2 free tier include each month. */
 const INCLUDED = {
@@ -71,12 +74,17 @@ export async function readUsage(
   now = Date.now(),
   request: typeof fetch = fetch,
 ): Promise<Usage> {
-  const res = await request("https://api.cloudflare.com/client/v4/graphql", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.token}` },
-    body: JSON.stringify({ query: usageQuery(now), variables: { account: config.accountId } }),
-  });
-  if (!res.ok) throw new Error(`The analytics API returned HTTP ${res.status}`);
+  const res = await fetchOk(
+    "https://api.cloudflare.com/client/v4/graphql",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.token}` },
+      body: JSON.stringify({ query: usageQuery(now), variables: { account: config.accountId } }),
+      timeoutMs: USAGE_TIMEOUT_MS,
+      request,
+    },
+    (status) => `The analytics API returned HTTP ${status}`,
+  );
   const body = (await res.json()) as {
     data?: { viewer?: { accounts?: Record<string, Group[]>[] } } | null;
     errors?: { message: string }[] | null;

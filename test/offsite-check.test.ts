@@ -132,9 +132,29 @@ const answers = (capabilities: string[]) =>
 const config = { DB: null as never, B2_BUCKET_ID: "bucket", B2_CHECK_KEY_ID: "id", B2_CHECK_KEY: "k" };
 
 test("reads every page, with a key that can only list", async () => {
-  expect(await readFiles(config, answers(["readFileRetentions", "listFiles"]))).toHaveLength(4);
+  const req = answers(["readFileRetentions", "listFiles"]) as typeof fetch & ReturnType<typeof vi.fn>;
+  expect(await readFiles(config, req)).toHaveLength(4);
+  for (const call of req.mock.calls) {
+    expect((call[1] as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
+  }
   await expect(readFiles(config, answers(["readFileRetentions", "listFiles", "readFiles"]))).rejects.toThrow(
     "should only have",
   );
   await expect(readFiles({ ...config, B2_CHECK_KEY: undefined })).rejects.toThrow("isn't set");
+});
+
+test("counts a Backblaze timeout as a failed night and alerts on the second timeout", async () => {
+  const timeoutRequest = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  }) as unknown as typeof fetch;
+  const read = () => readFiles(config, timeoutRequest);
+  const { sent, notify } = await nights([read, read]);
+  expect(sent).toEqual([1]);
+  expect(notify.mock.calls[0]![2]).toContain("2 nights in a row");
+  expect(notify.mock.calls[0]![2]).toContain("aborted due to timeout");
+  const saved = await d1.db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'offsite_watchdog'")
+    .first<string>("value");
+  expect(JSON.parse(saved!).failures).toBe(2);
 });

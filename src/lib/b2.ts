@@ -1,5 +1,10 @@
 /** Backblaze's own API. Shared by the backup Worker, which uploads, and the app, which checks. Keep it free of app imports. */
 
+import { fetchWithTimeout } from "./fetch-timeout";
+
+const SIGN_IN_TIMEOUT_MS = 10_000;
+const CALL_TIMEOUT_MS = 15_000;
+
 export interface B2Config {
   keyId: string;
   key: string;
@@ -28,8 +33,10 @@ export async function signIn(
   capabilities: string[],
   request: typeof fetch = fetch,
 ): Promise<B2Session> {
-  const res = await request("https://api.backblazeb2.com/b2api/v4/b2_authorize_account", {
+  const res = await fetchWithTimeout("https://api.backblazeb2.com/b2api/v4/b2_authorize_account", {
     headers: { Authorization: `Basic ${btoa(`${config.keyId}:${config.key}`)}` },
+    timeoutMs: SIGN_IN_TIMEOUT_MS,
+    request,
   });
   const { authorizationToken: token, apiInfo } = await answer<Authorized>("sign-in", res);
   const { apiUrl, allowed } = apiInfo.storageApi;
@@ -49,10 +56,12 @@ export async function call<T>(
   body: object,
   request: typeof fetch = fetch,
 ): Promise<T> {
-  const res = await request(`${session.apiUrl}/b2api/v4/${name}`, {
+  const res = await fetchWithTimeout(`${session.apiUrl}/b2api/v4/${name}`, {
     method: "POST",
     headers: { Authorization: session.token },
     body: JSON.stringify(body),
+    timeoutMs: CALL_TIMEOUT_MS,
+    request,
   });
   return answer<T>(name, res);
 }

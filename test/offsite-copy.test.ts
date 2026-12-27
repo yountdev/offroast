@@ -682,3 +682,54 @@ test("avoids repeated decompression of a large gzipped SQL dump across multiple 
   expect(dumpGets).toBe(2);
   expect(decompressCalls).toBe(1);
 });
+
+test("passes AbortSignal to Backblaze uploads, uses a shorter timeout for removals, and cancels error bodies", async () => {
+  const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+  try {
+    const archiveRun = backblaze();
+    await copy(env(), archiveRun.request);
+    for (const call of archiveRun.request.mock.calls) {
+      expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    const archiveTimeouts = timeoutSpy.mock.calls.map(([ms]) => ms);
+    const maxArchiveTimeout = Math.max(...archiveTimeouts);
+
+    timeoutSpy.mockClear();
+    const removalsRun = backblaze();
+    await saveRemovals(env(), steps().step, removalsRun.request);
+    for (const call of removalsRun.request.mock.calls) {
+      expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    const removalTimeouts = timeoutSpy.mock.calls.map(([ms]) => ms);
+    const maxRemovalTimeout = Math.max(...removalTimeouts);
+    expect(maxRemovalTimeout).toBeLessThan(maxArchiveTimeout);
+    expect(maxRemovalTimeout).toBeLessThan(60_000);
+
+    const cancel = vi.fn(async () => {});
+    const failingUpload = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      if (url.endsWith("/b2_authorize_account")) {
+        return Response.json({
+          authorizationToken: "session",
+          apiInfo: {
+            storageApi: {
+              apiUrl: "https://b2.test",
+              allowed: { capabilities: ["writeFiles"], buckets: [{ id: "bucket" }] },
+            },
+          },
+        });
+      }
+      if (url === "https://b2.test/b2api/v4/b2_get_upload_url") {
+        return Response.json({ uploadUrl: "https://pod.test/up", authorizationToken: "upload" });
+      }
+      const res = new Response("unavailable", { status: 503 });
+      vi.spyOn(res.body!, "cancel").mockImplementation(cancel);
+      return res;
+    }) as unknown as typeof fetch;
+
+    await expect(saveRemovals(env(), steps().step, failingUpload)).rejects.toThrow("returned HTTP 503");
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally {
+    timeoutSpy.mockRestore();
+  }
+});

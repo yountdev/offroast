@@ -230,12 +230,15 @@ export default {
       await env.BACKUP.create();
       return;
     }
-    await checkEmailLimits(env);
-    const usage = await watchUsage(
-      env.DB,
-      () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
-      (subject, text) => emailOwner(env, subject, text, "usage"),
-    );
-    console.log("Usage", JSON.stringify(usage));
+    const [, usageResult] = await Promise.allSettled([
+      checkEmailLimits(env),
+      watchUsage(
+        env.DB,
+        () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
+        (subject, text) => emailOwner(env, subject, text, "usage"),
+      ),
+    ]);
+    if (usageResult.status === "rejected") throw usageResult.reason;
+    console.log("Usage", JSON.stringify(usageResult.value));
   },
 } satisfies ExportedHandler<BackupEnv>;
