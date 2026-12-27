@@ -122,6 +122,22 @@ if args.seed:
         cx_, cy_, r_ = VR.uniform(-0.25, 0.25), VR.uniform(0.3, 1.5), VR.uniform(0.15, 0.3)
         d_ = np.exp(-((co[:, 0] - cx_) ** 2 + (co[:, 1] - cy_) ** 2) / (2 * r_ ** 2))
         co[:, 2] -= np.sign(co[:, 2]) * VR.uniform(0.005, 0.014) * d_
+    # top seal flap: bent forward or back, one side a touch higher, a soft wave, maybe a dog-eared corner
+    xn_ = co[:, 0] / np.abs(co[:, 0]).max()
+    tt_ = np.clip((co[:, 1] - 1.84) / 0.16, 0, 1) ** 2
+    co[:, 2] += VR.uniform(-0.05, 0.08) * tt_
+    co[:, 1] += VR.uniform(-0.025, 0.025) * xn_ * tt_
+    co[:, 2] += VR.uniform(0.0, 0.014) * np.sin(xn_ * VR.uniform(4, 9) + VR.uniform(0, 6.28)) * tt_
+    if VR.random() < 0.6:
+        side_ = VR.choice([-1, 1])
+        ear_ = np.clip((xn_ * side_ - 0.6) / 0.4, 0, 1) ** 2 * np.clip((co[:, 1] - 1.9) / 0.1, 0, 1)
+        co[:, 2] += VR.uniform(0.03, 0.07) * ear_
+    # bottom lip: flares out or tucks in a little, with a gentle wave along its edge
+    bb_ = np.clip((0.08 - co[:, 1]) / 0.08, 0, 1) ** 1.5
+    flare_ = 1 + VR.uniform(-0.015, 0.035) * bb_
+    co[:, 0] *= flare_
+    co[:, 2] *= flare_
+    co[:, 2] += np.sign(co[:, 2]) * VR.uniform(0.0, 0.012) * np.sin(xn_ * VR.uniform(5, 11) + VR.uniform(0, 6.28)) * bb_
 # Calm the pillowy lower bulge: pull depth in over the lower body, and narrow the base a touch.
 yl_ = co[:, 1] / 2.0
 bulge_ = np.clip(np.sin(np.clip(yl_ / 0.75, 0, 1) * math.pi), 0, 1)
