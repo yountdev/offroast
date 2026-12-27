@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
 
-  let { preview = null }: { preview?: { pr: string; sha: string } | null } = $props();
+  let { preview = null, addedCount = 0 }: { preview?: { pr: string; sha: string } | null; addedCount?: number } = $props();
 </script>
 
 {#snippet note()}
@@ -22,16 +22,22 @@
     </div>
   </aside>
 {:else}
-  <aside aria-label="Demo mode" class="demo-banner font-ui">
+  <aside aria-label="Demo mode" class="demo-banner font-ui" data-demo-banner data-has-added={addedCount > 0 ? "true" : undefined}>
     <div class="demo-bar">
       <strong>Demo mode</strong>
       {@render note()}
-      <span class="privacy">Edits stay in this browser.</span>
-      <button type="button" data-demo-reset disabled aria-label="Reset demo">
-        <Icon name="arrow-counter-clockwise" size={16} />
-        <span>Reset <span class="long">demo</span></span>
-      </button>
-      <a class="signup" href="/signup">Sign up</a>
+      <span class="privacy" hidden={addedCount > 0} data-demo-privacy>Edits stay in this browser.</span>
+      <div class="demo-actions">
+        <span class="added-count" hidden={addedCount === 0} data-demo-added-count>
+          {addedCount} {addedCount === 1 ? "bag" : "bags"} added
+        </span>
+        <a class="signup-action" href="/signup" data-demo-signup>{addedCount > 0 ? "Keep your bags" : "Create account"}</a>
+        <button type="button" data-demo-reset disabled aria-label="Reset demo">
+          <Icon name="arrow-counter-clockwise" size={16} />
+          <span>Reset <span class="long">demo</span></span>
+        </button>
+        <a class="about" href="/" aria-label="About Off Roast"><span>About <span class="long">Off Roast</span></span></a>
+      </div>
     </div>
   </aside>
 {/if}
@@ -107,13 +113,77 @@
 
   .made-up,
   .privacy,
-  .signup {
+  .about {
     color: color-mix(in srgb, currentColor 80%, transparent);
   }
 
-  .signup {
+  .privacy[hidden],
+  .added-count[hidden] {
+    display: none;
+  }
+
+  .demo-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-inline-start: auto;
+  }
+
+  .added-count {
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in srgb, currentColor 88%, transparent);
+  }
+
+  .signup-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: none;
+    text-underline-offset: 0.2em;
+  }
+
+  .signup-action:hover {
+    text-decoration: underline;
+  }
+
+  .signup-action:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+    border-radius: 6px;
+  }
+
+  .demo-banner[data-has-added] .signup-action {
+    min-height: 2.1rem;
+    padding-inline: 0.75rem;
+    border-radius: 6px;
+    background: var(--color-accent);
+    color: var(--color-surface);
+    text-decoration: none;
+  }
+
+  .demo-banner[data-has-added] .signup-action:hover {
+    background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink));
+    text-decoration: none;
+  }
+
+  .demo-banner[data-has-added] .signup-action:focus-visible {
+    outline: 2px solid var(--color-bg);
+    outline-offset: 2px;
+  }
+
+  @media (pointer: coarse) {
+    .demo-banner[data-has-added] .signup-action {
+      min-height: 2.75rem;
+    }
+  }
+
+  .demo-actions button,
+  .about {
     border-inline-start: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    padding-inline-start: 1rem;
+    padding-inline-start: 0.85rem;
   }
 
   .demo-bar button {
@@ -129,20 +199,26 @@
     text-underline-offset: 0.2em;
   }
 
-  .signup {
+  .demo-actions button {
+    margin-inline-start: 0;
+    padding-inline-end: 0;
+  }
+
+  .about {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
+    text-decoration: none;
     text-underline-offset: 0.2em;
   }
 
   .demo-bar button:hover,
-  .signup:hover {
+  .about:hover {
     text-decoration: underline;
   }
 
   .demo-bar button:focus-visible,
-  .signup:focus-visible {
+  .about:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -3px;
     border-radius: 6px;
@@ -183,13 +259,23 @@
       font-size: var(--text-label);
     }
 
+    .demo-banner[data-has-added] .demo-bar {
+      padding-top: 0.45rem;
+    }
+
+    .demo-actions {
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
     .made-up {
       padding-bottom: 0.5rem;
       font-size: var(--text-micro);
     }
 
-    .signup {
-      padding-inline-start: 0.75rem;
+    .demo-actions button,
+    .about {
+      padding-inline-start: 0.65rem;
     }
 
     .long {

@@ -4,20 +4,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderListItem, SubscriptionView } from "../../src/lib/db/pricing";
 
 const pricing = vi.hoisted(() => ({
+  createOrder: vi.fn(),
   createSubscription: vi.fn(),
   updateSubscription: vi.fn(),
   deleteSubscription: vi.fn(),
 }));
+const actions = vi.hoisted(() => ({}));
+const navigate = vi.hoisted(() => vi.fn());
+const queueToast = vi.hoisted(() => vi.fn());
 const reloadWithToast = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/lib/client", () => ({
-  actions: { pricing },
+  actions: Object.assign(actions, { pricing }),
+  navigate,
   route: (path: string) => path,
 }));
 vi.mock("../../src/lib/toast", () => ({
+  queueToast,
   reloadWithToast,
 }));
 
+import { hasUnsavedChanges } from "../../src/lib/unsaved";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 
 const makeSub = (overrides: Partial<SubscriptionView> & { id: number; seller: string }): SubscriptionView => ({
@@ -35,6 +42,7 @@ const makeSub = (overrides: Partial<SubscriptionView> & { id: number; seller: st
 
 const boxOrder: OrderListItem = {
   id: 101,
+  seller: "SEY",
   subscription_id: 3,
   ordered_on: "2026-11-01",
   box: true,
@@ -51,9 +59,12 @@ const subscriptions: SubscriptionView[] = [
 ];
 
 beforeEach(() => {
+  pricing.createOrder.mockResolvedValue({ data: { id: 55 } });
   pricing.createSubscription.mockResolvedValue({ data: { id: 99 } });
   pricing.updateSubscription.mockResolvedValue({ data: { ok: true } });
   pricing.deleteSubscription.mockResolvedValue({ data: { ok: true } });
+  navigate.mockReset();
+  queueToast.mockReset();
   reloadWithToast.mockReset();
 });
 
@@ -182,5 +193,201 @@ describe("PricesSettings delete confirmation", () => {
     expect(within(seyRow).queryByRole("button", { name: /^Remove\b/ })).toBeNull();
     const spacer = seyRow.querySelector('span.row-action.invisible[aria-hidden="true"]');
     expect(spacer?.textContent).toBe("Remove");
+  });
+});
+
+describe("PricesSettings orders toolbar and inline creation", () => {
+  const makeOrderItem = (
+    id: number,
+    seller: string,
+    date: string,
+    overrides: Partial<OrderListItem> = {},
+  ): OrderListItem => ({
+    id,
+    seller,
+    subscription_id: null,
+    ordered_on: date,
+    box: false,
+    label: `${seller} order, ${date}`,
+    summary: "2 bags, $42",
+    bags: 2,
+    open: false,
+    ...overrides,
+  });
+
+  it("hides Subscriptions and Orders when price tracking is off", () => {
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["SEY"],
+      tracking: false,
+      today: "2026-12-20",
+    });
+
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New order" })).toBeNull();
+  });
+
+  it("opens the inline New order form, validates parts, creates a one-off order, and navigates to it", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: ["La Cabra", "SEY"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    expect(screen.getByRole("button", { name: "Save order" })).toBeTruthy();
+
+    // Parts exceeding total fail validation before calling createOrder.
+    await user.type(screen.getByLabelText("Total ($)"), "10");
+    await user.type(screen.getByLabelText("Shipping ($)"), "12");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(screen.getByRole("alert").textContent).toContain("more than the total charged");
+    expect(pricing.createOrder).not.toHaveBeenCalled();
+
+    // Valid values submit createOrder and open the new order page.
+    await user.type(screen.getByRole("combobox", { name: "Seller" }), "La Cabra");
+    await user.clear(screen.getByLabelText("Total ($)"));
+    await user.type(screen.getByLabelText("Total ($)"), "48.00");
+    await user.clear(screen.getByLabelText("Shipping ($)"));
+    await user.type(screen.getByLabelText("Shipping ($)"), "8.00");
+    await user.type(screen.getByLabelText("Note"), "Holiday filter bundle");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    expect(pricing.createOrder).toHaveBeenCalledWith({
+      seller: "La Cabra",
+      ordered_on: "2026-12-20",
+      total_cents: 4800,
+      shipping_cents: 800,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: "Holiday filter bundle",
+    });
+    expect(queueToast).toHaveBeenCalledWith({ message: "Order created." });
+    expect(navigate).toHaveBeenCalledWith("/orders/55");
+  });
+
+  it("filters orders live by query and seller and removes the 12-row cap when filtered", async () => {
+    const user = userEvent.setup();
+    const manyOrders: OrderListItem[] = Array.from({ length: 15 }, (_, idx) =>
+      makeOrderItem(idx + 1, idx === 14 ? "Tim Wendelboe" : "La Cabra", `2026-11-${String(28 - idx).padStart(2, "0")}`),
+    );
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: manyOrders,
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    // Unfiltered list is capped at 12 rows.
+    expect(screen.getByRole("button", { name: "Show all 15" })).toBeTruthy();
+    expect(screen.queryByText("Tim Wendelboe order, 2026-11-14")).toBeNull();
+
+    // Filtering by seller shows all 14 La Cabra orders without the 12-row cap.
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
+    sellerSelect.querySelector("option")!.setAttribute("disabled", "");
+    await user.selectOptions(sellerSelect, "La Cabra");
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /^La Cabra order/ })).toHaveLength(14);
+
+    // Search query narrows further and finds the 15th order when seller is cleared.
+    sellerSelect.querySelector("option")!.removeAttribute("disabled");
+    await user.selectOptions(sellerSelect, "");
+    await user.type(screen.getByRole("searchbox", { name: "Search orders" }), "Wendelboe");
+    expect(screen.getByRole("link", { name: /Tim Wendelboe order/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
+  });
+});
+
+describe("PricesSettings unsaved drafts", () => {
+  const props = { subscriptions, orders: [], sellers: ["Shoebox"], tracking: true, today: "2026-12-20" };
+  const editShoebox = async (user: ReturnType<typeof userEvent.setup>) => {
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Edit\b/ }));
+    await user.type(screen.getByLabelText("Name"), " box");
+  };
+  const fillOrder = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    await user.type(screen.getByLabelText("Total ($)"), "48");
+  };
+
+  it("guards a dirty New order draft and asks before Cancel drops it", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, props);
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    await user.type(screen.getByLabelText("Total ($)"), "48");
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(screen.getByRole("button", { name: "Save order" }).classList.contains("btn-small")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep editing" }));
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByLabelText("Total ($)")).toBeNull();
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it("asks about a subscription draft before creating an order, then leaves unguarded", async () => {
+    const user = userEvent.setup();
+    let guardedOnLeave: boolean | undefined;
+    navigate.mockImplementation(() => (guardedOnLeave = hasUnsavedChanges()));
+    render(PricesSettings, props);
+    await editShoebox(user);
+    await fillOrder(user);
+
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(screen.getByText("Discard your unsaved subscription changes?")).toBeTruthy();
+    expect(pricing.createOrder).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(pricing.createOrder).toHaveBeenCalledTimes(1);
+    expect(guardedOnLeave).toBe(false);
+  });
+
+  it("asks about an order draft before saving a subscription", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, props);
+    await fillOrder(user);
+    await editShoebox(user);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Discard your unsaved order?")).toBeTruthy();
+    expect(pricing.updateSubscription).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(pricing.updateSubscription).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before another row's action reloads over a draft", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, props);
+    await editShoebox(user);
+    const other = screen.getByText("Airworks", { selector: ".settings-row-title" }).closest("li")!;
+
+    await user.click(within(other).getByRole("button", { name: /^Pause\b/ }));
+    expect(pricing.updateSubscription).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(document.activeElement).toBe(within(other).getByRole("button", { name: /^Pause\b/ }));
+    expect(hasUnsavedChanges()).toBe(true);
+
+    await user.click(within(other).getByRole("button", { name: /^Pause\b/ }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(pricing.updateSubscription).toHaveBeenCalledWith({ id: 2, active: false });
+  });
+
+  it("drops the guard while Track prices is off", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { ok: true } });
+    Object.assign(actions, { settings: { update } });
+    render(PricesSettings, props);
+    await editShoebox(user);
+    await user.click(screen.getByRole("switch", { name: "Track prices" }));
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(false));
   });
 });

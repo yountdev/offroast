@@ -65,42 +65,192 @@ const section = () => screen.queryByRole("heading", { name: "History" });
 const rowLabels = () =>
   [...(section()?.parentElement?.querySelectorAll("li > .chip") ?? [])].map((el) => el.textContent);
 
-describe("frozen doses", () => {
-  it("offers both freeze modes on open bags", () => {
-    setup(bag({ state: "open" }));
-    expect(screen.getByRole("button", { name: "Freeze bag" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Freeze doses" })).toBeTruthy();
+function dispatchToggle(popover: HTMLElement, newState: "open" | "closed") {
+  const event = new Event("toggle") as Event & { newState: string; oldState: string };
+  event.newState = newState;
+  event.oldState = newState === "open" ? "closed" : "open";
+  popover.dispatchEvent(event);
+}
+
+describe("header actions and overflow menu", () => {
+  it("shows at most one primary button, at most four controls, and shared menu items without duplicates", () => {
+    const cases: Array<{
+      bag: Bag;
+      primary: string | null;
+      menuLabels: string[];
+      controlCount: number;
+    }> = [
+      { bag: bag({ state: "sealed" }), primary: "Open bag", menuLabels: ["Freeze", "Mark empty"], controlCount: 4 },
+      {
+        bag: bag({ state: "open" }),
+        primary: null,
+        menuLabels: ["Mark sealed", "Freeze bag", "Freeze doses", "Mark empty"],
+        controlCount: 3,
+      },
+      {
+        bag: bag({
+          state: "open",
+          freezes: [{ id: 1, mode: "doses", started_on: "2026-12-01", ended_on: null, state_before: "open" }],
+        }),
+        primary: null,
+        menuLabels: ["Thaw doses", "Mark empty"],
+        controlCount: 3,
+      },
+      {
+        bag: bag({ state: "empty" }),
+        primary: null,
+        menuLabels: ["Reopen", "Mark sealed"],
+        controlCount: 3,
+      },
+    ];
+
+    for (const c of cases) {
+      const { container } = setup(c.bag);
+      const trigger = screen.getByRole("button", { name: "Actions for Kamwangi AA" });
+      const controlsRow = trigger.parentElement!;
+      expect(controlsRow.children).toHaveLength(c.controlCount);
+
+      const primaryButtons = [...controlsRow.querySelectorAll("button.btn:not(.btn-quiet)")];
+      expect(primaryButtons.map((b) => b.textContent?.trim())).toEqual(c.primary ? [c.primary] : []);
+
+      expect(screen.getByRole("button", { name: "Add note" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
+
+      const menu = screen.getByRole("menu", { name: "Kamwangi AA" });
+      const items = within(menu).getAllByRole("menuitem");
+      expect(items.map((el) => el.textContent?.trim())).toEqual(c.menuLabels);
+      if (c.primary) {
+        expect(items.map((el) => el.textContent?.trim())).not.toContain(c.primary);
+      }
+
+      if (c.bag.freezes.some((f) => f.mode === "doses")) {
+        expect(rowLabels()).toContain("Froze doses");
+      }
+      expect(container.querySelectorAll('[role="menu"]')).toHaveLength(1);
+      cleanup();
+    }
   });
 
-  it("can finish directly while doses are frozen, leaving thaw to the storage band", () => {
-    setup(
-      bag({
-        state: "open",
-        freezes: [{ id: 1, mode: "doses", started_on: "2026-12-01", ended_on: null, state_before: "open" }],
-      }),
-    );
-    expect(screen.getByRole("button", { name: "Mark empty" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Thaw/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Freeze bag" })).toBeNull();
-    expect(rowLabels()).toContain("Froze doses");
+  it("offers only Thaw for a frozen bag, with no empty menu", () => {
+    const { container } = setup(frozenFrom("sealed"));
+    const row = screen.getByRole("button", { name: "Thaw" }).parentElement!;
+    expect([...row.children].map((el) => el.textContent?.trim())).toEqual(["Thaw", "Add note", "Edit"]);
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("supports keyboard navigation and restores focus on Escape and close", async () => {
+    setup(bag({ state: "open" }));
+    const trigger = screen.getByRole("button", { name: "Actions for Kamwangi AA" });
+    const menu = screen.getByRole("menu", { name: "Kamwangi AA" });
+    const items = within(menu).getAllByRole("menuitem");
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    dispatchToggle(menu, "open");
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("true"));
+    expect(document.activeElement).toBe(items[0]);
+
+    items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+
+    items[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(document.activeElement).toBe(items[items.length - 1]);
+
+    items[items.length - 1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+
+    items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(document.activeElement).toBe(items[items.length - 1]);
+
+    items[items.length - 1].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+
+    items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
+    expect(document.activeElement).toBe(trigger);
+
+    dispatchToggle(menu, "open");
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("true"));
+    expect(document.activeElement).toBe(items[0]);
+    dispatchToggle(menu, "closed");
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
+    expect(document.activeElement).toBe(trigger);
   });
 });
 
-describe("freeze and thaw undo", () => {
+describe("lifecycle transitions, tones, and undo", () => {
   const queued = () => JSON.parse(sessionStorage.getItem("offroast-toast") ?? "null");
 
   it.each([
-    ["Freeze", bag({ state: "sealed" }), "freeze", { type: "thaw", id: 1 }],
-    ["Freeze bag", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
-    ["Freeze doses", bag({ state: "open" }), "freeze", { type: "thaw", id: 1 }],
-    ["Thaw", frozenFrom("open"), "thaw", { type: "freeze", id: 1 }],
-  ] as const)("offers Undo after %s", async (label, b, action, undo) => {
+    ["Freeze", bag({ state: "sealed" }), "frozen", { type: "thaw", id: 1 }],
+    ["Freeze bag", bag({ state: "open" }), "frozen", { type: "thaw", id: 1 }],
+    ["Freeze doses", bag({ state: "open" }), "frozen", { type: "thaw", id: 1 }],
+  ] as const)("offers Undo and frozen tone after %s", async (label, b, tone, undo) => {
     sessionStorage.clear();
     vi.spyOn(location, "reload").mockImplementation(() => {});
-    actions.bags[action] = vi.fn().mockResolvedValue({ data: {} });
+    actions.bags.freeze = vi.fn().mockResolvedValue({ data: {} });
     setup(b);
-    await fireEvent.click(screen.getByRole("button", { name: label }));
-    await vi.waitFor(() => expect(queued()?.undo).toEqual(undo));
+    await fireEvent.click(screen.getByRole("menuitem", { name: label }));
+    await vi.waitFor(() => expect(queued()).toMatchObject({ tone, undo }));
+  });
+
+  it.each([
+    ["sealed", {}, "sealed"],
+    ["open", { opened_on: "2026-11-20" }, "open"],
+  ] as const)("thaws a bag frozen from %s back to that state without opening it", async (state, dates, tone) => {
+    sessionStorage.clear();
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    actions.bags.thaw = vi.fn().mockResolvedValue({ data: { state } });
+    actions.bags.update = vi.fn().mockResolvedValue({ data: {} });
+    setup(frozenFrom(state, dates));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Thaw" }));
+    await vi.waitFor(() =>
+      expect(queued()).toEqual({ message: "Kamwangi AA thawed.", tone, undo: { type: "freeze", id: 1 } }),
+    );
+    expect(actions.bags.thaw).toHaveBeenCalledExactlyOnceWith({ id: 1, today: "2026-12-10" });
+    expect(actions.bags.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["open", bag({ state: "open", opened_on: "2026-11-20" })],
+    ["empty", bag({ state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" })],
+  ] as const)("marks an %s bag sealed with blue sealed tone and state undo", async (prevState, b) => {
+    sessionStorage.clear();
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    actions.bags.update = vi.fn().mockResolvedValue({
+      data: { previous: { doses: false, opened_on: b.opened_on, emptied_on: b.emptied_on } },
+    });
+    setup(b);
+
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Mark sealed" }));
+    await vi.waitFor(() =>
+      expect(queued()).toEqual({
+        message: "Kamwangi AA marked sealed.",
+        tone: "sealed",
+        undo: {
+          type: "state",
+          id: 1,
+          state: prevState,
+          doses: false,
+          opened_on: b.opened_on,
+          emptied_on: b.emptied_on,
+        },
+      }),
+    );
+    expect(actions.bags.update).toHaveBeenCalledWith({ id: 1, state: "sealed", today: "2026-12-10" });
+  });
+});
+
+describe("failed menu action", () => {
+  it("returns focus to the menu button", async () => {
+    actions.bags.freeze = vi.fn().mockResolvedValue({ error: { message: "Nope." } });
+    setup(bag({ state: "open" }));
+    const trigger = screen.getByRole("button", { name: "Actions for Kamwangi AA" });
+    dispatchToggle(screen.getByRole("menu", { name: "Kamwangi AA" }), "open");
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("true"));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Freeze bag" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(screen.getByRole("alert").textContent).toBe("Nope.");
   });
 });
 

@@ -110,8 +110,8 @@ describe("BagList unified table and shared popover menu", () => {
       },
       2: { actions: ["thaw-doses", "empty"], labels: ["Thaw doses", "Mark empty"] },
       3: {
-        actions: ["thaw-open", "thaw-seal", "thaw-empty"],
-        labels: ["Thaw & open", "Thaw", "Thaw & finish"],
+        actions: ["thaw"],
+        labels: ["Thaw"],
       },
       4: { actions: ["open", "seal"], labels: ["Reopen", "Mark sealed"] },
     };

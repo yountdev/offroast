@@ -204,8 +204,9 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
     email: row.email,
     notices: () =>
       Promise.all([
-        // Skips the quota shares: it's the old owner's only warning. Each change needs a code, and those are limited.
-        notify(env, account.email, oldAddressEmail(siteOrigin(env)), async () => null),
+        notify(env, account.email, oldAddressEmail(siteOrigin(env)), async () =>
+          account.id === OWNER_ID || (await beforeNotice(db, "old_address", account.id)) === 1 ? null : OPEN_SHARE,
+        ),
         notify(env, row.email, emailChangedEmail(siteOrigin(env)), async () =>
           account.id === OWNER_ID ? null : OPEN_SHARE,
         ),

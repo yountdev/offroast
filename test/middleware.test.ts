@@ -128,7 +128,7 @@ describe("anonymous route and action guards", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["/login", "/login/email"])("continues to serve %s", async (path) => {
+  it.each(["/login", "/login/email", "/signup", "/signup/email"])("continues to serve %s", async (path) => {
     const { next, response } = request(path);
 
     expect((await response).status).toBe(200);
@@ -218,5 +218,30 @@ describe("native API", () => {
     const { next, response } = request("/api/export");
     expect((await response).status).toBe(401);
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("content security policy", () => {
+  it.each([
+    ["/settings/account", true],
+    ["/", true],
+    ["/login", false],
+  ])("on %s allows WebAssembly only when signed in", async (path, signedIn) => {
+    vi.stubEnv("PROD", true);
+    vi.stubGlobal("__CSP__", "default-src 'self'; script-src 'self'");
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const headers = signedIn ? { Cookie: SESSION_COOKIE + "=session-token" } : undefined;
+    const policy = (await request(path, { headers }).response).headers.get("Content-Security-Policy");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    expect(policy?.includes("'wasm-unsafe-eval'")).toBe(signedIn);
   });
 });

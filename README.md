@@ -98,7 +98,7 @@ Cloudflare limits how many emails the account can send in a day, and raises the 
 
 - An account's first 3 sign-in emails a day, and its first 3 notices of each kind, can use all of it. Later ones stop at 75%.
 - An account under 30 days old gets 1 instead of 3 and stops at 90%, and its passkey notices stop at 75%.
-- Codes to confirm a new address stop at 75%. The warning to the old address after a change is never held back by these shares.
+- Codes to confirm a new address stop at 75%. Each account’s first warning to an old address per UTC day skips the cutoff. Later warnings stop at 75%.
 - The owner's emails skip the shares, but not the hourly and daily limits.
 
 The `offroast-backup` Worker reads the limit every hour and saves it in the database, and the app counts its own emails in between. This needs an `EMAIL_LIMITS_TOKEN` secret on that Worker with only Email Sending Read. It isn't on the app Worker, which is public. Without the token the app assumes 200 a day, and if a check fails it keeps the last known limit.

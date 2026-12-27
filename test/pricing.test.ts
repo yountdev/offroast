@@ -3,12 +3,14 @@ import { createBag, getBag, updateBagForAction } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import {
   bagPrice,
+  createOrder,
   createSubscription,
   deleteOrder,
   deleteSubscription,
   getOrder,
   listOrders,
   listSubscriptions,
+  listUnlinkedBags,
   loadSpend,
   orderChoices,
   updateSubscription,
@@ -16,7 +18,8 @@ import {
 } from "../src/lib/db/pricing";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
-import { bagCreate, orderChoice, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
+import { safeOrderReturnPath } from "../src/shared/cost";
+import { bagCreate, orderChoice, orderCreate, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { deleteBag } from "../src/lib/db/trash";
@@ -179,6 +182,97 @@ describe("price tracking", () => {
     const spend = await loadSpend(db(), OWNER_ID, TODAY);
     expect(spend).toMatchObject({ total: 4000, orders: 1, per100: 2000, extrasShare: 0.25, pricedBags: 1 });
     expect(spend.months.at(-1)).toMatchObject({ key: "2026-12", cents: 4000 });
+    expect(spend.roasters).toEqual([expect.objectContaining({ roaster_id: null, name: "No roaster", bags: 1 })]);
+  });
+
+  it("exposes roaster_id on named roasters in loadSpend", async () => {
+    await add({
+      roaster: "Hydrangea",
+      roast_date: "2026-11-01",
+      amount_g: 250,
+      order: newOrder({ seller: "Hydrangea", total_cents: 2500 }),
+    });
+    const roasterId = (await db()
+      .prepare("SELECT id FROM roasters WHERE user_id = ? AND name = 'Hydrangea'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const spend = await loadSpend(db(), OWNER_ID, TODAY);
+    expect(spend.roasters).toEqual([
+      expect.objectContaining({ roaster_id: roasterId, name: "Hydrangea", per100: 1000, bags: 1 }),
+    ]);
+  });
+
+  it("creates a standalone one-off order and validates totals with orderPartsError", async () => {
+    const invalid = orderCreate.safeParse({
+      seller: "La Cabra",
+      ordered_on: TODAY,
+      total_cents: 1000,
+      shipping_cents: 800,
+      tax_cents: 500,
+      discount_cents: 0,
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(invalid.error.issues[0]?.message).toContain("more than the total charged");
+    }
+
+    const parsed = orderCreate.parse({
+      seller: "La Cabra",
+      ordered_on: TODAY,
+      total_cents: 4800,
+      shipping_cents: 800,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: "Holiday filter bundle",
+    });
+    const { id } = await createOrder(db(), OWNER_ID, parsed);
+    const order = (await getOrder(db(), OWNER_ID, id))!;
+    expect(order).toMatchObject({
+      id,
+      seller: "La Cabra",
+      box: false,
+      ordered_on: TODAY,
+      total_cents: 4800,
+      shipping_cents: 800,
+      note: "Holiday filter bundle",
+      bags: [],
+    });
+    const orders = await listOrders(db(), OWNER_ID);
+    expect(orders[0]).toMatchObject({ id, seller: "La Cabra", bags: 0 });
+  });
+
+  it("lists only unlinked bags for attaching to an order", async () => {
+    const linked = await add({
+      name: "Linked Bag",
+      roaster: "Sey",
+      amount_g: 250,
+      order: newOrder({ seller: "Sey", total_cents: 2400 }),
+    });
+    const unlinked = await add({ name: "Loose Bag", roaster: "La Cabra", amount_g: 200 });
+    const list = await listUnlinkedBags(db(), OWNER_ID);
+    expect(list.map((b) => b.id)).toEqual([unlinked.id]);
+    expect(list[0]).toMatchObject({ id: unlinked.id, name: "Loose Bag", roaster: "La Cabra", amount_g: 200 });
+    expect(list.some((b) => b.id === linked.id)).toBe(false);
+  });
+
+  it("lists every unlinked bag, however old", async () => {
+    await db().batch(
+      Array.from({ length: 101 }, (_, i) =>
+        db().prepare("INSERT INTO bags (user_id, name, amount_g) VALUES (?, ?, 250)").bind(OWNER_ID, `Bag ${i}`),
+      ),
+    );
+    expect(await listUnlinkedBags(db(), OWNER_ID)).toHaveLength(101);
+  });
+
+  it("validates safe order return paths", () => {
+    expect(safeOrderReturnPath("/bags/42")).toBe("/bags/42");
+    expect(safeOrderReturnPath("/settings/prices")).toBe("/settings/prices");
+    expect(safeOrderReturnPath(null)).toBe("/settings/prices");
+    expect(safeOrderReturnPath(undefined)).toBe("/settings/prices");
+    expect(safeOrderReturnPath("https://evil.example/bags/1")).toBe("/settings/prices");
+    expect(safeOrderReturnPath("//evil.example/bags/1")).toBe("/settings/prices");
+    expect(safeOrderReturnPath("/bags/../admin")).toBe("/settings/prices");
+    expect(safeOrderReturnPath("/all")).toBe("/settings/prices");
   });
 
   it("exports orders, subscriptions and sellers", async () => {

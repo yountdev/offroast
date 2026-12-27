@@ -110,7 +110,7 @@ const bag = (over: Partial<DemoBag> = {}) => ({
   ...over,
 });
 
-test("copying twice, even at once, makes one set of bags, and other bags block it", async () => {
+test("copying twice, even at once, makes one set of bags, and re-importing a subset is idempotent", async () => {
   const bags = demoBags.parse([
     bag(),
     bag({
@@ -122,10 +122,104 @@ test("copying twice, even at once, makes one set of bags, and other bags block i
   const made = await importDemoBags(d1.db, NEW, bags);
   expect(made.map((m) => m.key)).toEqual(["1", "2"]);
   expect(results).toEqual(Array(2).fill({ status: "fulfilled", value: made }));
-  await expect(importDemoBags(d1.db, NEW, bags.slice(0, 1))).rejects.toMatchObject({ code: "CONFLICT" });
+  const subset = await importDemoBags(d1.db, NEW, bags.slice(0, 1));
+  expect(subset).toEqual([made[0]]);
   expect(
     await d1.db.prepare("SELECT (SELECT count(*) FROM bags) || '/' || (SELECT count(*) FROM freezes) AS n").first("n"),
   ).toBe("2/1");
+});
+
+test("appends demo bags into non-empty accounts and skips existing (name, roast_date) matches", async () => {
+  const existing = await createBag(
+    d1.db,
+    NEW,
+    bagCreate.parse({ name: "Ethiopia Guji", state: "open", roast_date: "2026-12-01" }),
+    TODAY,
+  );
+  const incoming = demoBags.parse([
+    bag({ key: "1", name: "Ethiopia Guji", roast_date: "2026-12-01" }),
+    bag({ key: "2", name: "Ethiopia Guji", roast_date: "2026-12-08" }),
+    bag({ key: "3", name: "Kenya Nyeri", roast_date: "2026-12-05" }),
+  ]);
+
+  const first = await importDemoBags(d1.db, NEW, incoming);
+  expect(first[0]).toEqual({ id: existing.id, key: "1", photo: true });
+  expect(first[1].key).toBe("2");
+  expect(first[1].id).not.toBe(existing.id);
+  expect(first[2].key).toBe("3");
+  expect(first[2].id).not.toBe(existing.id);
+
+  // Repeated import stays idempotent and returns the same bag IDs without inserting duplicates.
+  const second = await importDemoBags(d1.db, NEW, incoming);
+  expect(second).toEqual(first);
+  expect(await d1.db.prepare("SELECT count(*) AS n FROM bags WHERE user_id = ?").bind(NEW).first("n")).toBe(3);
+});
+
+test("a photo already in the account is never offered for replacement", async () => {
+  const bags = demoBags.parse([bag()]);
+  const [made] = await importDemoBags(d1.db, NEW, bags);
+  expect(made.photo).toBe(true);
+  // A retry after a lost reply can still send the photo.
+  expect(await importDemoBags(d1.db, NEW, bags)).toEqual([made]);
+  await d1.db.prepare("UPDATE bags SET image_key = 'images/mine' WHERE id = ?").bind(made.id).run();
+  expect(await importDemoBags(d1.db, NEW, bags)).toEqual([{ ...made, photo: false }]);
+});
+
+test("unnamed bags from different roasters or origins and identical demo bags are all kept", async () => {
+  await createBag(d1.db, NEW, bagCreate.parse({ roaster: "Onyx" }), TODAY);
+  const bags = demoBags.parse([
+    bag({ key: "1", name: "", roaster: "ONYX" }),
+    bag({ key: "2", name: "", roaster: "onyx" }),
+    bag({ key: "3", name: "", roaster: "Sey" }),
+    bag({ key: "4", name: "", origin: "Kenya" }),
+  ]);
+  const first = await importDemoBags(d1.db, NEW, bags);
+  expect(new Set(first.map((b) => b.id)).size).toBe(4);
+  const again = await importDemoBags(d1.db, NEW, bags);
+  expect(again.map((b) => b.id)).toEqual(first.map((b) => b.id));
+  expect(await d1.db.prepare("SELECT count(*) AS n FROM bags WHERE user_id = ?").bind(NEW).first("n")).toBe(4);
+});
+
+test("bags that differ only in region, producer, weight or process are never treated as the same", async () => {
+  const shared = { roaster: "Onyx", origin: "Ethiopia" };
+  const guji = await createBag(
+    d1.db,
+    NEW,
+    bagCreate.parse({ ...shared, region: "Guji", producer: "A", processing: ["Washed"] }),
+    TODAY,
+  );
+  const washed = [{ kind: "processing" as const, name: "washed", family: null }];
+  const same = { ...shared, name: "", region: "Guji", producer: "A", tags: washed };
+  const made = await importDemoBags(
+    d1.db,
+    NEW,
+    demoBags.parse([
+      bag({ ...same, key: "1", region: "Sidama" }),
+      bag({ ...same, key: "2", producer: "B" }),
+      bag({ ...same, key: "3", amount_g: 250 }),
+      bag({ ...same, key: "4", tags: [] }),
+      bag({ ...same, key: "5" }),
+    ]),
+  );
+  expect(new Set(made.map((m) => m.id)).size).toBe(5);
+  expect(made.map((m) => m.id === guji.id)).toEqual([false, false, false, false, true]);
+});
+
+test("another account's matching bag is never used", async () => {
+  const theirs = await createBag(d1.db, OWNER_ID, bagCreate.parse({ name: "A" }), TODAY);
+  const [mine] = await importDemoBags(d1.db, NEW, demoBags.parse([bag()]));
+  expect(mine.id).not.toBe(theirs.id);
+  expect(await d1.db.prepare("SELECT user_id FROM bags WHERE id = ?").bind(mine.id).first("user_id")).toBe(NEW);
+});
+
+test("imported bags stop being offered without leaving the demo", async () => {
+  const sql = await demo();
+  sql.run("INSERT INTO bags (user_id, name, state, created_at) VALUES (1, 'Mine', 'sealed', 'a')");
+  sql.run("INSERT INTO bags (user_id, name, state, created_at) VALUES (1, 'Second', 'sealed', 'b')");
+  const [mine] = addedBags(sql);
+  expect(addedBags(sql, new Set([`${mine.key} a`])).map((b) => b.title)).toEqual(["Second"]);
+  expect(addedBags(sql, new Set([`${mine.key} z`])).map((b) => b.title)).toEqual(["Mine", "Second"]);
+  expect(addedBags(sql)).toHaveLength(2);
 });
 
 test("the browser's data is checked", () => {

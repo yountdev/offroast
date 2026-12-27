@@ -1,20 +1,27 @@
 import { STATE_LABEL, upperFirst } from "../lib/ui";
 import type { BagState } from "../shared/rest";
-import type { ToastAction, ToastSpec, UndoSpec } from "../lib/toast";
+import type { ToastAction, ToastSpec, ToastTone, UndoSpec } from "../lib/toast";
 
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
 type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | null };
 
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
-  thaw: (input: { id: number; today: string }) => ActionResult<{ state: BagState } & Dates>;
+  thaw: (input: {
+    id: number;
+    today: string;
+    state?: "sealed" | "open" | "empty";
+  }) => ActionResult<{ state: BagState; previous?: { state: BagState } & Dates } & Dates>;
   update: (input: {
     id: number;
     state: "sealed" | "open" | "empty";
     today: string;
   }) => ActionResult<{ previous?: Dates }>;
   today: () => string;
-  showToast: (message: string, opts?: { error?: boolean; undo?: UndoSpec; action?: ToastAction }) => void;
+  showToast: (
+    message: string,
+    opts?: { error?: boolean; tone?: ToastTone; undo?: UndoSpec; action?: ToastAction },
+  ) => void;
   reloadWithToast: (toast?: ToastSpec) => void;
   syncBoard?: (shouldAbort?: () => boolean) => Promise<boolean>;
 }
@@ -57,39 +64,40 @@ export async function performBagTransition(
   to: BagState,
   bagName: string,
   deps: Pick<BoardDragDeps, "freeze" | "thaw" | "update" | "today">,
-): Promise<{ toast?: ToastSpec; error?: { message: string }; partial?: boolean }> {
+): Promise<{ toast?: ToastSpec; error?: { message: string } }> {
   const today = deps.today();
   const subject = bagName ? `${bagName} ` : "";
 
   if (to === "frozen") {
     const { error } = await deps.freeze({ id, today });
     if (error) return { error };
-    return { toast: { message: upperFirst(`${subject}frozen.`), undo: { type: "thaw", id } } };
+    return { toast: { message: upperFirst(`${subject}frozen.`), tone: "frozen", undo: { type: "thaw", id } } };
   }
 
   if (from === "frozen") {
-    const thawed = await deps.thaw({ id, today });
+    const thawed = await deps.thaw({ id, today, state: to });
     if (thawed.error) return { error: thawed.error };
-    if (thawed.data?.state !== to) {
-      const updated = await deps.update({ id, state: to, today });
-      if (updated.error) return { error: updated.error, partial: true };
+    const previous = thawed.data?.previous;
+    const tone = to === "empty" ? "muted" : to === "open" ? "open" : "sealed";
+    if (previous && previous.state !== to) {
       const verb = to === "empty" ? "marked empty" : to === "open" ? "opened" : "marked sealed";
       return {
         toast: {
           message: upperFirst(`${subject}thawed and ${verb}.`),
+          tone,
           undo: {
             type: "freeze",
             id,
-            restore: thawed.data && {
-              state: thawed.data.state as "sealed" | "open",
-              opened_on: thawed.data.opened_on,
-              emptied_on: thawed.data.emptied_on,
+            restore: {
+              state: previous.state as "sealed" | "open",
+              opened_on: previous.opened_on,
+              emptied_on: previous.emptied_on,
             },
           },
         },
       };
     }
-    return { toast: { message: upperFirst(`${subject}thawed.`), undo: { type: "freeze", id } } };
+    return { toast: { message: upperFirst(`${subject}thawed.`), tone, undo: { type: "freeze", id } } };
   }
 
   const { data, error } = await deps.update({ id, state: to, today });
@@ -862,13 +870,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     await flyPromise;
 
     if (result.error) {
-      if (result.partial) {
-        delete draggedCard.dataset.saving;
-        deps.showToast(result.error.message, { error: true });
-        runSync(myGen, true);
-        return;
-      }
-
       for (const node of tempNodes) node.remove();
       for (const el of hiddenPlaceholders) el.hidden = false;
       if (removedSourceList) srcCol.appendChild(removedSourceList);
@@ -909,7 +910,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     }
 
     if (result.toast) {
-      deps.showToast(result.toast.message, { undo: result.toast.undo });
+      deps.showToast(result.toast.message, { tone: result.toast.tone, undo: result.toast.undo });
       announce(result.toast.message);
     }
 

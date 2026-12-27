@@ -6,6 +6,26 @@ import { initChart } from "../../src/scripts/chart";
 
 afterEach(cleanup);
 
+it("lets the keyboard follow a roaster link after a touch", async () => {
+  const counts = { open: 1, sealed: 0, frozen: 0, empty: 0 };
+  const bars = [
+    { id: 1, name: "Onyx", total: 1, counts },
+    { id: 2, name: "Sey", total: 1, counts },
+  ];
+  render(RoasterChart, { props: { bars } });
+  const stop = initChart();
+  screen
+    .getByRole("link", { name: /Onyx/ })
+    .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+  const link = screen.getByRole("link", { name: /Sey/ });
+  link.focus();
+  link.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+  link.dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(false);
+  stop();
+});
+
 it.each([0, 2])("reveals the no-roaster breakdown by keyboard with cutoff %i", async (threshold) => {
   const bars = [{ id: null, name: "No roaster", total: 2, counts: { open: 2, sealed: 0, frozen: 0, empty: 0 } }];
   render(RoasterChart, { props: { bars, threshold } });

@@ -4,11 +4,12 @@ import PricesSettings from "../../components/pricing/PricesSettings.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { loadPrices } from "../../views/Prices";
 import { getSettings } from "../../lib/db/stats";
+import { todayIn } from "../../shared/dates";
 
-const { userId } = Astro.locals.session!;
+const { userId, timeZone } = Astro.locals.session!;
 const [settings, data] = await Promise.all([getSettings(env.DB, userId), loadPrices(env.DB, userId)]);
 ---
 
 <SettingsShell page="prices" title="Prices" {settings}>
-  <PricesSettings client:load {...data} tracking={settings.price_tracking} />
+  <PricesSettings client:load {...data} tracking={settings.price_tracking} today={todayIn(timeZone)} />
 </SettingsShell>

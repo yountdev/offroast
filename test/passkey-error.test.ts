@@ -26,5 +26,28 @@ describe("passkeyErrorMessage", () => {
 
   it("handles non-errors", () => {
     expect(passkeyErrorMessage("oops")).toContain("didn’t work");
+    expect(passkeyErrorMessage("oops")).toContain("email link");
+  });
+
+  it("uses email code wording in confirm mode", () => {
+    expect(passkeyErrorMessage(named("NotAllowedError"), "confirm")).toBe("");
+    for (const name of [
+      "SecurityError",
+      "InvalidStateError",
+      "NotSupportedError",
+      "ConstraintError",
+      "UnknownError",
+      "TypeError",
+    ]) {
+      const message = passkeyErrorMessage(named(name), "confirm");
+      expect(message).not.toContain("raw browser text");
+      expect(message).not.toContain("email link");
+      expect(message).toContain("email code");
+      expect(message).toMatch(/\.$/);
+    }
+    expect(passkeyErrorMessage(named("AbortError"), "confirm")).toBe(
+      "Passkey confirmation was interrupted. Try again.",
+    );
+    expect(passkeyErrorMessage("oops", "confirm")).toContain("email code");
   });
 });

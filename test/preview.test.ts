@@ -65,6 +65,7 @@ const PAGES = [
   "/login",
   "/login/email?link=code",
   "/signup?signups=invite",
+  "/signup/email?link=error",
   "/help",
   "/help/freezing",
   "/changelog",
@@ -314,6 +315,7 @@ test("the address picks what a preview shows, and anything else gets the default
   expect(state("signups=closed").signups).toBe("closed");
   expect(state("signups=paused")).toMatchObject({ signups: "open", paused: true });
   expect(state("link=sign-in&new")).toMatchObject({ emailLink: "sign-in", newAccount: true });
+  expect(state("link=error")).toMatchObject({ emailLink: "error", newAccount: false });
   expect(state("signups=x&link=x")).toEqual(state(""));
   setUp(true, { PREVIEW: "1" });
   expect(await pageMode((await visit("/?signups=invite")).context.request, undefined as never)).toBe("invite");

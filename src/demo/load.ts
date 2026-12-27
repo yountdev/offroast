@@ -2,6 +2,7 @@ import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
+import { safeOrderReturnPath } from "../shared/cost";
 import { localToday } from "../shared/dates";
 import type { open } from "./database";
 
@@ -39,7 +40,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);
     if (editing) {
       const { loadEditBag } = await import("../views/Detail");
-      return { view: "Edit bag", data: await loadEditBag(db, OWNER_ID, today, editing[1]) } as const;
+      return { view: "Edit bag", data: await loadEditBag(db, OWNER_ID, today, editing[1], store.image) } as const;
     }
     if (path.startsWith("/bags/")) {
       const { loadDetail } = await import("../views/Detail");
@@ -56,7 +57,8 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     const settings = await readSettings();
     if (path.startsWith("/orders/") && settings.price_tracking) {
       const { loadOrderPage } = await import("../views/Prices");
-      return { view: "Order", data: await loadOrderPage(db, OWNER_ID, path.slice(8)) } as const;
+      const returnTo = safeOrderReturnPath(url.searchParams.get("from"));
+      return { view: "Order", data: { ...(await loadOrderPage(db, OWNER_ID, path.slice(8))), returnTo } } as const;
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);

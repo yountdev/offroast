@@ -29,7 +29,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       {
         lead: "Create an account",
-        body: "Anyone can now sign up with an email address and bring along bags they added in the demo.",
+        body: "Sign up with your email address. You can keep the bags you added in the demo now or import them later from Account settings.",
         href: "/signup",
         linkLabel: "Sign up",
       },
@@ -39,6 +39,16 @@ export const CHANGELOG: ChangelogEntry[] = [
         href: "/all",
         linkLabel: "Open History",
       },
+      {
+        lead: "Open matching bags from Stats",
+        body: "Select a chart row, slice or tasting note to see those bags in History.",
+        href: "/stats",
+        linkLabel: "Open Stats",
+      },
+    ],
+    improvements: [
+      "If you track prices, you can add and filter orders, and attach or unlink bags from an order.",
+      "Settings and orders ask before you lose unsaved changes.",
     ],
   },
   {
