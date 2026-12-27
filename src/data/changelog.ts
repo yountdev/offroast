@@ -33,6 +33,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         href: "/all",
         linkLabel: "Open History",
       },
+      {
+        lead: "Keep bags you try in the demo",
+        body: "Sign up straight from the demo to bring your bags along, or import them later from Account settings.",
+        href: "/demo",
+        linkLabel: "Open demo",
+      },
     ],
   },
   {
