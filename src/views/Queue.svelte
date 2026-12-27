@@ -49,7 +49,7 @@
   <UpNext bag={next} coffeeName={settings.coffee_name_enabled} />
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-    <nav data-queue-tabs aria-label="Filter queue" class="flex gap-1 font-ui max-sm:w-full sm:flex-wrap sm:gap-1.5">
+    <nav data-queue-tabs aria-label="Filter queue" class="flex flex-wrap gap-1 font-ui max-sm:w-full sm:gap-1.5">
       {#each pills as p}<a
           href={route(p.href)}
           aria-current={view === p.key ? "page" : undefined}

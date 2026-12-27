@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { actions } from "../../lib/client";
+  import { restoreFocus } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
 
   interface Row {
@@ -13,19 +14,38 @@
   let rows = $state(untrack(() => [...initial]));
   let busy = $state<number | null>(null);
   let error = $state("");
+  let listEl = $state<HTMLUListElement>();
+
+  const findRestoreButton = (id: number) =>
+    Array.from(listEl?.querySelectorAll<HTMLElement>("[data-deleted-restore]") ?? []).find(
+      (el) => el.getAttribute("data-deleted-restore") === String(id),
+    ) ?? null;
 
   async function restore(row: Row) {
     busy = row.id;
     error = "";
     const result = await actions.bags.restore({ id: row.id });
+    const shouldFocus = document.activeElement === document.body || document.activeElement === findRestoreButton(row.id);
     busy = null;
-    if (result.error) return void (error = result.error.message);
-    rows = rows.filter((r) => r.id !== row.id);
+    if (result.error) {
+      error = result.error.message;
+      if (shouldFocus) void restoreFocus(() => findRestoreButton(row.id), () => listEl);
+      return;
+    }
+    const idx = rows.findIndex((r) => r.id === row.id);
+    const remaining = rows.filter((r) => r.id !== row.id);
+    const nextRow = remaining[idx] ?? remaining[idx - 1] ?? null;
+    rows = remaining;
     showToast("Restored", { description: row.title, tone: "open", link: { label: "All bags", href: "/all" } });
+    if (!shouldFocus) return;
+    void restoreFocus(
+      () => (nextRow ? findRestoreButton(nextRow.id) : null),
+      () => listEl,
+    );
   }
 </script>
 
-<ul class="settings-panel">
+<ul bind:this={listEl} tabindex="-1" class="settings-panel">
   {#each rows as row (row.id)}
     <li class="settings-row">
       <div class="settings-row-text">
@@ -33,7 +53,14 @@
         <span class="settings-row-hint">{row.detail}</span>
       </div>
       <div class="settings-row-control">
-        <button type="button" class="row-action" disabled={busy !== null} onclick={() => restore(row)} aria-label={`Restore ${row.title}`}>
+        <button
+          type="button"
+          class="row-action"
+          data-deleted-restore={row.id}
+          disabled={busy !== null}
+          onclick={() => restore(row)}
+          aria-label={`Restore ${row.title}`}
+        >
           {busy === row.id ? "Restoring…" : "Restore"}
         </button>
       </div>

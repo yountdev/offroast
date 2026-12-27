@@ -306,13 +306,20 @@ test("the live site's config has no preview flag, and previews get nothing but t
 });
 
 test("the check job inspects the live build", () => {
-  expect(readFileSync(".github/workflows/deploy.yml", "utf8")).toMatch(/- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n\n  deploy:/);
+  expect(readFileSync(".github/workflows/ci.yml", "utf8")).toMatch(/- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n$/);
 });
 
-test("only the preview job builds a preview", () => {
-  const [others, preview] = readFileSync(".github/workflows/deploy.yml", "utf8").split(/^  preview:$/m);
-  expect(others).toContain("  deploy:\n");
-  expect(others).not.toContain("PREVIEW");
-  expect(preview).toContain('PREVIEW_PR="$PR"');
-  expect(preview).not.toMatch(/^  \w+:$/m);
+test("only the preview workflow builds a preview", () => {
+  const workflow = (name: string) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
+  for (const name of ["ci", "deploy", "preview-cleanup"]) expect(workflow(name)).not.toContain("PREVIEW");
+  expect(workflow("preview")).toContain('PREVIEW_PR="$PR"');
+  expect(workflow("deploy")).not.toContain("pull_request");
+});
+
+test("preview jobs only run for pull requests with the preview label", () => {
+  for (const name of ["preview", "preview-cleanup"]) {
+    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^    if: .*/gm) ?? [];
+    expect(conditions).toHaveLength(1);
+    expect(conditions[0]).toContain("'preview'");
+  }
 });

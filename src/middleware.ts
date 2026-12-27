@@ -11,7 +11,14 @@ import { HOME_TIME_ZONE } from "./shared/dates";
 const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup"]);
 /** Readable by anyone, signed in or not. */
 const OPEN_PAGES = new Set(["/changelog", "/privacy", "/terms"]);
-const PUBLIC_ACTIONS = new Set(["auth.signInOptions", "auth.signIn", "auth.requestEmailLink", "auth.redeemEmailCode"]);
+const PUBLIC_ACTIONS = new Set([
+  "auth.signInOptions",
+  "auth.signIn",
+  "auth.requestEmailLink",
+  "auth.checkEmailLink",
+  "auth.consumeEmailLink",
+  "auth.redeemEmailCode",
+]);
 
 const CLOSING_PAGE = "/closing";
 const CLOSING_ACTIONS = new Set(["account.keep", "auth.signOut"]);

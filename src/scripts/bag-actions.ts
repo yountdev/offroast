@@ -146,9 +146,10 @@ function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
   const frozenDoses = trigger.dataset.hasFrozenDoses === "true";
 
   const titleEl = document.createElement("p");
+  titleEl.id = "bag-menu-title";
   titleEl.className = "bag-menu-title";
-  titleEl.setAttribute("aria-hidden", "true");
   titleEl.textContent = name;
+  popover.setAttribute("aria-labelledby", "bag-menu-title");
 
   const buttons = bagMenuItems(state, frozenDoses).map((item) => {
     const button = document.createElement("button");

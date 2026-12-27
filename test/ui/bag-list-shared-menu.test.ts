@@ -71,7 +71,9 @@ describe("BagList unified table and shared popover menu", () => {
     expect(menus).toHaveLength(1);
     expect(menus[0]?.id).toBe("bag-menu");
     expect(menus[0]?.getAttribute("role")).toBe("menu");
-    expect(menus[0]?.children).toHaveLength(0);
+    expect(menus[0]?.getAttribute("aria-labelledby")).toBe("bag-menu-title");
+    expect(menus[0]?.querySelector("#bag-menu-title")?.tagName).toBe("P");
+    expect(menus[0]?.querySelectorAll('[role="menuitem"]')).toHaveLength(0);
 
     const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-bag-menu-button]")];
     expect(buttons).toHaveLength(4);

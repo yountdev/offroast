@@ -359,8 +359,12 @@ describe("bag-row-tags", () => {
     expect(row.dataset.rowExpanded).toBe("true");
     expect(varToggle.textContent).toBe("Less");
     expect(varToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(varToggle.getAttribute("aria-label")).toBe("Less, collapse row tags");
+    expect(varToggle.getAttribute("aria-label")?.startsWith("Less")).toBe(true);
     expect(noteToggle.textContent).toBe("Less");
     expect(noteToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(noteToggle.getAttribute("aria-label")).toBe("Less, collapse row tags");
+    expect(noteToggle.getAttribute("aria-label")?.startsWith("Less")).toBe(true);
     expect([...varieties.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
     expect([...notes.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
     expect(document.activeElement).toBe(varToggle);
@@ -371,8 +375,10 @@ describe("bag-row-tags", () => {
     expect(row.dataset.rowExpanded).toBeUndefined();
     expect(varToggle.textContent).toBe("+1");
     expect(varToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(varToggle.getAttribute("aria-label")).toBe("Show 1 more variety");
     expect(noteToggle.textContent).toBe("+2");
     expect(noteToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(noteToggle.getAttribute("aria-label")).toBe("Show 2 more tasting notes");
     expect(document.activeElement).toBe(noteToggle);
 
     stop();

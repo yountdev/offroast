@@ -59,7 +59,7 @@
         {@const title = titleOf(bag)}
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <a
-            class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline lg:line-clamp-2 lg:group-data-[row-expanded=true]:line-clamp-none"
+            class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
             href={route(`/bags/${bag.id}`)}
             title={title}
           >
@@ -67,7 +67,7 @@
           </a>
         </div>
         {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
-            class="mt-0.5 block max-w-full truncate text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
+            class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
             href={route(`/all?roaster=${bag.roaster.id}`)}
             aria-label={`Filter History by ${bag.roaster.name}`}
             title={`Filter History by ${bag.roaster.name}`}
@@ -78,7 +78,7 @@
         {@const primary = bagTablePrimary(bag)}
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <a
-            class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline lg:line-clamp-2 lg:group-data-[row-expanded=true]:line-clamp-none"
+            class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
             href={route(`/bags/${bag.id}`)}
             title={primary.text}
           >
@@ -86,7 +86,7 @@
           </a>
         </div>
         {#if bag.roaster && !primary.usedRoaster}<a
-            class="mt-0.5 block max-w-full truncate text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
+            class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
             href={route(`/all?roaster=${bag.roaster.id}`)}
             aria-label={`Filter History by ${bag.roaster.name}`}
             title={`Filter History by ${bag.roaster.name}`}
@@ -101,13 +101,13 @@
         <div data-bag-rest-ruler class="empty:hidden"><RestRuler {bag} /></div>
       </div>
     </td>
-    {#if coffeeName}<td data-bag-cell="origin" class={td}>{#if bag.origin}<span class="text-ink lg:line-clamp-2 lg:group-data-[row-expanded=true]:line-clamp-none" title={bag.origin.name}>{bag.origin.name}</span>{/if}</td>{/if}
-    <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit lg:w-[6.75rem] xl:w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+    {#if coffeeName}<td data-bag-cell="origin" class={td}>{#if bag.origin}<span class="text-ink" title={bag.origin.name}>{bag.origin.name}</span>{/if}</td>{/if}
+    <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit lg:min-w-[6.75rem] xl:min-w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
           <TagChips tags={bag.processing}>
             <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
           </TagChips>
         </div>{/if}</td>
-    <td data-bag-cell="variety" class={`${td}${coffeeName ? " lg:hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit lg:w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+    <td data-bag-cell="variety" class={`${td}${coffeeName ? " lg:hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit lg:min-w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
           <TagChips tags={bag.varietals} />
         </div>{/if}</td>
     <td data-bag-cell="notes" class={td}>{#if bag.tasting_notes.length > 0}<div class="lg:w-[10.5rem] xl:w-[13rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">

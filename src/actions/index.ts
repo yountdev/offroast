@@ -5,7 +5,17 @@ import { env, waitUntil } from "cloudflare:workers";
 import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
 import { passesTurnstile, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
-import { LOGIN_COOKIE, clearLoginBrowser, emailConfirmCode, emailSignIn, redeemLoginCode, setLoginBrowser } from "../lib/auth/email-link";
+import {
+  LOGIN_COOKIE,
+  checkLoginToken,
+  clearLoginBrowser,
+  consumeLoginToken,
+  emailConfirmCode,
+  emailSignIn,
+  isSignupLink,
+  redeemLoginCode,
+  setLoginBrowser,
+} from "../lib/auth/email-link";
 import { recordEvent } from "../lib/auth/events";
 import {
   authenticationOptions,
@@ -117,14 +127,38 @@ export const server = {
       },
     }),
 
+    checkEmailLink: defineAction({
+      input: z.object({ token: z.string().min(1).max(200) }),
+      handler: async ({ token }, ctx) => {
+        const status = await checkLoginToken(env.DB, token, ctx.cookies.get(LOGIN_COOKIE)?.value);
+        const signup = await isSignupLink(env.DB, token);
+        return { status, signup };
+      },
+    }),
+
+    consumeEmailLink: defineAction({
+      input: z.object({ token: z.string().min(1).max(200), timeZone: z.string().max(60).optional() }),
+      handler: async ({ token, timeZone }, ctx) => {
+        const verified = await consumeLoginToken(env.DB, token, ctx.cookies.get(LOGIN_COOKIE)?.value);
+        if (!verified) return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
+        const userId = await userForEmail(env.DB, verified, timeZone);
+        if (!userId) return { ok: false as const, reason: "refused" as const, signup: true };
+        const device = deviceName(ctx.request.headers.get("user-agent"));
+        clearLoginBrowser(ctx.cookies);
+        await createSession(env.DB, ctx.cookies, userId, "email", device);
+        await recordEvent(env.DB, userId, "signin_email", device);
+        return { ok: true as const, redirect: verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email" };
+      },
+    }),
+
     redeemEmailCode: defineAction({
       input: z.object({ code: z.string().trim().max(20), timeZone: z.string().max(60).optional() }),
       handler: async ({ code, timeZone }, ctx) => {
         const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
-        if (result === "wrong") throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't match. Check it and try again." });
-        const userId = result === "expired" ? null : await userForEmail(env.DB, result, timeZone);
+        const userId = typeof result === "string" ? null : await userForEmail(env.DB, result, timeZone);
+        // One answer for every failure so a wrong code can't reveal whether an address has an account.
         if (!userId) {
-          throw new ActionError({ code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new link." });
+          throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't work. Check it, or ask for a new one." });
         }
         clearLoginBrowser(ctx.cookies);
         const device = deviceName(ctx.request.headers.get("user-agent"));

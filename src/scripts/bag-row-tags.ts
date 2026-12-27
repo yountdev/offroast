@@ -221,7 +221,7 @@ function clampTagCells(targets: readonly { cell: HTMLElement; expanded: boolean 
       if (toggle.hidden) toggle.hidden = false;
       toggle.textContent = "Less";
       toggle.setAttribute("aria-expanded", "true");
-      toggle.setAttribute("aria-label", "Show fewer tags in this row");
+      toggle.setAttribute("aria-label", "Less, collapse row tags");
       toggle.title = "Collapse row tags";
       cell.dataset.tagReady = "true";
       if (record.hadFocus) focusTargets.push(toggle);

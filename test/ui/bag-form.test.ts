@@ -435,31 +435,85 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
   const key = "offroast:test-draft";
   sessionStorage.removeItem(key);
   const submit = vi.fn(async () => null);
-  render(BagForm, {
+  const { container: initialContainer } = render(BagForm, {
     props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, draftKey: key, submitLabel: "Add bag", submit },
   });
+  const initialLiveStatus = initialContainer.querySelector('span[role="status"][aria-live="polite"][aria-atomic="true"]');
+  expect(initialLiveStatus).toBeTruthy();
+  expect(initialLiveStatus?.textContent).toBe("");
+  expect(initialLiveStatus?.querySelector("button")).toBeNull();
+
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Saved Draft");
   await user.click(screen.getByRole("button", { name: "Today" }));
   expect(sessionStorage.getItem(key)).toContain("Saved Draft");
 
   cleanup();
-  render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, draftKey: key, submitLabel: "Add bag", submit },
+  const { container } = render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, sectionNav: true, draftKey: key, submitLabel: "Add bag", submit },
   });
-  expect(screen.getByText(/Unfinished bag restored/)).toBeTruthy();
+  const liveStatus = container.querySelector('span[role="status"][aria-live="polite"][aria-atomic="true"]') as HTMLElement;
+  expect(liveStatus).toBeTruthy();
+  expect(liveStatus.textContent).toBe("Unfinished bag restored.");
+  expect(liveStatus.querySelector("button")).toBeNull();
+  for (const statusRegion of screen.getAllByRole("status")) {
+    expect(within(statusRegion).queryAllByRole("button")).toEqual([]);
+  }
+
+  const clearDraftBtn = screen.getByRole("button", { name: "Clear draft" });
+  expect(clearDraftBtn.closest('[role="status"]')).toBeNull();
+  expect(clearDraftBtn.parentElement?.textContent).toContain("Unfinished bag restored.");
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Saved Draft");
   expect((screen.getByLabelText("Roast date") as HTMLInputElement).value).toBe("2026-12-16");
 
-  await user.click(screen.getByRole("button", { name: "Clear draft" }));
+  await user.click(clearDraftBtn);
   expect(screen.getByText("Clear restored draft?")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Yes, clear" }).closest('[role="status"]')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
   await user.click(screen.getByRole("button", { name: "Keep" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clear draft" }));
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Saved Draft");
 
   await user.click(screen.getByRole("button", { name: "Clear draft" }));
   await user.click(screen.getByRole("button", { name: "Yes, clear" }));
-  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+  const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
+  expect(nameInput.value).toBe("");
   expect(sessionStorage.getItem(key)).toBeNull();
+  expect(liveStatus.textContent).toBe("Draft cleared.");
+  expect(document.activeElement).toBe(nameInput);
+
+  await user.type(nameInput, "Fresh Bag");
+  expect(liveStatus.textContent).toBe("");
+
+  // When coffeeName is false with sectionNav enabled, clearing a draft restores focus to the first identityBox input.
+  cleanup();
+  const namelessKey = "offroast:test-draft-nameless";
+  sessionStorage.setItem(namelessKey, JSON.stringify({ values: { roaster: "Shoebox" } }));
+  const { container: namelessContainer } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      coffeeName: false,
+      sectionNav: true,
+      draftKey: namelessKey,
+      submitLabel: "Add bag",
+      submit,
+    },
+  });
+  const namelessStatus = namelessContainer.querySelector('span[role="status"][aria-live="polite"][aria-atomic="true"]') as HTMLElement;
+  expect(namelessStatus).toBeTruthy();
+  expect(namelessStatus.textContent).toBe("Unfinished bag restored.");
+  expect(namelessStatus.querySelector("button")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Clear draft" }));
+  await user.click(screen.getByRole("button", { name: "Yes, clear" }));
+  expect(namelessStatus.textContent).toBe("Draft cleared.");
+  expect(sessionStorage.getItem(namelessKey)).toBeNull();
+  const roasterInput = screen.getByRole("combobox", { name: "Roaster" });
+  expect(document.activeElement).toBe(roasterInput);
+  expect(document.activeElement?.closest("nav")).toBeNull();
 });
 
 it("shows all validation errors at once, awaits DOM attributes before focus, and links helper hints", async () => {

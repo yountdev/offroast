@@ -310,7 +310,7 @@
               type="button"
               class={`flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-4 py-2 text-left font-ui text-ui font-semibold text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}
               aria-expanded={open}
-              aria-controls={`family-notes-${key}`}
+              aria-controls={open ? `family-notes-${key}` : undefined}
               onclick={() => toggleGroup(g.family)}
             >
               <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
@@ -342,7 +342,7 @@
       data-row-toggle={row.id}
       class={`flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}
       aria-expanded={open}
-      aria-controls={`edit-${row.id}`}
+      aria-controls={open ? `edit-${row.id}` : undefined}
       onclick={() => toggle(row)}
     >
       <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 sm:flex-nowrap">
