@@ -206,6 +206,54 @@ describe("RewindDeck", () => {
     expect(screen.getByRole("switch", { name: "All cards" }).getAttribute("aria-checked")).toBe("true");
   });
 
+  it("derives month button accessible names from DOM content without aria-label", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const base = sampleBags();
+    const bags: Bag[] = [
+      ...base,
+      {
+        ...base[2],
+        id: 5,
+        name: "Finca Takesi",
+        roast_date: "2026-05-15",
+        created_at: "2026-05-16 09:00:00",
+        updated_at: "2026-05-16 09:00:00",
+      },
+      {
+        ...base[3],
+        id: 6,
+        name: "Las Lajas",
+        roast_date: "2026-05-22",
+        created_at: "2026-05-23 09:00:00",
+        updated_at: "2026-05-23 09:00:00",
+      },
+    ];
+    const report = buildRewind(bags, 2026, 200, 2026);
+    const { container } = render(RewindDeck, { props: { report } });
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    const janBtn = screen.getByRole("button", { name: "January: 2 bags" });
+    const aprBtn = screen.getByRole("button", { name: "April: 1 bag" });
+    const mayBtn = screen.getByRole("button", { name: "May: 2 bags" });
+    const julBtn = screen.getByRole("button", { name: "July: 1 bag" });
+
+    for (const btn of [janBtn, aprBtn, mayBtn, julBtn]) {
+      expect(btn.hasAttribute("aria-label")).toBe(false);
+    }
+
+    const monthBtns = container.querySelectorAll("button[data-month-btn]");
+    expect(monthBtns.length).toBe(4);
+    for (const btn of monthBtns) {
+      expect(btn.hasAttribute("aria-label")).toBe(false);
+    }
+
+    await user.click(mayBtn);
+    expect(screen.getByRole("link", { name: "Finca Takesi" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Las Lajas" })).toBeTruthy();
+  });
+
   it("shows typical rest and finish stats only when dated bags exist", async () => {
     window.history.replaceState(null, "", "/");
     const user = userEvent.setup();
