@@ -331,17 +331,10 @@ export async function lastRoastDate(db: D1Database, userId: number, options: Las
   return row.roast_date;
 }
 
-const ISO_DATE_GLOB = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*";
-
 function anchorYearWhere(userId: number, year: number): Where {
-  const yearStart = `${String(year).padStart(4, "0")}-01-01`;
-  const nextYearStart = `${String(year + 1).padStart(4, "0")}-01-01`;
   return {
-    sql: `WHERE b.user_id = ? AND (
-      (b.roast_date GLOB '${ISO_DATE_GLOB}' AND b.roast_date >= ? AND b.roast_date < ?)
-      OR ((b.roast_date IS NULL OR NOT b.roast_date GLOB '${ISO_DATE_GLOB}') AND b.created_at GLOB '${ISO_DATE_GLOB}' AND b.created_at >= ? AND b.created_at < ?)
-    )`,
-    params: [userId, yearStart, nextYearStart, yearStart, nextYearStart],
+    sql: "WHERE b.user_id = ? AND b.anchor_year = ?",
+    params: [userId, year],
   };
 }
 
@@ -356,22 +349,30 @@ export async function listBagsByAnchorYear(db: D1Database, userId: number, year:
 export async function listBagAnchorYears(db: D1Database, userId: number): Promise<number[]> {
   const { results } = await db
     .prepare(
-      `SELECT DISTINCT CASE
-         WHEN roast_date GLOB '${ISO_DATE_GLOB}' THEN substr(roast_date, 1, 4)
-         WHEN created_at GLOB '${ISO_DATE_GLOB}' THEN substr(created_at, 1, 4)
-       END AS year
-       FROM bags
-       WHERE user_id = ?`,
+      `WITH RECURSIVE years(year) AS (
+         SELECT MAX(anchor_year)
+           FROM bags
+          WHERE user_id = ?1 AND anchor_year IS NOT NULL
+         UNION ALL
+         SELECT (
+           SELECT MAX(anchor_year)
+             FROM bags
+            WHERE user_id = ?1 AND anchor_year IS NOT NULL AND anchor_year < years.year
+         )
+           FROM years
+          WHERE years.year IS NOT NULL
+       )
+       SELECT year FROM years WHERE year IS NOT NULL`,
     )
     .bind(userId)
-    .all<{ year: string | null }>();
+    .all<{ year: number | null }>();
   const years: number[] = [];
   for (const row of results) {
-    if (!row.year) continue;
+    if (row.year == null) continue;
     const y = Number(row.year);
     if (Number.isFinite(y)) years.push(y);
   }
-  return years.sort((a, b) => b - a);
+  return years;
 }
 
 export async function getBag(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {
