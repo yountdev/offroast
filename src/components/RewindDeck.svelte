@@ -1294,12 +1294,10 @@
                   {#if pace}
                     <dl class="m-0 grid border-t border-line">
                       {#each pace as stat (stat.label)}
-                        <div class="flex items-baseline justify-between gap-3 border-b border-line py-3">
-                          <div class="min-w-0">
-                            <dt class="text-label text-muted">{stat.label}</dt>
-                            <dd class="m-0 text-micro text-muted">{stat.note}</dd>
-                          </div>
-                          <dd class="m-0 shrink-0 text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-line py-3">
+                          <dt class="col-start-1 row-start-1 text-label text-muted">{stat.label}</dt>
+                          <dd class="col-start-2 row-span-2 row-start-1 m-0 text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
+                          <dd class="col-start-1 row-start-2 m-0 text-micro text-muted">{stat.note}</dd>
                         </div>
                       {/each}
                     </dl>
