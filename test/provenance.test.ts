@@ -72,3 +72,25 @@ it("counts regions and producers for stats and includes them in exports", async 
     farm: null,
   });
 });
+
+it("merges null-origin regions and breaks case-variant ties in favor of capitals", async () => {
+  await add({ region: "tarrazu", producer: "la lia", farm: "finca el puente" });
+  await add({ region: "Tarrazu", producer: "La Lia", farm: "Finca El Puente" });
+  await add({ origin: "Costa Rica", region: "tarrazu" });
+  await add({ origin: "Costa Rica", region: "Tarrazu" });
+
+  const options = await listOptions(db(), OWNER_ID);
+  expect(options.producers).toEqual([{ name: "La Lia", bags: 2 }]);
+  expect(options.farms).toEqual([{ name: "Finca El Puente", bags: 2 }]);
+  expect(options.regions).toEqual([
+    { name: "Tarrazu", origin: null, bags: 2 },
+    { name: "Tarrazu", origin: "Costa Rica", bags: 2 },
+  ]);
+
+  const stats = await getTagStats(db(), OWNER_ID);
+  expect(stats.producers).toEqual([{ name: "La Lia", bags: 2 }]);
+  expect(stats.regions).toEqual([
+    { name: "Tarrazu", origin_id: null, origin: null, bags: 2, label: "Tarrazu" },
+    { name: "Tarrazu", origin_id: expect.any(Number), origin: "Costa Rica", bags: 2, label: "Tarrazu, Costa Rica" },
+  ]);
+});
