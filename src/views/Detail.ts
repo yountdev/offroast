@@ -23,7 +23,7 @@ async function loadBag(db: D1Database, userId: number, today: string, id: number
 
 export async function loadDetail(db: D1Database, userId: number, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc, timeZone?: string) {
   const id = parseBagId(idParam);
-  const [{ bag, settings, restConfig }, notes, maybePrice] = await Promise.all([
+  const [{ bag, settings, restConfig }, notes] = await Promise.all([
     loadBag(db, userId, today, id),
     id !== null
       ? listNotes(db, userId, id).catch((err) => {
@@ -31,9 +31,8 @@ export async function loadDetail(db: D1Database, userId: number, today: string, 
           throw err;
         })
       : Promise.resolve([]),
-    id !== null ? bagPrice(db, userId, id) : Promise.resolve(null),
   ]);
-  const price = bag && settings?.price_tracking && bag.order_id !== null ? maybePrice : null;
+  const price = bag && settings?.price_tracking && bag.order_id !== null ? await bagPrice(db, userId, bag.id, bag.order_id) : null;
   const imgSrc = bag ? image(bag) : null;
   return {
     bag,
@@ -54,12 +53,11 @@ export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings"
 
 export async function loadEditBag(db: D1Database, userId: number, today: string, idParam: string) {
   const id = parseBagId(idParam);
-  const [{ bag, settings, restConfig }, lists, maybePricing] = await Promise.all([
+  const [{ bag, settings, restConfig }, lists] = await Promise.all([
     loadBag(db, userId, today, id),
     id !== null ? listOptions(db, userId).then(pickerLists) : Promise.resolve(null),
-    id !== null ? orderChoices(db, userId, today, { bagId: id }) : Promise.resolve(null),
   ]);
-  const pricing = bag && settings?.price_tracking ? maybePricing : null;
+  const pricing = bag && settings?.price_tracking ? await orderChoices(db, userId, today, bag.order_id) : null;
   return {
     bag,
     lists: bag ? lists : null,

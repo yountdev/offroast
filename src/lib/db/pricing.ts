@@ -409,28 +409,20 @@ export async function deleteSubscription(db: D1Database, userId: number, id: num
 }
 
 /** What the bag form's Order field offers. */
-export async function orderChoices(db: D1Database, userId: number, today: string, current: number | { bagId: number } | null = null) {
+export async function orderChoices(db: D1Database, userId: number, today: string, current: number | null = null) {
   const since = addDays(today, -60);
   const ordersStatement =
     current === null
       ? db.prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? ORDER BY o.ordered_on DESC, o.id DESC`).bind(userId, since)
-      : typeof current === "number"
-        ? db
-            .prepare(
-              `SELECT * FROM (
-                 ${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ?
-                 UNION ALL
-                 ${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.id = ? AND o.ordered_on < ?
-               ) ORDER BY ordered_on DESC, id DESC`,
-            )
-            .bind(userId, since, userId, current, since)
-        : db
-            .prepare(
-              `${ORDER_SUMMARY_SELECT.replace("FROM orders o", ", o.id = (SELECT b.order_id FROM bags b WHERE b.user_id = ? AND b.id = ?) AS is_current FROM orders o")}
-               WHERE o.user_id = ? AND (o.ordered_on >= ? OR o.id = (SELECT b.order_id FROM bags b WHERE b.user_id = ? AND b.id = ?))
-               ORDER BY o.ordered_on DESC, o.id DESC`,
-            )
-            .bind(userId, current.bagId, userId, since, userId, current.bagId);
+      : db
+          .prepare(
+            `SELECT * FROM (
+               ${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ?
+               UNION ALL
+               ${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.id = ? AND o.ordered_on < ?
+             ) ORDER BY ordered_on DESC, id DESC`,
+          )
+          .bind(userId, since, userId, current, since);
   const [orderRows, subRows, sellerRows] = await db.batch([
     ordersStatement,
     db
@@ -443,12 +435,9 @@ export async function orderChoices(db: D1Database, userId: number, today: string
       .bind(userId),
     db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
   ]);
-  const orders = (orderRows.results as unknown as (OrderSummaryRow & { is_current?: number | null })[]).map((row) => ({
-    ...toOrderListItem(row),
-    isCurrent: typeof current === "number" ? row.id === current : Boolean(row.is_current),
-  }));
+  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
   const recent = orders
-    .filter((o) => o.isCurrent || (o.ordered_on >= since && (o.open || !o.box)))
+    .filter((o) => o.id === current || (o.ordered_on >= since && (o.open || !o.box)))
     .sort((a, b) => Number(b.open) - Number(a.open) || b.ordered_on.localeCompare(a.ordered_on));
   const thisMonth = today.slice(0, 7);
   const openThisMonth = new Set(

@@ -206,7 +206,7 @@ describe("query batching and index regressions", () => {
     const pricedDetail = await loadDetail(pricedSpy.db, OWNER_ID, TODAY, String(pricedBag.id));
     expect(pricedDetail.bag?.id).toBe(pricedBag.id);
     expect(pricedDetail.price?.cost_cents).toBe(2400);
-    expect(pricedSpy.log.stages).toBe(1);
+    expect(pricedSpy.log.stages).toBe(2);
     expect(pricedSpy.log.statements.some((s) => s.includes("SELECT order_id FROM bags"))).toBe(false);
 
     const missingDetail = await loadDetail(local.db, OWNER_ID, TODAY, "999999");
@@ -228,7 +228,7 @@ describe("query batching and index regressions", () => {
     expect(editData.bag?.id).toBe(pricedBag.id);
     expect(editData.lists).not.toBeNull();
     expect(editData.pricing).not.toBeNull();
-    expect(editSpy.log.stages).toBe(1);
+    expect(editSpy.log.stages).toBe(2);
   });
 
   test("loadStats only loads spend when price tracking is enabled", async () => {
@@ -266,7 +266,7 @@ describe("query batching and index regressions", () => {
     expect(withoutPrices.spend).toBeNull();
   });
 
-  test("loadEditBag includes old bag orders via subquery in 1 stage and gates pricing on price_tracking", async () => {
+  test("loadEditBag includes old bag orders and gates pricing on price_tracking", async () => {
     const oldBag = await createBag(
       local.db,
       OWNER_ID,
@@ -282,7 +282,7 @@ describe("query batching and index regressions", () => {
     await updateSettings(local.db, OWNER_ID, { price_tracking: true });
     const onSpy = spyDb(local.db);
     const editOn = await loadEditBag(onSpy.db, OWNER_ID, TODAY, String(oldBag.id));
-    expect(onSpy.log.stages).toBe(1);
+    expect(onSpy.log.stages).toBe(2);
     expect(editOn.pricing?.orders.some((o) => o.id === oldBag.order_id)).toBe(true);
 
     await updateSettings(local.db, OWNER_ID, { price_tracking: false });
@@ -294,6 +294,7 @@ describe("query batching and index regressions", () => {
     const detailOffSpy = spyDb(local.db);
     const detailOff = await loadDetail(detailOffSpy.db, OWNER_ID, TODAY, String(oldBag.id));
     expect(detailOffSpy.log.stages).toBe(1);
+    expect([...offSpy.log.statements, ...detailOffSpy.log.statements].some((sql) => sql.includes("FROM orders"))).toBe(false);
     expect(detailOff.price).toBeNull();
   });
 

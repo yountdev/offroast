@@ -127,23 +127,22 @@ afterEach(() => {
 });
 
 describe("route loader parallelization and SettingsShell settings forwarding", () => {
-  test("/add runs its page loader in 1 parallel stage and queries settings once", async () => {
+  test("/add gates order queries and queries settings once", async () => {
     state.settings = [
       { key: "price_tracking", value: "1" },
       { key: "rest_enabled", value: "1" },
     ];
     const resOn = await renderPage("../../src/pages/add.astro", "/add");
     expect(resOn.status).toBe(200);
-    // Stage 0: page loader (listOptions, getSettingsAndRest, orderChoices, lastRoastDate); Stage 1: App.astro layout
-    expect(log.stages).toHaveLength(2);
-    expect(log.stages[0].some((s) => s.includes("FROM orders"))).toBe(true);
-    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
-    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(log.stages).toHaveLength(3);
+    expect(log.stages[1].some((s) => s.includes("FROM orders"))).toBe(true);
+    expect(log.stages[2].some((s) => s.includes("service_mode"))).toBe(true);
     expect(settingsQueries()).toHaveLength(1);
 
     log = { stages: [] };
     state.settings = [{ key: "price_tracking", value: "0" }];
     const resOff = await renderPage("../../src/pages/add.astro", "/add");
+    expect(log.stages.flat().some((sql) => sql.includes("FROM orders"))).toBe(false);
     expect(resOff.status).toBe(200);
     expect(log.stages).toHaveLength(2);
     expect(settingsQueries()).toHaveLength(1);
