@@ -1,31 +1,48 @@
 <script lang="ts">
-  import { actions, route } from "../../lib/client";
+  import { actions, navigate, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
-  import { reloadWithToast } from "../../lib/toast";
-  import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
+  import { queueToast, reloadWithToast } from "../../lib/toast";
+  import { guardUnsavedChanges } from "../../lib/unsaved";
+  import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
+  import { localToday } from "../../shared/dates";
   import type { OrderListItem, SubscriptionView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
+  import DateInput from "../DateInput.svelte";
   import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
   import RowActionButton from "../RowActionButton.svelte";
+  import SearchField from "../SearchField.svelte";
   import SettingToggles from "../SettingToggles.svelte";
   import { untrack } from "svelte";
 
   const errorId = "sub-error";
+  const orderErrorId = "new-order-error";
 
   let {
     subscriptions,
     orders,
     sellers,
     tracking: trackingInitial,
-  }: { subscriptions: SubscriptionView[]; orders: OrderListItem[]; sellers: string[]; tracking: boolean } = $props();
+    today = localToday(),
+  }: {
+    subscriptions: SubscriptionView[];
+    orders: OrderListItem[];
+    sellers: string[];
+    tracking: boolean;
+    today?: string;
+  } = $props();
   let tracking = $state(untrack(() => trackingInitial));
 
   type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
+  type Form = "sub" | "order";
+  type PendingDiscard = { at: Form; message: string; proceed: () => void; back: () => HTMLElement | null | undefined };
   const blank: Draft = { seller: null, name: "", bags: "2", price: "", shipping: "", tax: "" };
   let editing = $state<number | "new" | null>(null);
   let draft = $state<Draft>({ ...blank });
+  let initialDraft = $state<Draft>({ ...blank });
+  let pending = $state<PendingDiscard | null>(null);
+  let allowUnload = $state(false);
   let busy = $state(false);
   let error = $state("");
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
@@ -33,13 +50,153 @@
   let formEl = $state<HTMLFormElement>();
   let subsListEl = $state<HTMLUListElement>();
   let addSubBtn = $state<HTMLButtonElement>();
+  let cancelEditBtn = $state<HTMLButtonElement>();
+  let keepEditingBtn = $state<HTMLButtonElement>();
+  let toggleEndedBtn = $state<HTMLButtonElement>();
+
+  type OrderDraft = { seller: string | null; date: string; total: string; shipping: string; tax: string; discount: string; note: string };
+  let creatingOrder = $state(false);
+  let orderBusy = $state(false);
+  let orderError = $state("");
+  let orderInvalid = $state<"date" | "total" | "shipping" | "tax" | "discount" | null>(null);
+  const blankOrder: OrderDraft = { seller: null, date: "", total: "", shipping: "", tax: "", discount: "", note: "" };
+  let orderDraft = $state<OrderDraft>({ ...blankOrder });
+  let initialOrderDraft = $state<OrderDraft>({ ...blankOrder });
+  let orderFormEl = $state<HTMLFormElement>();
+  let newOrderBtn = $state<HTMLButtonElement>();
+
+  let orderQuery = $state("");
+  let orderSeller = $state("");
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
+  const orderFilterSellers = $derived(
+    [...new Set(orders.map((o) => o.seller).filter((s): s is string => Boolean(s)))].sort((a, b) => a.localeCompare(b)),
+  );
+  const orderFilterActive = $derived(Boolean(orderQuery.trim() || orderSeller));
+  const filteredOrders = $derived.by(() => {
+    const q = orderQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderSeller && o.seller !== orderSeller) return false;
+      if (!q) return true;
+      const haystack = `${o.label} ${o.summary} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  });
   let showEnded = $state(false);
   const current = $derived(subscriptions.filter((s) => !s.ended));
   const ended = $derived(subscriptions.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
-  const shownOrders = $derived(showAllOrders ? orders : orders.slice(0, 12));
+  const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
+
+  function openNewOrder() {
+    orderError = "";
+    orderInvalid = null;
+    pending = null;
+    allowUnload = false;
+    orderDraft = { ...blankOrder, date: today };
+    initialOrderDraft = { ...orderDraft };
+    creatingOrder = true;
+    void focusFirstAfterTick(() => orderFormEl);
+  }
+
+  function closeNewOrder() {
+    creatingOrder = false;
+    pending = null;
+    orderError = "";
+    orderInvalid = null;
+    void restoreFocus(() => newOrderBtn);
+  }
+
+  function cancelNewOrder() {
+    if (orderDirty) return ask("order", closeNewOrder, () => orderFormEl?.querySelector<HTMLElement>("[data-order-cancel]"));
+    closeNewOrder();
+  }
+
+  function failOrder(field: NonNullable<typeof orderInvalid>, message: string) {
+    orderInvalid = field;
+    orderError = message;
+    document.getElementById(`new-order-${field}`)?.focus();
+  }
+
+  function saveOrder(event: SubmitEvent) {
+    event.preventDefault();
+    void submitOrder(false);
+  }
+
+  async function submitOrder(confirmed: boolean) {
+    if (!orderDraft.date) return failOrder("date", "Pick the order date.");
+    const total = parseMoney(orderDraft.total);
+    if (total === null) return failOrder("total", "Enter what the order cost in total.");
+    if (total === undefined) return failOrder("total", "Total needs to be an amount like 48 or 48.50, with no minus sign.");
+    const fields = ["shipping", "tax", "discount"] as const;
+    const [shipping, tax, discount] = fields.map((f) => parseMoney(orderDraft[f]));
+    const bad = [shipping, tax, discount].findIndex((v) => v === undefined);
+    if (bad >= 0) return failOrder(fields[bad], `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`);
+    const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
+    if (parts) return failOrder("shipping", parts);
+    if (!confirmed && subDirty) {
+      return ask("order", () => void submitOrder(true), () => orderFormEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved subscription changes?");
+    }
+    orderBusy = true;
+    orderError = "";
+    orderInvalid = null;
+    const res = await actions.pricing.createOrder({
+      seller: orderDraft.seller?.trim() || null,
+      ordered_on: orderDraft.date,
+      total_cents: total,
+      shipping_cents: shipping ?? 0,
+      tax_cents: tax ?? 0,
+      discount_cents: discount ?? 0,
+      note: orderDraft.note,
+    });
+    orderBusy = false;
+    if (res.error) return void (orderError = res.error.message);
+    creatingOrder = false;
+    allowUnload = true;
+    if (res.data?.id) {
+      queueToast({ message: "Order created." });
+      navigate(`/orders/${res.data.id}`);
+      return;
+    }
+    reloadWithToast({ message: "Order created." });
+  }
+
+  const changed = <T extends object>(draft: T, initial: T) =>
+    (Object.keys(draft) as (keyof T)[]).some((key) => (draft[key] ?? "") !== (initial[key] ?? ""));
+  // Turning tracking off hides both forms, so their drafts stop guarding until it is back on.
+  const subDirty = $derived(tracking && editing !== null && changed(draft, initialDraft));
+  const orderDirty = $derived(tracking && creatingOrder && changed(orderDraft, initialOrderDraft));
+
+  $effect(() => {
+    if (!subDirty && !orderDirty) pending = null;
+  });
+
+  $effect(() => guardUnsavedChanges(() => (subDirty || orderDirty) && !allowUnload));
+
+  function ask(at: Form, proceed: () => void, back: PendingDiscard["back"], message = "Discard unsaved changes?") {
+    confirmDelete = null;
+    pending = { at, message, proceed, back };
+    void focusAfterTick(() => keepEditingBtn);
+  }
+
+  function confirmDiscard() {
+    const action = pending;
+    pending = null;
+    action?.proceed();
+  }
+
+  function dismissDiscard() {
+    const action = pending;
+    pending = null;
+    if (action) void restoreFocus(action.back, () => addSubBtn);
+  }
+
+  /** Row actions reload the page, which would drop an open draft. */
+  function rowAction(act: () => void, opener: HTMLElement) {
+    if (subDirty) return ask("sub", act, () => opener);
+    if (orderDirty) return ask("order", act, () => opener, "Discard your unsaved order?");
+    act();
+  }
 
   const title = (sub: SubscriptionView) => (sub.name ? `${sub.seller} ${sub.name}` : sub.seller);
 
@@ -51,12 +208,14 @@
     return `${sub.bags_per_box} ${sub.bags_per_box === 1 ? "bag" : "bags"} per box, ${formatMoney(sub.price_cents, { whole: true })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
   }
 
-  function edit(sub: SubscriptionView | null) {
+  function openEdit(sub: SubscriptionView | null) {
     error = "";
     invalid = null;
     confirmDelete = null;
+    pending = null;
+    allowUnload = false;
     editing = sub ? sub.id : "new";
-    draft = sub
+    const next: Draft = sub
       ? {
           seller: sub.seller,
           name: sub.name ?? "",
@@ -66,18 +225,51 @@
           tax: moneyInput(sub.tax_cents || null),
         }
       : { ...blank };
+    draft = { ...next };
+    initialDraft = { ...next };
     void focusFirstAfterTick(() => formEl);
   }
 
-  function cancelEdit() {
+  function edit(sub: SubscriptionView | null) {
+    const target = sub ? sub.id : "new";
+    if (subDirty && editing !== target) {
+      return ask("sub", () => openEdit(sub), () => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn));
+    }
+    openEdit(sub);
+  }
+
+  function closeEdit() {
     const prev = editing;
     editing = null;
+    pending = null;
     error = "";
     invalid = null;
     void restoreFocus(
       () => (prev === "new" ? addSubBtn : typeof prev === "number" ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${prev}"]`) : null),
       () => addSubBtn,
     );
+  }
+
+  function cancelEdit() {
+    if (subDirty) return ask("sub", closeEdit, () => cancelEditBtn);
+    closeEdit();
+  }
+
+  function hideEnded() {
+    if (ended.some((s) => s.id === editing)) {
+      editing = null;
+      error = "";
+      invalid = null;
+      void restoreFocus(() => toggleEndedBtn, () => addSubBtn);
+    }
+    showEnded = false;
+    if (ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
+  }
+
+  function toggleEnded() {
+    if (!showEnded) return void (showEnded = true);
+    if (subDirty && ended.some((s) => s.id === editing)) return ask("sub", hideEnded, () => toggleEndedBtn);
+    hideEnded();
   }
 
   function requestDelete(id: number) {
@@ -106,7 +298,14 @@
       error = res.error.message;
       return;
     }
+    pending = null;
+    allowUnload = true;
     reloadWithToast({ message });
+  }
+
+  function changeSub(...args: Parameters<typeof run>) {
+    confirmDelete = null;
+    return run(...args);
   }
 
   function fail(field: NonNullable<typeof invalid>, message: string) {
@@ -117,6 +316,10 @@
 
   function save(event: SubmitEvent) {
     event.preventDefault();
+    submitSub(false);
+  }
+
+  function submitSub(confirmed: boolean) {
     const seller = draft.seller?.trim();
     const bags = Number(draft.bags);
     const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map(parseMoney);
@@ -127,6 +330,9 @@
     if (shipping === undefined) return fail("shipping", "Shipping needs to be an amount like 6 or 6.50.");
     if (tax === undefined) return fail("tax", "Tax needs to be an amount like 2 or 2.40.");
     invalid = null;
+    if (!confirmed && orderDirty) {
+      return ask("sub", () => submitSub(true), () => formEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved order?");
+    }
     const fields = { seller, name: draft.name.trim(), bags_per_box: bags, price_cents: price, shipping_cents: shipping ?? 0, tax_cents: tax ?? 0 };
     const id = editing;
     void run(
@@ -193,7 +399,7 @@
                 class="btn btn-small btn-danger"
                 disabled={busy}
                 aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={() => run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`)}
+                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`), e.currentTarget)}
                 onkeydown={(e) => onConfirmKeydown(e, sub.id)}
               >
                 {busy ? "Removing…" : "Yes, remove"}
@@ -216,19 +422,14 @@
                 context={title(sub)}
                 class="row-action min-w-[4.75rem] justify-center"
                 disabled={busy}
-                onclick={() => {
-                  confirmDelete = null;
-                  void run(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`);
-                }}
+                onclick={(e) =>
+                  rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`), e.currentTarget)}
               />
               {#if !sub.ended}<RowActionButton
                   label="End"
                   context={title(sub)}
                   disabled={busy}
-                  onclick={() => {
-                    confirmDelete = null;
-                    void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`);
-                  }}
+                  onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
                 />{/if}
               {#if sub.boxes.length === 0}
                 <RowActionButton label="Remove" context={title(sub)} disabled={busy} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
@@ -251,12 +452,10 @@
     </li>
   </ul>
   {#if ended.length > 0}<button
+      bind:this={toggleEndedBtn}
       type="button"
       class="row-action mt-2"
-      onclick={() => {
-        showEnded = !showEnded;
-        if (!showEnded && ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
-      }}
+      onclick={toggleEnded}
     >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
@@ -265,22 +464,154 @@
 
 <section class="settings-section">
   <h2>Orders</h2>
-  <p class="settings-intro">Start an order from the Order field when you add a bag.</p>
-  {#if orders.length === 0}<p class="muted font-ui text-ui">No orders yet.</p>{:else}
-    <ul class="settings-panel">
-      {#each shownOrders as o (o.id)}<li class="border-line [&+li]:border-t">
-          <a href={route(`/orders/${o.id}`)} class="settings-row group no-underline hover:bg-sunken">
-            <span class="settings-row-text">
-              <span class="settings-row-title underline decoration-[1px] underline-offset-[0.18em] group-hover:decoration-2">{o.label}</span>
-              <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
-            </span>
-          </a>
-        </li>{/each}
-    </ul>
-    {#if orders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
-        {showAllOrders ? "Show fewer" : `Show all ${orders.length}`}
-      </button>{/if}
-  {/if}
+  <p class="settings-intro">Create one-off orders here or link them when adding a bag.</p>
+  <div class="mb-3 flex flex-wrap items-center gap-2 font-ui">
+    <SearchField
+      class="min-w-[min(12rem,100%)] flex-[1_1_12rem] max-w-none"
+      aria-label="Search orders"
+      placeholder="Search orders…"
+      bind:value={orderQuery}
+    />
+    {#if orderFilterSellers.length > 0}
+      <select
+        class={`field field-small w-auto max-w-[12rem] ${orderSeller ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`}
+        aria-label="Filter by seller"
+        bind:value={orderSeller}
+      >
+        <option value="">All sellers</option>
+        {#each orderFilterSellers as seller (seller)}<option value={seller}>{seller}</option>{/each}
+      </select>
+    {/if}
+    <button
+      bind:this={newOrderBtn}
+      type="button"
+      class="btn btn-small shrink-0"
+      aria-expanded={creatingOrder}
+      disabled={creatingOrder}
+      onclick={openNewOrder}
+    >
+      New order
+    </button>
+  </div>
+  <ul class="settings-panel">
+    {#if creatingOrder}
+      <li class="settings-row settings-row-wrap bg-sunken/50">
+        <form bind:this={orderFormEl} class="grid w-full gap-3" onsubmit={saveOrder} novalidate>
+          <div class="grid gap-3 *:min-w-0 min-[420px]:grid-cols-2">
+            <Picker
+              label="Seller"
+              options={sellerOptions}
+              placeholder="Shop or roaster you paid"
+              bind:value={orderDraft.seller}
+            />
+            <label class="stack">
+              Order date
+              <DateInput
+                id="new-order-date"
+                class="field pr-2"
+                max={today}
+                bind:value={orderDraft.date}
+                {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "date", orderErrorId)}
+              />
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-4">
+            <label class="stack">
+              Total ($)
+              <input
+                id="new-order-total"
+                class="field"
+                inputmode="decimal"
+                bind:value={orderDraft.total}
+                {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "total", orderErrorId)}
+              />
+            </label>
+            <label class="stack">
+              Shipping ($)
+              <input
+                id="new-order-shipping"
+                class="field"
+                inputmode="decimal"
+                placeholder="Optional"
+                bind:value={orderDraft.shipping}
+                {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "shipping", orderErrorId)}
+              />
+            </label>
+            <label class="stack">
+              Tax ($)
+              <input
+                id="new-order-tax"
+                class="field"
+                inputmode="decimal"
+                placeholder="Optional"
+                bind:value={orderDraft.tax}
+                {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "tax", orderErrorId)}
+              />
+            </label>
+            <label class="stack">
+              Discount ($)
+              <input
+                id="new-order-discount"
+                class="field"
+                inputmode="decimal"
+                placeholder="Optional"
+                bind:value={orderDraft.discount}
+                {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "discount", orderErrorId)}
+              />
+            </label>
+          </div>
+          <label class="stack">
+            Note
+            <input id="new-order-note" class="field" maxlength="500" placeholder="Optional" bind:value={orderDraft.note} />
+          </label>
+          {#if orderError}<FormError id={orderErrorId} message={orderError} />{/if}
+          {#if pending?.at === "order"}
+            {@render discardPrompt()}
+          {:else}
+            <div class="flex gap-2">
+              <button type="submit" class="btn" disabled={orderBusy}>{orderBusy ? "Saving…" : "Save order"}</button>
+              <button type="button" class="btn btn-quiet" data-order-cancel disabled={orderBusy} onclick={cancelNewOrder}>Cancel</button>
+            </div>
+          {/if}
+        </form>
+      </li>
+    {/if}
+    {#each shownOrders as o (o.id)}<li class="border-line [&+li]:border-t">
+        <a href={route(`/orders/${o.id}`)} class="settings-row group no-underline hover:bg-sunken">
+          <span class="settings-row-text">
+            <span class="settings-row-title underline decoration-[1px] underline-offset-[0.18em] group-hover:decoration-2">{o.label}</span>
+            <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
+          </span>
+          <span class="shrink-0 text-muted" aria-hidden="true"><Icon name="caret-right" size={16} /></span>
+        </a>
+      </li>{/each}
+    {#if shownOrders.length === 0 && !creatingOrder}
+      {#if orders.length === 0}
+        <li class="settings-row">
+          <span class="settings-row-hint">No orders yet.</span>
+        </li>
+      {:else}
+        <li class="settings-row settings-row-wrap">
+          <span class="settings-row-hint">No orders match.</span>
+          <div class="settings-row-control">
+            <button
+              type="button"
+              class="btn btn-small btn-quiet"
+              onclick={() => {
+                orderQuery = "";
+                orderSeller = "";
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        </li>
+      {/if}
+    {/if}
+  </ul>
+  {#if !orderFilterActive && filteredOrders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
+      {showAllOrders ? "Show fewer" : `Show all ${filteredOrders.length}`}
+    </button>{/if}
 </section>{/if}
 
 {#snippet form()}
@@ -319,9 +650,32 @@
       </label>
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
-    <div class="flex gap-2">
-      <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
-      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
-    </div>
+    {#if pending?.at === "sub"}
+      {@render discardPrompt()}
+    {:else}
+      <div class="flex gap-2">
+        <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
+        <button bind:this={cancelEditBtn} type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
+      </div>
+    {/if}
   </form>
+{/snippet}
+
+{#snippet discardPrompt()}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div
+    class="flex flex-wrap items-center gap-2 font-ui text-ui"
+    role="group"
+    aria-labelledby="prices-discard-label"
+    onkeydown={(e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        dismissDiscard();
+      }
+    }}
+  >
+    <span id="prices-discard-label" class="text-muted">{pending?.message}</span>
+    <button type="button" class="btn btn-small btn-danger" disabled={busy || orderBusy} onclick={confirmDiscard}>Discard</button>
+    <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy || orderBusy} onclick={dismissDiscard}>Keep editing</button>
+  </div>
 {/snippet}

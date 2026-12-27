@@ -62,3 +62,18 @@ export function orderPartsError(total: number, shipping: number, tax: number, di
   if (shipping + tax > total + discount) return "Shipping and tax come to more than the total charged.";
   return null;
 }
+
+/** Validates a return path for an order page, allowing only relative /bags/ or /settings/ routes. */
+export function safeOrderReturnPath(raw: string | null | undefined): string {
+  if (!raw || !/^\/(?:bags|settings)\/[^\s\\]*$/.test(raw) || raw.startsWith("//") || raw.includes("..")) {
+    return "/settings/prices";
+  }
+  try {
+    const url = new URL(raw, "https://offroast.local");
+    if (url.origin !== "https://offroast.local") return "/settings/prices";
+    if (!url.pathname.startsWith("/bags/") && !url.pathname.startsWith("/settings/")) return "/settings/prices";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/settings/prices";
+  }
+}
