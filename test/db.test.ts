@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   compareByRoastDate,
   createBag,
@@ -10,9 +10,11 @@ import {
   lastRoastDate,
   lifecycleDates,
   listBags,
+  sortByRoastDate,
   thawBag,
   updateBag,
 } from "../src/lib/db/bags";
+import * as bagTitleModule from "../src/shared/bag-title";
 import { DbError } from "../src/lib/db/errors";
 import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
 import { getStats, getTagStats, updateSettings } from "../src/lib/db/stats";
@@ -895,5 +897,87 @@ describe("nameless bag validation and sorting", () => {
     await updateSettings(db(), OWNER_ID, { coffee_name_enabled: false });
     expect((await listBags(db(), OWNER_ID, {}, TODAY)).map((b) => b.id)).toEqual([first.id, second.id]);
     expect([first, second].sort((a, b) => compareByRoastDate(a, b, false)).map((b) => b.id)).toEqual([first.id, second.id]);
+  });
+
+  it("preserves exact sort order across queryBags, compareByRoastDate, and sortByRoastDate for ties, case, accents, undated bags, and coffee_name_enabled", async () => {
+    const seeded = [
+      await add({ name: "Café", origin: "Kenya", processing: ["Washed"], roast_date: "2026-11-20" }),
+      await add({ name: "cafe", origin: "Ethiopia", processing: ["Natural"], roast_date: "2026-11-20" }),
+      await add({ name: "Zebra", origin: "Burundi", processing: ["Honey"], roast_date: "2026-11-20" }),
+      await add({ name: "Élan", origin: "Colombia", processing: ["Washed"], roast_date: "2026-11-20" }),
+      await add({ name: "elán", origin: "Colombia", processing: ["Washed"], roast_date: "2026-11-20" }),
+      await add({ name: "Older", origin: "Peru", processing: ["Natural"], roast_date: "2026-10-01" }),
+      await add({ name: "Undated B", origin: "Rwanda", processing: ["Washed"] }),
+      await add({ name: "undated a", origin: "Guatemala", processing: ["Natural"] }),
+      await add({ name: "Undated A", origin: "Guatemala", processing: ["Natural"] }),
+    ];
+
+    const expectedDaysRested = (coffeeNameEnabled: boolean) =>
+      [...seeded]
+        .sort(
+          (a, b) =>
+            (b.days_rested ?? -Infinity) - (a.days_rested ?? -Infinity) ||
+            bagTitleModule
+              .bagTitle(a, coffeeNameEnabled)
+              .localeCompare(bagTitleModule.bagTitle(b, coffeeNameEnabled), undefined, { sensitivity: "base" }) ||
+            a.id - b.id,
+        )
+        .map((b) => b.id);
+
+    const expectedRoastDate = (coffeeNameEnabled: boolean) =>
+      [...seeded]
+        .sort(
+          (a, b) =>
+            (b.roast_date ?? "").localeCompare(a.roast_date ?? "") ||
+            bagTitleModule
+              .bagTitle(a, coffeeNameEnabled)
+              .localeCompare(bagTitleModule.bagTitle(b, coffeeNameEnabled), undefined, { sensitivity: "base" }) ||
+            a.id - b.id,
+        )
+        .map((b) => b.id);
+
+    for (const coffeeNameEnabled of [true, false]) {
+      await updateSettings(db(), OWNER_ID, { coffee_name_enabled: coffeeNameEnabled });
+      const listed = await listBags(db(), OWNER_ID, {}, TODAY);
+      expect(listed.map((b) => b.id)).toEqual(expectedDaysRested(coffeeNameEnabled));
+
+      const snapshot = [...seeded];
+      const byHelper = sortByRoastDate(snapshot, coffeeNameEnabled);
+      const byComparator = [...seeded].sort((a, b) => compareByRoastDate(a, b, coffeeNameEnabled));
+      expect(byHelper.map((b) => b.id)).toEqual(expectedRoastDate(coffeeNameEnabled));
+      expect(byComparator.map((b) => b.id)).toEqual(expectedRoastDate(coffeeNameEnabled));
+      expect(snapshot.map((b) => b.id)).toEqual(seeded.map((b) => b.id));
+    }
+  });
+
+  it("computes bagTitle at most once per bag during queryBags and sortByRoastDate sorting", async () => {
+    await updateSettings(db(), OWNER_ID, { coffee_name_enabled: false });
+    const count = 12;
+    const bags = [];
+    for (let i = 0; i < count; i++) {
+      bags.push(
+        await add({
+          name: "",
+          origin: i % 2 === 0 ? "Ethiopia" : "Kenya",
+          processing: [i % 3 === 0 ? "Natural" : "Washed"],
+          varietals: [`Var ${count - i}`],
+          roast_date: "2026-11-20",
+        }),
+      );
+    }
+
+    const spy = vi.spyOn(bagTitleModule, "bagTitle");
+    try {
+      await listBags(db(), OWNER_ID, {}, TODAY);
+      expect(spy.mock.calls.length).toBeGreaterThan(0);
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(count);
+
+      spy.mockClear();
+      sortByRoastDate(bags, false);
+      expect(spy.mock.calls.length).toBeGreaterThan(0);
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(count);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
