@@ -133,7 +133,7 @@ export async function getTagStats(db: D1Database, userId: number): Promise<TagSt
   const [originsRes, procRes, varRes, notesRes, famBagsRes, regionsRes, producersRes] = await db.batch([
     db.prepare(
       `SELECT o.id, o.name, count(b.id) AS bags
-         FROM origins o JOIN bags b ON b.origin_id = o.id
+         FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
         WHERE o.user_id = ?
         GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
     ).bind(userId),
