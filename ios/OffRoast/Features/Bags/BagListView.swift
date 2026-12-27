@@ -1,11 +1,12 @@
 import SwiftUI
 
-struct BagListView: View {
+/// The Queue tab: bags on hand, Up next at the top, then open, sealed and frozen bags in queue order.
+struct QueueView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
     enum Filter: Hashable, CaseIterable {
-        case onHand, open, sealed, frozen, finished
+        case onHand, open, sealed, frozen
 
         var title: LocalizedStringResource {
             switch self {
@@ -13,7 +14,6 @@ struct BagListView: View {
             case .open: "Open"
             case .sealed: "Sealed"
             case .frozen: "Frozen"
-            case .finished: "Finished"
             }
         }
 
@@ -23,7 +23,6 @@ struct BagListView: View {
             case .open: "Bags you open show up here."
             case .sealed: "Bags waiting to be opened show up here."
             case .frozen: "Bags you freeze show up here."
-            case .finished: "Bags you finish show up here."
             }
         }
 
@@ -33,52 +32,33 @@ struct BagListView: View {
             case .open: bag.state == .open
             case .sealed: bag.state == .sealed
             case .frozen: bag.state == .frozen
-            case .finished: bag.state == .empty
             }
         }
     }
 
     @State private var filter = Filter.onHand
     @State private var isAdding = false
-    @State private var isShowingSettings = false
-    @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
-    /// Rebuilds the navigation bar after the font changes, since UIKit only styles new bars.
-    @State private var titleStyle = Typeface.current
 
-    private static let sectionOrder: [BagState] = [.open, .sealed, .frozen, .empty]
+    private static let sectionOrder: [BagState] = [.open, .sealed, .frozen]
+
+    private var visible: [Bag] { store.bags.filter(filter.includes).sorted(by: RestQueue.compareQueue) }
+
+    /// The website's rule: shown on everything but Open, when the setting is on.
+    private var upNext: Bag? {
+        guard filter != .open, store.stats?.settings.upNextEnabled ?? true else { return nil }
+        return RestQueue.nextToOpen(visible)
+    }
 
     var body: some View {
-        NavigationStack {
-            list
-        }
-        .id(titleStyle)
-        .handlesBagActions()
-    }
-
-    private func refreshTitles() {
-        guard typeface != titleStyle else { return }
-        typeface.styleNavigationBars()
-        titleStyle = typeface
-    }
-
-    /// Picks which bags show. The current choice and its count are in the subtitle.
-    private var filterMenu: some View {
-        Menu {
-            Picker("Show", selection: $filter.animation()) {
-                ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-        } label: {
-            Label("Show", systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-        }
-        .accessibilityIdentifier("filter")
-        .accessibilityValue(Text(filter.title))
-    }
-
-    private var list: some View {
         List {
             Group {
+                if let upNext {
+                    Section("Up Next") {
+                        UpNextRow(bag: upNext)
+                    }
+                }
                 ForEach(Self.sectionOrder, id: \.self) { state in
-                    let group = store.bags.filter { $0.state == state && filter.includes($0) }
+                    let group = visible.filter { $0.state == state }
                     if !group.isEmpty {
                         Section(state.title) {
                             ForEach(group) { bag in
@@ -96,12 +76,10 @@ struct BagListView: View {
         .animation(.default, value: store.bags)
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
-        .navigationTitle("Bags")
+        .navigationTitle("Queue")
+        .navigationSubtitle(subtitle)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
-            }
             ToolbarItem(placement: .primaryAction) {
                 filterMenu
             }
@@ -113,30 +91,38 @@ struct BagListView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .sheet(isPresented: $isShowingSettings, onDismiss: refreshTitles) {
-            SettingsView()
+        .refreshable { await sync() }
+        .task { await sync() }
+    }
+
+    /// Picks which bags show. The current choice and its count are in the subtitle.
+    private var filterMenu: some View {
+        Menu {
+            Picker("Show", selection: $filter.animation()) {
+                ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } label: {
+            Label("Show", systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
-        .navigationSubtitle(subtitle)
-        .refreshable { await refresh() }
-        .task { await refresh() }
+        .accessibilityIdentifier("filter")
+        .accessibilityValue(Text(filter.title))
     }
 
     @ViewBuilder private var emptyState: some View {
-        let visible = store.bags.filter(filter.includes)
         if visible.isEmpty, let error = store.lastError {
             ContentUnavailableView {
                 Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error.localizedDescription)
             } actions: {
-                Button("Try Again") { Task { await refresh() } }
+                Button("Try Again") { Task { await sync() } }
             }
         } else if visible.isEmpty, store.hasLoaded {
             if filter == .onHand {
                 ContentUnavailableView {
-                    Label("No Bags Yet", systemImage: "cup.and.saucer")
+                    Label("No Bags Yet", systemImage: "bag")
                 } description: {
-                    Text("Add the coffee you have on hand.")
+                    Text(filter.emptyHint)
                 } actions: {
                     Button("Add Bag") { isAdding = true }
                         .buttonStyle(.glassProminent)
@@ -152,7 +138,7 @@ struct BagListView: View {
         }
     }
 
-    /// The filter and how many bags it shows, or that the list is from the cache and how old it is.
+    /// Like the website's Queue header: "4 bags / 1.14 kg / ~6 wk of coffee". Offline, how old the list is.
     private var subtitle: Text {
         if store.isOffline, !store.bags.isEmpty {
             if let synced = store.lastSynced {
@@ -161,11 +147,24 @@ struct BagListView: View {
             return Text("Offline")
         }
         guard store.hasLoaded else { return Text(verbatim: "") }
-        let count = store.bags.filter(filter.includes).count
-        return Text("\(filter.title), \(count == 1 ? String(localized: "1 bag") : String(localized: "\(count) bags"))")
+        let count = visible.count
+        let bags = count == 1 ? String(localized: "1 bag") : String(localized: "\(count) bags")
+        guard filter == .onHand else { return Text("\(filter.title), \(bags)") }
+        let grams = visible.reduce(0) { $0 + $1.amountG }
+        let weight = Measurement(value: Double(grams), unit: UnitMass.grams)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...2))))
+        let kilograms = grams >= 1000
+            ? Measurement(value: Double(grams) / 1000, unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...2))))
+            : weight
+        var parts = [bags, kilograms]
+        if let weekly = store.stats?.settings.weeklyGrams, weekly > 0, grams > 0 {
+            let weeks = max(1, Int((Double(grams) / Double(weekly)).rounded()))
+            parts.append(String(localized: "~\(weeks) wk of coffee"))
+        }
+        return Text(parts.joined(separator: " / "))
     }
 
-    private func refresh() async {
+    private func sync() async {
         do throws(APIError) {
             try await store.sync(using: session.client)
         } catch {
@@ -174,12 +173,136 @@ struct BagListView: View {
     }
 }
 
+/// The History tab: finished bags, most recently finished first.
+struct HistoryView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+
+    private var finished: [Bag] {
+        store.bags.filter { $0.state == .empty }.sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
+    }
+
+    var body: some View {
+        List {
+            Group {
+                ForEach(finished) { bag in
+                    NavigationLink(value: bag) { BagRow(bag: bag) }
+                        .accessibilityIdentifier("bag-row")
+                        .bagActions(for: bag)
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .animation(.default, value: store.bags)
+        .overlay {
+            if finished.isEmpty, store.hasLoaded {
+                ContentUnavailableView {
+                    Label("No Finished Bags", systemImage: "clock.arrow.circlepath")
+                } description: {
+                    Text("Bags you finish show up here.")
+                }
+            }
+        }
+        .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
+        .navigationTitle("History")
+        .navigationSubtitle(finished.isEmpty ? Text(verbatim: "") : Text(finished.count == 1 ? "1 bag" : "\(finished.count) bags"))
+        .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
+        .refreshable {
+            do throws(APIError) {
+                try await store.sync(using: session.client)
+            } catch {
+                session.handle(error)
+            }
+        }
+    }
+}
+
+/// The website's Up next band: the one bag to open (or thaw) next, why, and the action itself.
+struct UpNextRow: View {
+    @Environment(\.bagAction) private var bagAction
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let bag: Bag
+
+    private var reason: UpNextReason? { RestQueue.upNextReason(for: bag) }
+    private var isWaiting: Bool { bag.rest?.stage == .resting }
+    private var action: BagAction { bag.state == .frozen ? .thaw : .open }
+
+    private var details: String {
+        [bag.roaster?.name, bag.origin?.name].compactMap(\.self).joined(separator: " / ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NavigationLink(value: bag) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(bag.title)
+                            .brandFont(.headline)
+                        if !details.isEmpty {
+                            Text(details)
+                                .brandFont(.subheadline)
+                                .foregroundStyle(Color.inkMuted)
+                        }
+                        Text(reason?.text ?? (bag.daysRested == nil ? String(localized: "From your unopened bags") : String(localized: "Most rested unopened bag")))
+                            .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold)
+                            .foregroundStyle(reasonColor)
+                        if typeSize.isAccessibilitySize { RestDays(bag: bag, isInline: true) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
+                }
+            }
+            .accessibilityIdentifier("up-next")
+
+            Button {
+                bagAction(action, bag)
+            } label: {
+                Text(isWaiting ? (action == .thaw ? "Thaw Anyway" : "Open Anyway") : (action == .thaw ? "Thaw" : "Open Bag"))
+                    .brandFont(.body, weight: .semibold)
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .modifier(UpNextButtonStyle(isQuiet: isWaiting))
+            .accessibilityIdentifier("up-next-action")
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var reasonColor: Color {
+        switch reason?.urgency {
+        case .fading: .red
+        case .peak: .accentColor
+        case nil: Color.inkMuted
+        }
+    }
+}
+
+/// A filled terracotta button, or a quiet one while the bag is still resting, as on the website.
+private struct UpNextButtonStyle: ViewModifier {
+    let isQuiet: Bool
+
+    func body(content: Content) -> some View {
+        if isQuiet {
+            content.buttonStyle(.bordered)
+        } else {
+            content.buttonStyle(.borderedProminent).tint(.accentFill)
+        }
+    }
+}
+
+/// A bag in a list, like the website's bag card: name, roaster and origin, tasting notes, and days rested on the right.
 struct BagRow: View {
     let bag: Bag
     @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At accessibility sizes the photo goes above the text so names don't break mid-word.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
             BagPhoto(bag: bag, cornerRadius: 8)
                 .frame(width: thumbnail, height: thumbnail)
                 .overlay(alignment: .bottomTrailing) {
@@ -189,49 +312,85 @@ struct BagRow: View {
                         .offset(x: 4, y: 4)
                 }
                 .accessibilityHidden(true)
-            // Status sits on the trailing edge when it fits, and below the name when it doesn't.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    details(withSummary: false)
-                    Spacer(minLength: 0)
-                    summary
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(bag.title)
+                    .brandFont(.headline)
+                    .accessibilityIdentifier("bag-title")
+                let subtitle = BagStatus.subtitle(for: bag)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .brandFont(.subheadline)
+                        .foregroundStyle(Color.inkMuted)
                 }
-                details(withSummary: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !bag.tastingNotes.isEmpty {
+                    FlowLayout(spacing: 4) {
+                        ForEach(bag.tastingNotes.prefix(3)) { NoteChip(tag: $0, isCompact: true) }
+                    }
+                    .padding(.top, 2)
+                    .accessibilityElement(children: .combine)
+                }
+                if let status = statusLine {
+                    Text(status)
+                        .brandFont(.footnote)
+                        .foregroundStyle(Color.inkMuted)
+                }
+                // At accessibility sizes the numeral would squeeze the name, so it joins the text.
+                if typeSize.isAccessibilitySize { RestDays(bag: bag, isInline: true) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
         }
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + thumbnail + 12 }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + (typeSize.isAccessibilitySize ? 0 : thumbnail + 12) }
     }
 
-    private func details(withSummary: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(bag.title)
-                .brandFont(.headline)
-                .accessibilityIdentifier("bag-title")
-            let subtitle = BagStatus.subtitle(for: bag)
-            if !subtitle.isEmpty {
-                Text(subtitle)
-                    .brandFont(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            if withSummary { summary }
-        }
-        .fixedSize(horizontal: !withSummary, vertical: false)
-    }
-
-    @ViewBuilder private var summary: some View {
-        if let summary = BagStatus.summary(for: bag) {
-            Text(summary)
-                .brandFont(.subheadline, monospacedDigits: true)
-                .foregroundStyle(.secondary)
-                .fixedSize()
+    /// What the days number doesn't say: how long it's been open or frozen, where it is in its rest, or when it was finished.
+    private var statusLine: String? {
+        switch bag.state {
+        case .open, .frozen: BagStatus.summary(for: bag)
+        case .sealed: RestQueue.upNextReason(for: bag)?.text
+        case .empty: bag.emptiedOn.flatMap(LocalDate.parse).map { String(localized: "Finished \($0.formatted(.dateTime.month().day()))") }
         }
     }
 }
 
-private extension View {
+/// The days-rested numeral and its "days" label (DESIGN.md's Rest Days counter). Nothing when the roast date is unknown.
+struct RestDays: View {
+    let bag: Bag
+    /// One line ("32 days rested") for accessibility text sizes.
+    var isInline = false
+
+    var body: some View {
+        if let days = bag.daysRested, bag.state != .empty {
+            if isInline {
+                Text(days == 1 ? "1 day rested" : "\(days) days rested")
+                    .brandFont(.subheadline, weight: .semibold)
+            } else {
+                numeral(days)
+            }
+        }
+    }
+
+    private func numeral(_ days: Int) -> some View {
+        Group {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(days, format: .number)
+                    .brandFont(.title3, weight: .bold, monospacedDigits: true)
+                Text(days == 1 ? "day" : "days")
+                    .brandFont(.caption)
+                    .foregroundStyle(Color.inkMuted)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(days == 1 ? "1 day rested" : "\(days) days rested")
+        }
+    }
+}
+
+extension View {
     /// The bag's main next step on a leading swipe, the rest on a trailing swipe, and all of them on a long press.
     func bagActions(for bag: Bag) -> some View {
         let actions = BagAction.available(for: bag.state)

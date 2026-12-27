@@ -98,6 +98,10 @@ extension APIClient {
         try await send(.get, "account")
     }
 
+    func stats() async throws(APIError) -> QueueStats {
+        try await send(.get, "stats")
+    }
+
     func settings() async throws(APIError) -> AccountSettings {
         try await send(.get, "settings")
     }
@@ -248,5 +252,10 @@ nonisolated enum LocalDate {
 
     static func string(from date: Date, timeZone: TimeZone = .current) -> String {
         date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
+    }
+
+    /// A `YYYY-MM-DD` date from the API as midnight on that day here.
+    static func parse(_ value: String) -> Date? {
+        try? Date(value, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
     }
 }

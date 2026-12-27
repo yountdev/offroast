@@ -3,7 +3,7 @@ import SwiftUI
 /// App and account settings. The font is stored on the device; the rest are account settings shared with the website.
 struct SettingsView: View {
     @Environment(SessionStore.self) private var session
-    @Environment(\.dismiss) private var dismiss
+    @Environment(BagStore.self) private var store
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
 
     @State private var settings: AccountSettings?
@@ -13,67 +13,53 @@ struct SettingsView: View {
     @State private var isConfirmingSignOut = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section {
-                        Picker("Font", selection: $typeface) {
-                            ForEach(Typeface.allCases) { face in
-                                Text(face.title)
-                                    .environment(\.typeface, face)
-                                    .brandFont(.body)
-                                    .tag(face)
+        Form {
+            Group {
+                Section {
+                    Picker("Font", selection: $typeface) {
+                        ForEach(Typeface.allCases) { face in
+                            Text(face.title)
+                                .environment(\.typeface, face)
+                                .brandFont(.body)
+                                .tag(face)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("Font")
+                } footer: {
+                    Text("Schibsted Grotesk is the Off Roast typeface. System uses your iPhone's font.")
+                }
+
+                coffeeSection
+
+                Section("Account") {
+                    if let account {
+                        LabeledContent("Email", value: account.email)
+                        LabeledContent("Time Zone", value: account.timeZone.replacing("_", with: " "))
+                    }
+                    Button("Sign Out", role: .destructive) { isConfirmingSignOut = true }
+                        .confirmationDialog("Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
+                            Button("Sign Out", role: .destructive) {
+                                Task { await session.signOut() }
                             }
                         }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
-                    } header: {
-                        Text("Font")
-                    } footer: {
-                        Text("Schibsted Grotesk is the Off Roast typeface. System uses your iPhone's font.")
-                    }
-
-                    coffeeSection
-
-                    Section("Account") {
-                        if let account {
-                            LabeledContent("Email", value: account.email)
-                            LabeledContent("Time Zone", value: account.timeZone.replacing("_", with: " "))
-                        }
-                        Button("Sign Out", role: .destructive) { isConfirmingSignOut = true }
-                            .confirmationDialog("Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
-                                Button("Sign Out", role: .destructive) {
-                                    Task {
-                                        await session.signOut()
-                                        dismiss()
-                                    }
-                                }
-                            }
-                    }
-
-                    Section {
-                        Link("Help", destination: APIClient.configuredBaseURL.appending(path: "help"))
-                        Link("Privacy", destination: APIClient.configuredBaseURL.appending(path: "privacy"))
-                        LabeledContent("Version", value: Self.version)
-                    } footer: {
-                        Text("Restoring deleted bags, rest windows and lists are on the website for now.")
-                    }
                 }
-                .warmRows()
-            }
-            .warmBackground()
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+
+                Section {
+                    Link("Help", destination: APIClient.configuredBaseURL.appending(path: "help"))
+                    Link("Privacy", destination: APIClient.configuredBaseURL.appending(path: "privacy"))
+                    LabeledContent("Version", value: Self.version)
+                } footer: {
+                    Text("Restoring deleted bags, rest windows and lists are on the website for now.")
                 }
             }
-            .task { await load() }
+            .warmRows()
         }
-        // The sheet takes the face live, since it sits outside the root's environment once presented.
-        .environment(\.typeface, typeface)
-        .brandFont(.body)
+        .warmBackground()
+        .navigationTitle("Settings")
+        .task { await load() }
     }
 
     @ViewBuilder private var coffeeSection: some View {
@@ -139,6 +125,7 @@ struct SettingsView: View {
                 let saved = try await session.client.updateSettings(change)
                 // A stepper can send several changes in a row; keep what's on screen if it moved on.
                 if settings == nil { settings = saved }
+                store.settingsChanged(saved)
             } catch {
                 settings = before
                 saveError = error.localizedDescription

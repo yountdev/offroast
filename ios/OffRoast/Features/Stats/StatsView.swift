@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// The Stats tab: what's on hand and how long it lasts, bags by state, and roasters.
+struct StatsView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var onHand: [Bag] { store.bags.filter(\.isOnHand) }
+
+    var body: some View {
+        List {
+            Group {
+                Section {
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    layout {
+                        stat(Text(onHand.count, format: .number), label: onHand.count == 1 ? "bag on hand" : "bags on hand")
+                        if !typeSize.isAccessibilitySize { Spacer() }
+                        stat(Text(grams), label: "on hand")
+                        if !typeSize.isAccessibilitySize { Spacer() }
+                        stat(Text(runway), label: "of coffee")
+                    }
+                    .padding(.vertical, 6)
+                } footer: {
+                    if let weekly = store.stats?.settings.weeklyGrams {
+                        Text("At \(weekly) g a week. Change it in Settings.")
+                    }
+                }
+
+                Section("By State") {
+                    ForEach([BagState.open, .sealed, .frozen, .empty], id: \.self) { state in
+                        LabeledContent {
+                            Text(store.bags.filter { $0.state == state }.count, format: .number)
+                                .monospacedDigit()
+                        } label: {
+                            Label {
+                                Text(state.title)
+                            } icon: {
+                                StateDot(state: state)
+                            }
+                        }
+                    }
+                }
+
+                if let roasters = store.stats?.roasters, !roasters.isEmpty {
+                    Section("Roasters") {
+                        ForEach(roasters.sorted { $0.total > $1.total }) { roaster in
+                            LabeledContent(roaster.name) {
+                                Text(roaster.total == 1 ? "1 bag" : "\(roaster.total) bags")
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .navigationTitle("Stats")
+        .refreshable {
+            do throws(APIError) {
+                try await store.sync(using: session.client)
+            } catch {
+                session.handle(error)
+            }
+        }
+    }
+
+    private var grams: String {
+        let total = onHand.reduce(0) { $0 + $1.amountG }
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+        return total >= 1000
+            ? Measurement(value: Double(total) / 1000, unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: style))
+            : Measurement(value: Double(total), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: style))
+    }
+
+    private var runway: String {
+        let total = onHand.reduce(0) { $0 + $1.amountG }
+        guard let weekly = store.stats?.settings.weeklyGrams, weekly > 0, total > 0 else { return "–" }
+        let weeks = max(1, Int((Double(total) / Double(weekly)).rounded()))
+        return weeks == 1 ? String(localized: "~1 wk") : String(localized: "~\(weeks) wk")
+    }
+
+    private func stat(_ value: Text, label: LocalizedStringResource) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            value
+                .brandFont(.title2, weight: .bold)
+                .fixedSize()
+            Text(label)
+                .brandFont(.footnote)
+                .foregroundStyle(Color.inkMuted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

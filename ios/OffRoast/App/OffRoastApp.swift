@@ -63,7 +63,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if session.isSignedIn {
-                BagListView()
+                MainTabView()
             } else {
                 SignInView()
             }

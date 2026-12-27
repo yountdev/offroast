@@ -12,6 +12,8 @@ final class BagStore {
     private(set) var lastSynced: Date?
     /// The last sync couldn't reach the server, so everything shown is from the cache.
     private(set) var isOffline = false
+    /// The Queue summary and account settings, from the last sync.
+    private(set) var stats: QueueStats?
 
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let defaults: UserDefaults
@@ -19,11 +21,13 @@ final class BagStore {
 
     private static let cursorKey = "syncCursor"
     private static let lastSyncedKey = "lastSynced"
+    private static let statsKey = "stats"
 
     init(context: ModelContext, defaults: UserDefaults = .standard) {
         self.context = context
         self.defaults = defaults
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
+        stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
         bags = cached.compactMap(\.bag)
         hasLoaded = !bags.isEmpty
@@ -83,6 +87,8 @@ final class BagStore {
             try await refresh(using: client)
         }
         apply(changes)
+        // Totals and settings are cheap, and any change can move them.
+        if let fresh = try? await client.stats() { setStats(fresh) }
         defaults.set(changes.cursor, forKey: Self.cursorKey)
         let now = Date.now
         defaults.set(now, forKey: Self.lastSyncedKey)
@@ -118,6 +124,19 @@ final class BagStore {
         } catch {
             Log.app.error("Applying changes failed: \(error)")
         }
+    }
+
+    private func setStats(_ fresh: QueueStats) {
+        stats = fresh
+        defaults.set(try? APIClient.encoder.encode(fresh), forKey: Self.statsKey)
+    }
+
+    /// Settings just saved from the Settings tab, so the Queue reflects them before the next sync.
+    func settingsChanged(_ settings: AccountSettings) {
+        guard let stats else { return }
+        setStats(QueueStats(gramsOnHand: stats.gramsOnHand, bagsOnHand: stats.bagsOnHand, weeklyGrams: settings.weeklyGrams,
+                            runwayWeeks: settings.weeklyGrams > 0 ? Double(stats.gramsOnHand) / Double(settings.weeklyGrams) : nil,
+                            roasters: stats.roasters, settings: settings))
     }
 
     /// Saved notes for a bag, newest first, for showing before the network answers.
@@ -228,6 +247,8 @@ final class BagStore {
         hasLoaded = false
         defaults.removeObject(forKey: Self.cursorKey)
         defaults.removeObject(forKey: Self.lastSyncedKey)
+        defaults.removeObject(forKey: Self.statsKey)
+        stats = nil
         do {
             try context.delete(model: CachedBag.self)
             try context.delete(model: CachedNote.self)

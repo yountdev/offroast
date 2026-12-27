@@ -73,12 +73,14 @@ struct TastingNotesSection: View {
 
 struct NoteChip: View {
     let tag: Tag
+    /// The smaller size used in list rows.
+    var isCompact = false
 
     var body: some View {
         Text(tag.name)
-            .brandFont(.subheadline)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .brandFont(isCompact ? .caption : .subheadline)
+            .padding(.horizontal, isCompact ? 6 : 10)
+            .padding(.vertical, isCompact ? 2 : 5)
             // DESIGN.md chips are small rounded rectangles, not pills.
             .background(tag.familyColor.opacity(0.18), in: .rect(cornerRadius: 4))
             .contentShape(.rect(cornerRadius: 4))

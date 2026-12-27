@@ -20,9 +20,10 @@ nonisolated enum BagStatus {
     }
 
     static func subtitle(for bag: Bag) -> String {
+        // Slashes, like the website's "Roaster / Origin" line.
         [bag.roaster?.name, bag.origin?.name, bag.caffeine == .regular ? nil : bag.caffeine.title]
             .compactMap(\.self)
-            .formatted(.list(type: .and, width: .narrow))
+            .joined(separator: " / ")
     }
 }
 

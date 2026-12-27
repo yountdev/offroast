@@ -11,7 +11,7 @@ final class BagActionsUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
-        XCTAssertTrue(app.navigationBars["Bags"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Queue"].waitForExistence(timeout: 10))
     }
 
     @MainActor

@@ -22,3 +22,20 @@ nonisolated struct Account: Decodable, Sendable {
     let email: String
     let timeZone: String
 }
+
+/// `GET /stats`: what's on hand, how long it lasts, and the account settings.
+nonisolated struct QueueStats: Codable, Equatable, Sendable {
+    let gramsOnHand: Int
+    let bagsOnHand: Int
+    let weeklyGrams: Int
+    let runwayWeeks: Double?
+    let roasters: [RoasterCount]
+    let settings: AccountSettings
+
+    nonisolated struct RoasterCount: Codable, Equatable, Identifiable, Sendable {
+        let id: Int
+        let name: String
+        let counts: [String: Int]
+        let total: Int
+    }
+}
