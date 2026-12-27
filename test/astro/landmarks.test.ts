@@ -1,6 +1,7 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, expect, test, vi } from "vitest";
+import { setPageMode } from "../../src/lib/auth/users";
 
 vi.mock("cloudflare:workers", () => ({
   env: {
@@ -101,6 +102,29 @@ test("Landing renders skip link and focusable main", async () => {
   });
   expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
   expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+});
+
+test("PublicHeader renders Demo as a quiet button beside Create account when sign-ups are open", async () => {
+  const homeReq = new Request("https://offroast.example/");
+  setPageMode(homeReq, "open");
+  const homeHtml = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: homeReq,
+  });
+  expect(homeHtml).toMatch(/<a[^>]+href="\/demo"[^>]+class="[^"]*action quiet[^"]*"[^>]*>Demo<\/a>/);
+  expect(homeHtml).toMatch(/<a[^>]+href="\/signup"[^>]+class="[^"]*action[^"]*"[^>]*>Create account<\/a>/);
+  expect(homeHtml).toContain("data-site-menu");
+  expect(homeHtml).not.toContain('href="/help"');
+  expect(homeHtml).not.toContain('href="/changelog"');
+
+  const signupReq = new Request("https://offroast.example/signup");
+  setPageMode(signupReq, "open");
+  const signupHtml = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: signupReq,
+  });
+  expect(signupHtml).not.toContain("action quiet");
+  expect(signupHtml).toMatch(/<a[^>]+href="\/demo"[^>]+class="[^"]*action[^"]*"[^>]*>Try the demo<\/a>/);
 });
 
 test("PublicHeader omits Help and Changelog links and hides the mobile menu when sign-ups are closed", async () => {

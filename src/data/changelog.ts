@@ -6,7 +6,7 @@ export interface ChangelogHighlight {
 }
 
 /** Links that open without an account. Everything else leads signed-out visitors to sign-in. */
-export const opensSignedOut = (href: string) => /^\/(?:help|demo|changelog|privacy|terms)(?:[/#?]|$)/.test(href);
+export const opensSignedOut = (href: string) => /^\/(?:help|demo|signup|changelog|privacy|terms)(?:[/#?]|$)/.test(href);
 
 export interface ChangelogEntry {
   /** Stable identifier (YYYY-MM-DD or YYYY-MM-DD-slug), newest first. */
@@ -25,8 +25,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-27",
     date: "2026-12-27",
-    title: "Browsing History and Stats",
+    title: "Off Roast is open to everyone",
     highlights: [
+      {
+        lead: "Create an account",
+        body: "Sign up with your email address. You can keep the bags you added in the demo now or import them later from Account settings.",
+        href: "/signup",
+        linkLabel: "Sign up",
+      },
       {
         lead: "History shows 50 bags per page",
         body: "Search and filters still cover your whole collection.",
@@ -38,12 +44,6 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Select a chart row, slice or tasting note to see those bags in History.",
         href: "/stats",
         linkLabel: "Open Stats",
-      },
-      {
-        lead: "Keep the bags you add in the demo",
-        body: "Bring them along when you create an account, or import them later from Account settings.",
-        href: "/demo",
-        linkLabel: "Open demo",
       },
     ],
     improvements: [
