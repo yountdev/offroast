@@ -11,9 +11,9 @@
   html, body { margin: 0; }
   #art { height: 1600px; position: relative; overflow: hidden; font-family: "Schibsted"; }
   svg { position: absolute; inset: 0; }
-  .label { position: absolute; left: 60px; right: 60px; top: 280px; text-align: center; }
-  .name { font-weight: 800; font-size: 122px; line-height: 0.98; letter-spacing: -0.02em; }
-  .country { margin-top: 26px; font-weight: 600; font-size: 42px; letter-spacing: 0.42em; padding-left: 0.42em; }
+  .label { position: absolute; left: 70px; right: 70px; top: 255px; text-align: center; }
+  .name { font-weight: 800; font-size: 156px; line-height: 0.96; letter-spacing: -0.025em; white-space: nowrap; }
+  .country { margin-top: 30px; font-weight: 650; font-size: 52px; letter-spacing: 0.4em; padding-left: 0.4em; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -22,7 +22,6 @@
   // bag.html?name=Huye%20Mountain&country=Rwanda&bg=f3da81&ink=0a2460&a=cf3934&b=06296e&scene=mountain
   const q = new URLSearchParams(location.search);
   const W = Number(q.get("w") || 800);  // match the bag's front panel: 1600 x its width/height ratio
-  const X = (v) => Math.round(v * W / 800);
   const c = (k, d) => "#" + (q.get(k) || d);
   const art = document.getElementById("art");
   art.style.width = W + "px";
@@ -33,21 +32,60 @@
   const [first, ...rest] = (q.get("name") || "Huye Mountain").split(" ");
   art.querySelector(".name").innerHTML = rest.length ? `${first}<br>${rest.join(" ")}` : first;
   art.querySelector(".country").textContent = (q.get("country") || "Rwanda").toUpperCase();
-  const A = c("a", "cf3934"), B = c("b", "06296e"), C = c("c", "") ;
+  const A = c("a", "cf3934"), B = c("b", "06296e"), C = c("c", "f6ead0"), BG = c("bg", "f3da81");
+  const mid = W / 2;
+  const leaf = (x, y, rot, len, fill) =>
+    `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M0 0 C ${len*0.25} ${-len*0.24}, ${len*0.75} ${-len*0.24}, ${len} 0 C ${len*0.75} ${len*0.24}, ${len*0.25} ${len*0.24}, 0 0 Z" fill="${fill}"/><path d="M${len*0.06} 0 L ${len*0.9} 0" stroke="${BG}" stroke-width="6" stroke-linecap="round" opacity="0.55"/></g>`;
+  const bean = (x, y, rot, fill) =>
+    `<g transform="translate(${x} ${y}) rotate(${rot})"><ellipse rx="44" ry="62" fill="${fill}"/><path d="M-4 -52 C 18 -20, -18 20, 4 52" stroke="${BG}" stroke-width="8" fill="none" stroke-linecap="round"/></g>`;
   const scenes = {
-    mountain: `<circle cx="${X(576)}" cy="802" r="136" fill="${A}"/>
-      <path d="M${X(0)} 1215 C ${X(120)} 1120, ${X(260)} 960, ${X(340)} 838 Q ${X(362)} 806, ${X(384)} 826 C ${X(470)} 930, ${X(660)} 1120, ${X(800)} 1255 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
-    hills: `<circle cx="${X(230)}" cy="860" r="110" fill="${A}"/>
-      <path d="M${X(0)} 1080 C ${X(180)} 960, ${X(380)} 980, ${X(520)} 1050 C ${X(640)} 1110, ${X(720)} 1090, ${X(800)} 1040 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${C}"/>
-      <path d="M${X(0)} 1260 C ${X(160)} 1170, ${X(330)} 1160, ${X(470)} 1220 C ${X(600)} 1275, ${X(700)} 1250, ${X(800)} 1200 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
-    waves: `<path d="M${X(0)} 940 C ${X(130)} 890, ${X(270)} 890, ${X(400)} 940 S ${X(670)} 990, ${X(800)} 940 L ${X(800)} 1010 C ${X(670)} 1060, ${X(530)} 1060, ${X(400)} 1010 S ${X(130)} 960, ${X(0)} 1010 Z" fill="${A}"/>
-      <path d="M${X(0)} 1080 C ${X(130)} 1030, ${X(270)} 1030, ${X(400)} 1080 S ${X(670)} 1130, ${X(800)} 1080 L ${X(800)} 1150 C ${X(670)} 1200, ${X(530)} 1200, ${X(400)} 1150 S ${X(130)} 1100, ${X(0)} 1150 Z" fill="${C}"/>
-      <path d="M${X(0)} 1220 C ${X(130)} 1170, ${X(270)} 1170, ${X(400)} 1220 S ${X(670)} 1270, ${X(800)} 1220 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
-    terraces: `<circle cx="${X(590)}" cy="800" r="100" fill="${A}"/>
-      <path d="M${X(0)} 1010 L ${X(260)} 1010 L ${X(260)} 1080 L ${X(520)} 1080 L ${X(520)} 1150 L ${X(800)} 1150 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${C}"/>
-      <path d="M${X(0)} 1180 L ${X(180)} 1180 L ${X(180)} 1250 L ${X(420)} 1250 L ${X(420)} 1320 L ${X(800)} 1320 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
+    // big mountain and sun
+    mountain: `<circle cx="${W*0.72}" cy="830" r="140" fill="${A}"/>
+      <path d="M0 1240 C ${W*0.15} 1140, ${W*0.32} 980, ${W*0.42} 860 Q ${W*0.452} 826, ${W*0.48} 850 C ${W*0.59} 950, ${W*0.82} 1150, ${W} 1280 L ${W} 1600 L 0 1600 Z" fill="${B}"/>`,
+    // a coffee branch with cherries growing in from the lower right
+    branch: `<path d="M${W+20} 1600 C ${W*0.8} 1380, ${W*0.62} 1150, ${W*0.38} 900" stroke="${B}" stroke-width="22" fill="none" stroke-linecap="round"/>
+      ${leaf(W*0.86, 1420, -150, 390, B)}${leaf(W*0.8, 1340, -40, 360, C)}${leaf(W*0.66, 1200, -165, 390, C)}
+      ${leaf(W*0.62, 1150, -25, 340, B)}${leaf(W*0.5, 1030, -150, 320, B)}${leaf(W*0.42, 940, -60, 260, C)}
+      ${leaf(W*0.38, 900, -120, 220, B)}
+      <circle cx="${W*0.72}" cy="1290" r="44" fill="${A}"/><circle cx="${W*0.775}" cy="1250" r="40" fill="${A}"/><circle cx="${W*0.7}" cy="1215" r="36" fill="${A}"/>
+      <circle cx="${W*0.53}" cy="1080" r="38" fill="${A}"/><circle cx="${W*0.58}" cy="1045" r="34" fill="${A}"/>`,
+    // nested arches rising from the bottom
+    arches: [W*0.5, W*0.39, W*0.28, W*0.17].map((r, i) =>
+      `<path d="M${mid - r} 1600 L ${mid - r} ${1600 - r*0.55} A ${r} ${r} 0 0 1 ${mid + r} ${1600 - r*0.55} L ${mid + r} 1600 Z" fill="${[B, C, A, BG][i]}"/>`).join(""),
+    // bold diagonal bands
+    stripes: [0, 1, 2, 3].map(i =>
+      `<path d="M0 ${960 + i*150} L ${W} ${760 + i*150} L ${W} ${860 + i*150} L 0 ${1060 + i*150} Z" fill="${[A, C, B, A][i]}"/>`).join("") +
+      `<path d="M0 1510 L ${W} 1310 L ${W} 1600 L 0 1600 Z" fill="${B}"/>`,
+    // one big blossom and a bud
+    blossom: (() => {
+      const flower = (x, y, r, petal, core) => [0, 60, 120, 180, 240, 300].map(a =>
+        `<ellipse cx="${x}" cy="${y - r*0.55}" rx="${r*0.32}" ry="${r*0.55}" fill="${petal}" transform="rotate(${a} ${x} ${y})"/>`).join("") +
+        `<circle cx="${x}" cy="${y}" r="${r*0.2}" fill="${core}"/>`;
+      return `<path d="M${W*0.36} 1600 C ${W*0.38} 1400, ${W*0.4} 1300, ${W*0.4} 1160" stroke="${B}" stroke-width="14" fill="none"/>
+        ${leaf(W*0.39, 1380, -30, 220, B)}${leaf(W*0.39, 1450, -160, 200, B)}
+        ${flower(W*0.4, 1080, 300, A, C)}${flower(W*0.78, 1360, 150, C, A)}
+        <path d="M${W*0.78} 1600 L ${W*0.78} 1440" stroke="${B}" stroke-width="10"/>`;
+    })(),
+    // a field of coffee beans
+    beans: (() => {
+      let out = `<rect x="0" y="1010" width="${W}" height="590" fill="${C}"/>`;
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) {
+        const x = (k + (r % 2) * 0.5) * W / 6 - 20, y = 1080 + r * 125;
+        out += bean(x, y, (r * 37 + k * 23) % 60 - 30, (r + k) % 3 === 0 ? A : B);
+      }
+      return out;
+    })(),
+    // three rolling wave bands
+    waves: [0, 1, 2].map(i => {
+      const y = 940 + i * 140, last = i === 2;
+      return `<path d="M0 ${y} C ${W*0.16} ${y-50}, ${W*0.34} ${y-50}, ${W*0.5} ${y} S ${W*0.84} ${y+50}, ${W} ${y} ${last ? `L ${W} 1600 L 0 1600` : `L ${W} ${y+72} C ${W*0.84} ${y+122}, ${W*0.66} ${y+122}, ${W*0.5} ${y+72} S ${W*0.16} ${y+22}, 0 ${y+72}`} Z" fill="${[A, C, B][i]}"/>`;
+    }).join(""),
   };
   svg.innerHTML = scenes[q.get("scene") || "mountain"];
+  // Shrink long names until every line fits inside the margins.
+  const nameEl = art.querySelector(".name"), box = art.querySelector(".label");
+  let size = 156;
+  while (nameEl.scrollWidth > box.clientWidth && size > 80) { size -= 4; nameEl.style.fontSize = size + "px"; }
 </script>
 </body>
 </html>
