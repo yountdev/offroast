@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
-import type { Bag } from "../src/lib/db/bags";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { OWNER_ID } from "../src/lib/auth/users";
+import { createBag, listBagAnchorYears, listBags, listBagsByAnchorYear, type Bag } from "../src/lib/db/bags";
 import { availableRewindYears, buildRewind, buildRewindReceipt, formatRewindText, hasRewindHistory, isRewindSeason, pastRewindYears, rewindYearFor } from "../src/lib/rewind";
+import { loadRewind } from "../src/views/Rewind";
+import { localD1 } from "./helpers/d1";
 
 let nextId = 1;
 function makeBag(overrides: Partial<Bag> = {}): Bag {
@@ -242,6 +245,23 @@ describe("Off Roast Rewind", () => {
     expect(current.highlights.longestRestedBag).toMatchObject({ id: 2, metric: "400 days" });
     expect(current.avgDaysRested).toBe(390);
   });
+
+  it("merges currentYear, deduplicates, and sorts descending when precomputed availableYears are passed", () => {
+    const report = buildRewind(
+      [makeBag({ id: 1, roast_date: "2025-05-01" })],
+      2025,
+      200,
+      2026,
+      true,
+      [2024, 2025, 2024, Number.NaN],
+    );
+    expect(report.availableYears).toEqual([2026, 2025, 2024]);
+    expect(report.totalBags).toBe(1);
+
+    const empty = buildRewind([], 2024, 200, 2026, true, []);
+    expect(empty.availableYears).toEqual([2026]);
+    expect(empty.totalBags).toBe(0);
+  });
 });
 
 describe("hasRewindHistory", () => {
@@ -304,5 +324,219 @@ describe("buildRewindReceipt", () => {
     expect(new Set(receipt.notes.slice(0, 3).map((note) => note.family)).size).toBe(3);
     expect(receipt.totals.map((l) => l.label)).toEqual(["Total coffee"]);
     expect(buildRewindReceipt(report, 306_200).totals.at(-1)).toEqual({ label: "Spent", value: "$3,062" });
+  });
+});
+
+function trackRowsRead(db: D1Database) {
+  let rowsRead = 0;
+  const record = (res: unknown) => {
+    const meta = (res as { meta?: { rows_read?: number } } | null)?.meta;
+    if (typeof meta?.rows_read === "number") rowsRead += meta.rows_read;
+  };
+  const wrapStmt = (stmt: D1PreparedStatement): D1PreparedStatement =>
+    new Proxy(stmt, {
+      get(target, prop, receiver) {
+        if (prop === "bind") {
+          return (...values: unknown[]) => wrapStmt(target.bind(...values));
+        }
+        if (prop === "all" || prop === "run") {
+          return async () => {
+            const res = await (target[prop] as () => Promise<D1Result>)();
+            record(res);
+            return res;
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  const tracked = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === "prepare") {
+        return (query: string) => wrapStmt(target.prepare(query));
+      }
+      if (prop === "batch") {
+        return async <T = unknown>(statements: D1PreparedStatement[]) => {
+          const results = await target.batch<T>(statements);
+          for (const res of results) record(res);
+          return results;
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return {
+    db: tracked,
+    get rowsRead() {
+      return rowsRead;
+    },
+    reset() {
+      rowsRead = 0;
+    },
+  };
+}
+
+describe("loadRewind (D1)", () => {
+  const TODAY = "2026-12-15";
+  let d1: Awaited<ReturnType<typeof localD1>>;
+
+  beforeAll(async () => {
+    d1 = await localD1();
+  });
+
+  beforeEach(async () => {
+    await d1.reset();
+  });
+
+  afterAll(() => d1.dispose());
+
+  it("matches full-history buildRewind across multi-year history, null/non-ISO roast_date fallback, Dec 31 created_at, and empty years", async () => {
+    const baseBag = {
+      state: "empty" as const,
+      caffeine: "regular" as const,
+      decaf_method: null,
+      low_caf_reason: null,
+      product_url: null,
+      region: null,
+      producer: null,
+      farm: null,
+      amount_g: 250,
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      processing: ["Washed"],
+      varietals: ["Pink Bourbon"],
+      tasting_notes: ["Jasmine", "Peach"],
+      frozen: false,
+      roaster: "Sey",
+      origin: "Colombia",
+    };
+
+    const b2024 = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2024 Lot", roast_date: "2024-07-15" }, TODAY);
+    await d1.db
+      .prepare("INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, '2024-08-01', '2024-08-20', 'sealed')")
+      .bind(OWNER_ID, b2024.id)
+      .run();
+
+    await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2025 Normal", roast_date: "2025-03-10", roaster: "April", origin: "Ethiopia" }, TODAY);
+
+    const b2025Dec31 = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2025 Null Roast Dec 31", roast_date: null }, TODAY);
+    await d1.db
+      .prepare("UPDATE bags SET created_at = '2025-12-31 23:59:59' WHERE id = ?")
+      .bind(b2025Dec31.id)
+      .run();
+
+    const b2025NonIso = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2025 Non-ISO Roast", roast_date: null }, TODAY);
+    await d1.db
+      .prepare("UPDATE bags SET roast_date = 'spring-2025', created_at = '2025-08-20 12:00:00' WHERE id = ?")
+      .bind(b2025NonIso.id)
+      .run();
+
+    const b2025CrossYear = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2025 Roasted Logged 2026", roast_date: "2025-12-31" }, TODAY);
+    await d1.db
+      .prepare("UPDATE bags SET created_at = '2026-01-02 09:00:00' WHERE id = ?")
+      .bind(b2025CrossYear.id)
+      .run();
+
+    const b2026 = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2026 Lot", roast_date: "2026-06-01", state: "open" }, TODAY);
+    await d1.db
+      .prepare("INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, '2026-06-10', '2026-06-25', 'open')")
+      .bind(OWNER_ID, b2026.id)
+      .run();
+
+    const b2026Dec31 = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "2026 Null Roast Dec 31", roast_date: null }, TODAY);
+    await d1.db
+      .prepare("UPDATE bags SET created_at = '2026-12-31 23:59:59' WHERE id = ?")
+      .bind(b2026Dec31.id)
+      .run();
+
+    expect(await listBagAnchorYears(d1.db, OWNER_ID)).toEqual([2026, 2025, 2024]);
+    expect((await listBagsByAnchorYear(d1.db, OWNER_ID, 2025, TODAY)).map((b) => b.name).sort()).toEqual([
+      "2025 Non-ISO Roast",
+      "2025 Normal",
+      "2025 Null Roast Dec 31",
+      "2025 Roasted Logged 2026",
+    ]);
+
+    const allBags = await listBags(d1.db, OWNER_ID, {}, TODAY);
+    for (const year of [2026, 2025, 2024, 2023]) {
+      const actual = (await loadRewind(d1.db, OWNER_ID, TODAY, String(year), 200, false, true)).report;
+      const expected = buildRewind(allBags, year, 200, 2026, true);
+      expect(actual, `year ${year}`).toEqual(expected);
+    }
+  });
+
+  it("handles a user with zero bags and still includes currentYear in availableYears", async () => {
+    const actual = (await loadRewind(d1.db, OWNER_ID, TODAY, "2026", 200, false, true)).report;
+    const expected = buildRewind([], 2026, 200, 2026, true);
+    expect(actual).toEqual(expected);
+    expect(actual.availableYears).toEqual([2026]);
+  });
+
+  it("reads far fewer D1 rows than full-history listBags across multi-year fixtures with tags and freezes", async () => {
+    await d1.db.batch([
+      d1.db.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      d1.db.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Ethiopia')").bind(OWNER_ID),
+      d1.db.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
+      d1.db.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Heirloom')").bind(OWNER_ID),
+      d1.db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Jasmine', 'pink')").bind(OWNER_ID),
+      d1.db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Bergamot', 'yellow')").bind(OWNER_ID),
+    ]);
+    const roasterId = ((await d1.db.prepare("SELECT id FROM roasters WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!).id;
+    const originId = ((await d1.db.prepare("SELECT id FROM origins WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!).id;
+    const tagIds = (await d1.db.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()).results.map((r) => r.id);
+
+    const years = [2022, 2023, 2024, 2025, 2026];
+    const bagsPerYear = 20;
+    const insertBags: D1PreparedStatement[] = [];
+    for (const year of years) {
+      for (let i = 0; i < bagsPerYear; i++) {
+        const month = String((i % 12) + 1).padStart(2, "0");
+        const day = String((i % 25) + 1).padStart(2, "0");
+        insertBags.push(
+          d1.db
+            .prepare("INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date) VALUES (?, ?, 'empty', ?, ?, 250, ?)")
+            .bind(OWNER_ID, `Coffee ${year}-${i}`, roasterId, originId, `${year}-${month}-${day}`),
+        );
+      }
+    }
+    const bagResults = await d1.db.batch(insertBags);
+
+    const childInserts: D1PreparedStatement[] = [];
+    bagResults.forEach((res, idx) => {
+      const bagId = res.meta.last_row_id;
+      const year = years[Math.floor(idx / bagsPerYear)];
+      for (const [pos, tagId] of tagIds.entries()) {
+        childInserts.push(
+          d1.db
+            .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id, position) VALUES (?, ?, ?, ?)")
+            .bind(OWNER_ID, bagId, tagId, pos),
+        );
+      }
+      if (idx % 3 === 0) {
+        childInserts.push(
+          d1.db
+            .prepare("INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, ?, ?, 'sealed')")
+            .bind(OWNER_ID, bagId, `${year}-05-01`, `${year}-05-15`),
+        );
+      }
+    });
+    await d1.db.batch(childInserts);
+
+    const tracker = trackRowsRead(d1.db);
+
+    const fullBags = await listBags(tracker.db, OWNER_ID, {}, TODAY);
+    const fullHistoryRowsRead = tracker.rowsRead;
+    const expected = buildRewind(fullBags, 2026, 200, 2026, true);
+
+    tracker.reset();
+    const scoped = (await loadRewind(tracker.db, OWNER_ID, TODAY, "2026", 200, false, true)).report;
+    const scopedRowsRead = tracker.rowsRead;
+
+    expect(scoped).toEqual(expected);
+    expect(fullHistoryRowsRead).toBeGreaterThan(0);
+    expect(scopedRowsRead).toBeGreaterThan(0);
+    expect(scopedRowsRead).toBeLessThan(fullHistoryRowsRead * 0.55);
   });
 });
