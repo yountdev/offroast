@@ -154,7 +154,7 @@ describe("api v1 email limit", () => {
     const start = Date.now();
     const saved = { ...env };
     let hits: number[] = [];
-    // What wrangler.jsonc sets up: 5 a minute.
+    // What cloudflare.config.ts sets up: 5 a minute.
     const limit = async () => {
       hits = [...hits.filter((t) => t > Date.now() - 60_000), Date.now()];
       return { success: hits.length <= 5 };

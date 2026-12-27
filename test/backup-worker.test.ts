@@ -1,9 +1,9 @@
 import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
 import { reorderDump, splitStatements } from "../scripts/restore/reorder-dump.mjs";
 import { dumpKeys, saveDump } from "../workers/backup/dump";
+import { appConfig, backupConfig, text } from "./helpers/config";
 
 const config = { accountId: "acc", databaseId: "db", token: "secret" };
 const DUMP = "PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE a (id INTEGER);\n";
@@ -348,11 +348,11 @@ it("runs head and put calls concurrently across keys", async () => {
 });
 
 it("backs up the database the app uses", () => {
-  const id = (file: string, key: string) => new RegExp(`"${key}": "([^"]+)"`).exec(readFileSync(file, "utf8"))?.[1];
-  const appDatabase = id("wrangler.jsonc", "database_id");
+  const appDatabase = appConfig().env.DB?.id;
   expect(appDatabase).toBeTruthy();
-  expect(id("workers/backup/wrangler.jsonc", "DATABASE_ID")).toBe(appDatabase);
-  expect(id("workers/backup/wrangler.jsonc", "database_id")).toBe(appDatabase);
+  expect(text(backupConfig(), "DATABASE_ID")).toBe(appDatabase);
+  expect(backupConfig().env.DB?.id).toBe(appDatabase);
+  expect(backupConfig().env.DB?.name).toBe(appConfig().env.DB?.name);
 });
 
 const EXPORT = `PRAGMA defer_foreign_keys=TRUE;

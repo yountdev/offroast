@@ -7,6 +7,7 @@ import { SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { isPreview, MEMBER_COOKIE, previewState } from "../src/lib/preview";
 import { MAX_COPIES } from "../src/lib/preview-app";
 import { onRequest } from "../src/middleware";
+import { appConfig } from "./helpers/config";
 
 const { env, withEnv } = vi.hoisted(() => ({
   env: {} as Record<string, unknown>,
@@ -297,10 +298,9 @@ test("only the exact flag, without a database, is a preview", () => {
 });
 
 test("the live site's config has no preview flag, and previews get nothing but the flag", () => {
-  const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, ""));
-  expect(config.vars).not.toHaveProperty("PREVIEW");
-  expect(config.d1_databases[0].binding).toBe("DB");
-  expect(config.previews).toEqual({ vars: { PREVIEW: "1" } });
+  expect(appConfig().env).not.toHaveProperty("PREVIEW");
+  expect(appConfig().env.DB?.type).toBe("d1");
+  expect(appConfig(true).env).toEqual({ PREVIEW: { type: "text", value: "1" }, ASSETS: { type: "assets" } });
 });
 
 test("the check job inspects the live build", () => {

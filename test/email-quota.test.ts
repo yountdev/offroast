@@ -290,7 +290,7 @@ test("reads the limits with the token in a header, and refuses bad answers", asy
 });
 
 test("the public Worker never sees the token", () => {
-  expect(readFileSync("src/worker.ts", "utf8") + readFileSync("wrangler.jsonc", "utf8")).not.toContain("EMAIL_LIMITS_TOKEN");
+  expect(readFileSync("src/worker.ts", "utf8") + readFileSync("cloudflare.config.ts", "utf8")).not.toContain("EMAIL_LIMITS_TOKEN");
 });
 
 test("says when to come back", () => {

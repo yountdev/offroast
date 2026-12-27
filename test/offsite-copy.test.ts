@@ -14,6 +14,7 @@ import { copyOffsite, planCopy, type OffsiteEnv } from "../workers/backup/offsit
 import { listRemovals, saveRemovals } from "../workers/backup/removals";
 import { tarWriter } from "../workers/backup/tar";
 import { localD1 } from "./helpers/d1";
+import { appConfig, backupConfig, text } from "./helpers/config";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
@@ -287,17 +288,16 @@ test("the photo bucket is never written to", () => {
 });
 
 test("both Workers are switched on together, for the same bucket", () => {
-  const files = ["wrangler.jsonc", "workers/backup/wrangler.jsonc"].map((file) => readFileSync(file, "utf8"));
   for (const name of ["OFFSITE", "B2_BUCKET_ID"]) {
-    const [app, backup] = files.map((text) => new RegExp(`"${name}": "([^"]*)"`).exec(text)?.[1]);
+    const [app, backup] = [appConfig(), backupConfig()].map((worker) => text(worker, name));
     expect(app).toBeDefined();
     expect(backup).toBe(app);
   }
 });
 
 test("everything is filled in while it's on", () => {
-  const [app, backup] = ["wrangler.jsonc", "workers/backup/wrangler.jsonc"].map((file) => readFileSync(file, "utf8")) as [string, string];
-  const value = (text: string, name: string) => new RegExp(`"${name}": "([^"]*)"`).exec(text)?.[1];
+  const [app, backup] = [appConfig(), backupConfig()];
+  const value = text;
   if (value(app, "OFFSITE") !== "1") return;
   expect(value(app, "B2_BUCKET_ID")).toMatch(/^[0-9a-f]{24}$/);
   for (const id of [value(app, "B2_CHECK_KEY_ID"), value(backup, "B2_UPLOAD_KEY_ID")]) expect(id).toMatch(/^[0-9A-Za-z]{25}$/);

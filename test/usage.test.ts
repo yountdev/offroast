@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { isReadOnly } from "../src/lib/limits";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
+import { backupConfig, crons } from "./helpers/config";
 
 let local: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => { local = await localD1(); });
@@ -98,5 +99,5 @@ it("tells the owner when usage can't be read", async () => {
 
 it("runs on the cron the Worker is deployed with", () => {
   const cron = /USAGE_CRON = "([^"]+)"/.exec(readFileSync("workers/backup/index.ts", "utf8"))?.[1];
-  expect(readFileSync("workers/backup/wrangler.jsonc", "utf8")).toContain(`"30 7 * * *", "${cron}"`);
+  expect(crons(backupConfig())).toEqual(["30 7 * * *", cron]);
 });
