@@ -174,6 +174,19 @@ export interface BagImageGuard {
   imageKey: string | null;
 }
 
+export interface StoreBagImageOptions {
+  usedBytes?: number;
+  defer?: (work: Promise<unknown>) => void;
+}
+
+export const imageBytesUsedQuery = (db: D1Database, userId: number, bagId: number) =>
+  db
+    .prepare(
+      `SELECT (SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
+            + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1) AS n`,
+    )
+    .bind(userId, bagId);
+
 export async function storeBagImageBytes(
   bucket: R2Bucket,
   db: D1Database,
@@ -183,6 +196,7 @@ export async function storeBagImageBytes(
   contentType: string,
   oldKey?: string | null,
   guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
   if (isHeif(original, rawType)) return { ok: false, reason: HEIF_REASON };
@@ -192,14 +206,8 @@ export async function storeBagImageBytes(
     return { ok: false, reason: "Image must be under 5 MB." };
   }
   const bytes = stripPhotoMetadata(original, rawType);
-  const used = await db
-    .prepare(
-      `SELECT (SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
-            + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1) AS n`,
-    )
-    .bind(userId, bagId)
-    .first<{ n: number }>();
-  if (used!.n + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
+  const usedBytes = options?.usedBytes ?? (await imageBytesUsedQuery(db, userId, bagId).first<{ n: number }>())!.n;
+  if (usedBytes + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
   // Random, because a deleted bag keeps its photo for 30 days and its id can go to a new bag.
   const key = `users/${userId}/images/bags/${bagId}-${crypto.randomUUID()}.${ext}`;
   try {
@@ -223,7 +231,9 @@ export async function storeBagImageBytes(
     return { ok: false, reason: "Bag changed while fetching photo." };
   }
   if (oldKey && oldKey !== key) {
-    await bucket.delete(oldKey).catch(() => {});
+    const cleanup = bucket.delete(oldKey).catch(() => {});
+    if (options?.defer) options.defer(cleanup);
+    else await cleanup;
   }
   return { ok: true, key };
 }
