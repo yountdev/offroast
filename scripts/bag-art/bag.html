@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face {
+    font-family: "Schibsted";
+    src: url("../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+    font-weight: 400 900;
+  }
+  html, body { margin: 0; }
+  #art { height: 1600px; position: relative; overflow: hidden; font-family: "Schibsted"; }
+  svg { position: absolute; inset: 0; }
+  .label { position: absolute; left: 60px; right: 60px; top: 280px; text-align: center; }
+  .name { font-weight: 800; font-size: 122px; line-height: 0.98; letter-spacing: -0.02em; }
+  .country { margin-top: 26px; font-weight: 600; font-size: 42px; letter-spacing: 0.42em; padding-left: 0.42em; }
+</style>
+</head>
+<body>
+<div id="art"><svg height="1600"></svg><div class="label"><div class="name"></div><div class="country"></div></div></div>
+<script>
+  // bag.html?name=Huye%20Mountain&country=Rwanda&bg=f3da81&ink=0a2460&a=cf3934&b=06296e&scene=mountain
+  const q = new URLSearchParams(location.search);
+  const W = Number(q.get("w") || 800);  // match the bag's front panel: 1600 x its width/height ratio
+  const X = (v) => Math.round(v * W / 800);
+  const c = (k, d) => "#" + (q.get(k) || d);
+  const art = document.getElementById("art");
+  art.style.width = W + "px";
+  const svg = art.querySelector("svg");
+  svg.setAttribute("width", W); svg.setAttribute("viewBox", `0 0 ${W} 1600`);
+  art.style.background = c("bg", "f3da81");
+  art.style.color = c("ink", "0a2460");
+  const [first, ...rest] = (q.get("name") || "Huye Mountain").split(" ");
+  art.querySelector(".name").innerHTML = rest.length ? `${first}<br>${rest.join(" ")}` : first;
+  art.querySelector(".country").textContent = (q.get("country") || "Rwanda").toUpperCase();
+  const A = c("a", "cf3934"), B = c("b", "06296e"), C = c("c", "") ;
+  const scenes = {
+    mountain: `<circle cx="${X(576)}" cy="802" r="136" fill="${A}"/>
+      <path d="M${X(0)} 1215 C ${X(120)} 1120, ${X(260)} 960, ${X(340)} 838 Q ${X(362)} 806, ${X(384)} 826 C ${X(470)} 930, ${X(660)} 1120, ${X(800)} 1255 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
+    hills: `<circle cx="${X(230)}" cy="860" r="110" fill="${A}"/>
+      <path d="M${X(0)} 1080 C ${X(180)} 960, ${X(380)} 980, ${X(520)} 1050 C ${X(640)} 1110, ${X(720)} 1090, ${X(800)} 1040 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${C}"/>
+      <path d="M${X(0)} 1260 C ${X(160)} 1170, ${X(330)} 1160, ${X(470)} 1220 C ${X(600)} 1275, ${X(700)} 1250, ${X(800)} 1200 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
+    waves: `<path d="M${X(0)} 940 C ${X(130)} 890, ${X(270)} 890, ${X(400)} 940 S ${X(670)} 990, ${X(800)} 940 L ${X(800)} 1010 C ${X(670)} 1060, ${X(530)} 1060, ${X(400)} 1010 S ${X(130)} 960, ${X(0)} 1010 Z" fill="${A}"/>
+      <path d="M${X(0)} 1080 C ${X(130)} 1030, ${X(270)} 1030, ${X(400)} 1080 S ${X(670)} 1130, ${X(800)} 1080 L ${X(800)} 1150 C ${X(670)} 1200, ${X(530)} 1200, ${X(400)} 1150 S ${X(130)} 1100, ${X(0)} 1150 Z" fill="${C}"/>
+      <path d="M${X(0)} 1220 C ${X(130)} 1170, ${X(270)} 1170, ${X(400)} 1220 S ${X(670)} 1270, ${X(800)} 1220 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
+    terraces: `<circle cx="${X(590)}" cy="800" r="100" fill="${A}"/>
+      <path d="M${X(0)} 1010 L ${X(260)} 1010 L ${X(260)} 1080 L ${X(520)} 1080 L ${X(520)} 1150 L ${X(800)} 1150 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${C}"/>
+      <path d="M${X(0)} 1180 L ${X(180)} 1180 L ${X(180)} 1250 L ${X(420)} 1250 L ${X(420)} 1320 L ${X(800)} 1320 L ${X(800)} 1600 L ${X(0)} 1600 Z" fill="${B}"/>`,
+  };
+  svg.innerHTML = scenes[q.get("scene") || "mountain"];
+</script>
+</body>
+</html>

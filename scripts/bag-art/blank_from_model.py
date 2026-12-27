@@ -1,6 +1,6 @@
 """Blank bag from the downloaded Coffee_Bag.glb box pouch.
 
-blender -b --factory-startup --disable-autoexec --python blank_from_model.py -- --out DIR --model FILE [--object NAME] [--aspect 0.5]
+blender -b --factory-startup --disable-autoexec --python blank_from_model.py -- --out DIR --model FILE [--object NAME] [--aspect 0.62]
     [--yaw 20] [--pitch 6] [--normal 1.0] [--normal_tex PNG] [--flip]
 
 Keeps the model's geometry and normal map, drops its color art, paints it pale warm gray, and adds a front-on
@@ -22,7 +22,7 @@ ap.add_argument("--flip", action="store_true")
 ap.add_argument("--swap", action="store_true")
 ap.add_argument("--yaw", type=float, default=15)
 ap.add_argument("--pitch", type=float, default=6)
-ap.add_argument("--aspect", type=float, default=0.5)
+ap.add_argument("--aspect", type=float, default=0.62)
 ap.add_argument("--samples", type=int, default=192)
 ap.add_argument("--scale", type=int, default=100)
 ap.add_argument("--only", default="beauty,shade,gloss,uv,shadow")
@@ -32,7 +32,7 @@ ap.add_argument("--sheen", type=float, default=0.1)
 ap.add_argument("--exposure", type=float, default=0.84)
 ap.add_argument("--subdiv", type=int, default=0)
 ap.add_argument("--finish", default="matte", choices=["matte", "satin", "gloss"])
-ap.add_argument("--taper", type=float, default=0.045)
+ap.add_argument("--taper", type=float, default=0.02)
 ap.add_argument("--crinkle", type=float, default=1.5)
 ap.add_argument("--ribs", type=float, default=0.3)
 ap.add_argument("--seal", type=float, default=1.905)
@@ -110,7 +110,6 @@ yl_ = co[:, 1] / 2.0
 bulge_ = np.clip(np.sin(np.clip(yl_ / 0.75, 0, 1) * math.pi), 0, 1)
 zmid_ = (co[:, 2].max() + co[:, 2].min()) / 2
 co[:, 2] = zmid_ + (co[:, 2] - zmid_) * (1 - args.flatten * bulge_)
-co[:, 0] *= 1 - 0.035 * np.clip(1 - yl_ / 0.45, 0, 1)
 t_ = np.clip((co[:, 1] - 1.1) / 0.9, 0, 1)  # gentle narrowing over the top 45%
 co[:, 0] *= 1 - args.taper * t_ ** 1.5
 me.vertices.foreach_set("co", co.ravel())
@@ -347,7 +346,7 @@ def aim(obj, target):
 
 cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
 cam.data.lens = 135
-cam.location = (0, H * 0.5 + 8.75 * math.tan(math.radians(args.pitch)), 8.75)
+cam.location = (0, H * 0.5 + 9.6 * math.tan(math.radians(args.pitch)), 9.6)
 cam.rotation_euler = (-math.radians(args.pitch), 0, 0)  # look down at the bag's middle, no roll
 scene.collection.objects.link(cam)
 scene.camera = cam

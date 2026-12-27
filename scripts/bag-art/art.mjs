@@ -5,7 +5,8 @@ const { chromium } = require("playwright");
 
 const [page, out] = process.argv.slice(2);
 const browser = await chromium.launch();
-const tab = await browser.newPage({ viewport: { width: 800, height: 1600 } });
+const w = Number(new URL(`file://${page}`).searchParams.get("w") || 800);
+const tab = await browser.newPage({ viewport: { width: w, height: 1600 } });
 await tab.goto(`file://${page}`);
 await tab.evaluate(() => document.fonts.ready);
 await tab.locator("#art").screenshot({ path: out });
