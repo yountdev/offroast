@@ -46,14 +46,31 @@ function apiKey(env: NotifyEnv): string | null {
   return key ? key : null;
 }
 
-function defaultIcon(origin: string | undefined): string | undefined {
-  if (!origin) return undefined;
+function httpsOrigin(origin: string | undefined): string | undefined {
+  const first = origin?.split(",")[0]?.trim();
+  if (!first) return undefined;
   try {
-    const parsed = new URL(origin);
-    return parsed.protocol === "https:" ? `${parsed.origin}/brand/touch-icon.png` : undefined;
+    const parsed = new URL(first);
+    return parsed.protocol === "https:" ? parsed.origin : undefined;
   } catch {
     return undefined;
   }
+}
+
+function httpsUrl(raw: string | undefined): string | undefined {
+  const first = raw?.split(",")[0]?.trim();
+  if (!first) return undefined;
+  try {
+    const parsed = new URL(first);
+    return parsed.protocol === "https:" ? parsed.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function defaultIcon(origin: string | undefined): string | undefined {
+  const base = httpsOrigin(origin);
+  return base ? `${base}/brand/touch-icon.png` : undefined;
 }
 
 async function callApi(
@@ -94,6 +111,7 @@ export async function notifyOperator(
   const key = apiKey(env);
   if (!key) return false;
   const icon = alert.icon === null ? undefined : (alert.icon ?? defaultIcon(env.ORIGIN));
+  const redirection = httpsUrl(alert.redirection);
   const hasActions = !!alert.actions?.length;
   const payload = {
     title: alert.title,
@@ -102,7 +120,7 @@ export async function notifyOperator(
     ...(icon ? { icon } : {}),
     ...(alert.sound ? { sound: alert.sound } : {}),
     ...(alert.badge !== undefined ? { badge: alert.badge } : {}),
-    ...(alert.redirection ? { redirection: alert.redirection } : {}),
+    ...(redirection ? { redirection } : {}),
     ...(!hasActions && alert.media ? { media: alert.media } : {}),
     ...(hasActions ? { actions: alert.actions } : {}),
     ...(alert.channels?.length ? { target: { channels: alert.channels } } : {}),

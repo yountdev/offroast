@@ -111,10 +111,36 @@ describe("ActivitySmith operator alerts", () => {
       message: "Account #2 joined Off Roast.",
       icon: "https://offroast.app/brand/touch-icon.png",
       sound: "pop",
-      redirection: ORIGIN,
+      redirection: `${ORIGIN}/`,
       metadata: { total_accounts: 2, signup_mode: "open" },
     });
     expect(body).not.toContain("secret@example.com");
+  });
+
+  test("handles media without actions, icon: null, and comma-separated or non-HTTPS ORIGIN", async () => {
+    const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+    await notifyOperator(
+      { ACTIVITYSMITH_API_KEY: API_KEY, ORIGIN: "https://offroast.app,http://localhost:4321" },
+      { title: "Media", body: "With preview", media: "https://offroast.app/brand/preview.png", redirection: "https://offroast.app,http://localhost:4321" },
+      fetcher,
+    );
+    expect(JSON.parse(String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body))).toEqual({
+      title: "Media",
+      message: "With preview",
+      icon: "https://offroast.app/brand/touch-icon.png",
+      redirection: "https://offroast.app/",
+      media: "https://offroast.app/brand/preview.png",
+    });
+
+    await notifyOperator(
+      { ACTIVITYSMITH_API_KEY: API_KEY, ORIGIN: "http://localhost:4321" },
+      { title: "Local", body: "No icon or http redirect", icon: null, redirection: "http://localhost:4321" },
+      fetcher,
+    );
+    expect(JSON.parse(String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[1][1].body))).toEqual({
+      title: "Local",
+      message: "No icon or http redirect",
+    });
   });
 
   test("notifyOperatorOnce deduplicates per key during the cooldown window", async () => {

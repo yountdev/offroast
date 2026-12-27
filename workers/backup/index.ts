@@ -28,6 +28,8 @@ interface BackupEnv extends OffsiteEnv {
 
 const BACKUP_STREAM = "offroast-backup";
 const QUOTA_STREAM = "offroast-email-quota";
+const QUOTA_ACTIVE_KEY = `live_activity:${QUOTA_STREAM}`;
+const NO_RETRY = { retries: { limit: 0, delay: "1 second" } } as const;
 
 const emailOwner = async (
   env: BackupEnv,
@@ -62,7 +64,7 @@ async function checkEmailLimits(env: BackupEnv) {
     if (quota > 0) {
       const pct = Math.min(100, Math.round((sent / quota) * 100));
       if (pct >= 75 || limits.usage?.over_quota) {
-        await updateLiveActivity(
+        const started = await updateLiveActivity(
           env,
           QUOTA_STREAM,
           {
@@ -76,8 +78,18 @@ async function checkEmailLimits(env: BackupEnv) {
           },
           { sent, quota, over_quota: Boolean(limits.usage?.over_quota) },
         );
+        if (started) {
+          await env.DB
+            .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, '1') ON CONFLICT (user_id, key) DO UPDATE SET value = '1'")
+            .bind(QUOTA_ACTIVE_KEY)
+            .run();
+        }
       } else {
-        await endLiveActivity(env, QUOTA_STREAM);
+        const active = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?").bind(QUOTA_ACTIVE_KEY).first<{ value: string }>();
+        if (active) {
+          await endLiveActivity(env, QUOTA_STREAM);
+          await env.DB.prepare("DELETE FROM settings WHERE user_id = 0 AND key = ?").bind(QUOTA_ACTIVE_KEY).run();
+        }
       }
     }
   } catch (error) {
@@ -95,12 +107,15 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
     const reportStep = (current_step: number, subtitle: string) =>
-      updateLiveActivity(
-        env,
-        BACKUP_STREAM,
-        { title: "Off Roast Backup", subtitle, type: "segmented_progress", current_step, number_of_steps: 4, color: "orange" },
-        { dump_key: keys[0]! },
+      step.do(`Notify backup step ${current_step}`, NO_RETRY, () =>
+        updateLiveActivity(
+          env,
+          BACKUP_STREAM,
+          { title: "Off Roast Backup", subtitle, type: "segmented_progress", current_step, number_of_steps: 4, color: "orange" },
+          { dump_key: keys[0]! },
+        ),
       );
+    const endBackupActivity = (label: string) => step.do(label, NO_RETRY, () => endLiveActivity(env, BACKUP_STREAM));
 
     if (!inMaintenance(env)) await reportStep(1, "Exporting D1 database");
 
@@ -125,7 +140,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 
     if (failed) {
       const { error } = failed;
-      await endLiveActivity(env, BACKUP_STREAM);
+      await endBackupActivity("End backup Live Activity after dump failure");
       await step.do("Email the owner", async () => {
         await emailOwner(
           env,
@@ -141,13 +156,20 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     // Maintenance skips the dump, so there may be nothing to copy.
     if (inMaintenance(env)) return;
     try {
-      await reportStep(3, "Syncing off-site copy to Backblaze");
+      await reportStep(3, "Checking off-site copy");
       const day = new Date(event.timestamp).toISOString().slice(0, 10);
       console.log("Off-site copy:", await copyOffsite(env, step, keys[0]!, day));
-      await reportStep(4, "Backup complete");
-      await endLiveActivity(env, BACKUP_STREAM);
+      await step.do("Finish backup Live Activity", NO_RETRY, async () => {
+        await updateLiveActivity(
+          env,
+          BACKUP_STREAM,
+          { title: "Off Roast Backup", subtitle: "Backup complete", type: "segmented_progress", current_step: 4, number_of_steps: 4, color: "orange" },
+          { dump_key: keys[0]! },
+        );
+        await endLiveActivity(env, BACKUP_STREAM);
+      });
     } catch (error) {
-      await endLiveActivity(env, BACKUP_STREAM);
+      await endBackupActivity("End backup Live Activity after off-site failure");
       await step.do("Email the owner about the off-site copy", async () => {
         await emailOwner(
           env,
