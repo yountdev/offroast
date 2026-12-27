@@ -1,0 +1,90 @@
+import SwiftUI
+
+struct AddBagView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draft = NewBag()
+    @State private var roaster = ""
+    @State private var origin = ""
+    @State private var hasRoastDate = true
+    @State private var roastDate = Date.now
+    @State private var notes = ""
+    @State private var isSaving = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $draft.name)
+                    TextField("Roaster", text: $roaster)
+                    TextField("Origin", text: $origin)
+                }
+                Section {
+                    Stepper(value: $draft.amountG, in: 25...5000, step: 25) {
+                        Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated))
+                    }
+                    Toggle("Roast date", isOn: $hasRoastDate.animation())
+                    if hasRoastDate {
+                        DatePicker("Roasted on", selection: $roastDate, in: ...Date.now, displayedComponents: .date)
+                    }
+                    Picker("State", selection: $draft.state) {
+                        ForEach([BagState.sealed, .open], id: \.self) { Text($0.title) }
+                    }
+                    Picker("Caffeine", selection: $draft.caffeine) {
+                        ForEach(Caffeine.allCases, id: \.self) { Text($0.title) }
+                    }
+                }
+                Section {
+                    TextField("Tasting notes, separated by commas", text: $notes, axis: .vertical)
+                } footer: {
+                    if let error {
+                        Text(error).foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Add bag")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", role: .confirm, action: save)
+                        .disabled(isSaving || !bag.isIdentifiable)
+                }
+            }
+            .interactiveDismissDisabled(isSaving)
+        }
+    }
+
+    private var bag: NewBag {
+        var bag = draft
+        bag.roaster = roaster.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        bag.origin = origin.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        bag.roastDate = hasRoastDate ? LocalDate.string(from: roastDate) : nil
+        bag.tastingNotes = notes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return bag
+    }
+
+    private func save() {
+        isSaving = true
+        error = nil
+        Task {
+            defer { isSaving = false }
+            do throws(APIError) {
+                store.insert(try await session.client.create(bag))
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+                session.handle(error)
+            }
+        }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}

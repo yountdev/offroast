@@ -2,11 +2,23 @@ name: OffRoast
 options:
   bundleIdPrefix: app.offroast
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "27.3"
   createIntermediateGroups: true
+  groupSortPosition: top
 settings:
   base:
+    # Swift 6.4 toolchain in the Swift 6 language mode, with the defaults of Xcode 27.3's app template.
     SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ENABLE_PREVIEWS: YES
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
@@ -26,17 +38,41 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.offroast.ios
         PRODUCT_NAME: Off Roast
+        PRODUCT_MODULE_NAME: OffRoast
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        GENERATE_INFOPLIST_FILE: NO
+        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: OffRoast/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Off Roast
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
     info:
       path: OffRoast/Info.plist
       properties:
-        CFBundleDisplayName: Off Roast
         APIBaseURL: $(API_BASE_URL)
-        UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+  OffRoastTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - OffRoastTests
+    dependencies:
+      - target: OffRoast
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.offroast.ios.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Off Roast.app/Off Roast"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  OffRoast:
+    build:
+      targets:
+        OffRoast: all
+        OffRoastTests: [test]
+    test:
+      targets:
+        - OffRoastTests

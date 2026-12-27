@@ -1,0 +1,29 @@
+import Foundation
+
+nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
+    /// The server answered with `{ "error": { code, message } }`. Its message is written for people.
+    case server(status: Int, code: String, message: String)
+    case transport(String)
+    case decoding(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .server(_, _, let message): message
+        case .transport(let message): message
+        case .decoding: String(localized: "The server sent something this version of the app can't read.")
+        }
+    }
+
+    var isUnauthorized: Bool {
+        if case .server(401, _, _) = self { true } else { false }
+    }
+}
+
+nonisolated struct ErrorEnvelope: Decodable, Sendable {
+    struct Body: Decodable, Sendable {
+        let code: String
+        let message: String
+    }
+
+    let error: Body
+}

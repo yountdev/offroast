@@ -1,0 +1,85 @@
+import Foundation
+
+nonisolated enum BagState: String, Codable, CaseIterable, Sendable {
+    case sealed, frozen, open, empty
+}
+
+nonisolated enum Caffeine: String, Codable, CaseIterable, Sendable {
+    case regular
+    case lowCaf = "low_caf"
+    case decaf
+}
+
+nonisolated struct NamedRef: Codable, Hashable, Sendable {
+    let id: Int
+    let name: String
+}
+
+nonisolated struct Tag: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let name: String
+    /// An identifier such as `stone`, not a color. Unknown values mean no family.
+    let family: String?
+}
+
+/// A bag as `/bags` returns it. New fields can appear at any time, so everything not always sent is optional.
+nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let name: String
+    let state: BagState
+    let caffeine: Caffeine
+    let decafMethod: String?
+    let productUrl: String?
+    let imageKey: String?
+    let roaster: NamedRef?
+    let origin: NamedRef?
+    let region: String?
+    let producer: String?
+    let farm: String?
+    let amountG: Int
+    let roastDate: String?
+    let roastLevel: String?
+    let restDays: Int?
+    let roasterRestDays: Int?
+    let openedOn: String?
+    let emptiedOn: String?
+    let processing: [Tag]
+    let varietals: [Tag]
+    let tastingNotes: [Tag]
+    let daysRested: Int?
+    let daysOpen: Int?
+    let daysFrozen: Int?
+
+    /// Mirrors the web app: the name, else what identifies the coffee.
+    var title: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let parts = [origin?.name, processing.first?.name, varietals.first?.name].compactMap(\.self)
+        if !parts.isEmpty { return parts.joined(separator: " ") }
+        return roaster?.name ?? String(localized: "Untitled bag")
+    }
+
+    var isOnHand: Bool { state != .empty }
+}
+
+nonisolated struct BagNote: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let body: String
+    let createdAt: String
+}
+
+nonisolated struct NewBag: Encodable, Sendable {
+    var name = ""
+    var roaster: String?
+    var origin: String?
+    var amountG = 250
+    var roastDate: String?
+    var state: BagState = .sealed
+    var caffeine: Caffeine = .regular
+    var tastingNotes: [String] = []
+
+    /// The server refuses a bag with nothing to identify it.
+    var isIdentifiable: Bool {
+        [name, roaster ?? "", origin ?? ""].contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+}

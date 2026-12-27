@@ -1,0 +1,48 @@
+import Foundation
+
+/// Short status lines for a bag, kept apart from views so they can be tested.
+nonisolated enum BagStatus {
+    static func summary(for bag: Bag) -> String? {
+        switch bag.state {
+        case .open:
+            bag.daysOpen.map { $0 == 0 ? String(localized: "Opened today") : String(localized: "Open \(days($0))") }
+        case .sealed:
+            bag.daysRested.map { $0 == 0 ? String(localized: "Roasted today") : String(localized: "\(days($0)) off roast") }
+        case .frozen:
+            bag.daysFrozen.map { String(localized: "Frozen \(days($0))") }
+        case .empty:
+            nil
+        }
+    }
+
+    static func days(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 day") : String(localized: "\(count) days")
+    }
+
+    static func subtitle(for bag: Bag) -> String {
+        [bag.roaster?.name, bag.origin?.name, bag.caffeine == .regular ? nil : bag.caffeine.title]
+            .compactMap(\.self)
+            .formatted(.list(type: .and, width: .narrow))
+    }
+}
+
+extension BagState {
+    nonisolated var title: String {
+        switch self {
+        case .sealed: String(localized: "Sealed")
+        case .frozen: String(localized: "Frozen")
+        case .open: String(localized: "Open")
+        case .empty: String(localized: "Finished")
+        }
+    }
+}
+
+extension Caffeine {
+    nonisolated var title: String {
+        switch self {
+        case .regular: String(localized: "Regular")
+        case .lowCaf: String(localized: "Low caf")
+        case .decaf: String(localized: "Decaf")
+        }
+    }
+}
