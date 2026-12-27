@@ -176,21 +176,24 @@ it("keeps a single persistent role=status node mounted from idle through saving,
   save.mockReturnValueOnce(pending.promise);
   actions.settings = { setRoasterRest: save };
 
-  render(RoasterRestField, { id: 1, name: "CETO", days: 42 });
+  const { container } = render(RoasterRestField, { id: 1, name: "CETO", days: 42 });
   const input = screen.getByRole<HTMLInputElement>("textbox");
   const statusEl = screen.getByRole("status");
+  const checkEl = container.querySelector('[aria-hidden="true"]');
 
   expect(statusEl.getAttribute("aria-live")).toBe("polite");
   expect(statusEl.getAttribute("aria-atomic")).toBe("true");
   expect(statusEl.textContent).toBe("");
   expect(statusEl.classList.contains("sr-only")).toBe(true);
+  expect(checkEl?.classList.contains("opacity-0")).toBe(true);
 
   await fireEvent.input(input, { target: { value: "14" } });
   await fireEvent.change(input);
 
   expect(screen.getByRole("status")).toBe(statusEl);
   expect(statusEl.textContent).toBe("Saving…");
-  expect(statusEl.classList.contains("sr-only")).toBe(false);
+  expect(statusEl.classList.contains("sr-only")).toBe(true);
+  expect(checkEl?.classList.contains("opacity-0")).toBe(true);
 
   pending.resolve({});
   await waitFor(() => {
@@ -198,9 +201,12 @@ it("keeps a single persistent role=status node mounted from idle through saving,
   });
   expect(screen.getByRole("status")).toBe(statusEl);
   expect(statusEl.classList.contains("sr-only")).toBe(true);
+  expect(checkEl?.classList.contains("opacity-100")).toBe(true);
+  expect(document.querySelector(".offroast-toast")).toBeNull();
 
   await vi.advanceTimersByTimeAsync(2000);
   expect(screen.getByRole("status")).toBe(statusEl);
   expect(statusEl.textContent).toBe("");
   expect(statusEl.classList.contains("sr-only")).toBe(true);
+  expect(checkEl?.classList.contains("opacity-0")).toBe(true);
 });

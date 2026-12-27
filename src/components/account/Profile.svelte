@@ -1,9 +1,10 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { onMount, tick, untrack } from "svelte";
+  import FieldStatus from "../FieldStatus.svelte";
   import { refresh } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity";
-  import { queueToast, showToast } from "../../lib/toast";
+  import { queueToast } from "../../lib/toast";
 
   let { email, timeZone }: { email: string; timeZone: string } = $props();
 
@@ -14,7 +15,8 @@
   let error = $state("");
   let zoneError = $state("");
   let zone = $state(untrack(() => timeZone));
-  let savingZone = $state(false);
+  let zoneStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
+  let zoneTimer: ReturnType<typeof setTimeout> | undefined;
   let zones = $state<string[]>(untrack(() => [timeZone]));
   let input = $state<HTMLInputElement>();
   let trigger = $state<HTMLButtonElement>();
@@ -22,6 +24,8 @@
   onMount(() => {
     zones = [...new Set([...Intl.supportedValuesOf("timeZone"), timeZone])].sort();
   });
+
+  $effect(() => () => clearTimeout(zoneTimer));
 
   async function show(next: typeof step) {
     step = next;
@@ -54,19 +58,31 @@
   }
 
   async function saveZone(event: Event & { currentTarget: HTMLSelectElement }) {
+    if (zoneStatus === "saving") return;
     const next = event.currentTarget.value;
     const previous = zone;
+    clearTimeout(zoneTimer);
     zone = next;
     zoneError = "";
-    savingZone = true;
-    const result = await actions.account.setTimeZone({ timeZone: next });
-    savingZone = false;
-    if (result.error) {
+    zoneStatus = "saving";
+    try {
+      const result = await actions.account.setTimeZone({ timeZone: next });
+      if (result.error) {
+        zone = previous;
+        zoneError = result.error.message;
+        zoneStatus = "error";
+        return;
+      }
+    } catch (err) {
       zone = previous;
-      zoneError = result.error.message;
+      zoneError = err instanceof Error ? err.message : "Couldn’t save.";
+      zoneStatus = "error";
       return;
     }
-    showToast("Time zone saved");
+    zoneStatus = "saved";
+    zoneTimer = setTimeout(() => {
+      if (zoneStatus === "saved") zoneStatus = "idle";
+    }, 2000);
   }
 </script>
 
@@ -110,10 +126,19 @@
       <span class="settings-row-hint">Sets when a new day of rest starts.</span>
     </label>
     <div class="settings-row-control max-w-full">
-      <select id="time-zone" class="field field-small max-w-64" value={zone} disabled={savingZone} onchange={saveZone}>
+      <FieldStatus status={zoneStatus} inline />
+      <select
+        id="time-zone"
+        class="field max-w-64"
+        value={zone}
+        disabled={zoneStatus === "saving"}
+        aria-invalid={zoneStatus === "error"}
+        aria-describedby={zoneError ? "time-zone-error" : undefined}
+        onchange={saveZone}
+      >
         {#each zones as z (z)}<option value={z}>{z.replaceAll("_", " ")}</option>{/each}
       </select>
     </div>
-    {#if zoneError}<p class="note note-error w-full text-ui" role="alert">{zoneError}</p>{/if}
+    {#if zoneError}<p id="time-zone-error" class="note note-error w-full text-ui" role="alert">{zoneError}</p>{/if}
   </div>
 </div>

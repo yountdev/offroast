@@ -322,8 +322,8 @@
           <button class="btn btn-quiet" type="button" disabled={busy} onclick={discard}>Discard changes</button>
         {/if}
         <span class="ml-auto flex items-center gap-3">
-          <LiveStatus visibility="visible" class="text-xs text-muted" message={beforeReset ? "Defaults loaded. Save to apply." : ""} />
-          <button class="btn btn-small btn-quiet" type="button" disabled={busy || isDefault} onclick={reset}>Reset to defaults</button>
+          <LiveStatus visibility="visible" class="text-micro text-muted" message={beforeReset ? "Defaults loaded. Save to apply." : ""} />
+          <button class="btn btn-quiet" type="button" disabled={busy || isDefault} onclick={reset}>Reset to defaults</button>
         </span>
       </div>
       {#if error && !invalid.includes("-")}<p id="rest-error" class="note note-error px-5 pb-3" role="alert">{error}</p>{/if}

@@ -320,8 +320,8 @@
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
     <div class="flex gap-2">
-      <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
-      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
+      <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
+      <button type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
     </div>
   </form>
 {/snippet}

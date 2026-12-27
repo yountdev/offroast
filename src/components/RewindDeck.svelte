@@ -441,7 +441,7 @@
 <div class="page-head mx-auto w-full max-w-[44rem]">
   <h1 class="page-title">Off Roast Rewind</h1>
   {#if report.totalBags > 0}
-    <button type="button" role="switch" aria-checked={viewAll} class="view-switch border-transparent bg-transparent px-0 hover:border-transparent" onclick={() => (viewAll = !viewAll)}>
+    <button type="button" role="switch" aria-checked={viewAll} class="view-switch" onclick={() => (viewAll = !viewAll)}>
       <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
       All cards
     </button>
@@ -1192,7 +1192,7 @@
               <div class="mt-7 grid gap-8 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] sm:gap-9">
                 <div class="w-full max-w-[22rem] justify-self-center sm:justify-self-stretch">
                   <div
-                    class={`rewind-receipt-mat rounded-lg p-3 sm:p-4 ${receipt.notes[0]?.family ? `tone-${FAMILY_TONE[receipt.notes[0].family]}` : ""}`}
+                    class={`rewind-receipt-mat rounded-md p-3 sm:p-4 ${receipt.notes[0]?.family ? `tone-${FAMILY_TONE[receipt.notes[0].family]}` : ""}`}
                   >
                   <div class="rewind-receipt-frame">
                   <figure class="rewind-receipt rewind-receipt-type m-0 px-4 pt-7 pb-6 text-ui sm:px-5" aria-label={`Your ${report.year} receipt`}>

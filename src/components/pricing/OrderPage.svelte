@@ -222,11 +222,11 @@
           {#if confirmDelete}
             <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?
-              <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={remove}>Delete</button>
-              <button bind:this={keepDeleteBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelDelete}>Keep</button>
+              <button type="button" class="btn btn-danger" disabled={busy} onclick={remove}>Delete</button>
+              <button bind:this={keepDeleteBtn} type="button" class="btn btn-quiet" onclick={cancelDelete}>Keep</button>
             </span>
           {:else}
-            <button bind:this={deleteOrderBtn} type="button" class="btn btn-small btn-danger" disabled={busy} onclick={startDelete}>Delete order</button>
+            <button bind:this={deleteOrderBtn} type="button" class="btn btn-danger" disabled={busy} onclick={startDelete}>Delete order</button>
           {/if}
         </div>
       </form>

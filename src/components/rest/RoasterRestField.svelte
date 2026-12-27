@@ -3,10 +3,8 @@
   import { actions, route } from "../../lib/client";
   import { untrack } from "svelte";
   import { focusAfterTick } from "../../lib/focus";
-  import { showToast } from "../../lib/toast";
-  import { plural, possessive } from "../../lib/ui";
   import { findRoaster } from "../../shared/roaster-catalog";
-  import LiveStatus from "../LiveStatus.svelte";
+  import FieldStatus from "../FieldStatus.svelte";
 
   let {
     id,
@@ -24,6 +22,7 @@
 
   const errorId = $derived(`rest-error-${id}`);
   const hasError = $derived(status === "invalid" || status === "failed");
+  const fieldStatus = $derived<"idle" | "saving" | "saved" | "error">(hasError ? "error" : status);
   const published = $derived(findRoaster(name));
 
   function usePublished(days: number) {
@@ -72,7 +71,6 @@
     timer = setTimeout(() => {
       if (status === "saved") status = "idle";
     }, 2000);
-    showToast(next === null ? `Cleared ${possessive(name)} rest.` : `${name} rests ${plural(next, "day")}.`);
   }
 </script>
 
@@ -80,37 +78,36 @@
 <span class="flex items-center gap-1.5 font-ui text-label text-muted">
   <label class="flex items-center gap-1.5">
     {#if !bare}<span>Min rest</span>{/if}
-    <input
-      bind:this={inputEl}
-      class="field field-small w-16 px-2 text-right text-base tabular-nums"
-      inputmode="numeric"
-      pattern="[0-9]*"
-      placeholder="Level"
-      aria-label={`${name} minimum rest (days)`}
-      aria-invalid={status === "invalid"}
-      aria-describedby={hasError ? errorId : undefined}
-      readonly={status === "saving"}
-      bind:value
-      oninput={() => {
-        clearTimeout(timer);
-        status = "idle";
-      }}
-      onkeydown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        }
-      }}
-      onchange={() => {
-        if (status === "idle") commit();
-      }}
-    />
+    <span class="relative inline-flex">
+      <input
+        bind:this={inputEl}
+        class="field field-small w-24 px-2 text-right text-base tabular-nums"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        placeholder="Level"
+        aria-label={`${name} minimum rest (days)`}
+        aria-invalid={status === "invalid"}
+        aria-describedby={hasError ? errorId : undefined}
+        readonly={status === "saving"}
+        bind:value
+        oninput={() => {
+          clearTimeout(timer);
+          status = "idle";
+        }}
+        onkeydown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+        }}
+        onchange={() => {
+          if (status === "idle") commit();
+        }}
+      />
+      <FieldStatus status={fieldStatus} />
+    </span>
     <span>days</span>
   </label>
-  <LiveStatus
-    message={status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}
-    visibility={status === "saving" ? "visible" : "sr-only"}
-  />
 </span>
 {#if published?.rest_days != null && !hasError}
   <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-label text-muted">
