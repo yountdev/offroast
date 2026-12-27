@@ -222,10 +222,20 @@ describe("coffee_name_enabled UI", () => {
   });
 
   it("matches multi-word composed title queries in History search", () => {
+    const bag = sampleBag({ name: "" });
     const data = {
-      all: [sampleBag({ name: "" })],
-      options: { roasters: [], origins: [], tags: [], producers: [], farms: [], regions: [] },
+      bags: [bag],
+      totalCount: 1,
+      filteredCount: 1,
+      totalGrams: bag.amount_g,
+      gramsOnHand: bag.amount_g,
+      firstRoast: bag.roast_date,
+      page: 1,
+      pageSize: 50,
+      totalPages: 1,
+      options: { roasters: [], origins: [], tags: [], producers: [], regions: [] },
       settings: settings(false),
+      inNotes: new Set<number>(),
     };
     render(History, { props: { data, search: "?q=washed+kenya" } as never });
     expect(screen.getAllByText("Washed Kenya Landrace").length).toBeGreaterThan(0);

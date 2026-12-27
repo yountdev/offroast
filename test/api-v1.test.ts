@@ -218,6 +218,35 @@ describe("api v1 bags", () => {
     expect((await api(`/bags/${bag.id}`)).status).toBe(404);
   });
 
+  it("paginates GET /api/v1/bags with limit and offset while keeping unfiltered responses backward-compatible", async () => {
+    const dates = ["2026-12-01", "2026-12-05", "2026-12-10", "2026-12-15", "2026-12-20"];
+    for (let i = 0; i < dates.length; i++) {
+      const res = await api("/bags", {
+        method: "POST",
+        json: { name: `Bag ${i + 1}`, state: i % 2 === 0 ? "sealed" : "open", roast_date: dates[i] },
+      });
+      expect(res.status).toBe(201);
+    }
+
+    const all = (await (await api("/bags")).json()) as { id: number; name: string }[];
+    expect(Array.isArray(all)).toBe(true);
+    expect(all).toHaveLength(5);
+
+    const page1 = (await (await api("/bags?limit=2&offset=0")).json()) as { id: number; name: string }[];
+    const page2 = (await (await api("/bags?limit=2&offset=2")).json()) as { id: number; name: string }[];
+    const page3 = (await (await api("/bags?limit=2&offset=4")).json()) as { id: number; name: string }[];
+    expect(page1.map((b) => b.name)).toEqual(["Bag 5", "Bag 4"]);
+    expect(page2.map((b) => b.name)).toEqual(["Bag 3", "Bag 2"]);
+    expect(page3.map((b) => b.name)).toEqual(["Bag 1"]);
+
+    const filteredSlice = (await (await api("/bags?state=sealed&limit=2&offset=1")).json()) as { name: string }[];
+    expect(filteredSlice.map((b) => b.name)).toEqual(["Bag 3", "Bag 1"]);
+
+    for (const bad of ["/bags?limit=0", "/bags?limit=-5", "/bags?limit=201", "/bags?offset=-1", "/bags?limit=abc"]) {
+      expect((await api(bad)).status, bad).toBe(400);
+    }
+  });
+
   it("explains bad input, unknown routes and wrong methods", async () => {
     const bad = await api("/bags", { method: "POST", json: { name: "" } });
     expect(bad.status).toBe(400);

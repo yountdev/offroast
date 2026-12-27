@@ -1,4 +1,4 @@
-import { isRewindSeason } from "../lib/rewind";
+import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
 import { loadQueue } from "../views/Queue";
 import { loadHistory } from "../views/History";
 import { loadBoard } from "../views/Board";
@@ -77,9 +77,12 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   if (screen.view === "Settings") rewindOn = await ready();
   else if (screen.view === "Stats") rewindOn = screen.data.showRewind;
   else if (season && !rewindOn) {
-    const bags = screen.view === "History" ? screen.data.all
-      : screen.view === "Board" ? screen.data.bags : null;
-    rewindOn = await rewindAvailable(db, OWNER_ID, settings, today, bags);
+    if (screen.view === "History") {
+      rewindOn = settings.rewind_enabled && hasRewindHistory(screen.data.firstRoast, today);
+    } else {
+      const bags = screen.view === "Board" ? screen.data.bags : null;
+      rewindOn = await rewindAvailable(db, OWNER_ID, settings, today, bags);
+    }
   }
   return { path, search, today, settings, rewindOn, page: screen };
 }
