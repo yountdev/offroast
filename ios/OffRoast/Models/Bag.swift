@@ -62,7 +62,11 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     /// Mirrors the web app: the name, else what identifies the coffee.
     var title: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
+        return trimmed.isEmpty ? fallbackTitle : trimmed
+    }
+
+    /// What identifies the coffee when the bag has no name.
+    var fallbackTitle: String {
         let parts = [origin?.name, processing.first?.name, varietals.first?.name].compactMap(\.self)
         if !parts.isEmpty { return parts.joined(separator: " ") }
         return roaster?.name ?? String(localized: "Untitled bag")

@@ -148,6 +148,15 @@ extension APIClient {
         return try await send(.patch, "bags/\(id)", body: Body(tastingNotes: names))
     }
 
+    func update(_ id: Bag.ID, _ patch: BagPatch) async throws(APIError) -> Bag {
+        try await send(.patch, "bags/\(id)", body: patch)
+    }
+
+    /// Saved roasters, origins, regions, producers, farms and tags, for pickers.
+    func savedNames() async throws(APIError) -> SavedNames {
+        try await send(.get, "options")
+    }
+
     /// Tasting notes saved on any of the member's bags, for suggestions.
     func savedTastingNotes() async throws(APIError) -> [Tag] {
         nonisolated struct Option: Decodable, Sendable { let id: Int; let kind: String; let name: String; let family: String? }

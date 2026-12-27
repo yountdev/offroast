@@ -8,6 +8,7 @@ struct BagDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let initial: Bag
     @State private var notes: [BagNote] = []
+    @State private var isEditing = false
 
     /// The store's copy, so actions taken here or in the list show up right away.
     private var bag: Bag { store.bags.first { $0.id == initial.id } ?? initial }
@@ -26,6 +27,9 @@ struct BagDetailView: View {
                     }
                     if let roastDate = bag.roastDate.flatMap(Self.parseDate) {
                         LabeledContent("Roasted", value: roastDate, format: .dateTime.month().day().year())
+                    }
+                    if store.stats?.settings.showRoastLevel ?? true, let level = bag.roastLevel.flatMap(RoastLevel.init(rawValue:)) {
+                        LabeledContent("Roast Level", value: level.title)
                     }
                     if let openedOn = bag.openedOn.flatMap(Self.parseDate) {
                         LabeledContent("Opened", value: openedOn, format: .dateTime.month().day().year())
@@ -54,6 +58,19 @@ struct BagDetailView: View {
                     }
                 }
 
+                if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
+                    Section {
+                        Link(destination: link) {
+                            LabeledContent("Product Page") {
+                                Text(host.replacingOccurrences(of: "www.", with: ""))
+                                Image(systemName: "arrow.up.forward")
+                                    .imageScale(.small)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                }
+
                 TastingNotesSection(bag: bag)
 
                 NotesSection(bag: bag, notes: $notes)
@@ -64,7 +81,13 @@ struct BagDetailView: View {
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
         .navigationBarTitleDisplayMode(.inline)
+        // The bottom edge belongs to the bag's main action, so the tab bar steps aside; Back returns to it.
+        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit") { isEditing = true }
+                    .accessibilityIdentifier("edit-bag")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu("Actions", systemImage: "ellipsis") {
                     ForEach(actions.dropFirst()) { BagActionButton(action: $0, bag: bag) }
@@ -88,6 +111,9 @@ struct BagDetailView: View {
                     .padding(.horizontal)
                 }
             }
+        }
+        .sheet(isPresented: $isEditing) {
+            EditBagView(bag: bag)
         }
         .onChange(of: isDeleted) { _, deleted in
             if deleted { dismiss() }
