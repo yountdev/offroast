@@ -92,7 +92,7 @@ jobs:
         run: npm run build
       - name: Check the D1 database
         run: |
-          npx cf d1 get "$D1_DATABASE_ID" | tee database.json
+          npx cf d1 get "$D1_DATABASE_ID" > database.json
           node -e '
             const fs = require("node:fs");
             const id = process.env.D1_DATABASE_ID;
@@ -106,7 +106,7 @@ jobs:
           '
       - name: Record a D1 restore point
         run: |
-          npx cf d1 time-travel get-bookmark "$D1_DATABASE_ID" | tee bookmark.json
+          npx cf d1 time-travel get-bookmark "$D1_DATABASE_ID" > bookmark.json
           node -e '
             const { bookmark } = JSON.parse(require("node:fs").readFileSync("bookmark.json", "utf8"));
             if (!bookmark) throw new Error("No D1 bookmark");
@@ -153,7 +153,7 @@ jobs:
       - run: npm ci
       # Builds with the preview config, which has no data bindings.
       - name: Build and upload the preview
-        run: PREVIEW_PR="$PR" PREVIEW_SHA="$(git rev-parse --short ${{ github.event.pull_request.head.sha }})" npx cf previews deploy --preview-name "pr-$PR" | tee preview.json
+        run: PREVIEW_PR="$PR" PREVIEW_SHA="$(git rev-parse --short ${{ github.event.pull_request.head.sha }})" npx cf previews deploy --preview-name "pr-$PR" > preview.json
       - name: Comment the preview links
         env:
           GH_TOKEN: ${{ github.token }}
