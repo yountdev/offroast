@@ -61,6 +61,13 @@ html:has([data-form-actions]) {
   }
 }
 
+/* Below this width the form's action buttons wrap onto a second row. */
+@media (width < 21.5rem) {
+  html:has([data-tabbar]):has([data-form-actions]) {
+    --scroll-pad-bottom: calc(12.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (width < 64rem) {
   html:has([data-form-section-nav]),
   html:has([data-board-tabs]) {
