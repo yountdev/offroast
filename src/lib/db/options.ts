@@ -1,8 +1,9 @@
-import { byName, mergeSpellings } from "../../shared/text-values";
+import { byName } from "../../shared/text-values";
 import { readFamily } from "../../shared/enums";
 import type { Family, MergeUndo, OptionTable, TagKind } from "../../shared/schemas";
 import { badRequest, conflict, notFound } from "./errors";
 import { familySql } from "./family";
+import { aggregateRegions, aggregateTextValues } from "./provenance";
 
 export interface OptionCount {
   id: number;
@@ -43,8 +44,6 @@ const BAG_COLUMN = { roasters: "roaster_id", origins: "origin_id" } as const;
 type LookupTable = keyof typeof BAG_COLUMN;
 
 const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Origin", tags: "Tag" };
-
-const compareBinary = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 const lookupCounts = (db: D1Database, userId: number, table: LookupTable) =>
   db
@@ -90,43 +89,22 @@ export async function listOptions(db: D1Database, userId: number): Promise<Optio
 
   const origins = originsRes.results as unknown as OptionCount[];
   const originById = new Map(origins.map((o) => [o.id, o.name]));
-  const producerCounts = new Map<string, number>();
-  const farmCounts = new Map<string, number>();
-  const regionCounts = new Map<string, RegionOption>();
-
-  for (const row of textRes.results as unknown as {
+  const textRows = textRes.results as unknown as {
     producer: string | null;
     farm: string | null;
     region: string | null;
     origin_id: number | null;
-  }[]) {
-    if (row.producer !== null) producerCounts.set(row.producer, (producerCounts.get(row.producer) ?? 0) + 1);
-    if (row.farm !== null) farmCounts.set(row.farm, (farmCounts.get(row.farm) ?? 0) + 1);
-    if (row.region !== null) {
-      const key = `${row.region}\u0000${row.origin_id ?? ""}`;
-      const existing = regionCounts.get(key);
-      if (existing) existing.bags += 1;
-      else {
-        regionCounts.set(key, {
-          name: row.region,
-          origin: row.origin_id !== null ? (originById.get(row.origin_id) ?? null) : null,
-          bags: 1,
-        });
-      }
-    }
-  }
-
-  const producerRows = [...producerCounts].map(([name, bags]) => ({ name, bags })).sort(compareBinary);
-  const farmRows = [...farmCounts].map(([name, bags]) => ({ name, bags })).sort(compareBinary);
-  const regionRows = [...regionCounts.values()].sort(compareBinary);
+  }[];
 
   return {
     roasters: roastersRes.results as unknown as RoasterOption[],
     origins,
     tags: tagsRes.results as unknown as TagOption[],
-    producers: mergeSpellings(producerRows).sort(byName),
-    farms: mergeSpellings(farmRows).sort(byName),
-    regions: mergeSpellings(regionRows, (r) => r.origin ?? "").sort(byName),
+    producers: aggregateTextValues(textRows, (row) => row.producer).sort(byName),
+    farms: aggregateTextValues(textRows, (row) => row.farm).sort(byName),
+    regions: aggregateRegions(textRows, originById, (r) => r.origin ?? "")
+      .map(({ name, origin, bags }) => ({ name, origin, bags }))
+      .sort(byName),
   };
 }
 

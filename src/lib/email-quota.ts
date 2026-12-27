@@ -15,8 +15,9 @@ const field = (name: string) => `json_extract(value, '$.${name}')`;
 // ?1 is always the current time.
 const RUNNING = `${field("resets_at")} > ?1`;
 const SENT = `CASE WHEN ${RUNNING} THEN ${field("sent")} ELSE 0 END`;
-/** The last quarter is for members. */
-const SIGNUP_SHARE = `CAST(${field("quota")} * 0.75 AS INTEGER)`;
+/** The part of the quota that anyone can use. The last quarter is for members. */
+export const OPEN_SHARE = 0.75;
+const SIGNUP_SHARE = `CAST(${field("quota")} * ${OPEN_SHARE} AS INTEGER)`;
 /** Cloudflare has turned an email away in this window. */
 const REFUSED = `(${RUNNING} AND coalesce(${field("refused")}, 0))`;
 const PAUSED = `(${REFUSED} OR ${SENT} >= ${SIGNUP_SHARE})`;
@@ -26,7 +27,7 @@ const SAME_WINDOW = `abs(julianday(${field("resets_at")}) - julianday(?5)) * 24 
 const iso = (time: number) => new Date(time).toISOString();
 
 /** Counts an email in the current window, or starts one. A single statement, so emails sent at once can't pass the limit together. */
-const count = async (db: D1Database, member: boolean, now: number) =>
+const count = async (db: D1Database, share: number | null, signup: boolean, now: number) =>
   db
     .prepare(
       `INSERT INTO settings (user_id, key, value)
@@ -36,17 +37,18 @@ const count = async (db: D1Database, member: boolean, now: number) =>
          '$.resets_at', CASE WHEN ${RUNNING} THEN ${field("resets_at")} WHEN ${field("unit")} = 'hour' THEN ?3 ELSE ?2 END,
          '$.exact', CASE WHEN ${RUNNING} THEN ${field("exact")} ELSE 0 END,
          '$.refused', ${REFUSED})
-       WHERE ?4 OR NOT ${PAUSED}
+       WHERE (?4 IS NULL OR ${SENT} < CAST(${field("quota")} * ?4 AS INTEGER)) AND NOT (?5 AND ${REFUSED})
        RETURNING ${field("resets_at")} AS resets_at`,
     )
-    .bind(iso(now), iso(now + 24 * HOUR), iso(now + HOUR), member ? 1 : 0)
+    .bind(iso(now), iso(now + 24 * HOUR), iso(now + HOUR), share, signup ? 1 : 0)
     .first<string>("resets_at");
 
-/** Never refuses. Returns the window the email counts in. */
-export const countMemberEmail = (db: D1Database, now = Date.now()) => count(db, true, now);
+/** Returns the window the email counts in, or null once `share` of the quota is used. Without a share it never refuses. */
+export const countMemberEmail = (db: D1Database, share: number | null, now = Date.now()) =>
+  count(db, share, false, now);
 
 /** Null once only the members' share is left. */
-export const claimSignupEmail = (db: D1Database, now = Date.now()) => count(db, false, now);
+export const claimSignupEmail = (db: D1Database, now = Date.now()) => count(db, OPEN_SHARE, true, now);
 
 /** Takes back an email that wasn't sent. */
 export const uncountEmail = (db: D1Database, window: string) =>

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createBearerSession, readBearerSession } from "../src/lib/auth/sessions";
 import { OWNED as PURGED } from "../src/lib/auth/purged";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, freezeBag, getBag, updateBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, updateBagForAction } from "../src/lib/db/bags";
 import { mergeOption, undoMerge } from "../src/lib/db/options";
 import { createSubscription, updateOrder } from "../src/lib/db/pricing";
 import { saveRestConfig, setRestEnabled } from "../src/lib/db/rest";
@@ -87,7 +87,7 @@ test("every write sets the owner", async () => {
     TODAY,
   );
   await freezeBag(db, OTHER_ID, a.id, TODAY);
-  await updateBag(db, OTHER_ID, { id: b.id, origin: "Peru", varietals: ["Gesha"] }, TODAY);
+  await updateBagForAction(db, OTHER_ID, { id: b.id, origin: "Peru", varietals: ["Gesha"] }, TODAY);
   await updateOrder(db, OTHER_ID, { id: a.order_id!, seller: "Onyx", note: null });
   for (const merge of [
     { table: "tags" as const, id: b.tasting_notes[0].id, into: a.tasting_notes[0].id },

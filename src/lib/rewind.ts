@@ -182,18 +182,6 @@ export function rewindYearFor(today: string): number {
   return month === 1 ? year - 1 : year;
 }
 
-/** @internal */
-export function pastRewindYears(allBags: readonly Pick<Bag, "roast_date" | "created_at">[], today: string): number[] {
-  const match = ISO_PREFIX.exec(today);
-  const currentYear = match ? Number(match[1]) : new Date().getFullYear();
-  const years = new Set<number>();
-  for (const bag of allBags) {
-    const y = bagYear(bag);
-    if (y !== null && y < currentYear) years.add(y);
-  }
-  return [...years].sort((a, b) => b - a);
-}
-
 export function bagAnchorDate(bag: Pick<Bag, "roast_date" | "created_at">): string | null {
   if (bag.roast_date && ISO_PREFIX.test(bag.roast_date)) return bag.roast_date;
   const match = ISO_PREFIX.exec(bag.created_at);

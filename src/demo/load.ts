@@ -2,7 +2,7 @@ import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
-import { addDays, localToday } from "../shared/dates";
+import { localToday } from "../shared/dates";
 import type { open } from "./database";
 
 const MOVED: Record<string, string> = {
@@ -49,33 +49,14 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       const { loadQueue } = await import("../views/Queue");
       return { view: "Queue", data: await loadQueue(db, OWNER_ID, today) } as const;
     }
+    if (path === "/add") {
+      const { loadAddBag } = await import("../views/AddBag");
+      return { view: "Add a bag", data: await loadAddBag(db, OWNER_ID, today, url.searchParams) } as const;
+    }
     const settings = await readSettings();
     if (path.startsWith("/orders/") && settings.price_tracking) {
       const { loadOrderPage } = await import("../views/Prices");
       return { view: "Order", data: await loadOrderPage(db, OWNER_ID, path.slice(8)) } as const;
-    }
-    if (path === "/add") {
-      const order = Number(url.searchParams.get("order"));
-      const fromOrder = settings.price_tracking && Number.isInteger(order) && order > 0 ? order : null;
-      const [{ pickerLists }, { listOptions }, { getRestConfig }, { lastRoastDate }, pricing] = await Promise.all([
-        import("../components/bags/types"),
-        import("../lib/db/options"),
-        import("../lib/db/rest"),
-        import("../lib/db/bags"),
-        settings.price_tracking
-          ? import("../lib/db/pricing").then(({ orderChoices }) => orderChoices(db, OWNER_ID, today, fromOrder))
-          : null,
-      ]);
-      const known = fromOrder !== null && pricing?.orders.some((o) => o.id === fromOrder) ? fromOrder : null;
-      return {
-        view: "Add a bag",
-        lists: pickerLists(await listOptions(db, OWNER_ID)),
-        rest: (await getRestConfig(db, OWNER_ID)).enabled,
-        lastRoastDate: await lastRoastDate(db, OWNER_ID, { orderId: known, since: addDays(today, -60) }),
-        pricing,
-        fromOrder: known,
-        roaster: known ? url.searchParams.get("roaster") : null,
-      } as const;
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);

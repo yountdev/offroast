@@ -302,8 +302,8 @@
   {:else if grouped && list === "tasting_note"}
     <div bind:this={panelEl} class="settings-panel">
       {#each groups as g (groupKey(g.family))}
-        {@const key = groupKey(g.family)}
-        {@const open = isOpen(g.family)}
+        {const key = $derived(groupKey(g.family))}
+        {const open = $derived(isOpen(g.family))}
         <section class="border-line [&+&]:border-t" aria-labelledby={`family-${key}`}>
           <h3 id={`family-${key}`} class="m-0 text-ui">
             <button
@@ -335,7 +335,7 @@
 {/if}
 
 {#snippet item(row: Row, nested = false)}
-  {@const open = expanded === row.id}
+  {const open = $derived(expanded === row.id)}
   <li class="border-line [&+&]:border-t">
     <button
       type="button"

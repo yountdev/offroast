@@ -388,6 +388,7 @@ describe("browser demo", () => {
     const loadStatic = staticImports(loadSource);
     for (const forbidden of [
       "../views/Queue",
+      "../views/AddBag",
       "../views/History",
       "../views/Board",
       "../views/Detail",

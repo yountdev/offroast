@@ -675,19 +675,6 @@ export async function queryHistoryPage(
   };
 }
 
-/** @internal */
-export function compareByRoastDate(
-  a: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
-  b: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
-  coffeeNameEnabled = true,
-): number {
-  return (
-    (b.roast_date ?? "").localeCompare(a.roast_date ?? "") ||
-    compareBaseText(bagTitle(a, coffeeNameEnabled), bagTitle(b, coffeeNameEnabled)) ||
-    a.id - b.id
-  );
-}
-
 export function sortByRoastDate<T extends Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields>(
   bags: readonly T[],
   coffeeNameEnabled = true,
@@ -1029,14 +1016,13 @@ export interface UpdatedBagWithMeta {
 
 const IDENTITY_FIELDS = ["name", "origin", "roaster", "region", "producer", "farm", "processing", "varietals"] as const;
 
-async function updateBagCore(
+export async function updateBagForAction(
   db: D1Database,
   userId: number,
   input: BagPatch,
   today: string,
-  options?: { enforceCoffeeName?: boolean },
 ): Promise<UpdatedBagWithMeta> {
-  const needsCoffeeNameCheck = Boolean(options?.enforceCoffeeName && input.name !== undefined && !input.name.trim());
+  const needsCoffeeNameCheck = input.name !== undefined && !input.name.trim();
   const needsIdentityCheck = IDENTITY_FIELDS.some((field) => input[field] !== undefined) && !hasBagIdentity(input);
   const needsIdentityTags = needsIdentityCheck && (input.processing === undefined || input.varietals === undefined);
   const orderCheck = prepareOrderCheck(db, userId, input.order);
@@ -1214,20 +1200,6 @@ async function updateBagCore(
     bag: { ...bag, previous },
     before: { product_url: before.product_url, image_key: before.image_key },
   };
-}
-
-/** @internal */
-export async function updateBag(db: D1Database, userId: number, input: BagPatch, today: string): Promise<UpdatedBag> {
-  return (await updateBagCore(db, userId, input, today)).bag;
-}
-
-export async function updateBagForAction(
-  db: D1Database,
-  userId: number,
-  input: BagPatch,
-  today: string,
-): Promise<UpdatedBagWithMeta> {
-  return updateBagCore(db, userId, input, today, { enforceCoffeeName: true });
 }
 
 export async function freezeBag(

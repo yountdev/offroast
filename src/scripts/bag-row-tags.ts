@@ -257,12 +257,6 @@ function clampTagCells(targets: readonly { cell: HTMLElement; expanded: boolean 
   return records;
 }
 
-/** @internal */
-export function clampTagCell(cell: HTMLElement, expanded: boolean, maxRows = MAX_TAG_ROWS): boolean {
-  const [record] = clampTagCells([{ cell, expanded }], maxRows);
-  return record.overflow;
-}
-
 function isDesktopTableRow(row: HTMLElement): boolean {
   const display = getComputedStyle(row).display;
   return display === "" || display === "table-row";

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, listBags, loadCollection, updateBag, type Bag } from "../src/lib/db/bags";
-import { addNote, bagsWithNote } from "../src/lib/db/notes";
+import { createBag, listBags, loadCollection, updateBagForAction, type Bag } from "../src/lib/db/bags";
+import { addNote, textContainsSql } from "../src/lib/db/notes";
 import { updateSettings } from "../src/lib/db/stats";
 import * as bagTitleModule from "../src/shared/bag-title";
 import { composedBagTitle } from "../src/shared/bag-title";
@@ -188,7 +188,7 @@ describe("loadHistory and loadCollection sort modes", () => {
       }),
       TODAY,
     );
-    await updateBag(
+    await updateBagForAction(
       local.db,
       OWNER_ID,
       { id: unused.id, roaster: null, origin: null, processing: [], varietals: [], tasting_notes: [] },
@@ -331,7 +331,16 @@ describe("loadHistory and loadCollection sort modes", () => {
       const text = (key: string) => (params.get(key) ?? "").trim() || null;
       const q = (params.get("q") ?? "").trim();
       const qLower = q.toLocaleLowerCase();
-      const inNotes = q ? await bagsWithNote(local.db, OWNER_ID, q) : new Set<number>();
+      const inNotes = q
+        ? await (async () => {
+            const match = textContainsSql("body", q);
+            const { results } = await local.db
+              .prepare(`SELECT DISTINCT bag_id FROM bag_notes WHERE user_id = ? AND ${match.sql}`)
+              .bind(OWNER_ID, ...match.params)
+              .all<{ bag_id: number }>();
+            return new Set(results.map((r) => r.bag_id));
+          })()
+        : new Set<number>();
       const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
       const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
       const level = showRoastLevel ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null;

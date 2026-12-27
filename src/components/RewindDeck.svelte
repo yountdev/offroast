@@ -608,9 +608,9 @@
               <div class="pb-1">
                 <div class="grid grid-cols-12 items-end gap-1 sm:gap-2" role="group" aria-label="Monthly bag count chart from January to December">
                   {#each report.months as m (m.month)}
-                    {@const isPeak = report.peakMonth?.month === m.month && m.bags > 0}
-                    {@const isSelected = selectedMonth === m.month}
-                    {@const pct = m.bags > 0 ? Math.max(10, Math.round((m.bags / maxMonthBags) * 100)) : 0}
+                    {const isPeak = $derived(report.peakMonth?.month === m.month && m.bags > 0)}
+                    {const isSelected = $derived(selectedMonth === m.month)}
+                    {const pct = $derived(m.bags > 0 ? Math.max(10, Math.round((m.bags / maxMonthBags) * 100)) : 0)}
                     {#if m.bags > 0}
                       <button
                         type="button"
@@ -890,7 +890,7 @@
                   onpointerleave={() => (hoveredFamily = null)}
                 >
                   {#each orderedFlavorFamilies as fam (fam.family)}
-                    {@const dim = activeFamily !== null && activeFamily !== fam.family}
+                    {const dim = $derived(activeFamily !== null && activeFamily !== fam.family)}
                     <button
                       type="button"
                       class={`tone-${FAMILY_TONE[fam.family]} relative h-full border-0 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none first:rounded-s last:rounded-e focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
@@ -911,8 +911,8 @@
                 <p class="muted m-0 mt-3 mb-1 font-ui text-label">Bags with at least one note in each family</p>
                 <div role="group" aria-label="Flavor families" class="grid font-ui" onpointerleave={() => (hoveredFamily = null)}>
                   {#each orderedFlavorFamilies as fam (fam.family)}
-                    {@const isActive = activeFamily === fam.family}
-                    {@const dim = activeFamily !== null && !isActive}
+                    {const isActive = $derived(activeFamily === fam.family)}
+                    {const dim = $derived(activeFamily !== null && !isActive)}
                     <button
                       type="button"
                       class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 cursor-pointer grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md border-0 px-1.5 py-1.5 text-left font-ui text-ui text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : "bg-transparent"}`}

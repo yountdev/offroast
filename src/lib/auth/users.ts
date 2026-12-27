@@ -60,10 +60,11 @@ export async function emailPurpose(
   db: D1Database,
   email: string,
   invite: string | undefined,
+  newAccounts: boolean,
   now = Date.now(),
 ): Promise<Omit<VerifiedEmail, "email"> | null> {
   if (await findUserByEmail(db, email)) return { purpose: "signin", inviteHash: null };
-  if (!isEmail(email)) return null;
+  if (!newAccounts || !isEmail(email)) return null;
   const inviteHash = invite ? await hashInvite(invite) : null;
   const allowed = await db.prepare(`SELECT 1 WHERE ${MAY_SIGN_UP}`).bind(inviteHash, iso(now)).first();
   return allowed ? { purpose: "signup", inviteHash } : null;
@@ -111,11 +112,3 @@ export async function resolveUserForEmail(
   const user = await findUserByEmail(db, verified.email);
   return user ? { id: user.id, created: inserted.meta.changes === 1 } : null;
 }
-
-/** @internal */
-export const userForEmail = async (
-  db: D1Database,
-  verified: VerifiedEmail,
-  timeZone?: string,
-  now = Date.now(),
-): Promise<number | null> => (await resolveUserForEmail(db, verified, timeZone, now))?.id ?? null;

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { notifyPasskeyChange } from "../src/lib/auth/account";
 import { emailSignIn, sendMail } from "../src/lib/auth/email-link";
 import {
   claimSignupEmail,
@@ -10,7 +11,7 @@ import {
   type EmailLimits,
 } from "../src/lib/email-quota";
 import { operatorEmail } from "../src/lib/email/messages";
-import { LIMITS, whenEmailWorks } from "../src/lib/limits";
+import { LIMITS, pruneCounters, whenEmailWorks } from "../src/lib/limits";
 import { resumesAt, resumesIn } from "../src/lib/resumes";
 import { readEmailLimits } from "../workers/backup/email-limits";
 import { localD1 } from "./helpers/d1";
@@ -70,8 +71,8 @@ const state = async () =>
       .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'")
       .first<string>("value"))!,
   );
-const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
-  emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
+const ask = (email: string, extra: { invite?: string; newAccounts?: boolean } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", newAccounts: true, ...extra }, now);
 
 test("sign-ups pause at 75% of the quota, until it resets", async () => {
   await save(report(149));
@@ -142,7 +143,7 @@ test("an empty first answer falls back to 200", async () => {
 
 test("a check that trails our own count doesn't lower it", async () => {
   await save(report(100));
-  for (let i = 0; i < 5; i++) await countMemberEmail(db(), T0);
+  for (let i = 0; i < 5; i++) await countMemberEmail(db(), null, T0);
   await save(report(102));
   expect((await state()).sent).toBe(105);
   await save(report(120));
@@ -311,7 +312,7 @@ test("while checks show no room, asking for any address looks the same", async (
   }
 });
 
-test("members over their hourly limit still count", async () => {
+test("an email over the hourly limit doesn't use up the quota", async () => {
   await save(report(10));
   await db()
     .prepare("INSERT INTO usage_counters (key, value) VALUES (?, ?)")
@@ -319,7 +320,78 @@ test("members over their hourly limit still count", async () => {
     .run();
   await ask(OWNER);
   expect(send).not.toHaveBeenCalled();
-  expect((await state()).sent).toBe(11);
+  expect((await state()).sent).toBe(10);
+});
+
+describe("one person can't use up everyone's email", () => {
+  const DAY = 24 * HOUR;
+  const addMember = async (email: string, created: number) => {
+    await db()
+      .prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES (?, randomblob(16), ?, '')")
+      .bind(email, new Date(created).toISOString())
+      .run();
+    return (await db().prepare("SELECT id FROM users WHERE email = ?").bind(email).first<number>("id"))!;
+  };
+  afterEach(() => db().prepare("DELETE FROM users WHERE email LIKE '%@burst.example'").run());
+  const sentTo = (email: string) => send.mock.calls.filter(([mail]) => mail.to === email).length;
+
+  test("after an account's first 3 sign-in emails of the day, the rest stay out of the reserve", async () => {
+    await save(report(150));
+    for (let i = 0; i < 5; i++) await ask(MEMBER);
+    expect(sentTo(MEMBER)).toBe(3);
+    expect((await state()).sent).toBe(153);
+    for (let i = 0; i < 5; i++) await ask(OWNER);
+    expect(sentTo(OWNER)).toBe(5);
+  });
+
+  test("many new accounts leave room for other new members, and the last tenth for older ones", async () => {
+    const emails = Array.from({ length: 12 }, (_, i) => `m${i}@burst.example`);
+    const ids = await Promise.all(emails.map((email) => addMember(email, T0 - DAY)));
+    await addMember("new@burst.example", T0 - DAY);
+    await save(report(150));
+    for (let i = 0; i < 4; i++) await Promise.all(emails.map((email) => ask(email)));
+    await Promise.all(ids.map((id) => notifyPasskeyChange(env(), id, "passkey_added")));
+    expect((await state()).sent).toBe(162);
+    await ask("new@burst.example");
+    expect(sentTo("new@burst.example")).toBe(1);
+
+    await addMember("late@burst.example", T0 - DAY);
+    await save(report(180));
+    await ask("late@burst.example");
+    expect(sentTo("late@burst.example")).toBe(0);
+    await ask(MEMBER);
+    expect(sentTo(MEMBER)).toBe(1);
+  });
+
+  test("adding and removing a passkey over and over stops emailing after 10 a day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: T0 });
+    try {
+      const id = await addMember("loop@burst.example", T0 - 31 * DAY);
+      await save(report(0));
+      for (let i = 0; i < 14; i++) await notifyPasskeyChange(env(), id, i % 2 ? "passkey_removed" : "passkey_added");
+      expect(sentTo("loop@burst.example")).toBe(10);
+      expect((await state()).sent).toBe(10);
+      await pruneCounters(db(), T0);
+      await notifyPasskeyChange(env(), id, "passkey_added");
+      expect(sentTo("loop@burst.example")).toBe(10);
+      vi.setSystemTime(T0 + DAY);
+      await notifyPasskeyChange(env(), id, "passkey_added");
+      expect(sentTo("loop@burst.example")).toBe(11);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("refused emails don't use up the hour for everyone else", async () => {
+    await save(report(0, { quota: 10_000 }));
+    const key = `email:0:${new Date(T0).toISOString().slice(0, 13)}`;
+    await db().prepare("INSERT INTO usage_counters (key, value) VALUES (?, 195)").bind(key).run();
+    for (let i = 0; i < 10; i++)
+      await expect(sendMail(env(), MEMBER, operatorEmail("Hi", "Hi"), 0.75, T0)).rejects.toThrow("Hourly");
+    expect((await state()).sent).toBe(0);
+    await ask(MEMBER);
+    expect(sentTo(MEMBER)).toBe(1);
+  });
 });
 
 test("reads the limits with the token in a header, and refuses bad answers", async () => {

@@ -7,6 +7,7 @@ import { passesTurnstile, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/
 import { relyingParty } from "../lib/auth/config";
 import {
   LOGIN_COOKIE,
+  MailLimitError,
   checkLoginToken,
   clearLoginBrowser,
   consumeLoginToken,
@@ -100,7 +101,14 @@ export const server = {
           relyingParty(env, ctx.request),
           email,
           setLoginBrowser(ctx.cookies),
-        ).catch(() => null);
+        ).catch((err) => {
+          if (err instanceof MailLimitError)
+            throw new ActionError({
+              code: "TOO_MANY_REQUESTS",
+              message: "Off Roast can't send you another code right now. Use a passkey, or try again in a few hours.",
+            });
+          return null;
+        });
         if (sent === null)
           throw new ActionError({
             code: "SERVICE_UNAVAILABLE",
@@ -164,6 +172,8 @@ export const server = {
           emailSignIn(env, relyingParty(env, ctx.request), {
             email: input.email,
             invite: input.invite || undefined,
+            // Only the sign-up form shows the terms.
+            newAccounts: input.signup === "1",
             browser,
             via: "link",
           }),
