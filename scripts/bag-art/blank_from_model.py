@@ -30,12 +30,16 @@ ap.add_argument("--normal", type=float, default=1.0)
 ap.add_argument("--grain", type=float, default=0.03)
 ap.add_argument("--sheen", type=float, default=0.1)
 ap.add_argument("--exposure", type=float, default=0.84)
-ap.add_argument("--subdiv", type=int, default=1)
+ap.add_argument("--subdiv", type=int, default=0)
+ap.add_argument("--finish", default="matte", choices=["matte", "satin", "gloss"])
 ap.add_argument("--taper", type=float, default=0.045)
-ap.add_argument("--crinkle", type=float, default=0.22)
+ap.add_argument("--crinkle", type=float, default=2.5)
 ap.add_argument("--ribs", type=float, default=0.4)
 ap.add_argument("--seal", type=float, default=1.905)
+FINISH = None
 args = ap.parse_args(argv)
+# roughness, specular, clear coat weight, coat roughness, sheen
+FINISH = {"matte": (0.5, 0.35, 0.0, 0.3, 0.1), "satin": (0.32, 0.5, 0.0, 0.3, 0.05), "gloss": (0.16, 0.5, 0.7, 0.04, 0.0)}[args.finish]
 os.makedirs(args.out, exist_ok=True)
 
 ext = os.path.splitext(args.model)[1].lower()
@@ -155,7 +159,8 @@ if args.subdiv:
     sub.levels = sub.render_levels = args.subdiv
 
 
-def paper(name, base, spec, sheen, rough=0.36):
+def paper(name, base, spec, sheen, rough=None):
+    rough = FINISH[0] if rough is None else rough
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -165,9 +170,9 @@ def paper(name, base, spec, sheen, rough=0.36):
     bsdf.inputs["Specular IOR Level"].default_value = spec
     bsdf.inputs["Sheen Weight"].default_value = sheen
     bsdf.inputs["Sheen Roughness"].default_value = 0.4
-    if spec > 0:  # soft-touch film: a faint clear coat over a semi-matte surface
-        bsdf.inputs["Coat Weight"].default_value = 0.25
-        bsdf.inputs["Coat Roughness"].default_value = 0.22
+    if spec > 0:
+        bsdf.inputs["Coat Weight"].default_value = FINISH[2]
+        bsdf.inputs["Coat Roughness"].default_value = FINISH[3]
     nm = None
     if normal_img:
         uvn = nt.nodes.new("ShaderNodeUVMap")
@@ -192,21 +197,43 @@ def paper(name, base, spec, sheen, rough=0.36):
     bump.inputs["Strength"].default_value = args.grain
     bump.inputs["Distance"].default_value = 0.0005
     nt.links.new(grain.outputs["Fac"], bump.inputs["Height"])
-    # soft crinkles: stretched vertically, like a filled bag settling
+    # film creases: ridged noise gives thin, sharp folds with flat film between them
     crk = nt.nodes.new("ShaderNodeTexNoise")
-    crk.inputs["Scale"].default_value = 9
-    crk.inputs["Detail"].default_value = 5
-    crk.inputs["Roughness"].default_value = 0.45
-    crk.inputs["Distortion"].default_value = 0.4
+    crk.noise_type = "RIDGED_MULTIFRACTAL"
+    crk.inputs["Scale"].default_value = 3.2
+    crk.inputs["Detail"].default_value = 3
+    crk.inputs["Roughness"].default_value = 0.5
+    crk.inputs["Lacunarity"].default_value = 2.3
+    crk.inputs["Distortion"].default_value = 0.25
     stretch = nt.nodes.new("ShaderNodeVectorMath")
     stretch.operation = "MULTIPLY"
-    stretch.inputs[1].default_value = (1.4, 0.5, 1.4)
+    stretch.inputs[1].default_value = (2.4, 0.55, 2.4)  # creases run mostly up and down
     nt.links.new(tc.outputs["Object"], stretch.inputs[0])
     nt.links.new(stretch.outputs["Vector"], crk.inputs["Vector"])
+    sharp = nt.nodes.new("ShaderNodeMath"); sharp.operation = "POWER"; sharp.inputs[1].default_value = 3.0
+    nt.links.new(crk.outputs["Fac"], sharp.inputs[0])
+    ax = nt.nodes.new("ShaderNodeMath"); ax.operation = "ABSOLUTE"
+    nt.links.new(sep.outputs["X"], ax.inputs[0])
+    edge = nt.nodes.new("ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value = 0.15
+    edge.inputs["From Max"].default_value = 0.5
+    edge.inputs["To Min"].default_value = 0.35
+    edge.inputs["To Max"].default_value = 1.0
+    nt.links.new(ax.outputs[0], edge.inputs["Value"])
+    low = nt.nodes.new("ShaderNodeMapRange")
+    low.inputs["From Min"].default_value = 0.5
+    low.inputs["From Max"].default_value = 0.0
+    low.inputs["To Min"].default_value = 0.0
+    low.inputs["To Max"].default_value = 0.6
+    nt.links.new(sep.outputs["Y"], low.inputs["Value"])
+    msk = nt.nodes.new("ShaderNodeMath"); msk.operation = "ADD"; msk.use_clamp = True
+    nt.links.new(edge.outputs[0], msk.inputs[0]); nt.links.new(low.outputs[0], msk.inputs[1])
+    crease = nt.nodes.new("ShaderNodeMath"); crease.operation = "MULTIPLY"
+    nt.links.new(sharp.outputs[0], crease.inputs[0]); nt.links.new(msk.outputs[0], crease.inputs[1])
     bump2 = nt.nodes.new("ShaderNodeBump")
     bump2.inputs["Strength"].default_value = args.crinkle
-    bump2.inputs["Distance"].default_value = 0.012
-    nt.links.new(crk.outputs["Fac"], bump2.inputs["Height"])
+    bump2.inputs["Distance"].default_value = 0.01
+    nt.links.new(crease.outputs[0], bump2.inputs["Height"])
     # horizontal ribs on the heat seal above the zipper
     mul = nt.nodes.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = 760
     nt.links.new(sep.outputs["Y"], mul.inputs[0])
@@ -246,9 +273,9 @@ def uv_mat():
 GRAY = (0.50, 0.47, 0.43)
 SEAL_LO = args.seal  # height (of 2) where the ribbed heat seal starts, above the zipper
 MATS = {
-    "beauty": paper("Film", GRAY, 0.5, args.sheen),
+    "beauty": paper("Film", GRAY, FINISH[1], FINISH[4]),
     "shade": paper("Shade", (1, 1, 1), 0.0, 0.0),
-    "gloss": paper("Gloss", (0, 0, 0), 0.5, args.sheen),
+    "gloss": paper("Gloss", (0, 0, 0), FINISH[1], FINISH[4]),
     "uv": uv_mat(),
     "shadow": paper("ShadowBag", GRAY, 0.0, 0.0),
 }
@@ -273,21 +300,24 @@ scene.camera = cam
 center = (0, H * 0.48, 0)
 
 
-def area(name, loc, size, energy):
+def area(name, loc, size, energy, size_y=None):
     li_ = bpy.data.lights.new(name, "AREA")
     li_.size, li_.energy = size, energy
+    if size_y:
+        li_.shape, li_.size_y = "RECTANGLE", size_y
+    li_.spread = math.radians(70)
     ob = bpy.data.objects.new(name, li_)
     ob.location = loc
     aim(ob, center)
     scene.collection.objects.link(ob)
 
 
-area("Key", (-2.6, H + 4.2, 4.2), 4, 1000)
-area("Fill", (6, H * 0.35, 5), 7, 110)
+area("Key", (-2.6, H + 4.2, 4.2), 1.6, 1000, 4.5)
+area("Fill", (6, H * 0.35, 5), 1.4, 110, 4)
 world = bpy.data.worlds.new("World")
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.8, 0.8, 0.8, 1)
-world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.15
+world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.06
 scene.world = world
 
 r = scene.render
