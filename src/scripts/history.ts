@@ -47,6 +47,7 @@ export function initHistory(go: Go = reload) {
         const trimmed = String(value).trim();
         if (trimmed) params.set(key, trimmed);
       }
+      params.delete("page");
       const next = params.toString();
       if (next === currentSearch) return;
       if (typed) remember(params.get("q") ?? "");

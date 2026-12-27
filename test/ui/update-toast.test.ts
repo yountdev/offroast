@@ -1,26 +1,34 @@
-import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
-vi.mock("svelte-sonner", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("svelte-sonner")>();
-  return { ...actual, toast: toastMock };
-});
-
-import ToastHost from "../../src/components/ToastHost.svelte";
 import { LATEST_CHANGELOG_ENTRY } from "../../src/data/changelog";
-import { notifyIfUpdated, showToast } from "../../src/lib/toast";
+import { localizeBuildTimes } from "../../src/lib/build-time";
+import { dismissToasts, initToastHost, notifyIfUpdated, showToast } from "../../src/lib/toast";
 
 const KEY = "offroast-build";
 
+function getToasts(): HTMLLIElement[] {
+  return [...document.querySelectorAll<HTMLLIElement>("[data-toast]")];
+}
+
+function getToastParts(el: HTMLLIElement) {
+  return {
+    id: el.dataset.toastId,
+    title: el.querySelector<HTMLElement>("[data-toast-title]")?.textContent,
+    description: el.querySelector<HTMLElement>("[data-toast-description]")?.textContent,
+    action: el.querySelector<HTMLButtonElement>("[data-toast-action]"),
+    close: el.querySelector<HTMLButtonElement>("[data-toast-close]"),
+    duration: el.style.getPropertyValue("--toast-duration"),
+  };
+}
+
 beforeEach(() => {
   localStorage.clear();
-  toastMock.mockClear();
-  toastMock.error.mockClear();
+  dismissToasts();
+  document.body.innerHTML = `<section aria-label="Notifications" data-toast-host><ol data-toast-list></ol></section>`;
 });
 
 afterEach(() => {
-  cleanup();
+  dismissToasts();
+  document.body.innerHTML = "";
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -30,28 +38,33 @@ describe("notifyIfUpdated", () => {
   it("records the version on first visit without toasting", () => {
     notifyIfUpdated({ version: "1.2.0", commit: "aaaaaaa", preview: false });
     expect(localStorage.getItem(KEY)).toBe("1.2.0");
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(getToasts()).toHaveLength(0);
   });
 
   it("announces only minor or major releases in prod, with the latest feature", () => {
     localStorage.setItem(KEY, "1.2.0");
     notifyIfUpdated({ version: "1.2.0", commit: "bbbbbbb", preview: false });
     notifyIfUpdated({ version: "1.2.4", commit: "bbbbbbb", preview: false });
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(getToasts()).toHaveLength(0);
 
     notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
-    expect(toastMock).toHaveBeenCalledWith(
-      "v1.3.0",
-      expect.objectContaining({ id: "app-updated", description: LATEST_CHANGELOG_ENTRY?.title, class: expect.stringContaining("offroast-toast-release"), duration: 6000 }),
-    );
+    const toasts = getToasts();
+    expect(toasts).toHaveLength(1);
+    const parts = getToastParts(toasts[0]);
+    expect(parts.id).toBe("app-updated");
+    expect(parts.title).toBe("v1.3.0");
+    expect(parts.description).toBe(LATEST_CHANGELOG_ENTRY?.title);
+    expect(parts.duration).toBe("6000ms");
+    expect(toasts[0].classList.contains("offroast-toast-release")).toBe(true);
+    expect(parts.action?.textContent).toBe("Changelog");
   });
 
   it("stays silent in prod if the latest changelog entry was already seen", () => {
     localStorage.setItem(KEY, "1.2.0");
     if (LATEST_CHANGELOG_ENTRY) localStorage.setItem("offroast:changelog-seen", LATEST_CHANGELOG_ENTRY.id);
     notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(getToasts()).toHaveLength(0);
     expect(localStorage.getItem(KEY)).toBe("1.3.0");
   });
 
@@ -59,16 +72,18 @@ describe("notifyIfUpdated", () => {
     localStorage.setItem(KEY, "aaaaaaa+1");
     notifyIfUpdated({ version: "1.3.0-dev", commit: "aaaaaaa", build: "2", preview: true });
     expect(localStorage.getItem(KEY)).toBe("aaaaaaa+2");
-    expect(toastMock).toHaveBeenCalledWith(
-      "Updated to aaaaaaa+2",
-      expect.objectContaining({ id: "app-updated", description: undefined }),
-    );
+    const toasts = getToasts();
+    expect(toasts).toHaveLength(1);
+    const parts = getToastParts(toasts[0]);
+    expect(parts.id).toBe("app-updated");
+    expect(parts.title).toBe("Updated to aaaaaaa+2");
+    expect(parts.description).toBeUndefined();
   });
 
   it("stays silent on a rollback and keeps the higher version", () => {
     localStorage.setItem(KEY, "1.4.0");
     notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(getToasts()).toHaveLength(0);
     expect(localStorage.getItem(KEY)).toBe("1.4.0");
   });
 
@@ -76,34 +91,37 @@ describe("notifyIfUpdated", () => {
     vi.useFakeTimers();
     localStorage.setItem(KEY, "1.2.0");
     const other = document.body.appendChild(document.createElement("li"));
-    other.setAttribute("data-sonner-toast", "");
+    other.setAttribute("data-toast", "");
     notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-toast-id="app-updated"]')).toBeNull();
     other.remove();
     vi.advanceTimersByTime(5000);
-    expect(toastMock).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-toast-id="app-updated"]')).not.toBeNull();
   });
 
   it("keys off commit SHA and build on previews", () => {
     localStorage.setItem(KEY, "aaaaaaa+1");
     notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
     expect(localStorage.getItem(KEY)).toBe("bbbbbbb+1");
-    expect(toastMock).toHaveBeenCalledWith(
-      "Updated to bbbbbbb+1",
-      expect.objectContaining({ id: "app-updated", description: undefined, duration: 6000 }),
-    );
+    const toasts = getToasts();
+    expect(toasts).toHaveLength(1);
+    const parts = getToastParts(toasts[0]);
+    expect(parts.id).toBe("app-updated");
+    expect(parts.title).toBe("Updated to bbbbbbb+1");
+    expect(parts.description).toBeUndefined();
+    expect(parts.duration).toBe("6000ms");
   });
 
   it("cancels a pending retry", () => {
     vi.useFakeTimers();
     localStorage.setItem(KEY, "1.2.0");
     const other = document.body.appendChild(document.createElement("li"));
-    other.setAttribute("data-sonner-toast", "");
+    other.setAttribute("data-toast", "");
     const cancel = notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
     cancel();
     other.remove();
     vi.advanceTimersByTime(20000);
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-toast-id="app-updated"]')).toBeNull();
   });
 
   describe("on a phone", () => {
@@ -114,20 +132,22 @@ describe("notifyIfUpdated", () => {
     it("stays silent for a minor release and remembers it", () => {
       localStorage.setItem(KEY, "1.2.0");
       notifyIfUpdated({ version: "1.3.0", commit: "ccccccc", preview: false });
-      expect(toastMock).not.toHaveBeenCalled();
+      expect(getToasts()).toHaveLength(0);
       expect(localStorage.getItem(KEY)).toBe("1.3.0");
     });
 
     it("announces a major (breaking) release", () => {
       localStorage.setItem(KEY, "1.9.0");
       notifyIfUpdated({ version: "2.0.0", commit: "ccccccc", preview: false });
-      expect(toastMock).toHaveBeenCalledWith("v2.0.0", expect.objectContaining({ id: "app-updated" }));
+      const toasts = getToasts();
+      expect(toasts).toHaveLength(1);
+      expect(getToastParts(toasts[0])).toMatchObject({ id: "app-updated", title: "v2.0.0" });
     });
 
     it("stays silent on previews", () => {
       localStorage.setItem(KEY, "aaaaaaa");
       notifyIfUpdated({ version: "1.2.0-dev", commit: "bbbbbbb", preview: true });
-      expect(toastMock).not.toHaveBeenCalled();
+      expect(getToasts()).toHaveLength(0);
     });
   });
 
@@ -135,10 +155,10 @@ describe("notifyIfUpdated", () => {
     notifyIfUpdated({ version: "1.2.0-dev", commit: "unknown", preview: true });
     notifyIfUpdated({ version: "0.0.0", commit: "aaaaaaa", preview: false });
     expect(localStorage.getItem(KEY)).toBeNull();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(getToasts()).toHaveLength(0);
   });
 
-  it("invokes requestIdleCallback bound to window and cleans up on unmount", () => {
+  it("invokes requestIdleCallback bound to window and cleans up on dispose", () => {
     vi.useFakeTimers();
     localStorage.setItem(KEY, "1.4.0-old");
 
@@ -152,72 +172,75 @@ describe("notifyIfUpdated", () => {
     vi.stubGlobal("requestIdleCallback", ric);
     vi.stubGlobal("cancelIdleCallback", cancel);
 
-    const { unmount } = render(ToastHost);
+    const dispose = initToastHost();
     vi.advanceTimersByTime(3000);
     expect(ric).toHaveBeenCalledTimes(1);
 
     pending!({ didTimeout: false, timeRemaining: () => 50 });
-    expect(toastMock).toHaveBeenCalledWith(
-      "v1.5.0-test",
-      expect.objectContaining({ id: "app-updated", description: LATEST_CHANGELOG_ENTRY?.title }),
-    );
+    const toasts = getToasts();
+    expect(toasts).toHaveLength(1);
+    expect(getToastParts(toasts[0])).toMatchObject({
+      id: "app-updated",
+      title: "v1.5.0-test",
+      description: LATEST_CHANGELOG_ENTRY?.title,
+    });
 
-    unmount();
+    dispose();
     expect(cancel).toHaveBeenCalledWith(42);
   });
 });
 
 describe("showToast", () => {
   it("persists undo toasts without a countdown bar style", () => {
+    vi.useFakeTimers();
     showToast("El Paraiso opened.", {
       undo: { type: "state", id: 7, state: "sealed", opened_on: null, emptied_on: null },
     });
 
-    expect(toastMock).toHaveBeenCalledTimes(1);
-    const [title, options] = toastMock.mock.calls[0];
-    expect(title).toBe("Opened");
-    expect(options).toMatchObject({
-      id: "bag-7",
-      description: "El Paraiso",
-      duration: Number.POSITIVE_INFINITY,
-      class: "offroast-toast-open offroast-toast-persistent",
-      action: expect.objectContaining({ label: "Undo" }),
-    });
-    expect(options).not.toHaveProperty("style");
+    const toasts = getToasts();
+    expect(toasts).toHaveLength(1);
+    const toastEl = toasts[0];
+    const parts = getToastParts(toastEl);
+    expect(parts.id).toBe("bag-7");
+    expect(parts.title).toBe("Opened");
+    expect(parts.description).toBe("El Paraiso");
+    expect(parts.action?.textContent).toBe("Undo");
+    expect(parts.duration).toBe("");
+    expect(toastEl.classList.contains("offroast-toast-open")).toBe(true);
+    expect(toastEl.classList.contains("offroast-toast-persistent")).toBe(true);
+    expect(toastEl.getAttribute("role")).toBe("status");
+
+    vi.advanceTimersByTime(60000);
+    expect(getToasts()).toHaveLength(1);
   });
 
-  it("keeps standard, link, and error toast durations and timer styles", () => {
+  it("keeps standard, link, and error toast durations, roles, and timer styles", () => {
     showToast("Undone.");
     showToast("Saved.", { link: { label: "View", href: "/bags/1" } });
     showToast("Couldn’t save.", { error: true });
 
-    expect(toastMock).toHaveBeenNthCalledWith(
-      1,
-      "Undone.",
-      expect.objectContaining({
-        duration: 4500,
-        style: "--toast-duration: 4500ms;",
-        class: "offroast-toast-open",
-      }),
-    );
-    expect(toastMock).toHaveBeenNthCalledWith(
-      2,
-      "Saved.",
-      expect.objectContaining({
-        duration: 6000,
-        style: "--toast-duration: 6000ms;",
-        class: "offroast-toast-open",
-      }),
-    );
-    expect(toastMock.error).toHaveBeenCalledWith(
-      "Error",
-      expect.objectContaining({
-        description: "Couldn’t save.",
-        duration: 6500,
-        style: "--toast-duration: 6500ms;",
-      }),
-    );
-    expect(toastMock.error.mock.calls[0][1].class).toBeUndefined();
+    const [standard, link, error] = getToasts();
+    expect(getToastParts(standard)).toMatchObject({
+      title: "Undone.",
+      duration: "4500ms",
+    });
+    expect(standard.classList.contains("offroast-toast-open")).toBe(true);
+    expect(standard.getAttribute("role")).toBe("status");
+
+    expect(getToastParts(link)).toMatchObject({
+      title: "Saved.",
+      duration: "6000ms",
+    });
+    expect(link.classList.contains("offroast-toast-open")).toBe(true);
+    expect(getToastParts(link).action?.textContent).toBe("View");
+
+    expect(getToastParts(error)).toMatchObject({
+      title: "Error",
+      description: "Couldn’t save.",
+      duration: "6500ms",
+    });
+    expect(error.classList.contains("offroast-toast-error")).toBe(true);
+    expect(error.getAttribute("role")).toBe("alert");
   });
 
   it("respects an explicit duration override on undo toasts", () => {
@@ -226,14 +249,47 @@ describe("showToast", () => {
       duration: 12000,
     });
 
-    expect(toastMock).toHaveBeenCalledWith(
-      "Opened",
-      expect.objectContaining({
-        id: "bag-9",
-        duration: 12000,
-        style: "--toast-duration: 12000ms;",
-        class: "offroast-toast-open",
-      }),
-    );
+    const [toastEl] = getToasts();
+    expect(getToastParts(toastEl)).toMatchObject({
+      id: "bag-9",
+      title: "Opened",
+      duration: "12000ms",
+    });
+    expect(toastEl.classList.contains("offroast-toast-open")).toBe(true);
+    expect(toastEl.classList.contains("offroast-toast-persistent")).toBe(false);
+  });
+
+  it("deduplicates by id, caps visible toasts at 4, and dismisses via close or dismissToasts", () => {
+    showToast("El Paraiso opened.", { id: "bag-1" });
+    showToast("El Paraiso frozen.", { id: "bag-1" });
+    expect(getToasts()).toHaveLength(1);
+    expect(getToastParts(getToasts()[0]).title).toBe("Frozen");
+
+    showToast("Second");
+    showToast("Third");
+    showToast("Fourth");
+    showToast("Fifth");
+    expect(getToasts()).toHaveLength(4);
+    expect(getToasts().map((el) => getToastParts(el).title)).toEqual(["Second", "Third", "Fourth", "Fifth"]);
+
+    getToastParts(getToasts()[0]).close?.click();
+    expect(getToasts()).toHaveLength(3);
+
+    dismissToasts();
+    expect(getToasts()).toHaveLength(0);
+  });
+});
+
+describe("localizeBuildTimes", () => {
+  it("formats time[data-build-time] elements using their datetime attribute", () => {
+    const time = document.createElement("time");
+    time.setAttribute("data-build-time", "");
+    time.dateTime = "2026-12-27T16:30:00.000Z";
+    time.textContent = "placeholder";
+    document.body.appendChild(time);
+
+    localizeBuildTimes();
+    expect(time.textContent).not.toBe("placeholder");
+    expect(time.textContent).toContain("2026");
   });
 });

@@ -177,6 +177,87 @@ describe("bags", () => {
     expect(await lastRoastDate(db(), OWNER_ID, { orderId: orderBag.order_id, since: "2026-11-15" })).toBe("2026-08-15");
     expect(await lastRoastDate(db(), OWNER_ID, { orderId: 9999, since: "2026-10-11" })).toBe("2026-11-10");
   });
+
+  it("uses covering index bags_user_dated_id without temp B-tree sort for global lastRoastDate", async () => {
+    const isolated = await localD1();
+    try {
+      const idb = isolated.db;
+      const datedCount = 60;
+      const inserts: D1PreparedStatement[] = [];
+      for (let i = 0; i < datedCount; i++) {
+        const month = String((i % 12) + 1).padStart(2, "0");
+        const day = String((i % 25) + 1).padStart(2, "0");
+        inserts.push(
+          idb
+            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date) VALUES (?, ?, 'empty', 250, ?)")
+            .bind(OWNER_ID, `Dated ${i}`, `2025-${month}-${day}`),
+        );
+      }
+      inserts.push(
+        idb
+          .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date) VALUES (?, 'Newest Dated', 'open', 250, '2026-11-28')")
+          .bind(OWNER_ID),
+        idb
+          .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date) VALUES (?, 'Newest Undated', 'open', 250, NULL)")
+          .bind(OWNER_ID),
+      );
+      await idb.batch(inserts);
+      await idb.prepare("ANALYZE").run();
+
+      const captured: { sql: string; params: unknown[]; rowsRead: number }[] = [];
+      const meta = new WeakMap<object, { sql: string; params: unknown[] }>();
+      const tracedDb = new Proxy(idb, {
+        get(target, prop, receiver) {
+          if (prop === "prepare") {
+            return (sql: string) => {
+              const stmt = target.prepare(sql);
+              meta.set(stmt as unknown as object, { sql, params: [] });
+              return new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === "bind") {
+                    return (...params: unknown[]) => {
+                      const bound = sTarget.bind(...params);
+                      meta.set(bound as unknown as object, { sql, params });
+                      return bound;
+                    };
+                  }
+                  return Reflect.get(sTarget, sProp, sReceiver);
+                },
+              });
+            };
+          }
+          if (prop === "batch") {
+            return async (stmts: D1PreparedStatement[]) => {
+              const results = await target.batch(stmts);
+              for (let i = 0; i < stmts.length; i++) {
+                const info = meta.get(stmts[i] as unknown as object);
+                captured.push({
+                  sql: info?.sql ?? "",
+                  params: info?.params ?? [],
+                  rowsRead: results[i].meta.rows_read,
+                });
+              }
+              return results;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+
+      expect(await lastRoastDate(tracedDb, OWNER_ID)).toBe("2026-11-28");
+      expect(captured).toHaveLength(1);
+      const plan = await idb
+        .prepare(`EXPLAIN QUERY PLAN ${captured[0].sql}`)
+        .bind(...captured[0].params)
+        .all<{ detail: string }>();
+      const details = plan.results.map((r) => r.detail).join("\n");
+      expect(details).toContain("SEARCH bags USING COVERING INDEX bags_user_dated_id (user_id=?)");
+      expect(details).not.toContain("USE TEMP B-TREE FOR ORDER BY");
+      expect(captured[0].rowsRead).toBeLessThanOrEqual(2);
+    } finally {
+      await isolated.dispose();
+    }
+  });
 });
 
 describe("freeze and thaw", () => {

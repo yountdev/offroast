@@ -132,12 +132,12 @@ describe("coffee_name_enabled UI", () => {
     expect(submit.mock.calls[0][0].name).toBe("Saved Name");
   });
 
-  it("switches desktop table to Origin / Roaster and removes repeated Origin/Process/Variety chips on mobile cards", () => {
+  it("switches BagList table to Origin / Roaster and preserves composed title on shared menu triggers", () => {
     const { container } = render(BagList, {
       props: { bags: [sampleBag()], coffeeName: false, menu: true },
     });
 
-    // Desktop table headers: Origin / Roaster, no standalone Origin column, Variety visible (not hidden)
+    // Table headers: Origin / Roaster, no standalone Origin column, Variety visible (not hidden)
     const headers = [...container.querySelectorAll("thead th")].map((th) => th.textContent?.trim());
     expect(headers).toContain("Origin / Roaster");
     expect(headers).not.toContain("Coffee / Roaster");
@@ -145,23 +145,17 @@ describe("coffee_name_enabled UI", () => {
     const varietyTh = [...container.querySelectorAll("thead th")].find((th) => th.textContent?.trim() === "Variety");
     expect(varietyTh?.className).not.toContain("hidden");
 
-    // Desktop row primary link is Origin ("Kenya"), not explicit name
-    const desktopLink = container.querySelector("tbody td[data-name-cell] a");
-    expect(desktopLink?.textContent?.trim()).toBe("Kenya");
+    // Single responsive row: primary link is Origin ("Kenya"), roaster link follows, no duplicate mobile cards
+    expect(container.querySelectorAll("tr[data-bag-row]")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-bag-card]")).toHaveLength(0);
+    const nameLinks = [...container.querySelectorAll("tbody td[data-name-cell] a")].map((a) => a.textContent?.trim());
+    expect(nameLinks).toEqual(["Kenya", "Hydrangea"]);
 
-    // Mobile card uses composed title, omits plain process/variety chips, keeps colored tasting notes
-    const mobileCard = container.querySelector("li[data-bag-card]")!;
-    expect(mobileCard.querySelector("a[data-bag-name]")?.textContent?.trim()).toBe("Washed Kenya Landrace");
-    expect(mobileCard.textContent).toContain("Hydrangea / Kirinyaga");
-    const chips = [...mobileCard.querySelectorAll("[data-tag-item]")].map((el) => el.textContent?.trim());
-    expect(chips).toEqual(["Blackcurrant"]);
-
-    // Action menu buttons use the composed title in aria-label
+    // Action menu button uses the composed title in aria-label and data-bag-name for the shared popover
     const menuButtons = [...container.querySelectorAll("[data-bag-menu-button]")];
-    expect(menuButtons.length).toBeGreaterThan(0);
-    for (const btn of menuButtons) {
-      expect(btn.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
-    }
+    expect(menuButtons).toHaveLength(1);
+    expect(menuButtons[0]?.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
+    expect(menuButtons[0]?.getAttribute("data-bag-name")).toBe("Washed Kenya Landrace");
   });
 
   it("renders composed title without duplicating origin on BoardCard, UpNext, Detail, and HelpEmbed", () => {
@@ -222,13 +216,23 @@ describe("coffee_name_enabled UI", () => {
   });
 
   it("matches multi-word composed title queries in History search", () => {
+    const bag = sampleBag({ name: "" });
     const data = {
-      all: [sampleBag({ name: "" })],
-      options: { roasters: [], origins: [], tags: [], producers: [], farms: [], regions: [] },
+      bags: [bag],
+      totalCount: 1,
+      filteredCount: 1,
+      totalGrams: bag.amount_g,
+      gramsOnHand: bag.amount_g,
+      firstRoast: bag.roast_date,
+      page: 1,
+      pageSize: 50,
+      totalPages: 1,
+      options: { roasters: [], origins: [], tags: [], producers: [], regions: [] },
       settings: settings(false),
+      inNotes: new Set<number>(),
     };
     render(History, { props: { data, search: "?q=washed+kenya" } as never });
-    expect(screen.getAllByText("Washed Kenya Landrace").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Actions for Washed Kenya Landrace" })).toBeTruthy();
   });
 
   it("does not duplicate roaster on roaster-only nameless bags in BagList when coffeeName is on", () => {

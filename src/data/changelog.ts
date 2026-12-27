@@ -23,6 +23,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27",
+    date: "2026-12-27",
+    title: "Browsing History",
+    highlights: [
+      {
+        lead: "History shows 50 bags per page",
+        body: "Search and filters still cover your whole collection.",
+        href: "/all",
+        linkLabel: "Open History",
+      },
+    ],
+  },
+  {
     id: "2026-12-26",
     date: "2026-12-26",
     title: "A steadier Rewind",

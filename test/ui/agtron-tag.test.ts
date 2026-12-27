@@ -50,18 +50,18 @@ const card = (props: { roastLevel: boolean; agtron: boolean; bag?: Bag }) =>
 describe("Agtron without roast level", () => {
   it("shows Agtron alone in lists when roast level is off", () => {
     const { container } = render(BagList, { props: { bags: [bag()], roastLevel: false, agtron: true } });
-    expect(container.querySelector("[data-bag-card]")?.textContent).toContain("Agtron 78");
+    expect(container.querySelectorAll("[data-bag-row]")).toHaveLength(1);
     expect(container.querySelector("[data-bag-row]")?.textContent).toContain("Agtron 78");
   });
 
   it("shows level with the reading in brackets when both are on", () => {
     const { container } = render(BagList, { props: { bags: [bag()], roastLevel: true, agtron: true } });
-    expect(container.querySelector("[data-bag-card]")?.textContent).toContain("L (78)");
+    expect(container.querySelector("[data-bag-row]")?.textContent).toContain("L (78)");
   });
 
   it("shows neither when both are off", () => {
     const { container } = render(BagList, { props: { bags: [bag()], roastLevel: false, agtron: false } });
-    expect(container.querySelector("[data-bag-card]")?.textContent).not.toContain("78");
+    expect(container.querySelector("[data-bag-row]")?.textContent).not.toContain("78");
   });
 
   it("shows an Agtron tag on Board cards when roast level is off", () => {

@@ -5,7 +5,6 @@
   import { pageMotion } from "../lib/motion";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
-  import { toast } from "svelte-sonner";
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
@@ -13,9 +12,8 @@
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
-  import { flushQueuedToast, restoreScroll } from "../lib/toast";
+  import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
-  import ToastHost from "../components/ToastHost.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
@@ -174,6 +172,7 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
+    const disposeToasts = initToastHost();
     const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
     resetButton.addEventListener("click", restart);
     resetButton.disabled = false;
@@ -211,6 +210,7 @@
     return () => {
       dispose();
       disposeNav();
+      disposeToasts();
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
@@ -221,7 +221,7 @@
     try {
       if (store) await store.restart();
       else await reset();
-      toast.dismiss();
+      dismissToasts();
       localStorage.removeItem("demo:notes-by-family");
       for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
       history.replaceState(null, "", "/demo");
@@ -278,4 +278,6 @@
 </main>
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
 <TabBar path={navPath} />
-<ToastHost />
+<section aria-label="Notifications" data-toast-host>
+  <ol data-toast-list></ol>
+</section>

@@ -21,16 +21,26 @@ export const serviceModeQuery = (db: D1Database) => db.prepare("SELECT value FRO
 /** True while an operator has paused all changes, for example during a restore. */
 export const isReadOnly = async (db: D1Database) => (await serviceModeQuery(db).first("value")) === "read_only";
 
-/** Runs before anything that changes data. */
-export async function beforeWrite(db: D1Database, userId: number, now = Date.now()) {
-  const [mode, uses] = await db.batch<{ value: string | number }>([
-    serviceModeQuery(db),
-    countUse(db, "write", userId, now),
-  ]);
+export type WritePreflightResult = Pick<D1Result<{ value: string | number }>, "results">;
+
+/** Statements for checking service mode and incrementing the hourly write counter in a D1 batch. */
+export const beforeWriteStatements = (db: D1Database, userId: number, now = Date.now()): [D1PreparedStatement, D1PreparedStatement] => [
+  serviceModeQuery(db),
+  countUse(db, "write", userId, now),
+];
+
+/** Validates the pair of batch results returned for `beforeWriteStatements`. */
+export function checkBeforeWrite(mode: WritePreflightResult, uses: WritePreflightResult) {
   if (mode.results[0]?.value === "read_only") {
     throw new DbError("SERVICE_UNAVAILABLE", "Off Roast is read-only for a little while. Your data is safe.");
   }
   if (Number(uses.results[0].value) > LIMITS.writesPerHour) throw tooMany();
+}
+
+/** Runs before anything that changes data. */
+export async function beforeWrite(db: D1Database, userId: number, now = Date.now()) {
+  const [mode, uses] = await db.batch<{ value: string | number }>(beforeWriteStatements(db, userId, now));
+  checkBeforeWrite(mode, uses);
 }
 
 /** Runs before the Worker fetches a page or photo for someone. */

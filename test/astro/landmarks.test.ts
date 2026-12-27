@@ -34,6 +34,18 @@ test("App layout renders a shared skip link and places VersionFooter outside mai
   expect(html.slice(mainMatch!.index + mainMatch![0].length)).toContain("<footer");
 });
 
+test("App layout mounts no client islands and renders static toast host and build time", async () => {
+  const html = await renderAstro("../../src/layouts/App.astro", {
+    locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
+    request: new Request("https://offroast.example/"),
+  });
+
+  expect(html).not.toContain("<astro-island");
+  expect(html).toContain("data-toast-host");
+  expect(html).toContain("data-toast-list");
+  expect(html).toContain("data-build-time");
+});
+
 test("demo page renders top-level DemoBanner aside without a header wrapper and uses demo-skip", async () => {
   vi.stubGlobal("__DEMO_PREVIEW__", null);
   const html = await renderAstro("../../src/pages/demo.astro", {

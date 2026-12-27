@@ -451,6 +451,12 @@ describe("loadRewind (D1)", () => {
       .bind(b2026Dec31.id)
       .run();
 
+    const bNullAnchor = await createBag(d1.db, OWNER_ID, { ...baseBag, name: "Unparseable Dates", roast_date: null }, TODAY);
+    await d1.db
+      .prepare("UPDATE bags SET roast_date = 'unknown', created_at = 'not-a-date' WHERE id = ?")
+      .bind(bNullAnchor.id)
+      .run();
+
     expect(await listBagAnchorYears(d1.db, OWNER_ID)).toEqual([2026, 2025, 2024]);
     expect((await listBagsByAnchorYear(d1.db, OWNER_ID, 2025, TODAY)).map((b) => b.name).sort()).toEqual([
       "2025 Non-ISO Roast",
@@ -474,7 +480,7 @@ describe("loadRewind (D1)", () => {
     expect(actual.availableYears).toEqual([2026]);
   });
 
-  it("reads far fewer D1 rows than full-history listBags across multi-year fixtures with tags and freezes", async () => {
+  it("reads far fewer D1 rows than full-history listBags across multi-year fixtures with tags and freezes and uses bags_user_anchor_year index", async () => {
     await d1.db.batch([
       d1.db.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
       d1.db.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Ethiopia')").bind(OWNER_ID),
@@ -523,6 +529,7 @@ describe("loadRewind (D1)", () => {
       }
     });
     await d1.db.batch(childInserts);
+    await d1.db.prepare("ANALYZE").run();
 
     const tracker = trackRowsRead(d1.db);
 
@@ -537,6 +544,70 @@ describe("loadRewind (D1)", () => {
     expect(scoped).toEqual(expected);
     expect(fullHistoryRowsRead).toBeGreaterThan(0);
     expect(scopedRowsRead).toBeGreaterThan(0);
-    expect(scopedRowsRead).toBeLessThan(fullHistoryRowsRead * 0.55);
+    expect(scopedRowsRead).toBeLessThan(fullHistoryRowsRead * 0.3);
+
+    // Capture the exact SQL emitted by listBagsByAnchorYear and listBagAnchorYears and check EXPLAIN QUERY PLAN.
+    const captured: { sql: string; params: unknown[] }[] = [];
+    const stmtMeta = new WeakMap<object, { sql: string; params: unknown[] }>();
+    const tracedDb = new Proxy(d1.db, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            const stmt = target.prepare(sql);
+            const wrap = (s: D1PreparedStatement, params: unknown[]): D1PreparedStatement => {
+              const proxy = new Proxy(s, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === "bind") {
+                    return (...nextParams: unknown[]) => wrap(sTarget.bind(...nextParams), nextParams);
+                  }
+                  if (sProp === "all" || sProp === "first" || sProp === "run") {
+                    return () => {
+                      captured.push({ sql, params });
+                      return (sTarget[sProp] as () => Promise<unknown>)();
+                    };
+                  }
+                  const val = Reflect.get(sTarget, sProp, sReceiver);
+                  return typeof val === "function" ? val.bind(sTarget) : val;
+                },
+              });
+              stmtMeta.set(proxy as unknown as object, { sql, params });
+              return proxy;
+            };
+            return wrap(stmt, []);
+          };
+        }
+        if (prop === "batch") {
+          return async <T = unknown>(stmts: D1PreparedStatement[]) => {
+            for (const s of stmts) {
+              const info = stmtMeta.get(s as unknown as object);
+              if (info) captured.push(info);
+            }
+            return target.batch<T>(stmts);
+          };
+        }
+        const val = Reflect.get(target, prop, receiver);
+        return typeof val === "function" ? val.bind(target) : val;
+      },
+    });
+
+    await listBagsByAnchorYear(tracedDb, OWNER_ID, 2026, TODAY);
+    expect(captured.length).toBeGreaterThanOrEqual(3);
+    for (const entry of captured.slice(0, 3)) {
+      const plan = await d1.db.prepare(`EXPLAIN QUERY PLAN ${entry.sql}`).bind(...entry.params).all<{ detail: string }>();
+      const details = plan.results.map((r) => r.detail).join("\n");
+      expect(details).toMatch(/SEARCH b USING (?:COVERING )?INDEX bags_user_anchor_year \(user_id=\? AND anchor_year=\?\)/);
+    }
+
+    captured.length = 0;
+    expect(await listBagAnchorYears(tracedDb, OWNER_ID)).toEqual([2026, 2025, 2024, 2023, 2022]);
+    expect(captured).toHaveLength(1);
+    const yearsPlan = await d1.db
+      .prepare(`EXPLAIN QUERY PLAN ${captured[0].sql}`)
+      .bind(...captured[0].params)
+      .all<{ detail: string }>();
+    const yearsDetails = yearsPlan.results.map((r) => r.detail).join("\n");
+    expect(yearsDetails).toMatch(/SEARCH bags USING (?:COVERING )?INDEX bags_user_anchor_year \(user_id=\? AND anchor_year>\?\)/);
+    expect(yearsDetails).toMatch(/SEARCH bags USING (?:COVERING )?INDEX bags_user_anchor_year \(user_id=\? AND anchor_year>\? AND anchor_year<\?\)/);
+    expect(yearsDetails).not.toContain("USE TEMP B-TREE FOR DISTINCT");
   });
 });

@@ -2,7 +2,9 @@ import { actions } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, undoState, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { upperFirst } from "../lib/ui";
+import { BAG_MENU_ICON_CLASS, bagMenuItems } from "../shared/bag-menu";
 import { localToday } from "../shared/dates";
+import type { BagState } from "../shared/rest";
 
 const ACTION_VERB: Record<string, string> = {
   thaw: "thawed",
@@ -133,16 +135,91 @@ document.addEventListener("click", (event) => {
   void run(button, work, toast);
 });
 
+const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();
+let pendingTrigger: HTMLElement | null = null;
+
+function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
+  const id = trigger.dataset.bagId;
+  const state = trigger.dataset.bagState as BagState | undefined;
+  if (!id || !state) return;
+  const name = trigger.dataset.bagName ?? "";
+  const frozenDoses = trigger.dataset.hasFrozenDoses === "true";
+
+  const titleEl = document.createElement("p");
+  titleEl.className = "bag-menu-title";
+  titleEl.id = "bag-menu-title";
+  popover.setAttribute("aria-labelledby", titleEl.id);
+  titleEl.textContent = name;
+
+  const buttons = bagMenuItems(state, frozenDoses).map((item) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.className = "bag-menu-item";
+    button.dataset.bagAction = item.action;
+    button.dataset.id = id;
+    button.dataset.prevState = state;
+    button.dataset.bagName = name;
+
+    const icon = document.createElement("span");
+    icon.setAttribute("aria-hidden", "true");
+    icon.className = `${BAG_MENU_ICON_CLASS[item.icon]} shrink-0`;
+    icon.style.fontSize = "17px";
+
+    button.appendChild(icon);
+    button.appendChild(document.createTextNode(item.label));
+    return button;
+  });
+
+  popover.replaceChildren(titleEl, ...buttons);
+}
+
+document.addEventListener(
+  "click",
+  (event) => {
+    const trigger = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-bag-menu-button][popovertarget]");
+    if (!trigger) return;
+    const targetId = trigger.getAttribute("popovertarget");
+    if (!targetId) return;
+    const popover = document.getElementById(targetId);
+    if (!popover?.matches("[data-bag-menu]")) return;
+    const current = activeTriggers.get(popover);
+    pendingTrigger = trigger;
+    if (popover.hasAttribute("data-shared-bag-menu")) {
+      populateSharedMenu(popover, trigger);
+      if (current && current !== trigger && popover.matches(":popover-open")) {
+        popover.hidePopover?.();
+      }
+    }
+  },
+  true,
+);
+
 document.addEventListener(
   "toggle",
   (event) => {
     const popover = event.target as HTMLElement;
     if (!popover.matches?.("[data-bag-menu]")) return;
-    const buttons = document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(popover.id)}"]`);
     const open = (event as ToggleEvent).newState === "open";
-    const button = open ? [...buttons].find((el) => el.getClientRects().length) : null;
-    for (const trigger of buttons) trigger.setAttribute("aria-expanded", String(trigger === button));
+    const previous = activeTriggers.get(popover);
+    if (!open) {
+      previous?.setAttribute("aria-expanded", "false");
+      activeTriggers.delete(popover);
+      return;
+    }
+    const source = (event as ToggleEvent & { source?: Element | null }).source;
+    const button =
+      (source instanceof HTMLElement && source.matches("[data-bag-menu-button]") ? source : null) ??
+      (pendingTrigger && pendingTrigger.getAttribute("popovertarget") === popover.id ? pendingTrigger : null) ??
+      document.querySelector<HTMLElement>(`[popovertarget="${CSS.escape(popover.id)}"]`);
+    pendingTrigger = null;
+    if (previous && previous !== button) previous.setAttribute("aria-expanded", "false");
     if (!button) return;
+    if (popover.hasAttribute("data-shared-bag-menu") || button.hasAttribute("data-bag-id")) {
+      populateSharedMenu(popover, button);
+    }
+    activeTriggers.set(popover, button);
+    button.setAttribute("aria-expanded", "true");
     const r = button.getBoundingClientRect();
     const width = popover.offsetWidth;
     const height = popover.offsetHeight;

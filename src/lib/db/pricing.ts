@@ -131,25 +131,41 @@ function priceOrderBags(order: OrderRow, bags: OrderBag[]): PricedBag[] {
   return bags.map((b, i) => ({ ...b, ...costs[i] }));
 }
 
-/** Statements that set up the order a bag is joining, and the SQL for its id in the bag's own statement. */
-export async function prepareOrder(
+/** Existence pre-check required before linking a bag to an existing order or subscription. */
+export function prepareOrderCheck(
   db: D1Database,
   userId: number,
   choice: OrderChoice | undefined,
-): Promise<{ statements: D1PreparedStatement[]; idSql: string; params: unknown[] } | null> {
+): { statement: D1PreparedStatement; missingLabel: "Order" | "Subscription" } | null {
+  if (!choice || choice.kind === "none") return null;
+  if (choice.kind === "existing") {
+    return {
+      statement: db.prepare("SELECT id FROM orders WHERE user_id = ? AND id = ?").bind(userId, choice.id),
+      missingLabel: "Order",
+    };
+  }
+  if (choice.subscription_id !== null) {
+    return {
+      statement: db.prepare("SELECT id FROM subscriptions WHERE user_id = ? AND id = ?").bind(userId, choice.subscription_id),
+      missingLabel: "Subscription",
+    };
+  }
+  return null;
+}
+
+/** Statements that set up the order a bag is joining, and the SQL for its id in the bag's own statement. */
+export function buildOrderStatements(
+  db: D1Database,
+  userId: number,
+  choice: OrderChoice | undefined,
+): { statements: D1PreparedStatement[]; idSql: string; params: unknown[] } | null {
   if (!choice) return null;
   if (choice.kind === "none") return { statements: [], idSql: "?", params: [null] };
-  if (choice.kind === "existing") {
-    const found = await db.prepare("SELECT id FROM orders WHERE user_id = ? AND id = ?").bind(userId, choice.id).first();
-    if (!found) throw notFound("Order");
-    return { statements: [], idSql: "?", params: [choice.id] };
-  }
+  if (choice.kind === "existing") return { statements: [], idSql: "?", params: [choice.id] };
   const statements: D1PreparedStatement[] = [];
   let sellerSql = "NULL";
   const sellerParams: unknown[] = [];
   if (choice.subscription_id !== null) {
-    const sub = await db.prepare("SELECT id FROM subscriptions WHERE user_id = ? AND id = ?").bind(userId, choice.subscription_id).first();
-    if (!sub) throw notFound("Subscription");
     sellerSql = "(SELECT seller_id FROM subscriptions WHERE user_id = ? AND id = ?)";
     sellerParams.push(userId, choice.subscription_id);
   } else if (choice.seller) {
@@ -175,6 +191,20 @@ export async function prepareOrder(
       ),
   );
   return { statements, idSql: "(SELECT max(id) FROM orders)", params: [] };
+}
+
+/** Statements that set up the order a bag is joining, and the SQL for its id in the bag's own statement. */
+export async function prepareOrder(
+  db: D1Database,
+  userId: number,
+  choice: OrderChoice | undefined,
+): Promise<{ statements: D1PreparedStatement[]; idSql: string; params: unknown[] } | null> {
+  const check = prepareOrderCheck(db, userId, choice);
+  if (check) {
+    const found = await check.statement.first();
+    if (!found) throw notFound(check.missingLabel);
+  }
+  return buildOrderStatements(db, userId, choice);
 }
 
 export async function bagPrice(db: D1Database, userId: number, bagId: number, knownOrderId?: number | null) {

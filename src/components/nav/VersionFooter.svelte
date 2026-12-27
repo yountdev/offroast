@@ -1,26 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
+  import { formatBuildTime } from "../../lib/build-time";
   import { route } from "../../lib/client";
   import { isOn } from "./links";
 
   let { path }: { path: string } = $props();
 
-  const builtAt = new Date(__APP_BUILT_AT__);
-  const formatTime = (locale?: string, timeZone?: string) =>
-    builtAt.toLocaleString(locale, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-      timeZoneName: "short",
-    });
-
-  let buildTime = $state(formatTime("en-US", "UTC"));
+  let buildTime = $state(formatBuildTime(__APP_BUILT_AT__, "en-US", "UTC"));
   onMount(() => {
-    buildTime = formatTime();
+    buildTime = formatBuildTime(__APP_BUILT_AT__);
   });
 </script>
 
@@ -33,7 +22,7 @@
       <span class="font-semibold text-ink">v{__APP_VERSION__}+{__APP_BUILD__}</span>
       <code title="Commit">({__APP_COMMIT__})</code>
     </div>
-    <span>Built <time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
+    <span>Built <time data-build-time datetime={__APP_BUILT_AT__}>{buildTime}</time></span>
   </div>
   <nav aria-label="Footer" class="max-md:order-first max-md:mb-2">
     <a href={route("/help")} aria-current={path === "/help" || path.startsWith("/help/") ? "page" : undefined} class="hit-inline mr-4 inline-flex items-center text-ui"><span>Help</span></a>
