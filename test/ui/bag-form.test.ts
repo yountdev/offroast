@@ -519,7 +519,9 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Saved Draft");
   await user.click(screen.getByRole("button", { name: "Today" }));
-  expect(sessionStorage.getItem(key)).toContain("Saved Draft");
+  await vi.waitFor(() => {
+    expect(sessionStorage.getItem(key)).toContain("Saved Draft");
+  });
 
   cleanup();
   const { container } = render(BagForm, {
@@ -749,4 +751,199 @@ it("allows the sticky action bar and discard confirmation buttons to wrap on nar
   const keepEditingBtn = screen.getByRole("button", { name: "Keep editing" });
   expect(discardBtn.className).not.toContain("whitespace-nowrap");
   expect(keepEditingBtn.className).not.toContain("whitespace-nowrap");
+});
+
+it("does not recreate IntersectionObserver across keystrokes when section keys stay stable", async () => {
+  let constructorCalls = 0;
+  let disconnectCalls = 0;
+
+  class MockIntersectionObserver {
+    constructor() {
+      constructorCalls += 1;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      disconnectCalls += 1;
+    }
+    takeRecords() {
+      return [];
+    }
+  }
+
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  try {
+    render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        rest: true,
+        sectionNav: true,
+        pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+      },
+    });
+    expect(constructorCalls).toBe(1);
+    expect(disconnectCalls).toBe(0);
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
+    const weight = screen.getByLabelText("Weight (g)");
+    await user.clear(weight);
+    await user.type(weight, "250");
+    await user.selectOptions(screen.getByLabelText("Order"), "new");
+    await user.type(screen.getByRole("combobox", { name: "Seller" }), "Sey");
+    await user.type(screen.getByLabelText("Total charged ($)"), "42.50");
+
+    expect(constructorCalls).toBe(1);
+    expect(disconnectCalls).toBe(0);
+
+    cleanup();
+    expect(disconnectCalls).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("debounces sessionStorage draft writes across keystrokes and flushes on pagehide and unmount", async () => {
+  const key = "offroast:test-debounced-draft";
+  const cancelKey = "offroast:test-cancelled-draft";
+  sessionStorage.removeItem(key);
+  sessionStorage.removeItem(cancelKey);
+  const setItemSpy = vi.spyOn(sessionStorage, "setItem");
+
+  try {
+    render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        draftKey: key,
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+      },
+    });
+
+    const user = userEvent.setup();
+    const nameInput = screen.getByLabelText("Name");
+    await user.type(nameInput, "Kamwangi");
+
+    // Not written synchronously on every keystroke.
+    const draftWrites = () => setItemSpy.mock.calls.filter(([k]) => k === key);
+    expect(draftWrites()).toHaveLength(0);
+    expect(sessionStorage.getItem(key)).toBeNull();
+
+    // Written once after the 300ms debounce window.
+    await vi.waitFor(() => {
+      expect(sessionStorage.getItem(key)).toContain("Kamwangi");
+    });
+    expect(draftWrites()).toHaveLength(1);
+
+    // Flushes immediately on pagehide without waiting for the debounce window.
+    setItemSpy.mockClear();
+    await user.type(nameInput, " AA");
+    expect(draftWrites()).toHaveLength(0);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(draftWrites()).toHaveLength(1);
+    expect(sessionStorage.getItem(key)).toContain("Kamwangi AA");
+
+    // Flushes immediately on unmount without losing recent edits.
+    setItemSpy.mockClear();
+    await user.type(nameInput, " Lot 1");
+    expect(draftWrites()).toHaveLength(0);
+    cleanup();
+    expect(draftWrites()).toHaveLength(1);
+    expect(sessionStorage.getItem(key)).toContain("Kamwangi AA Lot 1");
+
+    // Cancelling/discarding cancels any queued draft write and does not rewrite on unmount.
+    const onCancel = vi.fn();
+    setItemSpy.mockClear();
+    render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        draftKey: cancelKey,
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+        onCancel,
+      },
+    });
+    await user.type(screen.getByLabelText("Name"), "Discard Me");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(sessionStorage.getItem(cancelKey)).toBeNull();
+  } finally {
+    setItemSpy.mockRestore();
+    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(cancelKey);
+  }
+});
+
+it("tracks dirty state across scalar, array, freeze-on-arrival, and pricing edits", async () => {
+  const dirtyStates: boolean[] = [];
+  const lastDirty = () => dirtyStates[dirtyStates.length - 1];
+
+  render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      agtron: true,
+      rest: true,
+      pricing: {
+        orders: [{ id: 7, label: "Sey", summary: "$40, 1 bag", open: true }],
+        subscriptions: [],
+        sellers: ["Sey"],
+      },
+      submitLabel: "Add bag",
+      submit: vi.fn(async () => null),
+      onDirtyChange: (d: boolean) => dirtyStates.push(d),
+    },
+  });
+
+  expect(lastDirty()).toBe(false);
+  const user = userEvent.setup();
+
+  // Scalar field edit and revert.
+  const nameInput = screen.getByLabelText("Name");
+  await user.type(nameInput, "Gesha");
+  expect(lastDirty()).toBe(true);
+  await user.clear(nameInput);
+  expect(lastDirty()).toBe(false);
+
+  // String-array field edit and revert.
+  const notesInput = screen.getByRole("combobox", { name: "Tasting notes" });
+  await user.type(notesInput, "Blackcurrant{Enter}");
+  expect(lastDirty()).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Remove Blackcurrant" }));
+  expect(lastDirty()).toBe(false);
+
+  // Freeze on arrival toggle and revert.
+  const freezeCheckbox = screen.getByLabelText("Freeze on arrival");
+  await user.click(freezeCheckbox);
+  expect(lastDirty()).toBe(true);
+  await user.click(freezeCheckbox);
+  expect(lastDirty()).toBe(false);
+
+  // Pricing edits: existing order, item price, new order, and revert.
+  const orderSelect = screen.getByLabelText("Order");
+  await user.selectOptions(orderSelect, "order:7");
+  expect(lastDirty()).toBe(true);
+  await user.selectOptions(orderSelect, "none");
+  expect(lastDirty()).toBe(false);
+
+  await user.selectOptions(orderSelect, "new");
+  expect(lastDirty()).toBe(true);
+  await user.selectOptions(orderSelect, "none");
+  expect(lastDirty()).toBe(false);
 });
