@@ -179,12 +179,15 @@ export async function prepareOrder(
   return { statements, idSql: "(SELECT max(id) FROM orders)", params: [] };
 }
 
-export async function bagPrice(db: D1Database, userId: number, bagId: number) {
-  const row = await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>();
-  if (!row?.order_id) return null;
+export async function bagPrice(db: D1Database, userId: number, bagId: number, knownOrderId?: number | null) {
+  const orderId =
+    knownOrderId !== undefined
+      ? knownOrderId
+      : (await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>())?.order_id ?? null;
+  if (!orderId) return null;
   const { orders, byOrder } = await readAll(db, userId);
-  const order = orders.find((o) => o.id === row.order_id);
-  const bags = byOrder.get(row.order_id) ?? [];
+  const order = orders.find((o) => o.id === orderId);
+  const bags = byOrder.get(orderId) ?? [];
   const bag = bags.find((b) => b.id === bagId);
   if (!order || !bag) return null;
   return {

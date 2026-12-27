@@ -25,8 +25,11 @@ export interface Settings {
 
 const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false, up_next_enabled: true, coffee_name_enabled: true, keyboard_shortcuts_enabled: true };
 
+export const settingsQuery = (db: D1Database, userId: number) =>
+  db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId);
+
 export async function getSettings(db: D1Database, userId: number): Promise<Settings> {
-  const { results } = await db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId).all<{ key: string; value: string }>();
+  const { results } = await settingsQuery(db, userId).all<{ key: string; value: string }>();
   return parseSettings(results);
 }
 
@@ -39,9 +42,12 @@ export function parseSettings(results: { key: string; value: string }[]): Settin
   return settings;
 }
 
+export const rewindFirstRoastQuery = (db: D1Database, userId: number) =>
+  db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL").bind(userId);
+
 /** Whether there's enough history for Rewind: the earliest roast date is more than a month ago. */
 export async function rewindReady(db: D1Database, userId: number, today: string): Promise<boolean> {
-  const row = await db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL").bind(userId).first<{ first: string | null }>();
+  const row = await rewindFirstRoastQuery(db, userId).first<{ first: string | null }>();
   return hasRewindHistory(row?.first ?? null, today);
 }
 
