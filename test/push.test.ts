@@ -418,9 +418,11 @@ describe("sending rest reminders", () => {
       expect(maxInFlight).toBeLessThanOrEqual(4);
       // Each dead device stopped after its first alert instead of receiving the second alert.
       for (const tok of deadTokens) expect(callsByToken.get(tok)).toBe(1);
-      // Dead tokens were deleted in a single batched DELETE ... IN (...) statement.
-      const deleteSqls = sqlLog.filter((s) => s.startsWith("DELETE FROM devices WHERE token IN ("));
-      expect(deleteSqls).toHaveLength(1);
+      // Dead tokens were deleted with one DELETE ... IN (...) per user, never one statement per token.
+      const deleteSqls = sqlLog.filter((s) => s.startsWith("DELETE FROM devices"));
+      expect(deleteSqls.length).toBeGreaterThan(0);
+      expect(deleteSqls.length).toBeLessThanOrEqual(deadTokens.size);
+      for (const sql of deleteSqls) expect(sql.startsWith("DELETE FROM devices WHERE token IN (")).toBe(true);
       const remaining = (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token);
       for (const tok of deadTokens) expect(remaining).not.toContain(tok);
       expect(remaining).toHaveLength(9);

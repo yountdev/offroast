@@ -81,8 +81,6 @@ export interface SendRestRemindersOptions {
 
 const DEFAULT_USER_CONCURRENCY = 4;
 const DEFAULT_APNS_CONCURRENCY = 5;
-const DELETE_CHUNK_SIZE = 50;
-const BATCH_CHUNK_SIZE = 100;
 
 async function runWithConcurrency<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
   if (!items.length) return;
@@ -116,13 +114,6 @@ function createLimiter(limit: number) {
   };
 }
 
-interface SentRecord {
-  userId: number;
-  bagId: number;
-  kind: ReminderKind;
-  today: string;
-}
-
 /** Runs hourly and sends rest reminders wherever it's now 9 AM. A reminder counts as sent once any device takes its alert. */
 export async function sendRestReminders(
   db: D1Database,
@@ -143,8 +134,6 @@ export async function sendRestReminders(
   const totals = { devices: devices.length, reminders: 0, delivered: 0 };
   const users = [...Map.groupBy(devices, (d) => d.user_id)];
   const limitApns = createLimiter(apnsConcurrency);
-  const allGone = new Set<string>();
-  const allSent: SentRecord[] = [];
 
   await runWithConcurrency(users, userConcurrency, async ([userId, own]) => {
     // One user's failure shouldn't cost the others their reminders.
@@ -156,24 +145,8 @@ export async function sendRestReminders(
     if (!outcome) return;
     totals.reminders += outcome.reminders;
     totals.delivered += outcome.delivered;
-    for (const token of outcome.gone) allGone.add(token);
-    for (const r of outcome.sent) allSent.push({ userId, bagId: r.bag_id, kind: r.kind, today });
   });
 
-  const writes: D1PreparedStatement[] = [];
-  const goneTokens = [...allGone];
-  for (let i = 0; i < goneTokens.length; i += DELETE_CHUNK_SIZE) {
-    const chunk = goneTokens.slice(i, i + DELETE_CHUNK_SIZE);
-    writes.push(db.prepare(`DELETE FROM devices WHERE token IN (${chunk.map(() => "?").join(", ")})`).bind(...chunk));
-  }
-  for (const r of allSent) {
-    writes.push(
-      db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, r.today, r.userId, r.bagId),
-    );
-  }
-  for (let i = 0; i < writes.length; i += BATCH_CHUNK_SIZE) {
-    await db.batch(writes.slice(i, i + BATCH_CHUNK_SIZE));
-  }
   return totals;
 }
 
@@ -191,7 +164,7 @@ async function remindUser(
     db.prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?").bind(userId).all<{ bag_id: number; kind: ReminderKind }>(),
   ]);
   const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
-  if (!reminders.length) return { reminders: 0, delivered: 0, sent: [] as Reminder[], gone: [] as string[] };
+  if (!reminders.length) return { reminders: 0, delivered: 0 };
 
   let delivered = 0;
   const sent = new Set<Reminder>();
@@ -213,5 +186,11 @@ async function remindUser(
     }
   });
 
-  return { reminders: reminders.length, delivered, sent: [...sent], gone };
+  // Saved per user, so one user's failed write doesn't cost the others their records.
+  const writes = [...sent].map((r) =>
+    db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, today, userId, r.bag_id),
+  );
+  if (gone.length) writes.unshift(db.prepare(`DELETE FROM devices WHERE token IN (${gone.map(() => "?").join(", ")})`).bind(...gone));
+  if (writes.length) await db.batch(writes);
+  return { reminders: reminders.length, delivered };
 }

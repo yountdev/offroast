@@ -14,6 +14,7 @@ npx wrangler r2 bucket lifecycle add offroast-backups expire-nightly-85d nightly
 npx wrangler r2 bucket create offroast-dumps --location enam
 npx wrangler r2 bucket lifecycle add offroast-dumps expire-daily-35d daily/ --expire-days 35
 npx wrangler r2 bucket lifecycle add offroast-dumps expire-monthly-85d monthly/ --expire-days 85
+npx wrangler r2 bucket lifecycle add offroast-dumps expire-offsite-manifests-7d offsite-manifests/ --expire-days 7
 npx wrangler r2 bucket lock add offroast-dumps keep-daily-35d daily/ --retention-days 35
 npx wrangler r2 bucket lock add offroast-dumps keep-monthly-85d monthly/ --retention-days 85
 ```
