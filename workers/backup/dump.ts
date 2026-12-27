@@ -8,6 +8,11 @@ export interface ExportConfig {
 
 // Workers Free allows 50 subrequests per invocation.
 const MAX_POLLS = 30;
+// R2 multipart uploads require uniform non-final parts of at least 5 MiB.
+const PART_BYTES = 5 * 1024 * 1024;
+const SQL_PREFIX = new TextEncoder().encode("PRAGMA");
+const GZIP_METADATA = { httpMetadata: { contentType: "application/gzip" } } as const;
+const PAUSED_ERROR = "Maintenance started, so the dump wasn't saved";
 
 interface ExportState {
   at_bookmark?: string;
@@ -51,6 +56,23 @@ export function dumpKeys(date: Date): string[] {
   return [`daily/${day}.sql.gz`, `monthly/${day.slice(0, 7)}.sql.gz`];
 }
 
+/** Rejects non-SQL or truncated streams while forwarding valid chunks untouched. */
+function validateSqlStream(): TransformStream<Uint8Array, Uint8Array<ArrayBuffer>> {
+  let checked = 0;
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (chunk.byteLength === 0) return;
+      for (let i = 0; checked < SQL_PREFIX.length && i < chunk.byteLength; i++, checked++) {
+        if (chunk[i] !== SQL_PREFIX[checked]) throw new Error("The dump isn't SQL");
+      }
+      controller.enqueue(chunk as Uint8Array<ArrayBuffer>);
+    },
+    flush() {
+      if (checked < SQL_PREFIX.length) throw new Error("The dump isn't SQL");
+    },
+  });
+}
+
 /** Each call starts a new export, so a retry never waits on one that died. */
 export async function saveDump(
   config: ExportConfig,
@@ -58,23 +80,82 @@ export async function saveDump(
   keys: string[],
   request: typeof fetch = fetch,
   pollMs = 2000,
+  partBytes = PART_BYTES,
 ): Promise<string[]> {
   // The bucket lock refuses overwrites, so skip what is already saved.
-  const missing: string[] = [];
-  for (const key of keys) if (!(await bucket.head(key))) missing.push(key);
+  const existing = await Promise.all(keys.map((key) => bucket.head(key)));
+  const missing = keys.filter((_, i) => !existing[i]);
   if (missing.length === 0 || config.paused?.()) return [];
 
   const res = await request(await exportUrl(config, request, pollMs));
   if (!res.ok) throw new Error(`Dump download returned HTTP ${res.status}`);
-  const sql = await res.arrayBuffer();
-  if (!new TextDecoder().decode(sql.slice(0, 6)).startsWith("PRAGMA")) throw new Error("The dump isn't SQL");
+  if (!res.body) throw new Error("The dump isn't SQL");
 
-  const gzipped = await new Response(
-    new Response(sql).body!.pipeThrough(new CompressionStream("gzip")),
-  ).arrayBuffer();
-  for (const key of missing) {
-    if (config.paused?.()) throw new Error("Maintenance started, so the dump wasn't saved");
-    await bucket.put(key, gzipped, { httpMetadata: { contentType: "application/gzip" } });
+  const compressed = res.body.pipeThrough(validateSqlStream()).pipeThrough(new CompressionStream("gzip"));
+  const reader = compressed.getReader();
+
+  let buffer = new Uint8Array(partBytes);
+  let buffered = 0;
+  const uploads: R2MultipartUpload[] = [];
+  const parts: R2UploadedPart[][] = missing.map(() => []);
+  let partNumber = 0;
+
+  const openMultipart = async () => {
+    const results = await Promise.allSettled(missing.map((key) => bucket.createMultipartUpload(key, GZIP_METADATA)));
+    let firstError: unknown;
+    let hasError = false;
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        uploads.push(result.value);
+      } else if (!hasError) {
+        hasError = true;
+        firstError = result.reason;
+      }
+    }
+    if (hasError) throw firstError;
+  };
+
+  const uploadPart = async (body: Uint8Array) => {
+    if (config.paused?.()) throw new Error(PAUSED_ERROR);
+    if (uploads.length === 0) await openMultipart();
+    partNumber++;
+    const uploaded = await Promise.all(uploads.map((upload) => upload.uploadPart(partNumber, body)));
+    for (let i = 0; i < uploaded.length; i++) parts[i]!.push(uploaded[i]!);
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      let offset = 0;
+      while (offset < value.byteLength) {
+        if (buffered === partBytes) {
+          await uploadPart(buffer);
+          buffer = new Uint8Array(partBytes);
+          buffered = 0;
+        }
+        const take = Math.min(partBytes - buffered, value.byteLength - offset);
+        buffer.set(value.subarray(offset, offset + take), buffered);
+        buffered += take;
+        offset += take;
+      }
+    }
+
+    if (uploads.length === 0) {
+      if (config.paused?.()) throw new Error(PAUSED_ERROR);
+      const body = buffer.slice(0, buffered);
+      await Promise.all(missing.map((key) => bucket.put(key, body, GZIP_METADATA)));
+    } else {
+      if (buffered > 0) await uploadPart(buffer.slice(0, buffered));
+      if (config.paused?.()) throw new Error(PAUSED_ERROR);
+      await Promise.all(uploads.map((upload, i) => upload.complete(parts[i]!)));
+    }
+    return missing;
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (uploads.length > 0) await Promise.allSettled(uploads.map((upload) => upload.abort()));
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
-  return missing;
 }
