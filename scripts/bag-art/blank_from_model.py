@@ -34,9 +34,11 @@ ap.add_argument("--subdiv", type=int, default=0)
 ap.add_argument("--finish", default="matte", choices=["matte", "satin", "gloss"])
 ap.add_argument("--taper", type=float, default=0.045)
 ap.add_argument("--crinkle", type=float, default=1.5)
-ap.add_argument("--ribs", type=float, default=0.4)
+ap.add_argument("--ribs", type=float, default=0.3)
 ap.add_argument("--seal", type=float, default=1.905)
 ap.add_argument("--film_tex", default="")
+ap.add_argument("--seed", type=int, default=0)
+ap.add_argument("--flatten", type=float, default=0.18)
 ap.add_argument("--film", type=float, default=0.11)
 ap.add_argument("--film_tile", type=float, default=3.0)
 FINISH = None
@@ -103,6 +105,12 @@ lo, hi = co.min(0), co.max(0)
 s = 2.0 / (hi[1] - lo[1])
 co = (co - [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]) * s
 co[:, 0] *= args.aspect / ((co[:, 0].max() - co[:, 0].min()) / (co[:, 1].max() - co[:, 1].min()))
+# Calm the pillowy lower bulge: pull depth in over the lower body, and narrow the base a touch.
+yl_ = co[:, 1] / 2.0
+bulge_ = np.clip(np.sin(np.clip(yl_ / 0.75, 0, 1) * math.pi), 0, 1)
+zmid_ = (co[:, 2].max() + co[:, 2].min()) / 2
+co[:, 2] = zmid_ + (co[:, 2] - zmid_) * (1 - args.flatten * bulge_)
+co[:, 0] *= 1 - 0.035 * np.clip(1 - yl_ / 0.45, 0, 1)
 t_ = np.clip((co[:, 1] - 1.1) / 0.9, 0, 1)  # gentle narrowing over the top 45%
 co[:, 0] *= 1 - args.taper * t_ ** 1.5
 me.vertices.foreach_set("co", co.ravel())
@@ -238,25 +246,52 @@ def paper(name, base, spec, sheen, rough=None):
     bump2.inputs["Distance"].default_value = 0.01
     nt.links.new(crease.outputs[0], bump2.inputs["Height"])
     # horizontal ribs on the heat seal above the zipper
+    ax_seal = nt.nodes.new("ShaderNodeMath"); ax_seal.operation = "ABSOLUTE"
+    nt.links.new(sep.outputs["X"], ax_seal.inputs[0])
     mul = nt.nodes.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = 760
-    nt.links.new(sep.outputs["Y"], mul.inputs[0])
+    wob = nt.nodes.new("ShaderNodeTexNoise"); wob.inputs["Scale"].default_value = 6
+    nt.links.new(tc.outputs["Object"], wob.inputs["Vector"])
+    wobm = nt.nodes.new("ShaderNodeMath"); wobm.operation = "MULTIPLY_ADD"
+    wobm.inputs[1].default_value = 0.006; wobm.inputs[2].default_value = 0.0
+    nt.links.new(wob.outputs["Fac"], wobm.inputs[0])
+    yw = nt.nodes.new("ShaderNodeMath"); yw.operation = "ADD"
+    nt.links.new(sep.outputs["Y"], yw.inputs[0]); nt.links.new(wobm.outputs[0], yw.inputs[1])
+    nt.links.new(yw.outputs[0], mul.inputs[0])
     sine = nt.nodes.new("ShaderNodeMath"); sine.operation = "SINE"
     nt.links.new(mul.outputs[0], sine.inputs[0])
     band = nt.nodes.new("ShaderNodeMapRange"); band.interpolation_type = "SMOOTHSTEP"
     band.inputs["From Min"].default_value = SEAL_LO
     band.inputs["From Max"].default_value = SEAL_LO + 0.015
     nt.links.new(sep.outputs["Y"], band.inputs["Value"])
+    base = nt.nodes.new("ShaderNodeMapRange"); base.interpolation_type = "SMOOTHSTEP"
+    base.inputs["From Min"].default_value = 0.05
+    base.inputs["From Max"].default_value = 0.035
+    base.inputs["To Max"].default_value = 0.6
+    nt.links.new(sep.outputs["Y"], base.inputs["Value"])
+    bands = nt.nodes.new("ShaderNodeMath"); bands.operation = "ADD"; bands.use_clamp = True
+    nt.links.new(band.outputs[0], bands.inputs[0]); nt.links.new(base.outputs[0], bands.inputs[1])
+    corner = nt.nodes.new("ShaderNodeMapRange"); corner.interpolation_type = "SMOOTHSTEP"
+    corner.inputs["From Min"].default_value = 0.44
+    corner.inputs["From Max"].default_value = 0.5
+    corner.inputs["To Min"].default_value = 1.0
+    corner.inputs["To Max"].default_value = 0.2
+    nt.links.new(ax_seal.outputs[0], corner.inputs["Value"])
+    bm = nt.nodes.new("ShaderNodeMath"); bm.operation = "MULTIPLY"
+    nt.links.new(bands.outputs[0], bm.inputs[0]); nt.links.new(corner.outputs[0], bm.inputs[1])
     rib = nt.nodes.new("ShaderNodeMath"); rib.operation = "MULTIPLY"
-    nt.links.new(sine.outputs[0], rib.inputs[0]); nt.links.new(band.outputs[0], rib.inputs[1])
+    nt.links.new(sine.outputs[0], rib.inputs[0]); nt.links.new(bm.outputs[0], rib.inputs[1])
     bump3 = nt.nodes.new("ShaderNodeBump")
     bump3.inputs["Strength"].default_value = args.ribs
-    bump3.inputs["Distance"].default_value = 0.0012
+    bump3.inputs["Distance"].default_value = 0.0008
     nt.links.new(rib.outputs[0], bump3.inputs["Height"])
     if FILM_IMG and UVSRC:
         # fine film crinkles from a tiled normal map on the model's own UVs
         fuv = nt.nodes.new("ShaderNodeUVMap"); fuv.uv_map = UVSRC
         fmap = nt.nodes.new("ShaderNodeMapping")
         fmap.inputs["Scale"].default_value = (args.film_tile, args.film_tile, 1)
+        rng_ = np.random.default_rng(args.seed)
+        fmap.inputs["Location"].default_value = (float(rng_.random()), float(rng_.random()), 0)
+        fmap.inputs["Rotation"].default_value = (0, 0, math.radians(float(rng_.choice([0, 90, 180, 270]))))
         nt.links.new(fuv.outputs["UV"], fmap.inputs["Vector"])
         ftex = nt.nodes.new("ShaderNodeTexImage"); ftex.image = FILM_IMG
         nt.links.new(fmap.outputs["Vector"], ftex.inputs["Vector"])
@@ -332,7 +367,13 @@ def area(name, loc, size, energy, size_y=None):
 
 
 area("Key", (-2.6, H + 4.2, 4.2), 1.6, 1000, 4.5)
-area("Fill", (6, H * 0.35, 5), 1.4, 110, 4)
+area("Fill", (6, H * 0.35, 5), 1.4, 45, 4)
+bounce = bpy.data.lights.new("Bounce", "AREA")
+bounce.shape, bounce.size, bounce.size_y, bounce.energy = "RECTANGLE", 6, 3, 60
+bob = bpy.data.objects.new("Bounce", bounce)
+bob.location = (0, -0.6, 3.5)
+aim(bob, (0, 0.15, 0))
+scene.collection.objects.link(bob)
 world = bpy.data.worlds.new("World")
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.8, 0.8, 0.8, 1)
