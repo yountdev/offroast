@@ -70,9 +70,23 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
 }
 
 nonisolated struct BagNote: Codable, Hashable, Identifiable, Sendable {
+    static let maxLength = 5_000
+    static let maxPerBag = 100
+
     let id: Int
     let body: String
     let createdAt: String
+
+    /// `created_at` is ISO 8601 in UTC, with milliseconds (`2026-12-27T16:28:00.063Z`). Older rows may lack them.
+    var created: Date? {
+        (try? Date(createdAt, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
+            ?? (try? Date(createdAt, strategy: .iso8601))
+    }
+
+    /// The body with simple markdown (bold, italics, links) shown as formatting, as on the website.
+    var formatted: AttributedString {
+        (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(body)
+    }
 }
 
 nonisolated struct NewBag: Encodable, Sendable {

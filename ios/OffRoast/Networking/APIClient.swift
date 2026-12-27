@@ -95,6 +95,20 @@ extension APIClient {
         try await send(.get, "bags/\(id)/notes")
     }
 
+    nonisolated struct NoteBody: Encodable, Sendable { let body: String }
+
+    func addNote(_ body: String, to id: Bag.ID) async throws(APIError) -> BagNote {
+        try await send(.post, "bags/\(id)/notes", body: NoteBody(body: body))
+    }
+
+    func updateNote(_ id: BagNote.ID, body: String) async throws(APIError) -> BagNote {
+        try await send(.patch, "notes/\(id)", body: NoteBody(body: body))
+    }
+
+    func deleteNote(_ id: BagNote.ID) async throws(APIError) {
+        _ = try await send(.delete, "notes/\(id)", as: Empty.self)
+    }
+
     func create(_ bag: NewBag) async throws(APIError) -> Bag {
         try await send(.post, "bags", body: bag)
     }

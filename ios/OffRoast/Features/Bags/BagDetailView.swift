@@ -63,11 +63,7 @@ struct BagDetailView: View {
 
             TastingNotesSection(bag: bag)
 
-            if !notes.isEmpty {
-                Section("Notes") {
-                    ForEach(notes) { Text($0.body) }
-                }
-            }
+            NotesSection(bag: bag, notes: $notes)
         }
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
