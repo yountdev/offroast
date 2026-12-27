@@ -91,6 +91,108 @@ describe("Picker, many values", () => {
     await user.tab();
     expect(value()).toEqual([]);
   });
+
+  it("skips option search normalization on mount while closed and avoids re-normalizing options per keystroke", async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      name: `NoteOption${i}`,
+      tone: null,
+      suggested: i >= 50,
+    }));
+    const spy = vi.spyOn(String.prototype, "toLocaleLowerCase");
+    try {
+      const { user, input } = setup({ multiple: true, value: [], options: many });
+      expect(spy.mock.contexts.some((c) => String(c).startsWith("NoteOption"))).toBe(false);
+
+      await user.click(input);
+      const afterOpen = spy.mock.calls.length;
+      expect(afterOpen).toBeGreaterThan(0);
+
+      spy.mockClear();
+      await user.type(input, "noteoption1");
+      expect(spy.mock.contexts.some((c) => String(c).startsWith("NoteOption"))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("opens and selects against real results on ArrowDown from a closed input", async () => {
+    const { user, input, value } = setup({ multiple: true, value: [] });
+    await user.click(input);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect(screen.getAllByRole("option")[1].getAttribute("aria-selected")).toBe("true");
+
+    await user.keyboard("{Enter}");
+    expect(value()).toEqual(["Black tea"]);
+  });
+
+  it("ranks exact, own prefix, own substring, suggested prefix, and suggested substring in order", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: [],
+      options: [
+        { name: "Dark plum", tone: null },
+        { name: "Plumaria", tone: null, suggested: true },
+        { name: "Sugar plum", tone: null, suggested: true },
+        { name: "Plumage", tone: null },
+        { name: "Plum", tone: "purple" },
+      ],
+    });
+    await user.type(input, "plum");
+    const rendered = screen.getAllByRole("option").map((o) => o.textContent?.trim());
+    expect(rendered).toEqual(["Plum", "Plumage", "Dark plum", "Plumaria", "Sugar plum"]);
+  });
+
+  it("hides suggested spelling aliases that are already chosen and matches spelling aliases on search", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: ["Geisha"],
+      options: [
+        { name: "Gesha", tone: null, suggested: true },
+        { name: "SL-28", tone: null, suggested: true },
+      ],
+    });
+    await user.click(input);
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["SL-28"]);
+
+    await user.type(input, "sl28");
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["SL-28", "Add “sl28”"]);
+  });
+
+  it("keeps first-match semantics for toneOf and canonical when options contain case-variant duplicates", async () => {
+    const dupOptions = [
+      { name: "Plum", tone: "purple" },
+      { name: "plum", tone: "blue" },
+    ];
+    setup({ multiple: true, value: ["plum"], options: dupOptions });
+    expect(screen.getByText("plum").closest(".chip")!.className).toContain("tone-purple");
+
+    cleanup();
+    const single = setup({ value: null, options: dupOptions });
+    await single.user.type(single.input, "PLUM");
+    await single.user.tab();
+    expect(single.value()).toBe("Plum");
+  });
+
+  it("shows casingHints only for unknown values and applies the suggestion", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: [],
+      casing: "title",
+      options: [{ name: "blackcurrant", tone: "purple" }],
+    });
+    await user.type(input, "blackcurrant");
+    expect(screen.queryByRole("button", { name: /Use “/ })).toBeNull();
+
+    await user.clear(input);
+    await user.type(input, "red berry");
+    const useBtn = screen.getByRole("button", { name: "Use “Red Berry”" });
+    await user.click(useBtn);
+    expect((input as HTMLInputElement).value).toBe("Red Berry");
+  });
 });
 
 describe("Picker, one value", () => {
