@@ -5,6 +5,7 @@
   import { withRecentSignIn } from "../lib/confirm-identity";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
+  import LiveStatus from "./LiveStatus.svelte";
   import RowActionButton from "./RowActionButton.svelte";
 
   interface Passkey {
@@ -40,12 +41,14 @@
   function startRename(passkey: Passkey) {
     editing = passkey.id;
     confirmRemove = null;
+    error = "";
     draft = passkey.name;
     void focusAfterTick(() => renameInput);
   }
 
   function cancelRename(id: string) {
     editing = null;
+    error = "";
     void restoreFocus(() => findRowControl("data-passkey-rename", id), () => addBtn ?? listEl);
   }
 
@@ -86,7 +89,10 @@
     let confirmed = false;
     try {
       let tries = 0;
-      const options = await withRecentSignIn(() => (tries++, actions.auth.registerOptions()));
+      const options = await withRecentSignIn(
+        () => (tries++, actions.auth.registerOptions()),
+        () => addBtn ?? listEl,
+      );
       if (!options) return;
       confirmed = tries > 1;
       if (options.error) throw new Error(options.error.message);
@@ -110,6 +116,7 @@
   async function rename(id: string) {
     const name = draft.trim();
     if (!name) return;
+    error = "";
     const result = await actions.auth.renamePasskey({ id, name });
     if (result.error) return void (error = result.error.message);
     passkeys = passkeys.map((p) => (p.id === id ? { ...p, name } : p));
@@ -121,7 +128,10 @@
   async function remove(passkey: Passkey) {
     busyAction = "remove";
     error = "";
-    const result = await withRecentSignIn(() => actions.auth.deletePasskey({ id: passkey.id }));
+    const result = await withRecentSignIn(
+      () => actions.auth.deletePasskey({ id: passkey.id }),
+      () => addBtn ?? listEl,
+    );
     busyAction = null;
     if (!result) return;
     if (result.error) return void (error = result.error.message);
@@ -160,7 +170,18 @@
     <li class="settings-row settings-row-wrap">
       {#if editing === passkey.id}
         <form class="flex w-full flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
-          <input bind:this={renameInput} class="field flex-[1_1_12rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
+          <input
+            bind:this={renameInput}
+            class="field flex-[1_1_12rem]"
+            bind:value={draft}
+            maxlength="60"
+            aria-label="Passkey name"
+            aria-invalid={error ? "true" : undefined}
+            aria-describedby={error ? "passkeys-error" : undefined}
+            oninput={() => {
+              if (error) error = "";
+            }}
+          />
           <button class="btn" type="submit">Save</button>
           <button class="btn btn-quiet" type="button" onclick={() => cancelRename(passkey.id)}>Cancel</button>
         </form>
@@ -205,6 +226,10 @@
   </li>
 </ul>
 
-{#if error}
-  <p class="note note-error mt-3" role="alert">{error}</p>
-{/if}
+<LiveStatus
+  id="passkeys-error"
+  message={error}
+  politeness="alert"
+  visibility={error ? "visible" : "sr-only"}
+  class={error ? "block note note-error mt-3" : ""}
+/>

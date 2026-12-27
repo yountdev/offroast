@@ -3,6 +3,8 @@
   import { startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
   import { registerConfirm } from "../../lib/confirm-identity";
+  import { restoreFocus } from "../../lib/focus";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let { email, hasPasskey }: { email: string; hasPasskey: boolean } = $props();
 
@@ -13,10 +15,15 @@
   let code = $state("");
   let error = $state("");
   let settle: ((ok: boolean) => void) | null = null;
+  let opener: HTMLElement | null = null;
 
   onMount(() =>
     registerConfirm(() => {
       settle?.(false);
+      opener =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null;
       codeSent = false;
       code = error = "";
       busy = null;
@@ -28,8 +35,11 @@
   function finish(ok: boolean) {
     const done = settle;
     settle = null;
+    const returnFocusTo = opener;
+    opener = null;
     if (dialog?.open) dialog.close();
     done?.(ok);
+    if (!ok && returnFocusTo) void restoreFocus(returnFocusTo);
   }
 
   async function usePasskey() {
@@ -83,9 +93,22 @@
     <form class="grid gap-3" onsubmit={submitCode}>
       <label class="stack">
         Code sent to {email}
-        <input bind:this={codeInput} bind:value={code} class="field" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required />
+        <input
+          bind:this={codeInput}
+          bind:value={code}
+          class="field"
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="20"
+          required
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? "confirm-identity-error" : undefined}
+          oninput={() => {
+            if (error) error = "";
+          }}
+        />
       </label>
-      {#if error}<p class="note note-error text-ui" role="alert">{error}</p>{/if}
       <div class="flex flex-wrap gap-2">
         <button class="btn" type="submit" disabled={busy !== null}>{busy === "code" ? "Checking…" : "Confirm"}</button>
         <button class="btn btn-quiet" type="button" onclick={() => finish(false)}>Cancel</button>
@@ -100,6 +123,12 @@
       <button class={hasPasskey ? "btn btn-quiet" : "btn"} type="button" disabled={busy !== null} onclick={sendCode}>{busy === "send" ? "Sending…" : "Email me a code"}</button>
       <button class="btn btn-quiet" type="button" onclick={() => finish(false)}>Cancel</button>
     </div>
-    {#if error}<p class="note note-error mt-3 text-ui" role="alert">{error}</p>{/if}
   {/if}
+  <LiveStatus
+    id="confirm-identity-error"
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "block note note-error mt-3 text-ui" : ""}
+  />
 </dialog>
