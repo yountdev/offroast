@@ -90,7 +90,7 @@ struct QueueView: View {
                     case .state(let state, let bags):
                         Section(state.title) {
                             ForEach(bags) { bag in
-                                NavigationLink(value: bag) { BagRow(bag: bag) }
+                                NavigationLink(value: bag) { BagRow(bag: bag, isUpNext: bag.id == upNext?.id) }
                                     .accessibilityIdentifier("bag-row")
                                     .bagActions(for: bag)
                             }
@@ -123,17 +123,25 @@ struct QueueView: View {
         .task { await sync() }
     }
 
-    /// Picks which bags show. The current choice and its count are in the subtitle.
+    /// Picks which bags show, with how many each choice has.
     private var filterMenu: some View {
         Menu {
-            Picker("Show", selection: $filter.animation()) {
-                ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
+            // Toggles rather than a Picker, whose menu rows can't have subtitles.
+            ForEach(Filter.allCases, id: \.self) { option in
+                Toggle(isOn: Binding(get: { filter == option }, set: { _ in withAnimation { filter = option } })) {
+                    Text(option.title)
+                    Text(Self.bagCount(store.bags.count(where: option.includes)))
+                }
             }
         } label: {
             Label("Show", systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityIdentifier("filter")
         .accessibilityValue(Text(filter.title))
+    }
+
+    private static func bagCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 bag") : String(localized: "\(count) bags")
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -177,8 +185,7 @@ struct QueueView: View {
             return Text("Offline")
         }
         guard store.hasLoaded else { return Text(verbatim: "") }
-        let count = visible.count
-        let bags = count == 1 ? String(localized: "1 bag") : String(localized: "\(count) bags")
+        let bags = Self.bagCount(visible.count)
         guard filter == .onHand else { return Text("\(filter.title), \(bags)") }
         let grams = visible.reduce(0) { $0 + $1.amountG }
         let weight = Measurement(value: Double(grams), unit: UnitMass.grams)
@@ -221,7 +228,8 @@ struct HistoryView: View {
             if !finished.isEmpty, query.isEmpty {
                 ListSummary(text: Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
             }
-            Group {
+            // Its own section, so the summary above doesn't square off the card's top corners.
+            Section {
                 ForEach(finished) { bag in
                     NavigationLink(value: bag) { BagRow(bag: bag) }
                         .accessibilityIdentifier("bag-row")
@@ -363,6 +371,8 @@ private struct UpNextButtonStyle: ViewModifier {
 /// A bag in a list, like the website's bag card: name, roaster and origin, tasting notes, and days rested on the right.
 struct BagRow: View {
     let bag: Bag
+    /// Marks the Up Next pick where it also appears in its state's list, as the website does.
+    var isUpNext = false
     @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -383,9 +393,17 @@ struct BagRow: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(bag.title)
-                    .brandFont(.headline)
-                    .accessibilityIdentifier("bag-title")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(bag.title)
+                        .brandFont(.headline)
+                        .accessibilityIdentifier("bag-title")
+                    if isUpNext {
+                        Text("Up Next")
+                            .brandFont(.caption, weight: .semibold)
+                            .foregroundStyle(.tint)
+                            .fixedSize()
+                    }
+                }
                 let subtitle = BagStatus.subtitle(for: bag)
                 if !subtitle.isEmpty {
                     Text(subtitle)

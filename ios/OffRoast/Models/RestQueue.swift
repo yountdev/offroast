@@ -107,9 +107,9 @@ nonisolated enum RestQueue {
             return UpNextReason(text: text, urgency: nil)
         }
         let text = if let left {
-            String(localized: "Nothing ready yet, ready in \(inDays(left))")
+            String(localized: "Ready in \(inDays(left))")
         } else {
-            String(localized: "Nothing ready yet")
+            String(localized: "Resting")
         }
         return UpNextReason(text: text, urgency: nil)
     }

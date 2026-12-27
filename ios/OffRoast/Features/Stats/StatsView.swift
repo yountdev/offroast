@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Stats tab: what's on hand and how long it lasts, bags by state, and roasters.
+/// The Stats tab: what's on hand and how long it lasts, the last 30 days, bags by state, and roasters.
 struct StatsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
@@ -16,16 +16,32 @@ struct StatsView: View {
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                         : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                     layout {
-                        stat(Text(onHand.count, format: .number), label: onHand.count == 1 ? "bag on hand" : "bags on hand")
+                        stat(Text(onHand.count, format: .number), label: onHand.count == 1 ? "bag" : "bags")
                         if !typeSize.isAccessibilitySize { Spacer() }
                         stat(Text(grams), label: "on hand")
                         if !typeSize.isAccessibilitySize { Spacer() }
-                        stat(Text(runway), label: "of coffee")
+                        stat(Text(runway), label: "of coffee left")
                     }
                     .padding(.vertical, 6)
                 } footer: {
                     if let weekly = store.stats?.settings.weeklyGrams {
-                        Text("At \(weekly) g a week. Change it in Settings.")
+                        Text("At \(weekly) g a week. Set it in Settings, Coffee.")
+                    }
+                }
+
+                Section("Last 30 Days") {
+                    let recent = RecentActivity(bags: store.bags)
+                    LabeledContent("Bags Opened") {
+                        Text(recent.opened, format: .number).monospacedDigit()
+                    }
+                    LabeledContent("Bags Finished") {
+                        Text(recent.finished, format: .number).monospacedDigit()
+                    }
+                    if let rest = recent.averageRestAtOpen {
+                        LabeledContent("Average Rest at Opening") {
+                            Text(rest == 1 ? String(localized: "1 day") : String(localized: "\(rest) days"))
+                                .monospacedDigit()
+                        }
                     }
                 }
 
@@ -57,6 +73,7 @@ struct StatsView: View {
             }
             .warmRows()
         }
+        .listSectionSpacing(24)
         .warmBackground()
         // Zeros before the first load would read as an empty pantry.
         .opacity(store.hasLoaded ? 1 : 0)

@@ -73,7 +73,7 @@ final class TastingNotesUITests: XCTestCase {
         let titles = row.staticTexts.matching(identifier: "bag-title")
         let title = titles.element(boundBy: titles.count - 1).label
         row.tap()
-        XCTAssertTrue(app.buttons["photo-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["edit-bag"].waitForExistence(timeout: 5))
         return title
     }
 

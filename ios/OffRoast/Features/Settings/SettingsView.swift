@@ -13,17 +13,17 @@ struct SettingsView: View {
                     NavigationLink {
                         AppearanceSettingsView()
                     } label: {
-                        SettingsLabel("Appearance", systemImage: "paintbrush.fill", color: .indigo)
+                        SettingsLabel("Appearance", systemImage: "paintbrush")
                     }
                     NavigationLink {
                         CoffeeSettingsView()
                     } label: {
-                        SettingsLabel("Coffee", systemImage: "cup.and.saucer.fill", color: .brandFill)
+                        SettingsLabel("Coffee", systemImage: "cup.and.saucer")
                     }
                     NavigationLink {
                         RecentlyDeletedView()
                     } label: {
-                        SettingsLabel("Recently Deleted", systemImage: "trash.fill", color: .gray)
+                        SettingsLabel("Recently Deleted", systemImage: "trash")
                     }
                 }
 
@@ -36,15 +36,13 @@ struct SettingsView: View {
 
                 Section {
                     Link(destination: APIClient.configuredBaseURL.appending(path: "help")) {
-                        SettingsLabel("Help", systemImage: "questionmark", color: .blue)
+                        SettingsLabel("Help", systemImage: "questionmark.circle")
                     }
                     .tint(.primary)
                     Link(destination: APIClient.configuredBaseURL.appending(path: "privacy")) {
-                        SettingsLabel("Privacy", systemImage: "hand.raised.fill", color: .gray)
+                        SettingsLabel("Privacy", systemImage: "hand.raised")
                     }
                     .tint(.primary)
-                } footer: {
-                    Text("Rest window lengths and lists are on the website for now.")
                 }
 
                 Section {
@@ -106,8 +104,6 @@ private struct AppearanceSettingsView: View {
                         .padding(.vertical, 4)
                 } header: {
                     Text("Accent Color")
-                } footer: {
-                    Text(accent.title)
                 }
 
                 Section {
@@ -129,6 +125,7 @@ private struct AppearanceSettingsView: View {
             }
             .warmRows()
         }
+        .listSectionSpacing(24)
         .warmBackground()
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
@@ -176,7 +173,7 @@ private struct CoffeeSettingsView: View {
                 }
                 Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
                     Text("Roast Level")
-                    Text("Shows UL to D on bags.")
+                    Text("Shows light to dark roast on bags.")
                 }
                 Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
                     Text("Coffee Name")
@@ -194,7 +191,7 @@ private struct CoffeeSettingsView: View {
             if let saveError {
                 Text(saveError).foregroundStyle(Color.danger)
             } else {
-                Text("Shared with the website.")
+                Text("Shared with the website, where you can also change rest window lengths and lists.")
             }
         }
     }
@@ -262,17 +259,16 @@ private struct CoffeeSettingsView: View {
 
 }
 
-/// A Settings row with a symbol on a colored tile, like the iPhone's Settings.
+/// A Settings row with a plain symbol in the accent color.
 private struct SettingsLabel: View {
     let title: LocalizedStringKey
     let systemImage: String
-    let color: Color
-    @ScaledMetric(relativeTo: .body) private var tile = 29.0
+    // Read directly, since a Link's own tint would recolor `.tint`.
+    @Environment(\.accent) private var accent
 
-    init(_ title: LocalizedStringKey, systemImage: String, color: Color) {
+    init(_ title: LocalizedStringKey, systemImage: String) {
         self.title = title
         self.systemImage = systemImage
-        self.color = color
     }
 
     var body: some View {
@@ -280,10 +276,7 @@ private struct SettingsLabel: View {
             Text(title).foregroundStyle(.primary)
         } icon: {
             Image(systemName: systemImage)
-                .font(.system(size: tile * 0.55, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: tile, height: tile)
-                .background(color, in: .rect(cornerRadius: tile * 0.24))
+                .foregroundStyle(accent.tint)
         }
     }
 }
@@ -303,14 +296,7 @@ private struct AccentPicker: View {
                         .frame(width: 30, height: 30)
                         .padding(4)
                         .overlay {
-                            Circle().strokeBorder(choice == selection ? choice.fill : .clear, lineWidth: 2)
-                        }
-                        .overlay {
-                            if choice == selection {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(choice.onFill)
-                            }
+                            Circle().strokeBorder(choice == selection ? Color.primary : .clear, lineWidth: 2)
                         }
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)

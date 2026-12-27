@@ -13,6 +13,10 @@ nonisolated struct RestRuler: Equatable, Sendable {
     let now: Double
     let label: String
     let source: String
+    /// Days rested when the bag is ready, and when its peak starts and ends, for the ruler's legend.
+    let readyDay: Int
+    let peakStartDay: Int
+    let peakEndDay: Int
 
     var isUrgent: Bool { urgency != nil }
 
@@ -73,6 +77,9 @@ nonisolated struct RestRuler: Equatable, Sendable {
         self.now = pct(daysRested)
         self.label = label
         self.source = source
+        self.readyDay = window.ready
+        self.peakStartDay = window.peakStart
+        self.peakEndDay = window.peakEnd
     }
 
     static func approxMark(_ days: Int) -> String {
@@ -99,6 +106,12 @@ nonisolated struct RestRuler: Equatable, Sendable {
         max(1, roundedWeeks(days))
     }
 
+    /// "about 2 weeks", matching the Up Next and list wording.
+    private static func spelledWeeks(_ days: Int) -> String {
+        let weeks = approxWeeks(days)
+        return weeks == 1 ? String(localized: "about 1 week") : String(localized: "about \(weeks) weeks")
+    }
+
     private static func stageText(_ stage: RestStage) -> String {
         switch stage {
         case .resting: String(localized: "Resting")
@@ -122,11 +135,11 @@ nonisolated struct RestRuler: Equatable, Sendable {
         case .resting:
             daysToNext <= 7
                 ? String(localized: "Ready this week")
-                : String(localized: "Ready in ~\(approxWeeks(daysToNext))wk")
+                : String(localized: "Ready in \(spelledWeeks(daysToNext))")
         case .ready:
             daysToNext <= 7
                 ? String(localized: "Peak this week")
-                : String(localized: "Peak in ~\(approxWeeks(daysToNext))wk")
+                : String(localized: "Peak in \(spelledWeeks(daysToNext))")
         case .peak:
             peakEndingSoon ? String(localized: "Late in peak") : String(localized: "In peak window")
         case .fading:

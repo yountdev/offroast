@@ -49,11 +49,12 @@ struct StateChip: View {
 
 struct StateDot: View {
     let state: BagState
+    @ScaledMetric(relativeTo: .caption) private var size = 12.0
 
     var body: some View {
         Circle()
             .fill(state.color)
-            .frame(width: 10, height: 10)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }

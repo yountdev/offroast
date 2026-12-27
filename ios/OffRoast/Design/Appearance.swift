@@ -77,9 +77,10 @@ extension View {
     }
 }
 
-/// The accent color, stored on the device. Off Roast brown is the default; the rest are iOS's system colors.
+/// The accent color, stored on the device. Off Roast brown is the default. The rest are system colors
+/// that can't be mistaken for a bag's state (blue, purple, green) or a destructive action (red).
 nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
-    case brand, blue, indigo, purple, pink, red, orange, green, graphite
+    case brand, pink, orange, graphite
 
     static let storageKey = "accent"
     var id: Self { self }
@@ -87,13 +88,8 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var title: LocalizedStringResource {
         switch self {
         case .brand: "Off Roast Brown"
-        case .blue: "Blue"
-        case .indigo: "Indigo"
-        case .purple: "Purple"
         case .pink: "Pink"
-        case .red: "Red"
         case .orange: "Orange"
-        case .green: "Green"
         case .graphite: "Graphite"
         }
     }
@@ -110,13 +106,8 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var fill: Color {
         switch self {
         case .brand: Color("BrandFill")
-        case .blue: .blue
-        case .indigo: .indigo
-        case .purple: .purple
         case .pink: .pink
-        case .red: .red
         case .orange: .orange
-        case .green: .green
         case .graphite: .gray
         }
     }

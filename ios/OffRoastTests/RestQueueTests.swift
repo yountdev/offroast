@@ -30,7 +30,7 @@ struct RestQueueTests {
 
     @Test func upNextForRestingBag() throws {
         let reason = try #require(RestQueue.upNextReason(for: bag("sealed", days: 2, rest: rest("resting", daysToNext: 5))))
-        #expect(reason.text == "Nothing ready yet, ready in 5 days")
+        #expect(reason.text == "Ready in 5 days")
         #expect(reason.urgency == nil)
     }
 

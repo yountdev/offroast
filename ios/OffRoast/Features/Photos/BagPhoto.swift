@@ -5,37 +5,16 @@ struct BagPhoto: View {
     @Environment(SessionStore.self) private var session
     let bag: Bag
     var cornerRadius: CGFloat = 12
-    /// Shows the whole photo at its own shape, up to `maxHeight`, instead of filling a frame the caller sets.
-    var fitsImage = false
-    var maxHeight: CGFloat = 420
 
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
-            if fitsImage { fitted } else { filled }
-        }
+        filled
         .animation(.easeOut(duration: 0.2), value: image)
         .accessibilityElement()
         .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
         .accessibilityAddTraits(.isImage)
         .task(id: bag.imageKey) { await load() }
-    }
-
-    @ViewBuilder private var fitted: some View {
-        if let image, image.size.width > 0, image.size.height > 0 {
-            Image(uiImage: image)
-                .resizable()
-                .aspectRatio(image.size, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: maxHeight)
-                .background(.fill.quaternary)
-                .clipShape(.rect(cornerRadius: cornerRadius))
-                .transition(.opacity)
-        } else {
-            placeholder
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: cornerRadius))
-        }
     }
 
     private var filled: some View {
@@ -53,12 +32,15 @@ struct BagPhoto: View {
             .clipShape(.rect(cornerRadius: cornerRadius))
     }
 
+    /// The roaster's initial on a quiet tile, so photo-less rows still tell bags apart.
     private var placeholder: some View {
         ZStack {
             Rectangle().fill(.fill.tertiary)
-            Image(systemName: "bag")
-                .brandFont(.title3)
-                .foregroundStyle(.tertiary)
+            if let initial = (bag.roaster?.name ?? bag.title).first {
+                Text(String(initial).uppercased())
+                    .brandFont(.title3, weight: .semibold)
+                    .foregroundStyle(Color.inkMuted)
+            }
         }
     }
 

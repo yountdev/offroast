@@ -56,6 +56,8 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     let daysRested: Int?
     let daysOpen: Int?
     let daysFrozen: Int?
+    /// Days rested when the bag was opened, without the time it was frozen.
+    let restAtOpen: Int?
     /// Where the bag is in its rest window. Nil when rest windows are off or the roast date is unknown.
     let rest: RestStatus?
 

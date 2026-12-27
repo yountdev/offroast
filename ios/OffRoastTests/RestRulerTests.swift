@@ -14,9 +14,9 @@ struct RestRulerTests {
     }
 
     @Test(arguments: [
-        ("resting", 14, "Ready in ~2wk"),
+        ("resting", 14, "Ready in about 2 weeks"),
         ("resting", 5, "Ready this week"),
-        ("ready", 21, "Peak in ~3wk"),
+        ("ready", 21, "Peak in about 3 weeks"),
         ("ready", 3, "Peak this week"),
         ("peak", nil, "In peak window"),
         ("fading", nil, "Past peak"),

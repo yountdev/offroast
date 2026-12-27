@@ -29,7 +29,7 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
 
     var systemImage: String {
         switch self {
-        case .open: "bag"
+        case .open: "scissors"
         case .freeze: "snowflake"
         case .thaw: "sun.max"
         case .finish: "checkmark.circle"

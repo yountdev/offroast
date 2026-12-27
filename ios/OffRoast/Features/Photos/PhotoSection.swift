@@ -19,17 +19,15 @@ struct PhotoSection: View {
 
     var body: some View {
         Section {
-            BagPhoto(bag: bag, cornerRadius: 0, fitsImage: true)
-                .overlay {
-                    if isWorking {
-                        ProgressView()
-                            .controlSize(.large)
-                            .padding()
-                            .glassEffect(.regular, in: .circle)
-                            .accessibilityLabel("Saving Photo")
-                    }
-                }
-                .listRowInsets(EdgeInsets())
+            if hasPhoto {
+                // Filled and cropped to a fixed height, so tall bag photos don't push the page down or show bars.
+                BagPhoto(bag: bag, cornerRadius: 0)
+                    .frame(height: 220)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+            }
 
             Menu {
                 if CameraPicker.isAvailable {
@@ -44,9 +42,16 @@ struct PhotoSection: View {
                     Button("Remove Photo", systemImage: "trash", role: .destructive) { isConfirmingRemoval = true }
                 }
             } label: {
-                Label(hasPhoto ? "Change Photo" : "Add Photo", systemImage: hasPhoto ? "photo" : "photo.badge.plus")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
+                HStack {
+                    Label(hasPhoto ? "Change Photo" : "Add Photo", systemImage: hasPhoto ? "photo" : "photo.badge.plus")
+                    Spacer()
+                    if isWorking {
+                        ProgressView()
+                            .accessibilityLabel("Saving Photo")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
             }
             .disabled(isWorking)
             .accessibilityIdentifier("photo-menu")

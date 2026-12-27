@@ -1,20 +1,25 @@
 import SwiftUI
 
-/// The website's rest ruler: a track with the ready and peak windows and a marker for today.
+/// The website's rest ruler: a track with the ready and peak windows, a marker for today, and a legend that names them.
 struct RestRulerView: View {
     let ruler: RestRuler
+    @ScaledMetric(relativeTo: .subheadline) private var trackHeight = 10.0
+    @ScaledMetric(relativeTo: .caption) private var swatch = 10.0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             bar
-                .frame(height: 6)
-                .padding(.vertical, 2)
-            Text(ruler.line)
-                .brandFont(.subheadline, weight: ruler.isUrgent ? .semibold : .regular)
-                .foregroundStyle(lineStyle)
-            Text(ruler.source)
-                .brandFont(.footnote)
-                .foregroundStyle(Color.inkMuted)
+                .frame(height: trackHeight)
+                .padding(.vertical, 4)
+            legend
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ruler.line)
+                    .brandFont(.subheadline, weight: ruler.isUrgent ? .semibold : .regular)
+                    .foregroundStyle(lineStyle)
+                Text(ruler.source)
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.inkMuted)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ruler.label)
@@ -25,16 +30,37 @@ struct RestRulerView: View {
         switch ruler.urgency {
         case .fading: AnyShapeStyle(Color.danger)
         case .peak: AnyShapeStyle(.accentFill)
-        case nil: AnyShapeStyle(Color.inkMuted)
+        case nil: AnyShapeStyle(.primary)
+        }
+    }
+
+    /// What each band means, in days rested (DESIGN.md's Days Wording Rule).
+    private var legend: some View {
+        HStack(spacing: 16) {
+            key(Color("RestReady"), text: Text("Ready day \(ruler.readyDay)"))
+            key(Color("RestPeak"), text: ruler.peakStartDay == ruler.peakEndDay
+                ? Text("Peak day \(ruler.peakStartDay)")
+                : Text("Peak days \(ruler.peakStartDay)–\(ruler.peakEndDay)"))
+        }
+        .brandFont(.caption, monospacedDigits: true)
+        .foregroundStyle(Color.inkMuted)
+    }
+
+    private func key(_ color: Color, text: Text) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color)
+                .frame(width: swatch, height: swatch)
+            text
         }
     }
 
     private var bar: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
+            let radius = trackHeight / 2
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Color("RestTrack"))
+                Color("RestTrack")
                 Rectangle()
                     .fill(Color("RestReady"))
                     .frame(width: max(0, (ruler.peakEnd - ruler.readyStart) * width))
@@ -45,14 +71,14 @@ struct RestRulerView: View {
                     .offset(x: ruler.peakStart * width)
                 if ruler.isFading {
                     Rectangle()
-                        .fill(Color.danger.opacity(0.25))
+                        .fill(Color.danger.opacity(0.3))
                         .frame(width: max(0, (1 - ruler.peakEnd) * width))
                         .offset(x: ruler.peakEnd * width)
                 }
             }
-            .clipShape(.rect(cornerRadius: 3))
+            .clipShape(.rect(cornerRadius: radius))
             .overlay {
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: radius)
                     .strokeBorder(Color("RestBorder"), lineWidth: 1)
             }
             .overlay(alignment: .leading) {
@@ -62,16 +88,15 @@ struct RestRulerView: View {
         }
     }
 
-    private var markerWidth: CGFloat { ruler.isPaused ? 4 : 2 }
+    private var markerWidth: CGFloat { 4 }
 
+    /// Today: a post taller than the track, ringed in the surface color so it reads on any band.
     private var marker: some View {
-        RoundedRectangle(cornerRadius: 1)
+        Capsule()
             .fill(ruler.isPaused ? AnyShapeStyle(Color.surface) : AnyShapeStyle(Color.primary))
             .overlay {
-                if ruler.isPaused {
-                    RoundedRectangle(cornerRadius: 1).strokeBorder(Color.inkMuted, lineWidth: 1)
-                }
+                Capsule().strokeBorder(ruler.isPaused ? Color.inkMuted : Color.surface, lineWidth: 1)
             }
-            .frame(width: markerWidth, height: 10)
+            .frame(width: markerWidth, height: trackHeight + 10)
     }
 }

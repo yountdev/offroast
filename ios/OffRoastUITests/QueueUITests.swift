@@ -16,6 +16,8 @@ final class QueueUITests: XCTestCase {
 
     @MainActor
     func testUpNextOpensTheBagThenUndo() throws {
+        // Only sealed bags: Up Next can also suggest thawing a frozen one, which has no undo.
+        app.showFilter("Sealed")
         let card = app.buttons["up-next"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         let title = try XCTUnwrap(card.staticTexts.allElementsBoundByIndex.first?.label)

@@ -31,7 +31,9 @@ final class AddBagUITests: XCTestCase {
 
         app.showFilter("Frozen")
         let title = app.staticTexts.matching(NSPredicate(format: "identifier == 'bag-title' AND label == %@", name)).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        // Rows below the fold aren't built until they scroll into view.
+        for _ in 0..<6 where !title.waitForExistence(timeout: 2) { app.swipeUp() }
+        XCTAssertTrue(title.exists)
         attach("frozen bag added")
 
         deleteBag(named: name)

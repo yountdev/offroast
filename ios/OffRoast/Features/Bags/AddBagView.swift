@@ -29,7 +29,10 @@ struct AddBagView: View {
     }
 
     private var hasEdits: Bool { edit != blank || (added.isEmpty && state != .sealed) }
-    private var canSave: Bool { edit.isIdentifiable && edit.problem == nil && !isSaving }
+    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil }
+    private var canSave: Bool { isComplete && !isSaving }
+    /// Stays up while saving, so the bar doesn't drop out from under the tap.
+    private var showsAddAnother: Bool { isComplete && !typeSize.isAccessibilitySize }
 
     var body: some View {
         NavigationStack {
@@ -48,7 +51,7 @@ struct AddBagView: View {
                         }
                     }
 
-                    BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate))
+                    BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate), showsRequirement: hasEdits)
 
                     // At accessibility sizes a pinned bar would cover half the form, so the button ends it instead.
                     if typeSize.isAccessibilitySize {
@@ -68,9 +71,9 @@ struct AddBagView: View {
                 .warmRows()
             }
             .warmBackground()
-            // Always in reach, above the keyboard too, for adding a whole order at once.
+            // In reach above the keyboard once the bag can be saved, for adding a whole order at once.
             .safeAreaBar(edge: .bottom) {
-                if !typeSize.isAccessibilitySize {
+                if showsAddAnother {
                     Button {
                         save(addAnother: true)
                     } label: {
@@ -79,12 +82,14 @@ struct AddBagView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.large)
-                    .disabled(!canSave)
+                    .disabled(isSaving)
                     .padding(.horizontal)
                     .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityIdentifier("add-another")
                 }
             }
+            .animation(.default, value: showsAddAnother)
             .navigationTitle("Add Bag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -93,7 +93,7 @@ struct EditBagView: View {
     }
 }
 
-/// A date that can be left unset: a toggle, then a compact picker once it's on.
+/// A date that can be left unset: one row with a compact picker and a clear button, or "Add Date" when it's empty.
 struct OptionalDateRow: View {
     let title: LocalizedStringResource
     @Binding var date: Date?
@@ -115,20 +115,36 @@ struct OptionalDateRow: View {
     }
 
     var body: some View {
-        Toggle(isOn: Binding(get: { date != nil }, set: { date = $0 ? (date ?? .now) : nil }).animation()) {
-            Text(title)
-        }
-        if let value = date {
-            let binding = Binding(get: { value }, set: { date = $0 })
-            Group {
-                if let closed {
-                    DatePicker(selection: binding, in: closed, displayedComponents: .date) { Text("Date") }
-                } else if let range {
-                    DatePicker(selection: binding, in: range, displayedComponents: .date) { Text("Date") }
+        LabeledContent {
+            if let value = date {
+                HStack(spacing: 8) {
+                    let binding = Binding(get: { value }, set: { date = $0 })
+                    Group {
+                        if let closed {
+                            DatePicker(selection: binding, in: closed, displayedComponents: .date) { Text(title) }
+                        } else if let range {
+                            DatePicker(selection: binding, in: range, displayedComponents: .date) { Text(title) }
+                        }
+                    }
+                    .datePickerStyle(.compact)
+                    .labelsHidden()
+                    Button("Clear \(Text(title))", systemImage: "xmark.circle.fill") {
+                        withAnimation { date = nil }
+                    }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.tertiary)
+                    .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
                 }
+            } else {
+                Button("Add Date") {
+                    withAnimation { date = .now }
+                }
+                .accessibilityLabel(Text("Add \(Text(title))"))
             }
-            .datePickerStyle(.compact)
-            .accessibilityLabel(Text(title))
+        } label: {
+            Text(title)
         }
     }
 }

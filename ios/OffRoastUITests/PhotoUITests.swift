@@ -24,7 +24,7 @@ final class PhotoUITests: XCTestCase {
         var found = false
         for index in 0..<rows.count {
             openBag(at: index)
-            let menu = app.buttons["photo-menu"]
+            let menu = photoMenu()
             menu.tap()
             XCTAssertTrue(app.descendants(matching: .any)["Photo Library"].firstMatch.waitForExistence(timeout: 3))
             if app.descendants(matching: .any)["Product Page"].firstMatch.exists {
@@ -60,7 +60,7 @@ final class PhotoUITests: XCTestCase {
         var found = false
         for index in 0..<rows.count {
             openBag(at: index)
-            if app.buttons["photo-menu"].label == "Change Photo" {
+            if photoMenu().label == "Change Photo" {
                 found = true
                 break
             }
@@ -79,8 +79,16 @@ final class PhotoUITests: XCTestCase {
         let titles = row.staticTexts.matching(identifier: "bag-title")
         let title = titles.element(boundBy: titles.count - 1).label
         row.tap()
-        XCTAssertTrue(app.buttons["photo-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["edit-bag"].waitForExistence(timeout: 5))
         return title
+    }
+
+    /// The photo row: near the top with a photo, at the end of the page without one.
+    @MainActor
+    private func photoMenu() -> XCUIElement {
+        let menu = app.buttons["photo-menu"]
+        for _ in 0..<5 where !(menu.exists && menu.isHittable) { app.swipeUp() }
+        return menu
     }
 
     @MainActor

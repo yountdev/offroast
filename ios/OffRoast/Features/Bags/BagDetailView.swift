@@ -18,12 +18,10 @@ struct BagDetailView: View {
     var body: some View {
         List {
             Group {
-                PhotoSection(bag: bag)
-
+                // The bag's state and its next step come first, so they're on screen without scrolling.
                 Section {
                     RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
-                        .listRowSeparator(actions.first.map { !$0.isDestructive } == true ? .hidden : .automatic, edges: .bottom)
-                    // The main next step sits with the bag's state, so the tab bar can stay (HIG); hiding it made it pop back in late.
+                        .listRowSeparator(.hidden, edges: .bottom)
                     if let primary = actions.first, !primary.isDestructive {
                         Button {
                             bagAction(primary, bag)
@@ -35,10 +33,18 @@ struct BagDetailView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
+                        .controlSize(.large)
                         .accentFillTint()
                         .listRowSeparator(.hidden, edges: .top)
                         .accessibilityIdentifier("primary-action")
                     }
+                }
+
+                if bag.imageKey != nil {
+                    PhotoSection(bag: bag)
+                }
+
+                Section("Details") {
                     if let roaster = bag.roaster {
                         LabeledContent("Roaster", value: roaster.name)
                     }
@@ -102,6 +108,11 @@ struct BagDetailView: View {
                 TastingNotesSection(bag: bag)
 
                 NotesSection(bag: bag, notes: $notes)
+
+                // Without a photo, adding one is a small row at the end instead of an empty box at the top.
+                if bag.imageKey == nil {
+                    PhotoSection(bag: bag)
+                }
             }
             .warmRows()
         }
@@ -109,7 +120,6 @@ struct BagDetailView: View {
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
         .navigationBarTitleDisplayMode(.inline)
-        // The bottom edge belongs to the bag's main action, so the tab bar steps aside; Back returns to it.
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit") { isEditing = true }
