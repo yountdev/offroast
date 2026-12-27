@@ -82,18 +82,33 @@
       else localStorage.setItem(GROUP_KEY, "off");
     } catch {}
   }
-  const groups = $derived(
-    [...FAMILIES, null]
-      .map((family) => ({ family, rows: rows.filter((r) => (r.family ?? null) === family) }))
-      .filter((g) => g.rows.length > 0),
-  );
+  const groups = $derived.by(() => {
+    const byFamily = new Map<Family | null, Row[]>();
+    for (const row of rows) {
+      const key = row.family ?? null;
+      let bucket = byFamily.get(key);
+      if (!bucket) {
+        bucket = [];
+        byFamily.set(key, bucket);
+      }
+      bucket.push(row);
+    }
+    const result: { family: Family | null; rows: Row[] }[] = [];
+    for (const family of [...FAMILIES, null]) {
+      const bucket = byFamily.get(family);
+      if (bucket) result.push({ family, rows: bucket });
+    }
+    return result;
+  });
 
   const groupKey = (family: Row["family"]) => family ?? "none";
   type Toggled = Record<string, boolean>;
   let toggled = $state.raw<Toggled>({});
   // Every new search starts with its matches showing.
   let toggledInSearch = $derived.by<Toggled>(() => (void q, {}));
-  const editing = $derived(all.find((r) => r.id === expanded));
+  const rowsById = $derived(new Map(all.map((r) => [r.id, r])));
+  const editing = $derived(expanded === null ? undefined : rowsById.get(expanded));
+  const mergeTarget = $derived(mergeInto === null ? undefined : rowsById.get(mergeInto));
 
   function isOpen(family: Family | null) {
     const key = groupKey(family);
@@ -222,7 +237,7 @@
   }
 
   const merge = async (row: Row) => {
-    const target = all.find((r) => r.id === mergeInto);
+    const target = mergeTarget;
     if (!target) return;
     const nextId = adjacentRowId(row);
     await run(
@@ -321,7 +336,6 @@
 
 {#snippet item(row: Row, nested = false)}
   {@const open = expanded === row.id}
-  {@const target = all.find((r) => r.id === mergeInto)}
   <li class="border-line [&+&]:border-t">
     <button
       type="button"
@@ -389,7 +403,7 @@
           class="editor-field"
           onsubmit={(e) => {
             e.preventDefault();
-            if (!target) return;
+            if (!mergeTarget) return;
             if (!confirmMerge) return void startConfirmMerge();
             void merge(row);
           }}
@@ -403,7 +417,7 @@
                   <option value={r.id}>{r.name}</option>
                 {/each}
               </select>
-              {#if target}
+              {#if mergeTarget}
                 {#if confirmMerge}
                   <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
                   <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmMerge}>Back</button>
@@ -412,9 +426,9 @@
                 {/if}
               {/if}
             </span>
-            {#if confirmMerge && target}
+            {#if confirmMerge && mergeTarget}
               <span class="text-label text-muted">
-                {row.bags ? `Moves ${plural(row.bags, "bag")} to ${target.name}` : `Folds ${row.name} into ${target.name}`} and removes {row.name}. You can undo right after.
+                {row.bags ? `Moves ${plural(row.bags, "bag")} to ${mergeTarget.name}` : `Folds ${row.name} into ${mergeTarget.name}`} and removes {row.name}. You can undo right after.
               </span>
             {/if}
           </span>
