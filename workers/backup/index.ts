@@ -106,8 +106,10 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
     const { env } = this;
     const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
     const keys = dumpKeys(new Date(event.timestamp));
-    const reportStep = (current_step: number, subtitle: string) =>
-      step.do(`Notify backup step ${current_step}`, NO_RETRY, () =>
+    const hasAlerts = "ACTIVITYSMITH_API_KEY" in env && Boolean(env.ACTIVITYSMITH_API_KEY?.trim());
+    const reportStep = async (current_step: number, subtitle: string) => {
+      if (!hasAlerts) return;
+      await step.do(`Notify backup step ${current_step}`, NO_RETRY, () =>
         updateLiveActivity(
           env,
           BACKUP_STREAM,
@@ -115,7 +117,11 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
           { dump_key: keys[0]! },
         ),
       );
-    const endBackupActivity = (label: string) => step.do(label, NO_RETRY, () => endLiveActivity(env, BACKUP_STREAM));
+    };
+    const endBackupActivity = async (label: string) => {
+      if (!hasAlerts) return;
+      await step.do(label, NO_RETRY, () => endLiveActivity(env, BACKUP_STREAM));
+    };
 
     if (!inMaintenance(env)) await reportStep(1, "Exporting D1 database");
 
@@ -159,15 +165,17 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
       await reportStep(3, "Checking off-site copy");
       const day = new Date(event.timestamp).toISOString().slice(0, 10);
       console.log("Off-site copy:", await copyOffsite(env, step, keys[0]!, day));
-      await step.do("Finish backup Live Activity", NO_RETRY, async () => {
-        await updateLiveActivity(
-          env,
-          BACKUP_STREAM,
-          { title: "Off Roast Backup", subtitle: "Backup complete", type: "segmented_progress", current_step: 4, number_of_steps: 4, color: "orange" },
-          { dump_key: keys[0]! },
-        );
-        await endLiveActivity(env, BACKUP_STREAM);
-      });
+      if (hasAlerts) {
+        await step.do("Finish backup Live Activity", NO_RETRY, async () => {
+          await updateLiveActivity(
+            env,
+            BACKUP_STREAM,
+            { title: "Off Roast Backup", subtitle: "Backup complete", type: "segmented_progress", current_step: 4, number_of_steps: 4, color: "orange" },
+            { dump_key: keys[0]! },
+          );
+          await endLiveActivity(env, BACKUP_STREAM);
+        });
+      }
     } catch (error) {
       await endBackupActivity("End backup Live Activity after off-site failure");
       await step.do("Email the owner about the off-site copy", async () => {
