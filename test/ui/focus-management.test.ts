@@ -9,7 +9,6 @@ import OrderPage from "../../src/components/pricing/OrderPage.svelte";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 import BagPhoto from "../../src/components/bags/BagPhoto.svelte";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
-import HelpPage from "../../src/components/help/HelpPage.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import type { OrderView, SubscriptionView } from "../../src/lib/db/pricing";
@@ -480,23 +479,5 @@ describe("RewindDeck focus management", () => {
     const dismissBtn = await screen.findByRole("button", { name: "Dismiss" });
     await user.click(dismissBtn);
     expect(document.activeElement).toBe(copyBtn);
-  });
-});
-
-describe("HelpPage anchor jump focus management", () => {
-  it("scrolls to and focuses the destination heading on anchor click", async () => {
-    const scrollSpy = vi.fn();
-    Element.prototype.scrollIntoView = scrollSpy;
-    render(HelpPage, { props: { slug: "rest-windows" } });
-
-    const nav = screen.getAllByRole("navigation", { name: "On this page" })[0];
-    const link = within(nav).getAllByRole("link")[0];
-    const targetId = link.getAttribute("href")!.slice(1);
-    const targetHeading = document.getElementById(targetId)!;
-
-    expect(targetHeading.getAttribute("tabindex")).toBe("-1");
-    await fireEvent.click(link);
-    expect(scrollSpy).toHaveBeenCalledWith({ block: "start" });
-    expect(document.activeElement).toBe(targetHeading);
   });
 });

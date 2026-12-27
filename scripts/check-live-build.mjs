@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 
-/** Fails if a normal build could hide the live site from search, or has any of the pull request preview code. */
+/** Fails if a normal build could hide the live site from search, has preview code, or bundles marked/render.ts on the client. */
 const PREVIEW_CODE = ["This is a preview, so nothing", "preview_member", "preview.invalid", "Sample browser", "ABCD2345"];
+const HELP_SERVER_ONLY = ["marked():", "Default windows, in days rested", "<!--embed:"];
 const problems = [];
 
 const headers = readFileSync("dist/client/_headers", "utf8");
@@ -13,8 +14,27 @@ for (const file of readdirSync("dist/server", { recursive: true, encoding: "utf8
   for (const text of PREVIEW_CODE) if (code.includes(text)) problems.push(`dist/server/${file} contains "${text}"`);
 }
 
+const clientChunks = readdirSync("dist/client/_astro").filter((file) => file.endsWith(".js"));
+for (const file of clientChunks) {
+  if (/^(?:HelpPage|render)\.[^.]+\.js$/.test(file)) problems.push(`dist/client/_astro/${file} should not be emitted in client bundles`);
+  const code = readFileSync(`dist/client/_astro/${file}`, "utf8");
+  for (const text of HELP_SERVER_ONLY) if (code.includes(text)) problems.push(`dist/client/_astro/${file} bundles server-only help code "${text}"`);
+}
+
+const graph = JSON.parse(readFileSync("dist/client/module-graph.json", "utf8"));
+const closure = (entry) => {
+  const seen = new Set([entry]);
+  for (const file of seen) for (const dep of graph[file] ?? []) seen.add(dep);
+  return [...seen];
+};
+for (const entry of clientChunks.filter((file) => /^(?:SearchBox|_topic_\.astro_)/.test(file))) {
+  for (const dep of closure(entry)) {
+    if (/^(?:search|render|marked)\./i.test(dep)) problems.push(`dist/client/_astro/${entry} statically imports ${dep}`);
+  }
+}
+
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log("The live build has no preview code.");
+console.log("The live build has no preview code and keeps help Markdown rendering on the server.");
