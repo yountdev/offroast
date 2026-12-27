@@ -24,6 +24,7 @@ import {
   deleteSubscription,
   getOrder,
   listOrders,
+  listOrdersPage,
   listSubscriptions,
   updateOrder,
   updateSubscription,
@@ -40,6 +41,7 @@ import {
   noteBody,
   optionTable,
   orderCreate,
+  ordersPageInput,
   orderUpdate,
   subscriptionFields,
   subscriptionUpdate,
@@ -280,6 +282,7 @@ export const settings = {
 
 export const pricing = {
   orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
+  ordersPage: read(ordersPageInput, (input, ctx) => listOrdersPage(ctx.db, ctx.userId, input)),
   getOrder: read(byId, async ({ id }, ctx) => {
     const order = await getOrder(ctx.db, ctx.userId, id);
     if (!order) throw notFound("Order");

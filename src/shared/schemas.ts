@@ -263,6 +263,18 @@ export const orderUpdate = z.object({
 });
 export type OrderUpdate = z.output<typeof orderUpdate>;
 
+const ordersCursor = z.object({
+  ordered_on: isoDate,
+  id,
+});
+export const ordersPageInput = z
+  .object({
+    limit: z.number().int().min(1).max(100).default(24),
+    cursor: ordersCursor.nullable().optional(),
+  })
+  .default({ limit: 24 });
+export type OrdersCursor = z.output<typeof ordersCursor>;
+
 const subscriptionBase = z.object({
   seller: sellerName,
   name: z

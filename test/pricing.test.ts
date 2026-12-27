@@ -9,6 +9,7 @@ import {
   deleteSubscription,
   getOrder,
   listOrders,
+  listOrdersPage,
   listSubscriptions,
   listUnlinkedBags,
   loadSpend,
@@ -16,6 +17,7 @@ import {
   updateSubscription,
   updateOrder,
 } from "../src/lib/db/pricing";
+import { loadPrices } from "../src/views/Prices";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
 import { safeOrderReturnPath } from "../src/shared/cost";
@@ -785,5 +787,240 @@ describe("price tracking", () => {
       rawDb.prepare("DELETE FROM tombstones WHERE user_id = ?").bind(otherUserId),
       rawDb.prepare("DELETE FROM users WHERE id = ?").bind(otherUserId),
     ]);
+  }, 60_000);
+
+  it("keeps loadPrices rows_read and payload size constant from 50 to 500 orders, deduplicates boxes, and paginates orders", async () => {
+    const rawDb = db();
+    await updateSettings(rawDb, OWNER_ID, { price_tracking: true });
+
+    const { id: activeSubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "Shoebox",
+      name: "Monthly",
+      bags_per_box: 2,
+      price_cents: 4000,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
+    const { id: oldSubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "SEY",
+      name: "Archive",
+      bags_per_box: 2,
+      price_cents: 3600,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: false,
+    });
+
+    await rawDb
+      .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
+      .bind(OWNER_ID, "La Cabra")
+      .run();
+    const laCabraSellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'La Cabra'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const shoeboxSellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'Shoebox'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const seySellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'SEY'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+
+    // Seed 8 boxes for activeSub (some in top 12, some older) and 8 older boxes for oldSub (all older than top 12)
+    const seedBatch = async (stmts: D1PreparedStatement[]) => {
+      for (let i = 0; i < stmts.length; i += 100) {
+        await rawDb.batch(stmts.slice(i, i + 100));
+      }
+    };
+
+    const subBoxStmts: D1PreparedStatement[] = [];
+    // 8 boxes for activeSub: 2026-12-09 down to 2026-05-09
+    for (let i = 0; i < 8; i++) {
+      const month = String(12 - i).padStart(2, "0");
+      subBoxStmts.push(
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 4000)",
+          )
+          .bind(OWNER_ID, shoeboxSellerId, activeSubId, `2026-${month}-09`),
+      );
+    }
+    // 8 boxes for oldSub: 2025-08-01 down to 2025-01-01 (all older than the 12 newest global orders)
+    for (let i = 0; i < 8; i++) {
+      const month = String(8 - i).padStart(2, "0");
+      subBoxStmts.push(
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 3600)",
+          )
+          .bind(OWNER_ID, seySellerId, oldSubId, `2025-${month}-01`),
+      );
+    }
+    await seedBatch(subBoxStmts);
+
+    // Add 34 one-off orders (10 newest in Dec 2026 + 24 older) to reach 50 total lifetime orders
+    const seedOneOffs = async (dates: string[]) => {
+      const stmts = dates.map((d) =>
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, NULL, ?, 500, 0, 0, 3500)",
+          )
+          .bind(OWNER_ID, laCabraSellerId, d),
+      );
+      await seedBatch(stmts);
+    };
+
+    const initialOneOffDates: string[] = [
+      "2026-12-10",
+      "2026-12-10", // same-day tie for cursor pagination test
+      "2026-12-08",
+      "2026-12-07",
+      "2026-12-06",
+      "2026-12-05",
+      "2026-12-04",
+      "2026-12-03",
+      "2026-12-02",
+      "2026-12-01",
+    ];
+    for (let i = 0; i < 24; i++) {
+      const month = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 20) + 1).padStart(2, "0");
+      initialOneOffDates.push(`2024-${month}-${day}`);
+    }
+    await seedOneOffs(initialOneOffDates);
+
+    const count50 = (await rawDb
+      .prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ n: number }>())!.n;
+    expect(count50).toBe(50);
+
+    // Instrument D1 to measure rows_read and capture SQL
+    type CapturedStmt = { sql: string; params: unknown[] };
+    const stmtMeta = new WeakMap<D1PreparedStatement, { raw: D1PreparedStatement; sql: string; params: unknown[] }>();
+    let captured: CapturedStmt[] = [];
+    let rowsRead = 0;
+    const resetMetrics = () => {
+      captured = [];
+      rowsRead = 0;
+    };
+    const wrapStmt = (raw: D1PreparedStatement, sql: string, params: unknown[] = []): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals), sql, vals);
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              captured.push({ sql, params });
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, { raw, sql, params });
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql);
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const raws = stmts.map((s) => {
+              const meta = stmtMeta.get(s);
+              if (meta) captured.push({ sql: meta.sql, params: meta.params });
+              return meta?.raw ?? s;
+            });
+            const results = await target.batch(raws);
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const explain = async (stmt: CapturedStmt) => {
+      const res = await rawDb
+        .prepare(`EXPLAIN QUERY PLAN ${stmt.sql}`)
+        .bind(...stmt.params)
+        .all<{ detail: string }>();
+      return res.results.map((r) => r.detail);
+    };
+
+    // Measure at 50 lifetime orders
+    resetMetrics();
+    const res50 = await loadPrices(trackedDb, OWNER_ID);
+    const rows50 = rowsRead;
+    const bytes50 = JSON.stringify(res50).length;
+
+    expect(res50.orders).toHaveLength(12);
+    expect(res50.hasMoreOrders).toBe(true);
+    expect(res50.nextOrdersCursor).not.toBeNull();
+
+    // No subscription includes more than 6 boxIds
+    for (const sub of res50.subscriptions) {
+      expect(sub.boxIds.length).toBeLessThanOrEqual(6);
+    }
+    const activeSubView = res50.subscriptions.find((s) => s.id === activeSubId)!;
+    const oldSubView = res50.subscriptions.find((s) => s.id === oldSubId)!;
+    expect(activeSubView.boxIds).toHaveLength(6);
+    expect(oldSubView.boxIds).toHaveLength(6);
+
+    // Every order appears at most once across orders and subscriptionBoxes
+    const orderIds = res50.orders.map((o) => o.id);
+    const extraBoxIds = res50.subscriptionBoxes.map((b) => b.id);
+    const allSerializedIds = [...orderIds, ...extraBoxIds];
+    expect(new Set(allSerializedIds).size).toBe(allSerializedIds.length);
+    for (const id of extraBoxIds) {
+      expect(orderIds).not.toContain(id);
+    }
+    // Every boxId on every subscription resolves in orders U subscriptionBoxes
+    const allById = new Set(allSerializedIds);
+    for (const sub of res50.subscriptions) {
+      for (const boxId of sub.boxIds) {
+        expect(allById.has(boxId)).toBe(true);
+      }
+    }
+
+    // Verify listOrdersPage cursor pagination uses orders_user_ordered_on without temp B-tree
+    resetMetrics();
+    const page2 = await listOrdersPage(trackedDb, OWNER_ID, { limit: 12, cursor: res50.nextOrdersCursor });
+    expect(page2.orders).toHaveLength(12);
+    expect(page2.hasMore).toBe(true);
+    expect(page2.orders.every((o) => !orderIds.includes(o.id))).toBe(true);
+    const page2Plan = await explain(captured[0]);
+    expect(page2Plan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on/);
+    expect(page2Plan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    // Add 450 older one-off orders (2020-2023) to reach 500 total lifetime orders
+    const extraDates: string[] = [];
+    for (let i = 0; i < 450; i++) {
+      const year = 2020 + (i % 4);
+      const month = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      extraDates.push(`${year}-${month}-${day}`);
+    }
+    await seedOneOffs(extraDates);
+
+    const count500 = (await rawDb
+      .prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ n: number }>())!.n;
+    expect(count500).toBe(500);
+
+    // Measure at 500 lifetime orders: rows_read and serialized payload size must remain constant
+    resetMetrics();
+    const res500 = await loadPrices(trackedDb, OWNER_ID);
+    const rows500 = rowsRead;
+    const bytes500 = JSON.stringify(res500).length;
+
+    expect(res500).toEqual(res50);
+    expect(rows500).toBe(rows50);
+    expect(bytes500).toBe(bytes50);
   }, 60_000);
 });

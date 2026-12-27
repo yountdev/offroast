@@ -66,7 +66,9 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         import("../lib/db/rest"),
         import("../lib/db/options"),
         path === "/settings/prices"
-          ? import("../views/Prices").then(({ loadPrices }) => loadPrices(db, OWNER_ID))
+          ? import("../views/Prices").then(({ emptyPrices, loadPrices }) =>
+              settings.price_tracking ? loadPrices(db, OWNER_ID) : emptyPrices(),
+            )
           : null,
       ]);
       return {

@@ -243,4 +243,23 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(layoutStage.some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
     expect(settingsQueries()).toHaveLength(1);
   });
+
+  test("/settings/prices runs zero pricing queries when price_tracking is off and loads them when on", async () => {
+    state.settings = [{ key: "price_tracking", value: "0" }];
+    const resOff = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices");
+    expect(resOff.status).toBe(200);
+    const offSqls = log.stages.flat();
+    expect(offSqls.some((sql) => /\bFROM (orders|subscriptions|sellers)\b/i.test(sql))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+
+    log = { stages: [] };
+    state.settings = [{ key: "price_tracking", value: "1" }];
+    const resOn = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices");
+    expect(resOn.status).toBe(200);
+    const onSqls = log.stages.flat();
+    expect(onSqls.some((sql) => /\bFROM orders\b/i.test(sql))).toBe(true);
+    expect(onSqls.some((sql) => /\bFROM subscriptions\b/i.test(sql))).toBe(true);
+    expect(onSqls.some((sql) => /\bFROM sellers\b/i.test(sql))).toBe(true);
+    expect(settingsQueries()).toHaveLength(1);
+  });
 });
