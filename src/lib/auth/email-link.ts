@@ -8,14 +8,7 @@ import { claimSignupEmail, clearRefused, countMemberEmail, stillRefused, uncount
 import { beforeEmail, pauseEmail } from "../limits";
 import { notifyOperatorOnce } from "../notify";
 import { mailShare, type MailAccount } from "./mail-share";
-import {
-  emailPurpose,
-  normalizeEmail,
-  OWNER_ID,
-  type LoginPurpose,
-  type NewAccounts,
-  type VerifiedEmail,
-} from "./users";
+import { emailPurpose, normalizeEmail, OWNER_ID, type LoginPurpose, type VerifiedEmail } from "./users";
 
 export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN" | "ACTIVITYSMITH_API_KEY">;
 
@@ -232,6 +225,9 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
   }
 }
 
+/** One of the app's own limits held an email back. */
+export class MailLimitError extends Error {}
+
 /**
  * Counts every email to members, so a bug or abuse can't run through the quota.
  * `share` is how much of the limits can be used up before this email is refused, or null for all of them.
@@ -247,12 +243,12 @@ export async function sendMail(
   const window = await countMemberEmail(env.DB, share, now).catch(
     (err: Error) => (console.error("Email not counted", err.message), undefined),
   );
-  if (window === null) throw new Error("The rest of the quota is for other members");
+  if (window === null) throw new MailLimitError("The rest of the quota is for other members");
   try {
     await beforeEmail(env.DB, share, now);
   } catch (err) {
     if (window) await uncountEmail(env.DB, window);
-    throw err;
+    throw new MailLimitError((err as Error).message);
   }
   await deliver(env, to, message, window ?? null, now);
   // The owner's address can be verified with Cloudflare, and emails to those don't use the quota.
@@ -302,7 +298,8 @@ const repeatPause = async (db: D1Database, now: number) => {
 interface EmailRequest {
   email: string;
   invite?: string;
-  newAccounts: NewAccounts;
+  /** Whether an unknown address can get an account, if `signup_mode` allows it. */
+  newAccounts: boolean;
   /** The browser cookie, or the request id of an app that can't hold one. */
   browser: string;
   /** Apps get a code to type, since no link can open in them. */

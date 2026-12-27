@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { definitions } from "../src/actions/definitions";
 import {
   accountOverview,
   confirmEmailChange,
   GRACE_DAYS,
   keepAccount,
+  notifyPasskeyChange,
   prunePurgeList,
   purgeAccounts,
   requestEmailChange,
@@ -173,6 +174,33 @@ test("codes for a new address wait once only the members' share of email is left
   await (await requestEmailChange(env, (await signIn(OWNER_ID)).session, "new@example.com", T0))();
   expect(sent.map((m) => m.to)).toEqual(["new@example.com"]);
   await db().prepare("DELETE FROM settings WHERE user_id = 0 AND key = 'email_quota'").run();
+});
+
+test("warnings about a new email or a deletion get through after a run of passkey notices", async () => {
+  const { session } = await signIn(OTHER);
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  await (await requestEmailChange(env, session, "thief@example.com", T0))();
+  const code = codeIn(sent[0]);
+  for (let i = 0; i < 12; i++) await notifyPasskeyChange(env, OTHER, "passkey_added");
+  const now = Date.now();
+  const quota = { quota: 200, unit: "day", sent: 190, resets_at: new Date(now + DAY / 2).toISOString(), exact: 1 };
+  await db()
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(JSON.stringify(quota))
+    .run();
+  sent = [];
+  await (await confirmEmailChange(env, session, code, T0)).notices();
+  expect(sent.map((m) => m.to)).toEqual(["b@example.com"]);
+  await (await scheduleDeletion(env, session, "thief@example.com")).notice();
+  expect(sent.map((m) => m.to)).toEqual(["b@example.com", "thief@example.com"]);
+  await db().batch(
+    ["DELETE FROM settings WHERE user_id = 0 AND key = 'email_quota'", "DELETE FROM usage_counters"].map((sql) =>
+      db().prepare(sql),
+    ),
+  );
+  quiet.mockRestore();
 });
 
 test("a failed send gives the same answer as a sent one", async () => {

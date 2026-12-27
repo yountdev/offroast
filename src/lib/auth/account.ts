@@ -87,14 +87,22 @@ const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemo
 /** Tells the owner of an account about a change to it. Run it after responding. */
 export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: keyof typeof NOTICES) {
   const account = await accountOf(env.DB, userId);
-  if (account) await notify(env, account, account.email, NOTICES[kind](siteOrigin(env)));
+  if (account)
+    await notify(env, account.email, NOTICES[kind](siteOrigin(env)), () => dailyShare(env, account, "passkey"));
 }
 
-async function notify(env: MailEnv, account: MailAccount, to: string, message: Message) {
+/** Each kind has its own count, so repeating a harmless change can't hide a serious one. */
+async function dailyShare(env: MailEnv, account: MailAccount, kind: "passkey" | "deletion") {
+  const now = Date.now();
+  const today = await beforeNotice(env.DB, kind, account.id, now);
+  // New accounts can't use the reserve for passkey notices, since anyone can make many of them.
+  if (kind === "passkey" && isNewAccount(account, now)) return OPEN_SHARE;
+  return mailShare(account, today, now);
+}
+
+async function notify(env: MailEnv, to: string, message: Message, share: () => Promise<number | null>) {
   try {
-    const now = Date.now();
-    const today = await beforeNotice(env.DB, account.id, now);
-    await sendMail(env, to, message, mailShare(account, today, now), now);
+    await sendMail(env, to, message, await share());
   } catch (err) {
     const { code, message: reason } = (err ?? {}) as { code?: string; message?: string };
     // Cloudflare's own errors can include the address.
@@ -120,7 +128,10 @@ export async function requestEmailChange(env: MailEnv, session: Session, input: 
   if (email === account.email) throw conflict("That's already your email.");
   const share = account.id === OWNER_ID ? null : OPEN_SHARE;
   if (share && (await signupPause(env.DB, now)))
-    throw new DbError("SERVICE_UNAVAILABLE", "Off Roast can't email new addresses right now. Try again tomorrow.");
+    throw new DbError(
+      "SERVICE_UNAVAILABLE",
+      "Off Roast can't email new addresses right now. Try again in a few hours.",
+    );
   const limit = withinAddressLimit(email, now);
   const code = newCode();
   const saved = await env.DB.prepare(
@@ -192,8 +203,11 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
     email: row.email,
     notices: () =>
       Promise.all([
-        notify(env, account, account.email, oldAddressEmail(siteOrigin(env))),
-        notify(env, account, row.email, emailChangedEmail(siteOrigin(env))),
+        // Skips the quota shares: it's the old owner's only warning. Each change needs a code, and those are limited.
+        notify(env, account.email, oldAddressEmail(siteOrigin(env)), async () => null),
+        notify(env, row.email, emailChangedEmail(siteOrigin(env)), async () =>
+          account.id === OWNER_ID ? null : OPEN_SHARE,
+        ),
       ]),
   };
 }
@@ -215,7 +229,10 @@ export async function scheduleDeletion(env: MailEnv, session: Session, typedEmai
   await recordEvent(db, session.userId, "deletion_started", null, now);
   return {
     deletingAt: at,
-    notice: () => notify(env, account, account.email, deletionEmail(siteOrigin(env), GRACE_DAYS)),
+    notice: () =>
+      notify(env, account.email, deletionEmail(siteOrigin(env), GRACE_DAYS), () =>
+        dailyShare(env, account, "deletion"),
+      ),
   };
 }
 

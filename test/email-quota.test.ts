@@ -10,7 +10,6 @@ import {
   uncountEmail,
   type EmailLimits,
 } from "../src/lib/email-quota";
-import type { NewAccounts } from "../src/lib/auth/users";
 import { operatorEmail } from "../src/lib/email/messages";
 import { LIMITS, pruneCounters, whenEmailWorks } from "../src/lib/limits";
 import { resumesAt, resumesIn } from "../src/lib/resumes";
@@ -72,8 +71,8 @@ const state = async () =>
       .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'")
       .first<string>("value"))!,
   );
-const ask = (email: string, extra: { invite?: string; newAccounts?: NewAccounts } = {}, now = T0) =>
-  emailSignIn(env(), rp, { email, browser: "browser", via: "link", newAccounts: "allowed", ...extra }, now);
+const ask = (email: string, extra: { invite?: string; newAccounts?: boolean } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", newAccounts: true, ...extra }, now);
 
 test("sign-ups pause at 75% of the quota, until it resets", async () => {
   await save(report(149));
@@ -345,23 +344,21 @@ describe("one person can't use up everyone's email", () => {
     expect(sentTo(OWNER)).toBe(5);
   });
 
-  test("new accounts can't reach the last tenth, but older members can", async () => {
+  test("many new accounts leave room for other new members, and the last tenth for older ones", async () => {
+    const emails = Array.from({ length: 12 }, (_, i) => `m${i}@burst.example`);
+    const ids = await Promise.all(emails.map((email) => addMember(email, T0 - DAY)));
     await addMember("new@burst.example", T0 - DAY);
-    await addMember("old@burst.example", T0 - 31 * DAY);
-    await save(report(179));
-    await ask("new@burst.example");
+    await save(report(150));
+    for (let i = 0; i < 4; i++) await Promise.all(emails.map((email) => ask(email)));
+    await Promise.all(ids.map((id) => notifyPasskeyChange(env(), id, "passkey_added")));
+    expect((await state()).sent).toBe(162);
     await ask("new@burst.example");
     expect(sentTo("new@burst.example")).toBe(1);
-    await ask("old@burst.example");
-    expect(sentTo("old@burst.example")).toBe(1);
-  });
 
-  test("many new accounts at once leave room for older members", async () => {
-    const emails = Array.from({ length: 12 }, (_, i) => `m${i}@burst.example`);
-    await Promise.all(emails.map((email) => addMember(email, T0 - DAY)));
-    await save(report(150));
-    for (let i = 0; i < 5; i++) await Promise.all(emails.map((email) => ask(email)));
-    expect((await state()).sent).toBe(180);
+    await addMember("late@burst.example", T0 - DAY);
+    await save(report(180));
+    await ask("late@burst.example");
+    expect(sentTo("late@burst.example")).toBe(0);
     await ask(MEMBER);
     expect(sentTo(MEMBER)).toBe(1);
   });

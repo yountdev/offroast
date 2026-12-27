@@ -16,10 +16,8 @@ Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` 
 
 Email code (no cookie, no link to open; off with a 404 until `APPLE_APP_IDS` is set):
 
-1. `POST /auth/email` with `{ "email": "...", "invite"? }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. A new address only gets one with a valid `invite`, even while sign-ups on the web are open to everyone, because apps have no spam check.
+1. `POST /auth/email` with `{ "email": "..." }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. Accounts are only created on the web, at `/signup`, because apps have no spam check.
 2. `POST /auth/email/verify` with `{ request, code, device?, time_zone? }` returns `201 { token, expires_at }`.
-
-Sign-ups pause when only the members' share of the day's emails is left. `GET /auth/signup` returns `{ mode, paused, resumes_at }`, so check it before showing a sign-up form. `mode` is `invite` or `closed` here, never `open`. `resumes_at` is null when the time isn't known. Send `"signup": true` to `POST /auth/email` from that form: while sign-ups are paused, a request with `signup` or `invite` gets a 503, whatever the address. Without them the answer is the usual `{ request }`, members get their code and new addresses get nothing.
 
 Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client. Adding one needs a token from the last 15 minutes: on 403 `FORBIDDEN`, sign in again and retry with the new token.
 
@@ -104,7 +102,7 @@ A note gets a family when a bag first uses it, if the server knows its name (`sr
 
 ## Errors
 
-Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413, over 5 MB for a photo or 64 KB for most JSON), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later; one network can ask for 5 emails a minute), `SERVICE_UNAVAILABLE` (503, read-only or down for maintenance), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
+Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413, over 5 MB for a photo or 64 KB for most JSON), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later; one network can ask for 5 emails a minute), `SERVICE_UNAVAILABLE` (503, read-only, down for maintenance or out of emails for now), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
 
 ## Sync
 

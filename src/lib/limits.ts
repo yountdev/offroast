@@ -67,14 +67,14 @@ export async function beforeEmail(db: D1Database, share: number | null, now = Da
   if (!counted) throw new Error("Hourly email limit reached");
 }
 
-/** Counts a notice to an account and returns how many it's had today. */
-export async function beforeNotice(db: D1Database, userId: number, now = Date.now()) {
+/** Counts a notice to an account and returns how many of that kind it's had today. */
+export async function beforeNotice(db: D1Database, kind: "passkey" | "deletion", userId: number, now = Date.now()) {
   // Hour 24 sorts after the rest of the day, so pruneCounters keeps it until the day is over.
   const uses = await db
     .prepare(
       "INSERT INTO usage_counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1 RETURNING value",
     )
-    .bind(`notice:${userId}:${new Date(now).toISOString().slice(0, 10)}T24`)
+    .bind(`${kind}_notice:${userId}:${new Date(now).toISOString().slice(0, 10)}T24`)
     .first<number>("value");
   if (uses! > LIMITS.noticesPerDay) throw new Error("Daily notice limit reached");
   return uses!;
@@ -97,10 +97,6 @@ export async function pauseEmail(db: D1Database, now = Date.now()) {
 /** Only while there are sign-ups to pause. */
 export const openSignupPause = async (db: D1Database, now = Date.now()) =>
   (await signupMode(db)) === "closed" ? null : signupPause(db, now);
-
-/** For apps. The web shows SignupPaused.svelte instead. */
-export const AT_CAPACITY =
-  "Off Roast is at capacity for new accounts right now. Try again later. If you already have an account, sign in instead.";
 
 /** The answer is the same for every address, so it doesn't reveal who has an account. */
 export async function whenEmailWorks(db: D1Database, now = Date.now()) {
