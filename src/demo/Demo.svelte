@@ -241,18 +241,18 @@
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData.page}
-      {@const page = screenData.page}
+      {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
-      {:else if page.view === "Board"}{@const Board = mods.Board!.default}<Board data={page.data} />
-      {:else if page.view === "History"}{@const History = mods.History!.default}<History data={page.data} search={screenData.search} />
-      {:else if page.view === "Stats"}{@const Stats = mods.Stats!.default}<Stats data={page.data} />
-      {:else if page.view === "Bag"}{@const Detail = mods.Detail!.default}<Detail data={page.data} />
-      {:else if page.view === "Edit bag"}{@const EditBag = mods.EditBag!.default}{@const { bag, lists, settings: _, ...rest } = page.data}
+      {:else if page.view === "Board"}{const Board = $derived(mods.Board!.default)}<Board data={page.data} />
+      {:else if page.view === "History"}{const History = $derived(mods.History!.default)}<History data={page.data} search={screenData.search} />
+      {:else if page.view === "Stats"}{const Stats = $derived(mods.Stats!.default)}<Stats data={page.data} />
+      {:else if page.view === "Bag"}{const Detail = $derived(mods.Detail!.default)}<Detail data={page.data} />
+      {:else if page.view === "Edit bag"}{const EditBag = $derived(mods.EditBag!.default)}{const { bag, lists, settings: _, ...rest } = $derived(page.data)}
         {#if bag && lists}<EditBag {bag} {lists} {...rest} />{:else}<div class="page-head"><h1 class="page-title">Bag not found</h1></div>{/if}
-      {:else if page.view === "Order"}{@const OrderPage = mods.OrderPage!.default}<OrderPage {...page.data} today={screenData.today} />
-      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
+      {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} today={screenData.today} />
+      {:else if page.view === "Add a bag"}{const AddBag = $derived(mods.AddBag!.default)}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
         <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} coffeeName={screenData.settings.coffee_name_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
-      {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
+      {:else if page.view === "Rewind"}{const RewindDeck = $derived(mods.RewindDeck!.default)}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
@@ -260,16 +260,16 @@
           <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
           <div class="min-w-0">
             {#if page.list}
-              {@const meta = LIST_PAGES[page.list]}
-              {@const TagManager = mods.TagManager!.default}
+              {const meta = $derived(LIST_PAGES[page.list])}
+              {const TagManager = $derived(mods.TagManager!.default)}
               <section class="settings-section">
                 <h2>{meta.label}</h2>
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{@const PricesSettings = mods.PricesSettings!.default}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
-            {:else if screenData.path === "/settings/rest"}{@const RestWindowSettings = mods.RestWindowSettings!.default}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}{@const General = mods.General!.default}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
+            {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
+            {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>
         </div>
       {/if}

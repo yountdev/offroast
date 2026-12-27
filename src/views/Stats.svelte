@@ -44,7 +44,9 @@
   const showOpening = opening.rest !== null || opening.finish !== null;
   // With roast level off, the opening card sits beside the one donut instead of above both.
   const pair = showOpening && !showRoastLevel;
-  const families = [...stats.families].sort((a, b) => compareFamilies(a.family, b.family));
+  const families = [...stats.families]
+    .sort((a, b) => compareFamilies(a.family, b.family))
+    .map((f) => ({ ...f, top: f.notes.slice(0, 12), rest: f.notes.slice(12) }));
   const maxFamily = Math.max(1, ...families.map((f) => f.bags));
   // The header shows Rewind on desktop all season and on phones only in December.
   const rewindButton = !rewindInNav ? "" : today.slice(5, 7) === "12" ? "hidden" : "md:hidden";
@@ -169,25 +171,25 @@
   <h3 class="mt-6 mb-1 text-panel font-semibold">Tasting notes by family</h3>
   <p class="muted mt-0 mb-3 font-ui text-label">Bags with each note.</p>
   <div class="columns-[18rem] gap-4">
-    {#each families as f}{@const top = f.notes.slice(0, 12)}{@const rest = f.notes.slice(12)}
+    {#each families as f}
       <section class={`tone-${FAMILY_TONE[f.family]} mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
         <div class="mb-2.5 flex items-baseline justify-between gap-2">
           <h4 class="m-0 text-body font-semibold">{FAMILY_LABEL[f.family]}</h4>
           <span class="muted text-label tabular-nums">{plural(f.notes.length, "note")}</span>
         </div>
         <div class="chips">
-          {#each top as n}<span class="chip">
+          {#each f.top as n}<span class="chip">
               {n.name}
               <span class="tabular-nums">{n.bags}</span>
             </span>{/each}
         </div>
-        {#if rest.length > 0}<details class="group mt-2.5">
+        {#if f.rest.length > 0}<details class="group mt-2.5">
             <summary class="muted inline-flex cursor-pointer items-center text-label hover:text-ink pointer-coarse:min-h-11">
-              <span class="group-open:hidden">{`Show ${rest.length} more`}</span>
-              <span class="hidden group-open:inline">{`Hide ${rest.length} more`}</span>
+              <span class="group-open:hidden">{`Show ${f.rest.length} more`}</span>
+              <span class="hidden group-open:inline">{`Hide ${f.rest.length} more`}</span>
             </summary>
             <div class="chips mt-2">
-              {#each rest as n}<span class="chip">
+              {#each f.rest as n}<span class="chip">
                   {n.name}
                   <span class="tabular-nums">{n.bags}</span>
                 </span>{/each}

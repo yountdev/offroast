@@ -203,7 +203,7 @@
           <legend class="mb-2 p-0 text-label text-muted">Include</legend>
           <div class="grid gap-2 sm:grid-cols-2">
             {#each sectionDefs as d (d.key)}
-              {@const on = sections.includes(d.key)}
+              {const on = $derived(sections.includes(d.key))}
               <label class={`${tile} ${on ? "border-ink bg-surface text-ink" : "border-field bg-surface/60 text-muted hover:border-muted hover:text-ink"}`}>
                 <input type="checkbox" class="sr-only" checked={on} onchange={() => (sections = toggle(sections, d.key))} />
                 <span
@@ -251,7 +251,7 @@
             <legend class="mb-2 p-0 text-label text-muted">Bag state</legend>
             <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
               {#each BAG_STATES as s (s)}
-                {@const on = states.includes(s)}
+                {const on = $derived(states.includes(s))}
                 <label
                   class={`tone-${STATE_TONE[s]} flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${on ? "border-tone-fg bg-tone-bg font-semibold text-tone-fg" : "border-field text-muted hover:border-muted hover:text-ink"}`}
                 >

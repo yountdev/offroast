@@ -344,8 +344,8 @@
   >
     {#if multiple}
       {#each chosen as name, i (name)}
-        {@const tone = colored ? toneOf(name) : null}
-        {@const held = drag?.name === name}
+        {const tone = $derived(colored ? toneOf(name) : null)}
+        {const held = $derived(drag?.name === name)}
         <span
           bind:this={chips[i]}
           class={`${tone ? `chip tone-${tone}` : "chip chip-plain bg-surface"} relative ${held ? "z-10 shadow-float" : ""} ${selected === name ? "outline-2 outline-offset-1 outline-ink has-[[aria-pressed]:focus-visible]:outline-accent" : ""}`}

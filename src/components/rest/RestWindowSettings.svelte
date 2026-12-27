@@ -294,7 +294,7 @@
           <div class="grid grid-cols-3 items-center gap-x-2 gap-y-1 border-t border-line pt-2 pb-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)] sm:gap-y-2 sm:py-1.5">
             <span class="col-span-full truncate text-base sm:col-span-1">{ROAST_LEVEL_LABEL[level]}</span>
             {#each columns as c (c.key)}
-              {@const name = `${level}-${c.key}`}
+              {const name = $derived(`${level}-${c.key}`)}
               <input
                 class="field field-small w-full min-w-0 px-2 text-right text-base tabular-nums"
                 type="text"

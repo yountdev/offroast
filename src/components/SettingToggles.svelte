@@ -39,7 +39,7 @@
 
 <div class="settings-panel">
   {#each items as item (item.key)}
-    {@const on = !!values[item.key]}
+    {const on = $derived(!!values[item.key])}
     <div class="settings-row">
       <div class="settings-row-text">
         <span id={`${item.key}-label`} class="settings-row-title">{item.title}</span>
