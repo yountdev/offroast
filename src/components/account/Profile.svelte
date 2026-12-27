@@ -1,15 +1,19 @@
 <script lang="ts">
   import { actions } from "astro:actions";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { refresh } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity";
+  import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, showToast } from "../../lib/toast";
+  import { guardUnsavedChanges } from "../../lib/unsaved";
 
   let { email, timeZone }: { email: string; timeZone: string } = $props();
 
   let step = $state<"idle" | "address" | "code">("idle");
   let address = $state("");
   let code = $state("");
+  let pendingStep = $state<"idle" | "address" | null>(null);
+  let allowUnload = $state(false);
   let busy = $state(false);
   let error = $state("");
   let zoneError = $state("");
@@ -18,16 +22,60 @@
   let zones = $state<string[]>(untrack(() => [timeZone]));
   let input = $state<HTMLInputElement>();
   let trigger = $state<HTMLButtonElement>();
+  let cancelBtn = $state<HTMLButtonElement>();
+  let anotherAddressBtn = $state<HTMLButtonElement>();
+  let keepEditingBtn = $state<HTMLButtonElement>();
+
+  const dirty = $derived((step === "address" && address.trim() !== "") || step === "code");
+
+  $effect(() => {
+    if (!dirty) pendingStep = null;
+  });
+
+  $effect(() => guardUnsavedChanges(() => dirty && !allowUnload));
 
   onMount(() => {
     zones = [...new Set([...Intl.supportedValuesOf("timeZone"), timeZone])].sort();
   });
 
-  async function show(next: typeof step) {
+  function show(next: typeof step) {
     step = next;
     error = "";
-    await tick();
-    (next === "idle" ? trigger : input)?.focus();
+    pendingStep = null;
+    allowUnload = false;
+    void focusAfterTick(() => (next === "idle" ? trigger : input));
+  }
+
+  function requestStep(next: "idle" | "address") {
+    if (dirty) {
+      pendingStep = next;
+      void focusAfterTick(() => keepEditingBtn);
+      return;
+    }
+    show(next);
+  }
+
+  function confirmDiscard() {
+    const next = pendingStep;
+    if (!next) return;
+    pendingStep = null;
+    if (next === "idle") {
+      address = "";
+      code = "";
+    } else {
+      code = "";
+    }
+    show(next);
+  }
+
+  function dismissDiscard() {
+    const target = pendingStep;
+    pendingStep = null;
+    if (target === "address") {
+      void restoreFocus(() => anotherAddressBtn, () => input);
+    } else {
+      void restoreFocus(() => cancelBtn, () => input);
+    }
   }
 
   async function sendCode(event: SubmitEvent) {
@@ -39,7 +87,7 @@
     if (!result) return;
     if (result.error) return void (error = result.error.message);
     code = "";
-    await show("code");
+    show("code");
   }
 
   async function confirmCode(event: SubmitEvent) {
@@ -49,6 +97,8 @@
     const result = await actions.account.confirmEmailChange({ code });
     busy = false;
     if (result.error) return void (error = result.error.message);
+    pendingStep = null;
+    allowUnload = true;
     queueToast({ message: "Email changed", description: "Your other devices were signed out." });
     refresh();
   }
@@ -94,13 +144,34 @@
           </label>
         {/if}
         {#if error}<p class="note note-error text-ui" role="alert">{error}</p>{/if}
-        <div class="flex flex-wrap gap-2">
-          <button class="btn" type="submit" disabled={busy}>
-            {step === "address" ? (busy ? "Sending…" : "Send code") : busy ? "Checking…" : "Change email"}
-          </button>
-          {#if step === "code"}<button class="btn btn-quiet" type="button" disabled={busy} onclick={() => show("address")}>Use another address</button>{/if}
-          <button class="btn btn-quiet" type="button" disabled={busy} onclick={() => show("idle")}>Cancel</button>
-        </div>
+        {#if pendingStep}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="flex flex-wrap items-center gap-2 font-ui text-ui"
+            role="group"
+            aria-labelledby="profile-discard-label"
+            onkeydown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                dismissDiscard();
+              }
+            }}
+          >
+            <span id="profile-discard-label" class="text-muted">
+              {step === "code" ? "Discard this verification code?" : "Discard unsaved changes?"}
+            </span>
+            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={confirmDiscard}>Discard</button>
+            <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={dismissDiscard}>Keep editing</button>
+          </div>
+        {:else}
+          <div class="flex flex-wrap gap-2">
+            <button class="btn" type="submit" disabled={busy}>
+              {step === "address" ? (busy ? "Sending…" : "Send code") : busy ? "Checking…" : "Change email"}
+            </button>
+            {#if step === "code"}<button bind:this={anotherAddressBtn} class="btn btn-quiet" type="button" disabled={busy} onclick={() => requestStep("address")}>Use another address</button>{/if}
+            <button bind:this={cancelBtn} class="btn btn-quiet" type="button" disabled={busy} onclick={() => requestStep("idle")}>Cancel</button>
+          </div>
+        {/if}
       </form>
     {/if}
   </div>

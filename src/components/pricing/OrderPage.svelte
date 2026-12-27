@@ -4,6 +4,7 @@
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
+  import { guardUnsavedChanges } from "../../lib/unsaved";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import type { OrderView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
@@ -14,21 +15,47 @@
 
   let { order, sellers = [], today }: { order: OrderView | null; sellers?: string[]; today: string } = $props();
 
+  type Draft = { seller: string | null; date: string; total: string; items: string; shipping: string; tax: string; discount: string; note: string };
+  const emptyDraft: Draft = { seller: null, date: "", total: "", items: "", shipping: "", tax: "", discount: "", note: "" };
+
   let editing = $state(false);
   let busy = $state(false);
   let error = $state("");
   let invalid = $state<string | null>(null);
   let confirmDelete = $state(false);
-  let draft = $state({ seller: null as string | null, date: "", total: "", items: "", shipping: "", tax: "", discount: "", note: "" });
+  let confirmDiscard = $state(false);
+  let allowUnload = $state(false);
+  let draft = $state<Draft>({ ...emptyDraft });
+  let initialDraft = $state<Draft>({ ...emptyDraft });
   let editOrderBtn = $state<HTMLButtonElement>();
   let editFormEl = $state<HTMLFormElement>();
+  let cancelBtn = $state<HTMLButtonElement>();
+  let keepEditingBtn = $state<HTMLButtonElement>();
   let deleteOrderBtn = $state<HTMLButtonElement>();
   let keepDeleteBtn = $state<HTMLButtonElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
 
+  const dirty = $derived(
+    editing &&
+      ((draft.seller ?? "") !== (initialDraft.seller ?? "") ||
+        draft.date !== initialDraft.date ||
+        draft.total !== initialDraft.total ||
+        draft.items !== initialDraft.items ||
+        draft.shipping !== initialDraft.shipping ||
+        draft.tax !== initialDraft.tax ||
+        draft.discount !== initialDraft.discount ||
+        draft.note !== initialDraft.note),
+  );
+
+  $effect(() => {
+    if (!dirty) confirmDiscard = false;
+  });
+
+  $effect(() => guardUnsavedChanges(() => dirty && !allowUnload));
+
   function startEdit() {
     if (!order) return;
-    draft = {
+    const next: Draft = {
       seller: order.seller,
       date: order.ordered_on,
       total: moneyInput(order.total_cents),
@@ -38,19 +65,40 @@
       discount: moneyInput(order.discount_cents || null),
       note: order.note ?? "",
     };
+    draft = { ...next };
+    initialDraft = { ...next };
     error = "";
     invalid = null;
     confirmDelete = false;
+    confirmDiscard = false;
+    allowUnload = false;
     editing = true;
     void focusFirstAfterTick(() => editFormEl);
   }
 
-  function cancelEdit() {
+  function closeEdit() {
+    confirmDiscard = false;
     editing = false;
     void restoreFocus(() => editOrderBtn);
   }
 
+  function cancelEdit() {
+    if (dirty && !confirmDiscard) {
+      confirmDiscard = true;
+      confirmDelete = false;
+      void focusAfterTick(() => keepEditingBtn);
+      return;
+    }
+    closeEdit();
+  }
+
+  function dismissDiscard() {
+    confirmDiscard = false;
+    void restoreFocus(() => cancelBtn);
+  }
+
   function startDelete() {
+    confirmDiscard = false;
     confirmDelete = true;
     void focusAfterTick(() => keepDeleteBtn);
   }
@@ -93,6 +141,8 @@
     });
     busy = false;
     if (res.error) return void (error = res.error.message);
+    confirmDiscard = false;
+    allowUnload = true;
     reloadWithToast({ message: "Order saved." });
   }
 
@@ -102,6 +152,8 @@
     const res = await actions.pricing.deleteOrder({ id: order.id });
     busy = false;
     if (res.error) return void (error = res.error.message);
+    confirmDiscard = false;
+    allowUnload = true;
     queueToast({ message: "Order deleted. Its bags no longer have a price." });
     navigate("/settings/prices");
   }
@@ -215,10 +267,29 @@
         </label>
         <FormError id={errorId} message={error} />
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex gap-2">
-            <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
-            <button type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
-          </div>
+          {#if confirmDiscard}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
+              class="flex flex-wrap items-center gap-2 font-ui text-ui"
+              role="group"
+              aria-labelledby="order-discard-label"
+              onkeydown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  dismissDiscard();
+                }
+              }}
+            >
+              <span id="order-discard-label" class="text-muted">Discard unsaved changes?</span>
+              <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={closeEdit}>Discard</button>
+              <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={dismissDiscard}>Keep editing</button>
+            </div>
+          {:else}
+            <div class="flex gap-2">
+              <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
+              <button bind:this={cancelBtn} type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
+            </div>
+          {/if}
           {#if confirmDelete}
             <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?

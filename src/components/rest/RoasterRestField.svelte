@@ -14,7 +14,15 @@
     days,
     bare = false,
     onsaved,
-  }: { id: number; name: string; days: number | null; bare?: boolean; onsaved?: (days: number | null) => void } = $props();
+    onDirtyChange,
+  }: {
+    id: number;
+    name: string;
+    days: number | null;
+    bare?: boolean;
+    onsaved?: (days: number | null) => void;
+    onDirtyChange?: (dirty: boolean) => void;
+  } = $props();
 
   let value = $state(untrack(() => days?.toString() ?? ""));
   let saved = $state(untrack(() => days?.toString() ?? ""));
@@ -24,6 +32,7 @@
 
   const errorId = $derived(`rest-error-${id}`);
   const hasError = $derived(status === "invalid" || status === "failed");
+  const dirty = $derived(status === "saving" || value.trim() !== saved);
   const published = $derived(findRoaster(name));
 
   function usePublished(days: number) {
@@ -33,7 +42,12 @@
   }
 
   $effect(() => {
-    const cleanup = guardUnsavedChanges(() => status === "saving" || value.trim() !== saved);
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  });
+
+  $effect(() => {
+    const cleanup = guardUnsavedChanges(() => dirty);
     return () => {
       cleanup();
       clearTimeout(timer);

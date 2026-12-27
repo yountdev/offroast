@@ -3,6 +3,7 @@
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
+  import { guardUnsavedChanges } from "../../lib/unsaved";
   import { formatMoney, moneyInput, parseMoney } from "../../shared/cost";
   import type { OrderListItem, SubscriptionView } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
@@ -23,9 +24,16 @@
   let tracking = $state(untrack(() => trackingInitial));
 
   type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
+  type PendingDiscard =
+    | { kind: "cancel" }
+    | { kind: "edit"; sub: SubscriptionView | null }
+    | { kind: "toggleEnded" };
   const blank: Draft = { seller: null, name: "", bags: "2", price: "", shipping: "", tax: "" };
   let editing = $state<number | "new" | null>(null);
   let draft = $state<Draft>({ ...blank });
+  let initialDraft = $state<Draft>({ ...blank });
+  let pendingDiscard = $state<PendingDiscard | null>(null);
+  let allowUnload = $state(false);
   let busy = $state(false);
   let error = $state("");
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
@@ -33,6 +41,9 @@
   let formEl = $state<HTMLFormElement>();
   let subsListEl = $state<HTMLUListElement>();
   let addSubBtn = $state<HTMLButtonElement>();
+  let cancelEditBtn = $state<HTMLButtonElement>();
+  let keepEditingBtn = $state<HTMLButtonElement>();
+  let toggleEndedBtn = $state<HTMLButtonElement>();
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   let showEnded = $state(false);
@@ -40,6 +51,22 @@
   const ended = $derived(subscriptions.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const shownOrders = $derived(showAllOrders ? orders : orders.slice(0, 12));
+
+  const dirty = $derived(
+    editing !== null &&
+      ((draft.seller ?? "") !== (initialDraft.seller ?? "") ||
+        draft.name !== initialDraft.name ||
+        draft.bags !== initialDraft.bags ||
+        draft.price !== initialDraft.price ||
+        draft.shipping !== initialDraft.shipping ||
+        draft.tax !== initialDraft.tax),
+  );
+
+  $effect(() => {
+    if (!dirty) pendingDiscard = null;
+  });
+
+  $effect(() => guardUnsavedChanges(() => dirty && !allowUnload));
 
   const title = (sub: SubscriptionView) => (sub.name ? `${sub.seller} ${sub.name}` : sub.seller);
 
@@ -51,12 +78,14 @@
     return `${sub.bags_per_box} ${sub.bags_per_box === 1 ? "bag" : "bags"} per box, ${formatMoney(sub.price_cents, { whole: true })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
   }
 
-  function edit(sub: SubscriptionView | null) {
+  function openEdit(sub: SubscriptionView | null) {
     error = "";
     invalid = null;
     confirmDelete = null;
+    pendingDiscard = null;
+    allowUnload = false;
     editing = sub ? sub.id : "new";
-    draft = sub
+    const next: Draft = sub
       ? {
           seller: sub.seller,
           name: sub.name ?? "",
@@ -66,18 +95,91 @@
           tax: moneyInput(sub.tax_cents || null),
         }
       : { ...blank };
+    draft = { ...next };
+    initialDraft = { ...next };
     void focusFirstAfterTick(() => formEl);
   }
 
-  function cancelEdit() {
+  function edit(sub: SubscriptionView | null) {
+    const target = sub ? sub.id : "new";
+    if (dirty && editing !== target) {
+      confirmDelete = null;
+      pendingDiscard = { kind: "edit", sub };
+      void focusAfterTick(() => keepEditingBtn);
+      return;
+    }
+    openEdit(sub);
+  }
+
+  function closeEdit() {
     const prev = editing;
     editing = null;
+    pendingDiscard = null;
     error = "";
     invalid = null;
     void restoreFocus(
       () => (prev === "new" ? addSubBtn : typeof prev === "number" ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${prev}"]`) : null),
       () => addSubBtn,
     );
+  }
+
+  function cancelEdit() {
+    if (dirty) {
+      pendingDiscard = { kind: "cancel" };
+      void focusAfterTick(() => keepEditingBtn);
+      return;
+    }
+    closeEdit();
+  }
+
+  function toggleEnded() {
+    if (showEnded && ended.some((s) => s.id === editing)) {
+      if (dirty) {
+        pendingDiscard = { kind: "toggleEnded" };
+        void focusAfterTick(() => keepEditingBtn);
+        return;
+      }
+      editing = null;
+      error = "";
+      invalid = null;
+    }
+    showEnded = !showEnded;
+    if (!showEnded && ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
+  }
+
+  function confirmDiscardAction() {
+    const action = pendingDiscard;
+    if (!action) return;
+    pendingDiscard = null;
+    if (action.kind === "cancel") {
+      closeEdit();
+    } else if (action.kind === "edit") {
+      openEdit(action.sub);
+    } else {
+      editing = null;
+      error = "";
+      invalid = null;
+      showEnded = false;
+      if (ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
+      void restoreFocus(() => toggleEndedBtn, () => addSubBtn);
+    }
+  }
+
+  function dismissDiscard() {
+    const action = pendingDiscard;
+    pendingDiscard = null;
+    if (!action) return;
+    if (action.kind === "cancel") {
+      void restoreFocus(() => cancelEditBtn, () => formEl);
+    } else if (action.kind === "edit") {
+      const sub = action.sub;
+      void restoreFocus(
+        () => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn),
+        () => cancelEditBtn ?? addSubBtn,
+      );
+    } else {
+      void restoreFocus(() => toggleEndedBtn, () => cancelEditBtn ?? addSubBtn);
+    }
   }
 
   function requestDelete(id: number) {
@@ -106,6 +208,8 @@
       error = res.error.message;
       return;
     }
+    pendingDiscard = null;
+    allowUnload = true;
     reloadWithToast({ message });
   }
 
@@ -251,12 +355,10 @@
     </li>
   </ul>
   {#if ended.length > 0}<button
+      bind:this={toggleEndedBtn}
       type="button"
       class="row-action mt-2"
-      onclick={() => {
-        showEnded = !showEnded;
-        if (!showEnded && ended.some((s) => s.id === confirmDelete)) confirmDelete = null;
-      }}
+      onclick={toggleEnded}
     >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
@@ -319,9 +421,28 @@
       </label>
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
-    <div class="flex gap-2">
-      <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
-      <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
-    </div>
+    {#if pendingDiscard}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div
+        class="flex flex-wrap items-center gap-2 font-ui text-ui"
+        role="group"
+        aria-labelledby="sub-discard-label"
+        onkeydown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            dismissDiscard();
+          }
+        }}
+      >
+        <span id="sub-discard-label" class="text-muted">Discard unsaved changes?</span>
+        <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={confirmDiscardAction}>Discard</button>
+        <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={dismissDiscard}>Keep editing</button>
+      </div>
+    {:else}
+      <div class="flex gap-2">
+        <button type="submit" class="btn btn-small" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
+        <button bind:this={cancelEditBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
+      </div>
+    {/if}
   </form>
 {/snippet}
