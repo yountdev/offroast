@@ -319,7 +319,7 @@
               <div class="min-w-0">
                 {#if entry.value}
                   <p class="m-0 text-ink">{formatDate(entry.value)}</p>
-                  {#if entry.detail.length}<p class="m-0 text-label text-muted">{#each entry.detail as part, i (part)}{#if i > 0}{", "}{/if}<span class="whitespace-nowrap">{part}</span>{/each}</p>{/if}
+                  {#if entry.detail.length}<p class="m-0 text-label text-muted">{#each entry.detail as part, i (part)}{#if i > 0}{", "}{/if}<span>{part}</span>{/each}</p>{/if}
                 {:else}
                   <p class="m-0 text-muted">Not recorded</p>
                 {/if}
