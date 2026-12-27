@@ -28,7 +28,7 @@ import {
   verifyPasskey,
 } from "../lib/auth/passkeys";
 import { createSession, endAllSessions, endSession, endSessionByHash, type Session, type SessionMethod } from "../lib/auth/sessions";
-import { findUserByEmail, userForEmail } from "../lib/auth/users";
+import { findUserByEmail, resolveUserForEmail } from "../lib/auth/users";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
 import { notifyNewMember } from "../lib/notify";
 import { deviceName } from "../lib/device-name";
@@ -142,13 +142,13 @@ export const server = {
       handler: async ({ token, timeZone }, ctx) => {
         const verified = await consumeLoginToken(env.DB, token, ctx.cookies.get(LOGIN_COOKIE)?.value);
         if (!verified) return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
-        const userId = await userForEmail(env.DB, verified, timeZone);
-        if (!userId) return { ok: false as const, reason: "refused" as const, signup: true };
+        const resolved = await resolveUserForEmail(env.DB, verified, timeZone);
+        if (!resolved) return { ok: false as const, reason: "refused" as const, signup: true };
         const device = deviceName(ctx.request.headers.get("user-agent"));
         clearLoginBrowser(ctx.cookies);
-        await createSession(env.DB, ctx.cookies, userId, "email", device);
-        await recordEvent(env.DB, userId, "signin_email", device);
-        if (verified.purpose === "signup") waitUntil(notifyNewMember(env));
+        await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
+        await recordEvent(env.DB, resolved.id, "signin_email", device);
+        if (resolved.created) waitUntil(notifyNewMember(env));
         return { ok: true as const, redirect: verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email" };
       },
     }),
@@ -157,18 +157,17 @@ export const server = {
       input: z.object({ code: z.string().trim().max(20), timeZone: z.string().max(60).optional() }),
       handler: async ({ code, timeZone }, ctx) => {
         const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
-        const userId = typeof result === "string" ? null : await userForEmail(env.DB, result, timeZone);
+        const resolved = typeof result === "string" ? null : await resolveUserForEmail(env.DB, result, timeZone);
         // One answer for every failure so a wrong code can't reveal whether an address has an account.
-        if (!userId) {
+        if (!resolved) {
           throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't work. Check it, or ask for a new one." });
         }
         clearLoginBrowser(ctx.cookies);
         const device = deviceName(ctx.request.headers.get("user-agent"));
-        await createSession(env.DB, ctx.cookies, userId, "email", device);
-        await recordEvent(env.DB, userId, "signin_email", device);
-        const isNew = typeof result === "object" && result.purpose === "signup";
-        if (isNew) waitUntil(notifyNewMember(env));
-        return { isNew };
+        await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
+        await recordEvent(env.DB, resolved.id, "signin_email", device);
+        if (resolved.created) waitUntil(notifyNewMember(env));
+        return { isNew: typeof result === "object" && result.purpose === "signup" };
       },
     }),
 

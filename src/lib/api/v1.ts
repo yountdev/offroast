@@ -13,7 +13,7 @@ import { authenticationOptions, listPasskeys, registerPasskey, registrationOptio
 import { signedInRecently } from "../auth/step-up";
 import { createBearerSession, endSessionByHash, endUserSession, readBearerSession, type Session } from "../auth/sessions";
 import { iso } from "../auth/time";
-import { signupMode, userForEmail } from "../auth/users";
+import { resolveUserForEmail, signupMode } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
@@ -219,12 +219,12 @@ on(
       await bodyInput(call.request),
     );
     const result = await redeemLoginCode(call.env.DB, code, request);
-    const userId = typeof result === "string" ? null : await userForEmail(call.env.DB, result, time_zone);
+    const resolved = typeof result === "string" ? null : await resolveUserForEmail(call.env.DB, result, time_zone);
     // One answer for every failure: a wrong code only exists for addresses that got an email.
-    if (!userId) throw new ApiError("UNAUTHORIZED", "That code didn't work. Check it, or ask for a new one.");
-    await recordEvent(call.env.DB, userId, "signin_email", device ?? null);
-    if (typeof result === "object" && result.purpose === "signup") call.defer(notifyNewMember(call.env));
-    return new Created(await createBearerSession(call.env.DB, userId, "email", device ?? null));
+    if (!resolved) throw new ApiError("UNAUTHORIZED", "That code didn't work. Check it, or ask for a new one.");
+    await recordEvent(call.env.DB, resolved.id, "signin_email", device ?? null);
+    if (resolved.created) call.defer(notifyNewMember(call.env));
+    return new Created(await createBearerSession(call.env.DB, resolved.id, "email", device ?? null));
   },
   false,
 );

@@ -26,11 +26,12 @@ interface BackupEnv extends OffsiteEnv {
   BARK_URL?: string;
 }
 
-const emailOwner = async (env: BackupEnv, subject: string, text: string) => {
-  const group = subject.toLowerCase().includes("usage") ? "usage" : "backups";
+const emailOwner = async (env: BackupEnv, subject: string, text: string, group: "backups" | "usage" = "backups") => {
+  const paragraphs = text.split("\n\n");
+  const body = group === "usage" ? paragraphs.slice(0, 2).join("\n\n") : paragraphs[0]!;
   const [mailed] = await Promise.allSettled([
     env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) }),
-    notifyOperator(env, { title: subject, body: text.split("\n\n")[0]!, group, level: "timeSensitive" }),
+    notifyOperator(env, { title: subject, body, group, level: "timeSensitive" }),
   ]);
   if (mailed.status === "rejected") throw mailed.reason;
 };
@@ -117,7 +118,7 @@ export default {
     const usage = await watchUsage(
       env.DB,
       () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
-      (subject, text) => emailOwner(env, subject, text),
+      (subject, text) => emailOwner(env, subject, text, "usage"),
     );
     console.log("Usage", JSON.stringify(usage));
   },
