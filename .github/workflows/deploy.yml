@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force:
+        description: Overwrite Worker changes made outside CI, such as in the dashboard
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-production
@@ -118,6 +123,6 @@ jobs:
             fs.writeFileSync(file, sql.replaceAll("owner@example.com", () => email.replaceAll("\x27", "\x27\x27")));
           '
       - run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
-      - run: npx cf deploy --prebuilt
-      - run: npx cf deploy
+      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
+      - run: npx cf deploy ${{ inputs.force && '--force' || '' }}
         working-directory: workers/backup
