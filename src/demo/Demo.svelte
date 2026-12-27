@@ -250,8 +250,8 @@
       {:else if page.view === "Edit bag"}{@const EditBag = mods.EditBag!.default}{@const { bag, lists, settings: _, ...rest } = page.data}
         {#if bag && lists}<EditBag {bag} {lists} {...rest} />{:else}<div class="page-head"><h1 class="page-title">Bag not found</h1></div>{/if}
       {:else if page.view === "Order"}{@const OrderPage = mods.OrderPage!.default}<OrderPage {...page.data} today={screenData.today} />
-      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
-        <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} coffeeName={screenData.settings.coffee_name_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
+      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}{@const { settings: _, ...rest } = page.data}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
+        <AddBag {...rest} />
       {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
