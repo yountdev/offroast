@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { flushSync } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropSpot } from "../../src/components/bags/reorder";
 import Harness from "./PickerHarness.svelte";
 
@@ -252,6 +252,47 @@ describe("Picker, ordered values", () => {
     cleanup();
     setup({ ...three, ordered: false });
     expect(screen.queryByRole("button", { name: "Plum" })).toBeNull();
+  });
+
+  it("prevents touchmove and contextmenu only while dragging and cleans up on unmount", async () => {
+    const { unmount } = setup(three);
+    layOut();
+    const field = chip("Plum").closest<HTMLElement>(".field")!;
+    const removeSpy = vi.spyOn(field, "removeEventListener");
+
+    const dispatch = (type: "touchmove" | "contextmenu") => {
+      const event =
+        type === "contextmenu"
+          ? new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+          : new Event("touchmove", { bubbles: true, cancelable: true });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(dispatch("touchmove")).toBe(false);
+    expect(dispatch("contextmenu")).toBe(false);
+
+    await point("pointerdown", chip("Plum"), { buttons: 1, clientX: 10, clientY: 10 });
+    await point("pointermove", window, { buttons: 1, clientX: 40, clientY: 10 });
+    expect(dispatch("touchmove")).toBe(true);
+    expect(dispatch("contextmenu")).toBe(true);
+
+    await point("pointerup", window, { clientX: 40, clientY: 10 });
+    expect(dispatch("touchmove")).toBe(false);
+    expect(dispatch("contextmenu")).toBe(false);
+
+    // Attachment should not tear down and re-attach when drag state toggles.
+    expect(removeSpy).not.toHaveBeenCalledWith("touchmove", expect.any(Function));
+    expect(removeSpy).not.toHaveBeenCalledWith("contextmenu", expect.any(Function));
+
+    // Pending touch-hold timer and DOM listeners should be cleaned up on unmount.
+    await point("pointerdown", chip("Plum"), { pointerType: "touch", clientX: 10, clientY: 10 });
+    unmount();
+
+    expect(removeSpy).toHaveBeenCalledWith("touchmove", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("contextmenu", expect.any(Function));
+    expect(dispatch("touchmove")).toBe(false);
+    expect(dispatch("contextmenu")).toBe(false);
   });
 });
 

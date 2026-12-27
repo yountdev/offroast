@@ -14,6 +14,7 @@
   import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
+  import type { Attachment } from "svelte/attachments";
   import type { DetailData } from "./Detail";
   export let data: DetailData;
   const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = data;
@@ -53,20 +54,18 @@
     : [];
 
   let imgStatus: "loading" | "loaded" | "failed" = "loading";
-  function watchImage(img: HTMLImageElement) {
+  const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
       if (img.complete) imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
     };
     img.addEventListener("load", sync);
     img.addEventListener("error", sync);
     sync();
-    return {
-      destroy() {
-        img.removeEventListener("load", sync);
-        img.removeEventListener("error", sync);
-      },
+    return () => {
+      img.removeEventListener("load", sync);
+      img.removeEventListener("error", sync);
     };
-  }
+  };
 </script>
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
@@ -129,7 +128,7 @@
         {#if imgSrc && imgStatus !== "failed"}<figure
             class={`m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" use:watchImage />
+            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" {@attach watchImage} />
           </figure>{/if}
         </div>
 
