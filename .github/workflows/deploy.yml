@@ -4,11 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # A new push to a pull request replaces its running checks. On main, a deploy is never cut off midway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,6 +22,7 @@ env:
 
 jobs:
   check:
+    if: github.event.action != 'labeled' || github.event.label.name == 'preview'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +54,9 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      actions: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
       # The production D1 database. `cf d1` commands take an ID and act on the remote database, so every one below names this.
@@ -63,6 +69,19 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # A run approved after newer commits landed on main leaves the deploy to the newest run.
+      - name: Stop if main has moved on
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "main is at ${latest:0:7}, so this run won't deploy ${GITHUB_SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
+            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+            sleep 60
+            exit 1
+          fi
       - run: npm ci
       - run: npm ci --prefix workers/backup
       - name: Configure production domain and email
@@ -132,8 +151,8 @@ jobs:
 
   preview:
     needs: check
-    # Dependabot's pull requests don't get the preview token.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    # Opt in with the preview label. Dependabot's pull requests don't get the preview token.
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'preview') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     environment: preview
     permissions:
@@ -160,21 +179,9 @@ jobs:
         run: |
           url=$(node -e 'const { preview_urls: urls = [] } = JSON.parse(require("node:fs").readFileSync("preview.json", "utf8")); console.log(urls.find((u) => u.startsWith(`https://pr-${process.env.PR}.`)) ?? "")')
           if [ -z "$url" ]; then echo "No preview URL in the cf output"; exit 1; fi
+          sha=$(git rev-parse --short "${{ github.event.pull_request.head.sha }}")
           body="<!-- pr-preview -->
-          Preview of this pull request.
-
-          **[Open the app as a sample member]($url/?member)**: [a bag]($url/bags/1), [board]($url/board), [all bags]($url/all), [add a bag]($url/add), [stats]($url/stats), [settings]($url/settings), [account]($url/settings/account). It's made-up data, and changes reset on their own.
-
-          Public pages, where forms don't send or save anything:
-
-          - Homepage: [open]($url/?signups=open), [closed]($url/?signups=closed), [invite]($url/?signups=invite)
-          - [Sign in]($url/login)
-          - Create an account: [open]($url/signup), [invite]($url/signup?signups=invite), [closed]($url/signup?signups=closed), [at capacity]($url/signup?signups=paused)
-          - Email link: [no link]($url/login/email), [confirm]($url/login/email?link=sign-in), [new account]($url/login/email?link=sign-in&new), [code]($url/login/email?link=code), [expired]($url/login/email?link=expired), [refused]($url/login/email?link=refused)
-          - [Help]($url/help), [changelog]($url/changelog), [privacy]($url/privacy), [terms]($url/terms), [page not found]($url/nothing-here)
-          - [Demo]($url/demo)
-
-          Updated for $(git rev-parse --short "${{ github.event.pull_request.head.sha }}")."
+          Preview for $sha: [open as a sample member]($url/?member) or [see the homepage]($url/). It uses made-up data that resets on its own."
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- pr-preview -->"))][0].id // empty')
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
