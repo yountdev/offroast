@@ -122,15 +122,34 @@ export async function buildExport(db: D1Database, userId: number, now = new Date
 
 export const exportFileName = (date: string, partial = false) => `offroast-${date}${partial ? "-partial" : ""}.json`;
 
-/** What the export form needs to preview a file: each bag's state and roast date, and how many of everything else. */
-export async function exportSummary(db: D1Database, userId: number) {
+export interface ExportBagBucket {
+  state: BagState;
+  roast_date: string | null;
+  count: number;
+}
+
+export interface ExportCounts {
+  roasters: number;
+  origins: number;
+  tags: number;
+  orders: number;
+}
+
+export interface ExportSummary {
+  bags: ExportBagBucket[];
+  counts: ExportCounts;
+}
+
+/** What the export form needs to preview a file: aggregated bag counts by state and roast date, and how many of everything else. */
+export async function exportSummary(db: D1Database, userId: number): Promise<ExportSummary> {
   const count = (table: string) => `(SELECT count(*) FROM ${table} WHERE user_id = ?1) AS ${table}`;
   const [bags, counts] = await db.batch([
-    db.prepare("SELECT state, roast_date FROM bags WHERE user_id = ?").bind(userId),
+    db.prepare("SELECT state, roast_date, count(*) AS count FROM bags WHERE user_id = ? GROUP BY state, roast_date").bind(userId),
     db.prepare(`SELECT ${["roasters", "origins", "tags", "orders"].map(count).join(", ")}`).bind(userId),
   ]);
+  const row = counts.results[0] as ExportCounts | undefined;
   return {
-    bags: bags.results as unknown as { state: BagState; roast_date: string | null }[],
-    counts: counts.results[0] as { roasters: number; origins: number; tags: number; orders: number },
+    bags: bags.results as unknown as ExportBagBucket[],
+    counts: row ?? { roasters: 0, origins: 0, tags: 0, orders: 0 },
   };
 }

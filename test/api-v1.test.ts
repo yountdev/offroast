@@ -305,6 +305,70 @@ describe("api v1 bags", () => {
     expect((await api("/stats")).status).toBe(200);
     expect((await api("/settings/rest")).status).toBe(200);
   });
+
+  it("defers bag image scraping on POST and PATCH and delivers image_key on /changes", async () => {
+    let releaseCreate!: () => void;
+    let releasePatch!: () => void;
+    const createGate = new Promise<void>((r) => {
+      releaseCreate = r;
+    });
+    const patchGate = new Promise<void>((r) => {
+      releasePatch = r;
+    });
+    const urlA = "https://roaster.example/products/api-a";
+    const urlB = "https://roaster.example/products/api-b";
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url === urlA) {
+          await createGate;
+          return new Response(`<meta property="og:image" content="${urlA}/img.jpg">`, { headers: { "Content-Type": "text/html" } });
+        }
+        if (url === urlB) {
+          await patchGate;
+          return new Response(`<meta property="og:image" content="${urlB}/img.jpg">`, { headers: { "Content-Type": "text/html" } });
+        }
+        return new Response(JPEG, { headers: { "Content-Type": "image/jpeg" } });
+      }),
+    );
+
+    try {
+      const createdRes = await api("/bags", { method: "POST", json: { name: "API Bag", product_url: urlA } });
+      expect(createdRes.status).toBe(201);
+      const created = (await createdRes.json()) as { id: number; image_key: string | null };
+      expect(created.image_key).toBeNull();
+      expect(deferred).toHaveLength(1);
+
+      const beforeSync = (await (await api("/changes")).json()) as { cursor: string };
+      await new Promise((r) => setTimeout(r, 5));
+
+      releaseCreate();
+      await settle();
+
+      const afterCreate = (await (await api(`/bags/${created.id}`)).json()) as { image_key: string | null };
+      expect(afterCreate.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+
+      const delta = (await (await api(`/changes?since=${beforeSync.cursor}`)).json()) as {
+        changes: { bags: { id: number; image_key: string | null }[] };
+      };
+      expect(delta.changes.bags).toContainEqual(expect.objectContaining({ id: created.id, image_key: afterCreate.image_key }));
+
+      const patchedRes = await api(`/bags/${created.id}`, { method: "PATCH", json: { product_url: urlB } });
+      expect(patchedRes.status).toBe(200);
+      expect(deferred).toHaveLength(1);
+
+      releasePatch();
+      await settle();
+
+      const afterPatch = (await (await api(`/bags/${created.id}`)).json()) as { image_key: string | null };
+      expect(afterPatch.image_key).not.toBe(afterCreate.image_key);
+      expect(afterPatch.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("api v1 devices", () => {

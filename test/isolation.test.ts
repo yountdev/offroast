@@ -169,7 +169,16 @@ describe("one user can't reach another's data", () => {
     // Search answers with bag ids, which the check above can't tell apart.
     expect((await loadHistory(db, B, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set());
     expect((await loadHistory(db, OWNER_ID, TODAY, `?q=${SECRET}`)).inNotes).toEqual(new Set([a.bag]));
-    expect((await exportSummary(db, B)).bags).toHaveLength(2);
+    const summaryB = await exportSummary(db, B);
+    expect(summaryB.bags.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(2);
+    expect(summaryB.bags).toHaveLength(2);
+    expect(summaryB.bags).toEqual(
+      expect.arrayContaining([
+        { state: "sealed", roast_date: "2026-11-01", count: 1 },
+        { state: "frozen", roast_date: "2026-11-01", count: 1 },
+      ]),
+    );
+    expect(summaryB.counts).toEqual({ roasters: 2, origins: 2, tags: 4, orders: 1 });
     expect(await readBagImage(d1.bucket, db, B, a.bag)).toBeNull();
     expect(await renamePasskey(db, B, `key-${OWNER_ID}`, "x")).toBe(false);
     expect(await deletePasskey(db, B, `key-${OWNER_ID}`, "")).toBeNull();
@@ -230,5 +239,21 @@ describe("one user can't reach another's data", () => {
   test("names are unique per user, not across users", async () => {
     expect(a.roaster).not.toBe(b.roaster);
     await expect(d1.db.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'sey')").bind(B).run()).rejects.toThrow("UNIQUE");
+  });
+
+  test("rewind availableYears and year-scoped bags stay isolated per user", async () => {
+    await run(OWNER_ID, "bags.create", { name: `${SECRET} 2024`, roast_date: "2024-06-15", roaster: SECRET, origin: SECRET });
+    const rewindB2026 = await loadRewind(d1.db, B, TODAY, "2026", 150, true);
+    expectNothingOfA(rewindB2026);
+    expect(rewindB2026.report.availableYears).toEqual([2026]);
+
+    const rewindB2024 = await loadRewind(d1.db, B, TODAY, "2024", 150, true);
+    expectNothingOfA(rewindB2024);
+    expect(rewindB2024.report.totalBags).toBe(0);
+    expect(rewindB2024.report.availableYears).toEqual([2026]);
+
+    const rewindA2024 = await loadRewind(d1.db, OWNER_ID, TODAY, "2024", 150, true);
+    expect(rewindA2024.report.availableYears).toEqual([2026, 2024]);
+    expect(rewindA2024.report.totalBags).toBe(1);
   });
 });

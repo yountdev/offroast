@@ -39,9 +39,21 @@ import {
 
 export type ImageResult = { ok: true; key: string } | { ok: false; reason: string };
 
+export interface ScrapeGuard {
+  productUrl: string | null;
+  imageKey: string | null;
+}
+
 /** Where bag photos live: R2 on the server, IndexedDB in the demo. */
 export interface ImageStore {
-  scrape(db: D1Database, userId: number, bagId: number, productUrl: string, oldKey?: string | null): Promise<ImageResult>;
+  scrape(
+    db: D1Database,
+    userId: number,
+    bagId: number,
+    productUrl: string,
+    oldKey?: string | null,
+    guard?: ScrapeGuard,
+  ): Promise<ImageResult>;
   listUrls(productUrl: string): Promise<{ ok: true; urls: string[] } | { ok: false; reason: string }>;
   storeFromUrl(db: D1Database, userId: number, bagId: number, imageUrl: string, oldKey: string | null): Promise<ImageResult>;
   remove(db: D1Database, userId: number, bagId: number, oldKey: string | null): Promise<void>;
@@ -53,6 +65,8 @@ export interface DataContext {
   images: ImageStore;
   /** Today for requests that don't send one. */
   today: () => string;
+  /** Runs work after the response is sent (the Worker's waitUntil). */
+  defer?: (work: Promise<unknown>) => void;
 }
 
 export interface ActionDef<S extends z.ZodType, R> {
@@ -97,8 +111,18 @@ export const bags = {
     await requireNameWhenEnabled(ctx.db, ctx.userId, bag.name);
     const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
     if (created.product_url) {
-      const res = await ctx.images.scrape(ctx.db, ctx.userId, created.id, created.product_url).catch(() => null);
-      if (res?.ok) return { ...created, image_key: res.key };
+      const work = ctx.images
+        .scrape(ctx.db, ctx.userId, created.id, created.product_url, null, {
+          productUrl: created.product_url,
+          imageKey: created.image_key,
+        })
+        .catch(() => null);
+      if (ctx.defer) {
+        ctx.defer(work);
+      } else {
+        const res = await work;
+        if (res?.ok) return { ...created, image_key: res.key };
+      }
     }
     return created;
   }),
@@ -113,8 +137,18 @@ export const bags = {
     if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, ctx.userId, patch.name);
     const updated = await updateBag(ctx.db, ctx.userId, patch, today ?? ctx.today());
     if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
-      const res = await ctx.images.scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before?.image_key).catch(() => null);
-      if (res?.ok) return { ...updated, image_key: res.key };
+      const work = ctx.images
+        .scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before?.image_key, {
+          productUrl: updated.product_url,
+          imageKey: updated.image_key,
+        })
+        .catch(() => null);
+      if (ctx.defer) {
+        ctx.defer(work);
+      } else {
+        const res = await work;
+        if (res?.ok) return { ...updated, image_key: res.key };
+      }
     }
     return updated;
   }),

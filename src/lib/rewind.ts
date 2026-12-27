@@ -354,9 +354,12 @@ export function buildRewind(
   weeklyGrams: number,
   currentYear: number = year,
   coffeeName = true,
+  precomputedYears?: readonly number[],
 ): RewindReport {
   const titleOf = (bag: Bag) => bagTitle(bag, coffeeName);
-  const availableYears = availableRewindYears(allBags, currentYear);
+  const availableYears = precomputedYears
+    ? [...new Set([currentYear, ...precomputedYears.filter((y) => Number.isFinite(y))])].sort((a, b) => b - a)
+    : availableRewindYears(allBags, currentYear);
   const bags = allBags.filter((b) => bagYear(b) === year);
 
   const totalBags = bags.length;

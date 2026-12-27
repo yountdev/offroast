@@ -2,13 +2,13 @@
 import { env } from "cloudflare:workers";
 import RestWindowSettings from "../../components/rest/RestWindowSettings.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { getRestConfig } from "../../lib/db/rest";
+import { getSettingsAndRest } from "../../lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../../shared/rest-window";
 
 const { userId } = Astro.locals.session!;
-const rest = await getRestConfig(env.DB, userId);
+const { settings, rest } = await getSettingsAndRest(env.DB, userId);
 ---
 
-<SettingsShell page="rest" title="Rest settings">
+<SettingsShell page="rest" title="Rest settings" {settings}>
   <RestWindowSettings client:load initial={rest} defaults={DEFAULT_REST_CONFIG} />
 </SettingsShell>

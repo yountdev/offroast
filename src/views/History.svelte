@@ -74,7 +74,6 @@
   const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
   const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
   const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
-  const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
   const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`;
 </script>
 
@@ -95,11 +94,11 @@
     </select>
     <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster">
       <option value="">Roaster</option>
-      {#each used(options.roasters) as o}<option value={o.id} selected={o.id === roaster}>{o.name}</option>{/each}
+      {#each options.roasters as o}<option value={o.id} selected={o.id === roaster}>{o.name}</option>{/each}
     </select>
     <select class={sel(Boolean(origin))} name="origin" aria-label="Origin">
       <option value="">Origin</option>
-      {#each used(options.origins) as o}<option value={o.id} selected={o.id === origin}>{o.name}</option>{/each}
+      {#each options.origins as o}<option value={o.id} selected={o.id === origin}>{o.name}</option>{/each}
     </select>
     <select class={sel(Boolean(family))} name="family" aria-label="Flavor family">
       <option value="">Flavor family</option>
@@ -132,7 +131,7 @@
       </select>
       {#each tagFilters as f}<select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label}>
           <option value="">{f.label}</option>
-          {#each used(options.tags.filter((t) => t.kind === f.kind)) as t}<option value={t.id} selected={t.id === tagIds[f.key]}>
+          {#each options.tags.filter((t) => t.kind === f.kind) as t}<option value={t.id} selected={t.id === tagIds[f.key]}>
               {t.name}
             </option>{/each}
         </select>{/each}

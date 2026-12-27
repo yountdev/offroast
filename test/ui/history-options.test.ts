@@ -1,0 +1,134 @@
+import { cleanup, render, screen } from "@testing-library/svelte";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { OWNER_ID } from "../../src/lib/auth/users";
+import * as bagsDb from "../../src/lib/db/bags";
+import { createBag, updateBag } from "../../src/lib/db/bags";
+import * as bagTitleModule from "../../src/shared/bag-title";
+import { bagCreate } from "../../src/shared/schemas";
+import { loadHistory } from "../../src/views/History";
+import History from "../../src/views/History.svelte";
+import { localD1 } from "../helpers/d1";
+
+const TODAY = "2026-12-25";
+
+const makeBag = (input: Record<string, unknown>) => {
+  const { today: _today, ...bag } = bagCreate.parse(input);
+  return bag;
+};
+
+let d1: Awaited<ReturnType<typeof localD1>>;
+beforeAll(async () => void (d1 = await localD1()), 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(async () => {
+  await d1.reset();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const optionLabels = (label: string) => {
+  const select = screen.getByLabelText(label);
+  return [...select.querySelectorAll("option")].map((o) => o.textContent?.trim() ?? "");
+};
+
+describe("History dropdown options and single-pass roast-date sort", () => {
+  it("renders derived dropdown options with spelling merges, omits zero-bag items, and preserves unknown URL selections", async () => {
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      makeBag({
+        name: "Alpha",
+        roaster: "Sey",
+        origin: "Colombia",
+        region: "huila",
+        producer: "el paraiso",
+        processing: ["Washed"],
+        varietals: ["Pink Bourbon"],
+        tasting_notes: ["Peach"],
+        roast_date: "2026-12-10",
+      }),
+      TODAY,
+    );
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      makeBag({
+        name: "Beta",
+        roaster: "April",
+        origin: "Ethiopia",
+        region: "Huila",
+        producer: "El Paraiso",
+        processing: ["Natural"],
+        varietals: ["Heirloom"],
+        tasting_notes: ["Jasmine"],
+        roast_date: "2026-12-20",
+      }),
+      TODAY,
+    );
+    const detached = await createBag(
+      d1.db,
+      OWNER_ID,
+      makeBag({
+        name: "Detached",
+        roaster: "Unused Roaster",
+        origin: "Unused Origin",
+        processing: ["Unused Process"],
+        varietals: ["Unused Variety"],
+        tasting_notes: ["Unused Note"],
+        roast_date: "2026-12-15",
+      }),
+      TODAY,
+    );
+    await updateBag(
+      d1.db,
+      OWNER_ID,
+      { id: detached.id, roaster: null, origin: null, processing: [], varietals: [], tasting_notes: [] },
+      TODAY,
+    );
+
+    const search = "?region=UnknownRegion&producer=UnknownProducer";
+    const data = await loadHistory(d1.db, OWNER_ID, TODAY, search);
+    render(History, { data, search });
+
+    expect(optionLabels("Roaster")).toEqual(["Roaster", "April", "Sey"]);
+    expect(optionLabels("Origin")).toEqual(["Origin", "Colombia", "Ethiopia"]);
+    // Tie between "Huila" and "huila" favors capital "Huila", plus active unknown URL value.
+    expect(optionLabels("Region")).toEqual(["Region", "Huila", "UnknownRegion"]);
+    expect(optionLabels("Producer")).toEqual(["Producer", "El Paraiso", "UnknownProducer"]);
+    expect(optionLabels("Process")).toEqual(["Process", "Natural", "Washed"]);
+    expect(optionLabels("Variety")).toEqual(["Variety", "Heirloom", "Pink Bourbon"]);
+    expect(optionLabels("Tasting note")).toEqual(["Tasting note", "Jasmine", "Peach"]);
+
+    const regionSelected = [...screen.getByLabelText("Region").querySelectorAll("option")].find((o) => o.hasAttribute("selected"));
+    const producerSelected = [...screen.getByLabelText("Producer").querySelectorAll("option")].find((o) => o.hasAttribute("selected"));
+    expect(regionSelected?.getAttribute("value")).toBe("UnknownRegion");
+    expect(producerSelected?.getAttribute("value")).toBe("UnknownProducer");
+  });
+
+  it("sorts bags at most once per request by roast date on the filtered subset", async () => {
+    await createBag(d1.db, OWNER_ID, makeBag({ name: "Old Sealed", state: "sealed", roast_date: "2026-12-01" }), TODAY);
+    await createBag(d1.db, OWNER_ID, makeBag({ name: "New Sealed", state: "sealed", roast_date: "2026-12-22" }), TODAY);
+    await createBag(d1.db, OWNER_ID, makeBag({ name: "Mid Open", state: "open", roast_date: "2026-12-12" }), TODAY);
+
+    const sortSpy = vi.spyOn(bagsDb, "sortByRoastDate");
+    const titleSpy = vi.spyOn(bagTitleModule, "bagTitle");
+
+    const search = "?state=sealed";
+    const data = await loadHistory(d1.db, OWNER_ID, TODAY, search);
+    // loadHistory skips both days_rested sorting and bagTitle computation.
+    expect(titleSpy).not.toHaveBeenCalled();
+    expect(sortSpy).not.toHaveBeenCalled();
+
+    render(History, { data, search });
+
+    // History.svelte runs sortByRoastDate exactly once on the 2-bag filtered subset.
+    expect(sortSpy).toHaveBeenCalledTimes(1);
+    expect(sortSpy.mock.calls[0][0]).toHaveLength(2);
+
+    const rendered = [...document.querySelectorAll("tbody tr a")]
+      .map((el) => el.textContent?.trim())
+      .filter((t) => t === "New Sealed" || t === "Old Sealed" || t === "Mid Open");
+    expect(rendered).toEqual(["New Sealed", "Old Sealed"]);
+  });
+});

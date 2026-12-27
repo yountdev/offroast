@@ -346,4 +346,253 @@ describe("price tracking", () => {
     // Must read significantly fewer rows than scanning all 3 years of bags & tags
     expect(rowsRead).toBeLessThan(450);
   }, 30_000);
+
+  it("uses composite covering indexes and keeps rows_read constant from 100 to 200 orders", async () => {
+    const rawDb = db();
+    // Create a second user to verify multi-tenant isolation
+    const otherUserRes = await rawDb
+      .prepare(
+        "INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES ('other@example.com', CAST('other' AS BLOB), '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+      )
+      .run();
+    const otherUserId = otherUserRes.meta.last_row_id;
+
+    await rawDb.batch([
+      rawDb.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Colombia')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Pink Bourbon')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Peach')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Jasmine')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Bergamot')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Honey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'OtherRoaster')").bind(otherUserId),
+    ]);
+
+    const roasterId = (await rawDb.prepare("SELECT id FROM roasters WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!.id;
+    const originId = (await rawDb.prepare("SELECT id FROM origins WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!.id;
+    const sellerId = (await rawDb.prepare("SELECT id FROM sellers WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!.id;
+    const otherSellerId = (await rawDb.prepare("SELECT id FROM sellers WHERE user_id = ?").bind(otherUserId).first<{ id: number }>())!.id;
+    const tagIds = (await rawDb.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()).results.map((t) => t.id);
+
+    // Seed another user's order in 2026 to verify isolation
+    const otherOrderRes = await rawDb
+      .prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (?, ?, '2026-11-20', 9900)")
+      .bind(otherUserId, otherSellerId)
+      .run();
+    const otherOrderId = otherOrderRes.meta.last_row_id;
+
+    const seedOrdersWithBagsAndTags = async (dates: string[]) => {
+      const insertedOrderIds: number[] = [];
+      for (let i = 0; i < dates.length; i += 50) {
+        const chunk = dates.slice(i, i + 50);
+        const res = await rawDb.batch(
+          chunk.map((date) =>
+            rawDb.prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (?, ?, ?, 4000)").bind(OWNER_ID, sellerId, date),
+          ),
+        );
+        for (const r of res) insertedOrderIds.push(r.meta.last_row_id);
+      }
+
+      const insertedBagIds: number[] = [];
+      const bagStmts: D1PreparedStatement[] = [];
+      for (let idx = 0; idx < insertedOrderIds.length; idx++) {
+        const oid = insertedOrderIds[idx];
+        const date = dates[idx];
+        for (let j = 0; j < 2; j++) {
+          bagStmts.push(
+            rawDb
+              .prepare("INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, ?, 'empty', ?, ?, 250, ?, ?, 2000)")
+              .bind(OWNER_ID, `Lot ${oid}-${j}`, roasterId, originId, date, oid),
+          );
+        }
+      }
+      for (let i = 0; i < bagStmts.length; i += 100) {
+        const res = await rawDb.batch(bagStmts.slice(i, i + 100));
+        for (const r of res) insertedBagIds.push(r.meta.last_row_id);
+      }
+
+      const btStmts = insertedBagIds.flatMap((bid) =>
+        tagIds.map((tid) => rawDb.prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)").bind(OWNER_ID, bid, tid)),
+      );
+      for (let i = 0; i < btStmts.length; i += 200) {
+        await rawDb.batch(btStmts.slice(i, i + 200));
+      }
+      return insertedOrderIds;
+    };
+
+    // 100 orders: 12 in 2026 (including 3 in the 60-day window ending 2026-12-10, with a same-day tie) + 88 in 2023-2025
+    const initialDates: string[] = [
+      "2026-11-25",
+      "2026-11-25", // tie-break test on ordered_on DESC, id DESC
+      "2026-11-05",
+      "2026-08-15",
+      "2026-07-15",
+      "2026-06-15",
+      "2026-05-15",
+      "2026-04-15",
+      "2026-03-15",
+      "2026-02-15",
+      "2026-01-20",
+      "2026-01-10",
+    ];
+    for (let i = 0; i < 88; i++) {
+      const yr = 2023 + (i % 3);
+      const mo = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      initialDates.push(`${yr}-${mo}-${day}`);
+    }
+    const initialOrderIds = await seedOrdersWithBagsAndTags(initialDates);
+    const recentOrderId = initialOrderIds[0];
+    const oldOrderId = initialOrderIds[12]; // 2023-01-01, interior order_id outside 60-day window
+
+    // Instrument D1 to record SQL, bound params, and rows_read
+    type CapturedStmt = { sql: string; params: unknown[] };
+    const stmtMeta = new WeakMap<D1PreparedStatement, { raw: D1PreparedStatement; sql: string; params: unknown[] }>();
+    let captured: CapturedStmt[] = [];
+    let rowsRead = 0;
+    const resetMetrics = () => {
+      captured = [];
+      rowsRead = 0;
+    };
+    const wrapStmt = (raw: D1PreparedStatement, sql: string, params: unknown[] = []): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals), sql, vals);
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              captured.push({ sql, params });
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, { raw, sql, params });
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql);
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const raws = stmts.map((s) => {
+              const meta = stmtMeta.get(s);
+              if (meta) captured.push({ sql: meta.sql, params: meta.params });
+              return meta?.raw ?? s;
+            });
+            const results = await target.batch(raws);
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const explain = async (stmt: CapturedStmt) => {
+      const res = await rawDb.prepare(`EXPLAIN QUERY PLAN ${stmt.sql}`).bind(...stmt.params).all<{ detail: string }>();
+      return res.results.map((r) => r.detail);
+    };
+
+    // Measure at 100 orders and verify EXPLAIN QUERY PLAN for every query
+    resetMetrics();
+    const spend100 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows100 = rowsRead;
+    const spendPlans = await Promise.all(captured.slice(0, 3).map(explain));
+    expect(spendPlans[0].join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/);
+    expect(spendPlans[0].join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    expect(spendPlans[1].join("\n")).toMatch(/USING COVERING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/);
+    expect(spendPlans[1].join("\n")).toMatch(/USING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(spendPlans[2].join("\n")).toMatch(/USING COVERING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/);
+    expect(spendPlans[2].join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(spendPlans[2].join("\n")).toMatch(/USING COVERING INDEX (sqlite_autoindex_tags_1|tags_id_kind_name)/);
+    expect(spendPlans[2].join("\n")).not.toMatch(/SEARCH t USING INTEGER PRIMARY KEY/);
+
+    resetMetrics();
+    const choicesNull100 = await orderChoices(trackedDb, OWNER_ID, TODAY);
+    const choicesNullRows100 = rowsRead;
+    const choicesNullPlan = await explain(captured[0]);
+    expect(choicesNullPlan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\?\)/);
+    expect(choicesNullPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(choicesNullPlan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    resetMetrics();
+    const choicesOld100 = await orderChoices(trackedDb, OWNER_ID, TODAY, oldOrderId);
+    const choicesOldRows100 = rowsRead;
+    const choicesOldPlan = await explain(captured[0]);
+    expect(choicesOldPlan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\?\)/);
+    expect(choicesOldPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(choicesOldPlan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    resetMetrics();
+    const choicesRecent100 = await orderChoices(trackedDb, OWNER_ID, TODAY, recentOrderId);
+    const choicesRecentRows100 = rowsRead;
+    // Current order inside 60-day window must not be duplicated, and tie-break order (id DESC) is preserved
+    expect(choicesRecent100.orders.map((o) => o.id)).toEqual([initialOrderIds[1], initialOrderIds[0], initialOrderIds[2]]);
+
+    // Passing another user's order ID must not leak it
+    const choicesOther = await orderChoices(trackedDb, OWNER_ID, TODAY, otherOrderId);
+    expect(choicesOther.orders.some((o) => o.id === otherOrderId)).toBe(false);
+
+    resetMetrics();
+    const listed = await listOrders(trackedDb, OWNER_ID);
+    expect(listed).toHaveLength(100);
+    const listPlan = await explain(captured[0]);
+    expect(listPlan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\?\)/);
+    expect(listPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(listPlan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    resetMetrics();
+    const orderDetail = await getOrder(trackedDb, OWNER_ID, recentOrderId);
+    expect(orderDetail?.bags).toHaveLength(2);
+    const getOrderTagPlan = await explain(captured[2]);
+    expect(getOrderTagPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(getOrderTagPlan.join("\n")).toMatch(/USING COVERING INDEX (sqlite_autoindex_tags_1|tags_id_kind_name)/);
+    expect(getOrderTagPlan.join("\n")).not.toMatch(/SEARCH t USING INTEGER PRIMARY KEY/);
+
+    // Double lifetime history to 200 orders (all new orders in 2022-2025, keeping 2026 & 60-day windows fixed)
+    const extraDates: string[] = [];
+    for (let i = 0; i < 100; i++) {
+      const yr = 2022 + (i % 4);
+      const mo = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      extraDates.push(`${yr}-${mo}-${day}`);
+    }
+    await seedOrdersWithBagsAndTags(extraDates);
+
+    resetMetrics();
+    const spend200 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows200 = rowsRead;
+    expect(spend200).toEqual(spend100);
+    expect(spendRows200).toBe(spendRows100);
+
+    resetMetrics();
+    const choicesNull200 = await orderChoices(trackedDb, OWNER_ID, TODAY);
+    const choicesNullRows200 = rowsRead;
+    expect(choicesNull200).toEqual(choicesNull100);
+    expect(choicesNullRows200).toBe(choicesNullRows100);
+
+    resetMetrics();
+    const choicesOld200 = await orderChoices(trackedDb, OWNER_ID, TODAY, oldOrderId);
+    const choicesOldRows200 = rowsRead;
+    expect(choicesOld200).toEqual(choicesOld100);
+    expect(choicesOldRows200).toBe(choicesOldRows100);
+
+    resetMetrics();
+    const choicesRecent200 = await orderChoices(trackedDb, OWNER_ID, TODAY, recentOrderId);
+    const choicesRecentRows200 = rowsRead;
+    expect(choicesRecent200).toEqual(choicesRecent100);
+    expect(choicesRecentRows200).toBe(choicesRecentRows100);
+
+    await rawDb.batch([
+      rawDb.prepare("DELETE FROM orders WHERE user_id = ?").bind(otherUserId),
+      rawDb.prepare("DELETE FROM sellers WHERE user_id = ?").bind(otherUserId),
+      rawDb.prepare("DELETE FROM tombstones WHERE user_id = ?").bind(otherUserId),
+      rawDb.prepare("DELETE FROM users WHERE id = ?").bind(otherUserId),
+    ]);
+  }, 60_000);
 });
