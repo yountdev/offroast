@@ -148,3 +148,93 @@ it("lists every note when grouping is off", async () => {
   expect(screen.queryAllByRole("heading")).toHaveLength(0);
   for (const name of ["Alpha", "Apricot", "Mystery"]) expect(note(name)).toBeTruthy();
 });
+
+it("orders non-empty families canonically with null and undefined notes last", () => {
+  const [pink, , yellow] = FAMILIES;
+  const sweet = FAMILIES[FAMILIES.length - 1];
+  notes = [
+    { id: 1, kind: "tasting_note", name: "Caramel", family: sweet, bags: 1 },
+    { id: 2, kind: "tasting_note", name: "Loose", family: null, bags: 0 },
+    { id: 3, kind: "tasting_note", name: "Lemon", family: yellow, bags: 2 },
+    { id: 4, kind: "tasting_note", name: "Missing", family: undefined as unknown as Family | null, bags: 1 },
+    { id: 5, kind: "tasting_note", name: "Rose", family: pink, bags: 1 },
+  ];
+  setup();
+  const headings = screen.getAllByRole("heading").map((h) => h.textContent?.trim() ?? "");
+  expect(headings).toEqual([
+    `${FAMILY_LABEL[pink]} 1 tasting note`,
+    `${FAMILY_LABEL[yellow]} 1 tasting note`,
+    `${FAMILY_LABEL[sweet]} 1 tasting note`,
+    "No family 2 tasting notes",
+  ]);
+  expect(note("Loose")).toBeTruthy();
+  expect(note("Missing")).toBeTruthy();
+});
+
+it("filters notes across families in canonical order and omits empty matches", async () => {
+  notes = [
+    { id: 1, kind: "tasting_note", name: "Blackberry", family: "purple", bags: 2 },
+    { id: 2, kind: "tasting_note", name: "Chocolate", family: "brown", bags: 3 },
+    { id: 3, kind: "tasting_note", name: "Wild berry", family: null, bags: 1 },
+    { id: 4, kind: "tasting_note", name: "Strawberry", family: "red", bags: 1 },
+    { id: 5, kind: "tasting_note", name: "Lemon", family: "yellow", bags: 1 },
+  ];
+  const user = setup();
+  const search = screen.getByRole("searchbox");
+  await user.type(search, "berry");
+
+  const headings = screen.getAllByRole("heading").map((h) => h.textContent?.trim() ?? "");
+  expect(headings).toEqual([
+    `${FAMILY_LABEL.red} 1 tasting note`,
+    `${FAMILY_LABEL.purple} 1 tasting note`,
+    "No family 1 tasting note",
+  ]);
+  expect(note("Strawberry")).toBeTruthy();
+  expect(note("Blackberry")).toBeTruthy();
+  expect(note("Wild berry")).toBeTruthy();
+  expect(note("Chocolate")).toBeNull();
+  expect(note("Lemon")).toBeNull();
+
+  await user.clear(search);
+  await user.type(search, "zzzz");
+  expect(screen.queryAllByRole("heading")).toHaveLength(0);
+  expect(screen.getByText("Nothing matches “zzzz”.")).toBeTruthy();
+});
+
+it("updates merge confirmation copy across targets and notes", async () => {
+  notes = [
+    { id: 1, kind: "tasting_note", name: "Alpha", family: first, bags: 3 },
+    { id: 2, kind: "tasting_note", name: "Apricot", family: second, bags: 1 },
+    { id: 3, kind: "tasting_note", name: "Mystery", family: null, bags: 2 },
+    { id: 4, kind: "tasting_note", name: "Unused", family: null, bags: 0 },
+  ];
+  const user = setup();
+  const pickTarget = async (label: string) => {
+    const select = screen.getByRole("combobox", { name: "Merge into" });
+    // happy-dom doesn't match :checked on options, so Svelte reads the first enabled one.
+    for (const opt of select.querySelectorAll("option")) opt.disabled = opt.textContent !== label;
+    await user.selectOptions(select, label);
+  };
+
+  await user.click(note("Mystery")!);
+  await pickTarget("Alpha");
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  expect(screen.getByText(/Moves 2 bags to Alpha and removes Mystery\./)).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await pickTarget("Apricot");
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  expect(screen.getByText(/Moves 2 bags to Apricot and removes Mystery\./)).toBeTruthy();
+
+  await user.click(note("Unused")!);
+  expect(screen.queryByRole("button", { name: "Yes, merge" })).toBeNull();
+  await pickTarget("Alpha");
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  expect(screen.getByText(/Folds Unused into Alpha and removes Unused\./)).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Yes, merge" }));
+  await waitFor(() => expect(note("Unused")).toBeNull());
+  expect(actions.options?.merge).toHaveBeenCalledWith({ table: "tags", id: 4, into: 1 });
+  expect(note("Alpha")).toBeTruthy();
+});
+
