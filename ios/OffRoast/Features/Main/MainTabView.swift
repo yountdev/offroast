@@ -11,14 +11,14 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab("Queue", systemImage: "list.bullet.rectangle.portrait", value: .queue) {
+            Tab("Queue", systemImage: "square.stack", value: .queue) {
                 NavigationStack { QueueView() }
                     .handlesBagActions()
             }
             Tab("Stats", systemImage: "chart.bar", value: .stats) {
                 NavigationStack { StatsView() }
             }
-            Tab("History", systemImage: "clock.arrow.circlepath", value: .history) {
+            Tab("History", systemImage: "book.closed", value: .history) {
                 NavigationStack { HistoryView() }
                     .handlesBagActions()
             }
