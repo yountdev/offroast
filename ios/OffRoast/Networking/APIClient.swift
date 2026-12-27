@@ -117,6 +117,76 @@ extension APIClient {
     }
 }
 
+nonisolated enum ImageResult: Sendable {
+    case image(Data, etag: String?)
+    case notModified
+    case none
+}
+
+extension APIClient {
+    /// Raw request for endpoints that don't speak JSON in both directions.
+    @concurrent
+    func raw(_ method: Method, _ path: String, body: Data? = nil, contentType: String? = nil, headers: [String: String] = [:]) async throws(APIError) -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: baseURL.appending(path: "api/v1/\(path)"))
+        request.httpMethod = method.rawValue
+        request.setValue(LocalDate.today, forHTTPHeaderField: "X-Client-Date")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.httpBody = body
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw APIError.transport("No response.") }
+            return (data, http)
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw .transport(error.localizedDescription)
+        }
+    }
+
+    func image(for id: Bag.ID, etag: String?) async throws(APIError) -> ImageResult {
+        let (data, response) = try await raw(.get, "bags/\(id)/image", headers: etag.map { ["If-None-Match": $0] } ?? [:])
+        switch response.statusCode {
+        case 304: return .notModified
+        case 404: return .none
+        case 200..<300: return .image(data, etag: response.value(forHTTPHeaderField: "ETag"))
+        default: throw Self.error(from: data, status: response.statusCode)
+        }
+    }
+
+    nonisolated struct ImageKey: Decodable, Sendable { let imageKey: String? }
+    nonisolated struct Candidates: Decodable, Sendable { let urls: [URL] }
+
+    /// Uploads JPEG bytes as the bag's photo and returns the new image key.
+    func uploadImage(_ jpeg: Data, for id: Bag.ID) async throws(APIError) -> String? {
+        let (data, response) = try await raw(.put, "bags/\(id)/image", body: jpeg, contentType: "image/jpeg")
+        guard (200..<300).contains(response.statusCode) else { throw Self.error(from: data, status: response.statusCode) }
+        return try? Self.decoder.decode(ImageKey.self, from: data).imageKey
+    }
+
+    func removeImage(for id: Bag.ID) async throws(APIError) {
+        _ = try await send(.delete, "bags/\(id)/image", as: Empty.self)
+    }
+
+    /// Photos found on the bag's product page.
+    func imageCandidates(for id: Bag.ID) async throws(APIError) -> [URL] {
+        try await send(.get, "bags/\(id)/image/candidates", as: Candidates.self).urls
+    }
+
+    func setImage(from url: URL, for id: Bag.ID) async throws(APIError) {
+        nonisolated struct Body: Encodable, Sendable { let imageUrl: String }
+        _ = try await send(.post, "bags/\(id)/image/url", body: Body(imageUrl: url.absoluteString), as: ImageKey.self)
+    }
+
+    nonisolated static func error(from data: Data, status: Int) -> APIError {
+        if let envelope = try? decoder.decode(ErrorEnvelope.self, from: data) {
+            return .server(status: status, code: envelope.error.code, message: envelope.error.message)
+        }
+        return .server(status: status, code: "HTTP_\(status)", message: String(localized: "Something went wrong (\(status))."))
+    }
+}
+
 /// The device's calendar date as `YYYY-MM-DD`, which the API reads as "today".
 nonisolated enum LocalDate {
     static var today: String { string(from: .now) }

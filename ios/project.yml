@@ -23,6 +23,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
   configs:
     Debug:
       API_BASE_URL: "http://talos.local:4321"
@@ -52,6 +53,7 @@ targets:
       path: OffRoast/Info.plist
       properties:
         APIBaseURL: $(API_BASE_URL)
+        NSCameraUsageDescription: Take a photo of a bag so you can recognize it in your list.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
   OffRoastTests:

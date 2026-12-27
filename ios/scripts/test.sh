@@ -17,7 +17,7 @@ mkdir -p build
 rm -rf build/test.xcresult
 set +e
 xcodebuild -project OffRoast.xcodeproj -scheme OffRoast -destination "platform=iOS Simulator,name=$device" \
-  -derivedDataPath build -resultBundlePath build/test.xcresult CODE_SIGNING_ALLOWED=NO "${extra[@]}" test > build/test.log 2>&1
+  -derivedDataPath build -resultBundlePath build/test.xcresult "${extra[@]}" test > build/test.log 2>&1
 test_status=$?
 set -e
 grep -E 'Test run|Suite .* (passed|failed)|Test .* failed|Test Case .* (passed|failed)|error:|\*\* TEST' build/test.log | grep -v IDERunDestination || true

@@ -15,6 +15,8 @@ struct BagDetailView: View {
 
     var body: some View {
         List {
+            PhotoSection(bag: bag)
+
             Section {
                 LabeledContent("State") {
                     HStack(spacing: 6) {

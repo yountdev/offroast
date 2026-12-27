@@ -60,6 +60,28 @@ final class BagStore {
         if lastChange == change { lastChange = nil }
     }
 
+    func reload(_ id: Bag.ID, using client: APIClient) async throws(APIError) {
+        replace(try await client.bag(id))
+    }
+
+    /// Uploads a prepared JPEG. The bytes go straight into the image cache, so the new photo shows without a download.
+    func setPhoto(_ jpeg: Data, for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        if let key = try await client.uploadImage(jpeg, for: id) {
+            await BagImageLoader.shared.store(jpeg, for: key)
+        }
+        try await reload(id, using: client)
+    }
+
+    func setPhoto(from url: URL, for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        try await client.setImage(from: url, for: id)
+        try await reload(id, using: client)
+    }
+
+    func removePhoto(for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        try await client.removeImage(for: id)
+        try await reload(id, using: client)
+    }
+
     func remove(_ id: Bag.ID) {
         bags.removeAll { $0.id == id }
         save(bags)

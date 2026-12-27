@@ -41,7 +41,10 @@ struct RootView: View {
             }
         }
         .onChange(of: session.isSignedIn) { _, signedIn in
-            if !signedIn { bags.clear() }
+            if !signedIn {
+                bags.clear()
+                Task { await BagImageLoader.shared.removeAll() }
+            }
         }
     }
 }

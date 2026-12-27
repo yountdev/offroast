@@ -12,6 +12,7 @@ struct AddBagView: View {
     @State private var roastDate = Date.now
     @State private var notes = ""
     @State private var isSaving = false
+    @State private var isConfirmingDiscard = false
     @State private var error: String?
 
     var body: some View {
@@ -19,16 +20,19 @@ struct AddBagView: View {
             Form {
                 Section {
                     TextField("Name", text: $draft.name)
+                        .textInputAutocapitalization(.words)
                     TextField("Roaster", text: $roaster)
+                        .textInputAutocapitalization(.words)
                     TextField("Origin", text: $origin)
+                        .textInputAutocapitalization(.words)
                 }
                 Section {
                     Stepper(value: $draft.amountG, in: 25...5000, step: 25) {
                         Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
                     }
-                    Toggle("Roast date", isOn: $hasRoastDate.animation())
+                    Toggle("Roast Date", isOn: $hasRoastDate.animation())
                     if hasRoastDate {
-                        DatePicker("Roasted on", selection: $roastDate, in: ...Date.now, displayedComponents: .date)
+                        DatePicker("Roasted On", selection: $roastDate, in: ...Date.now, displayedComponents: .date)
                     }
                     Picker("State", selection: $draft.state) {
                         ForEach([BagState.sealed, .open], id: \.self) { Text($0.title) }
@@ -45,19 +49,40 @@ struct AddBagView: View {
                     }
                 }
             }
-            .navigationTitle("Add bag")
+            .navigationTitle("Add Bag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button("Cancel", role: .cancel) {
+                        if hasEdits {
+                            isConfirmingDiscard = true
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .confirmationDialog("Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                        Button("Discard Changes", role: .destructive) { dismiss() }
+                        Button("Keep Editing", role: .cancel) {}
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm, action: save)
                         .disabled(isSaving || !bag.isIdentifiable)
                 }
             }
-            .interactiveDismissDisabled(isSaving)
+            .interactiveDismissDisabled(isSaving || hasEdits)
         }
+    }
+
+    private var hasEdits: Bool {
+        !draft.name.isEmpty
+            || !roaster.isEmpty
+            || !origin.isEmpty
+            || !notes.isEmpty
+            || draft.amountG != NewBag().amountG
+            || draft.state != NewBag().state
+            || draft.caffeine != NewBag().caffeine
+            || !hasRoastDate
     }
 
     private var bag: NewBag {

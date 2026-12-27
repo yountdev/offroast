@@ -3,6 +3,7 @@ import SwiftUI
 /// Runs a bag action from anywhere below `.handlesBagActions()`.
 struct BagActionHandler {
     var run: (BagAction, Bag) -> Void = { _, _ in }
+    var undo: (BagStore.Change) -> Void = { _ in }
 
     func callAsFunction(_ action: BagAction, _ bag: Bag) {
         run(action, bag)
@@ -44,13 +45,16 @@ private struct BagActionHandling: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.bagAction, BagActionHandler { action, bag in
-                if action == .delete {
-                    pendingDelete = bag
-                } else {
-                    perform(action, on: bag)
-                }
-            })
+            .environment(\.bagAction, BagActionHandler(
+                run: { action, bag in
+                    if action == .delete {
+                        pendingDelete = bag
+                    } else {
+                        perform(action, on: bag)
+                    }
+                },
+                undo: undo
+            ))
             .confirmationDialog(
                 "Delete \(pendingDelete?.title ?? "")?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -62,7 +66,7 @@ private struct BagActionHandling: ViewModifier {
                 Text("You can restore it from the website for 30 days.")
             }
             .alert(
-                "Couldn't update the bag",
+                "Couldn't Update the Bag",
                 isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }),
                 presenting: error
             ) { _ in
@@ -77,6 +81,20 @@ private struct BagActionHandling: ViewModifier {
         Task {
             do throws(APIError) {
                 try await store.perform(action, on: bag, using: session.client)
+                if let message = store.lastChange?.message {
+                    AccessibilityNotification.Announcement(message).post()
+                }
+            } catch {
+                self.error = error
+                session.handle(error)
+            }
+        }
+    }
+
+    private func undo(_ change: BagStore.Change) {
+        Task {
+            do throws(APIError) {
+                try await store.undo(change, using: session.client)
             } catch {
                 self.error = error
                 session.handle(error)
@@ -103,6 +121,8 @@ struct UndoBannerSlot: View {
 private struct UndoBanner: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
+    @Environment(\.bagAction) private var bagAction
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     let change: BagStore.Change
 
     var body: some View {
@@ -112,11 +132,7 @@ private struct UndoBanner: View {
                 .lineLimit(2)
             Spacer(minLength: 0)
             if change.action.canUndo {
-                Button("Undo") {
-                    Task {
-                        try? await store.undo(change, using: session.client)
-                    }
-                }
+                Button("Undo") { bagAction.undo(change) }
                 .bold()
             }
         }
@@ -126,7 +142,7 @@ private struct UndoBanner: View {
         .padding(.horizontal)
         .task(id: change.id) {
             // A cancelled sleep means this copy of the banner went away, not that time ran out.
-            guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+            guard (try? await Task.sleep(for: .seconds(isVoiceOverOn ? 12 : 5))) != nil else { return }
             store.dismiss(change)
         }
     }

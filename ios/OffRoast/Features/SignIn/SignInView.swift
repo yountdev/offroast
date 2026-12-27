@@ -29,7 +29,7 @@ struct SignInView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .onSubmit(sendCode)
-                        Button("Email me a code", action: sendCode)
+                        Button("Email Me a Code", action: sendCode)
                             .disabled(email.isEmpty || isWorking)
                     case .code(let request):
                         TextField("Code", text: $code)
@@ -37,9 +37,9 @@ struct SignInView: View {
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .onSubmit { verify(request) }
-                        Button("Sign in") { verify(request) }
+                        Button("Sign In") { verify(request) }
                             .disabled(code.isEmpty || isWorking)
-                        Button("Use a different email", role: .cancel) {
+                        Button("Use a Different Email") {
                             step = .email
                             code = ""
                         }
@@ -56,8 +56,8 @@ struct SignInView: View {
                 #if DEBUG
                 Section("Development") {
                     LabeledContent("Server", value: APIClient.configuredBaseURL.absoluteString)
-                    SecureField("Dev token", text: $devToken)
-                    Button("Use token") {
+                    SecureField("Dev Token", text: $devToken)
+                    Button("Use Token") {
                         session.signIn(token: devToken.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                     .disabled(devToken.isEmpty)
@@ -86,7 +86,9 @@ struct SignInView: View {
             do throws(APIError) {
                 try await work()
             } catch {
-                self.error = error.localizedDescription
+                let message = error.localizedDescription
+                self.error = message
+                AccessibilityNotification.Announcement(message).post()
             }
         }
     }

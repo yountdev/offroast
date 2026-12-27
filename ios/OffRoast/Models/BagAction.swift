@@ -22,7 +22,7 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         case .freeze: String(localized: "Freeze")
         case .thaw: String(localized: "Thaw")
         case .finish: String(localized: "Finish")
-        case .putBack: String(localized: "Put back")
+        case .putBack: String(localized: "Put Back")
         case .delete: String(localized: "Delete")
         }
     }

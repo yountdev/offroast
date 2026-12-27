@@ -44,11 +44,12 @@ final class BagActionsUITests: XCTestCase {
         XCTAssertTrue(finish.waitForExistence(timeout: 5))
         attach("open detail")
         finish.tap()
-        XCTAssertTrue(app.buttons["Put back"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Put Back"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Finished \(title)"].waitForExistence(timeout: 3))
         attach("finished detail")
 
-        app.buttons["Put back"].tap()
+        app.buttons["Put Back"].tap()
+        XCTAssertTrue(app.staticTexts["Put back \(title)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[title].exists)
     }

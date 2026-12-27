@@ -30,6 +30,7 @@ struct BagListView: View {
 
     @State private var filter = Filter.onHand
     @State private var isAdding = false
+    @State private var isConfirmingSignOut = false
 
     private static let sectionOrder: [BagState] = [.open, .sealed, .frozen, .empty]
 
@@ -63,11 +64,14 @@ struct BagListView: View {
             .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Add bag", systemImage: "plus") { isAdding = true }
+                    Button("Add Bag", systemImage: "plus") { isAdding = true }
                 }
                 ToolbarItem(placement: .secondaryAction) {
-                    Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        Task { await session.signOut() }
+                    Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right") {
+                        isConfirmingSignOut = true
+                    }
+                    .confirmationDialog("Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
+                        Button("Sign Out", role: .destructive) { Task { await session.signOut() } }
                     }
                 }
             }
@@ -84,17 +88,24 @@ struct BagListView: View {
         let visible = store.bags.filter(filter.includes)
         if visible.isEmpty, let error = store.lastError {
             ContentUnavailableView {
-                Label("Couldn't load bags", systemImage: "wifi.exclamationmark")
+                Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error.localizedDescription)
             } actions: {
-                Button("Try again") { Task { await refresh() } }
+                Button("Try Again") { Task { await refresh() } }
             }
         } else if visible.isEmpty, store.hasLoaded {
             if filter == .onHand {
-                ContentUnavailableView("No bags yet", systemImage: "cup.and.saucer", description: Text("Add the coffee you have on hand."))
+                ContentUnavailableView {
+                    Label("No Bags Yet", systemImage: "cup.and.saucer")
+                } description: {
+                    Text("Add the coffee you have on hand.")
+                } actions: {
+                    Button("Add Bag") { isAdding = true }
+                        .buttonStyle(.glassProminent)
+                }
             } else {
-                ContentUnavailableView("No \(filter.title) bags", systemImage: "line.3.horizontal.decrease")
+                ContentUnavailableView("No \(filter.title) Bags", systemImage: "line.3.horizontal.decrease")
             }
         }
     }
@@ -113,27 +124,54 @@ struct BagRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            StateDot(state: bag.state)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(bag.title)
-                    .font(.headline)
-                    .accessibilityIdentifier("bag-title")
-                let subtitle = BagStatus.subtitle(for: bag)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            BagPhoto(bag: bag, cornerRadius: 8)
+                .frame(width: 44, height: 44)
+                .overlay(alignment: .bottomTrailing) {
+                    StateDot(state: bag.state)
+                        .padding(2)
+                        .background(.background, in: .circle)
+                        .offset(x: 4, y: 4)
                 }
-            }
-            Spacer(minLength: 8)
-            if let summary = BagStatus.summary(for: bag) {
-                Text(summary)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            // Status sits on the trailing edge when it fits, and below the name when it doesn't.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    details(withSummary: false)
+                    Spacer(minLength: 0)
+                    summary
+                }
+                details(withSummary: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 56 }
+    }
+
+    private func details(withSummary: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(bag.title)
+                .font(.headline)
+                .accessibilityIdentifier("bag-title")
+            let subtitle = BagStatus.subtitle(for: bag)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if withSummary { summary }
+        }
+        .fixedSize(horizontal: !withSummary, vertical: false)
+    }
+
+    @ViewBuilder private var summary: some View {
+        if let summary = BagStatus.summary(for: bag) {
+            Text(summary)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
     }
 }
 
