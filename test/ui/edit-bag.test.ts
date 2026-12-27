@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EditBag from "../../src/components/bags/EditBag.svelte";
 import type { PickerLists } from "../../src/components/bags/types";
 import type { Bag } from "../../src/lib/db/bags";
