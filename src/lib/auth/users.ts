@@ -70,16 +70,21 @@ export function validTimeZone(timeZone: string | undefined) {
 }
 
 /**
- * The account behind a verified address, created on first use. Null when signup closed
- * or ran out of invites after the email went out.
+ * The account behind a verified address, created on first use, plus whether this call created it.
+ * Null when signup closed or ran out of invites after the email went out.
  */
-export async function userForEmail(db: D1Database, verified: VerifiedEmail, timeZone?: string, now = Date.now()): Promise<number | null> {
+export async function resolveUserForEmail(
+  db: D1Database,
+  verified: VerifiedEmail,
+  timeZone?: string,
+  now = Date.now(),
+): Promise<{ id: number; created: boolean } | null> {
   const existing = await findUserByEmail(db, verified.email);
-  if (existing || verified.purpose !== "signup") return existing?.id ?? null;
+  if (existing || verified.purpose !== "signup") return existing ? { id: existing.id, created: false } : null;
 
   const webauthnId = randomBytes(32);
   const zone = validTimeZone(timeZone) ?? HOME_TIME_ZONE;
-  await db.batch([
+  const [inserted] = await db.batch([
     db
       .prepare(
         `INSERT INTO users (email, webauthn_user_id, created_at, verified_at, time_zone)
@@ -92,5 +97,9 @@ export async function userForEmail(db: D1Database, verified: VerifiedEmail, time
       .prepare("UPDATE invites SET uses = uses + 1 WHERE code_hash = ? AND EXISTS (SELECT 1 FROM users WHERE webauthn_user_id = ?)")
       .bind(verified.inviteHash, webauthnId),
   ]);
-  return (await findUserByEmail(db, verified.email))?.id ?? null;
+  const user = await findUserByEmail(db, verified.email);
+  return user ? { id: user.id, created: inserted.meta.changes === 1 } : null;
 }
+
+export const userForEmail = async (db: D1Database, verified: VerifiedEmail, timeZone?: string, now = Date.now()): Promise<number | null> =>
+  (await resolveUserForEmail(db, verified, timeZone, now))?.id ?? null;

@@ -11,6 +11,7 @@ import { operatorEmail } from "./lib/email/messages";
 import { pruneCounters } from "./lib/limits";
 import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
+import { notifyOperator } from "./lib/notify";
 import { checkOffsite } from "./lib/offsite-check";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
@@ -75,6 +76,18 @@ export default {
     if (controller.cron === REMINDER_CRON) return ctx.waitUntil(reminders(env, time));
     ctx.waitUntil(nightly(env, time));
     // Separate, so neither can stop the other.
-    ctx.waitUntil(checkOffsite(env, (to, subject, text) => sendMail(env, to, operatorEmail(subject, text)), time.getTime()));
+    ctx.waitUntil(
+      checkOffsite(
+        env,
+        async (to, subject, text) => {
+          const [mailed] = await Promise.allSettled([
+            sendMail(env, to, operatorEmail(subject, text)),
+            notifyOperator(env, { title: subject, body: text.split("\n\n")[0]!, group: "backups", level: "timeSensitive" }),
+          ]);
+          if (mailed.status === "rejected") throw mailed.reason;
+        },
+        time.getTime(),
+      ),
+    );
   },
 } satisfies ExportedHandler<Env>;

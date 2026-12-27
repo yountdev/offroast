@@ -3,6 +3,7 @@ import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
 import { saveEmailLimits } from "../../src/lib/email-quota";
 import { inMaintenance } from "../../src/lib/maintenance";
+import { notifyOperator } from "../../src/lib/notify";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { copyOffsite, type OffsiteEnv } from "./offsite";
@@ -21,10 +22,19 @@ interface BackupEnv extends OffsiteEnv {
   D1_EXPORT_TOKEN: string;
   /** Reads the email quota. Without it, the app assumes the last known one. */
   EMAIL_LIMITS_TOKEN?: string;
+  /** Optional Bark push endpoint for operator alerts. */
+  BARK_URL?: string;
 }
 
-const emailOwner = (env: BackupEnv, subject: string, text: string) =>
-  env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) });
+const emailOwner = async (env: BackupEnv, subject: string, text: string, group: "backups" | "usage" = "backups") => {
+  const paragraphs = text.split("\n\n");
+  const body = group === "usage" ? paragraphs.slice(0, 2).join("\n\n") : paragraphs[0]!;
+  const [mailed] = await Promise.allSettled([
+    env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) }),
+    notifyOperator(env, { title: subject, body, group, level: "timeSensitive" }),
+  ]);
+  if (mailed.status === "rejected") throw mailed.reason;
+};
 
 async function checkEmailLimits(env: BackupEnv) {
   if (!env.EMAIL_LIMITS_TOKEN) return console.log("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");
@@ -108,7 +118,7 @@ export default {
     const usage = await watchUsage(
       env.DB,
       () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
-      (subject, text) => emailOwner(env, subject, text),
+      (subject, text) => emailOwner(env, subject, text, "usage"),
     );
     console.log("Usage", JSON.stringify(usage));
   },
