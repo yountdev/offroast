@@ -6,6 +6,7 @@ import { clearSessionCookie, endUserSession } from "../lib/auth/sessions";
 import { signedInRecently } from "../lib/auth/step-up";
 import { importDemoBags } from "../lib/db/demo-import";
 import { DbError } from "../lib/db/errors";
+import { exportSummary } from "../lib/db/export";
 import { beforeWrite } from "../lib/limits";
 import { demoBags } from "../shared/demo-bags";
 
@@ -35,6 +36,11 @@ export const account = {
       needsRecentSignIn(ctx);
       return { ok: true };
     },
+  }),
+
+  /** Aggregated bag buckets and section counts for the custom export builder. */
+  exportSummary: defineAction({
+    handler: (_input, ctx) => run(() => exportSummary(env.DB, ctx.locals.session!.userId)),
   }),
 
   /** Brings along the bags someone added in the demo. Only an account with no bags can. */
