@@ -305,8 +305,8 @@ test("the live site's config has no preview flag, and previews get nothing but t
   expect(appConfig().triggers.map((trigger) => trigger.schedule)).toEqual(["0 8 * * *", "0 * * * *"]);
 });
 
-test("the check job inspects the live build", () => {
-  expect(readFileSync(".github/workflows/ci.yml", "utf8")).toMatch(/- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n$/);
+test("the verify job inspects the live build", () => {
+  expect(readFileSync(".github/workflows/ci.yml", "utf8")).toMatch(/- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n/);
 });
 
 test("only the preview workflow builds a preview", () => {

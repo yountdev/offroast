@@ -18,7 +18,7 @@ env:
   CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
 
 jobs:
-  check:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,8 +39,38 @@ jobs:
           fi
           node scripts/check-commits.mjs "$BASE..$HEAD"
       - run: npm ci
-      - run: npm ci --prefix workers/backup
       - run: npm run check
-      - run: npm test
       - run: npm run build
       - run: node scripts/check-live-build.mjs
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [server, ui, astro]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - if: matrix.project == 'server'
+        run: npm ci --prefix workers/backup
+      - run: npm test -- --project ${{ matrix.project }}
+
+  check:
+    needs: [verify, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all required jobs succeeded
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ]; then
+            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT"
+            exit 1
+          fi
