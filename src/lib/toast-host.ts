@@ -1,4 +1,4 @@
-import { firstFocusable, focusElement } from "./focus";
+import { firstFocusable, focusElement } from "./focus-element";
 
 export interface ToastHostAction {
   label: string;
