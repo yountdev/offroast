@@ -1,6 +1,5 @@
 ---
 import { env } from "cloudflare:workers";
-import ToastHost from "../components/ToastHost.svelte";
 import AppHeader from "../components/nav/AppHeader.svelte";
 import SkipLink from "../components/nav/SkipLink.astro";
 import TabBar from "../components/nav/TabBar.svelte";
@@ -41,15 +40,18 @@ const path = normalizePath(Astro.url.pathname);
     <slot />
   </main>
 
-  <VersionFooter {path} client:visible />
+  <VersionFooter {path} />
   <TabBar {path} />
-  <ToastHost client:load transition:persist />
+  <section aria-label="Notifications" data-toast-host transition:persist="toast-host">
+    <ol data-toast-list></ol>
+  </section>
 </Base>
 
 <script>
   import { navigate } from "astro:transitions/client";
   import { initAppNav } from "../scripts/app-nav";
-  import { flushQueuedToast, restoreScroll } from "../lib/toast";
+  import { localizeBuildTimes } from "../lib/build-time";
+  import { flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import { installNavigation } from "../lib/client";
   import { renameSavedPasskeys } from "../lib/passkey-names";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
@@ -61,13 +63,16 @@ const path = normalizePath(Astro.url.pathname);
 
   installNavigation(navigate);
   syncKeyboardShortcuts();
+  localizeBuildTimes();
   initAppNav();
+  initToastHost();
   document.addEventListener("astro:after-swap", () => {
     restoreScroll();
     flushQueuedToast();
   });
   document.addEventListener("astro:page-load", () => {
     syncKeyboardShortcuts();
+    localizeBuildTimes();
     const { signedIn, passkeyRename } = document.getElementById("main-content")?.dataset ?? {};
     void renameSavedPasskeys(signedIn, passkeyRename);
   });

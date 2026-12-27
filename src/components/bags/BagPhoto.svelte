@@ -1,7 +1,7 @@
 <script lang="ts">
   import { actions, demo, upload } from "../../lib/client";
   import { untrack } from "svelte";
-  import { toast } from "svelte-sonner";
+  import { showToast } from "../../lib/toast";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { shrinkPhoto } from "../../lib/shrink-photo";
   import type { Bag } from "../../lib/db/bags";
@@ -48,7 +48,7 @@
     }
     imageKey = saved.data.image_key;
     imageChoices = [];
-    toast.success("Photo updated.");
+    showToast("Photo updated.", { tone: "open" });
     void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 
@@ -75,7 +75,7 @@
     } catch {}
     imageKey = nextKey;
     imageChoices = [];
-    toast.success("Photo uploaded.");
+    showToast("Photo uploaded.", { tone: "open" });
   }
 
   async function removePhoto() {
@@ -89,7 +89,7 @@
     }
     imageKey = null;
     confirmRemove = false;
-    toast.success("Photo removed.");
+    showToast("Photo removed.", { tone: "muted" });
     void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 
