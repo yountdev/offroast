@@ -21,7 +21,14 @@ async function loadBag(db: D1Database, userId: number, today: string, id: number
   };
 }
 
-export async function loadDetail(db: D1Database, userId: number, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc, timeZone?: string) {
+export async function loadDetail(
+  db: D1Database,
+  userId: number,
+  today: string,
+  idParam: string,
+  image: (bag: Bag) => string | null = bagImageSrc,
+  timeZone?: string,
+) {
   const id = parseBagId(idParam);
   const [{ bag, settings, restConfig }, notes] = await Promise.all([
     loadBag(db, userId, today, id),
@@ -32,7 +39,8 @@ export async function loadDetail(db: D1Database, userId: number, today: string, 
         })
       : Promise.resolve([]),
   ]);
-  const price = bag && settings?.price_tracking && bag.order_id !== null ? await bagPrice(db, userId, bag.id, bag.order_id) : null;
+  const price =
+    bag && settings?.price_tracking && bag.order_id !== null ? await bagPrice(db, userId, bag.id, bag.order_id) : null;
   const imgSrc = bag ? image(bag) : null;
   return {
     bag,

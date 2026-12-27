@@ -164,11 +164,15 @@ describe("coffee_name_enabled UI", () => {
     const board = render(BoardCard, { props: { bag, coffeeName: false } });
     expect(board.container.querySelector("a")?.textContent?.trim()).toBe("Washed Kenya Landrace");
     expect(board.container.querySelector("p.muted")?.textContent?.trim()).toBe("Hydrangea");
-    expect(board.container.querySelector("[data-bag-menu-button]")?.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
+    expect(board.container.querySelector("[data-bag-menu-button]")?.getAttribute("aria-label")).toBe(
+      "Actions for Washed Kenya Landrace",
+    );
     cleanup();
 
     const upNext = render(UpNext, { props: { bag, coffeeName: false } });
-    expect(upNext.container.querySelector("section[data-up-next]")?.getAttribute("data-up-next-name")).toBe("Washed Kenya Landrace");
+    expect(upNext.container.querySelector("section[data-up-next]")?.getAttribute("data-up-next-name")).toBe(
+      "Washed Kenya Landrace",
+    );
     expect(upNext.container.textContent).not.toContain("Hydrangea / Kenya");
     cleanup();
 
@@ -191,7 +195,9 @@ describe("coffee_name_enabled UI", () => {
         },
       },
     });
-    expect(help.container.querySelector("figcaption")?.textContent).toContain("Example from your bags: Washed Kenya Landrace, 20 days rested.");
+    expect(help.container.querySelector("figcaption")?.textContent).toContain(
+      "Example from your bags: Washed Kenya Landrace, 20 days rested.",
+    );
     cleanup();
 
     const detail = render(Detail, {
@@ -248,7 +254,9 @@ describe("coffee_name_enabled UI", () => {
     const { container } = render(BagList, {
       props: { bags: [roasterOnly], coffeeName: true, menu: false },
     });
-    const nameCellLinks = [...container.querySelectorAll("tbody td[data-name-cell] a")].map((a) => a.textContent?.trim());
+    const nameCellLinks = [...container.querySelectorAll("tbody td[data-name-cell] a")].map((a) =>
+      a.textContent?.trim(),
+    );
     expect(nameCellLinks).toEqual(["Airworks"]);
   });
 

@@ -34,7 +34,9 @@ function deferredGate<T = void>() {
   return { promise, resolve, reject };
 }
 
-function stubProductFetch(pages: Record<string, { html: string; image: Uint8Array<ArrayBuffer>; gate?: Promise<void> }>) {
+function stubProductFetch(
+  pages: Record<string, { html: string; image: Uint8Array<ArrayBuffer>; gate?: Promise<void> }>,
+) {
   const images = new Map<string, { image: Uint8Array<ArrayBuffer>; gate?: Promise<void> }>();
   for (const [pageUrl, entry] of Object.entries(pages)) {
     const imgUrl = `${pageUrl}/photo.jpg`;
@@ -60,7 +62,9 @@ function stubProductFetch(pages: Record<string, { html: string; image: Uint8Arra
 
 function makeCtx(deferred?: Promise<unknown>[]): DataContext {
   const env = { DB: d1.db, BACKUPS: d1.bucket };
-  const base = deferred ? dataContext(env, OWNER_ID, undefined, (work) => deferred.push(work)) : dataContext(env, OWNER_ID);
+  const base = deferred
+    ? dataContext(env, OWNER_ID, undefined, (work) => deferred.push(work))
+    : dataContext(env, OWNER_ID);
   return { ...base, today: () => TODAY };
 }
 
@@ -72,7 +76,11 @@ describe("deferred bag image scraping", () => {
     const urlB = "https://roaster.example/products/lot-b";
     stubProductFetch({
       [urlA]: { html: `<meta property="og:image" content="${urlA}/photo.jpg">`, image: JPEG, gate: createGate.promise },
-      [urlB]: { html: `<meta property="og:image" content="${urlB}/photo.jpg">`, image: JPEG_2, gate: updateGate.promise },
+      [urlB]: {
+        html: `<meta property="og:image" content="${urlB}/photo.jpg">`,
+        image: JPEG_2,
+        gate: updateGate.promise,
+      },
     });
 
     const deferred: Promise<unknown>[] = [];

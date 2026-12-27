@@ -34,7 +34,11 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   await d1.reset();
-  await d1.db.batch([d1.db.prepare("DELETE FROM devices"), d1.db.prepare("DELETE FROM sessions"), d1.db.prepare("DELETE FROM login_tokens")]);
+  await d1.db.batch([
+    d1.db.prepare("DELETE FROM devices"),
+    d1.db.prepare("DELETE FROM sessions"),
+    d1.db.prepare("DELETE FROM login_tokens"),
+  ]);
   token = (await createBearerSession(d1.db, OWNER_ID, "passkey", "Test iPhone")).token;
 });
 
@@ -43,8 +47,17 @@ function api(path: string, init: RequestInit & { json?: unknown; auth?: string |
   const headers = new Headers(rest.headers);
   if (auth) headers.set("Authorization", `Bearer ${auth}`);
   if (json !== undefined) headers.set("Content-Type", "application/json");
-  const request = new Request(`https://offroast.example/api/v1${path}`, { ...rest, headers, body: json !== undefined ? JSON.stringify(json) : rest.body });
-  return handleApi(request, env, (userId) => dataContext(env, userId), (work) => deferred.push(work));
+  const request = new Request(`https://offroast.example/api/v1${path}`, {
+    ...rest,
+    headers,
+    body: json !== undefined ? JSON.stringify(json) : rest.body,
+  });
+  return handleApi(
+    request,
+    env,
+    (userId) => dataContext(env, userId),
+    (work) => deferred.push(work),
+  );
 }
 
 describe("api v1 auth", () => {
@@ -62,7 +75,9 @@ describe("api v1 auth", () => {
 
     const cookieId = "c".repeat(43);
     await d1.db
-      .prepare("INSERT INTO sessions (id_hash, method, created_at, expires_at, kind) VALUES (?, 'passkey', ?, ?, 'cookie')")
+      .prepare(
+        "INSERT INTO sessions (id_hash, method, created_at, expires_at, kind) VALUES (?, 'passkey', ?, ?, 'cookie')",
+      )
       .bind(await sha256(cookieId), new Date().toISOString(), new Date(Date.now() + 86_400_000).toISOString())
       .run();
     expect((await api("/bags", { auth: cookieId })).status).toBe(401);
@@ -81,12 +96,22 @@ describe("api v1 auth", () => {
     const wrong = await api("/auth/email/verify", { method: "POST", auth: null, json: { request, code: "AAAAAAAA" } });
     expect(wrong.status).toBe(401);
     // Someone without an account never gets a code, and must not be told apart.
-    const { request: nobody } = (await (await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com" } })).json()) as { request: string };
+    const { request: nobody } = (await (
+      await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com" } })
+    ).json()) as { request: string };
     await settle();
-    const none = await api("/auth/email/verify", { method: "POST", auth: null, json: { request: nobody, code: "AAAAAAAA" } });
+    const none = await api("/auth/email/verify", {
+      method: "POST",
+      auth: null,
+      json: { request: nobody, code: "AAAAAAAA" },
+    });
     expect([none.status, await none.json()]).toEqual([wrong.status, await wrong.json()]);
 
-    const ok = await api("/auth/email/verify", { method: "POST", auth: null, json: { request, code, device: "iPhone" } });
+    const ok = await api("/auth/email/verify", {
+      method: "POST",
+      auth: null,
+      json: { request, code, device: "iPhone" },
+    });
     expect(ok.status).toBe(201);
     const session = (await ok.json()) as { token: string; expires_at: string };
     expect((await api("/auth/session", { auth: session.token })).status).toBe(200);
@@ -116,18 +141,33 @@ describe("api v1 auth", () => {
 
 describe("api v1 sign-up pause", () => {
   const set = (key: string, value: string) =>
-    d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+    d1.db
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(key, value)
+      .run();
   const post = (json: object) => api("/auth/email", { method: "POST", auth: null, json });
 
   it("tells everyone the same thing, and leaves sign-in alone", async () => {
     const resets_at = new Date(Date.now() + 3_600_000).toISOString();
     await set("signup_mode", "open");
-    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({ mode: "open", paused: false, resumes_at: null });
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
+      mode: "open",
+      paused: false,
+      resumes_at: null,
+    });
     await set("email_quota", JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at, exact: 1 }));
-    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({ mode: "open", paused: true, resumes_at: resets_at });
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
+      mode: "open",
+      paused: true,
+      resumes_at: resets_at,
+    });
 
     for (const extra of [{ signup: true }, { invite: "ABCD" }]) {
-      const [member, stranger] = await Promise.all(["owner@example.com", "someone@else.com"].map((email) => post({ email, ...extra })));
+      const [member, stranger] = await Promise.all(
+        ["owner@example.com", "someone@else.com"].map((email) => post({ email, ...extra })),
+      );
       expect([member.status, stranger.status]).toEqual([503, 503]);
       expect(await member.text()).toBe(await stranger.text());
     }
@@ -143,7 +183,9 @@ describe("api v1 sign-up pause", () => {
     await settle();
     log.mockRestore();
     warn.mockRestore();
-    const { results } = await d1.db.prepare("SELECT email FROM login_tokens WHERE code_hash IS NOT NULL").all<{ email: string }>();
+    const { results } = await d1.db
+      .prepare("SELECT email FROM login_tokens WHERE code_hash IS NOT NULL")
+      .all<{ email: string }>();
     expect(results.map((r) => r.email)).toEqual(["owner@example.com"]);
     await d1.db.prepare("DELETE FROM settings WHERE user_id = 0 AND key IN ('signup_mode', 'email_quota')").run();
   });
@@ -166,7 +208,14 @@ describe("api v1 email limit", () => {
     try {
       const run = async (email: string) => {
         hits = [];
-        await d1.db.batch(["DELETE FROM login_tokens", "DELETE FROM usage_counters", "DELETE FROM settings WHERE user_id = 0", "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')"].map((sql) => d1.db.prepare(sql)));
+        await d1.db.batch(
+          [
+            "DELETE FROM login_tokens",
+            "DELETE FROM usage_counters",
+            "DELETE FROM settings WHERE user_id = 0",
+            "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')",
+          ].map((sql) => d1.db.prepare(sql)),
+        );
         const statuses: number[] = [];
         let refused = "";
         for (let i = 0; i < 160; i++) {
@@ -176,7 +225,9 @@ describe("api v1 email limit", () => {
           if (res.status === 429) refused = await res.text();
           await settle();
         }
-        const value = await d1.db.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'").first<string>("value");
+        const value = await d1.db
+          .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'")
+          .first<string>("value");
         const paused = await (await api("/auth/signup", { auth: null })).json();
         return { statuses, refused, sent: JSON.parse(value!).sent, paused };
       };
@@ -189,14 +240,30 @@ describe("api v1 email limit", () => {
     } finally {
       vi.useRealTimers();
       Object.assign(env, saved);
-      quiet.forEach((spy) => spy.mockRestore());
+      quiet.forEach((spy) => {
+        spy.mockRestore();
+      });
       await d1.db.prepare("DELETE FROM settings WHERE user_id = 0").run();
     }
   }, 30_000);
 
   it("doesn't mention a pause while sign-ups are closed", async () => {
-    await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)").bind(JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at: new Date(Date.now() + 3_600_000).toISOString(), exact: 1 })).run();
-    expect((await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com", signup: true } })).status).toBe(200);
+    await d1.db
+      .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+      .bind(
+        JSON.stringify({
+          quota: 200,
+          unit: "day",
+          sent: 150,
+          resets_at: new Date(Date.now() + 3_600_000).toISOString(),
+          exact: 1,
+        }),
+      )
+      .run();
+    expect(
+      (await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com", signup: true } }))
+        .status,
+    ).toBe(200);
     await settle();
     await d1.db.prepare("DELETE FROM settings WHERE user_id = 0").run();
   });
@@ -204,7 +271,10 @@ describe("api v1 email limit", () => {
 
 describe("api v1 bags", () => {
   it("creates, reads, updates and deletes a bag as plain JSON", async () => {
-    const created = await api("/bags", { method: "POST", json: { name: "Kamwangi", roaster: "Onyx", roast_date: "2026-12-01" } });
+    const created = await api("/bags", {
+      method: "POST",
+      json: { name: "Kamwangi", roaster: "Onyx", roast_date: "2026-12-01" },
+    });
     expect(created.status).toBe(201);
     const bag = (await created.json()) as { id: number; name: string; roaster: { name: string } };
     expect(bag.roaster.name).toBe("Onyx");
@@ -256,7 +326,9 @@ describe("api v1 bags", () => {
     expect(body.error.code).toBe("BAD_REQUEST");
     expect(body.error.issues.length).toBeGreaterThan(0);
 
-    expect((await api("/bags", { method: "POST", body: "{nope", headers: { "Content-Type": "application/json" } })).status).toBe(400);
+    expect(
+      (await api("/bags", { method: "POST", body: "{nope", headers: { "Content-Type": "application/json" } })).status,
+    ).toBe(400);
     expect((await api("/nothing")).status).toBe(404);
     expect((await api("/bags/abc")).status).toBe(404);
     expect((await api("/stats", { method: "POST" })).status).toBe(405);
@@ -267,7 +339,9 @@ describe("api v1 bags", () => {
   });
 
   it("freezes and thaws through the API", async () => {
-    const bag = (await (await api("/bags", { method: "POST", json: { name: "Lot 7", roast_date: "2026-12-01" } })).json()) as { id: number };
+    const bag = (await (
+      await api("/bags", { method: "POST", json: { name: "Lot 7", roast_date: "2026-12-01" } })
+    ).json()) as { id: number };
     const frozen = await api(`/bags/${bag.id}/freeze`, { method: "POST", json: { today: "2026-12-05" } });
     expect(((await frozen.json()) as { state: string }).state).toBe("frozen");
     const thawed = await api(`/bags/${bag.id}/thaw`, { method: "POST", json: { today: "2026-12-09" } });
@@ -285,10 +359,25 @@ describe("api v1 bags", () => {
       });
     const json = { "Content-Type": "application/json" };
     for (const path of ["/auth/passkey", "/auth/email", "/auth/email/verify"]) {
-      const declared = await api(path, { method: "POST", auth: null, body: big, headers: { ...json, "Content-Length": String(big.length) } });
+      const declared = await api(path, {
+        method: "POST",
+        auth: null,
+        body: big,
+        headers: { ...json, "Content-Length": String(big.length) },
+      });
       expect(declared.status).toBe(413);
       expect(((await declared.json()) as { error: { code: string } }).error.code).toBe("PAYLOAD_TOO_LARGE");
-      expect((await api(path, { method: "POST", auth: null, body: streamed(), headers: json, duplex: "half" } as RequestInit)).status).toBe(413);
+      expect(
+        (
+          await api(path, {
+            method: "POST",
+            auth: null,
+            body: streamed(),
+            headers: json,
+            duplex: "half",
+          } as RequestInit)
+        ).status,
+      ).toBe(413);
     }
     expect((await api("/bags", { method: "POST", json: { name: "x".repeat(70_000) } })).status).toBe(413);
   });
@@ -302,11 +391,19 @@ describe("api v1 bags", () => {
 
   it("takes a raw JPEG upload, serves it back, and turns HEIC away", async () => {
     const bag = (await (await api("/bags", { method: "POST", json: { name: "Photo bag" } })).json()) as { id: number };
-    const heic = await api(`/bags/${bag.id}/image`, { method: "PUT", body: HEIC, headers: { "Content-Type": "application/octet-stream" } });
+    const heic = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: HEIC,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
     expect(heic.status).toBe(415);
     expect(((await heic.json()) as { error: { message: string } }).error.message).toContain("JPEG");
 
-    const put = await api(`/bags/${bag.id}/image`, { method: "PUT", body: JPEG, headers: { "Content-Type": "image/jpeg" } });
+    const put = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: JPEG,
+      headers: { "Content-Type": "image/jpeg" },
+    });
     expect(put.status).toBe(200);
     const got = await api(`/bags/${bag.id}/image`);
     expect(got.headers.get("Content-Type")).toBe("image/jpeg");
@@ -316,7 +413,11 @@ describe("api v1 bags", () => {
     expect((await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } })).status).toBe(304);
 
     const big = new Uint8Array(5 * 1024 * 1024 + 1);
-    const tooBig = await api(`/bags/${bag.id}/image`, { method: "PUT", body: big, headers: { "Content-Type": "image/jpeg" } });
+    const tooBig = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: big,
+      headers: { "Content-Type": "image/jpeg" },
+    });
     expect(tooBig.status).toBe(413);
     const streamed = new ReadableStream({
       start(c) {
@@ -324,14 +425,25 @@ describe("api v1 bags", () => {
         c.close();
       },
     });
-    const noLength = await api(`/bags/${bag.id}/image`, { method: "PUT", body: streamed, headers: { "Content-Type": "image/jpeg" }, duplex: "half" } as RequestInit);
+    const noLength = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: streamed,
+      headers: { "Content-Type": "image/jpeg" },
+      duplex: "half",
+    } as RequestInit);
     expect(noLength.status).toBe(413);
     expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
   });
 
   it("revalidates bag images with a conditional R2 get and cancels any fallback body on 304", async () => {
-    const bag = (await (await api("/bags", { method: "POST", json: { name: "Cached photo bag" } })).json()) as { id: number };
-    const put = await api(`/bags/${bag.id}/image`, { method: "PUT", body: JPEG, headers: { "Content-Type": "image/jpeg" } });
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Cached photo bag" } })).json()) as {
+      id: number;
+    };
+    const put = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: JPEG,
+      headers: { "Content-Type": "image/jpeg" },
+    });
     expect(put.status).toBe(200);
     const { image_key } = (await put.json()) as { image_key: string };
 
@@ -367,7 +479,7 @@ describe("api v1 bags", () => {
       for (const [key, options] of getSpy.mock.calls) {
         expect(key).toBe(image_key);
         expect(options?.onlyIf).toBeInstanceOf(Headers);
-        expect((options?.onlyIf as Headers).get("if-none-match")).toBe(etag);
+        expect((options?.onlyIf as Headers | undefined)?.get("if-none-match")).toBe(etag);
       }
       expect(bodyStreamsOpened).toBe(0);
 
@@ -403,7 +515,10 @@ describe("api v1 bags", () => {
       await env.BACKUPS.delete(image_key);
       const missing = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
       expect(missing.status).toBe(404);
-      const row = await d1.db.prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?").bind(bag.id).first<{ image_key: string | null; image_bytes: number }>();
+      const row = await d1.db
+        .prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?")
+        .bind(bag.id)
+        .first<{ image_key: string | null; image_bytes: number }>();
       expect(row).toEqual({ image_key: null, image_bytes: 0 });
     } finally {
       env.BACKUPS = origBucket;
@@ -436,11 +551,15 @@ describe("api v1 bags", () => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (url === urlA) {
           await createGate;
-          return new Response(`<meta property="og:image" content="${urlA}/img.jpg">`, { headers: { "Content-Type": "text/html" } });
+          return new Response(`<meta property="og:image" content="${urlA}/img.jpg">`, {
+            headers: { "Content-Type": "text/html" },
+          });
         }
         if (url === urlB) {
           await patchGate;
-          return new Response(`<meta property="og:image" content="${urlB}/img.jpg">`, { headers: { "Content-Type": "text/html" } });
+          return new Response(`<meta property="og:image" content="${urlB}/img.jpg">`, {
+            headers: { "Content-Type": "text/html" },
+          });
         }
         return new Response(JPEG, { headers: { "Content-Type": "image/jpeg" } });
       }),
@@ -465,7 +584,9 @@ describe("api v1 bags", () => {
       const delta = (await (await api(`/changes?since=${beforeSync.cursor}`)).json()) as {
         changes: { bags: { id: number; image_key: string | null }[] };
       };
-      expect(delta.changes.bags).toContainEqual(expect.objectContaining({ id: created.id, image_key: afterCreate.image_key }));
+      expect(delta.changes.bags).toContainEqual(
+        expect.objectContaining({ id: created.id, image_key: afterCreate.image_key }),
+      );
 
       const patchedRes = await api(`/bags/${created.id}`, { method: "PATCH", json: { product_url: urlB } });
       expect(patchedRes.status).toBe(200);
@@ -486,9 +607,13 @@ describe("api v1 bags", () => {
 describe("api v1 devices", () => {
   it("registers a device to the session and drops it on sign-out", async () => {
     const hex = "ab".repeat(32);
-    expect((await api("/devices", { method: "POST", json: { token: "nope", environment: "sandbox" } })).status).toBe(400);
+    expect((await api("/devices", { method: "POST", json: { token: "nope", environment: "sandbox" } })).status).toBe(
+      400,
+    );
     expect((await api("/devices", { method: "POST", json: { token: hex, environment: "sandbox" } })).status).toBe(204);
-    expect((await api("/devices", { method: "POST", json: { token: hex.toUpperCase(), environment: "production" } })).status).toBe(204);
+    expect(
+      (await api("/devices", { method: "POST", json: { token: hex.toUpperCase(), environment: "production" } })).status,
+    ).toBe(204);
     const rows = await d1.db.prepare("SELECT token, environment FROM devices").all();
     expect(rows.results).toEqual([{ token: hex, environment: "production" }]);
 
@@ -504,10 +629,18 @@ describe("api v1 notes", () => {
     const added = await api(`/bags/${bag.id}/notes`, { method: "POST", json: { body: "15g in\n250g out" } });
     expect(added.status).toBe(201);
     const note = (await added.json()) as { id: number; created_at: string };
-    expect(note).toEqual({ id: expect.any(Number), bag_id: bag.id, body: "15g in\n250g out", created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) });
+    expect(note).toEqual({
+      id: expect.any(Number),
+      bag_id: bag.id,
+      body: "15g in\n250g out",
+      created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
+    });
     await api(`/bags/${bag.id}`, { method: "PATCH", json: { name: "B" } });
     expect(await (await api(`/bags/${bag.id}/notes`)).json()).toEqual([note]);
-    expect(await (await api(`/notes/${note.id}`, { method: "PATCH", json: { body: "Coarser" } })).json()).toEqual({ ...note, body: "Coarser" });
+    expect(await (await api(`/notes/${note.id}`, { method: "PATCH", json: { body: "Coarser" } })).json()).toEqual({
+      ...note,
+      body: "Coarser",
+    });
     expect((await api(`/notes/${note.id}`, { method: "PATCH", json: { body: " " } })).status).toBe(400);
     expect((await api(`/notes/${note.id}`, { method: "DELETE" })).status).toBe(204);
     expect((await api(`/notes/${note.id}`, { method: "DELETE" })).status).toBe(404);
@@ -517,7 +650,9 @@ describe("api v1 notes", () => {
 
 describe("api v1 changes", () => {
   it("sends everything first, then only what changed, with deletions as tombstones", async () => {
-    const a = (await (await api("/bags", { method: "POST", json: { name: "A", processing: ["Washed"] } })).json()) as { id: number };
+    const a = (await (await api("/bags", { method: "POST", json: { name: "A", processing: ["Washed"] } })).json()) as {
+      id: number;
+    };
     const b = (await (await api("/bags", { method: "POST", json: { name: "B" } })).json()) as { id: number };
 
     const first = (await (await api("/changes")).json()) as {
@@ -552,13 +687,24 @@ describe("api v1 changes", () => {
 });
 
 it("rejects an upload if another bag used the remaining space after preflight", async () => {
-  const create = async (name: string) => (await (await api("/bags", { method: "POST", json: { name } })).json()) as { id: number };
+  const create = async (name: string) =>
+    (await (await api("/bags", { method: "POST", json: { name } })).json()) as { id: number };
   const first = await create("First");
   const second = await create("Second");
   await d1.db.prepare("UPDATE bags SET image_bytes = ? WHERE id = ?").bind(LIMITS.imageBytes, first.id).run();
   const prefix = `users/${OWNER_ID}/images/bags/${second.id}-`;
   const before = await d1.bucket.list({ prefix });
-  const result = await storeBagImageBytes(d1.bucket, d1.db, OWNER_ID, second.id, JPEG.buffer, "image/jpeg", null, undefined, { usedBytes: 0 });
+  const result = await storeBagImageBytes(
+    d1.bucket,
+    d1.db,
+    OWNER_ID,
+    second.id,
+    JPEG.buffer,
+    "image/jpeg",
+    null,
+    undefined,
+    { usedBytes: 0 },
+  );
   expect(result.ok).toBe(false);
   expect((await d1.bucket.list({ prefix })).objects).toEqual(before.objects);
 });

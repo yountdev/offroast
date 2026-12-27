@@ -16,8 +16,9 @@ function position(source: Element | undefined) {
 }
 
 function visibleLink(href: string) {
-  return [...document.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)]
-    .find((link) => link.getClientRects().length);
+  return [...document.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)].find(
+    (link) => link.getClientRects().length,
+  );
 }
 
 function canGlide(next: Document, selector: string) {
@@ -45,11 +46,15 @@ document.addEventListener("astro:before-preparation", (event) => {
     clearTimeout(timer);
     root.removeAttribute("data-navigating");
   };
-  event.signal.addEventListener("abort", () => {
-    clear();
-    clearMotion();
-    sidebarTop = undefined;
-  }, { once: true });
+  event.signal.addEventListener(
+    "abort",
+    () => {
+      clear();
+      clearMotion();
+      sidebarTop = undefined;
+    },
+    { once: true },
+  );
   const load = event.loader;
   event.loader = async () => {
     try {
@@ -60,12 +65,13 @@ document.addEventListener("astro:before-preparation", (event) => {
     if (event.signal.aborted || event.defaultPrevented) return;
     const motion = pageMotion(event.from, event.to);
     const next = event.newDocument;
-    const nav = canGlide(next, '[data-site-header] [aria-current="page"] > [data-nav-marker]') ||
+    const nav =
+      canGlide(next, '[data-site-header] [aria-current="page"] > [data-nav-marker]') ||
       canGlide(next, '[data-tabbar] [aria-current="page"] > [data-nav-marker]');
     // The sidebar only stays put between pages that share it. Scrolled down, the sticky sidebar returns to its
     // resting place on the new page, so naming it would leave a ghost of the old one fading out.
-    const sidebar = motion === "sidebar" && window.scrollY === 0 &&
-      canGlide(next, '[aria-current="page"] > [data-side-marker]');
+    const sidebar =
+      motion === "sidebar" && window.scrollY === 0 && canGlide(next, '[aria-current="page"] > [data-side-marker]');
     // Decide before Astro captures the old page, and use the same names in both snapshots.
     for (const html of [root, next.documentElement]) {
       html.toggleAttribute("data-skip-nav-motion", !nav);
@@ -98,17 +104,29 @@ document.addEventListener("astro:before-swap", (event) => {
   const samePath = event.from.pathname === event.to.pathname;
   const restore = traverse ? positions.get(history.state?.index) : samePath ? origin : undefined;
 
-  document.addEventListener("astro:after-swap", () => {
-    currentIndex = history.state?.index ?? 0;
-    const scroller = table();
-    if (scroller && restore) scroller.scrollLeft = restore.left;
-    if (event.to.hash) return;
-    const filter = restore?.field && document.querySelector<HTMLElement>(`[data-autosubmit] [name="${CSS.escape(restore.field)}"]`);
-    const link = traverse && restore?.href ? visibleLink(restore.href) : null;
-    const current = samePath && event.from.search !== event.to.search ? document.querySelector<HTMLElement>("[data-queue-tabs] [aria-current]") : null;
-    const side = /^\/(settings|help\/)/.test(event.from.pathname) &&
-      [...document.querySelectorAll<HTMLElement>("[data-side-nav] [aria-current], [data-side-toggle]")].find((el) => el.getClientRects().length);
-    const focus = filter || link || current || side || document.getElementById("main-content");
-    focus?.focus({ preventScroll: true });
-  }, { once: true });
+  document.addEventListener(
+    "astro:after-swap",
+    () => {
+      currentIndex = history.state?.index ?? 0;
+      const scroller = table();
+      if (scroller && restore) scroller.scrollLeft = restore.left;
+      if (event.to.hash) return;
+      const filter =
+        restore?.field &&
+        document.querySelector<HTMLElement>(`[data-autosubmit] [name="${CSS.escape(restore.field)}"]`);
+      const link = traverse && restore?.href ? visibleLink(restore.href) : null;
+      const current =
+        samePath && event.from.search !== event.to.search
+          ? document.querySelector<HTMLElement>("[data-queue-tabs] [aria-current]")
+          : null;
+      const side =
+        /^\/(settings|help\/)/.test(event.from.pathname) &&
+        [...document.querySelectorAll<HTMLElement>("[data-side-nav] [aria-current], [data-side-toggle]")].find(
+          (el) => el.getClientRects().length,
+        );
+      const focus = filter || link || current || side || document.getElementById("main-content");
+      focus?.focus({ preventScroll: true });
+    },
+    { once: true },
+  );
 });

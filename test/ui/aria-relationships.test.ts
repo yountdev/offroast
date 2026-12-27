@@ -261,7 +261,9 @@ describe("TagManager.svelte ARIA relationships", () => {
       },
     });
 
-    const firstFamilyButton = within(screen.getByRole("heading", { name: new RegExp(`^${FAMILY_LABEL[firstFamily]}`) })).getByRole("button");
+    const firstFamilyButton = within(
+      screen.getByRole("heading", { name: new RegExp(`^${FAMILY_LABEL[firstFamily]}`) }),
+    ).getByRole("button");
     const noFamilyButton = within(screen.getByRole("heading", { name: /^No family/ })).getByRole("button");
 
     expect(firstFamilyButton.getAttribute("aria-expanded")).toBe("false");

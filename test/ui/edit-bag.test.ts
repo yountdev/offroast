@@ -5,7 +5,6 @@ import type { PickerLists } from "../../src/components/bags/types";
 import type { Bag } from "../../src/lib/db/bags";
 import { actions } from "../helpers/astro-actions";
 
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 10, 12));
@@ -15,7 +14,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const lists: PickerLists = { roasters: [], origins: [], regions: [], producers: [], farms: [], processing: [], varietals: [], tasting_notes: [] };
+const lists: PickerLists = {
+  roasters: [],
+  origins: [],
+  regions: [],
+  producers: [],
+  farms: [],
+  processing: [],
+  varietals: [],
+  tasting_notes: [],
+};
 
 function bag(overrides: Partial<Bag>): Bag {
   return {
@@ -93,7 +101,9 @@ it("saves and replaces the edit page with the bag page", async () => {
   setup(bag({}));
   await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
   await fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await vi.waitFor(() => expect(actions.bags.update).toHaveBeenCalledWith(expect.objectContaining({ id: 1, name: "Renamed" })));
+  await vi.waitFor(() =>
+    expect(actions.bags.update).toHaveBeenCalledWith(expect.objectContaining({ id: 1, name: "Renamed" })),
+  );
   await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/bags/1"));
   expect(assign).not.toHaveBeenCalled();
 });

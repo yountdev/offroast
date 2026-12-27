@@ -19,7 +19,7 @@ export interface HistoryOptions {
   producers: TextOption[];
 }
 
-const NON_ASCII = /[^\x00-\x7F]/;
+const NON_ASCII = /[^\p{ASCII}]/u;
 
 function mergeTextOptions(counts: Map<string, number>): TextOption[] {
   const rows = [...counts.entries()]
@@ -54,7 +54,12 @@ export function parseHistorySearch(search: string): { filters: HistoryFilters; p
   return { filters, page };
 }
 
-async function resolveNonAsciiMatches(db: D1Database, userId: number, column: "region" | "producer", target: string): Promise<string[]> {
+async function resolveNonAsciiMatches(
+  db: D1Database,
+  userId: number,
+  column: "region" | "producer",
+  target: string,
+): Promise<string[]> {
   const { results } = await db
     .prepare(`SELECT DISTINCT ${column} AS value FROM bags WHERE user_id = ? AND ${column} IS NOT NULL`)
     .bind(userId)
@@ -62,12 +67,22 @@ async function resolveNonAsciiMatches(db: D1Database, userId: number, column: "r
   return results.map((r) => r.value).filter((v) => sameText(v, target));
 }
 
-export async function loadHistory(db: D1Database, userId: number, day: string, search = "", pageSize = HISTORY_PAGE_SIZE) {
+export async function loadHistory(
+  db: D1Database,
+  userId: number,
+  day: string,
+  search = "",
+  pageSize = HISTORY_PAGE_SIZE,
+) {
   const { filters, page } = parseHistorySearch(search);
 
   const [regionExact, producerExact] = await Promise.all([
-    filters.region && NON_ASCII.test(filters.region) ? resolveNonAsciiMatches(db, userId, "region", filters.region) : undefined,
-    filters.producer && NON_ASCII.test(filters.producer) ? resolveNonAsciiMatches(db, userId, "producer", filters.producer) : undefined,
+    filters.region && NON_ASCII.test(filters.region)
+      ? resolveNonAsciiMatches(db, userId, "region", filters.region)
+      : undefined,
+    filters.producer && NON_ASCII.test(filters.producer)
+      ? resolveNonAsciiMatches(db, userId, "producer", filters.producer)
+      : undefined,
   ]);
   if (regionExact !== undefined) filters.regionExact = regionExact;
   if (producerExact !== undefined) filters.producerExact = producerExact;

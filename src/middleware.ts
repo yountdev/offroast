@@ -4,7 +4,15 @@ import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
 import { plainPage } from "./lib/plain-page";
-import { isPreview, isSampleMember, MEMBER_COOKIE, previewAnswer, previewState, previewVisitor, PREVIEW_NOTE } from "./lib/preview";
+import {
+  isPreview,
+  isSampleMember,
+  MEMBER_COOKIE,
+  previewAnswer,
+  previewState,
+  previewVisitor,
+  PREVIEW_NOTE,
+} from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
@@ -34,7 +42,11 @@ function secure(response: Response, readsDemo = false) {
     if (__DEMO_PREVIEW__) headers.set("X-Robots-Tag", "noindex, nofollow");
     headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     // The dev server adds inline scripts of its own.
-    if (import.meta.env.PROD) headers.set("Content-Security-Policy", readsDemo ? __CSP__.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : __CSP__);
+    if (import.meta.env.PROD)
+      headers.set(
+        "Content-Security-Policy",
+        readsDemo ? __CSP__.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : __CSP__,
+      );
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
   } catch {
     // immutable headers on redirects
@@ -80,7 +92,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const answer = previewAnswer(context.request, path, member);
     if (answer) return secure(answer);
     const id = visitor ?? crypto.randomUUID();
-    if (member && !visitor) context.cookies.set(MEMBER_COOKIE, id, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+    if (member && !visitor)
+      context.cookies.set(MEMBER_COOKIE, id, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
     context.locals.preview = previewState(params);
     setPageMode(context.request, context.locals.preview.signups);
     if (!member) return secure(await next());
@@ -100,28 +113,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
   const devBypass = isLocalHost && env.RP_ID === "localhost" && "DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1";
 
-  const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET","HEAD"].includes(context.request.method);
-  const session = isDemo ? null :
-    (await readSession(env.DB, context.cookies, isActionPath)) ??
-    (devBypass
-      ? {
-          idHash: "dev",
-          userId: OWNER_ID,
-          timeZone: HOME_TIME_ZONE,
-          method: "passkey" as const,
-          createdAt: new Date().toISOString(),
-          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-        }
-      : null);
+  const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET", "HEAD"].includes(context.request.method);
+  const session = isDemo
+    ? null
+    : ((await readSession(env.DB, context.cookies, isActionPath)) ??
+      (devBypass
+        ? {
+            idHash: "dev",
+            userId: OWNER_ID,
+            timeZone: HOME_TIME_ZONE,
+            method: "passkey" as const,
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          }
+        : null));
   context.locals.session = session;
 
   const { action } = getActionContext(context);
   const method = context.request.method;
   const actionName = action?.name.replace(/\/+$/, "");
-  const isActionRequest =
-    !!action ||
-    isActionPath ||
-    (method === "POST" && context.url.searchParams.has("_action"));
+  const isActionRequest = !!action || isActionPath || (method === "POST" && context.url.searchParams.has("_action"));
   const isLandingPath = context.url.pathname === "/";
   const isPublicPage = PUBLIC_PAGES.has(path);
   const isHelpPath = path === "/help" || path.startsWith("/help/");
@@ -129,7 +140,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Form actions continue to render the target route after the action runs.
   const isPublic = isActionRequest
     ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
-    : isDemo || isPublicPage || ((isLandingPath || isHelpPath || isOpenPath) && (method === "GET" || method === "HEAD"));
+    : isDemo ||
+      isPublicPage ||
+      ((isLandingPath || isHelpPath || isOpenPath) && (method === "GET" || method === "HEAD"));
 
   const ref = !session && isLandingPath && !isActionRequest && referralCode(context.url.searchParams.get("ref"));
   if (ref) return secure(context.redirect(`/r/${ref}`, 302));
@@ -144,7 +157,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // An account waiting to be deleted can only be kept or signed out of.
   if (session?.deletingAt && !isHelpPath && !isOpenPath && !isDemo) {
     if (isActionRequest ? !CLOSING_ACTIONS.has(actionName ?? "") : path !== CLOSING_PAGE) {
-      return isActionRequest || path.startsWith("/api/") ? new Response("This account is being deleted", { status: 403 }) : context.redirect(CLOSING_PAGE, 303);
+      return isActionRequest || path.startsWith("/api/")
+        ? new Response("This account is being deleted", { status: 403 })
+        : context.redirect(CLOSING_PAGE, 303);
     }
   }
 

@@ -37,7 +37,11 @@ test("a dump with a deleted bag full of long notes loads into a new database", a
     const { today: _, ...bag } = bagCreate.parse({ name: "Full" });
     const { id } = await createBag(db, OWNER_ID, bag, "2026-12-10");
     for (let i = 0; i < 100; i += 20)
-      await db.batch(Array.from({ length: 20 }, (_, n) => db.prepare("INSERT INTO bag_notes (user_id, bag_id, body) VALUES (?, ?, ?)").bind(OWNER_ID, id, body(i + n))));
+      await db.batch(
+        Array.from({ length: 20 }, (_, n) =>
+          db.prepare("INSERT INTO bag_notes (user_id, bag_id, body) VALUES (?, ?, ?)").bind(OWNER_ID, id, body(i + n)),
+        ),
+      );
     await deleteBag(db, OWNER_ID, id);
     // What a D1 export writes.
     const [rows] = await db.prepare("PRAGMA miniflare_d1_export(?,?,?);").bind(0, 0).raw<string[]>();
@@ -46,7 +50,9 @@ test("a dump with a deleted bag full of long notes loads into a new database", a
 
   const { stdout } = await run("node", ["scripts/restore/reorder-dump.mjs", dump], { maxBuffer: 1e8 });
   await writeFile(restore, stdout);
-  expect(Math.max(...splitStatements(await readFile(restore, "utf8")).map((s: string) => Buffer.byteLength(s)))).toBeLessThan(100_000);
+  expect(
+    Math.max(...splitStatements(await readFile(restore, "utf8")).map((s: string) => Buffer.byteLength(s))),
+  ).toBeLessThan(100_000);
 
   await withDb(async (db) => {
     const statements = splitStatements(await readFile(restore, "utf8"));
@@ -54,6 +60,8 @@ test("a dump with a deleted bag full of long notes loads into a new database", a
     const [deleted] = await listDeletedBags(db, OWNER_ID);
     await restoreBag(db, OWNER_ID, deleted.id);
     const { id } = (await db.prepare("SELECT id FROM bags WHERE name = 'Full'").first<{ id: number }>())!;
-    expect((await listNotes(db, OWNER_ID, id)).map((n) => n.body)).toEqual(Array.from({ length: 100 }, (_, i) => body(99 - i)));
+    expect((await listNotes(db, OWNER_ID, id)).map((n) => n.body)).toEqual(
+      Array.from({ length: 100 }, (_, i) => body(99 - i)),
+    );
   });
 }, 60_000);

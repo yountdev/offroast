@@ -206,7 +206,9 @@ describe("loadStats SQL aggregates", () => {
   it("counts distinct bags per flavor family, merges spellings, and isolates stats across users", async () => {
     const OTHER_ID = 2;
     await db()
-      .prepare("INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'other@example.com', X'02', '', '')")
+      .prepare(
+        "INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'other@example.com', X'02', '', '')",
+      )
       .bind(OTHER_ID)
       .run();
 

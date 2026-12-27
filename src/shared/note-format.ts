@@ -2,9 +2,11 @@
  * Reads the small part of markdown that notes support. The result is data for NoteText.svelte to put
  * on the page as text, never HTML, and anything it doesn't recognize stays as it was typed.
  */
-export type Inline = string | { type: "strong" | "em"; children: Inline[] } | { type: "link"; href: string; children: Inline[] };
+export type Inline =
+  string | { type: "strong" | "em"; children: Inline[] } | { type: "link"; href: string; children: Inline[] };
 
-export type Block = { type: "text" | "heading"; children: Inline[] } | { type: "list"; ordered: boolean; items: ListItem[] };
+export type Block =
+  { type: "text" | "heading"; children: Inline[] } | { type: "list"; ordered: boolean; items: ListItem[] };
 
 export interface ListItem {
   /** The number as typed, such as "3.", or "•". */
@@ -77,7 +79,12 @@ export function styleNote(text: string): Run[] {
   for (let from = 0, to = 1; from < text.length; from = to++) {
     while (to < text.length && kinds[to] === kinds[from]) to++;
     const kind = kinds[from];
-    runs.push({ text: text.slice(from, to), mark: (kind & MARK) > 0, strong: (kind & STRONG) > 0, em: (kind & EM) > 0 });
+    runs.push({
+      text: text.slice(from, to),
+      mark: (kind & MARK) > 0,
+      strong: (kind & STRONG) > 0,
+      em: (kind & EM) > 0,
+    });
   }
   return runs;
 }
@@ -128,7 +135,10 @@ function parseBlocks(lines: Line[], depth: number, style: Style): Block[] {
     while (i + 1 < lines.length && (!lines[i + 1].text.trim() || indentOf(lines[i + 1].text) >= indent + 2)) {
       under.push(lines[++i]);
     }
-    const width = under.reduce((least, l) => (l.text.trim() ? Math.min(least, indentOf(l.text)) : least), indent + marker[2].length + marker[3].length);
+    const width = under.reduce(
+      (least, l) => (l.text.trim() ? Math.min(least, indentOf(l.text)) : least),
+      indent + marker[2].length + marker[3].length,
+    );
     const ordered = marker[2].length > 1;
     const item: ListItem = { marker: ordered ? marker[2] : "•", blocks: [] };
     const last = blocks.at(-1);
@@ -136,7 +146,11 @@ function parseBlocks(lines: Line[], depth: number, style: Style): Block[] {
     else blocks.push({ type: "list", ordered, items: [item] });
     // The item's own line is always text, so "- 1. x" doesn't become a list in a list.
     const first = parseInline(skip(line, marker[0].length), style);
-    const rest = parseBlocks(under.map((l) => dedent(l, width)), depth + 1, style);
+    const rest = parseBlocks(
+      under.map((l) => dedent(l, width)),
+      depth + 1,
+      style,
+    );
     if (rest[0]?.type === "text") rest[0].children = join([...first, "\n", ...rest[0].children]);
     else rest.unshift({ type: "text", children: first });
     item.blocks = rest;
@@ -170,7 +184,8 @@ const PIECES = new RegExp(
 const WORD = { "*": /[\p{Script=Latin}\p{N}]/u, _: /[\p{L}\p{N}/]/u };
 
 /** The whole character before `at`, without accents stored as characters of their own. */
-const charBefore = (line: string, at: number) => /[^\p{M}]?\p{M}*$/u.exec(line.slice(Math.max(0, at - 16), at))![0] || " ";
+const charBefore = (line: string, at: number) =>
+  /[^\p{M}]?\p{M}*$/u.exec(line.slice(Math.max(0, at - 16), at))![0] || " ";
 const charAfter = (line: string, at: number) => (at < line.length ? String.fromCodePoint(line.codePointAt(at)!) : " ");
 
 /** A link's name needs something to see in it, or its address would be hidden. */
@@ -255,8 +270,7 @@ function parseInline({ text: line, at: offset }: Line, style: Style, links = tru
         style(name.at - 1, name.at, MARK);
         style(name.at + label.length, offset + end, MARK);
         piece = { type: "link", href: address, children: parseInline(name, style, false) };
-      }
-      else piece = line.slice(start, end);
+      } else piece = line.slice(start, end);
     }
     pieces.push(line.slice(at, start), piece);
     at = PIECES.lastIndex = end;

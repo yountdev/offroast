@@ -41,7 +41,11 @@ const emailOwner = async (
   const paragraphs = text.split("\n\n");
   const body = group === "usage" ? paragraphs.slice(0, 2).join("\n\n") : paragraphs[0]!;
   const [mailed] = await Promise.allSettled([
-    env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to: env.OWNER_EMAIL, ...render(operatorEmail(subject, text), env.ORIGIN) }),
+    env.EMAIL.send({
+      from: { email: env.MAIL_FROM, name: "Off Roast" },
+      to: env.OWNER_EMAIL,
+      ...render(operatorEmail(subject, text), env.ORIGIN),
+    }),
     notifyOperator(env, {
       title: subject,
       body,
@@ -79,13 +83,16 @@ async function checkEmailLimits(env: BackupEnv) {
           { sent, quota, over_quota: Boolean(limits.usage?.over_quota) },
         );
         if (started) {
-          await env.DB
-            .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, '1') ON CONFLICT (user_id, key) DO UPDATE SET value = '1'")
+          await env.DB.prepare(
+            "INSERT INTO settings (user_id, key, value) VALUES (0, ?, '1') ON CONFLICT (user_id, key) DO UPDATE SET value = '1'",
+          )
             .bind(QUOTA_ACTIVE_KEY)
             .run();
         }
       } else {
-        const active = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?").bind(QUOTA_ACTIVE_KEY).first<{ value: string }>();
+        const active = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+          .bind(QUOTA_ACTIVE_KEY)
+          .first<{ value: string }>();
         if (active) {
           await endLiveActivity(env, QUOTA_STREAM);
           await env.DB.prepare("DELETE FROM settings WHERE user_id = 0 AND key = ?").bind(QUOTA_ACTIVE_KEY).run();
@@ -104,7 +111,12 @@ const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }
 export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
     const { env } = this;
-    const config = { accountId: env.ACCOUNT_ID, databaseId: env.DATABASE_ID, token: env.D1_EXPORT_TOKEN, paused: () => inMaintenance(env) };
+    const config = {
+      accountId: env.ACCOUNT_ID,
+      databaseId: env.DATABASE_ID,
+      token: env.D1_EXPORT_TOKEN,
+      paused: () => inMaintenance(env),
+    };
     const keys = dumpKeys(new Date(event.timestamp));
     const hasAlerts = "ACTIVITYSMITH_API_KEY" in env && Boolean(env.ACTIVITYSMITH_API_KEY?.trim());
     const reportStep = async (current_step: number, subtitle: string) => {
@@ -113,7 +125,14 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
         updateLiveActivity(
           env,
           BACKUP_STREAM,
-          { title: "Off Roast Backup", subtitle, type: "segmented_progress", current_step, number_of_steps: 4, color: "orange" },
+          {
+            title: "Off Roast Backup",
+            subtitle,
+            type: "segmented_progress",
+            current_step,
+            number_of_steps: 4,
+            color: "orange",
+          },
           { dump_key: keys[0]! },
         ),
       );
@@ -140,7 +159,10 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
       try {
         console.log("Removal list:", await saveRemovals(env, step));
       } catch (error) {
-        console.error("Removal list not saved, will retry tomorrow", error instanceof Error ? error.message : "unknown error");
+        console.error(
+          "Removal list not saved, will retry tomorrow",
+          error instanceof Error ? error.message : "unknown error",
+        );
       }
     }
 
@@ -170,7 +192,14 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
           await updateLiveActivity(
             env,
             BACKUP_STREAM,
-            { title: "Off Roast Backup", subtitle: "Backup complete", type: "segmented_progress", current_step: 4, number_of_steps: 4, color: "orange" },
+            {
+              title: "Off Roast Backup",
+              subtitle: "Backup complete",
+              type: "segmented_progress",
+              current_step: 4,
+              number_of_steps: 4,
+              color: "orange",
+            },
             { dump_key: keys[0]! },
           );
           await endLiveActivity(env, BACKUP_STREAM);

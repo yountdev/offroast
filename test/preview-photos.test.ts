@@ -20,12 +20,15 @@ function setUp(built: boolean) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(Object.entries(lookups))("a preview never fetches a page for %s, and a normal build does", async (_name, lookUp) => {
-  const blocked = setUp(true);
-  await expect(lookUp()).rejects.toThrow("Previews can't look up photos.");
-  expect(blocked).not.toHaveBeenCalled();
+test.each(Object.entries(lookups))(
+  "a preview never fetches a page for %s, and a normal build does",
+  async (_name, lookUp) => {
+    const blocked = setUp(true);
+    await expect(lookUp()).rejects.toThrow("Previews can't look up photos.");
+    expect(blocked).not.toHaveBeenCalled();
 
-  const allowed = setUp(false);
-  await lookUp().catch(() => {});
-  expect(allowed.mock.calls[0]?.[0]).toBe(PAGE);
-});
+    const allowed = setUp(false);
+    await lookUp().catch(() => {});
+    expect(allowed.mock.calls[0]?.[0]).toBe(PAGE);
+  },
+);

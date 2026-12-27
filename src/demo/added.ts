@@ -23,7 +23,9 @@ export function addedBags(sql: Database): AddedBags["bags"] {
       ORDER BY b.id LIMIT 200`,
   );
   // The saved demo can be from before notes had a position.
-  const order = rows(sql, "PRAGMA table_info(bag_tags)").some((c) => c.name === "position") ? "bt.position, bt.rowid" : "bt.rowid";
+  const order = rows(sql, "PRAGMA table_info(bag_tags)").some((c) => c.name === "position")
+    ? "bt.position, bt.rowid"
+    : "bt.rowid";
   // Or from before there were notes on bags.
   const hasNotes = rows(sql, "PRAGMA table_info(bag_notes)").length > 0;
   return bags.map((bag) => {
@@ -31,8 +33,14 @@ export function addedBags(sql: Database): AddedBags["bags"] {
     return {
       ...bag,
       title: String(bag.name || [bag.roaster, bag.origin].filter(Boolean).join(", ") || "Unnamed bag"),
-      tags: rows(sql, `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id} ORDER BY ${order}`),
-      freezes: rows(sql, `SELECT started_on, ended_on, state_before, mode FROM freezes WHERE bag_id = ${id} ORDER BY id`),
+      tags: rows(
+        sql,
+        `SELECT t.kind, t.name, t.family FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = ${id} ORDER BY ${order}`,
+      ),
+      freezes: rows(
+        sql,
+        `SELECT started_on, ended_on, state_before, mode FROM freezes WHERE bag_id = ${id} ORDER BY id`,
+      ),
       notes: hasNotes ? rows(sql, `SELECT body, created_at FROM bag_notes WHERE bag_id = ${id} ORDER BY id`) : [],
     } as unknown as AddedBags["bags"][number];
   });
@@ -42,7 +50,10 @@ export function addedBags(sql: Database): AddedBags["bags"] {
 export async function readAddedBags(): Promise<AddedBags | null> {
   const snapshot = await readSnapshot();
   if (!snapshot) return null;
-  const [{ default: init }, { default: wasm }] = await Promise.all([import("sql.js"), import("sql.js/dist/sql-wasm.wasm?url")]);
+  const [{ default: init }, { default: wasm }] = await Promise.all([
+    import("sql.js"),
+    import("sql.js/dist/sql-wasm.wasm?url"),
+  ]);
   const SQL = await init({ locateFile: () => wasm });
   const sql = new SQL.Database(snapshot);
   const bags = addedBags(sql);
@@ -50,7 +61,10 @@ export async function readAddedBags(): Promise<AddedBags | null> {
   return {
     bags,
     photo(key) {
-      const [photo] = rows(sql, `SELECT p.data, p.mime FROM photos p JOIN bags b ON b.image_key = p.key WHERE b.id = ${Number(key)}`);
+      const [photo] = rows(
+        sql,
+        `SELECT p.data, p.mime FROM photos p JOIN bags b ON b.image_key = p.key WHERE b.id = ${Number(key)}`,
+      );
       return photo ? new File([new Uint8Array(photo.data as Uint8Array)], "photo", { type: String(photo.mime) }) : null;
     },
   };

@@ -19,14 +19,21 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** @param {Target} target @param {"export" | "import"} kind @param {object} body @returns {Promise<State>} */
 async function call(target, kind, body) {
   const request = target.request ?? fetch;
-  const res = await request(`https://api.cloudflare.com/client/v4/accounts/${target.accountId}/d1/database/${target.databaseId}/${kind}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${target.token}` },
-    body: JSON.stringify(body),
-  });
-  const data = /** @type {{ success?: boolean, result?: State, errors?: unknown[] }} */ (await res.json().catch(() => ({})));
-  if (!res.ok || !data.success || !data.result) throw new Error(`D1 ${kind} returned HTTP ${res.status}: ${JSON.stringify(data.errors ?? [])}`);
-  if (data.result.status === "error" || data.result.success === false) throw new Error(`D1 ${kind} failed: ${data.result.error ?? "no reason given"}`);
+  const res = await request(
+    `https://api.cloudflare.com/client/v4/accounts/${target.accountId}/d1/database/${target.databaseId}/${kind}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${target.token}` },
+      body: JSON.stringify(body),
+    },
+  );
+  const data = /** @type {{ success?: boolean, result?: State, errors?: unknown[] }} */ (
+    await res.json().catch(() => ({}))
+  );
+  if (!res.ok || !data.success || !data.result)
+    throw new Error(`D1 ${kind} returned HTTP ${res.status}: ${JSON.stringify(data.errors ?? [])}`);
+  if (data.result.status === "error" || data.result.success === false)
+    throw new Error(`D1 ${kind} failed: ${data.result.error ?? "no reason given"}`);
   return data.result;
 }
 
@@ -60,7 +67,8 @@ export async function importFile(target, file) {
   if (!init.upload_url || !init.filename) throw new Error("D1 import returned no upload URL");
   const upload = await (target.request ?? fetch)(init.upload_url, { method: "PUT", body: sql });
   if (!upload.ok) throw new Error(`Uploading the SQL returned HTTP ${upload.status}`);
-  if (upload.headers.get("ETag")?.replaceAll('"', "") !== etag) throw new Error("The uploaded SQL doesn't match the file");
+  if (upload.headers.get("ETag")?.replaceAll('"', "") !== etag)
+    throw new Error("The uploaded SQL doesn't match the file");
 
   let state = await call(target, "import", { action: "ingest", etag, filename: init.filename });
   for (let poll = 0; state.status !== "complete"; poll++) {
@@ -76,7 +84,8 @@ export async function importFile(target, file) {
 async function main() {
   const [command, databaseId, file] = process.argv.slice(2);
   const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = process.env;
-  if (!["export", "import"].includes(command ?? "") || !databaseId || !file) throw new Error("Usage: d1.mjs export|import DATABASE_ID FILE");
+  if (!["export", "import"].includes(command ?? "") || !databaseId || !file)
+    throw new Error("Usage: d1.mjs export|import DATABASE_ID FILE");
   if (!ID.test(databaseId)) throw new Error(`${databaseId} isn't a database ID`);
   if (!accountId || !token) throw new Error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN");
   const target = { accountId, token, databaseId, log: (/** @type {string} */ line) => console.error(line) };

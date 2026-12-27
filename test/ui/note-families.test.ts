@@ -29,7 +29,9 @@ beforeEach(() => {
     list: vi.fn(async () => ({ data: options() })),
     update: vi.fn(async ({ id, ...change }: { id: number; name?: string; family?: Family | null }) => {
       const { name, family } = change;
-      notes = notes.map((n) => (n.id === id ? { ...n, ...(name !== undefined && { name }), ...(family !== undefined && { family }) } : n));
+      notes = notes.map((n) =>
+        n.id === id ? { ...n, ...(name !== undefined && { name }), ...(family !== undefined && { family }) } : n,
+      );
       return { data: {} };
     }),
     merge: vi.fn(async ({ id }: { id: number }) => {
@@ -47,7 +49,10 @@ function setup() {
   render(TagManager, { options: options(), list: "tasting_note" });
   return userEvent.setup();
 }
-const family = (f: Family | null) => within(screen.getByRole("heading", { name: new RegExp(`^${f ? FAMILY_LABEL[f] : "No family"}`) })).getByRole("button");
+const family = (f: Family | null) =>
+  within(screen.getByRole("heading", { name: new RegExp(`^${f ? FAMILY_LABEL[f] : "No family"}`) })).getByRole(
+    "button",
+  );
 const isOpen = (f: Family | null) => family(f).getAttribute("aria-expanded") === "true";
 const note = (name: string) => screen.queryByRole("button", { name: new RegExp(`^${name}`) });
 
@@ -237,4 +242,3 @@ it("updates merge confirmation copy across targets and notes", async () => {
   expect(actions.options?.merge).toHaveBeenCalledWith({ table: "tags", id: 4, into: 1 });
   expect(note("Alpha")).toBeTruthy();
 });
-

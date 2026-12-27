@@ -25,7 +25,9 @@ test("the bundled backup worker doesn't read import.meta, which only Astro fills
 });
 
 test("the bundled backup worker uses no build constants", async () => {
-  const constants = [...(await readFile("src/env.d.ts", "utf8")).matchAll(/declare const (__\w+__)/g)].map(([, name]) => name);
+  const constants = [...(await readFile("src/env.d.ts", "utf8")).matchAll(/declare const (__\w+__)/g)].map(
+    ([, name]) => name,
+  );
   expect(constants).toContain("__DEMO_PREVIEW__");
   expect(constants.filter((name) => code.includes(name))).toEqual([]);
 });

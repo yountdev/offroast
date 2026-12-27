@@ -29,7 +29,9 @@ it("backfills every catalog rest in migration 0012, and nothing else", async () 
   const { readFile } = await import("node:fs/promises");
   const sql = await readFile("migrations/0012_roaster_rest_catalog.sql", "utf8");
   const filled = new Map<string, number>();
-  for (const [, days, list] of sql.matchAll(/rest_min_days = (\d+) WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN \(([^)]*)\)/g)) {
+  for (const [, days, list] of sql.matchAll(
+    /rest_min_days = (\d+) WHERE rest_min_days IS NULL AND name COLLATE NOCASE IN \(([^)]*)\)/g,
+  )) {
     for (const [, name] of list.matchAll(/'((?:[^']|'')*)'/g)) filled.set(name.replaceAll("''", "'"), Number(days));
   }
   for (const r of ROASTER_CATALOG) {

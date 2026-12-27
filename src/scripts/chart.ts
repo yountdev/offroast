@@ -4,7 +4,9 @@ export function initChart() {
   document.querySelectorAll<HTMLElement>("[data-chart]").forEach((chart) => {
     const tip = chart.querySelector<HTMLElement>("[data-tip-out]")!;
     const show = (row: HTMLElement | null) => {
-      chart.querySelectorAll("[data-row][data-on]").forEach((r) => r.removeAttribute("data-on"));
+      chart.querySelectorAll("[data-row][data-on]").forEach((r) => {
+        r.removeAttribute("data-on");
+      });
       if (!row) return void announceInRegion(tip, "");
       row.setAttribute("data-on", "");
       announceInRegion(tip, row.dataset.tip ?? "");
@@ -30,13 +32,13 @@ export function initChart() {
 
 /** In-page section links that also work under the demo's hash routing. */
 export function initSectionJumps() {
-  document.querySelectorAll<HTMLAnchorElement>("a[data-jump]").forEach((link) =>
+  document.querySelectorAll<HTMLAnchorElement>("a[data-jump]").forEach((link) => {
     link.addEventListener("click", (event) => {
       const target = document.getElementById(link.hash.slice(1));
       if (!target) return;
       event.preventDefault();
       target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       target.focus({ preventScroll: true });
-    }),
-  );
+    });
+  });
 }

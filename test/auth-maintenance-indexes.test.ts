@@ -73,7 +73,9 @@ async function seedMaintenanceData(db: D1Database) {
   for (let i = 10; i < 50; i++) {
     stmts.push(
       db
-        .prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', ?)")
+        .prepare(
+          "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', ?)",
+        )
         .bind(
           i,
           `user${i}@example.com`,
@@ -88,7 +90,9 @@ async function seedMaintenanceData(db: D1Database) {
     const expires = i < 5 ? "2026-12-01T00:00:00.000Z" : "2026-12-20T00:00:00.000Z";
     stmts.push(
       db
-        .prepare("INSERT INTO auth_challenges (id, kind, challenge, user_id, expires_at) VALUES (?, 'authenticate', ?, NULL, ?)")
+        .prepare(
+          "INSERT INTO auth_challenges (id, kind, challenge, user_id, expires_at) VALUES (?, 'authenticate', ?, NULL, ?)",
+        )
         .bind(`ch-${i}`, `challenge-${i}`, expires),
     );
   }
@@ -97,12 +101,16 @@ async function seedMaintenanceData(db: D1Database) {
   for (let i = 10; i < 50; i++) {
     stmts.push(
       db
-        .prepare("INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES (?, ?, 'signin', NULL, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')")
+        .prepare(
+          "INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES (?, ?, 'signin', NULL, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')",
+        )
         .bind(`email-tok-${i}`, `user${i}@example.com`),
     );
     stmts.push(
       db
-        .prepare("INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES (?, ?, 'change_email', ?, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')")
+        .prepare(
+          "INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES (?, ?, 'change_email', ?, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')",
+        )
         .bind(`user-tok-${i}`, `new-user${i}@example.com`, i),
     );
   }
@@ -112,7 +120,9 @@ async function seedMaintenanceData(db: D1Database) {
     const deletedAt = i < 5 ? "2026-10-01T00:00:00.000Z" : "2026-12-08T00:00:00.000Z";
     stmts.push(
       db
-        .prepare("INSERT INTO deleted_bags (user_id, bag_id, bag, image_key, image_bytes, deleted_at) VALUES (1, ?, '{}', ?, 0, ?)")
+        .prepare(
+          "INSERT INTO deleted_bags (user_id, bag_id, bag, image_key, image_bytes, deleted_at) VALUES (1, ?, '{}', ?, 0, ?)",
+        )
         .bind(i + 1, i % 2 === 0 ? `users/1/bag-${i}.jpg` : null, deletedAt),
     );
   }
@@ -122,7 +132,9 @@ async function seedMaintenanceData(db: D1Database) {
     const createdAt = i < 10 ? "2026-08-01T00:00:00.000Z" : "2026-12-05T00:00:00.000Z";
     stmts.push(
       db
-        .prepare("INSERT INTO security_events (user_id, kind, label, created_at) VALUES (1, 'signin_passkey', 'Mac', ?)")
+        .prepare(
+          "INSERT INTO security_events (user_id, kind, label, created_at) VALUES (1, 'signin_passkey', 'Mac', ?)",
+        )
         .bind(createdAt),
     );
   }
@@ -132,7 +144,12 @@ async function seedMaintenanceData(db: D1Database) {
 
 describe("auth and maintenance indexes (0033_auth_maintenance_indexes.sql)", () => {
   const T0 = Date.parse("2026-12-10T12:00:00.000Z");
-  const rp = { origins: ["https://coffee.example.com"], origin: "https://coffee.example.com", rpID: "coffee.example.com", local: false };
+  const rp = {
+    origins: ["https://coffee.example.com"],
+    origin: "https://coffee.example.com",
+    rpID: "coffee.example.com",
+    local: false,
+  };
 
   let d1: Awaited<ReturnType<typeof localD1>>;
 
@@ -166,7 +183,9 @@ describe("auth and maintenance indexes (0033_auth_maintenance_indexes.sql)", () 
       await applyFiles(target);
 
       const { results } = await db
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('auth_challenges_expires', 'users_deleting', 'login_tokens_user', 'deleted_bags_deleted', 'security_events_created') ORDER BY name")
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('auth_challenges_expires', 'users_deleting', 'login_tokens_user', 'deleted_bags_deleted', 'security_events_created') ORDER BY name",
+        )
         .all<{ name: string }>();
       expect(results.map((r) => r.name)).toEqual([
         "auth_challenges_expires",
@@ -192,13 +211,29 @@ describe("auth and maintenance indexes (0033_auth_maintenance_indexes.sql)", () 
 
     // Confirm split login_tokens deletes removed both email-matched and user_id-matched tokens for purged users (10, 11)
     // without touching active users' tokens (e.g., user 12).
-    expect(await d1.db.prepare("SELECT count(*) AS n FROM login_tokens WHERE email IN ('user10@example.com', 'user11@example.com') OR user_id IN (10, 11)").first<number>("n")).toBe(0);
-    expect(await d1.db.prepare("SELECT count(*) AS n FROM login_tokens WHERE email = 'user12@example.com' OR user_id = 12").first<number>("n")).toBe(2);
+    expect(
+      await d1.db
+        .prepare(
+          "SELECT count(*) AS n FROM login_tokens WHERE email IN ('user10@example.com', 'user11@example.com') OR user_id IN (10, 11)",
+        )
+        .first<number>("n"),
+    ).toBe(0);
+    expect(
+      await d1.db
+        .prepare("SELECT count(*) AS n FROM login_tokens WHERE email = 'user12@example.com' OR user_id = 12")
+        .first<number>("n"),
+    ).toBe(2);
 
-    const challengeDelete = captured.find((c) => /DELETE\s+FROM\s+auth_challenges\s+WHERE\s+expires_at\s*</i.test(c.sql));
-    const purgeUsersSelect = captured.find((c) => /FROM\s+users\s+WHERE\s+id\s*>\s*\?\s+AND\s+deleting_at\s*<=/i.test(c.sql));
+    const challengeDelete = captured.find((c) =>
+      /DELETE\s+FROM\s+auth_challenges\s+WHERE\s+expires_at\s*</i.test(c.sql),
+    );
+    const purgeUsersSelect = captured.find((c) =>
+      /FROM\s+users\s+WHERE\s+id\s*>\s*\?\s+AND\s+deleting_at\s*<=/i.test(c.sql),
+    );
     const loginTokenDeletes = captured.filter((c) => /DELETE\s+FROM\s+login_tokens/i.test(c.sql));
-    const deletedBagsSelect = captured.find((c) => /SELECT\s+id,\s*image_key\s+FROM\s+deleted_bags\s+WHERE\s+deleted_at\s*</i.test(c.sql));
+    const deletedBagsSelect = captured.find((c) =>
+      /SELECT\s+id,\s*image_key\s+FROM\s+deleted_bags\s+WHERE\s+deleted_at\s*</i.test(c.sql),
+    );
     const eventsDelete = captured.find((c) => /DELETE\s+FROM\s+security_events\s+WHERE\s+created_at\s*</i.test(c.sql));
 
     expect(challengeDelete).toBeDefined();
@@ -215,17 +250,31 @@ describe("auth and maintenance indexes (0033_auth_maintenance_indexes.sql)", () 
 
     // Repopulate purged rows so ANALYZE sees representative cardinalities across all five tables.
     await d1.db.batch([
-      d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (10, 'user10@example.com', X'0A', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')"),
-      d1.db.prepare("INSERT INTO auth_challenges (id, kind, challenge, user_id, expires_at) VALUES ('ch-expired', 'authenticate', 'challenge-expired', NULL, '2026-12-01T00:00:00.000Z')"),
-      d1.db.prepare("INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES ('email-tok-10', 'user10@example.com', 'signin', NULL, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')"),
-      d1.db.prepare("INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES ('user-tok-10', 'new-user10@example.com', 'change_email', 10, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')"),
-      d1.db.prepare("INSERT INTO deleted_bags (user_id, bag_id, bag, image_key, image_bytes, deleted_at) VALUES (1, 999, '{}', 'users/1/bag-999.jpg', 0, '2026-10-01T00:00:00.000Z')"),
-      d1.db.prepare("INSERT INTO security_events (user_id, kind, label, created_at) VALUES (1, 'signin_passkey', 'Mac', '2026-08-01T00:00:00.000Z')"),
+      d1.db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (10, 'user10@example.com', X'0A', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+      ),
+      d1.db.prepare(
+        "INSERT INTO auth_challenges (id, kind, challenge, user_id, expires_at) VALUES ('ch-expired', 'authenticate', 'challenge-expired', NULL, '2026-12-01T00:00:00.000Z')",
+      ),
+      d1.db.prepare(
+        "INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES ('email-tok-10', 'user10@example.com', 'signin', NULL, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')",
+      ),
+      d1.db.prepare(
+        "INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at) VALUES ('user-tok-10', 'new-user10@example.com', 'change_email', 10, '2026-12-05T00:00:00.000Z', '2026-12-06T00:00:00.000Z')",
+      ),
+      d1.db.prepare(
+        "INSERT INTO deleted_bags (user_id, bag_id, bag, image_key, image_bytes, deleted_at) VALUES (1, 999, '{}', 'users/1/bag-999.jpg', 0, '2026-10-01T00:00:00.000Z')",
+      ),
+      d1.db.prepare(
+        "INSERT INTO security_events (user_id, kind, label, created_at) VALUES (1, 'signin_passkey', 'Mac', '2026-08-01T00:00:00.000Z')",
+      ),
     ]);
 
     const assertPlans = async (phase: string) => {
       const challengePlan = await explainPlan(d1.db, challengeDelete!);
-      expect(challengePlan, `${phase}: auth_challenges`).toMatch(/SEARCH auth_challenges USING (?:COVERING )?INDEX auth_challenges_expires/);
+      expect(challengePlan, `${phase}: auth_challenges`).toMatch(
+        /SEARCH auth_challenges USING (?:COVERING )?INDEX auth_challenges_expires/,
+      );
       expect(challengePlan, `${phase}: auth_challenges`).not.toMatch(/\bSCAN\b/);
 
       const usersPlan = await explainPlan(d1.db, purgeUsersSelect!);
@@ -234,19 +283,27 @@ describe("auth and maintenance indexes (0033_auth_maintenance_indexes.sql)", () 
       expect(usersPlan, `${phase}: users`).not.toMatch(/USING INTEGER PRIMARY KEY/);
 
       const tokensEmailPlan = await explainPlan(d1.db, loginTokensByEmail!);
-      expect(tokensEmailPlan, `${phase}: login_tokens by email`).toMatch(/SEARCH login_tokens USING (?:COVERING )?INDEX login_tokens_email/);
+      expect(tokensEmailPlan, `${phase}: login_tokens by email`).toMatch(
+        /SEARCH login_tokens USING (?:COVERING )?INDEX login_tokens_email/,
+      );
       expect(tokensEmailPlan, `${phase}: login_tokens by email`).not.toMatch(/\bSCAN\b/);
 
       const tokensUserPlan = await explainPlan(d1.db, loginTokensByUser!);
-      expect(tokensUserPlan, `${phase}: login_tokens by user_id`).toMatch(/SEARCH login_tokens USING (?:COVERING )?INDEX login_tokens_user/);
+      expect(tokensUserPlan, `${phase}: login_tokens by user_id`).toMatch(
+        /SEARCH login_tokens USING (?:COVERING )?INDEX login_tokens_user/,
+      );
       expect(tokensUserPlan, `${phase}: login_tokens by user_id`).not.toMatch(/\bSCAN\b/);
 
       const deletedBagsPlan = await explainPlan(d1.db, deletedBagsSelect!);
-      expect(deletedBagsPlan, `${phase}: deleted_bags`).toMatch(/SEARCH deleted_bags USING COVERING INDEX deleted_bags_deleted/);
+      expect(deletedBagsPlan, `${phase}: deleted_bags`).toMatch(
+        /SEARCH deleted_bags USING COVERING INDEX deleted_bags_deleted/,
+      );
       expect(deletedBagsPlan, `${phase}: deleted_bags`).not.toMatch(/\bSCAN\b/);
 
       const eventsPlan = await explainPlan(d1.db, eventsDelete!);
-      expect(eventsPlan, `${phase}: security_events`).toMatch(/SEARCH security_events USING (?:COVERING )?INDEX security_events_created/);
+      expect(eventsPlan, `${phase}: security_events`).toMatch(
+        /SEARCH security_events USING (?:COVERING )?INDEX security_events_created/,
+      );
       expect(eventsPlan, `${phase}: security_events`).not.toMatch(/\bSCAN\b/);
     };
 

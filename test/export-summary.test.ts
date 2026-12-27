@@ -33,7 +33,16 @@ describe("exportSummary SQL aggregation", () => {
       state: "sealed",
       frozen: true,
       roast_date: "2026-08-01",
-      order: { kind: "new", seller: "TW", subscription_id: null, ordered_on: "2026-08-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2200 },
+      order: {
+        kind: "new",
+        seller: "TW",
+        subscription_id: null,
+        ordered_on: "2026-08-01",
+        shipping_cents: 0,
+        tax_cents: 0,
+        discount_cents: 0,
+        total_cents: 2200,
+      },
     });
 
     const summary = await exportSummary(d1.db, OWNER_ID);

@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { NAMED_SINCE, passkeyAccount, passkeyRenameCode, registerPasskey, registrationOptions } from "../src/lib/auth/passkeys";
+import {
+  NAMED_SINCE,
+  passkeyAccount,
+  passkeyRenameCode,
+  registerPasskey,
+  registrationOptions,
+} from "../src/lib/auth/passkeys";
 import { OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
 import { createBag } from "../src/lib/db/bags";
 import { addNote } from "../src/lib/db/notes";
@@ -50,7 +56,14 @@ interface QueryLog {
 }
 
 function spyDb(raw: D1Database): { db: D1Database; log: QueryLog } {
-  const log: QueryLog = { roundTrips: 0, stages: 0, stageStatements: [], batchCalls: 0, unbatchedCalls: 0, statements: [] };
+  const log: QueryLog = {
+    roundTrips: 0,
+    stages: 0,
+    stageStatements: [],
+    batchCalls: 0,
+    unbatchedCalls: 0,
+    statements: [],
+  };
   const sqlByStmt = new WeakMap<object, string>();
   let inFlight = 0;
 
@@ -119,7 +132,9 @@ function spyDb(raw: D1Database): { db: D1Database; log: QueryLog } {
 describe("query batching and index regressions", () => {
   test("rewindReady query uses bags_user_roast_date index", async () => {
     const { results } = await local.db
-      .prepare("EXPLAIN QUERY PLAN SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL")
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL",
+      )
       .bind(OWNER_ID)
       .all<{ detail: string }>();
     const plan = results.map((r) => r.detail).join(" | ");
@@ -130,7 +145,14 @@ describe("query batching and index regressions", () => {
     const before = Date.parse("2026-12-23T11:00:00.000Z");
     const { challenge } = await registrationOptions(local.db, OWNER_ID, RP, before);
     expect(
-      await registerPasskey(local.db, RP, authenticator(RP.rpID, RP.origin).register(challenge), "old-key", OWNER_ID, before),
+      await registerPasskey(
+        local.db,
+        RP,
+        authenticator(RP.rpID, RP.origin).register(challenge),
+        "old-key",
+        OWNER_ID,
+        before,
+      ),
     ).not.toBeNull();
 
     const expected = (await passkeyAccount(local.db, OWNER_ID)).code;
@@ -146,7 +168,9 @@ describe("query batching and index regressions", () => {
   test("loadAppLayout runs in 1 db.batch round trip in both Rewind season and off-season", async () => {
     await createBag(local.db, OWNER_ID, makeBag({ name: "Old Roast", roast_date: "2026-01-15", amount_g: 250 }), TODAY);
     await local.db
-      .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only') ON CONFLICT (user_id, key) DO UPDATE SET value = 'read_only'")
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only') ON CONFLICT (user_id, key) DO UPDATE SET value = 'read_only'",
+      )
       .bind(SYSTEM_ID)
       .run();
 
@@ -180,7 +204,12 @@ describe("query batching and index regressions", () => {
   test("loadDetail avoids redundant bags.order_id lookup and handles missing bags cleanly", async () => {
     await updateSettings(local.db, OWNER_ID, { price_tracking: true });
 
-    const unpricedBag = await createBag(local.db, OWNER_ID, makeBag({ name: "No Order Bag", amount_g: 250, roast_date: TODAY }), TODAY);
+    const unpricedBag = await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({ name: "No Order Bag", amount_g: 250, roast_date: TODAY }),
+      TODAY,
+    );
     await addNote(local.db, OWNER_ID, unpricedBag.id, "Bright and floral");
 
     const unpricedSpy = spyDb(local.db);
@@ -198,7 +227,16 @@ describe("query batching and index regressions", () => {
         name: "Ordered Bag",
         amount_g: 250,
         roast_date: TODAY,
-        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: TODAY, shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2400 },
+        order: {
+          kind: "new",
+          seller: "Sey",
+          subscription_id: null,
+          ordered_on: TODAY,
+          shipping_cents: 0,
+          tax_cents: 0,
+          discount_cents: 0,
+          total_cents: 2400,
+        },
       }),
       TODAY,
     );
@@ -240,7 +278,16 @@ describe("query batching and index regressions", () => {
         roaster: "Sey",
         amount_g: 250,
         roast_date: "2026-06-10",
-        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-06-08", shipping_cents: 400, tax_cents: 0, discount_cents: 0, total_cents: 2400 },
+        order: {
+          kind: "new",
+          seller: "Sey",
+          subscription_id: null,
+          ordered_on: "2026-06-08",
+          shipping_cents: 400,
+          tax_cents: 0,
+          discount_cents: 0,
+          total_cents: 2400,
+        },
       }),
       TODAY,
     );
@@ -274,7 +321,16 @@ describe("query batching and index regressions", () => {
         name: "Spring Lot",
         amount_g: 250,
         roast_date: "2026-03-10",
-        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-03-01", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2200 },
+        order: {
+          kind: "new",
+          seller: "Sey",
+          subscription_id: null,
+          ordered_on: "2026-03-01",
+          shipping_cents: 0,
+          tax_cents: 0,
+          discount_cents: 0,
+          total_cents: 2200,
+        },
       }),
       TODAY,
     );
@@ -294,7 +350,9 @@ describe("query batching and index regressions", () => {
     const detailOffSpy = spyDb(local.db);
     const detailOff = await loadDetail(detailOffSpy.db, OWNER_ID, TODAY, String(oldBag.id));
     expect(detailOffSpy.log.stages).toBe(1);
-    expect([...offSpy.log.statements, ...detailOffSpy.log.statements].some((sql) => sql.includes("FROM orders"))).toBe(false);
+    expect([...offSpy.log.statements, ...detailOffSpy.log.statements].some((sql) => sql.includes("FROM orders"))).toBe(
+      false,
+    );
     expect(detailOff.price).toBeNull();
   });
 
@@ -312,7 +370,16 @@ describe("query batching and index regressions", () => {
         roaster: "Sey",
         amount_g: 250,
         roast_date: "2026-02-15",
-        order: { kind: "new", seller: "Sey", subscription_id: null, ordered_on: "2026-02-10", shipping_cents: 0, tax_cents: 0, discount_cents: 0, total_cents: 2600 },
+        order: {
+          kind: "new",
+          seller: "Sey",
+          subscription_id: null,
+          ordered_on: "2026-02-10",
+          shipping_cents: 0,
+          tax_cents: 0,
+          discount_cents: 0,
+          total_cents: 2600,
+        },
       }),
       TODAY,
     );

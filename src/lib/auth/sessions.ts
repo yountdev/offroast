@@ -36,11 +36,20 @@ const ttl = (kind: SessionKind) => (kind === "bearer" ? BEARER_TTL : SESSION_TTL
 /** Within a day, since that's how often a session in use is extended. */
 export const sessionLastUsed = (kind: SessionKind, expiresAt: string) => iso(Date.parse(expiresAt) - ttl(kind));
 
-async function insertSession(db: D1Database, userId: number, method: SessionMethod, kind: SessionKind, now: number, label: string | null = null) {
+async function insertSession(
+  db: D1Database,
+  userId: number,
+  method: SessionMethod,
+  kind: SessionKind,
+  now: number,
+  label: string | null = null,
+) {
   const id = randomToken();
   const expiresAt = now + ttl(kind);
   await db
-    .prepare("INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind, label) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .prepare(
+      "INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind, label) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
     .bind(await sha256(id), userId, method, iso(now), iso(expiresAt), kind, label)
     .run();
   return { id, expiresAt };
@@ -50,7 +59,9 @@ async function insertSession(db: D1Database, userId: number, method: SessionMeth
 async function lookupSession(db: D1Database, id: string, kind: SessionKind, now: number) {
   const idHash = await sha256(id);
   const row = await db
-    .prepare("SELECT s.id_hash, s.user_id, u.time_zone, u.deleting_at, s.method, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?")
+    .prepare(
+      "SELECT s.id_hash, s.user_id, u.time_zone, u.deleting_at, s.method, s.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?",
+    )
     .bind(idHash, kind, iso(now))
     .first<SessionRow>();
   if (!row) return null;
@@ -61,18 +72,42 @@ async function lookupSession(db: D1Database, id: string, kind: SessionKind, now:
     await db.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(expiresAt, idHash).run();
     refreshed = true;
   }
-  return { session: { idHash, userId: row.user_id, timeZone: row.time_zone, deletingAt: row.deleting_at, method: row.method, createdAt: row.created_at, expiresAt } satisfies Session, refreshed };
+  return {
+    session: {
+      idHash,
+      userId: row.user_id,
+      timeZone: row.time_zone,
+      deletingAt: row.deleting_at,
+      method: row.method,
+      createdAt: row.created_at,
+      expiresAt,
+    } satisfies Session,
+    refreshed,
+  };
 }
 
-export async function createSession(db: D1Database, cookies: AstroCookies, userId: number, method: SessionMethod, label: string | null = null, now = Date.now()) {
+export async function createSession(
+  db: D1Database,
+  cookies: AstroCookies,
+  userId: number,
+  method: SessionMethod,
+  label: string | null = null,
+  now = Date.now(),
+) {
   const { id, expiresAt } = await insertSession(db, userId, method, "cookie", now, label);
   setCookie(cookies, id, expiresAt);
 }
 
-export const clearSessionCookie = (cookies: AstroCookies) => cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
+export const clearSessionCookie = (cookies: AstroCookies) =>
+  cookies.delete(SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
 
 /** `keepCookie` leaves a dead session's cookie alone. A slow request could otherwise delete the one that just replaced it. */
-export async function readSession(db: D1Database, cookies: AstroCookies, keepCookie = false, now = Date.now()): Promise<Session | null> {
+export async function readSession(
+  db: D1Database,
+  cookies: AstroCookies,
+  keepCookie = false,
+  now = Date.now(),
+): Promise<Session | null> {
   const id = cookies.get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const found = await lookupSession(db, id, "cookie", now);
@@ -85,7 +120,13 @@ export async function readSession(db: D1Database, cookies: AstroCookies, keepCoo
 }
 
 /** Issues a token for a native app. Only its hash is stored. */
-export async function createBearerSession(db: D1Database, userId: number, method: SessionMethod, label: string | null, now = Date.now()) {
+export async function createBearerSession(
+  db: D1Database,
+  userId: number,
+  method: SessionMethod,
+  label: string | null,
+  now = Date.now(),
+) {
   const { id, expiresAt } = await insertSession(db, userId, method, "bearer", now, label);
   return { token: id, expires_at: iso(expiresAt) };
 }
@@ -115,7 +156,9 @@ export async function endSession(db: D1Database, cookies: AstroCookies, session:
 
 export async function endAllSessions(db: D1Database, cookies: AstroCookies, userId: number) {
   await db.batch([
-    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(userId),
+    db
+      .prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)")
+      .bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
   ]);
   clearSessionCookie(cookies);
@@ -124,7 +167,11 @@ export async function endAllSessions(db: D1Database, cookies: AstroCookies, user
 /** False when the user has no such session. */
 export async function endUserSession(db: D1Database, userId: number, idHash: string): Promise<boolean> {
   const [, ended] = await db.batch([
-    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ? AND id_hash = ?)").bind(userId, idHash),
+    db
+      .prepare(
+        "DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ? AND id_hash = ?)",
+      )
+      .bind(userId, idHash),
     db.prepare("DELETE FROM sessions WHERE user_id = ? AND id_hash = ?").bind(userId, idHash),
   ]);
   return ended.meta.changes === 1;
@@ -132,7 +179,9 @@ export async function endUserSession(db: D1Database, userId: number, idHash: str
 
 export async function pruneSessions(db: D1Database, now = Date.now()) {
   await db.batch([
-    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE expires_at < ?)").bind(iso(now)),
+    db
+      .prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE expires_at < ?)")
+      .bind(iso(now)),
     db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(iso(now)),
   ]);
 }
@@ -140,7 +189,11 @@ export async function pruneSessions(db: D1Database, now = Date.now()) {
 /** Signs the user out everywhere except the session they're using. */
 export async function endOtherSessions(db: D1Database, userId: number, keep: string) {
   await db.batch([
-    db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ? AND id_hash != ?)").bind(userId, keep),
+    db
+      .prepare(
+        "DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ? AND id_hash != ?)",
+      )
+      .bind(userId, keep),
     db.prepare("DELETE FROM sessions WHERE user_id = ? AND id_hash != ?").bind(userId, keep),
   ]);
 }

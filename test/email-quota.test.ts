@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { emailSignIn, sendMail } from "../src/lib/auth/email-link";
-import { claimSignupEmail, countMemberEmail, saveEmailLimits, signupPause, uncountEmail, type EmailLimits } from "../src/lib/email-quota";
+import {
+  claimSignupEmail,
+  countMemberEmail,
+  saveEmailLimits,
+  signupPause,
+  uncountEmail,
+  type EmailLimits,
+} from "../src/lib/email-quota";
 import { operatorEmail } from "../src/lib/email/messages";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
 import { resumesAt, resumesIn } from "../src/lib/resumes";
@@ -23,23 +30,46 @@ const env = () => ({ DB: db(), EMAIL: { send } as unknown as SendEmail, MAIL_FRO
 
 beforeAll(async () => {
   d1 = await localD1();
-  await db().prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES (?, X'02', '', '')").bind(MEMBER).run();
+  await db()
+    .prepare("INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES (?, X'02', '', '')")
+    .bind(MEMBER)
+    .run();
 }, 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await db().batch(["DELETE FROM usage_counters", "DELETE FROM login_tokens", "DELETE FROM settings WHERE user_id = 0", "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')"].map((sql) => db().prepare(sql)));
+  await db().batch(
+    [
+      "DELETE FROM usage_counters",
+      "DELETE FROM login_tokens",
+      "DELETE FROM settings WHERE user_id = 0",
+      "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')",
+    ].map((sql) => db().prepare(sql)),
+  );
 });
 afterEach(() => vi.restoreAllMocks());
 
-const report = (sent: number, { quota = 200, unit = "day", resets = 14, over = false }: { quota?: number; unit?: "day" | "hour"; resets?: number; over?: boolean } = {}): EmailLimits => ({
+const report = (
+  sent: number,
+  {
+    quota = 200,
+    unit = "day",
+    resets = 14,
+    over = false,
+  }: { quota?: number; unit?: "day" | "hour"; resets?: number; over?: boolean } = {},
+): EmailLimits => ({
   quota: { value: quota, unit },
   usage: { sent, over_quota: over, resets_at: at(resets) },
 });
 const save = (limits: EmailLimits, now = T0) => saveEmailLimits(db(), limits, now);
-const state = async () => JSON.parse((await db().prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'").first<string>("value"))!);
+const state = async () =>
+  JSON.parse(
+    (await db()
+      .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'")
+      .first<string>("value"))!,
+  );
 const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
   emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
 
@@ -150,7 +180,8 @@ test("a member's email goes out even when it can't be counted", async () => {
   expect(send).toHaveBeenCalledOnce();
 });
 
-const refuse = () => send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
+const refuse = () =>
+  send.mockRejectedValueOnce(Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" }));
 
 test("after Cloudflare refuses an email, sign-ups wait for the reset and members can retry in 30 minutes", async () => {
   await save(report(120));
@@ -190,7 +221,13 @@ test.each([
   await ask(MEMBER);
   // The form turns people away during the pause, so nothing is asked then.
   const tryAsking = async (email: string, now: number) => {
-    if (await whenEmailWorks(db(), now).then(() => true, () => false)) await ask(email, {}, now);
+    if (
+      await whenEmailWorks(db(), now).then(
+        () => true,
+        () => false,
+      )
+    )
+      await ask(email, {}, now);
   };
   for (let hours = 0.5; hours < 4; hours += 0.5) {
     await tryAsking("stranger@example.com", T0 + hours * HOUR);
@@ -235,7 +272,11 @@ test("a guess that turns out to be Cloudflare's window keeps the higher count", 
 
 test("asking again and again counts the same for a member and a stranger", async () => {
   const counted = async (email: string) => {
-    await db().batch(["DELETE FROM login_tokens", "DELETE FROM usage_counters", "DELETE FROM settings WHERE key = 'email_quota'"].map((sql) => db().prepare(sql)));
+    await db().batch(
+      ["DELETE FROM login_tokens", "DELETE FROM usage_counters", "DELETE FROM settings WHERE key = 'email_quota'"].map(
+        (sql) => db().prepare(sql),
+      ),
+    );
     await save(report(0));
     // Five a minute, the most one network can ask.
     for (let i = 0; i < 30; i++) await ask(email, {}, T0 + i * 12_000);
@@ -258,7 +299,10 @@ test("while checks show no room, asking for any address looks the same", async (
   await save(report(200, { over: true }));
   refuse();
   await ask(OWNER);
-  for (const [hours, email] of [[0.6, OWNER], [1.2, "stranger@example.com"]] as const) {
+  for (const [hours, email] of [
+    [0.6, OWNER],
+    [1.2, "stranger@example.com"],
+  ] as const) {
     const later = T0 + hours * HOUR;
     await whenEmailWorks(db(), later);
     if (email === OWNER) refuse();
@@ -269,28 +313,52 @@ test("while checks show no room, asking for any address looks the same", async (
 
 test("members over their hourly limit still count", async () => {
   await save(report(10));
-  await db().prepare("INSERT INTO usage_counters (key, value) VALUES (?, ?)").bind(`email:0:${new Date(T0).toISOString().slice(0, 13)}`, LIMITS.emailsPerHour).run();
+  await db()
+    .prepare("INSERT INTO usage_counters (key, value) VALUES (?, ?)")
+    .bind(`email:0:${new Date(T0).toISOString().slice(0, 13)}`, LIMITS.emailsPerHour)
+    .run();
   await ask(OWNER);
   expect(send).not.toHaveBeenCalled();
   expect((await state()).sent).toBe(11);
 });
 
 test("reads the limits with the token in a header, and refuses bad answers", async () => {
-  const answer = (body: object, status = 200) => vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => Response.json(body, { status }));
+  const answer = (body: object, status = 200) =>
+    vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => Response.json(body, { status }));
   const config = { accountId: "acc", token: "secret" };
-  const good = answer({ success: true, result: { quota: { unit: "day", value: 200 }, usage: { sent: 1, over_quota: false, resets_at: "2026-12-23T15:44:00Z" }, recipient_mode: "arbitrary" } });
-  expect(await readEmailLimits(config, good as typeof fetch)).toEqual({ quota: { value: 200, unit: "day" }, usage: { sent: 1, over_quota: false, resets_at: "2026-12-23T15:44:00Z" } });
+  const good = answer({
+    success: true,
+    result: {
+      quota: { unit: "day", value: 200 },
+      usage: { sent: 1, over_quota: false, resets_at: "2026-12-23T15:44:00Z" },
+      recipient_mode: "arbitrary",
+    },
+  });
+  expect(await readEmailLimits(config, good as typeof fetch)).toEqual({
+    quota: { value: 200, unit: "day" },
+    usage: { sent: 1, over_quota: false, resets_at: "2026-12-23T15:44:00Z" },
+  });
   expect(good.mock.calls[0]![0]).toBe("https://api.cloudflare.com/client/v4/accounts/acc/email/sending/limits");
   expect(good.mock.calls[0]![1]!.headers).toEqual({ Authorization: "Bearer secret" });
 
-  expect(await readEmailLimits(config, answer({ result: { quota: null, usage: null } }) as typeof fetch)).toEqual({ quota: null, usage: null });
-  expect(await readEmailLimits(config, answer({ result: { quota: { value: "lots" }, usage: { sent: -1 } } }) as typeof fetch)).toEqual({ quota: null, usage: null });
+  expect(await readEmailLimits(config, answer({ result: { quota: null, usage: null } }) as typeof fetch)).toEqual({
+    quota: null,
+    usage: null,
+  });
+  expect(
+    await readEmailLimits(
+      config,
+      answer({ result: { quota: { value: "lots" }, usage: { sent: -1 } } }) as typeof fetch,
+    ),
+  ).toEqual({ quota: null, usage: null });
   await expect(readEmailLimits(config, answer({}, 403) as typeof fetch)).rejects.toThrow("HTTP 403");
   await expect(readEmailLimits(config, answer({ result: null }) as typeof fetch)).rejects.toThrow("no result");
 });
 
 test("the public Worker never sees the token", () => {
-  expect(readFileSync("src/worker.ts", "utf8") + readFileSync("cloudflare.config.ts", "utf8")).not.toContain("EMAIL_LIMITS_TOKEN");
+  expect(readFileSync("src/worker.ts", "utf8") + readFileSync("cloudflare.config.ts", "utf8")).not.toContain(
+    "EMAIL_LIMITS_TOKEN",
+  );
 });
 
 test("says when to come back", () => {

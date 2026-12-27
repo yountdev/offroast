@@ -47,12 +47,14 @@ const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Orig
 const compareBinary = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 const lookupCounts = (db: D1Database, userId: number, table: LookupTable) =>
-  db.prepare(
-    `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""} count(b.id) AS bags FROM ${table} o
+  db
+    .prepare(
+      `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""} count(b.id) AS bags FROM ${table} o
        LEFT JOIN bags b ON b.user_id = o.user_id AND b.${BAG_COLUMN[table]} = o.id
       WHERE o.user_id = ?
       GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
-  ).bind(userId);
+    )
+    .bind(userId);
 
 const tagCounts = (db: D1Database, userId: number, kind?: TagKind) =>
   kind
@@ -92,7 +94,12 @@ export async function listOptions(db: D1Database, userId: number): Promise<Optio
   const farmCounts = new Map<string, number>();
   const regionCounts = new Map<string, RegionOption>();
 
-  for (const row of textRes.results as unknown as { producer: string | null; farm: string | null; region: string | null; origin_id: number | null }[]) {
+  for (const row of textRes.results as unknown as {
+    producer: string | null;
+    farm: string | null;
+    region: string | null;
+    origin_id: number | null;
+  }[]) {
     if (row.producer !== null) producerCounts.set(row.producer, (producerCounts.get(row.producer) ?? 0) + 1);
     if (row.farm !== null) farmCounts.set(row.farm, (farmCounts.get(row.farm) ?? 0) + 1);
     if (row.region !== null) {
@@ -171,16 +178,23 @@ export async function updateOption(
   const statements: D1PreparedStatement[] = [];
   if (input.name !== undefined && input.name !== option.name) {
     const sameKind = input.table === "tags" ? " AND kind = ?" : "";
-    const params = input.table === "tags" ? [userId, input.name, input.id, option.kind] : [userId, input.name, input.id];
+    const params =
+      input.table === "tags" ? [userId, input.name, input.id, option.kind] : [userId, input.name, input.id];
     const clash = await db
       .prepare(`SELECT id FROM ${input.table} WHERE user_id = ? AND name = ? AND id != ?${sameKind}`)
       .bind(...params)
       .first();
     if (clash) throw conflict(`"${input.name}" already exists. Merge them instead.`);
-    statements.push(db.prepare(`UPDATE ${input.table} SET name = ? WHERE user_id = ? AND id = ?`).bind(input.name, userId, input.id));
+    statements.push(
+      db.prepare(`UPDATE ${input.table} SET name = ? WHERE user_id = ? AND id = ?`).bind(input.name, userId, input.id),
+    );
   }
   if (input.family !== undefined) {
-    statements.push(db.prepare("UPDATE tags SET family = ? WHERE user_id = ? AND id = ?").bind(readFamily(input.family, input.name ?? option.name), userId, input.id));
+    statements.push(
+      db
+        .prepare("UPDATE tags SET family = ? WHERE user_id = ? AND id = ?")
+        .bind(readFamily(input.family, input.name ?? option.name), userId, input.id),
+    );
   }
   if (statements.length) await db.batch(statements);
 }
@@ -216,9 +230,7 @@ export async function mergeOption(
               WHERE f.user_id = ? AND f.tag_id = ?`,
           )
           .bind(input.into, userId, input.id)
-      : db
-          .prepare(`SELECT id FROM bags WHERE user_id = ? AND ${BAG_COLUMN[input.table]} = ?`)
-          .bind(userId, input.id);
+      : db.prepare(`SELECT id FROM bags WHERE user_id = ? AND ${BAG_COLUMN[input.table]} = ?`).bind(userId, input.id);
 
   const [fromRes, intoRes, usageRes] = await db.batch([
     db.prepare(optionQuery).bind(userId, input.id),
@@ -256,7 +268,9 @@ export async function mergeOption(
         )
         .bind(userId, input.into, input.id),
       db
-        .prepare("INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT user_id, bag_id, ?, position FROM bag_tags WHERE user_id = ? AND tag_id = ?")
+        .prepare(
+          "INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT user_id, bag_id, ?, position FROM bag_tags WHERE user_id = ? AND tag_id = ?",
+        )
         .bind(input.into, userId, input.id),
       db.prepare("DELETE FROM bag_tags WHERE user_id = ? AND tag_id = ?").bind(userId, input.id),
       db.prepare("DELETE FROM tags WHERE user_id = ? AND id = ?").bind(userId, input.id),
@@ -275,7 +289,17 @@ export async function mergeOption(
   const restored: MergeUndo["from"] = { id: from.id, name: from.name, family: null };
   if (input.table === "tags") Object.assign(restored, { kind: from.kind, family: readFamily(from.family, from.name) });
   if (input.table === "roasters") restored.rest_min_days = from.rest_min_days ?? null;
-  return { moved: bagIds.length, undo: { table: input.table, into: input.into, from: restored, bags: bagIds, added, ...(positions && { positions }) } };
+  return {
+    moved: bagIds.length,
+    undo: {
+      table: input.table,
+      into: input.into,
+      from: restored,
+      bags: bagIds,
+      added,
+      ...(positions && { positions }),
+    },
+  };
 }
 
 /** Puts back an option removed by a merge, and returns its bags to it. */
@@ -306,9 +330,13 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   if (table === "tags") {
     if (!from.kind) throw badRequest("Missing tag kind.");
     statements.push(
-      db.prepare(`INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ${freeId}, ?, ?, ?)`).bind(userId, from.id, from.id, from.kind, from.name, from.family ?? null),
       db
-        .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT b.user_id, b.id, ${restoredId}, (SELECT p.value ->> 1 FROM json_each(?) p WHERE p.value ->> 0 = b.id) FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`)
+        .prepare(`INSERT INTO tags (user_id, id, kind, name, family) VALUES (?, ${freeId}, ?, ?, ?)`)
+        .bind(userId, from.id, from.id, from.kind, from.name, from.family ?? null),
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT b.user_id, b.id, ${restoredId}, (SELECT p.value ->> 1 FROM json_each(?) p WHERE p.value ->> 0 = b.id) FROM bags b WHERE b.user_id = ? AND b.id IN (SELECT value FROM json_each(?))`,
+        )
         .bind(userId, ...params, positions, userId, list),
       // Only where the merge moved it, and nobody has moved it since.
       db
@@ -325,8 +353,12 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   } else {
     statements.push(
       table === "roasters"
-        ? db.prepare(`INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ${freeId}, ?, ?)`).bind(userId, from.id, from.id, from.name, from.rest_min_days ?? null)
-        : db.prepare(`INSERT INTO origins (user_id, id, name) VALUES (?, ${freeId}, ?)`).bind(userId, from.id, from.id, from.name),
+        ? db
+            .prepare(`INSERT INTO roasters (user_id, id, name, rest_min_days) VALUES (?, ${freeId}, ?, ?)`)
+            .bind(userId, from.id, from.id, from.name, from.rest_min_days ?? null)
+        : db
+            .prepare(`INSERT INTO origins (user_id, id, name) VALUES (?, ${freeId}, ?)`)
+            .bind(userId, from.id, from.id, from.name),
       db
         .prepare(
           `UPDATE bags SET ${BAG_COLUMN[table]} = ${restoredId}, updated_at = datetime('now') WHERE user_id = ? AND ${BAG_COLUMN[table]} = ? AND id IN (SELECT value FROM json_each(?))`,
@@ -337,7 +369,11 @@ export async function undoMerge(db: D1Database, userId: number, undo: MergeUndo)
   await db.batch(statements);
 }
 
-export async function deleteOption(db: D1Database, userId: number, input: { table: OptionTable; id: number }): Promise<void> {
+export async function deleteOption(
+  db: D1Database,
+  userId: number,
+  input: { table: OptionTable; id: number },
+): Promise<void> {
   await findOption(db, userId, input.table, input.id);
   const used = await usage(db, userId, input.table, input.id);
   if (used) throw conflict(`Used by ${bags(used)}. Merge it or remove it from those bags first.`);

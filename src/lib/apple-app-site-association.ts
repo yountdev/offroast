@@ -10,8 +10,5 @@ export function appleAppSiteAssociation(appIds: string | undefined): Response {
     .map((s) => s.trim())
     .filter((s) => /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/.test(s));
   if (!apps.length) return new Response("Not found", { status: 404 });
-  return Response.json(
-    { webcredentials: { apps } },
-    { headers: { "Cache-Control": "public, max-age=3600" } },
-  );
+  return Response.json({ webcredentials: { apps } }, { headers: { "Cache-Control": "public, max-age=3600" } });
 }

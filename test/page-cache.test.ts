@@ -48,27 +48,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function visits(path: string, { init, page = () => new Response("page", { headers: { "Cache-Control": "private, no-store", "X-Frame-Options": "DENY" } }), extra }: { init?: RequestInit; page?: () => Response; extra?: object } = {}) {
+async function visits(
+  path: string,
+  {
+    init,
+    page = () => new Response("page", { headers: { "Cache-Control": "private, no-store", "X-Frame-Options": "DENY" } }),
+    extra,
+  }: { init?: RequestInit; page?: () => Response; extra?: object } = {},
+) {
   const render = vi.fn(async () => page());
   const waits: Promise<unknown>[] = [];
   let last!: Response;
   for (let i = 0; i < 2; i++) {
-    last = await withPageCache(new Request(`https://a.example${path}`, init), env(extra), { waitUntil: (p) => void waits.push(p) }, render);
+    last = await withPageCache(
+      new Request(`https://a.example${path}`, init),
+      env(extra),
+      { waitUntil: (p) => void waits.push(p) },
+      render,
+    );
     await Promise.all(waits);
   }
   return { renders: render.mock.calls.length, last };
 }
 
-test.each(["/", "/help", "/help/freezing", "/changelog", "/privacy", "/terms"])("%s renders once for signed-out visitors and keeps its headers", async (path) => {
-  const { renders, last } = await visits(path);
-  expect(renders).toBe(1);
-  expect(await last.text()).toBe("page");
-  expect(last.headers.get("Cache-Control")).toBe("private, no-store");
-  expect(last.headers.get("X-Frame-Options")).toBe("DENY");
-});
+test.each(["/", "/help", "/help/freezing", "/changelog", "/privacy", "/terms"])(
+  "%s renders once for signed-out visitors and keeps its headers",
+  async (path) => {
+    const { renders, last } = await visits(path);
+    expect(renders).toBe(1);
+    expect(await last.text()).toBe("page");
+    expect(last.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(last.headers.get("X-Frame-Options")).toBe("DENY");
+  },
+);
 
 test("signed-in, private and unusual requests always render", async () => {
-  const always = async (path: string, options?: Parameters<typeof visits>[1]) => expect((await visits(path, options)).renders, path).toBe(2);
+  const always = async (path: string, options?: Parameters<typeof visits>[1]) =>
+    expect((await visits(path, options)).renders, path).toBe(2);
   await always("/", { init: { headers: { Cookie: `a=b; ${SESSION_COOKIE}=token` } } });
   await always("/", { extra: { DEV_BYPASS_AUTH: "1" } });
   await always("/", { init: { method: "POST" } });
@@ -79,7 +95,15 @@ test("signed-in, private and unusual requests always render", async () => {
   expect(pageEntries()).toHaveLength(0);
 });
 
-test.each(["/?x=1", "/?view=frozen", "/?ref=a%20b", "/help?x=1", "/help/freezing?a=1&b=2", "/changelog?", "/r/reddit?x=1"])("%s uses the saved copy", async (path) => {
+test.each([
+  "/?x=1",
+  "/?view=frozen",
+  "/?ref=a%20b",
+  "/help?x=1",
+  "/help/freezing?a=1&b=2",
+  "/changelog?",
+  "/r/reddit?x=1",
+])("%s uses the saved copy", async (path) => {
   await visits(path.split("?")[0]);
   expect((await visits(path)).renders).toBe(0);
   expect(pageEntries()).toHaveLength(1);
@@ -149,7 +173,12 @@ test("falls back to D1 when caches.default throws on match or put", async () => 
   mode = "open";
   const request = new Request("https://a.example/help");
   const waits: Promise<unknown>[] = [];
-  const res = await withPageCache(request, env(), { waitUntil: (p) => void waits.push(p) }, async () => new Response(await pageMode(request, env().DB)));
+  const res = await withPageCache(
+    request,
+    env(),
+    { waitUntil: (p) => void waits.push(p) },
+    async () => new Response(await pageMode(request, env().DB)),
+  );
   await Promise.all(waits);
   expect(await res.text()).toBe("open");
   expect(prepare).toHaveBeenCalledTimes(1);
@@ -164,7 +193,12 @@ test("ignores an invalid cached mode value and refreshes from D1", async () => {
   mode = "invite";
   const request = new Request("https://a.example/help");
   const waits: Promise<unknown>[] = [];
-  const res = await withPageCache(request, env(), { waitUntil: (p) => void waits.push(p) }, async () => new Response(await pageMode(request, env().DB)));
+  const res = await withPageCache(
+    request,
+    env(),
+    { waitUntil: (p) => void waits.push(p) },
+    async () => new Response(await pageMode(request, env().DB)),
+  );
   await Promise.all(waits);
   expect(await res.text()).toBe("invite");
   expect(prepare).toHaveBeenCalledTimes(1);

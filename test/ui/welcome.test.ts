@@ -28,7 +28,8 @@ function makeBags(count: number, withPhotos: boolean): AddedBags {
   })) as unknown as AddedBags["bags"];
   return {
     bags,
-    photo: (key) => (withPhotos ? new File([new Uint8Array([0xff, 0xd8, 0xff, 0xda])], `${key}.jpg`, { type: "image/jpeg" }) : null),
+    photo: (key) =>
+      withPhotos ? new File([new Uint8Array([0xff, 0xd8, 0xff, 0xda])], `${key}.jpg`, { type: "image/jpeg" }) : null,
   };
 }
 
@@ -97,7 +98,13 @@ it("uploads demo photos with bounded concurrency of 4 and updates live progress"
 it("skips photo progress and redirects immediately when demo bags have no photos", async () => {
   readAddedBags.mockResolvedValue(makeBags(3, false));
   importDemoBags.mockResolvedValue({
-    data: { bags: [{ id: 1, key: "1" }, { id: 2, key: "2" }, { id: 3, key: "3" }] },
+    data: {
+      bags: [
+        { id: 1, key: "1" },
+        { id: 2, key: "2" },
+        { id: 3, key: "3" },
+      ],
+    },
   });
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
@@ -115,7 +122,13 @@ it("skips photo progress and redirects immediately when demo bags have no photos
 it("reports missed photos when some uploads fail", async () => {
   readAddedBags.mockResolvedValue(makeBags(3, true));
   importDemoBags.mockResolvedValue({
-    data: { bags: [{ id: 1, key: "1" }, { id: 2, key: "2" }, { id: 3, key: "3" }] },
+    data: {
+      bags: [
+        { id: 1, key: "1" },
+        { id: 2, key: "2" },
+        { id: 3, key: "3" },
+      ],
+    },
   });
   vi.stubGlobal(
     "fetch",

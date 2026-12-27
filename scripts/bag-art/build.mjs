@@ -24,7 +24,12 @@ mkdirSync(OUT, { recursive: true });
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0 || /Traceback|Error:/.test(r.stdout + r.stderr)) {
-    throw new Error(`${cmd} failed:\n${(r.stdout + r.stderr).split("\n").filter(l => /Error|Traceback|line \d+/.test(l)).join("\n")}`);
+    throw new Error(
+      `${cmd} failed:\n${(r.stdout + r.stderr)
+        .split("\n")
+        .filter((l) => /Error|Traceback|line \d+/.test(l))
+        .join("\n")}`,
+    );
   }
   return r.stdout;
 }
@@ -47,55 +52,95 @@ const SCENES = ["mountain", "peaks", "waves", "stripes", "blossom", "branch", "b
 const PROCESS_WORDS = /\b(Natural|Anaerobic|Washed|Honey|Thermal Shock)\b/g;
 
 const hash = (s) => createHash("sha256").update(s).digest();
-const mix = (h1, h2, t) => h1.match(/../g).map((v, i) => Math.round(parseInt(v, 16) * (1 - t) + parseInt(h2.slice(i * 2, i * 2 + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+const mix = (h1, h2, t) =>
+  h1
+    .match(/../g)
+    .map((v, i) =>
+      Math.round(parseInt(v, 16) * (1 - t) + parseInt(h2.slice(i * 2, i * 2 + 2), 16) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("");
 
 // ---- the demo data ----
 const seedPath = `${REPO}src/demo/seed.sql`;
 const seed = readFileSync(seedPath, "utf8");
-const rows = (table) => [...seed.matchAll(new RegExp(`^INSERT INTO ${table} \\(([^)]*)\\) VALUES \\((.*)\\);$`, "gm"))].map(m => {
-  const cols = m[1].split(", ");
-  const vals = [...m[2].matchAll(/'((?:[^']|'')*)'|(NULL)|(-?[\d.]+)/g)].map(v => v[1] !== undefined ? v[1].replace(/''/g, "'") : v[2] ? null : Number(v[3]));
-  return Object.fromEntries(cols.map((c, i) => [c, vals[i]]));
-});
-const origins = new Map(rows("origins").map(o => [o.id, o.name]));
-const tags = new Map(rows("tags").map(t => [t.id, t]));
+const rows = (table) =>
+  [...seed.matchAll(new RegExp(`^INSERT INTO ${table} \\(([^)]*)\\) VALUES \\((.*)\\);$`, "gm"))].map((m) => {
+    const cols = m[1].split(", ");
+    const vals = [...m[2].matchAll(/'((?:[^']|'')*)'|(NULL)|(-?[\d.]+)/g)].map((v) =>
+      v[1] !== undefined ? v[1].replace(/''/g, "'") : v[2] ? null : Number(v[3]),
+    );
+    return Object.fromEntries(cols.map((c, i) => [c, vals[i]]));
+  });
+const origins = new Map(rows("origins").map((o) => [o.id, o.name]));
+const tags = new Map(rows("tags").map((t) => [t.id, t]));
 const bagTags = rows("bag_tags");
 const replacedPath = `${REPO}src/demo/replaced-images.ts`;
 const replacedSrc = readFileSync(replacedPath, "utf8");
-const replaced = Object.fromEntries([...replacedSrc.matchAll(/"([^"]+)": "([^"]+)"/g)].map(m => [m[1], m[2]]));
+const replaced = Object.fromEntries([...replacedSrc.matchAll(/"([^"]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]));
 
-const families = (bagId) => bagTags.filter(bt => bt.bag_id === bagId)
-  .map(bt => ({ ...tags.get(bt.tag_id), position: bt.position ?? 0 }))
-  .filter(t => t.kind === "tasting_note" && t.family)
-  .sort((x, y) => x.position - y.position).map(t => t.family);
+const families = (bagId) =>
+  bagTags
+    .filter((bt) => bt.bag_id === bagId)
+    .map((bt) => ({ ...tags.get(bt.tag_id), position: bt.position ?? 0 }))
+    .filter((t) => t.kind === "tasting_note" && t.family)
+    .sort((x, y) => x.position - y.position)
+    .map((t) => t.family);
 
 function design(name, country, fams, sceneOverride, palette) {
   const h = hash(`${name}|${country}`);
   // Usually the first note sets the bag color; now and then the second one does, for variety.
-  const order = fams.length > 1 && h[2] % 3 === 0 ? [fams.find(f => f !== fams[0]) || fams[0], fams[0]] : [fams[0], fams.find(f => f !== fams[0])];
+  const order =
+    fams.length > 1 && h[2] % 3 === 0
+      ? [fams.find((f) => f !== fams[0]) || fams[0], fams[0]]
+      : [fams[0], fams.find((f) => f !== fams[0])];
   const base = PALETTES[order[0]] || PALETTES.brown;
   const second = PALETTES[order[1]] || base;
   const p = palette || { ...base, a: second.a !== base.bg ? second.a : base.a };
   return {
-    params: new URLSearchParams({ w: ART_W, name, country, scene: sceneOverride || SCENES[h[0] % SCENES.length], ...p }).toString(),
+    params: new URLSearchParams({
+      w: ART_W,
+      name,
+      country,
+      scene: sceneOverride || SCENES[h[0] % SCENES.length],
+      ...p,
+    }).toString(),
     variant: (h[1] % VARIANTS) + 1,
     tint: mix(p.bg, "f7f3ea", 0.62),
   };
 }
 
-const demo = rows("bags").map(b => {
+const demo = rows("bags").map((b) => {
   const name = b.name.replace(PROCESS_WORDS, "").replace(/\s+/g, " ").trim();
   return { id: b.id, key: b.image_key, ...design(name, origins.get(b.origin_id) || "", families(b.id)) };
 });
 const hero = [
   // The landing bags keep their known colors and scenes.
-  { slug: "nyeri", ...design("Nyeri", "Kenya", [], "hills", { bg: "c4502f", ink: "f6e7cf", a: "9a2f2a", b: "7a1f24", c: "f2e4c4" }) },
-  { slug: "guji", ...design("Guji", "Ethiopia", [], "waves", { bg: "c9b8e6", ink: "1f2f8a", a: "2f3fb0", b: "2236a8", c: "9c7fd0" }) },
-  { slug: "huila", ...design("Huila", "Colombia", [], "peaks", { bg: "a9cfa8", ink: "173d2a", a: "2f8a4c", b: "1f5a3a", c: "d7ead5" }) },
+  {
+    slug: "nyeri",
+    ...design("Nyeri", "Kenya", [], "hills", { bg: "c4502f", ink: "f6e7cf", a: "9a2f2a", b: "7a1f24", c: "f2e4c4" }),
+  },
+  {
+    slug: "guji",
+    ...design("Guji", "Ethiopia", [], "waves", { bg: "c9b8e6", ink: "1f2f8a", a: "2f3fb0", b: "2236a8", c: "9c7fd0" }),
+  },
+  {
+    slug: "huila",
+    ...design("Huila", "Colombia", [], "peaks", { bg: "a9cfa8", ink: "173d2a", a: "2f8a4c", b: "1f5a3a", c: "d7ead5" }),
+  },
 ];
 console.log(`${demo.length} demo bags, ${hero.length} landing bags`);
 if (process.env.DRY) {
-  for (const j of [...demo, ...hero]) console.log(j.id ?? j.slug, j.variant, new URLSearchParams(j.params).get("name"), "|", new URLSearchParams(j.params).get("scene"), new URLSearchParams(j.params).get("bg"));
+  for (const j of [...demo, ...hero])
+    console.log(
+      j.id ?? j.slug,
+      j.variant,
+      new URLSearchParams(j.params).get("name"),
+      "|",
+      new URLSearchParams(j.params).get("scene"),
+      new URLSearchParams(j.params).get("bg"),
+    );
   process.exit(0);
 }
 
@@ -104,9 +149,30 @@ for (let v = 1; v <= VARIANTS; v++) {
   const dir = `${OUT}blank-${v}`;
   if (existsSync(`${dir}/uv.exr`)) continue;
   console.log(`rendering blank ${v}/${VARIANTS}`);
-  run("blender", ["-b", "--factory-startup", "--disable-autoexec", "--python", `${DIR}blank_from_model.py`, "--",
-    "--out", dir, "--model", MODEL, "--object", "bag", "--samples", SAMPLES, "--film_tex", FILM,
-    "--seed", String(v), "--yaw", "0", "--pitch", "4"]);
+  run("blender", [
+    "-b",
+    "--factory-startup",
+    "--disable-autoexec",
+    "--python",
+    `${DIR}blank_from_model.py`,
+    "--",
+    "--out",
+    dir,
+    "--model",
+    MODEL,
+    "--object",
+    "bag",
+    "--samples",
+    SAMPLES,
+    "--film_tex",
+    FILM,
+    "--seed",
+    String(v),
+    "--yaw",
+    "0",
+    "--pitch",
+    "4",
+  ]);
 }
 
 // ---- flat art, then printed onto its blank ----
@@ -119,10 +185,23 @@ async function art(params, out) {
   await tab.close();
 }
 async function printBag(job, out, extra) {
-  const a = `${OUT}${job.tag}-art.png`, s = `${OUT}${job.tag}-side.png`;
+  const a = `${OUT}${job.tag}-art.png`,
+    s = `${OUT}${job.tag}-side.png`;
   await art(job.params, a);
   await art(`${job.params}&side=1`, s);
-  run("blender", ["-b", "--factory-startup", "--python", `${DIR}print.py`, "--", `${OUT}blank-${job.variant}`, a, out, "--side", s, ...extra]);
+  run("blender", [
+    "-b",
+    "--factory-startup",
+    "--python",
+    `${DIR}print.py`,
+    "--",
+    `${OUT}blank-${job.variant}`,
+    a,
+    out,
+    "--side",
+    s,
+    ...extra,
+  ]);
 }
 
 // Demo bags: 800 x 800 on a tint of the bag color, like the images they replace.
@@ -136,7 +215,8 @@ for (const job of demo) {
   await printBag(job, png, ["--bg", job.tint]);
   const bytes = await sharp(png)
     .resize({ width: 800, height: 800, fit: "contain", background: `#${job.tint}` })
-    .webp({ quality: 86 }).toBuffer();
+    .webp({ quality: 86 })
+    .toBuffer();
   const oldName = job.key.split("/").pop().replace(".webp", "");
   const newName = `${job.id}-${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}`;
   const imagePath = `${REPO}public/demo-bags/${newName}.webp`;
@@ -156,7 +236,10 @@ const map = {};
 for (const [from, to] of Object.entries(replaced)) map[from] = renames[to] || to;
 for (const [from, to] of Object.entries(renames)) map[from] = to;
 const sorted = Object.entries(map).sort(([x], [y]) => parseInt(x) - parseInt(y) || x.localeCompare(y));
-writeFileSync(replacedPath, replacedSrc.replace(/\{[\s\S]*\}/, `{\n${sorted.map(([f, t]) => `  "${f}": "${t}",`).join("\n")}\n}`));
+writeFileSync(
+  replacedPath,
+  replacedSrc.replace(/\{[\s\S]*\}/, `{\n${sorted.map(([f, t]) => `  "${f}": "${t}",`).join("\n")}\n}`),
+);
 
 for (const oldName of Object.keys(renames)) {
   rmSync(`${REPO}public/demo-bags/${oldName}.webp`, { force: true });
@@ -174,14 +257,14 @@ for (const job of hero) {
   slots.push({ input, left: slots.length * 512, top: 0 });
   if (job.slug !== "guji") {
     const singlePath = `${REPO}public/brand/coffee-bag-${job.slug}.webp`;
-    await sharp(png).resize(512, 640).webp({ quality: 90, alphaQuality: 100 })
-      .toFile(singlePath);
+    await sharp(png).resize(512, 640).webp({ quality: 90, alphaQuality: 100 }).toFile(singlePath);
     console.log(singlePath);
   }
 }
 const sheetPath = `${REPO}public/brand/coffee-bags-hd.webp`;
 await sharp({ create: { width: 1536, height: 640, channels: 4, background: "#0000" } })
-  .composite(slots).webp({ quality: 90, alphaQuality: 100 })
+  .composite(slots)
+  .webp({ quality: 90, alphaQuality: 100 })
   .toFile(sheetPath);
 console.log(sheetPath);
 
@@ -189,7 +272,7 @@ console.log(sheetPath);
 const tab = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await tab.goto(`file://${DIR}preview.html?nyeri=${OUT}hero-nyeri-cutout.png&guji=${OUT}hero-guji-cutout.png`);
 await tab.evaluate(() => document.fonts.ready);
-await tab.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())));
+await tab.evaluate(() => Promise.all(Array.from(document.images, (img) => img.decode())));
 const previewPath = `${REPO}public/brand/preview.png`;
 await tab.screenshot({ path: previewPath });
 console.log(previewPath);

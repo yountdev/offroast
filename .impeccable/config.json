@@ -47,9 +47,7 @@
       {
         "rule": "side-tab",
         "value": "*",
-        "files": [
-          "src/styles/global.css"
-        ],
+        "files": ["src/styles/global.css"],
         "createdAt": "2026-12-19T23:40:00.000Z",
         "reason": "Toast ::before/::after are a 3px timer bar along the bottom edge, not a side tab"
       }

@@ -194,8 +194,10 @@ describe("bag-row-tags", () => {
     const fonts = Object.getOwnPropertyDescriptor(document, "fonts");
     const ready = Promise.resolve();
     Object.defineProperty(document, "fonts", { configurable: true, value: { status: "loading", ready } });
-    const cell = buildCell(["A", "B", "C"].map((name) => ({ name, width: 40 })),
-      { width: 144, singular: "note", plural: "notes" });
+    const cell = buildCell(
+      ["A", "B", "C"].map((name) => ({ name, width: 40 })),
+      { width: 144, singular: "note", plural: "notes" },
+    );
     buildTableRow([cell]);
     const stop = initBagRowTags();
     try {
@@ -215,13 +217,16 @@ describe("bag-row-tags", () => {
     const observe = vi.fn();
     const disconnect = vi.fn();
     let intersect!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
-    vi.stubGlobal("IntersectionObserver", class {
-      constructor(callback: typeof intersect) {
-        intersect = callback;
-      }
-      observe = observe;
-      disconnect = disconnect;
-    });
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof intersect) {
+          intersect = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
     const cell = buildCell([{ name: "Washed", width: 80 }], { width: 144, singular: "process", plural: "processes" });
     const { row } = buildTableRow([cell]);
     for (let i = 0; i < 20; i++) row.parentElement!.appendChild(row.cloneNode(true));
@@ -493,13 +498,16 @@ describe("bag-row-tags", () => {
     };
 
     let intersect!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
-    vi.stubGlobal("IntersectionObserver", class {
-      constructor(callback: typeof intersect) {
-        intersect = callback;
-      }
-      observe = vi.fn();
-      disconnect = vi.fn();
-    });
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof intersect) {
+          intersect = callback;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
 
     const table = document.createElement("table");
     table.dataset.bagTable = "";

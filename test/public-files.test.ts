@@ -15,7 +15,8 @@ const rules = [...file("robots.txt").matchAll(/^(Allow|Disallow): (\S+)$/gm)].ma
   length: path.length,
   pattern: new RegExp(`^${path.replace(/[.*+?^{}()|[\]\\]/g, "\\$&").replaceAll("\\*", ".*")}`),
 }));
-const allowed = (path: string) => rules.filter((r) => r.pattern.test(path)).sort((a, b) => b.length - a.length)[0]?.allow ?? true;
+const allowed = (path: string) =>
+  rules.filter((r) => r.pattern.test(path)).sort((a, b) => b.length - a.length)[0]?.allow ?? true;
 
 it("lets crawlers read every page llms.txt and the sitemap list", async () => {
   const listed = [...file("llms.txt").matchAll(/\]\((\/[^)]*)\)/g)].map((m) => m[1]);
@@ -27,7 +28,8 @@ it("lets crawlers read every page llms.txt and the sitemap list", async () => {
 });
 
 it("keeps crawlers out of everything else", () => {
-  for (const path of ["/login", "/settings", "/bags/1", "/api/export", "/guidelines", "/demo-other", "/?x=1"]) expect(allowed(path), path).toBe(false);
+  for (const path of ["/login", "/settings", "/bags/1", "/api/export", "/guidelines", "/demo-other", "/?x=1"])
+    expect(allowed(path), path).toBe(false);
 });
 
 it("writes every help topic as plain Markdown", () => {

@@ -20,6 +20,7 @@ jobs:
       group: preview-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: preview
     permissions:
       contents: read

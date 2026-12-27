@@ -3,15 +3,35 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
-import { accountOverview, confirmEmailChange, keepAccount, notifyPasskeyChange, requestEmailChange, scheduleDeletion, setTimeZone } from "../auth/account";
+import {
+  accountOverview,
+  confirmEmailChange,
+  keepAccount,
+  notifyPasskeyChange,
+  requestEmailChange,
+  scheduleDeletion,
+  setTimeZone,
+} from "../auth/account";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
 import { TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
-import { authenticationOptions, listPasskeys, registerPasskey, registrationOptions, verifyPasskey } from "../auth/passkeys";
+import {
+  authenticationOptions,
+  listPasskeys,
+  registerPasskey,
+  registrationOptions,
+  verifyPasskey,
+} from "../auth/passkeys";
 import { signedInRecently } from "../auth/step-up";
-import { createBearerSession, endSessionByHash, endUserSession, readBearerSession, type Session } from "../auth/sessions";
+import {
+  createBearerSession,
+  endSessionByHash,
+  endUserSession,
+  readBearerSession,
+  type Session,
+} from "../auth/sessions";
 import { iso } from "../auth/time";
 import { resolveUserForEmail, signupMode } from "../auth/users";
 import { readCapped } from "../body";
@@ -27,9 +47,31 @@ export const API_VERSION = 1;
 /** The client's local date, used as `today` wherever a request doesn't send one. */
 export const CLIENT_DATE_HEADER = "x-client-date";
 
-export type ApiEnv = Pick<Env, "DB" | "BACKUPS" | "EMAIL" | "ORIGIN" | "RP_ID" | "MAIL_FROM" | "SIGN_IN_LIMITER" | "EMAIL_LIMITER" | "APPLE_APP_IDS" | "ACTIVITYSMITH_API_KEY">;
+export type ApiEnv = Pick<
+  Env,
+  | "DB"
+  | "BACKUPS"
+  | "EMAIL"
+  | "ORIGIN"
+  | "RP_ID"
+  | "MAIL_FROM"
+  | "SIGN_IN_LIMITER"
+  | "EMAIL_LIMITER"
+  | "APPLE_APP_IDS"
+  | "ACTIVITYSMITH_API_KEY"
+>;
 
-type ErrorCode = "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE" | "INTERNAL_SERVER_ERROR";
+type ErrorCode =
+  | "BAD_REQUEST"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "PAYLOAD_TOO_LARGE"
+  | "UNSUPPORTED_MEDIA_TYPE"
+  | "TOO_MANY_REQUESTS"
+  | "SERVICE_UNAVAILABLE"
+  | "INTERNAL_SERVER_ERROR";
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
@@ -89,7 +131,9 @@ const NUMERIC = /^-?\d+$/;
 function queryInput(url: URL) {
   const out: Record<string, unknown> = {};
   for (const key of new Set(url.searchParams.keys())) {
-    const values = url.searchParams.getAll(key).map((v) => (NUMERIC.test(v) ? Number(v) : v === "true" ? true : v === "false" ? false : v));
+    const values = url.searchParams
+      .getAll(key)
+      .map((v) => (NUMERIC.test(v) ? Number(v) : v === "true" ? true : v === "false" ? false : v));
     out[key] = values.length > 1 ? values : values[0];
   }
   return out;
@@ -114,7 +158,9 @@ async function bodyInput(request: Request, max = MAX_BODY_BYTES): Promise<Record
 }
 
 async function input(call: Call, extra: Record<string, unknown> = {}, max?: number) {
-  const base = ["GET", "HEAD", "DELETE"].includes(call.request.method) ? queryInput(call.url) : await bodyInput(call.request, max);
+  const base = ["GET", "HEAD", "DELETE"].includes(call.request.method)
+    ? queryInput(call.url)
+    : await bodyInput(call.request, max);
   const today = call.request.headers.get(CLIENT_DATE_HEADER);
   return { ...(today && isIsoDate(today) ? { today } : {}), ...base, ...extra };
 }
@@ -129,7 +175,12 @@ function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   return schema.parse(value);
 }
 
-const run = async <S extends z.ZodType, R>(def: ActionDef<S, R>, call: Call, extra: Record<string, unknown> = {}, max?: number) => {
+const run = async <S extends z.ZodType, R>(
+  def: ActionDef<S, R>,
+  call: Call,
+  extra: Record<string, unknown> = {},
+  max?: number,
+) => {
   const value = parse(def.input, await input(call, extra, max));
   if (def.writes) await beforeWrite(call.env.DB, call.data.userId);
   return def.handler(value, call.data);
@@ -139,11 +190,13 @@ const query = async <R>(def: QueryDef<R>, call: Call) => {
   return def.handler(undefined, call.data);
 };
 
-const webauthn = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
+const webauthn = <T>() =>
+  z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
 const deviceLabel = z.string().trim().max(80).optional();
 
 async function limitSignIn(call: Call, kind: "email" | "passkey") {
-  if (!(await withinSignInLimit(call.env, call.request, kind))) throw new ApiError("TOO_MANY_REQUESTS", TOO_MANY_TRIES[kind]);
+  if (!(await withinSignInLimit(call.env, call.request, kind)))
+    throw new ApiError("TOO_MANY_REQUESTS", TOO_MANY_TRIES[kind]);
 }
 
 on("GET", "", async () => ({ version: API_VERSION }), false);
@@ -196,15 +249,27 @@ on(
     if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     await limitSignIn(call, "email");
     const { email, invite, signup } = parse(
-      z.object({ email: z.string().trim().max(320), invite: z.string().max(40).optional(), signup: z.boolean().optional() }),
+      z.object({
+        email: z.string().trim().max(320),
+        invite: z.string().max(40).optional(),
+        signup: z.boolean().optional(),
+      }),
       await bodyInput(call.request),
     );
     // Decided by what was asked for, never the address, so it can't show who has an account.
-    if ((signup || invite) && (await openSignupPause(call.env.DB))) throw new ApiError("SERVICE_UNAVAILABLE", AT_CAPACITY);
+    if ((signup || invite) && (await openSignupPause(call.env.DB)))
+      throw new ApiError("SERVICE_UNAVAILABLE", AT_CAPACITY);
     await whenEmailWorks(call.env.DB);
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
-    call.defer(emailSignIn(call.env, relyingParty(call.env as Env, call.request), { email, invite, browser: request, via: "app" }));
+    call.defer(
+      emailSignIn(call.env, relyingParty(call.env as Env, call.request), {
+        email,
+        invite,
+        browser: request,
+        via: "app",
+      }),
+    );
     return { request };
   },
   false,
@@ -215,7 +280,12 @@ on(
   "auth/email/verify",
   async (call) => {
     const { request, code, device, time_zone } = parse(
-      z.object({ request: z.string().min(20).max(200), code: z.string().trim().max(20), device: deviceLabel, time_zone: z.string().max(60).optional() }),
+      z.object({
+        request: z.string().min(20).max(200),
+        code: z.string().trim().max(20),
+        device: deviceLabel,
+        time_zone: z.string().max(60).optional(),
+      }),
       await bodyInput(call.request),
     );
     const result = await redeemLoginCode(call.env.DB, code, request);
@@ -252,7 +322,13 @@ on("GET", "account", async ({ env, session }) => {
     email,
     time_zone: timeZone,
     deleting_at: session!.deletingAt ?? null,
-    sessions: devices.map((d) => ({ id: d.id, kind: d.kind, label: d.label, last_used_at: d.lastUsedAt, current: d.current })),
+    sessions: devices.map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      label: d.label,
+      last_used_at: d.lastUsedAt,
+      current: d.current,
+    })),
     activity,
   };
 });
@@ -278,7 +354,8 @@ on("DELETE", "account", async (call) => {
   return { deleting_at: deletingAt };
 });
 on("POST", "account/keep", async (call) => {
-  if (!(await keepAccount(call.env.DB, call.session!.userId))) throw new ApiError("NOT_FOUND", "This account isn't being deleted, or it's too late to keep it.");
+  if (!(await keepAccount(call.env.DB, call.session!.userId)))
+    throw new ApiError("NOT_FOUND", "This account isn't being deleted, or it's too late to keep it.");
   call.defer(
     notifyOperator(call.env, {
       title: "Account deletion cancelled",
@@ -307,14 +384,22 @@ on("DELETE", "account/sessions/:id", async ({ env, params, session }) => {
 });
 
 on("GET", "auth/passkeys", ({ env, session }) => listPasskeys(env.DB, session!.userId));
-on("POST", "auth/passkeys/options", async (call) => registrationOptions(call.env.DB, needsRecentSignIn(call).userId, relyingParty(call.env as Env, call.request)));
+on("POST", "auth/passkeys/options", async (call) =>
+  registrationOptions(call.env.DB, needsRecentSignIn(call).userId, relyingParty(call.env as Env, call.request)),
+);
 on("POST", "auth/passkeys", async (call) => {
   needsRecentSignIn(call);
   const { name, response } = parse(
     z.object({ name: z.string().trim().min(1).max(60), response: webauthn<RegistrationResponseJSON>() }),
     await bodyInput(call.request),
   );
-  const passkey = await registerPasskey(call.env.DB, relyingParty(call.env as Env, call.request), response, name, call.session!.userId);
+  const passkey = await registerPasskey(
+    call.env.DB,
+    relyingParty(call.env as Env, call.request),
+    response,
+    name,
+    call.session!.userId,
+  );
   if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
   await recordEvent(call.env.DB, call.session!.userId, "passkey_added", name);
   call.defer(notifyPasskeyChange(call.env, call.session!.userId, "passkey_added"));
@@ -323,7 +408,10 @@ on("POST", "auth/passkeys", async (call) => {
 
 on("POST", "devices", async ({ request, env, session }) => {
   const { token, environment } = parse(
-    z.object({ token: z.string().regex(/^[0-9a-fA-F]{64,200}$/, "Send the APNs device token as hex."), environment: z.enum(["sandbox", "production"]) }),
+    z.object({
+      token: z.string().regex(/^[0-9a-fA-F]{64,200}$/, "Send the APNs device token as hex."),
+      environment: z.enum(["sandbox", "production"]),
+    }),
     await bodyInput(request),
   );
   const now = iso(Date.now());
@@ -337,9 +425,11 @@ on("POST", "devices", async ({ request, env, session }) => {
 });
 
 on("DELETE", "devices/:token", async ({ env, params, session }) => {
-  await env.DB.prepare("DELETE FROM devices WHERE token = ? AND session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)")
+  await env.DB.prepare(
+    "DELETE FROM devices WHERE token = ? AND session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)",
+  )
     .bind(params.token.toLowerCase(), session!.userId)
-   .run();
+    .run();
   return new NoContent();
 });
 
@@ -388,7 +478,9 @@ on("GET", "bags/:id/image", async (call) => {
     await obj.body.cancel();
     return new Response(null, { status: 304, headers });
   }
-  return new Response(obj.body, { headers: { ...headers, "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg" } });
+  return new Response(obj.body, {
+    headers: { ...headers, "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg" },
+  });
 });
 
 const TOO_BIG = "Image must be under 5 MB.";
@@ -396,15 +488,26 @@ const TOO_BIG = "Image must be under 5 MB.";
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
   const id = idParam(call);
-  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(call.session!.userId, id).first<{ image_key: string | null }>();
+  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?")
+    .bind(call.session!.userId, id)
+    .first<{ image_key: string | null }>();
   if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
   await beforeWrite(call.env.DB, call.session!.userId);
   const type = call.request.headers.get("content-type") ?? "";
   const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
   if (!bytes) throw new ApiError("PAYLOAD_TOO_LARGE", TOO_BIG);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
-  const res = await storeBagImageBytes(call.env.BACKUPS, call.env.DB, call.session!.userId, id, bytes, type, row.image_key);
-  if (!res.ok) throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
+  const res = await storeBagImageBytes(
+    call.env.BACKUPS,
+    call.env.DB,
+    call.session!.userId,
+    id,
+    bytes,
+    type,
+    row.image_key,
+  );
+  if (!res.ok)
+    throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
   return { image_key: res.key };
 });
 on("DELETE", "bags/:id/image", async (call) => {
@@ -417,7 +520,9 @@ on("POST", "bags/:id/image/refresh", (call) => run(bags.refreshImage, call, { id
 
 on("GET", "options", (call) => query(options.list, call));
 on("PATCH", "options/:table/:id", (call) => run(options.update, call, { table: call.params.table, id: idParam(call) }));
-on("POST", "options/:table/:id/merge", (call) => run(options.merge, call, { table: call.params.table, id: idParam(call) }));
+on("POST", "options/:table/:id/merge", (call) =>
+  run(options.merge, call, { table: call.params.table, id: idParam(call) }),
+);
 on("POST", "options/undo-merge", (call) => run(options.undoMerge, call, {}, MAX_UNDO_BYTES));
 on("DELETE", "options/:table/:id", async (call) => {
   await run(options.delete, call, { table: call.params.table, id: idParam(call) });
@@ -494,17 +599,26 @@ function errorResponse(code: ErrorCode, message: string, issues?: unknown, heade
   return Response.json({ error: { code, message, ...(issues ? { issues } : {}) } }, { status: STATUS[code], headers });
 }
 
-export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId: number, timeZone?: string) => DataContext, defer?: Defer): Promise<Response> {
+export async function handleApi(
+  request: Request,
+  env: ApiEnv,
+  dataFor: (userId: number, timeZone?: string) => DataContext,
+  defer?: Defer,
+): Promise<Response> {
   const url = new URL(request.url);
-  if (url.pathname !== API_PREFIX && !url.pathname.startsWith(API_PREFIX + "/")) return errorResponse("NOT_FOUND", "Not found.");
+  if (url.pathname !== API_PREFIX && !url.pathname.startsWith(API_PREFIX + "/"))
+    return errorResponse("NOT_FOUND", "Not found.");
   const found = match(request.method, url.pathname.slice(API_PREFIX.length));
-  if (found === "method") return Response.json({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." } }, { status: 405 });
+  if (found === "method")
+    return Response.json({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." } }, { status: 405 });
   if (!found) return errorResponse("NOT_FOUND", "Not found.");
 
   try {
     const session = found.route.auth ? await readBearerSession(env.DB, request) : null;
     if (found.route.auth && !session) {
-      return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, { "WWW-Authenticate": 'Bearer realm="offroast"' });
+      return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, {
+        "WWW-Authenticate": 'Bearer realm="offroast"',
+      });
     }
     if (session?.deletingAt && !WHILE_CLOSING.has(`${found.route.method} ${found.route.parts.join("/")}`)) {
       return errorResponse("FORBIDDEN", "This account is being deleted. Keep it to go on using it.");
@@ -529,7 +643,8 @@ export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId:
     const err = asDbError(thrown);
     if (err instanceof ApiError) return errorResponse(err.code, err.message, err.issues);
     if (err instanceof DbError) return errorResponse(err.code, err.message);
-    if (err instanceof ZodError) return errorResponse("BAD_REQUEST", err.issues[0]?.message ?? "Invalid input.", err.issues);
+    if (err instanceof ZodError)
+      return errorResponse("BAD_REQUEST", err.issues[0]?.message ?? "Invalid input.", err.issues);
     console.error("API error", request.method, url.pathname, err);
     return errorResponse("INTERNAL_SERVER_ERROR", "Something went wrong.");
   }

@@ -20,7 +20,12 @@ export async function loadStats(db: D1Database, userId: number, today: string) {
     anchorYears,
   } = await getStatsPage(db, userId, today);
   const spend = settings.price_tracking
-    ? buildSpend((await db.batch(spendStatements(db, userId, year))) as [D1Result, D1Result, D1Result], today, year, settings.coffee_name_enabled)
+    ? buildSpend(
+        (await db.batch(spendStatements(db, userId, year))) as [D1Result, D1Result, D1Result],
+        today,
+        year,
+        settings.coffee_name_enabled,
+      )
     : null;
   const inSeason = isRewindSeason(today);
   const rewindOn = settings.rewind_enabled && hasRewindHistory(firstRoast, today);

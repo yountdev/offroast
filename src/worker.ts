@@ -75,7 +75,9 @@ export default {
       return appleAppSiteAssociation(env.APPLE_APP_IDS);
     }
     if (inMaintenance(env)) return maintenanceResponse(request);
-    return withPageCache(request, env, ctx, async () => withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin));
+    return withPageCache(request, env, ctx, async () =>
+      withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
+    );
   },
   async scheduled(controller, env, ctx) {
     if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
