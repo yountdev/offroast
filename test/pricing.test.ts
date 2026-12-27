@@ -696,8 +696,10 @@ describe("price tracking", () => {
       /USING COVERING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/,
     );
     expect(spendPlans[2].join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
-    expect(spendPlans[2].join("\n")).toMatch(/USING COVERING INDEX (sqlite_autoindex_tags_1|tags_id_kind_name)/);
-    expect(spendPlans[2].join("\n")).not.toMatch(/SEARCH t USING INTEGER PRIMARY KEY/);
+    expect(spendPlans[2].join("\n")).toMatch(
+      /SEARCH bt USING COVERING INDEX sqlite_autoindex_bag_tags_1 \(bag_id=\?\)/,
+    );
+    expect(spendPlans[2].join("\n")).toMatch(/SEARCH t USING INTEGER PRIMARY KEY \(rowid=\?\)/);
 
     resetMetrics();
     const choicesNull100 = await orderChoices(trackedDb, OWNER_ID, TODAY);
@@ -742,8 +744,10 @@ describe("price tracking", () => {
     expect(orderDetail?.bags).toHaveLength(2);
     const getOrderTagPlan = await explain(captured[2]);
     expect(getOrderTagPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
-    expect(getOrderTagPlan.join("\n")).toMatch(/USING COVERING INDEX (sqlite_autoindex_tags_1|tags_id_kind_name)/);
-    expect(getOrderTagPlan.join("\n")).not.toMatch(/SEARCH t USING INTEGER PRIMARY KEY/);
+    expect(getOrderTagPlan.join("\n")).toMatch(
+      /SEARCH bt USING COVERING INDEX sqlite_autoindex_bag_tags_1 \(bag_id=\?\)/,
+    );
+    expect(getOrderTagPlan.join("\n")).toMatch(/SEARCH t USING INTEGER PRIMARY KEY \(rowid=\?\)/);
 
     // Double lifetime history to 200 orders (all new orders in 2022-2025, keeping 2026 & 60-day windows fixed)
     const extraDates: string[] = [];
@@ -786,4 +790,161 @@ describe("price tracking", () => {
       rawDb.prepare("DELETE FROM users WHERE id = ?").bind(otherUserId),
     ]);
   }, 60_000);
+
+  it("keeps loadSpend and getOrder rows_read constant when unrelated user tags double", async () => {
+    const rawDb = db();
+
+    await rawDb.batch([
+      rawDb.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Colombia')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Pink Bourbon')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Peach')").bind(OWNER_ID),
+    ]);
+
+    const roasterId = (await rawDb
+      .prepare("SELECT id FROM roasters WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const originId = (await rawDb
+      .prepare("SELECT id FROM origins WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const sellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const washedId = (await rawDb
+      .prepare("SELECT id FROM tags WHERE user_id = ? AND kind = 'processing' AND name = 'Washed'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const varietalId = (await rawDb
+      .prepare("SELECT id FROM tags WHERE user_id = ? AND kind = 'varietal' AND name = 'Pink Bourbon'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const noteId = (await rawDb
+      .prepare("SELECT id FROM tags WHERE user_id = ? AND kind = 'tasting_note' AND name = 'Peach'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+
+    // Seed 5 orders in 2026 with bags covering: tagged (processing + varietal), tasting_note-only, and zero tags
+    const orderIds: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const res = await rawDb
+        .prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (?, ?, ?, 6000)")
+        .bind(OWNER_ID, sellerId, `2026-0${i + 1}-15`)
+        .run();
+      const oid = res.meta.last_row_id;
+      orderIds.push(oid);
+      const [b1, b2, b3] = await rawDb.batch([
+        rawDb
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, '', 'empty', ?, ?, 250, ?, ?, 2000)",
+          )
+          .bind(OWNER_ID, roasterId, originId, `2026-0${i + 1}-15`, oid),
+        rawDb
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, '', 'empty', ?, ?, 250, ?, ?, 2000)",
+          )
+          .bind(OWNER_ID, roasterId, originId, `2026-0${i + 1}-15`, oid),
+        rawDb
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, '', 'empty', ?, ?, 250, ?, ?, 2000)",
+          )
+          .bind(OWNER_ID, roasterId, originId, `2026-0${i + 1}-15`, oid),
+      ]);
+      await rawDb.batch([
+        rawDb
+          .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)")
+          .bind(OWNER_ID, b1.meta.last_row_id, washedId),
+        rawDb
+          .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)")
+          .bind(OWNER_ID, b1.meta.last_row_id, varietalId),
+        rawDb
+          .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)")
+          .bind(OWNER_ID, b2.meta.last_row_id, noteId),
+      ]);
+      // b3 intentionally has zero tags
+      void b3;
+    }
+
+    const insertUnrelatedTags = async (start: number, count: number) => {
+      const stmts: D1PreparedStatement[] = [];
+      for (let i = start; i < start + count; i++) {
+        const kind = i % 2 === 0 ? "processing" : "varietal";
+        stmts.push(
+          rawDb
+            .prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, ?, ?)")
+            .bind(OWNER_ID, kind, `Unrelated ${kind} ${i}`),
+        );
+      }
+      await rawDb.batch(stmts);
+    };
+
+    // Baseline: 40 unrelated processing/varietal tags
+    await insertUnrelatedTags(0, 40);
+
+    const stmtMeta = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+    let rowsRead = 0;
+    const wrapStmt = (raw: D1PreparedStatement): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals));
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, raw);
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql));
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const results = await target.batch(stmts.map((s) => stmtMeta.get(s) ?? s));
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    rowsRead = 0;
+    const spend40 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows40 = rowsRead;
+
+    rowsRead = 0;
+    const order40 = await getOrder(trackedDb, OWNER_ID, orderIds[0]);
+    const orderRows40 = rowsRead;
+
+    expect(order40?.bags).toHaveLength(3);
+    expect(order40?.bags[0].name).toContain("Washed");
+    expect(order40?.bags[0].name).toContain("Pink Bourbon");
+    expect(order40?.bags[1].name).not.toContain("Peach");
+
+    // Double unrelated user tags from 40 to 80
+    await insertUnrelatedTags(40, 40);
+
+    rowsRead = 0;
+    const spend80 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows80 = rowsRead;
+
+    rowsRead = 0;
+    const order80 = await getOrder(trackedDb, OWNER_ID, orderIds[0]);
+    const orderRows80 = rowsRead;
+
+    expect(spend80).toEqual(spend40);
+    expect(spendRows80).toBe(spendRows40);
+    expect(order80).toEqual(order40);
+    expect(orderRows80).toBe(orderRows40);
+  }, 30_000);
 });

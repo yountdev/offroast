@@ -298,8 +298,8 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
       .prepare(
         `SELECT bt.bag_id, t.kind, t.name
            FROM bags b
-           CROSS JOIN tags t ON t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
-           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
           WHERE b.user_id = ? AND b.order_id = ?
           ORDER BY t.name COLLATE NOCASE`,
       )
@@ -410,8 +410,8 @@ export async function listUnlinkedBags(db: D1Database, userId: number) {
       .prepare(
         `SELECT bt.bag_id, t.kind, t.name
            FROM bags b
-           CROSS JOIN tags t ON t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
-           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
           WHERE b.user_id = ? AND b.order_id IS NULL
           ORDER BY t.name COLLATE NOCASE`,
       )
@@ -723,8 +723,8 @@ export function spendStatements(
         `SELECT b.id AS bag_id, t.kind, t.name
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
-           CROSS JOIN tags t ON t.user_id = ord.user_id AND t.kind IN ('processing', 'varietal')
-           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = ord.user_id AND t.kind IN ('processing', 'varietal')
           WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
           ORDER BY t.name COLLATE NOCASE`,
       )
