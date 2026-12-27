@@ -20,9 +20,9 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   const today = localToday();
   const season = isRewindSeason(today);
   let savedSettings: ReturnType<typeof getSettings> | undefined;
-  const readSettings = () => savedSettings ??= getSettings(db, OWNER_ID);
+  const readSettings = () => (savedSettings ??= getSettings(db, OWNER_ID));
   let eligibility: ReturnType<typeof rewindReady> | undefined;
-  const ready = () => eligibility ??= rewindReady(db, OWNER_ID, today);
+  const ready = () => (eligibility ??= rewindReady(db, OWNER_ID, today));
   async function page() {
     if (path === "/all") {
       const { loadHistory } = await import("../views/History");
@@ -82,20 +82,37 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       const [{ getRestConfig }, { listOptions }, prices] = await Promise.all([
         import("../lib/db/rest"),
         import("../lib/db/options"),
-        path === "/settings/prices" ? import("../views/Prices").then(({ loadPrices }) => loadPrices(db, OWNER_ID)) : null,
+        path === "/settings/prices"
+          ? import("../views/Prices").then(({ loadPrices }) => loadPrices(db, OWNER_ID))
+          : null,
       ]);
-      return { view: "Settings", list, prices, rest: await getRestConfig(db, OWNER_ID), options: await listOptions(db, OWNER_ID) } as const;
+      return {
+        view: "Settings",
+        list,
+        prices,
+        rest: await getRestConfig(db, OWNER_ID),
+        options: await listOptions(db, OWNER_ID),
+      } as const;
     }
-    if (path === "/rewind" && settings.rewind_enabled && await ready()) {
+    if (path === "/rewind" && settings.rewind_enabled && (await ready())) {
       const { loadRewind } = await import("../views/Rewind");
-      const { report, spend } = await loadRewind(db, OWNER_ID, today, url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
+      const { report, spend } = await loadRewind(
+        db,
+        OWNER_ID,
+        today,
+        url.searchParams.get("year"),
+        settings.weekly_grams,
+        settings.price_tracking,
+        settings.coffee_name_enabled,
+      );
       return { view: "Rewind", report, spend } as const;
     }
     const { loadQueue } = await import("../views/Queue");
     return { view: "Queue", data: await loadQueue(db, OWNER_ID, today) } as const;
   }
   const screen = await page();
-  const settings = ("data" in screen && screen.view !== "Order" ? screen.data?.settings : null) ?? await readSettings();
+  const settings =
+    ("data" in screen && screen.view !== "Order" ? screen.data?.settings : null) ?? (await readSettings());
   let rewindOn = screen.view === "Rewind";
   if (screen.view === "Settings") rewindOn = await ready();
   else if (screen.view === "Stats") rewindOn = screen.data.showRewind;

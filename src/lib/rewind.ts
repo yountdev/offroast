@@ -182,6 +182,7 @@ export function rewindYearFor(today: string): number {
   return month === 1 ? year - 1 : year;
 }
 
+/** @internal */
 export function pastRewindYears(allBags: readonly Pick<Bag, "roast_date" | "created_at">[], today: string): number[] {
   const match = ISO_PREFIX.exec(today);
   const currentYear = match ? Number(match[1]) : new Date().getFullYear();
@@ -259,9 +260,7 @@ function rankTags(
       map.set(tag.id, prev);
     }
   }
-  const sorted = [...map.values()].sort(
-    (a, b) => b.bags - a.bags || compareBaseText(a.name, b.name),
-  );
+  const sorted = [...map.values()].sort((a, b) => b.bags - a.bags || compareBaseText(a.name, b.name));
   return { unique: sorted.length, top: sorted.slice(0, limit) };
 }
 
@@ -411,9 +410,7 @@ export function buildRewind(
       .filter((d) => d.bags >= 2)
       .sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.date.localeCompare(b.date))[0] ?? null;
   const peakMonth =
-    totalBags > 0
-      ? [...months].sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.month - b.month)[0]
-      : null;
+    totalBags > 0 ? [...months].sort((a, b) => b.bags - a.bags || b.grams - a.grams || a.month - b.month)[0] : null;
 
   const roasters = rankEntities(bags, (b) => b.roaster, 5);
   const roasterBagCounts = new Map<number, number>();
@@ -494,9 +491,7 @@ export function buildRewind(
       }
     }
   }
-  const allNotesSorted = [...noteMap.values()].sort(
-    (a, b) => b.bags - a.bags || compareBaseText(a.name, b.name),
-  );
+  const allNotesSorted = [...noteMap.values()].sort((a, b) => b.bags - a.bags || compareBaseText(a.name, b.name));
   const topNotes = allNotesSorted.slice(0, 10);
 
   const familyEntriesRaw = [...familyBagSets.entries()]
@@ -544,9 +539,7 @@ export function buildRewind(
   const topDecafMethod =
     [...decafMethods.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
   const avgDaysRested =
-    restedValues.length >= 2
-      ? Math.round(restedValues.reduce((sum, v) => sum + v, 0) / restedValues.length)
-      : null;
+    restedValues.length >= 2 ? Math.round(restedValues.reduce((sum, v) => sum + v, 0) / restedValues.length) : null;
 
   const byDate = [...bags]
     .map((bag) => ({ bag, date: bagAnchorDate(bag) ?? "" }))
@@ -565,7 +558,9 @@ export function buildRewind(
 
   const avgBagG = bags.length > 1 ? bags.reduce((n, b) => n + b.amount_g, 0) / bags.length : null;
   const versusAvgG = (g: number, word: "above" | "below") =>
-    avgBagG !== null && Math.round(Math.abs(g - avgBagG)) > 0 ? `${formatGrams(Math.round(Math.abs(g - avgBagG)))} ${word} average` : "";
+    avgBagG !== null && Math.round(Math.abs(g - avgBagG)) > 0
+      ? `${formatGrams(Math.round(Math.abs(g - avgBagG)))} ${word} average`
+      : "";
 
   const noted = bags.filter((b) => b.tasting_notes.length > 0);
   const avgNotes = noted.length ? noted.reduce((n, b) => n + b.tasting_notes.length, 0) / noted.length : 0;
@@ -579,9 +574,7 @@ export function buildRewind(
     .map((bag) => ({ bag, days: patience(bag) }))
     .filter((x): x is { bag: Bag; days: number } => x.days !== null && x.days > 0);
   const avgPatience = patient.length > 1 ? patient.reduce((n, x) => n + x.days, 0) / patient.length : null;
-  const longestRested =
-    [...patient]
-      .sort((a, b) => b.days - a.days || a.bag.id - b.bag.id)[0] ?? null;
+  const longestRested = [...patient].sort((a, b) => b.days - a.days || a.bag.id - b.bag.id)[0] ?? null;
 
   const deepestFreeze =
     [...bags]
@@ -806,10 +799,12 @@ function pickReceiptNotes(notes: RankedNote[], limit: number): RankedNote[] {
 export function buildRewindReceipt(report: RewindReport, spendCents: number | null = null): RewindReceipt {
   const first = report.highlights.firstBag?.date;
   const last = report.highlights.latestBag?.date;
-  const count = (n: number, one: string, many: string) => (n > 0 ? [{ qty: n.toLocaleString("en-US"), label: n === 1 ? one : many }] : []);
+  const count = (n: number, one: string, many: string) =>
+    n > 0 ? [{ qty: n.toLocaleString("en-US"), label: n === 1 ? one : many }] : [];
   return {
     lead: report.totalBags < 3 ? `Your ${report.year} so far` : `If your ${report.year} were a single bag`,
-    range: first && last && first !== last ? `${formatDate(first).replace(/,\s*\d{4}$/, "")} to ${formatDate(last)}` : null,
+    range:
+      first && last && first !== last ? `${formatDate(first).replace(/,\s*\d{4}$/, "")} to ${formatDate(last)}` : null,
     lot: present([
       { label: "Origin", value: report.topOrigins[0]?.name },
       { label: "Process", value: report.topProcesses[0]?.name },

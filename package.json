@@ -12,8 +12,13 @@
     "preview": "cf build && astro preview",
     "types": "cf workers types",
     "check": "cf workers types && astro check && tsc --noEmit",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "lint:unused": "knip --strict",
     "test": "vitest run --passWithNoTests",
     "changelog:draft": "node scripts/changelog-draft.mjs",
+    "prepare": "node -e \"if (!process.env.CI && !process.env.npm_config_omit?.split(' ').includes('dev')) require('node:child_process').execFileSync(process.execPath, [require.resolve('lefthook'), 'install'], { stdio: 'inherit' })\"",
     "deploy": "cf deploy"
   },
   "dependencies": {
@@ -31,6 +36,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@biomejs/biome": "^2.6.12",
     "@cloudflare/vite-plugin": "^2.0.0",
     "@iconify-json/ph": "^1.2.2",
     "@iconify/tailwind4": "^1.2.3",
@@ -42,12 +48,15 @@
     "cf": "^1.4.0",
     "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
+    "knip": "^6.59.0",
+    "lefthook": "^2.3.3",
     "miniflare": "^5.20261217.1",
     "playwright": "^1.66.1",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   },
   "overrides": {
     "css-select": "^7.0.0",
@@ -56,6 +65,7 @@
   "allowScripts": {
     "esbuild": true,
     "workerd": true,
-    "fsevents": false
+    "fsevents": false,
+    "lefthook": false
   }
 }

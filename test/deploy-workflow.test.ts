@@ -1,0 +1,154 @@
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { describe, expect, it } from "vitest";
+import { DATABASE_ID } from "../cloudflare.config";
+
+const run = promisify(execFile);
+const workflow = await readFile(".github/workflows/deploy.yml", "utf8");
+
+function extractD1CheckScript(): string {
+  const match = workflow.match(/- name: Check the D1 database[\s\S]*?node -e '\n([\s\S]*?)\n          '/);
+  if (!match) throw new Error("Could not find inline node script in Check the D1 database step");
+  return match[1];
+}
+
+async function writeFixture(
+  dir: string,
+  overrides: {
+    dbId?: string;
+    backupDbId?: string;
+    backupDatabaseIdVar?: string | null;
+    backupIsPreview?: boolean;
+    omitBackupBundle?: boolean;
+  } = {},
+) {
+  const dbId = overrides.dbId ?? DATABASE_ID;
+  await writeFile(join(dir, "database.json"), JSON.stringify({ uuid: dbId, name: "offroast" }));
+
+  const mainRoot = join(dir, ".cloudflare/output/v1");
+  await mkdir(join(mainRoot, "workers/default/bundle"), { recursive: true });
+  await writeFile(
+    join(mainRoot, "config.json"),
+    JSON.stringify({ buildContext: { isPreview: false, mode: "production" } }),
+  );
+  await writeFile(
+    join(mainRoot, "workers/default/worker.config.json"),
+    JSON.stringify({
+      name: "offroast",
+      env: { DB: { type: "d1", name: "offroast", id: dbId } },
+      manifest: { type: "partial", mainModule: "entry.mjs", modules: {} },
+    }),
+  );
+  await writeFile(join(mainRoot, "workers/default/bundle/entry.mjs"), "export default {};\n");
+
+  const backupRoot = join(dir, "workers/backup/.cloudflare/output/v1");
+  await mkdir(join(backupRoot, "workers/default/bundle"), { recursive: true });
+  await writeFile(
+    join(backupRoot, "config.json"),
+    JSON.stringify({ buildContext: { isPreview: overrides.backupIsPreview ?? false, mode: "production" } }),
+  );
+  await writeFile(
+    join(backupRoot, "workers/default/worker.config.json"),
+    JSON.stringify({
+      name: "offroast-backup",
+      env: {
+        DATABASE_ID:
+          overrides.backupDatabaseIdVar === null
+            ? undefined
+            : { type: "text", value: overrides.backupDatabaseIdVar ?? dbId },
+        DB: { type: "d1", name: "offroast", id: overrides.backupDbId ?? dbId },
+      },
+      manifest: { type: "partial", mainModule: "index.js", modules: {} },
+    }),
+  );
+  if (!overrides.omitBackupBundle) {
+    await writeFile(join(backupRoot, "workers/default/bundle/index.js"), "export default {};\n");
+  }
+}
+
+describe("deploy workflow", () => {
+  it("pre-builds and verifies both workers before D1 checks, migrations, and deploys", () => {
+    const orderedMarkers = [
+      "name: Stop if main has moved on",
+      "name: Configure production domain and email",
+      "run: npm run build",
+      "node scripts/check-live-build.mjs",
+      "run: npm run build --prefix workers/backup",
+      "name: Check the D1 database",
+      "name: Record a D1 restore point",
+      "name: Fill in the owner's address",
+      'npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations',
+      "run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}",
+      "working-directory: workers/backup",
+    ];
+
+    let previousIndex = -1;
+    for (const marker of orderedMarkers) {
+      const index = workflow.indexOf(marker, previousIndex + 1);
+      expect(index, `expected "${marker}" after index ${previousIndex}`).toBeGreaterThan(previousIndex);
+      previousIndex = index;
+    }
+
+    const prebuiltDeploys =
+      workflow.match(/npx cf deploy --prebuilt \$\{\{ inputs\.force && '--force' \|\| '' \}\}/g) ?? [];
+    expect(prebuiltDeploys).toHaveLength(2);
+    expect(workflow).toContain("cancel-in-progress: false");
+    expect(workflow).not.toContain("continue-on-error: true");
+  });
+
+  it("verifies both prebuilt workers and writes both results to GITHUB_STEP_SUMMARY", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "deploy-verify-"));
+    try {
+      await writeFixture(dir);
+      const summaryPath = join(dir, "summary.md");
+      await writeFile(summaryPath, "");
+
+      await run(process.execPath, ["-e", extractD1CheckScript()], {
+        cwd: dir,
+        env: { ...process.env, D1_DATABASE_ID: DATABASE_ID, GITHUB_STEP_SUMMARY: summaryPath },
+      });
+
+      const summary = await readFile(summaryPath, "utf8");
+      expect(summary).toContain(`Verified prebuilt Worker: offroast -> D1 offroast (\`${DATABASE_ID}\`)`);
+      expect(summary).toContain(`Verified prebuilt Worker: offroast-backup -> D1 offroast (\`${DATABASE_ID}\`)`);
+      expect(summary).toContain(`Verified D1 database: offroast (\`${DATABASE_ID}\`)`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    [
+      "mismatched backup DB binding",
+      { backupDbId: "00000000-0000-0000-0000-000000000000" },
+      "offroast-backup binds DB to",
+    ],
+    [
+      "mismatched backup DATABASE_ID",
+      { backupDatabaseIdVar: "00000000-0000-0000-0000-000000000000" },
+      "offroast-backup sets DATABASE_ID to",
+    ],
+    ["missing backup DATABASE_ID", { backupDatabaseIdVar: null }, "offroast-backup sets DATABASE_ID to undefined"],
+    ["missing backup prebuilt bundle", { omitBackupBundle: true }, "offroast-backup missing prebuilt bundle"],
+    ["preview backup build", { backupIsPreview: true }, "offroast-backup expected a production build"],
+  ])("fails verification on %s", async (_label, overrides, expectedError) => {
+    const dir = await mkdtemp(join(tmpdir(), "deploy-verify-fail-"));
+    try {
+      await writeFixture(dir, overrides);
+      const summaryPath = join(dir, "summary.md");
+      await writeFile(summaryPath, "");
+
+      await expect(
+        run(process.execPath, ["-e", extractD1CheckScript()], {
+          cwd: dir,
+          env: { ...process.env, D1_DATABASE_ID: DATABASE_ID, GITHUB_STEP_SUMMARY: summaryPath },
+        }),
+      ).rejects.toThrow(expectedError);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

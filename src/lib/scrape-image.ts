@@ -25,7 +25,8 @@ const PRIVATE_HOST = /^\[|^[\d.]+$|^[^.]+$|\.(?:local|localhost|internal|lan|hom
 export function isSafePublicUrl(raw: string): URL | null {
   try {
     const url = new URL(raw);
-    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.port || url.username || url.password) return null;
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.port || url.username || url.password)
+      return null;
     if (PRIVATE_HOST.test(url.hostname.replace(/\.$/, ""))) return null;
     return url;
   } catch {
@@ -34,7 +35,12 @@ export function isSafePublicUrl(raw: string): URL | null {
 }
 
 const unescapeHtml = (s: string) =>
-  s.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+  s
+    .replaceAll("&amp;", "&")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">");
 
 function parseAttrs(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -54,7 +60,8 @@ function collectJsonLdImages(node: unknown, out: string[]) {
   const obj = node as Record<string, unknown>;
   const type = obj["@type"];
   const isProduct =
-    type === "Product" || (Array.isArray(type) && type.some((t) => typeof t === "string" && t.toLowerCase() === "product"));
+    type === "Product" ||
+    (Array.isArray(type) && type.some((t) => typeof t === "string" && t.toLowerCase() === "product"));
   if (isProduct && obj.image) {
     const imgs = Array.isArray(obj.image) ? obj.image : [obj.image];
     for (const img of imgs) {
@@ -67,7 +74,8 @@ function collectJsonLdImages(node: unknown, out: string[]) {
   if (obj["@graph"]) collectJsonLdImages(obj["@graph"], out);
 }
 
-const SKIP_IMG = /(?:logo|icon|favicon|sprite|badge|avatar|spinner|placeholder|payment|visa|mastercard|amex|paypal|shop-pay|\.svg(?:\?|$))/i;
+const SKIP_IMG =
+  /(?:logo|icon|favicon|sprite|badge|avatar|spinner|placeholder|payment|visa|mastercard|amex|paypal|shop-pay|\.svg(?:\?|$))/i;
 
 function normalizeKey(u: string): string {
   try {
@@ -136,12 +144,17 @@ export function extractImageUrls(html: string, baseUrl: string): string[] {
   return out;
 }
 
+/** @internal */
 export function extractImageUrl(html: string, baseUrl: string): string | null {
   return extractImageUrls(html, baseUrl)[0] ?? null;
 }
 
 /** Fetches a public page or photo, checking every redirect the same way as the first address. */
-async function fetchPublic(raw: string, headers: Record<string, string>, timeout = TIMEOUT_MS): Promise<{ res: Response; url: string }> {
+async function fetchPublic(
+  raw: string,
+  headers: Record<string, string>,
+  timeout = TIMEOUT_MS,
+): Promise<{ res: Response; url: string }> {
   const signal = AbortSignal.timeout(timeout);
   let url = isSafePublicUrl(raw);
   for (let hops = 0; url && hops <= MAX_REDIRECTS; hops++) {
@@ -205,7 +218,8 @@ export async function storeBagImageBytes(
   }
   const bytes = stripPhotoMetadata(original, rawType);
   const usedBytes = options?.usedBytes ?? (await imageBytesUsedQuery(db, userId, bagId).first<{ n: number }>())!.n;
-  if (usedBytes + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
+  if (usedBytes + bytes.byteLength > LIMITS.imageBytes)
+    return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
   // Random, because a deleted bag keeps its photo for 30 days and its id can go to a new bag.
   const key = `users/${userId}/images/bags/${bagId}-${crypto.randomUUID()}.${ext}`;
   try {
@@ -220,11 +234,22 @@ export async function storeBagImageBytes(
         WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
           AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
     )
-    .bind(userId, bagId, key, bytes.byteLength, guard ? guard.imageKey : oldKey ?? null, LIMITS.imageBytes, ...(guard ? [guard.productUrl] : []))
+    .bind(
+      userId,
+      bagId,
+      key,
+      bytes.byteLength,
+      guard ? guard.imageKey : (oldKey ?? null),
+      LIMITS.imageBytes,
+      ...(guard ? [guard.productUrl] : []),
+    )
     .run();
   if (!updated.meta.changes) {
     await bucket.delete(key).catch(() => {});
-    return { ok: false, reason: guard ? "Bag changed while fetching photo." : "Bag or available photo storage changed. Try again." };
+    return {
+      ok: false,
+      reason: guard ? "Bag changed while fetching photo." : "Bag or available photo storage changed. Try again.",
+    };
   }
   if (oldKey && oldKey !== key) {
     const cleanup = bucket.delete(oldKey).catch(() => {});
@@ -244,7 +269,9 @@ async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
     if (!res.ok) return [];
     const body = await readCapped(res, MAX_PAGE_BYTES);
     if (!body) return [];
-    const data = JSON.parse(new TextDecoder().decode(body)) as { product?: { image?: { src?: string }; images?: { src?: string }[] } };
+    const data = JSON.parse(new TextDecoder().decode(body)) as {
+      product?: { image?: { src?: string }; images?: { src?: string }[] };
+    };
     const srcs = [data.product?.image?.src, ...(data.product?.images?.map((i) => i.src) ?? [])].filter(
       (s): s is string => Boolean(s),
     );
@@ -349,13 +376,29 @@ export async function scrapeAndStoreBagImage(
   return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey, guard);
 }
 
-export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number, oldKey?: string | null) {
-  await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(userId, bagId).run();
+export async function removeBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  oldKey?: string | null,
+) {
+  await db
+    .prepare(
+      "UPDATE bags SET image_key = NULL, image_bytes = 0, updated_at = datetime('now') WHERE user_id = ? AND id = ?",
+    )
+    .bind(userId, bagId)
+    .run();
   if (oldKey) await bucket.delete(oldKey).catch(() => {});
 }
 
 /** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */
-export function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null>;
+export function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+): Promise<R2ObjectBody | null>;
 export function readBagImage(
   bucket: R2Bucket,
   db: D1Database,
@@ -370,9 +413,16 @@ export async function readBagImage(
   bagId: number,
   onlyIf?: R2Conditional | Headers,
 ): Promise<R2ObjectBody | R2Object | null> {
-  const row = await db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ image_key: string | null }>();
+  const row = await db
+    .prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?")
+    .bind(userId, bagId)
+    .first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
   const obj = onlyIf ? await bucket.get(row.image_key, { onlyIf }) : await bucket.get(row.image_key);
-  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
+  if (!obj)
+    await db
+      .prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?")
+      .bind(userId, bagId, row.image_key)
+      .run();
   return obj;
 }

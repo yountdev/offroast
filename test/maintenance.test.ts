@@ -18,19 +18,23 @@ const untouched = (extra: object) =>
     has: (target, name) => name in target,
   }) as never;
 const ctx = { waitUntil: vi.fn() } as never;
-const visit = (path: string, env: never, init?: RequestInit) => worker.fetch(new Request(`https://a.example${path}`, init) as never, env, ctx) as Promise<Response>;
+const visit = (path: string, env: never, init?: RequestInit) =>
+  worker.fetch(new Request(`https://a.example${path}`, init) as never, env, ctx) as Promise<Response>;
 
 beforeEach(() => void handle.mockClear());
 
-test.each(["/", "/login", "/help", "/bags/1"])("%s shows the maintenance page without using the database or saved copies", async (path) => {
-  const res = await visit(path, untouched({ MAINTENANCE: "1" }), { headers: { Cookie: "__Host-session=x" } });
-  expect(res.status).toBe(503);
-  expect(res.headers.get("Retry-After")).toBe("600");
-  expect(res.headers.get("Cache-Control")).toBe("no-store");
-  expect(res.headers.has("Set-Cookie")).toBe(false);
-  expect(await res.text()).toContain("Down for maintenance");
-  expect(handle).not.toHaveBeenCalled();
-});
+test.each(["/", "/login", "/help", "/bags/1"])(
+  "%s shows the maintenance page without using the database or saved copies",
+  async (path) => {
+    const res = await visit(path, untouched({ MAINTENANCE: "1" }), { headers: { Cookie: "__Host-session=x" } });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("600");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.has("Set-Cookie")).toBe(false);
+    expect(await res.text()).toContain("Down for maintenance");
+    expect(handle).not.toHaveBeenCalled();
+  },
+);
 
 test("apps and web actions get errors they can read", async () => {
   const api = maintenanceResponse(new Request("https://a.example/api/v1/bags"));
@@ -43,9 +47,13 @@ test("apps and web actions get errors they can read", async () => {
 
 test("scheduled jobs in both Workers stop", async () => {
   const waitUntil = vi.fn();
-  for (const cron of ["0 8 * * *", "0 * * * *"]) await worker.scheduled({ cron, scheduledTime: 0 } as never, untouched({ MAINTENANCE: "1" }), { waitUntil } as never);
+  for (const cron of ["0 8 * * *", "0 * * * *"])
+    await worker.scheduled({ cron, scheduledTime: 0 } as never, untouched({ MAINTENANCE: "1" }), {
+      waitUntil,
+    } as never);
   expect(waitUntil).not.toHaveBeenCalled();
-  for (const cron of ["30 7 * * *", "15 * * * *"]) await backupWorker.scheduled({ cron, scheduledTime: 0 } as never, untouched({ MAINTENANCE: "1" }));
+  for (const cron of ["30 7 * * *", "15 * * * *"])
+    await backupWorker.scheduled({ cron, scheduledTime: 0 } as never, untouched({ MAINTENANCE: "1" }));
 });
 
 test("anything but 1 leaves the app running", async () => {
@@ -63,7 +71,13 @@ test("both Workers have the switch, and it matches", () => {
 
 test("a backup that was already running saves nothing", async () => {
   const run = async (MAINTENANCE: string) => {
-    const env = untouched({ MAINTENANCE, ACCOUNT_ID: "a", DATABASE_ID: "d", D1_EXPORT_TOKEN: "t", DUMPS: { head: async () => null } });
+    const env = untouched({
+      MAINTENANCE,
+      ACCOUNT_ID: "a",
+      DATABASE_ID: "d",
+      D1_EXPORT_TOKEN: "t",
+      DUMPS: { head: async () => null },
+    });
     const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env });
     const step = { do: async (_name: string, ...rest: unknown[]) => (rest.at(-1) as () => unknown)() };
     return flow.run({ timestamp: new Date(0) } as never, step as never);

@@ -60,7 +60,11 @@ const send = (request: Request, id = "1") =>
 
 async function declared(request: Request) {
   const body = await request.arrayBuffer();
-  return new Request(request.url, { method: "POST", body, headers: { "Content-Type": request.headers.get("Content-Type")!, "Content-Length": String(body.byteLength) } });
+  return new Request(request.url, {
+    method: "POST",
+    body,
+    headers: { "Content-Type": request.headers.get("Content-Type")!, "Content-Length": String(body.byteLength) },
+  });
 }
 
 test.each([1024, 5 * MB - 1, 5 * MB])("takes a photo of %i bytes", async (size) => {
@@ -91,7 +95,12 @@ test("stops reading an endless upload", async () => {
       c.enqueue(new Uint8Array(MB));
     },
   });
-  const request = new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body, headers: { "Content-Type": "multipart/form-data; boundary=x" }, duplex: "half" } as RequestInit);
+  const request = new Request("https://coffee.example.com/api/bags/1/image", {
+    method: "POST",
+    body,
+    headers: { "Content-Type": "multipart/form-data; boundary=x" },
+    duplex: "half",
+  } as RequestInit);
   expect((await send(request)).status).toBe(413);
   expect(sent).toBeLessThan(10 * MB);
 });
@@ -107,12 +116,7 @@ test("batches preflight D1 queries into one 4-statement batch and skips duplicat
 });
 
 test("returns 404 when the bag does not exist", async () => {
-  batch.mockResolvedValueOnce([
-    { results: [] },
-    { results: [] },
-    { results: [{ value: 1 }] },
-    { results: [{ n: 0 }] },
-  ]);
+  batch.mockResolvedValueOnce([{ results: [] }, { results: [] }, { results: [{ value: 1 }] }, { results: [{ n: 0 }] }]);
   const res = await send(photo(1024));
   expect(res.status).toBe(404);
   expect(put).not.toHaveBeenCalled();

@@ -21,8 +21,14 @@ const CLEAR_AT = 0.7;
 
 const FREE_R2 = new Set(["DeleteObject", "DeleteObjects", "DeleteBucket", "AbortMultipartUpload"]);
 const R2_READS = new Set([
-  "HeadBucket", "HeadObject", "GetObject", "UsageSummary",
-  "GetBucketEncryption", "GetBucketLocation", "GetBucketCors", "GetBucketLifecycleConfiguration",
+  "HeadBucket",
+  "HeadObject",
+  "GetObject",
+  "UsageSummary",
+  "GetBucketEncryption",
+  "GetBucketLocation",
+  "GetBucketCors",
+  "GetBucketLifecycleConfiguration",
 ]);
 
 const DAY_MS = 86_400_000;
@@ -30,7 +36,13 @@ const day = (now: number, ago: number) => new Date(now - ago * DAY_MS).toISOStri
 
 // The analytics API undercounts recent use over long ranges, so add up weeks.
 // 31 days covers any billing month, whichever day it starts on.
-const WEEKS = [[30, 24], [23, 17], [16, 10], [9, 3], [2, 0]] as const;
+const WEEKS = [
+  [30, 24],
+  [23, 17],
+  [16, 10],
+  [9, 3],
+  [2, 0],
+] as const;
 
 function usageQuery(now: number) {
   const weeks = WEEKS.map(([from, to], i) => {
@@ -92,7 +104,10 @@ export async function readUsage(
     "D1 storage": total(account.d1Storage, (g) => g.max?.databaseSizeBytes),
     "R2 storage": total(account.r2Storage, (g) => (g.max?.payloadSize ?? 0) + (g.max?.metadataSize ?? 0)),
     // Unknown operations count as writes, which have the smaller allowance.
-    "R2 writes and lists": total(r2.filter((g) => !isRead(g)), (g) => g.sum?.requests),
+    "R2 writes and lists": total(
+      r2.filter((g) => !isRead(g)),
+      (g) => g.sum?.requests,
+    ),
     "R2 reads": total(r2.filter(isRead), (g) => g.sum?.requests),
     "Emails sent": total(weekly("email"), (g) => g.count),
   };
@@ -107,12 +122,20 @@ interface State {
 const STATE_KEY = "usage_watchdog";
 
 async function loadState(db: D1Database): Promise<State> {
-  const value = await db.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?").bind(STATE_KEY).first<string>("value");
+  const value = await db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+    .bind(STATE_KEY)
+    .first<string>("value");
   return value ? (JSON.parse(value) as State) : { levels: {}, failures: 0 };
 }
 
 const setting = (db: D1Database, key: string, value: string) =>
-  db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+  db
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(key, value)
+    .run();
 
 const nextLevel = (share: number, previous: Level): Level => {
   if (share >= OVER_AT) return 2;

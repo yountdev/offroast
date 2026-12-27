@@ -200,9 +200,17 @@ describe("loadHistory and loadCollection sort modes", () => {
     expect("farms" in options).toBe(false);
     expect(options.roasters.map((r) => r.name)).toEqual(["April", "Sey"]);
     expect(options.origins.map((o) => o.name)).toEqual(["Colombia", "Ethiopia"]);
-    expect(options.tags.filter((t) => t.kind === "processing").map((t) => t.name)).toEqual(["Honey", "Natural", "Washed"]);
+    expect(options.tags.filter((t) => t.kind === "processing").map((t) => t.name)).toEqual([
+      "Honey",
+      "Natural",
+      "Washed",
+    ]);
     expect(options.tags.filter((t) => t.kind === "varietal").map((t) => t.name)).toEqual(["Pink Bourbon", "SL28"]);
-    expect(options.tags.filter((t) => t.kind === "tasting_note").map((t) => t.name)).toEqual(["Bergamot", "Jasmine", "Peach"]);
+    expect(options.tags.filter((t) => t.kind === "tasting_note").map((t) => t.name)).toEqual([
+      "Bergamot",
+      "Jasmine",
+      "Peach",
+    ]);
     // "huila" (2) beats "Huila" (1) by frequency.
     expect(options.regions).toEqual([{ name: "huila", bags: 3 }]);
     // "El Paraiso" (1) ties "el paraiso" (1); binary order favors capital "El Paraiso".
@@ -399,7 +407,9 @@ describe("loadHistory and loadCollection sort modes", () => {
       expect(actual.filteredCount, search).toBe(expected.length);
       expect(actual.totalCount, search).toBe(all.length);
       expect(actual.totalGrams, search).toBe(expected.reduce((s, b) => s + b.amount_g, 0));
-      expect(actual.gramsOnHand, search).toBe(expected.filter((b) => b.state !== "empty").reduce((s, b) => s + b.amount_g, 0));
+      expect(actual.gramsOnHand, search).toBe(
+        expected.filter((b) => b.state !== "empty").reduce((s, b) => s + b.amount_g, 0),
+      );
     }
 
     // When show_roast_level is disabled, ?level= is ignored just like History.svelte.
@@ -452,12 +462,28 @@ describe("loadHistory and loadCollection sort modes", () => {
       local.db.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Colombia')").bind(OWNER_ID),
       local.db.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
       local.db.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Heirloom')").bind(OWNER_ID),
-      local.db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Jasmine', 'pink')").bind(OWNER_ID),
-      local.db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Bergamot', 'yellow')").bind(OWNER_ID),
+      local.db
+        .prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Jasmine', 'pink')")
+        .bind(OWNER_ID),
+      local.db
+        .prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Bergamot', 'yellow')")
+        .bind(OWNER_ID),
     ]);
-    const roasters = (await local.db.prepare("SELECT id FROM roasters WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()).results.map((r) => r.id);
-    const origins = (await local.db.prepare("SELECT id FROM origins WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()).results.map((r) => r.id);
-    const tagIds = (await local.db.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()).results.map((r) => r.id);
+    const roasters = (
+      await local.db
+        .prepare("SELECT id FROM roasters WHERE user_id = ? ORDER BY id")
+        .bind(OWNER_ID)
+        .all<{ id: number }>()
+    ).results.map((r) => r.id);
+    const origins = (
+      await local.db
+        .prepare("SELECT id FROM origins WHERE user_id = ? ORDER BY id")
+        .bind(OWNER_ID)
+        .all<{ id: number }>()
+    ).results.map((r) => r.id);
+    const tagIds = (
+      await local.db.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()
+    ).results.map((r) => r.id);
 
     const bagIds: number[] = [];
     for (let batchStart = 0; batchStart < 500; batchStart += 100) {
@@ -468,8 +494,17 @@ describe("loadHistory and loadCollection sort modes", () => {
         const day = String((i % 25) + 1).padStart(2, "0");
         stmts.push(
           local.db
-            .prepare("INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date) VALUES (?, ?, ?, ?, ?, 250, ?)")
-            .bind(OWNER_ID, `Coffee ${i}`, i % 4 === 0 ? "sealed" : "empty", roasters[i % 2], origins[i % 2], `${year}-${month}-${day}`),
+            .prepare(
+              "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date) VALUES (?, ?, ?, ?, ?, 250, ?)",
+            )
+            .bind(
+              OWNER_ID,
+              `Coffee ${i}`,
+              i % 4 === 0 ? "sealed" : "empty",
+              roasters[i % 2],
+              origins[i % 2],
+              `${year}-${month}-${day}`,
+            ),
         );
       }
       const res = await local.db.batch(stmts);
@@ -482,12 +517,18 @@ describe("loadHistory and loadCollection sort modes", () => {
         const bagId = bagIds[idx];
         for (const [pos, tagId] of tagIds.entries()) {
           childStmts.push(
-            local.db.prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id, position) VALUES (?, ?, ?, ?)").bind(OWNER_ID, bagId, tagId, pos),
+            local.db
+              .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id, position) VALUES (?, ?, ?, ?)")
+              .bind(OWNER_ID, bagId, tagId, pos),
           );
         }
         if (idx % 2 === 0) {
           childStmts.push(
-            local.db.prepare("INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, '2025-05-01', '2025-05-15', 'sealed')").bind(OWNER_ID, bagId),
+            local.db
+              .prepare(
+                "INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, '2025-05-01', '2025-05-15', 'sealed')",
+              )
+              .bind(OWNER_ID, bagId),
           );
         }
       }
@@ -505,7 +546,9 @@ describe("loadHistory and loadCollection sort modes", () => {
             if (prop === "bind") return (...args: unknown[]) => wrapStmt(target.bind(...args));
             if (prop === "all" || prop === "run") {
               return async (...args: unknown[]) => {
-                const res = await (target[prop] as (...a: unknown[]) => Promise<{ meta?: { rows_read?: number } }>)(...args);
+                const res = await (target[prop] as (...a: unknown[]) => Promise<{ meta?: { rows_read?: number } }>)(
+                  ...args,
+                );
                 addMeta(res);
                 return res;
               };
@@ -528,7 +571,15 @@ describe("loadHistory and loadCollection sort modes", () => {
           return Reflect.get(target, prop, receiver);
         },
       });
-      return { db, get rowsRead() { return rowsRead; }, reset() { rowsRead = 0; } };
+      return {
+        db,
+        get rowsRead() {
+          return rowsRead;
+        },
+        reset() {
+          rowsRead = 0;
+        },
+      };
     };
 
     const tracker = trackRowsRead(local.db);

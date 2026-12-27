@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ registerOptions: vi.fn(), register: vi.fn(), deletePasskey: vi.fn() }));
 vi.mock("astro:actions", () => ({ actions: { auth } }));
-vi.mock("@simplewebauthn/browser", () => ({ browserSupportsWebAuthn: () => true, startRegistration: async () => ({ id: "k1" }) }));
+vi.mock("@simplewebauthn/browser", () => ({
+  browserSupportsWebAuthn: () => true,
+  startRegistration: async () => ({ id: "k1" }),
+}));
 
 import Passkeys from "../../src/components/Passkeys.svelte";
 
@@ -33,10 +36,7 @@ it("shows the account's passkey name only while there is a passkey", async () =>
 
 it("gives each passkey row Rename and Remove buttons unique accessible names", () => {
   render(Passkeys, {
-    initial: [
-      key,
-      { id: "k2", name: "iPhone", createdAt: "2026-12-24T10:00:00.000Z", lastUsedAt: null },
-    ],
+    initial: [key, { id: "k2", name: "iPhone", createdAt: "2026-12-24T10:00:00.000Z", lastUsedAt: null }],
     accountName: "Off Roast 7KQ2",
   });
 

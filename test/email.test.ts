@@ -36,7 +36,11 @@ describe.each(Object.entries(ALL))("%s email", (_, message) => {
   it("has at most one button and loads only our own pictures", () => {
     expect(html.match(/class="button-text"/g)?.length ?? 0).toBe(message.action ? 1 : 0);
     expect([...html.matchAll(/(?:src|srcset)="([^"]*)"/g)].map((m) => m[1])).toEqual(
-      ["logo/wordmark-email-dark", "logo/wordmark-email", ...(message.sunset ? ["sunset-email-dark", "sunset-email"] : [])].map((name) => `${ORIGIN}/brand/${name}.svg`),
+      [
+        "logo/wordmark-email-dark",
+        "logo/wordmark-email",
+        ...(message.sunset ? ["sunset-email-dark", "sunset-email"] : []),
+      ].map((name) => `${ORIGIN}/brand/${name}.svg`),
     );
     expect(html).not.toMatch(/<script|<link|url\(|@import/i);
     expect(html).not.toMatch(/display:\s*none|visibility:\s*hidden|font-size:0[^<]*>[^<&]/i);
@@ -79,8 +83,12 @@ it("gives addresses the color of the text around them", () => {
       expect(link).toContain(`color:${color};`);
     }
   }
-  expect(render(ALL.signInLink!, ORIGIN).html).toMatch(/Sent to <a class="muted" href="mailto:person@example\.com" style="color:#\w+;text-decoration:none">person@example\.com<\/a>\.<\/p>/);
-  expect(render(ALL.oldAddress!, ORIGIN).html).toMatch(/email <a class="muted" href="mailto:[^"]+" style="color:#\w+;text-decoration:underline">/);
+  expect(render(ALL.signInLink!, ORIGIN).html).toMatch(
+    /Sent to <a class="muted" href="mailto:person@example\.com" style="color:#\w+;text-decoration:none">person@example\.com<\/a>\.<\/p>/,
+  );
+  expect(render(ALL.oldAddress!, ORIGIN).html).toMatch(
+    /email <a class="muted" href="mailto:[^"]+" style="color:#\w+;text-decoration:underline">/,
+  );
 });
 
 it("keeps unusual addresses intact", () => {
@@ -96,7 +104,12 @@ it("escapes text typed by people", () => {
 });
 
 it("keeps the sunset to sign-in and sign-up", () => {
-  expect(Object.keys(ALL).filter((name) => ALL[name]!.sunset)).toEqual(["signInLink", "signUpLink", "signInCode", "signUpCode"]);
+  expect(Object.keys(ALL).filter((name) => ALL[name]!.sunset)).toEqual([
+    "signInLink",
+    "signUpLink",
+    "signInCode",
+    "signUpCode",
+  ]);
 });
 
 it("links to pictures that stand on their own", () => {

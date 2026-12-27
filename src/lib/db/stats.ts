@@ -26,7 +26,18 @@ export interface Settings {
   keyboard_shortcuts_enabled: boolean;
 }
 
-const DEFAULTS: Settings = { weekly_grams: 200, other_threshold: 2, show_roast_level: true, rewind_dismissed: 0, rewind_enabled: true, price_tracking: false, agtron_enabled: false, up_next_enabled: true, coffee_name_enabled: true, keyboard_shortcuts_enabled: true };
+const DEFAULTS: Settings = {
+  weekly_grams: 200,
+  other_threshold: 2,
+  show_roast_level: true,
+  rewind_dismissed: 0,
+  rewind_enabled: true,
+  price_tracking: false,
+  agtron_enabled: false,
+  up_next_enabled: true,
+  coffee_name_enabled: true,
+  keyboard_shortcuts_enabled: true,
+};
 
 export const settingsQuery = (db: D1Database, userId: number) =>
   db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId);
@@ -39,8 +50,21 @@ export async function getSettings(db: D1Database, userId: number): Promise<Setti
 export function parseSettings(results: { key: string; value: string }[]): Settings {
   const settings = { ...DEFAULTS };
   for (const { key, value } of results) {
-    if (key === "show_roast_level" || key === "rewind_enabled" || key === "price_tracking" || key === "agtron_enabled" || key === "up_next_enabled" || key === "coffee_name_enabled" || key === "keyboard_shortcuts_enabled") settings[key] = value === "1";
-    else if ((key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") && Number.isFinite(Number(value))) settings[key] = Number(value);
+    if (
+      key === "show_roast_level" ||
+      key === "rewind_enabled" ||
+      key === "price_tracking" ||
+      key === "agtron_enabled" ||
+      key === "up_next_enabled" ||
+      key === "coffee_name_enabled" ||
+      key === "keyboard_shortcuts_enabled"
+    )
+      settings[key] = value === "1";
+    else if (
+      (key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") &&
+      Number.isFinite(Number(value))
+    )
+      settings[key] = Number(value);
   }
   return settings;
 }
@@ -72,7 +96,9 @@ export async function updateSettings(db: D1Database, userId: number, patch: Sett
     await db.batch(
       entries.map(([key, value]) =>
         db
-          .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+          .prepare(
+            "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+          )
           .bind(userId, key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
       ),
     );
@@ -272,7 +298,9 @@ function buildRegionsAndProducers(
     label: r.origin && regionRows.some((o) => o !== r && sameText(o.name, r.name)) ? `${r.name}, ${r.origin}` : r.name,
   }));
 
-  const rawProducers = [...producerCounts].map(([name, bags]) => ({ name, bags })).sort((a, b) => compareBinary(a.name, b.name));
+  const rawProducers = [...producerCounts]
+    .map(([name, bags]) => ({ name, bags }))
+    .sort((a, b) => compareBinary(a.name, b.name));
   const producers = mergeSpellings(rawProducers).sort(byCount);
 
   return { regions, producers };
@@ -301,7 +329,9 @@ function tagStatsStatements(db: D1Database, userId: number): D1PreparedStatement
 function buildTagStats([originsRes, tagsRes, textRes]: D1Result[]): TagStats {
   const origins = originsRes.results as unknown as NamedCount[];
   const originById = new Map(origins.map((o) => [o.id, o.name]));
-  const { processes, varieties, families, unclassifiedNotes } = parseTagStatRows(tagsRes.results as unknown as TagStatRow[]);
+  const { processes, varieties, families, unclassifiedNotes } = parseTagStatRows(
+    tagsRes.results as unknown as TagStatRow[],
+  );
   const { regions, producers } = buildRegionsAndProducers(
     textRes.results as unknown as { region: string | null; origin_id: number | null; producer: string | null }[],
     originById,
@@ -318,6 +348,7 @@ function buildTagStats([originsRes, tagsRes, textRes]: D1Result[]): TagStats {
   };
 }
 
+/** @internal */
 export async function getTagStats(db: D1Database, userId: number): Promise<TagStats> {
   return buildTagStats(await db.batch(tagStatsStatements(db, userId)));
 }
@@ -353,11 +384,19 @@ export function runwayWeeks(grams: number, weeklyGrams: number) {
   return Math.round((grams / weeklyGrams) * 10) / 10;
 }
 
-export async function getStats(db: D1Database, userId: number, settingsPromise: Promise<Settings> = getSettings(db, userId)): Promise<Stats> {
+export async function getStats(
+  db: D1Database,
+  userId: number,
+  settingsPromise: Promise<Settings> = getSettings(db, userId),
+): Promise<Stats> {
   const [settings, [onHand, perRoaster]] = await Promise.all([
     settingsPromise,
     db.batch([
-      db.prepare(`SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE user_id = ? AND ${onHandStateSql()}`).bind(userId),
+      db
+        .prepare(
+          `SELECT coalesce(sum(amount_g), 0) AS grams, count(*) AS bags FROM bags WHERE user_id = ? AND ${onHandStateSql()}`,
+        )
+        .bind(userId),
       roasterStatsStatement(db, userId),
     ]),
   ]);
@@ -413,11 +452,18 @@ export function statsPageStatements(db: D1Database, userId: number) {
   ];
 }
 
-export function buildStatsPage([settingsRes, bagsRes, roastersRes, originsRes, freezesRes, tagsRes]: D1Result[], today: string): StatsPageData {
+export function buildStatsPage(
+  [settingsRes, bagsRes, roastersRes, originsRes, freezesRes, tagsRes]: D1Result[],
+  today: string,
+): StatsPageData {
   const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
   const bags = bagsRes.results as unknown as StatsBagRow[];
-  const roasterById = new Map((roastersRes.results as unknown as { id: number; name: string }[]).map((r) => [r.id, r.name]));
-  const originById = new Map((originsRes.results as unknown as { id: number; name: string }[]).map((o) => [o.id, o.name]));
+  const roasterById = new Map(
+    (roastersRes.results as unknown as { id: number; name: string }[]).map((r) => [r.id, r.name]),
+  );
+  const originById = new Map(
+    (originsRes.results as unknown as { id: number; name: string }[]).map((o) => [o.id, o.name]),
+  );
 
   const stateCounts = emptyCounts();
   const roastLevelCounts: RoastLevelCounts = {

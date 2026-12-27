@@ -22,7 +22,8 @@ afterAll(() => d1?.dispose());
 beforeEach(() => db().prepare("DELETE FROM login_tokens").run());
 
 const OWNER = { email: "owner@example.com", purpose: "signin", inviteHash: null } as const;
-const issue = async (browser = "browser-a", now = T0, codeTtl?: number) => (await issueLoginToken(db(), OWNER, browser, now, codeTtl))!;
+const issue = async (browser = "browser-a", now = T0, codeTtl?: number) =>
+  (await issueLoginToken(db(), OWNER, browser, now, codeTtl))!;
 
 describe("email sign-in", () => {
   it("signs in when the link opens in the browser that asked", async () => {
@@ -47,7 +48,9 @@ describe("email sign-in", () => {
   it("creates the code with the link and lets the asking browser sign in once", async () => {
     const { token, code } = await issue();
     expect(await redeemLoginCode(db(), code, "browser-b", T0)).toBe("expired");
-    expect(await redeemLoginCode(db(), `${code.slice(0, 4).toLowerCase()}-${code.slice(4)}`, "browser-a", T0 + MIN)).toEqual(OWNER);
+    expect(
+      await redeemLoginCode(db(), `${code.slice(0, 4).toLowerCase()}-${code.slice(4)}`, "browser-a", T0 + MIN),
+    ).toEqual(OWNER);
     expect(await redeemLoginCode(db(), code, "browser-a", T0 + MIN)).toBe("expired");
     expect(await consumeLoginToken(db(), token, "browser-a", T0 + MIN)).toBeNull();
   });
@@ -59,7 +62,9 @@ describe("email sign-in", () => {
 
     // Exhaust the newest code; the first code must still stay dead.
     for (let i = 0; i < 5; i++) {
-      expect(await redeemLoginCode(db(), "ZZZZZZZZ" === second.code ? "YYYYYYYY" : "ZZZZZZZZ", "browser-a", T0 + 3000)).toBe("wrong");
+      expect(
+        await redeemLoginCode(db(), "ZZZZZZZZ" === second.code ? "YYYYYYYY" : "ZZZZZZZZ", "browser-a", T0 + 3000),
+      ).toBe("wrong");
     }
     expect(await redeemLoginCode(db(), second.code, "browser-a", T0 + 3000)).toBe("expired");
     expect(await redeemLoginCode(db(), first.code, "browser-a", T0 + 3000)).toBe("expired");
@@ -71,7 +76,8 @@ describe("email sign-in", () => {
 
   it("locks the code after 5 wrong tries", async () => {
     const { code } = await issue();
-    for (let i = 0; i < 5; i++) expect(await redeemLoginCode(db(), "ZZZZZZZZ" === code ? "YYYYYYYY" : "ZZZZZZZZ", "browser-a", T0)).toBe("wrong");
+    for (let i = 0; i < 5; i++)
+      expect(await redeemLoginCode(db(), "ZZZZZZZZ" === code ? "YYYYYYYY" : "ZZZZZZZZ", "browser-a", T0)).toBe("wrong");
     expect(await redeemLoginCode(db(), code, "browser-a", T0)).toBe("expired");
   });
 

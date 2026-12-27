@@ -10,7 +10,9 @@ const READ_ACTIONS = new Set(["get", "list", "rest", "orders", "getOrder", "subs
 type Definitions = typeof import("../actions/definitions").definitions;
 type DefinitionEntry = {
   input?: {
-    safeParse: (value: unknown) => { success: true; data: unknown } | { success: false; error: { issues: { message: string }[] } };
+    safeParse: (
+      value: unknown,
+    ) => { success: true; data: unknown } | { success: false; error: { issues: { message: string }[] } };
   };
   handler: (input: never, ctx: DataContext) => Promise<unknown>;
 };
@@ -57,7 +59,10 @@ export function connect(
                     listUrls: unavailable,
                     storeFromUrl: unavailable,
                     async remove(db, userId, id, photoKey) {
-                      await db.prepare("UPDATE bags SET image_key=NULL WHERE user_id=? AND id=?").bind(userId, id).run();
+                      await db
+                        .prepare("UPDATE bags SET image_key=NULL WHERE user_id=? AND id=?")
+                        .bind(userId, id)
+                        .run();
                       if (photoKey) await remove(photoKey);
                     },
                   },

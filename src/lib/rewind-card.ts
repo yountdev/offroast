@@ -29,7 +29,10 @@ async function loadWordmark(height: number): Promise<HTMLImageElement | null> {
   try {
     const res = await fetch(WORDMARK);
     if (!res.ok) return null;
-    const svg = (await res.text()).replace("<svg ", `<svg width="${Math.round(height * WORDMARK_RATIO)}" height="${height}" `);
+    const svg = (await res.text()).replace(
+      "<svg ",
+      `<svg width="${Math.round(height * WORDMARK_RATIO)}" height="${height}" `,
+    );
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     try {
       const img = new Image();
@@ -116,7 +119,15 @@ function wrapWords(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 }
 
 /** Draws a label and a right-aligned value that wraps onto extra lines; returns how many extra lines it used. */
-function receiptLine(ctx: CanvasRenderingContext2D, label: string, value: string, x: number, y: number, w: number, lineH: number): number {
+function receiptLine(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  value: string,
+  x: number,
+  y: number,
+  w: number,
+  lineH: number,
+): number {
   ctx.fillStyle = LIGHT_HEX.ink;
   ctx.font = `400 28px ${MONO}`;
   const left = label.toUpperCase();
@@ -126,7 +137,9 @@ function receiptLine(ctx: CanvasRenderingContext2D, label: string, value: string
   ctx.textAlign = "right";
   const fits = ctx.measureText(value).width <= w - leftW - 36;
   const lines = fits ? [value] : wrapWords(ctx, value, w - leftW - 36).slice(0, 2);
-  lines.forEach((l, n) => ctx.fillText(l, x + w, y + n * lineH));
+  lines.forEach((l, n) => {
+    ctx.fillText(l, x + w, y + n * lineH);
+  });
   ctx.textAlign = "left";
   return lines.length - 1;
 }
@@ -245,7 +258,10 @@ function paintReceipt(
 
   if (receipt.items.length > 0) {
     ctx.font = `400 34px ${MONO}`;
-    const qtyW = Math.max(ctx.measureText("QTY").width, ...receipt.items.map((item) => ctx.measureText(item.qty).width));
+    const qtyW = Math.max(
+      ctx.measureText("QTY").width,
+      ...receipt.items.map((item) => ctx.measureText(item.qty).width),
+    );
     const gap = ctx.measureText("   ").width;
     y += LINE;
     ctx.fillStyle = muted;
@@ -297,7 +313,8 @@ function paintReceipt(
     const barGap = 2;
     const monthGap = 9;
     const bars = receipt.barcode.groups.flatMap((g) => g.bars);
-    const gaps = (bars.length - receipt.barcode.groups.length) * barGap + (receipt.barcode.groups.length - 1) * monthGap;
+    const gaps =
+      (bars.length - receipt.barcode.groups.length) * barGap + (receipt.barcode.groups.length - 1) * monthGap;
     const weightTotal = bars.reduce((n, b) => n + b.weight, 0);
     const unit = Math.min(9, Math.max(0, w - gaps) / weightTotal);
     let bx = x + (w - (weightTotal * unit + gaps)) / 2;
@@ -378,7 +395,6 @@ export function canShareRewindCard(): boolean {
     return false;
   }
 }
-
 
 export async function downloadRewindCardPng(report: RewindReport, spendCents: number | null = null): Promise<void> {
   const blob = await renderRewindCardBlob(report, spendCents);

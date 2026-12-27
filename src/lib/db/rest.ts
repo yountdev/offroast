@@ -20,11 +20,18 @@ export interface RestSettings extends RestConfig {
 export function parseSettingsAndRest(rows: { key: string; value: string }[]): { settings: Settings; rest: RestConfig } {
   const settings = parseSettings(rows);
   const setting = new Map(rows.map((r) => [r.key, r.value]));
-  const rest = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
+  const rest = parseRestConfig(
+    setting.get(REST_KEYS.windows),
+    setting.get(REST_KEYS.decaf),
+    setting.get(REST_KEYS.enabled),
+  );
   return { settings, rest };
 }
 
-export async function getSettingsAndRest(db: D1Database, userId: number): Promise<{ settings: Settings; rest: RestConfig }> {
+export async function getSettingsAndRest(
+  db: D1Database,
+  userId: number,
+): Promise<{ settings: Settings; rest: RestConfig }> {
   const { results } = await settingsQuery(db, userId).all<{ key: string; value: string }>();
   return parseSettingsAndRest(results);
 }
@@ -55,7 +62,8 @@ export async function getRestSettings(db: D1Database, userId: number): Promise<R
 }
 
 export async function saveRestConfig(db: D1Database, userId: number, patch: RestSettingsUpdate): Promise<RestConfig> {
-  const upsert = "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value";
+  const upsert =
+    "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value";
   await db.batch([
     db.prepare(upsert).bind(userId, REST_KEYS.windows, JSON.stringify(patch.windows)),
     db.prepare(upsert).bind(userId, REST_KEYS.decaf, JSON.stringify(patch.decaf)),
@@ -64,18 +72,26 @@ export async function saveRestConfig(db: D1Database, userId: number, patch: Rest
 }
 
 export async function resetRestConfig(db: D1Database, userId: number): Promise<RestConfig> {
-  await db.prepare("DELETE FROM settings WHERE user_id = ? AND key IN (?, ?)").bind(userId, REST_KEYS.windows, REST_KEYS.decaf).run();
+  await db
+    .prepare("DELETE FROM settings WHERE user_id = ? AND key IN (?, ?)")
+    .bind(userId, REST_KEYS.windows, REST_KEYS.decaf)
+    .run();
   return getRestConfig(db, userId);
 }
 
 export async function setRestEnabled(db: D1Database, userId: number, enabled: boolean): Promise<void> {
   await db
-    .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
     .bind(userId, REST_KEYS.enabled, enabled ? "1" : "0")
     .run();
 }
 
 export async function setRoasterRest(db: D1Database, userId: number, id: number, days: number | null): Promise<void> {
-  const res = await db.prepare("UPDATE roasters SET rest_min_days = ? WHERE user_id = ? AND id = ?").bind(days, userId, id).run();
+  const res = await db
+    .prepare("UPDATE roasters SET rest_min_days = ? WHERE user_id = ? AND id = ?")
+    .bind(days, userId, id)
+    .run();
   if (!res.meta.changes) throw notFound("Roaster");
 }

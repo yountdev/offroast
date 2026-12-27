@@ -33,10 +33,24 @@ export interface OperatorAlert {
 }
 
 export type LiveActivityContent =
-  | { title: string; subtitle?: string; type: "segmented_progress"; current_step: number; number_of_steps: number; color?: string }
+  | {
+      title: string;
+      subtitle?: string;
+      type: "segmented_progress";
+      current_step: number;
+      number_of_steps: number;
+      color?: string;
+    }
   | { title: string; subtitle?: string; type: "progress"; percentage: number; color?: string }
   | { title: string; subtitle?: string; type: "metrics"; metrics: { label: string; value: number; unit?: string }[] }
-  | { title: string; subtitle?: string; type: "timer"; duration_seconds?: number; counts_down?: boolean; color?: string };
+  | {
+      title: string;
+      subtitle?: string;
+      type: "timer";
+      duration_seconds?: number;
+      counts_down?: boolean;
+      color?: string;
+    };
 
 const API_BASE = "https://activitysmith.com/api";
 const TIMEOUT_MS = 5_000;
@@ -164,8 +178,12 @@ export async function notifyNewMember(
 ): Promise<boolean> {
   if (!apiKey(env)) return false;
   const [usersRow, modeRow] = await Promise.all([
-    env.DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>().catch(() => null),
-    env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'signup_mode'").first<{ value: string }>().catch(() => null),
+    env.DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0")
+      .first<{ n: number }>()
+      .catch(() => null),
+    env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'signup_mode'")
+      .first<{ value: string }>()
+      .catch(() => null),
   ]);
   const count = usersRow?.n;
   const signupMode = modeRow?.value ?? "closed";
@@ -202,13 +220,12 @@ export async function notifyOperatorOnce(
   const settingKey = `operator_alert:${key}`;
   const cutoff = new Date(now - ALERT_COOLDOWN_MS).toISOString();
   const stamp = new Date(now).toISOString();
-  const row = await env.DB
-    .prepare(
-      `INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?)
+  const row = await env.DB.prepare(
+    `INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?)
        ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value
        WHERE settings.value < ?
        RETURNING key`,
-    )
+  )
     .bind(settingKey, stamp, cutoff)
     .first<{ key: string }>()
     .catch(() => null);

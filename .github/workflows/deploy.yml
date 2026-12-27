@@ -31,6 +31,7 @@ jobs:
     needs: ci
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: production
     permissions:
       contents: read
@@ -87,18 +88,43 @@ jobs:
           # Public: it appears in the page source.
           ANALYTICS_TOKEN: 4273976cd04d49a4be32766dbf278e99
         run: npm run build
+      - name: Verify live build
+        run: |
+          node scripts/check-live-build.mjs
+          echo "Verified live build: \`offroast\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build backup worker
+        run: npm run build --prefix workers/backup
       - name: Check the D1 database
         run: |
           npx cf d1 get "$D1_DATABASE_ID" > database.json
           node -e '
             const fs = require("node:fs");
+            const path = require("node:path");
             const id = process.env.D1_DATABASE_ID;
             const db = JSON.parse(fs.readFileSync("database.json", "utf8"));
-            const app = JSON.parse(fs.readFileSync(".cloudflare/output/v1/workers/default/worker.config.json", "utf8"));
-            if (app.env.DB?.id !== id) throw new Error(`The build binds DB to ${app.env.DB?.id}, not ${id}`);
-            if (db.uuid !== id || !db.name || db.name !== app.env.DB.name) throw new Error(`Expected ${app.env.DB.name} (${id}), got ${db.name} (${db.uuid})`);
-            const { buildContext } = JSON.parse(fs.readFileSync(".cloudflare/output/v1/config.json", "utf8"));
-            if (buildContext.isPreview !== false) throw new Error("Expected a production build");
+            const workers = [
+              { expectedName: "offroast", dir: ".cloudflare/output/v1" },
+              { expectedName: "offroast-backup", dir: "workers/backup/.cloudflare/output/v1" },
+            ];
+            for (const { expectedName, dir } of workers) {
+              const worker = JSON.parse(fs.readFileSync(path.join(dir, "workers/default/worker.config.json"), "utf8"));
+              if (worker.name !== expectedName) throw new Error(`Expected worker ${expectedName}, got ${worker.name}`);
+              if (worker.env.DB?.id !== id) throw new Error(`${worker.name} binds DB to ${worker.env.DB?.id}, not ${id}`);
+              if (expectedName === "offroast-backup" && worker.env.DATABASE_ID?.value !== id) {
+                throw new Error(`${worker.name} sets DATABASE_ID to ${worker.env.DATABASE_ID?.value}, not ${id}`);
+              }
+              if (db.uuid !== id || !db.name || db.name !== worker.env.DB.name) {
+                throw new Error(`Expected ${worker.env.DB.name} (${id}), got ${db.name} (${db.uuid})`);
+              }
+              const { buildContext } = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+              if (buildContext.isPreview !== false) throw new Error(`${worker.name} expected a production build`);
+              const mainModule = worker.manifest?.mainModule;
+              const bundlePath = mainModule ? path.join(dir, "workers/default/bundle", mainModule) : "";
+              if (!bundlePath || !fs.existsSync(bundlePath) || fs.statSync(bundlePath).size === 0) {
+                throw new Error(`${worker.name} missing prebuilt bundle at ${bundlePath || "(none)"}`);
+              }
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified prebuilt Worker: ${worker.name} -> D1 ${db.name} (\`${id}\`)\n`);
+            }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
           '
       - name: Record a D1 restore point
@@ -124,5 +150,5 @@ jobs:
           '
       - run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
       - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
-      - run: npx cf deploy ${{ inputs.force && '--force' || '' }}
+      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
         working-directory: workers/backup

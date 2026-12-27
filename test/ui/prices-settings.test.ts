@@ -171,7 +171,12 @@ describe("PricesSettings delete confirmation", () => {
   });
 
   it("preserves the alignment spacer on non-deletable rows with boxes", () => {
-    render(PricesSettings, { subscriptions, orders: [boxOrder], sellers: ["Shoebox", "Airworks", "SEY"], tracking: true });
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
 
     const seyRow = screen.getByText("SEY", { selector: ".settings-row-title" }).closest("li")!;
     expect(within(seyRow).queryByRole("button", { name: /^Remove\b/ })).toBeNull();

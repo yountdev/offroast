@@ -8,13 +8,26 @@ function cloudflare(live: Phases) {
   const request = async (method: string, phase: string, body?: { rules: object[] }) => {
     if (method === "PUT") {
       puts.push(phase);
-      live[phase] = { rules: body!.rules.map((rule, i) => ({ ...rule, id: `id${i}`, ref: `id${i}`, version: "1", last_updated: "now" })) };
+      live[phase] = {
+        rules: body!.rules.map((rule, i) => ({
+          ...rule,
+          id: `id${i}`,
+          ref: `id${i}`,
+          version: "1",
+          last_updated: "now",
+        })),
+      };
     }
     return live[phase] ?? null;
   };
   return { puts, request };
 }
-const old = { ...rules.http_ratelimit[0], id: "a", version: "1", ratelimit: { ...rules.http_ratelimit[0].ratelimit, requests_per_period: 300 } };
+const old = {
+  ...rules.http_ratelimit[0],
+  id: "a",
+  version: "1",
+  ratelimit: { ...rules.http_ratelimit[0].ratelimit, requests_per_period: 300 },
+};
 
 test("check reports a difference without changing anything, and apply fixes it once", async () => {
   const { puts, request } = cloudflare({ http_ratelimit: { rules: [old] } });
@@ -31,7 +44,12 @@ test("check reports a difference without changing anything, and apply fixes it o
 });
 
 test("apply changes nothing when a live rule isn't in the file", async () => {
-  const { puts, request } = cloudflare({ http_ratelimit: { rules: [old] }, http_request_firewall_custom: { rules: [{ description: "Block one crawler", action: "block", enabled: true, expression: "true" }] } });
+  const { puts, request } = cloudflare({
+    http_ratelimit: { rules: [old] },
+    http_request_firewall_custom: {
+      rules: [{ description: "Block one crawler", action: "block", enabled: true, expression: "true" }],
+    },
+  });
   await expect(run("apply", rules, request, vi.fn())).rejects.toThrow("Block one crawler");
   expect(puts).toEqual([]);
 });

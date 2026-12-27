@@ -200,7 +200,10 @@ describe("mutation handler D1 round-trip budgets", () => {
       }),
       TODAY,
     );
-    await local.db.prepare("UPDATE bags SET image_key = ? WHERE id = ?").bind("users/1/images/bags/old.jpg", bag.id).run();
+    await local.db
+      .prepare("UPDATE bags SET image_key = ? WHERE id = ?")
+      .bind("users/1/images/bags/old.jpg", bag.id)
+      .run();
 
     // 1. bags.update — state toggle
     {
@@ -386,7 +389,11 @@ describe("mutation handler D1 round-trip budgets", () => {
       const scrape = vi.fn(async () => ({ ok: false as const, reason: "stubbed" }));
       const deferred: Promise<unknown>[] = [];
       const spy = spyDb(local.db);
-      const res = await makeApi(spy.db, scrape, deferred)(`/bags/${bag.id}`, {
+      const res = await makeApi(
+        spy.db,
+        scrape,
+        deferred,
+      )(`/bags/${bag.id}`, {
         method: "PATCH",
         json: {
           name: "",
@@ -470,7 +477,12 @@ describe("mutation handler D1 round-trip budgets", () => {
   });
 
   test("bags.update enforces coffee_name_enabled and order checks in a single pre-read batch", async () => {
-    const bag = await createBag(local.db, OWNER_ID, makeBag({ name: "Named Bag", origin: "Kenya", amount_g: 250 }), TODAY);
+    const bag = await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({ name: "Named Bag", origin: "Kenya", amount_g: 250 }),
+      TODAY,
+    );
 
     // coffee_name_enabled defaults to on -> clearing name throws BAD_REQUEST in 1 round trip
     const nameSpy = spyDb(local.db);
@@ -494,7 +506,12 @@ describe("mutation handler D1 round-trip budgets", () => {
   });
 
   test("freezeBag and thawBag still throw conflict on optimistic concurrency mismatch", async () => {
-    const bag = await createBag(local.db, OWNER_ID, makeBag({ name: "Race Bag", amount_g: 250, roast_date: "2026-12-01" }), TODAY);
+    const bag = await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({ name: "Race Bag", amount_g: 250, roast_date: "2026-12-01" }),
+      TODAY,
+    );
 
     // Simulate state changing between pre-read and write batch during freezeBag
     let intercepted = false;

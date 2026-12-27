@@ -168,7 +168,9 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
   });
 
   it("handles rejected promises gracefully with retryable error state", async () => {
-    mockExportSummary.mockRejectedValueOnce(new Error("Network offline")).mockResolvedValueOnce({ data: SAMPLE_SUMMARY });
+    mockExportSummary
+      .mockRejectedValueOnce(new Error("Network offline"))
+      .mockResolvedValueOnce({ data: SAMPLE_SUMMARY });
 
     render(ExportData, { props: { today: "2026-12-10" } });
     await fireEvent.click(screen.getByRole("button", { name: "Choose" }));

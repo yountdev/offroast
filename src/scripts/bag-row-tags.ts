@@ -1,13 +1,7 @@
 export const MAX_TAG_ROWS = 2;
-export const ROW_TOLERANCE_PX = 4;
 const WIDTH_EPSILON_PX = 0.05;
 
-function findOverflowIndex(
-  widths: readonly number[],
-  containerWidth: number,
-  gap: number,
-  maxRows: number,
-): number {
+function findOverflowIndex(widths: readonly number[], containerWidth: number, gap: number, maxRows: number): number {
   if (widths.length === 0) return -1;
   let rows = 1;
   let lineWidth = widths[0];
@@ -263,6 +257,7 @@ function clampTagCells(targets: readonly { cell: HTMLElement; expanded: boolean 
   return records;
 }
 
+/** @internal */
 export function clampTagCell(cell: HTMLElement, expanded: boolean, maxRows = MAX_TAG_ROWS): boolean {
   const [record] = clampTagCells([{ cell, expanded }], maxRows);
   return record.overflow;
@@ -337,19 +332,25 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
 
   const rows = tables.flatMap((table) => [...table.querySelectorAll<HTMLElement>("tbody tr[data-bag-row]")]);
   const visible = new Set<HTMLElement>();
-  const observer = rows.length <= 12 || typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-    const entered: HTMLElement[] = [];
-    for (const entry of entries) {
-      const row = entry.target as HTMLElement;
-      if (entry.isIntersecting) {
-        visible.add(row);
-        entered.push(row);
-      } else {
-        visible.delete(row);
-      }
-    }
-    if (entered.length > 0) syncBagRows(entered, maxRows);
-  }, { rootMargin: "400px 0px" });
+  const observer =
+    rows.length <= 12 || typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver(
+          (entries) => {
+            const entered: HTMLElement[] = [];
+            for (const entry of entries) {
+              const row = entry.target as HTMLElement;
+              if (entry.isIntersecting) {
+                visible.add(row);
+                entered.push(row);
+              } else {
+                visible.delete(row);
+              }
+            }
+            if (entered.length > 0) syncBagRows(entered, maxRows);
+          },
+          { rootMargin: "400px 0px" },
+        );
   for (const row of rows) observer?.observe(row);
 
   const syncAll = () => {
@@ -401,9 +402,10 @@ export function initBagRowTags(root: ParentNode = document, maxRows = MAX_TAG_RO
   }
 
   let active = true;
-  if (document.fonts?.status === "loading") document.fonts.ready.then(() => {
-    if (active) syncAll();
-  });
+  if (document.fonts?.status === "loading")
+    document.fonts.ready.then(() => {
+      if (active) syncAll();
+    });
 
   syncAll();
 

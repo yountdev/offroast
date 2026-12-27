@@ -40,7 +40,12 @@ export const linkEmail = (to: string, purpose: LoginPurpose, url: string, code: 
   sunset: true,
 });
 
-const codeEmail = (to: string, code: string, words: Pick<Message, "subject" | "heading" | "body">, note = CODE_NOTE): Message => ({
+const codeEmail = (
+  to: string,
+  code: string,
+  words: Pick<Message, "subject" | "heading" | "body">,
+  note = CODE_NOTE,
+): Message => ({
   ...words,
   code,
   note,
@@ -104,25 +109,40 @@ const notice = (origin: string, words: Pick<Message, "subject" | "heading" | "bo
 });
 
 export const passkeyAddedEmail = (origin: string) =>
-  notice(origin, { subject: "A passkey was added to your Off Roast account", heading: "A passkey was added", body: ["A new passkey can now sign in to your account."] });
+  notice(origin, {
+    subject: "A passkey was added to your Off Roast account",
+    heading: "A passkey was added",
+    body: ["A new passkey can now sign in to your account."],
+  });
 
 export const passkeyRemovedEmail = (origin: string) =>
-  notice(origin, { subject: "A passkey was removed from your Off Roast account", heading: "A passkey was removed", body: ["It can no longer sign in to your account, and your other devices were signed out."] });
+  notice(origin, {
+    subject: "A passkey was removed from your Off Roast account",
+    heading: "A passkey was removed",
+    body: ["It can no longer sign in to your account, and your other devices were signed out."],
+  });
 
 const EMAIL_CHANGED = { subject: "Your Off Roast email changed", heading: "Your email changed" };
 
-export const emailChangedEmail = (origin: string) => notice(origin, { ...EMAIL_CHANGED, body: ["Your account now uses this address."] });
+export const emailChangedEmail = (origin: string) =>
+  notice(origin, { ...EMAIL_CHANGED, body: ["Your account now uses this address."] });
 
 /** The old address can no longer get a sign-in link. */
 export const oldAddressEmail = (origin: string): Message => ({
-  ...notice(origin, { ...EMAIL_CHANGED, body: ["Your account now uses a different address, and your other devices were signed out."] }),
+  ...notice(origin, {
+    ...EMAIL_CHANGED,
+    body: ["Your account now uses a different address, and your other devices were signed out."],
+  }),
   notYou: `If this wasn't you, sign in with a passkey and change the email back. If you don't have one, email ${CONTACT} for help.`,
 });
 
 export const deletionEmail = (origin: string, days: number): Message => ({
   subject: "Your Off Roast account will be deleted",
   heading: "Your account will be deleted",
-  body: [`Your account and everything in it will be deleted in ${days} days.`, "To keep it, sign in before then and choose Keep my account."],
+  body: [
+    `Your account and everything in it will be deleted in ${days} days.`,
+    "To keep it, sign in before then and choose Keep my account.",
+  ],
   action: { label: "Sign in", url: `${origin}/login` },
   notYou: NOT_YOU,
   footer: ACCOUNT,

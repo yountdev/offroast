@@ -71,9 +71,13 @@ describe("static Astro help pages", () => {
     const doc = window.document;
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Rest windows");
-    expect(doc.querySelector('nav[aria-label="Help topics"] a[aria-current="page"]')?.getAttribute("href")).toBe("/help/rest-windows");
+    expect(doc.querySelector('nav[aria-label="Help topics"] a[aria-current="page"]')?.getAttribute("href")).toBe(
+      "/help/rest-windows",
+    );
     expect(doc.querySelectorAll('nav[aria-label="On this page"]')).toHaveLength(2);
-    expect(doc.querySelector('[data-help-doc] h2[id="how-is-a-rest-window-worked-out"]')?.getAttribute("tabindex")).toBe("-1");
+    expect(
+      doc.querySelector('[data-help-doc] h2[id="how-is-a-rest-window-worked-out"]')?.getAttribute("tabindex"),
+    ).toBe("-1");
     expect(doc.querySelector('nav[aria-label="More help"] a[href="/help/bags"]')).not.toBeNull();
     expect(doc.querySelector('nav[aria-label="More help"] a[href="/help/freezing"]')).not.toBeNull();
     expect(doc.querySelectorAll("astro-island")).toHaveLength(0);

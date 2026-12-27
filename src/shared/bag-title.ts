@@ -72,7 +72,11 @@ export function bagTitle(bag: BagTitleFields, coffeeNameEnabled = true): string 
 }
 
 /** Secondary metadata line under the bag title ("Roaster / Origin" when named; omits Origin when composed). */
-export function bagSubtitle(bag: BagTitleFields, coffeeNameEnabled = true, options?: { includeRegion?: boolean }): string {
+export function bagSubtitle(
+  bag: BagTitleFields,
+  coffeeNameEnabled = true,
+  options?: { includeRegion?: boolean },
+): string {
   const roaster = textOf(bag.roaster);
   const origin = textOf(bag.origin);
 

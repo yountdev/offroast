@@ -60,9 +60,16 @@ async function cachedSignupMode(
  * the most CPU to render. A deploy starts over, and there is one copy per sign-up mode because the header changes with it.
  * Query strings don't change these pages, so they can't be used to skip the copy.
  */
-export async function withPageCache(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, render: () => Promise<Response>): Promise<Response> {
+export async function withPageCache(
+  request: Request,
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+  render: () => Promise<Response>,
+): Promise<Response> {
   const url = new URL(request.url);
-  const signedIn = request.headers.get("Cookie")?.includes(SESSION_COOKIE) || ("DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1");
+  const signedIn =
+    request.headers.get("Cookie")?.includes(SESSION_COOKIE) ||
+    ("DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1");
   const head = request.method === "HEAD";
   if ((request.method !== "GET" && !head) || signedIn || !PAGES.test(url.pathname)) return render();
   // The middleware sends these on to /r/.
@@ -74,7 +81,11 @@ export async function withPageCache(request: Request, env: Env, ctx: Pick<Execut
   // Pages render as closed when the database is down.
   const mode = await cachedSignupMode(url.origin, cache, env.DB, ctx);
   const key = new Request(`${url.origin}${path}?copy=${__APP_COMMIT__}-${__APP_BUILD__}-${mode ?? "closed"}`);
-  const saved = cache ? await Promise.resolve().then(() => cache.match(key)).catch(() => undefined) : undefined;
+  const saved = cache
+    ? await Promise.resolve()
+        .then(() => cache.match(key))
+        .catch(() => undefined)
+    : undefined;
   if (saved) {
     const response = new Response(head ? null : saved.body, saved);
     response.headers.set("Cache-Control", "private, no-store");

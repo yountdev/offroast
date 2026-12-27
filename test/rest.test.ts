@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { daysBetween, isIsoDate, todayIn } from "../src/shared/dates";
-import { daysFrozen, daysFrozenBetween, daysOpen, daysRested, restAtEmpty, restAtOpen, restDays, type RestInput } from "../src/shared/rest";
+import {
+  daysFrozen,
+  daysFrozenBetween,
+  daysOpen,
+  daysRested,
+  restAtEmpty,
+  restAtOpen,
+  restDays,
+  type RestInput,
+} from "../src/shared/rest";
 
 const bag = (overrides: Partial<RestInput> = {}): RestInput => ({
   state: "sealed",

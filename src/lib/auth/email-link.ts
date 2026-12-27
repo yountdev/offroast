@@ -26,11 +26,18 @@ const SIGNS_IN = "purpose IN ('signin', 'signup') AND email IS NOT NULL";
 /** A condition that holds while an address hasn't had too many emails lately. */
 export const withinAddressLimit = (email: string, now: number) => {
   const sent = "(SELECT COUNT(*) FROM login_tokens WHERE email = ? AND created_at > ?)";
-  return { sql: `${sent} < ? AND ${sent} < ?`, binds: [email, iso(now - HOUR), MAX_PER_HOUR, email, iso(now - DAY), MAX_PER_DAY] };
+  return {
+    sql: `${sent} < ? AND ${sent} < ?`,
+    binds: [email, iso(now - HOUR), MAX_PER_HOUR, email, iso(now - DAY), MAX_PER_DAY],
+  };
 };
 
 /** Addresses are kept for a day to limit emails, then removed. */
-export const pruneLoginTokens = (db: D1Database, now: number) => db.prepare("DELETE FROM login_tokens WHERE created_at < ?").bind(iso(now - DAY)).run();
+export const pruneLoginTokens = (db: D1Database, now: number) =>
+  db
+    .prepare("DELETE FROM login_tokens WHERE created_at < ?")
+    .bind(iso(now - DAY))
+    .run();
 
 /** Null when the address has had too many emails lately. */
 export async function issueLoginToken(
@@ -88,9 +95,16 @@ export const clearLoginBrowser = (cookies: AstroCookies) => cookies.delete(LOGIN
 
 export type LinkCheck = "same-browser" | "other-browser" | "expired";
 
-export async function checkLoginToken(db: D1Database, token: string, browser: string | undefined, now = Date.now()): Promise<LinkCheck> {
+export async function checkLoginToken(
+  db: D1Database,
+  token: string,
+  browser: string | undefined,
+  now = Date.now(),
+): Promise<LinkCheck> {
   const row = await db
-    .prepare(`SELECT browser_hash FROM login_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND ${SIGNS_IN}`)
+    .prepare(
+      `SELECT browser_hash FROM login_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND ${SIGNS_IN}`,
+    )
     .bind(await sha256(token), iso(now))
     .first<{ browser_hash: string | null }>();
   if (!row) return "expired";
@@ -99,17 +113,29 @@ export async function checkLoginToken(db: D1Database, token: string, browser: st
 
 /** Whether a link, even a dead one, was for creating an account. */
 export const isSignupLink = async (db: D1Database, token: string) =>
-  (await db.prepare("SELECT purpose FROM login_tokens WHERE token_hash = ?").bind(await sha256(token)).first("purpose")) === "signup";
+  (await db
+    .prepare("SELECT purpose FROM login_tokens WHERE token_hash = ?")
+    .bind(await sha256(token))
+    .first("purpose")) === "signup";
 
 interface TokenRow {
   email: string;
   purpose: LoginPurpose;
   invite_hash: string | null;
 }
-const verified = (row: TokenRow): VerifiedEmail => ({ email: row.email, purpose: row.purpose, inviteHash: row.invite_hash });
+const verified = (row: TokenRow): VerifiedEmail => ({
+  email: row.email,
+  purpose: row.purpose,
+  inviteHash: row.invite_hash,
+});
 
 /** The address the link was sent to, or null if it can't be used here. */
-export async function consumeLoginToken(db: D1Database, token: string, browser: string | undefined, now = Date.now()): Promise<VerifiedEmail | null> {
+export async function consumeLoginToken(
+  db: D1Database,
+  token: string,
+  browser: string | undefined,
+  now = Date.now(),
+): Promise<VerifiedEmail | null> {
   if (!browser) return null;
   const row = await db
     .prepare(
@@ -137,7 +163,12 @@ export const normalizeCode = (input: string) => input.toUpperCase().replace(/[^0
 
 export type CodeResult = VerifiedEmail | "wrong" | "expired";
 
-export async function redeemLoginCode(db: D1Database, input: string, browser: string | undefined, now = Date.now()): Promise<CodeResult> {
+export async function redeemLoginCode(
+  db: D1Database,
+  input: string,
+  browser: string | undefined,
+  now = Date.now(),
+): Promise<CodeResult> {
   if (!browser) return "expired";
   // Counts the try before checking it, so parallel guesses can't get past the limit.
   const row = await db
@@ -157,7 +188,9 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
   const code = normalizeCode(input);
   if (code.length !== CODE_LENGTH || (await sha256(code)) !== row.code_hash) return "wrong";
   const used = await db
-    .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL RETURNING email, purpose, invite_hash")
+    .prepare(
+      "UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL RETURNING email, purpose, invite_hash",
+    )
     .bind(iso(now), row.token_hash)
     .first<TokenRow>();
   return used ? verified(used) : "expired";
@@ -166,7 +199,11 @@ export async function redeemLoginCode(db: D1Database, input: string, browser: st
 /** `window` is the quota window the email was counted in. */
 async function deliver(env: MailEnv, to: string, message: Message, window: string | null, now: number) {
   try {
-    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Off Roast" }, to, ...render(message, siteOrigin(env)) });
+    await env.EMAIL.send({
+      from: { email: env.MAIL_FROM, name: "Off Roast" },
+      to,
+      ...render(message, siteOrigin(env)),
+    });
   } catch (err) {
     if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") {
       await pauseEmail(env.DB, now);
@@ -190,16 +227,27 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
 /** Counts every email to members, so a bug or abuse can't run through the quota. */
 export async function sendMail(env: MailEnv, to: string, message: Message, now = Date.now()) {
   // Members get their email even if it can't be counted.
-  const window = await countMemberEmail(env.DB, now).catch((err: Error) => (console.error("Email not counted", err.message), null));
+  const window = await countMemberEmail(env.DB, now).catch(
+    (err: Error) => (console.error("Email not counted", err.message), null),
+  );
   await beforeEmail(env.DB, now);
   await deliver(env, to, message, window, now);
   // The owner's address can be verified with Cloudflare, and emails to those don't use the quota.
-  const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(OWNER_ID).first<string>("email").catch(() => to);
+  const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?")
+    .bind(OWNER_ID)
+    .first<string>("email")
+    .catch(() => to);
   if (to !== owner) await clearRefused(env.DB).catch(() => {});
 }
 
 /** Emails signed-in users a code to confirm it's them, for accounts without a passkey at hand. */
-export async function emailConfirmCode(env: MailEnv, rp: RelyingParty, email: string, browser: string, now = Date.now()): Promise<boolean> {
+export async function emailConfirmCode(
+  env: MailEnv,
+  rp: RelyingParty,
+  email: string,
+  browser: string,
+  now = Date.now(),
+): Promise<boolean> {
   const to: VerifiedEmail = { email, purpose: "signin", inviteHash: null };
   const issued = await issueLoginToken(env.DB, to, browser, now, CODE_TTL);
   if (!issued) return false;
@@ -229,7 +277,12 @@ interface EmailRequest {
  * Emails a way in, if the address should get one. Run it after responding and never report the outcome:
  * a different answer, error or delay would reveal who has an account.
  */
-export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingParty, request: EmailRequest, now = Date.now()): Promise<void> {
+export async function emailSignIn(
+  env: MailEnv & Pick<Env, "DB">,
+  rp: RelyingParty,
+  request: EmailRequest,
+  now = Date.now(),
+): Promise<void> {
   try {
     const email = normalizeEmail(request.email);
     const allowed = await emailPurpose(env.DB, email, request.invite, now);
@@ -241,8 +294,9 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
     const window = allowed.purpose === "signup" ? await claimSignupEmail(env.DB, now) : null;
     if (allowed.purpose === "signup" && !window) {
       // Keep the row for per-address counting, but disable the token and code since no email will go out.
-      await env.DB
-        .prepare("UPDATE login_tokens SET used_at = ?, code_hash = NULL, code_expires_at = NULL WHERE token_hash = ?")
+      await env.DB.prepare(
+        "UPDATE login_tokens SET used_at = ?, code_hash = NULL, code_expires_at = NULL WHERE token_hash = ?",
+      )
         .bind(iso(now), await sha256(issued.token))
         .run();
       await repeatPause(env.DB, now);
@@ -261,7 +315,8 @@ export async function emailSignIn(env: MailEnv & Pick<Env, "DB">, rp: RelyingPar
       return console.warn("Sign-up email skipped: the rest of the quota is for members");
     }
     // Sign-up emails stay out of the members' hourly limit, so a rush of them can't stop members from signing in.
-    const mail = (message: Message) => (window ? deliver(env, email, message, window, now) : sendMail(env, email, message, now));
+    const mail = (message: Message) =>
+      window ? deliver(env, email, message, window, now) : sendMail(env, email, message, now);
     if (request.via === "link") {
       const link = `${rp.origin}/login/email#t=${encodeURIComponent(issued.token)}`;
       if (rp.local) console.log(`Sign-in link: ${link} (code: ${issued.code})`);

@@ -42,7 +42,8 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   try {
     checkBeforeWrite(modeResult as WritePreflightResult, usesResult as WritePreflightResult);
   } catch (err) {
-    if (err instanceof DbError) return new Response(err.message, { status: err.code === "SERVICE_UNAVAILABLE" ? 503 : 429 });
+    if (err instanceof DbError)
+      return new Response(err.message, { status: err.code === "SERVICE_UNAVAILABLE" ? 503 : 429 });
     throw err;
   }
 

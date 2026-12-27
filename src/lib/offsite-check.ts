@@ -21,12 +21,20 @@ export interface StoredFile {
   action: string;
   fileName: string;
   uploadTimestamp: number;
-  fileRetention?: { isClientAuthorizedToRead: boolean; value: { mode: string | null; retainUntilTimestamp: number | null } | null };
+  fileRetention?: {
+    isClientAuthorizedToRead: boolean;
+    value: { mode: string | null; retainUntilTimestamp: number | null } | null;
+  };
 }
 
 export async function readFiles(env: OffsiteCheckEnv, request: typeof fetch = fetch): Promise<StoredFile[]> {
-  if (!env.B2_CHECK_KEY || !env.B2_CHECK_KEY_ID || !env.B2_BUCKET_ID) throw new Error("The Backblaze check key isn't set");
-  const session = await signIn({ keyId: env.B2_CHECK_KEY_ID, key: env.B2_CHECK_KEY, bucketId: env.B2_BUCKET_ID }, ["listFiles", "readFileRetentions"], request);
+  if (!env.B2_CHECK_KEY || !env.B2_CHECK_KEY_ID || !env.B2_BUCKET_ID)
+    throw new Error("The Backblaze check key isn't set");
+  const session = await signIn(
+    { keyId: env.B2_CHECK_KEY_ID, key: env.B2_CHECK_KEY, bucketId: env.B2_BUCKET_ID },
+    ["listFiles", "readFileRetentions"],
+    request,
+  );
   const files: StoredFile[] = [];
   let next: { startFileName?: string; startFileId?: string } = {};
   do {
@@ -53,34 +61,58 @@ function locked({ uploadTimestamp, fileRetention }: StoredFile) {
 export function findProblems(files: StoredFile[], now: number): string[] {
   const problems: string[] = [];
   const uploads = files.filter((file) => file.action === "upload");
-  const newest = uploads.filter((file) => file.fileName.endsWith("/manifest.json.age")).sort((a, b) => b.uploadTimestamp - a.uploadTimestamp)[0];
+  const newest = uploads
+    .filter((file) => file.fileName.endsWith("/manifest.json.age"))
+    .sort((a, b) => b.uploadTimestamp - a.uploadTimestamp)[0];
   if (!newest) {
     problems.push("Backblaze has no finished copy.");
   } else {
-    if (now - newest.uploadTimestamp > 35 * DAY) problems.push(`The newest copy is from ${date(newest.uploadTimestamp)}. There should be one every month.`);
+    if (now - newest.uploadTimestamp > 35 * DAY)
+      problems.push(`The newest copy is from ${date(newest.uploadTimestamp)}. There should be one every month.`);
     const folder = newest.fileName.slice(0, newest.fileName.indexOf("/") + 1);
     const wrong = uploads.filter((file) => file.fileName.startsWith(folder) && !locked(file)).length;
-    if (wrong) problems.push(`Files in the ${date(newest.uploadTimestamp)} copy that aren't locked for 85 days: ${wrong}. Check the bucket's Object Lock setting.`);
+    if (wrong)
+      problems.push(
+        `Files in the ${date(newest.uploadTimestamp)} copy that aren't locked for 85 days: ${wrong}. Check the bucket's Object Lock setting.`,
+      );
   }
-  const list = uploads.filter((file) => file.fileName.endsWith(".removals.json.age")).sort((a, b) => b.uploadTimestamp - a.uploadTimestamp)[0];
+  const list = uploads
+    .filter((file) => file.fileName.endsWith(".removals.json.age"))
+    .sort((a, b) => b.uploadTimestamp - a.uploadTimestamp)[0];
   if (!list) {
     problems.push("Backblaze has no list of removed accounts.");
   } else {
     // Accounts are on it for 7 days before they're removed, so this leaves time to fix it.
-    if (now - list.uploadTimestamp > 3 * DAY) problems.push(`The newest list of removed accounts is from ${date(list.uploadTimestamp)}. There should be one every night. Check the offroast-backup Worker's logs in Cloudflare.`);
-    if (!locked(list)) problems.push("The newest list of removed accounts isn't locked for 85 days. Check the bucket's Object Lock setting.");
+    if (now - list.uploadTimestamp > 3 * DAY)
+      problems.push(
+        `The newest list of removed accounts is from ${date(list.uploadTimestamp)}. There should be one every night. Check the offroast-backup Worker's logs in Cloudflare.`,
+      );
+    if (!locked(list))
+      problems.push(
+        "The newest list of removed accounts isn't locked for 85 days. Check the bucket's Object Lock setting.",
+      );
   }
   const old = uploads.filter((file) => now - file.uploadTimestamp > 89 * DAY).length;
-  if (old) problems.push(`Files more than 89 days old: ${old}. The privacy page promises 90 at most. Check the bucket's Lifecycle Settings.`);
+  if (old)
+    problems.push(
+      `Files more than 89 days old: ${old}. The privacy page promises 90 at most. Check the bucket's Lifecycle Settings.`,
+    );
   return problems;
 }
 
 type Notify = (to: string, subject: string, text: string) => Promise<unknown>;
 
 /** Emails the owner about a problem once, then weekly until it's fixed. */
-export async function checkOffsite(env: OffsiteCheckEnv, notify: Notify, now = Date.now(), read = () => readFiles(env)) {
+export async function checkOffsite(
+  env: OffsiteCheckEnv,
+  notify: Notify,
+  now = Date.now(),
+  read = () => readFiles(env),
+) {
   if (env.OFFSITE !== "1") return;
-  const saved = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?").bind(STATE_KEY).first<string>("value");
+  const saved = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+    .bind(STATE_KEY)
+    .first<string>("value");
   const state: { failures: number; alertedAt: number } = saved ? JSON.parse(saved) : { failures: 0, alertedAt: 0 };
 
   let problems: string[];
@@ -92,7 +124,10 @@ export async function checkOffsite(env: OffsiteCheckEnv, notify: Notify, now = D
     console.error("Off-site check failed", reason);
     state.failures++;
     // One bad night is usually Backblaze being briefly unavailable.
-    problems = state.failures > 1 ? [`The copies couldn't be checked ${state.failures} nights in a row. Last error: ${reason}`] : [];
+    problems =
+      state.failures > 1
+        ? [`The copies couldn't be checked ${state.failures} nights in a row. Last error: ${reason}`]
+        : [];
   }
 
   if (problems.length === 0) {
@@ -101,11 +136,17 @@ export async function checkOffsite(env: OffsiteCheckEnv, notify: Notify, now = D
   } else if (now - state.alertedAt > 6.5 * DAY) {
     const to = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(OWNER_ID).first<string>("email");
     if (!to) throw new Error("The owner has no email address");
-    await notify(to, "Off Roast's off-site backup needs attention", `${problems.join("\n\n")}\n\nOff Roast and its nightly backups in Cloudflare aren't affected. You'll get this email weekly until it's fixed.`);
+    await notify(
+      to,
+      "Off Roast's off-site backup needs attention",
+      `${problems.join("\n\n")}\n\nOff Roast and its nightly backups in Cloudflare aren't affected. You'll get this email weekly until it's fixed.`,
+    );
     state.alertedAt = now;
   }
   // Last, so a failed email is sent again the next night.
-  await env.DB.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+  await env.DB.prepare(
+    "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+  )
     .bind(STATE_KEY, JSON.stringify(state))
     .run();
   console.log("Off-site check", JSON.stringify(problems));

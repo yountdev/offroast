@@ -23,7 +23,9 @@ export async function loadRewind(
     listBagAnchorYears(db, userId),
     prices ? db.batch(spendStatements(db, userId, String(year))) : null,
   ]);
-  const spend = spendRows ? buildSpend(spendRows as [D1Result, D1Result, D1Result], today, String(year), coffeeName) : null;
+  const spend = spendRows
+    ? buildSpend(spendRows as [D1Result, D1Result, D1Result], today, String(year), coffeeName)
+    : null;
   const report = buildRewind(bags, year, weeklyGrams, currentYear, coffeeName, availableYears);
   return { report, spend: spend && spend.pricedBags > 0 ? spend : null };
 }
@@ -33,6 +35,15 @@ export async function loadRewindPage(db: D1Database, userId: number, today: stri
   const { settings } = config;
   if (!settings.rewind_enabled || !ready) return null;
   const rewindInNav = isRewindSeason(today) && settings.rewind_dismissed !== rewindYearFor(today);
-  const data = await loadRewind(db, userId, today, yearParam, settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled, config);
+  const data = await loadRewind(
+    db,
+    userId,
+    today,
+    yearParam,
+    settings.weekly_grams,
+    settings.price_tracking,
+    settings.coffee_name_enabled,
+    config,
+  );
   return { settings, rewindInNav, ...data };
 }

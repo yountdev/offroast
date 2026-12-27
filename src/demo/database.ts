@@ -221,7 +221,9 @@ export async function open(onFresh?: () => void) {
       if (!key) return null;
       if (key.startsWith("images/bags/")) return "/demo-bags/" + key.split("/").pop();
       const row = sql.exec("SELECT data,mime FROM photos WHERE key=?", [key])[0]?.values[0];
-      return row ? URL.createObjectURL(new Blob([new Uint8Array(row[0] as Uint8Array)], { type: String(row[1]) })) : null;
+      return row
+        ? URL.createObjectURL(new Blob([new Uint8Array(row[0] as Uint8Array)], { type: String(row[1]) }))
+        : null;
     },
   };
 }

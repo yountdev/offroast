@@ -50,7 +50,9 @@ describe("help search sections", () => {
 describe("help search", () => {
   const find = async (q: string) => {
     const { createHelpIndex } = await import("../src/components/help/search");
-    return createHelpIndex().search(q).map((r) => `${r.slug}#${r.id}`);
+    return createHelpIndex()
+      .search(q)
+      .map((r) => `${r.slug}#${r.id}`);
   };
 
   it("finds topics by what people would type", async () => {
@@ -73,6 +75,10 @@ describe("popular questions", () => {
   it("each points at a real question", async () => {
     const { HELP_POPULAR } = await import("../src/components/help/topics");
     const questions = helpQuestions();
-    for (const [slug, id] of HELP_POPULAR) expect(questions.some((q) => q.slug === slug && q.id === id), `${slug}#${id}`).toBe(true);
+    for (const [slug, id] of HELP_POPULAR)
+      expect(
+        questions.some((q) => q.slug === slug && q.id === id),
+        `${slug}#${id}`,
+      ).toBe(true);
   });
 });

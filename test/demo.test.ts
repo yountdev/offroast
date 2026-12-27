@@ -68,7 +68,10 @@ describe("browser demo", () => {
     populate(sql, "2026-12-13");
     const { today: _today, ...input } = bagCreate.parse({ name: "Frozen on arrival", state: "sealed", frozen: true });
     const bag = await createBag(adapter(sql), OWNER_ID, input, "2026-12-13");
-    expect(bag).toMatchObject({ state: "frozen", freezes: [expect.objectContaining({ started_on: "2026-12-13", state_before: "sealed" })] });
+    expect(bag).toMatchObject({
+      state: "frozen",
+      freezes: [expect.objectContaining({ started_on: "2026-12-13", state_before: "sealed" })],
+    });
     sql.close();
   });
 
@@ -83,7 +86,9 @@ describe("browser demo", () => {
         await rename(db);
         await db.prepare("INSERT INTO photos VALUES ('old', X'00', 'image/png')").run();
       });
-      await expect(stale.write((db) => db.prepare("UPDATE bags SET name='Old' WHERE id=1").run())).rejects.toThrow(/another tab/);
+      await expect(stale.write((db) => db.prepare("UPDATE bags SET name='Old' WHERE id=1").run())).rejects.toThrow(
+        /another tab/,
+      );
       const second = await open();
       expect(second.seededToday).toBeUndefined();
       expect(await second.db.prepare("SELECT name FROM bags WHERE id=1").first()).toEqual({ name: "Changed" });
@@ -122,7 +127,11 @@ describe("browser demo", () => {
         const req = after.transaction("collection").objectStore("collection").getAllKeys();
         req.onsuccess = () => resolve(req.result);
       });
-      const latest = (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort().at(-1)!.replace(".sql", "");
+      const latest = (await readdir("migrations"))
+        .filter((f) => f.endsWith(".sql"))
+        .sort()
+        .at(-1)!
+        .replace(".sql", "");
       expect(keys).toEqual([`v8-${latest}`]);
     } finally {
       vi.unstubAllGlobals();
@@ -150,17 +159,33 @@ describe("browser demo", () => {
       const check = async () => {
         const bags = await listBags(store.db, OWNER_ID, {}, "2026-12-13");
         const image = (id: number) => bags.find((b) => b.id === id)!.image_key;
-        expect(bags.filter((b) => b.image_key && b.image_key !== "upload-5" && !existsSync("public/demo-bags/" + b.image_key.split("/").pop()))).toEqual([]);
-        expect(bags.find((b) => b.id === 4)).toMatchObject({ name: "Renamed", image_key: file(REPLACED_IMAGES[oldImage]) });
+        expect(
+          bags.filter(
+            (b) =>
+              b.image_key &&
+              b.image_key !== "upload-5" &&
+              !existsSync("public/demo-bags/" + b.image_key.split("/").pop()),
+          ),
+        ).toEqual([]);
+        expect(bags.find((b) => b.id === 4)).toMatchObject({
+          name: "Renamed",
+          image_key: file(REPLACED_IMAGES[oldImage]),
+        });
         expect(image(1)).toBe(file(REPLACED_IMAGES["1-79abf5b8e265"]));
         expect(image(5)).toBe("upload-5");
         expect(image(7)).toBeNull();
         expect(bags.find((b) => b.id === added)!.name).toBe("Mine");
       };
       await check();
-      await expect(store.write(async () => { throw new Error("failed edit"); })).rejects.toThrow("failed edit");
+      await expect(
+        store.write(async () => {
+          throw new Error("failed edit");
+        }),
+      ).rejects.toThrow("failed edit");
       await check();
-      expect(await store.db.prepare("SELECT image_key FROM deleted_bags").first()).toEqual({ image_key: file(REPLACED_IMAGES["13-9bd4610356b9"]) });
+      expect(await store.db.prepare("SELECT image_key FROM deleted_bags").first()).toEqual({
+        image_key: file(REPLACED_IMAGES["13-9bd4610356b9"]),
+      });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -168,9 +193,13 @@ describe("browser demo", () => {
 
   it("falls back when workers are blocked and requests the sample Queue only on first open", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
-    const worker = vi.fn(class {
-      constructor() { throw new Error("Worker blocked"); }
-    });
+    const worker = vi.fn(
+      class {
+        constructor() {
+          throw new Error("Worker blocked");
+        }
+      },
+    );
     vi.stubGlobal("Worker", worker);
     const onFresh = vi.fn();
     try {
@@ -228,7 +257,9 @@ describe("browser demo", () => {
     const sql = new SQL.Database();
     populate(sql, "2026-12-13");
     const db = adapter(sql);
-    expect((await listSubscriptions(db, OWNER_ID)).map((s) => [s.seller, s.bags_per_box, s.box_cents, s.active])).toEqual([
+    expect(
+      (await listSubscriptions(db, OWNER_ID)).map((s) => [s.seller, s.bags_per_box, s.box_cents, s.active]),
+    ).toEqual([
       ["H&S", 2, 3200, true],
       ["Sey", 1, 2700, true],
       ["Shoebox", 2, 3200, true],
@@ -236,7 +267,10 @@ describe("browser demo", () => {
       ["Onyx", 1, 3000, false],
     ]);
     const named = (await listSubscriptions(db, OWNER_ID)).filter((s) => s.name).map((s) => [s.seller, s.name, s.ended]);
-    expect(named).toEqual([["Sey", "Filter", false], ["Onyx", "Explorer", true]]);
+    expect(named).toEqual([
+      ["Sey", "Filter", false],
+      ["Onyx", "Explorer", true],
+    ]);
     const orders = await listOrders(db, OWNER_ID);
     expect(orders.every((o) => !o.summary.startsWith("No bags") && !o.summary.includes(" of "))).toBe(true);
     expect(await db.prepare("SELECT count(*) AS n FROM bags WHERE order_id IS NULL").first()).toEqual({ n: 1 });
@@ -314,7 +348,9 @@ describe("browser demo", () => {
       expect(invalid.error?.message).toBeTruthy();
 
       // Unknown action key returns the standard error object.
-      const unknown = await (client.actions.bags as unknown as Record<string, () => Promise<{ error?: { message: string } }>>).nonexistent();
+      const unknown = await (
+        client.actions.bags as unknown as Record<string, () => Promise<{ error?: { message: string } }>>
+      ).nonexistent();
       expect(unknown).toEqual({ error: { message: "Unknown action: bags.nonexistent" } });
     } finally {
       vi.doUnmock("astro:actions");

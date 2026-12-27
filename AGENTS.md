@@ -13,4 +13,11 @@ If `AGENTS.local.md` exists in the repo root, read it too. It holds private note
     - **Add:** something new they can do ("Restore deleted bags"), a change to how something they use works ("Finished bags are now in History"), a change to their data or privacy ("Location details are removed from photos"), or a fix for a problem they probably ran into ("Tasting notes stay in order").
     - **Skip:** sign-up limits, search indexing, visual polish ("The logo is sharper"), spam hints, legal page formatting and anything behind the scenes. Label a skipped `feat` PR `no-changelog`, or CI fails.
     - **When adding:** use the same PR, with one entry per date (extend today's if there is one) and at most 3 highlights. Say what got better in one short, general line, not how it works. Run `/humanizer` on the text before committing.
+- **Verification:** run the CI checks locally before pushing using Node 26 (`.nvmrc`) with dependencies installed via `npm ci` and `npm ci --prefix workers/backup`.
+    - `node scripts/check-commits.mjs origin/main..HEAD` — checks Conventional Commits (requires an explicit `<base>..<head>` range).
+    - `npm run check` — generates Cloudflare Worker types and runs Astro and TypeScript checks.
+    - `npm test` — runs all projects. Use `npm test -- --project server`, `ui` or `astro` to match one matrix job.
+    - `npm run build` — builds the production bundle (run without `PREVIEW_PR` set).
+    - `node scripts/check-live-build.mjs` — verifies the production build has no preview code or `X-Robots-Tag` headers.
+- **Quality checks:** run `npm run lint`, `npm run format:check` (`npm run format` to auto-format), `npm run lint:unused` (`knip --strict`), `npm run check`, `npm test`, and `npm run build` locally to match CI. Biome covers `.ts`, `.js`, `.mjs`, `.json`, and `.css` files (including `workers/backup/`), while `.astro` and `.svelte` template markup remains checked by `astro check` via `npm run check`. Lefthook installs local `pre-commit` (Biome on staged files) and `commit-msg` (Conventional Commits) hooks via `npm install` (`prepare`).
 - **Merging:** always squash-merge PRs so `main` stays clean. User-facing release notes are curated in `src/data/changelog.ts` (`npm run changelog:draft` lists commits since the latest entry, and most won't need one).

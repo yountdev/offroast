@@ -16,7 +16,9 @@ interface FakeStatement {
 
 function answerFor(sql: string): unknown[] {
   if (sql.includes("FROM users")) {
-    return [{ email: "owner@example.com", time_zone: "America/New_York", webauthn_user_id: new Uint8Array([1, 2, 3, 4]) }];
+    return [
+      { email: "owner@example.com", time_zone: "America/New_York", webauthn_user_id: new Uint8Array([1, 2, 3, 4]) },
+    ];
   }
   return [];
 }
@@ -89,7 +91,9 @@ describe("/settings/account SSR regression", () => {
     // Must not run exportSummary queries against bags, roasters, origins, tags, or orders.
     // (App.astro layout may run SELECT MIN(roast_date) AS first FROM bags during Rewind season.)
     const exportTablePattern = /\bFROM\s+(bags|roasters|origins|tags|orders)\b/i;
-    const offendingQueries = executedSql.filter((sql) => exportTablePattern.test(sql) && !sql.includes("MIN(roast_date)"));
+    const offendingQueries = executedSql.filter(
+      (sql) => exportTablePattern.test(sql) && !sql.includes("MIN(roast_date)"),
+    );
     expect(offendingQueries).toEqual([]);
 
     // Extract ExportData island props from rendered HTML.

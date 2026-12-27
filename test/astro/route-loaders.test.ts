@@ -110,7 +110,8 @@ async function renderPage(modulePath: string, url: string, params: Record<string
   return response;
 }
 
-const settingsQueries = () => log.stages.flat().filter((sql) => sql.includes("FROM settings") && !sql.includes("service_mode"));
+const settingsQueries = () =>
+  log.stages.flat().filter((sql) => sql.includes("FROM settings") && !sql.includes("service_mode"));
 
 beforeEach(() => {
   state.settings = [];
@@ -214,7 +215,9 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
 
   test("/settings/[list] reads settings once for roasters and other lists and omits settingsQuery from loadAppLayout", async () => {
     state.settings = [{ key: "rest_enabled", value: "1" }];
-    const roastersRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/roasters", { list: "roasters" });
+    const roastersRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/roasters", {
+      list: "roasters",
+    });
     expect(roastersRes.status).toBe(200);
     expect(log.stages).toHaveLength(2);
     expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
@@ -222,7 +225,9 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(settingsQueries()).toHaveLength(1);
 
     log = { stages: [] };
-    const originsRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/origins", { list: "origins" });
+    const originsRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/origins", {
+      list: "origins",
+    });
     expect(originsRes.status).toBe(200);
     expect(log.stages).toHaveLength(2);
     expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);

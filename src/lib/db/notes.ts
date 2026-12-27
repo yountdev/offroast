@@ -14,7 +14,9 @@ const FIELDS = "id, bag_id, body, created_at";
 export async function listNotes(db: D1Database, userId: number, bagId: number): Promise<BagNote[]> {
   const [bag, notes] = await db.batch([
     db.prepare("SELECT id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId),
-    db.prepare(`SELECT ${FIELDS} FROM bag_notes WHERE user_id = ? AND bag_id = ? ORDER BY created_at DESC, id DESC`).bind(userId, bagId),
+    db
+      .prepare(`SELECT ${FIELDS} FROM bag_notes WHERE user_id = ? AND bag_id = ? ORDER BY created_at DESC, id DESC`)
+      .bind(userId, bagId),
   ]);
   if (!bag.results.length) throw notFound("Bag");
   return notes.results as unknown as BagNote[];
@@ -22,7 +24,9 @@ export async function listNotes(db: D1Database, userId: number, bagId: number): 
 
 export async function addNote(db: D1Database, userId: number, bagId: number, body: string): Promise<BagNote> {
   const note = await db
-    .prepare(`INSERT INTO bag_notes (user_id, bag_id, body) SELECT user_id, id, ? FROM bags WHERE user_id = ? AND id = ? RETURNING ${FIELDS}`)
+    .prepare(
+      `INSERT INTO bag_notes (user_id, bag_id, body) SELECT user_id, id, ? FROM bags WHERE user_id = ? AND id = ? RETURNING ${FIELDS}`,
+    )
     .bind(body, userId, bagId)
     .first<BagNote>();
   if (!note) throw notFound("Bag");
@@ -30,17 +34,23 @@ export async function addNote(db: D1Database, userId: number, bagId: number, bod
 }
 
 export async function updateNote(db: D1Database, userId: number, id: number, body: string): Promise<BagNote> {
-  const note = await db.prepare(`UPDATE bag_notes SET body = ? WHERE user_id = ? AND id = ? RETURNING ${FIELDS}`).bind(body, userId, id).first<BagNote>();
+  const note = await db
+    .prepare(`UPDATE bag_notes SET body = ? WHERE user_id = ? AND id = ? RETURNING ${FIELDS}`)
+    .bind(body, userId, id)
+    .first<BagNote>();
   if (!note) throw notFound("Note");
   return note;
 }
 
 export async function deleteNote(db: D1Database, userId: number, id: number): Promise<void> {
-  const deleted = await db.prepare("DELETE FROM bag_notes WHERE user_id = ? AND id = ? RETURNING id").bind(userId, id).first();
+  const deleted = await db
+    .prepare("DELETE FROM bag_notes WHERE user_id = ? AND id = ? RETURNING id")
+    .bind(userId, id)
+    .first();
   if (!deleted) throw notFound("Note");
 }
 
-const ASCII_ONLY = /^[\x00-\x7F]*$/;
+const ASCII_ONLY = /^\p{ASCII}*$/u;
 
 /**
  * Case-insensitive substring match in SQLite. SQLite's `lower()` only folds ASCII A-Z,
@@ -57,10 +67,16 @@ export function textContainsSql(column: string, text: string): { sql: string; pa
 }
 
 /**
+ * @internal
  * The bags with a note that contains the text, whatever its case. SQLite only lowercases A to Z,
  * so the text is tried as typed and in both cases to match accented letters too.
  */
-export async function bagsWithNote(db: D1Database, userId: number, text: string, bagIds?: readonly number[]): Promise<Set<number>> {
+export async function bagsWithNote(
+  db: D1Database,
+  userId: number,
+  text: string,
+  bagIds?: readonly number[],
+): Promise<Set<number>> {
   if (bagIds && bagIds.length === 0) return new Set();
   const match = textContainsSql("body", text);
   const scope = bagIds ? ` AND bag_id IN (${bagIds.map(() => "?").join(", ")})` : "";

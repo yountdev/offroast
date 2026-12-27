@@ -4,7 +4,6 @@ import BagEditor from "../../src/components/bags/BagEditor.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import { actions } from "../helpers/astro-actions";
 
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 10, 12));
@@ -13,7 +12,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-
 
 function bag(overrides: Partial<Bag>): Bag {
   return {
@@ -75,7 +73,12 @@ describe("frozen doses", () => {
   });
 
   it("can finish directly while doses are frozen, leaving thaw to the storage band", () => {
-    setup(bag({ state: "open", freezes: [{ id: 1, mode: "doses", started_on: "2026-12-01", ended_on: null, state_before: "open" }] }));
+    setup(
+      bag({
+        state: "open",
+        freezes: [{ id: 1, mode: "doses", started_on: "2026-12-01", ended_on: null, state_before: "open" }],
+      }),
+    );
     expect(screen.getByRole("button", { name: "Mark empty" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Thaw/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Freeze bag" })).toBeNull();
@@ -176,15 +179,27 @@ describe("history section", () => {
   });
 
   it("puts an unrecorded opened date first and an unrecorded emptied date last", () => {
-    setup(bag({ state: "empty", freezes: [{ id: 1, started_on: "2026-11-02", ended_on: "2026-11-08", state_before: "open" }] }));
+    setup(
+      bag({
+        state: "empty",
+        freezes: [{ id: 1, started_on: "2026-11-02", ended_on: "2026-11-08", state_before: "open" }],
+      }),
+    );
     expect(rowLabels()).toEqual(["Opened", "Froze", "Emptied"]);
   });
 });
 
 describe("history errors", () => {
   it("shows a failed freeze edit on its row, not at the top of the page", async () => {
-    actions.bags.editFreeze = vi.fn().mockResolvedValue({ error: { message: "The end date is before the start date." } });
-    setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
+    actions.bags.editFreeze = vi
+      .fn()
+      .mockResolvedValue({ error: { message: "The end date is before the start date." } });
+    setup(
+      bag({
+        state: "open",
+        freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }],
+      }),
+    );
     const row = screen.getByText("Froze").closest("li")!;
     await fireEvent.click(within(row).getByRole("button", { name: "Edit freeze Nov 3, 2026 to Nov 13, 2026" }));
     await fireEvent.click(within(row).getByRole("button", { name: "Save" }));
@@ -196,7 +211,12 @@ describe("history errors", () => {
   });
 
   it("limits freeze dates to the roast date, the thaw date and today", async () => {
-    setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
+    setup(
+      bag({
+        state: "open",
+        freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }],
+      }),
+    );
     const row = screen.getByText("Froze").closest("li")!;
     await fireEvent.click(within(row).getByRole("button", { name: "Edit freeze Nov 3, 2026 to Nov 13, 2026" }));
     const started = within(row).getByLabelText("Froze") as HTMLInputElement;
@@ -209,7 +229,12 @@ describe("history errors", () => {
 describe("today", () => {
   it("uses the device's date once live, not the server's", async () => {
     vi.setSystemTime(new Date(2026, 11, 11, 0, 30));
-    setup(bag({ state: "open", freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }] }));
+    setup(
+      bag({
+        state: "open",
+        freezes: [{ id: 7, started_on: "2026-11-03", ended_on: "2026-11-13", state_before: "sealed" }],
+      }),
+    );
     const row = screen.getByText("Froze").closest("li")!;
     await fireEvent.click(within(row).getByRole("button", { name: "Edit freeze Nov 3, 2026 to Nov 13, 2026" }));
     expect((within(row).getByLabelText("Thawed") as HTMLInputElement).max).toBe("2026-12-11");
