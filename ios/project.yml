@@ -67,12 +67,27 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Off Roast.app/Off Roast"
         BUNDLE_LOADER: "$(TEST_HOST)"
         GENERATE_INFOPLIST_FILE: YES
+  OffRoastUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - OffRoastUITests
+    dependencies:
+      - target: OffRoast
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.offroast.ios.uitests
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: OffRoast
 schemes:
   OffRoast:
     build:
       targets:
         OffRoast: all
         OffRoastTests: [test]
+        OffRoastUITests: [test]
     test:
       targets:
         - OffRoastTests
+        - OffRoastUITests

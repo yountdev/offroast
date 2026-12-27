@@ -5,7 +5,7 @@ struct BagListView: View {
     @Environment(BagStore.self) private var store
 
     enum Filter: Hashable, CaseIterable {
-        case onHand, open, sealed, frozen
+        case onHand, open, sealed, frozen, finished
 
         var title: LocalizedStringResource {
             switch self {
@@ -13,6 +13,7 @@ struct BagListView: View {
             case .open: "Open"
             case .sealed: "Sealed"
             case .frozen: "Frozen"
+            case .finished: "Finished"
             }
         }
 
@@ -22,6 +23,7 @@ struct BagListView: View {
             case .open: bag.state == .open
             case .sealed: bag.state == .sealed
             case .frozen: bag.state == .frozen
+            case .finished: bag.state == .empty
             }
         }
     }
@@ -29,7 +31,7 @@ struct BagListView: View {
     @State private var filter = Filter.onHand
     @State private var isAdding = false
 
-    private static let sectionOrder: [BagState] = [.open, .sealed, .frozen]
+    private static let sectionOrder: [BagState] = [.open, .sealed, .frozen, .empty]
 
     var body: some View {
         NavigationStack {
@@ -40,11 +42,14 @@ struct BagListView: View {
                         Section(state.title) {
                             ForEach(group) { bag in
                                 NavigationLink(value: bag) { BagRow(bag: bag) }
+                                    .accessibilityIdentifier("bag-row")
+                                    .bagActions(for: bag)
                             }
                         }
                     }
                 }
             }
+            .animation(.default, value: store.bags)
             .overlay { emptyState }
             .safeAreaBar(edge: .top) {
                 Picker("Show", selection: $filter) {
@@ -53,8 +58,9 @@ struct BagListView: View {
                 .pickerStyle(.tabs)
                 .padding(.horizontal)
             }
+            .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
             .navigationTitle("Bags")
-            .navigationDestination(for: Bag.self) { BagDetailView(bag: $0) }
+            .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add bag", systemImage: "plus") { isAdding = true }
@@ -71,6 +77,7 @@ struct BagListView: View {
             .refreshable { await refresh() }
             .task { await refresh() }
         }
+        .handlesBagActions()
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -110,6 +117,7 @@ struct BagRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(bag.title)
                     .font(.headline)
+                    .accessibilityIdentifier("bag-title")
                 let subtitle = BagStatus.subtitle(for: bag)
                 if !subtitle.isEmpty {
                     Text(subtitle)
@@ -126,5 +134,26 @@ struct BagRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
+    }
+}
+
+private extension View {
+    /// The bag's main next step on a leading swipe, the rest on a trailing swipe, and all of them on a long press.
+    func bagActions(for bag: Bag) -> some View {
+        let actions = BagAction.available(for: bag.state)
+        return swipeActions(edge: .leading) {
+            if let first = actions.first, !first.isDestructive {
+                BagActionButton(action: first, bag: bag).tint(.accentColor)
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            ForEach(actions.dropFirst().reversed()) { action in
+                BagActionButton(action: action, bag: bag)
+                    .tint(action.isDestructive ? .red : action == .freeze ? BagState.frozen.color : .gray)
+            }
+        }
+        .contextMenu {
+            ForEach(actions) { BagActionButton(action: $0, bag: bag) }
+        }
     }
 }

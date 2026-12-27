@@ -24,7 +24,7 @@ struct AddBagView: View {
                 }
                 Section {
                     Stepper(value: $draft.amountG, in: 25...5000, step: 25) {
-                        Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated))
+                        Text(Measurement(value: Double(draft.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
                     }
                     Toggle("Roast date", isOn: $hasRoastDate.animation())
                     if hasRoastDate {

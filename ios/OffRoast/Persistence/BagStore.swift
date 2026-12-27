@@ -31,6 +31,40 @@ final class BagStore {
         }
     }
 
+    /// The last action, so the list can say what happened and offer an undo.
+    struct Change: Identifiable, Equatable {
+        let id = UUID()
+        let action: BagAction
+        let before: Bag
+        var message: String { action.confirmation(for: before) }
+    }
+
+    private(set) var lastChange: Change?
+
+    func perform(_ action: BagAction, on bag: Bag, using client: APIClient) async throws(APIError) {
+        if let changed = try await client.perform(action, on: bag.id) {
+            replace(changed)
+        } else {
+            remove(bag.id)
+        }
+        lastChange = Change(action: action, before: bag)
+    }
+
+    func undo(_ change: Change, using client: APIClient) async throws(APIError) {
+        guard change.action.canUndo else { return }
+        dismiss(change)
+        replace(try await client.update(change.before.id, StatePatch(restoring: change.before)))
+    }
+
+    func dismiss(_ change: Change) {
+        if lastChange == change { lastChange = nil }
+    }
+
+    func remove(_ id: Bag.ID) {
+        bags.removeAll { $0.id == id }
+        save(bags)
+    }
+
     func insert(_ bag: Bag) {
         bags.insert(bag, at: 0)
         save(bags)

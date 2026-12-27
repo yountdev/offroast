@@ -3,8 +3,15 @@ import SwiftUI
 struct BagDetailView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
-    @State var bag: Bag
+    @Environment(\.bagAction) private var bagAction
+    @Environment(\.dismiss) private var dismiss
+    let initial: Bag
     @State private var notes: [BagNote] = []
+
+    /// The store's copy, so actions taken here or in the list show up right away.
+    private var bag: Bag { store.bags.first { $0.id == initial.id } ?? initial }
+    private var isDeleted: Bool { store.lastChange?.action == .delete && store.lastChange?.before.id == initial.id }
+    private var actions: [BagAction] { BagAction.available(for: bag.state) }
 
     var body: some View {
         List {
@@ -24,7 +31,13 @@ struct BagDetailView: View {
                 if let roastDate = bag.roastDate.flatMap(Self.parseDate) {
                     LabeledContent("Roasted", value: roastDate, format: .dateTime.month().day().year())
                 }
-                LabeledContent("Amount", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated))
+                if let openedOn = bag.openedOn.flatMap(Self.parseDate) {
+                    LabeledContent("Opened", value: openedOn, format: .dateTime.month().day().year())
+                }
+                if let emptiedOn = bag.emptiedOn.flatMap(Self.parseDate) {
+                    LabeledContent("Finished", value: emptiedOn, format: .dateTime.month().day().year())
+                }
+                LabeledContent("Amount", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
                 if bag.caffeine != .regular {
                     LabeledContent("Caffeine", value: [bag.caffeine.title, bag.decafMethod].compactMap(\.self).formatted(.list(type: .and, width: .narrow)))
                 }
@@ -66,19 +79,45 @@ struct BagDetailView: View {
                 }
             }
         }
+        .animation(.default, value: bag)
         .navigationTitle(bag.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: bag.id) { await load() }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Actions", systemImage: "ellipsis") {
+                    ForEach(actions.dropFirst()) { BagActionButton(action: $0, bag: bag) }
+                }
+            }
+        }
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: 8) {
+                UndoBannerSlot()
+                if let primary = actions.first, !primary.isDestructive {
+                    Button {
+                        bagAction(primary, bag)
+                    } label: {
+                        Label(primary.title, systemImage: primary.systemImage)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .padding(.horizontal)
+                }
+            }
+        }
+        .onChange(of: isDeleted) { _, deleted in
+            if deleted { dismiss() }
+        }
+        .task(id: initial.id) { await load() }
     }
 
     private func load() async {
         // `async let` doesn't carry typed throws, so this catch is untyped.
         do {
-            async let fresh = session.client.bag(bag.id)
-            async let loadedNotes = session.client.notes(for: bag.id)
-            bag = try await fresh
+            async let fresh = session.client.bag(initial.id)
+            async let loadedNotes = session.client.notes(for: initial.id)
+            store.replace(try await fresh)
             notes = try await loadedNotes
-            store.replace(bag)
         } catch let error as APIError {
             session.handle(error)
         } catch {}

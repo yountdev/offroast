@@ -25,5 +25,11 @@ else
   open "$DEVELOPER_DIR/Applications/Simulator.app" --args -CurrentDeviceUDID "$udid"
 fi
 xcrun simctl install "$udid" "build/Build/Products/Debug-iphonesimulator/Off Roast.app"
-xcrun simctl launch --terminate-running-process "$udid" app.offroast.ios
+# Debug builds sign in with a local token from OFFROAST_DEV_TOKEN or ~/.offroast-dev-token, and keep it in the keychain.
+token="${OFFROAST_DEV_TOKEN:-$(cat ~/.offroast-dev-token 2>/dev/null || true)}"
+if [[ -n "$token" ]]; then
+  xcrun simctl launch --terminate-running-process "$udid" app.offroast.ios -devToken "$token"
+else
+  xcrun simctl launch --terminate-running-process "$udid" app.offroast.ios
+fi
 echo "Launched on $device ($udid)"

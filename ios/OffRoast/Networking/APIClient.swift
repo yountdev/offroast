@@ -96,6 +96,25 @@ extension APIClient {
     func create(_ bag: NewBag) async throws(APIError) -> Bag {
         try await send(.post, "bags", body: bag)
     }
+
+    func update(_ id: Bag.ID, _ patch: StatePatch) async throws(APIError) -> Bag {
+        try await send(.patch, "bags/\(id)", body: patch)
+    }
+
+    /// Returns the changed bag, or nil when it was deleted.
+    func perform(_ action: BagAction, on id: Bag.ID) async throws(APIError) -> Bag? {
+        nonisolated struct NoBody: Encodable, Sendable {}
+        switch action {
+        case .open: return try await update(id, StatePatch(state: .open))
+        case .finish: return try await update(id, StatePatch(state: .empty))
+        case .putBack: return try await update(id, StatePatch(state: .open))
+        case .freeze: return try await send(.post, "bags/\(id)/freeze", body: NoBody())
+        case .thaw: return try await send(.post, "bags/\(id)/thaw", body: NoBody())
+        case .delete:
+            _ = try await send(.delete, "bags/\(id)", as: Empty.self)
+            return nil
+        }
+    }
 }
 
 /// The device's calendar date as `YYYY-MM-DD`, which the API reads as "today".

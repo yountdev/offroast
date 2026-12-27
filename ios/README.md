@@ -17,7 +17,9 @@ ios/scripts/run-sim.sh "iPhone 18"
 ios/scripts/test.sh
 ```
 
-`run-sim.sh` generates the project, builds Debug, boots the simulator, opens Device Hub and launches the app.
+`run-sim.sh` generates the project, builds Debug, boots the simulator, opens Device Hub and launches the app. With a token in `OFFROAST_DEV_TOKEN` or `~/.offroast-dev-token`, the app launches signed in to the local server and stays signed in.
+
+`test.sh` runs the unit tests, plus UI tests that drive bag actions against the local server when a token is available. The UI tests undo what they change, and they need at least one open and one sealed bag.
 
 ## Local server
 
