@@ -463,7 +463,7 @@ function errorResponse(code: ErrorCode, message: string, issues?: unknown, heade
   return Response.json({ error: { code, message, ...(issues ? { issues } : {}) } }, { status: STATUS[code], headers });
 }
 
-export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId: number, timeZone?: string) => DataContext, defer: Defer = () => {}): Promise<Response> {
+export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId: number, timeZone?: string) => DataContext, defer?: Defer): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== API_PREFIX && !url.pathname.startsWith(API_PREFIX + "/")) return errorResponse("NOT_FOUND", "Not found.");
   const found = match(request.method, url.pathname.slice(API_PREFIX.length));
@@ -484,10 +484,11 @@ export async function handleApi(request: Request, env: ApiEnv, dataFor: (userId:
       params: found.params,
       env,
       get data() {
-        return dataFor(session?.userId ?? 0, session?.timeZone);
+        const ctx = dataFor(session?.userId ?? 0, session?.timeZone);
+        return !ctx.defer && defer ? { ...ctx, defer } : ctx;
       },
       session,
-      defer,
+      defer: defer ?? (() => {}),
     });
     if (result instanceof Response) return result;
     if (result instanceof NoContent) return new Response(null, { status: 204 });

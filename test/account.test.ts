@@ -316,3 +316,164 @@ test("a purge only takes the account's own photos, from every page of the listin
   for (const c of ["b", "c"]) await d1.bucket.put(PURGED_PREFIX + c.repeat(64), "2026-12-17");
   expect(await prunePurgeList(paged, Date.now() + 101 * DAY)).toBe(3);
 });
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("purgeAccounts processes expired users with bounded concurrency and cuts wall-clock latency", async () => {
+  const seedUsers = async (ids: number[]) => {
+    await db().prepare("DELETE FROM users WHERE id > 1").run();
+    for (const id of ids) {
+      await db()
+        .prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '', '', ?)")
+        .bind(id, `u${id}@example.com`, new Uint8Array([id]), new Date(DUE).toISOString())
+        .run();
+      await d1.bucket.put(`users/${id}/images/bags/1.jpg`, "x");
+    }
+  };
+
+  const makeDelayedBucket = (delayMs: number) => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const bucket = bucketWith({
+      put: (async (key: string, value: unknown, options?: R2PutOptions) => {
+        await delay(delayMs);
+        return await d1.bucket.put(key, value as never, options);
+      }) as unknown as R2Bucket["put"],
+      list: (async (options: R2ListOptions) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          await delay(delayMs);
+          return await d1.bucket.list(options);
+        } finally {
+          inFlight--;
+        }
+      }) as R2Bucket["list"],
+      delete: (async (keys: string | string[]) => {
+        await delay(delayMs);
+        return await d1.bucket.delete(keys);
+      }) as R2Bucket["delete"],
+    });
+    return { bucket, getMaxInFlight: () => maxInFlight };
+  };
+
+  // Default concurrency (4) bounds 6 users to at most 4 in flight at once.
+  await seedUsers([2, 3, 4, 5, 6, 7]);
+  const defaultRun = makeDelayedBucket(20);
+  expect(await purgeAccounts(db(), defaultRun.bucket, DUE)).toBe(6);
+  expect(defaultRun.getMaxInFlight()).toBeGreaterThan(1);
+  expect(defaultRun.getMaxInFlight()).toBeLessThanOrEqual(4);
+  expect((await db().prepare("SELECT id FROM users WHERE id > 1").all()).results).toEqual([]);
+
+  // Custom concurrency option is respected.
+  await seedUsers([2, 3, 4, 5, 6]);
+  const customRun = makeDelayedBucket(20);
+  expect(await purgeAccounts(db(), customRun.bucket, DUE, { concurrency: 2 })).toBe(5);
+  expect(customRun.getMaxInFlight()).toBe(2);
+
+  // Concurrent run is measurably faster than serial (concurrency: 1) under simulated I/O latency.
+  await seedUsers([2, 3, 4, 5]);
+  const serialRun = makeDelayedBucket(50);
+  const serialStart = Date.now();
+  expect(await purgeAccounts(db(), serialRun.bucket, DUE, { concurrency: 1 })).toBe(4);
+  const serialMs = Date.now() - serialStart;
+
+  await seedUsers([2, 3, 4, 5]);
+  const concurrentRun = makeDelayedBucket(50);
+  const concurrentStart = Date.now();
+  expect(await purgeAccounts(db(), concurrentRun.bucket, DUE)).toBe(4);
+  const concurrentMs = Date.now() - concurrentStart;
+
+  expect(concurrentMs).toBeLessThan(serialMs * 0.75);
+}, 15_000);
+
+test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keeping ledger first and R2 deletes before D1 batch", async () => {
+  await fill(OTHER);
+  await db().prepare("UPDATE bags SET image_key = 'images/bags/legacy.jpg' WHERE user_id = ?").bind(OTHER).run();
+  await d1.bucket.put("images/bags/legacy.jpg", "x");
+  await askToDelete(OTHER);
+
+  const order: string[] = [];
+  let dbPhotosInFlight = false;
+  let r2ListInFlight = false;
+  let overlapped = false;
+
+  const trackedDb = new Proxy(db(), {
+    get(target, prop) {
+      if (prop === "prepare") {
+        return (sql: string) => {
+          const stmt = target.prepare(sql);
+          if (!sql.includes("SELECT image_key FROM bags")) return stmt;
+          const wrapStmt = (s: D1PreparedStatement): D1PreparedStatement =>
+            new Proxy(s, {
+              get(t, p) {
+                if (p === "bind") return (...args: unknown[]) => wrapStmt(t.bind(...args));
+                if (p === "all") {
+                  return async () => {
+                    order.push("d1:photos:start");
+                    dbPhotosInFlight = true;
+                    if (r2ListInFlight) overlapped = true;
+                    try {
+                      await delay(30);
+                      return await t.all();
+                    } finally {
+                      dbPhotosInFlight = false;
+                      order.push("d1:photos:done");
+                    }
+                  };
+                }
+                const v = Reflect.get(t, p);
+                return typeof v === "function" ? v.bind(t) : v;
+              },
+            });
+          return wrapStmt(stmt);
+        };
+      }
+      if (prop === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          order.push("d1:batch:start");
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  const trackedBucket = bucketWith({
+    put: (async (key: string, value: unknown, options?: R2PutOptions) => {
+      const res = await d1.bucket.put(key, value as never, options);
+      if (key.startsWith(PURGED_PREFIX)) order.push("ledger:put:done");
+      return res;
+    }) as unknown as R2Bucket["put"],
+    list: (async (options: R2ListOptions) => {
+      if (options.prefix === `users/${OTHER}/`) {
+        order.push("r2:list:start");
+        r2ListInFlight = true;
+        if (dbPhotosInFlight) overlapped = true;
+        try {
+          await delay(30);
+          return await d1.bucket.list(options);
+        } finally {
+          r2ListInFlight = false;
+          order.push("r2:list:done");
+        }
+      }
+      return d1.bucket.list(options);
+    }) as R2Bucket["list"],
+    delete: (async (keys: string | string[]) => {
+      const res = await d1.bucket.delete(keys);
+      order.push("r2:delete:done");
+      return res;
+    }) as R2Bucket["delete"],
+  });
+
+  expect(await purgeAccounts(trackedDb, trackedBucket, DUE)).toBe(1);
+  expect(overlapped).toBe(true);
+  expect(order.indexOf("ledger:put:done")).toBeLessThan(order.indexOf("d1:photos:start"));
+  expect(order.indexOf("ledger:put:done")).toBeLessThan(order.indexOf("r2:list:start"));
+  expect(order.indexOf("r2:delete:done")).toBeLessThan(order.indexOf("d1:batch:start"));
+  expect(await photosOf(OTHER)).toBe(0);
+  expect(await d1.bucket.head("images/bags/legacy.jpg")).toBeNull();
+  expect(await count("SELECT count(*) AS n FROM users WHERE id = ?", OTHER)).toBe(0);
+});

@@ -1,13 +1,13 @@
 import { bagTitle, hasBagIdentity, type BagTitleFields } from "../../shared/bag-title";
 import { compareBaseText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
-import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
+import { restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
 import { noteFamily } from "../../shared/note-families";
 import { findRoaster } from "../../shared/roaster-catalog";
-import { parseSettings } from "./stats";
-import { REST_KEYS } from "./rest";
+import { REST_KEYS, parseSettingsAndRest } from "./rest";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { familySql } from "./family";
+import { onHandStateSql } from "./states";
 import { badRequest, conflict, notFound } from "./errors";
 import { prepareOrder } from "./pricing";
 
@@ -148,7 +148,15 @@ function bagWhere(userId: number, filters: Omit<BagFilters, "today"> & { id?: nu
 const named = (id: number | null, name: string | null): Named | null =>
   id === null || name === null ? null : { id, name };
 
-async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false) {
+export type BagSort = "daysRested" | "roastDate" | "none";
+
+export interface LoadCollectionOptions {
+  sort?: BagSort;
+}
+
+type BagConfig = ReturnType<typeof parseSettingsAndRest>;
+
+async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false, sort: BagSort = "daysRested", config?: BagConfig) {
   const ids = `SELECT b.id FROM bags b ${where.sql}`;
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
@@ -175,15 +183,12 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...where.params),
-    db.prepare(bagsOnly
+    ...(config ? [] : [db.prepare(bagsOnly
       ? `SELECT key, value FROM settings WHERE user_id = ? AND key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
-      : "SELECT key, value FROM settings WHERE user_id = ?").bind(userId),
+      : "SELECT key, value FROM settings WHERE user_id = ?").bind(userId)]),
   ]);
-  const rows = settingRows.results as unknown as { key: string; value: string }[];
-  const settings = parseSettings(rows);
-  const setting = new Map(rows.map((r) => [r.key, r.value]));
+  const { settings, rest: restConfig } = config ?? parseSettingsAndRest(settingRows.results as unknown as { key: string; value: string }[]);
   const { agtron_enabled: agtronOn, coffee_name_enabled: coffeeNameOn } = settings;
-  const restConfig = parseRestConfig(setting.get(REST_KEYS.windows), setting.get(REST_KEYS.decaf), setting.get(REST_KEYS.enabled));
 
   const tagsByBag = Map.groupBy(tagRows.results as unknown as TagRow[], (t) => t.bag_id);
   const freezesByBag = Map.groupBy(freezeRows.results as unknown as FreezeRow[], (f) => f.bag_id);
@@ -237,7 +242,10 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
     };
   });
 
-  if (bags.length > 1) {
+  if (sort === "roastDate") {
+    return { bags: sortByRoastDate(bags, coffeeNameOn), settings, restConfig };
+  }
+  if (sort === "daysRested" && bags.length > 1) {
     const keyed = bags.map((bag) => ({ bag, title: bagTitle(bag, coffeeNameOn) }));
     keyed.sort(
       (a, b) =>
@@ -281,12 +289,19 @@ export function sortByRoastDate<T extends Pick<Bag, "roast_date" | "name" | "id"
   return keyed.map((entry) => entry.bag);
 }
 
-export function loadCollection(db: D1Database, userId: number, today: string, scope: "all" | "onHand" | "active" | { id: number }) {
-  if (typeof scope === "object") return queryBags(db, userId, bagWhere(userId, scope), today);
+export function loadCollection(
+  db: D1Database,
+  userId: number,
+  today: string,
+  scope: "all" | "onHand" | "active" | { id: number },
+  options: LoadCollectionOptions = {},
+) {
+  const sort = options.sort ?? "daysRested";
+  if (typeof scope === "object") return queryBags(db, userId, bagWhere(userId, scope), today, false, sort);
   const where = bagWhere(userId, {});
-  if (scope === "onHand") where.sql += " AND b.state != 'empty'";
+  if (scope === "onHand") where.sql += ` AND ${onHandStateSql("b.state")}`;
   else if (scope === "active") where.sql += " AND b.state IN ('sealed', 'open')";
-  return queryBags(db, userId, where, today);
+  return queryBags(db, userId, where, today, false, sort);
 }
 
 export interface LastRoastDateOptions {
@@ -316,8 +331,47 @@ export async function lastRoastDate(db: D1Database, userId: number, options: Las
   return row.roast_date;
 }
 
+const ISO_DATE_GLOB = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*";
+
+function anchorYearWhere(userId: number, year: number): Where {
+  const yearStart = `${String(year).padStart(4, "0")}-01-01`;
+  const nextYearStart = `${String(year + 1).padStart(4, "0")}-01-01`;
+  return {
+    sql: `WHERE b.user_id = ? AND (
+      (b.roast_date GLOB '${ISO_DATE_GLOB}' AND b.roast_date >= ? AND b.roast_date < ?)
+      OR ((b.roast_date IS NULL OR NOT b.roast_date GLOB '${ISO_DATE_GLOB}') AND b.created_at GLOB '${ISO_DATE_GLOB}' AND b.created_at >= ? AND b.created_at < ?)
+    )`,
+    params: [userId, yearStart, nextYearStart, yearStart, nextYearStart],
+  };
+}
+
 export async function listBags(db: D1Database, userId: number, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
   return (await queryBags(db, userId, bagWhere(userId, filters), today, true)).bags;
+}
+
+export async function listBagsByAnchorYear(db: D1Database, userId: number, year: number, today: string, config?: BagConfig): Promise<Bag[]> {
+  return (await queryBags(db, userId, anchorYearWhere(userId, year), today, true, "daysRested", config)).bags;
+}
+
+export async function listBagAnchorYears(db: D1Database, userId: number): Promise<number[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT CASE
+         WHEN roast_date GLOB '${ISO_DATE_GLOB}' THEN substr(roast_date, 1, 4)
+         WHEN created_at GLOB '${ISO_DATE_GLOB}' THEN substr(created_at, 1, 4)
+       END AS year
+       FROM bags
+       WHERE user_id = ?`,
+    )
+    .bind(userId)
+    .all<{ year: string | null }>();
+  const years: number[] = [];
+  for (const row of results) {
+    if (!row.year) continue;
+    const y = Number(row.year);
+    if (Number.isFinite(y)) years.push(y);
+  }
+  return years.sort((a, b) => b - a);
 }
 
 export async function getBag(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {

@@ -1,5 +1,16 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const fetchExportSummary = vi.hoisted(() => vi.fn());
+vi.mock("astro:actions", () => ({
+  actions: {
+    bags: {},
+    account: {
+      exportSummary: fetchExportSummary,
+    },
+  },
+}));
+
 import Board from "../../src/views/Board.svelte";
 import BagForm from "../../src/components/bags/BagForm.svelte";
 import ExportData from "../../src/components/ExportData.svelte";
@@ -168,15 +179,18 @@ describe("BagForm.svelte ARIA relationships", () => {
 
 describe("ExportData.svelte ARIA relationships", () => {
   it("names the roast date radiogroup inside the Roasted fieldset and resolves aria-controls to the builder panel", async () => {
+    fetchExportSummary.mockResolvedValue({
+      data: {
+        bags: [
+          { state: "open", roast_date: "2026-12-01", count: 1 },
+          { state: "sealed", roast_date: "2026-11-15", count: 1 },
+        ],
+        counts: { roasters: 1, origins: 1, tags: 2, orders: 0 },
+      },
+    });
+
     const { container } = render(ExportData, {
       props: {
-        bags: [
-          { state: "open", roast_date: "2026-12-01" },
-          { state: "sealed", roast_date: "2026-11-15" },
-        ],
-        roasters: 1,
-        origins: 1,
-        tags: 2,
         today: "2026-12-10",
       },
     });
@@ -190,7 +204,7 @@ describe("ExportData.svelte ARIA relationships", () => {
     expect(panel).not.toBeNull();
     expect(panel!.tagName).toBe("DIV");
 
-    const radiogroup = screen.getByRole("radiogroup", { name: "Roast date range" });
+    const radiogroup = await screen.findByRole("radiogroup", { name: "Roast date range" });
     expect(radiogroup.getAttribute("aria-label")).toBe("Roast date range");
     expect(within(radiogroup).getAllByRole("radio")).toHaveLength(4);
 

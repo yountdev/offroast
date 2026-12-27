@@ -2,20 +2,14 @@
 import { env } from "cloudflare:workers";
 import RewindDeck from "../components/RewindDeck.svelte";
 import App from "../layouts/App.astro";
-import { loadRewind } from "../views/Rewind";
-import { getSettings, rewindReady } from "../lib/db/stats";
-import { isRewindSeason, rewindYearFor } from "../lib/rewind";
+import { loadRewindPage } from "../views/Rewind";
 import { todayIn } from "../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
 const today = todayIn(timeZone);
-const [settings, ready] = await Promise.all([
-  getSettings(env.DB, userId),
-  rewindReady(env.DB, userId, today),
-]);
-if (!settings.rewind_enabled || !ready) return Astro.redirect("/stats");
-const rewindInNav = isRewindSeason(today) && settings.rewind_dismissed !== rewindYearFor(today);
-const { report, spend } = await loadRewind(env.DB, userId, today, Astro.url.searchParams.get("year"), settings.weekly_grams, settings.price_tracking, settings.coffee_name_enabled);
+const data = await loadRewindPage(env.DB, userId, today, Astro.url.searchParams.get("year"));
+if (!data) return Astro.redirect("/stats");
+const { settings, rewindInNav, report, spend } = data;
 ---
 
 <App settings={settings} rewindInNav={rewindInNav} title={`Rewind ${report.year}`}>

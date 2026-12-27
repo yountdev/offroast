@@ -1,0 +1,242 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { definitions, type DataContext } from "../src/actions/definitions";
+import { OWNER_ID } from "../src/lib/auth/users";
+import { dataContext } from "../src/lib/data-context";
+import { storeBagImageBytes } from "../src/lib/scrape-image";
+import { localD1 } from "./helpers/d1";
+
+const TODAY = "2026-12-10";
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+const JPEG_2 = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 2]);
+
+let d1: Awaited<ReturnType<typeof localD1>>;
+
+beforeAll(async () => {
+  d1 = await localD1();
+}, 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(async () => {
+  await d1.reset();
+  const existing = await d1.bucket.list();
+  if (existing.objects.length) await d1.bucket.delete(existing.objects.map((o) => o.key));
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function deferredGate<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function stubProductFetch(pages: Record<string, { html: string; image: Uint8Array<ArrayBuffer>; gate?: Promise<void> }>) {
+  const images = new Map<string, { image: Uint8Array<ArrayBuffer>; gate?: Promise<void> }>();
+  for (const [pageUrl, entry] of Object.entries(pages)) {
+    const imgUrl = `${pageUrl}/photo.jpg`;
+    images.set(imgUrl, { image: entry.image, gate: entry.gate });
+  }
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const page = pages[url];
+    if (page) {
+      if (page.gate) await page.gate;
+      return new Response(page.html, { status: 200, headers: { "Content-Type": "text/html" } });
+    }
+    const img = images.get(url);
+    if (img) {
+      return new Response(img.image, { status: 200, headers: { "Content-Type": "image/jpeg" } });
+    }
+    return new Response("Not found", { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  return fetchMock;
+}
+
+function makeCtx(deferred?: Promise<unknown>[]): DataContext {
+  const env = { DB: d1.db, BACKUPS: d1.bucket };
+  const base = deferred ? dataContext(env, OWNER_ID, undefined, (work) => deferred.push(work)) : dataContext(env, OWNER_ID);
+  return { ...base, today: () => TODAY };
+}
+
+describe("deferred bag image scraping", () => {
+  it("returns immediately on bags.create and bags.update when defer is provided, while scraping completes in background", async () => {
+    const createGate = deferredGate();
+    const updateGate = deferredGate();
+    const urlA = "https://roaster.example/products/lot-a";
+    const urlB = "https://roaster.example/products/lot-b";
+    stubProductFetch({
+      [urlA]: { html: `<meta property="og:image" content="${urlA}/photo.jpg">`, image: JPEG, gate: createGate.promise },
+      [urlB]: { html: `<meta property="og:image" content="${urlB}/photo.jpg">`, image: JPEG_2, gate: updateGate.promise },
+    });
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    let createSettled = false;
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Lot A", product_url: urlA }),
+      ctx,
+    );
+    expect(created.image_key).toBeNull();
+    expect(deferred).toHaveLength(1);
+    deferred[0].then(() => {
+      createSettled = true;
+    });
+    // The scrape is still gated and has not blocked create.
+    expect(createSettled).toBe(false);
+
+    createGate.resolve();
+    await Promise.all(deferred.splice(0));
+    expect(createSettled).toBe(true);
+
+    const afterCreate = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(afterCreate.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+    expect(await d1.bucket.get(afterCreate.image_key!)).not.toBeNull();
+
+    // Now update product_url and verify update also returns immediately while scrape runs in background.
+    let updateSettled = false;
+    const updated = await definitions.bags.update.handler(
+      definitions.bags.update.input.parse({ id: created.id, product_url: urlB }),
+      ctx,
+    );
+    expect(updated.image_key).toBe(afterCreate.image_key);
+    expect(deferred).toHaveLength(1);
+    deferred[0].then(() => {
+      updateSettled = true;
+    });
+    expect(updateSettled).toBe(false);
+
+    updateGate.resolve();
+    await Promise.all(deferred.splice(0));
+    expect(updateSettled).toBe(true);
+
+    const afterUpdate = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(afterUpdate.image_key).not.toBe(afterCreate.image_key);
+    expect(await d1.bucket.get(afterUpdate.image_key!)).not.toBeNull();
+    // Old image was cleaned up after replacement.
+    expect(await d1.bucket.get(afterCreate.image_key!)).toBeNull();
+  });
+
+  it("swallows errors inside deferred scrapes without unhandled rejections", async () => {
+    const deferred: Promise<unknown>[] = [];
+    const ctx: DataContext = {
+      ...makeCtx(deferred),
+      images: {
+        ...makeCtx().images,
+        scrape: vi.fn(async () => {
+          throw new Error("boom");
+        }),
+      },
+    };
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Error bag", product_url: "https://roaster.example/products/err" }),
+      ctx,
+    );
+    expect(created.image_key).toBeNull();
+    expect(deferred).toHaveLength(1);
+    await expect(deferred[0]).resolves.toBeNull();
+  });
+
+  it("does not overwrite a manual photo upload when a slow background scrape finishes late", async () => {
+    const gate = deferredGate();
+    const urlA = "https://roaster.example/products/slow-manual";
+    stubProductFetch({
+      [urlA]: { html: `<meta property="og:image" content="${urlA}/photo.jpg">`, image: JPEG, gate: gate.promise },
+    });
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Manual wins", product_url: urlA }),
+      ctx,
+    );
+    expect(deferred).toHaveLength(1);
+
+    // User uploads a manual photo while the background scrape is still in flight.
+    const manual = await storeBagImageBytes(d1.bucket, d1.db, OWNER_ID, created.id, JPEG_2.buffer, "image/jpeg", null);
+    expect(manual.ok).toBe(true);
+    if (!manual.ok) throw new Error(manual.reason);
+
+    // Now the slow background scrape finishes.
+    gate.resolve();
+    const scrapeResult = await deferred[0];
+    expect(scrapeResult).toEqual({ ok: false, reason: "Bag changed while fetching photo." });
+
+    const bag = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(bag.image_key).toBe(manual.key);
+
+    // Only the manual photo remains in R2; the stale scraped object was deleted.
+    const listed = await d1.bucket.list({ prefix: `users/${OWNER_ID}/images/bags/${created.id}-` });
+    expect(listed.objects.map((o) => o.key)).toEqual([manual.key]);
+  });
+
+  it("does not overwrite when product_url changes while a slow background scrape is in flight", async () => {
+    const gateA = deferredGate();
+    const gateB = deferredGate();
+    const urlA = "https://roaster.example/products/first";
+    const urlB = "https://roaster.example/products/second";
+    stubProductFetch({
+      [urlA]: { html: `<meta property="og:image" content="${urlA}/photo.jpg">`, image: JPEG, gate: gateA.promise },
+      [urlB]: { html: `<meta property="og:image" content="${urlB}/photo.jpg">`, image: JPEG_2, gate: gateB.promise },
+    });
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "URL changed", product_url: urlA }),
+      ctx,
+    );
+    expect(deferred).toHaveLength(1);
+
+    // User updates product_url before the first scrape finishes.
+    await definitions.bags.update.handler(
+      definitions.bags.update.input.parse({ id: created.id, product_url: urlB }),
+      ctx,
+    );
+    expect(deferred).toHaveLength(2);
+
+    // Even if scrape B finishes first and scrape A finishes last, B's photo must win.
+    gateB.resolve();
+    const resB = await deferred[1];
+    expect(resB).toMatchObject({ ok: true });
+
+    gateA.resolve();
+    const resA = await deferred[0];
+    expect(resA).toEqual({ ok: false, reason: "Bag changed while fetching photo." });
+
+    const bag = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(bag.image_key).toBe((resB as { ok: true; key: string }).key);
+
+    const listed = await d1.bucket.list({ prefix: `users/${OWNER_ID}/images/bags/${created.id}-` });
+    expect(listed.objects.map((o) => o.key)).toEqual([bag.image_key]);
+  });
+
+  it("keeps bags.refreshImage synchronous and returns { image_key } directly", async () => {
+    const url = "https://roaster.example/products/refresh-me";
+    stubProductFetch({
+      [url]: { html: `<meta property="og:image" content="${url}/photo.jpg">`, image: JPEG },
+    });
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Refresh bag" }),
+      ctx,
+    );
+    await d1.db.prepare("UPDATE bags SET product_url = ? WHERE id = ?").bind(url, created.id).run();
+
+    const refreshed = await definitions.bags.refreshImage.handler({ id: created.id }, ctx);
+    expect(refreshed.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+    expect(deferred).toHaveLength(0);
+  });
+});

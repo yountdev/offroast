@@ -1,12 +1,12 @@
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import type { z } from "astro/zod";
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { asDbError, DbError } from "../lib/db/errors";
 import { dataContext } from "../lib/data-context";
 import { beforeWrite } from "../lib/limits";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "./definitions";
 
-const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone);
+const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone, waitUntil);
 
 async function run<T>(ctx: ActionAPIContext, writes: boolean, work: (data: DataContext) => Promise<T>) {
   try {

@@ -2,6 +2,14 @@ import { daysBetween } from "./dates.ts";
 
 export type BagState = "sealed" | "frozen" | "open" | "empty";
 
+const ON_HAND_BAG_STATE_FLAGS: Record<Exclude<BagState, "empty">, true> = {
+  sealed: true,
+  open: true,
+  frozen: true,
+};
+
+export const ON_HAND_BAG_STATES = Object.keys(ON_HAND_BAG_STATE_FLAGS) as readonly Exclude<BagState, "empty">[];
+
 export type FreezeMode = "bag" | "doses";
 
 export function dosesSince(bag: { freezes?: readonly FreezePeriod[] }): string | null {
