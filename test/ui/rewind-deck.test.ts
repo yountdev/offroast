@@ -206,6 +206,39 @@ describe("RewindDeck", () => {
     expect(screen.getByRole("switch", { name: "All cards" }).getAttribute("aria-checked")).toBe("true");
   });
 
+  it("keeps pace description list items as direct children of each row div", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    render(RewindDeck, { props: { report } });
+
+    await user.keyboard("{End}");
+    const firstTerm = screen.getByText("Cups a day");
+    const dl = firstTerm.closest("dl");
+    expect(dl).toBeTruthy();
+
+    const rows = [...dl!.children];
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
+      expect(row.tagName).toBe("DIV");
+      expect(row.querySelector("div")).toBeNull();
+      expect([...row.children].map((el) => el.tagName)).toEqual(["DT", "DD", "DD"]);
+    }
+
+    const items = [...dl!.querySelectorAll("dt, dd")];
+    expect(items.length).toBe(9);
+    for (const item of items) {
+      expect(item.parentElement?.tagName).toBe("DIV");
+      expect(item.parentElement?.parentElement).toBe(dl);
+    }
+
+    // First dd in DOM order is the metric value, followed by the secondary note
+    const firstRowChildren = [...rows[0].children];
+    expect(firstRowChildren[0].textContent).toBe("Cups a day");
+    expect(firstRowChildren[1].textContent).toMatch(/^~/);
+    expect(firstRowChildren[2].textContent).toBe("At 15g a cup");
+  });
+
   it("shows typical rest and finish stats only when dated bags exist", async () => {
     window.history.replaceState(null, "", "/");
     const user = userEvent.setup();
