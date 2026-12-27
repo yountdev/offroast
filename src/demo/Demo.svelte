@@ -94,8 +94,8 @@
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
     const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
+    const chart = view === "Stats" ? mods.chart!.initChart() : undefined;
     if (view === "Stats") {
-      mods.chart!.initChart();
       mods.chartView!.initChartViews();
       mods.chart!.initSectionJumps();
     }
@@ -103,6 +103,7 @@
       cleanup?.();
       history?.();
       donuts?.();
+      chart?.();
     };
   }
   function updateTitle(view: string) {

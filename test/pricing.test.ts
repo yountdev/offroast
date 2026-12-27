@@ -174,6 +174,24 @@ describe("price tracking", () => {
     const spend = await loadSpend(db(), OWNER_ID, TODAY);
     expect(spend).toMatchObject({ total: 4000, orders: 1, per100: 2000, extrasShare: 0.25, pricedBags: 1 });
     expect(spend.months.at(-1)).toMatchObject({ key: "2026-12", cents: 4000 });
+    expect(spend.roasters).toEqual([expect.objectContaining({ roaster_id: null, name: "No roaster", bags: 1 })]);
+  });
+
+  it("exposes roaster_id on named roasters in loadSpend", async () => {
+    await add({
+      roaster: "Hydrangea",
+      roast_date: "2026-11-01",
+      amount_g: 250,
+      order: newOrder({ seller: "Hydrangea", total_cents: 2500 }),
+    });
+    const roasterId = (await db()
+      .prepare("SELECT id FROM roasters WHERE user_id = ? AND name = 'Hydrangea'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const spend = await loadSpend(db(), OWNER_ID, TODAY);
+    expect(spend.roasters).toEqual([
+      expect.objectContaining({ roaster_id: roasterId, name: "Hydrangea", per100: 1000, bags: 1 }),
+    ]);
   });
 
   it("exports orders, subscriptions and sellers", async () => {

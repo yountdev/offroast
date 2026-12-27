@@ -33,6 +33,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         href: "/all",
         linkLabel: "Open History",
       },
+      {
+        lead: "Open matching bags from Stats",
+        body: "Select any chart row, donut slice, or tasting note in Stats to open History filtered to those bags.",
+        href: "/stats",
+        linkLabel: "Open Stats",
+      },
     ],
   },
   {

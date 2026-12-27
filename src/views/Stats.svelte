@@ -3,6 +3,7 @@
   import StatBarCard from "../components/StatBarCard.svelte";
   import RoasterChart from "../components/RoasterChart.svelte";
   import Donut from "../components/Donut.svelte";
+  import Icon from "../components/Icon.svelte";
   import { ROAST_LEVELS, ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, STATE_LABEL, plural } from "../lib/ui";
   import Spend from "../components/pricing/Spend.svelte";
@@ -26,17 +27,26 @@
     pastYears,
     spend,
   } = data;
+  const historyHref = (params: Record<string, string | number | null | undefined>) => {
+    const search = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== null && v !== undefined && v !== "") search.set(k, String(v));
+    }
+    return route(`/all?${search.toString()}`);
+  };
   const stateSlices = (["sealed", "open", "frozen"] as const).map((state) => ({
     key: state,
     label: STATE_LABEL[state],
     count: stateCounts[state],
     color: `var(--color-mark-${state})`,
+    href: historyHref({ state }),
   }));
   const levelSlices = ROAST_LEVELS.map((level, i) => ({
     key: level,
     label: ROAST_LEVEL_LABEL[level],
     count: roastLevelCounts[level],
     color: `var(--color-roast-${i + 1})`,
+    href: historyHref({ level }),
   }));
   const emptyCount = stateCounts.empty;
   const unleveled = unleveledCount;
@@ -51,11 +61,38 @@
   const section = "mb-10 scroll-mt-4 outline-none";
   const sectionHead = "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1";
   const barCards = [
-    { title: "Origins", unit: ["origin"], items: stats.origins, donut: "origins" },
-    { title: "Processes", unit: ["process", "processes"], items: stats.processes, donut: "processes", bagTotal: processingBagCount, note: "A bag with two processes counts in both." },
-    { title: "Varieties", unit: ["variety", "varieties"], items: stats.varieties },
-    { title: "Regions", unit: ["region"], items: stats.regions },
-    { title: "Producers", unit: ["producer"], items: stats.producers },
+    {
+      title: "Origins",
+      unit: ["origin"],
+      items: stats.origins.map((item) => ({ ...item, href: historyHref({ origin: item.id }) })),
+      donut: "origins",
+    },
+    {
+      title: "Processes",
+      unit: ["process", "processes"],
+      items: stats.processes.map((item) => ({ ...item, href: historyHref({ processing: item.id }) })),
+      donut: "processes",
+      bagTotal: processingBagCount,
+      note: "A bag with two processes counts in both.",
+    },
+    {
+      title: "Varieties",
+      unit: ["variety", "varieties"],
+      items: stats.varieties.map((item) => ({ ...item, href: historyHref({ varietal: item.id }) })),
+    },
+    {
+      title: "Regions",
+      unit: ["region"],
+      items: stats.regions.map((item) => ({
+        ...item,
+        href: historyHref({ region: item.name, origin: item.origin_id }),
+      })),
+    },
+    {
+      title: "Producers",
+      unit: ["producer"],
+      items: stats.producers.map((item) => ({ ...item, href: historyHref({ producer: item.name }) })),
+    },
   ] as const;
   const shownCards = barCards.filter((c, i) => i < 3 || c.items.length > 0);
   // Six-column grid on wide screens: rows of two or three cards with no empty slots.
@@ -151,18 +188,26 @@
       <span class="muted text-label">Bags with at least one note in each family</span>
     </div>
     <div class="-mx-1.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-y-[0.2rem]">
-      {#each families as f}<div
-          class={`tone-${FAMILY_TONE[f.family]} col-span-2 grid grid-cols-subgrid items-center gap-x-3 px-1.5 py-[0.32rem] text-ui text-ink`}
+      {#each families as f}<a
+          href={historyHref({ family: f.family })}
+          class={`group tone-${FAMILY_TONE[f.family]} col-span-2 grid grid-cols-subgrid items-center gap-x-3 rounded-md px-1.5 py-[0.32rem] text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11`}
         >
-          <span class="justify-self-start chip">{FAMILY_LABEL[f.family]}</span>
+          <span class="justify-self-start chip decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{FAMILY_LABEL[f.family]}</span>
           <span class="flex items-center gap-2.5">
             <span
               class="h-[0.8rem] min-w-[4px] rounded-r-[4px]"
               style={`width: ${(f.bags / maxFamily) * 100}%; background: var(--tone-bar)`}
             ></span>
-            <span class="text-label tabular-nums text-muted">{f.bags}</span>
+            <span class="inline-flex shrink-0 items-center gap-1 text-label tabular-nums text-muted">
+              <span>{f.bags}</span>
+              <span
+                aria-hidden="true"
+                class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100"
+                ><Icon name="caret-right" size={12} /></span
+              >
+            </span>
           </span>
-        </div>{/each}
+        </a>{/each}
     </div>
   </div>
 
@@ -176,10 +221,13 @@
           <span class="muted text-label tabular-nums">{plural(f.notes.length, "note")}</span>
         </div>
         <div class="chips">
-          {#each top as n}<span class="chip">
+          {#each top as n}<a
+              href={historyHref({ note: n.id })}
+              class="chip no-underline transition-colors duration-100 motion-reduce:transition-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11"
+            >
               {n.name}
               <span class="tabular-nums">{n.bags}</span>
-            </span>{/each}
+            </a>{/each}
         </div>
         {#if rest.length > 0}<details class="group mt-2.5">
             <summary class="muted inline-flex cursor-pointer items-center text-label hover:text-ink pointer-coarse:min-h-11">
@@ -187,10 +235,13 @@
               <span class="hidden group-open:inline">{`Hide ${rest.length} more`}</span>
             </summary>
             <div class="chips mt-2">
-              {#each rest as n}<span class="chip">
+              {#each rest as n}<a
+                  href={historyHref({ note: n.id })}
+                  class="chip no-underline transition-colors duration-100 motion-reduce:transition-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11"
+                >
                   {n.name}
                   <span class="tabular-nums">{n.bags}</span>
-                </span>{/each}
+                </a>{/each}
             </div>
           </details>{/if}
       </section>{/each}
@@ -203,10 +254,13 @@
           </span>
         </div>
         <div class="chips">
-          {#each stats.unclassifiedNotes as n}<span class="chip chip-plain">
+          {#each stats.unclassifiedNotes as n}<a
+              href={historyHref({ note: n.id })}
+              class="chip chip-plain text-muted no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11"
+            >
               {n.name}
               <span class="tabular-nums">{n.bags}</span>
-            </span>{/each}
+            </a>{/each}
         </div>
       </section>{/if}
   </div>

@@ -25,6 +25,7 @@ interface OrderBag {
   amount_g: number;
   item_cents: number | null;
   order_id: number;
+  roaster_id: number | null;
   roaster: string | null;
 }
 
@@ -130,6 +131,7 @@ function resolveOrderBags(rawBags: RawOrderBag[], tagRows: BagTagRow[], coffeeNa
       amount_g: b.amount_g,
       item_cents: b.item_cents,
       order_id: b.order_id,
+      roaster_id: b.roaster_id ?? null,
       roaster: b.roaster,
     };
   });
@@ -277,7 +279,7 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
     db
       .prepare(
         `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
-                r.name AS roaster, o.name AS origin
+                b.roaster_id, r.name AS roaster, o.name AS origin
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
            LEFT JOIN origins o ON o.id = b.origin_id
@@ -601,7 +603,7 @@ export function spendStatements(
     db
       .prepare(
         `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
-                r.name AS roaster, orig.name AS origin
+                b.roaster_id, r.name AS roaster, orig.name AS origin
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -662,14 +664,15 @@ export function buildSpend(
     priceOrderBags(o, members.get(o.id) ?? []).map((b) => ({ ...b, box: isBox(o) })),
   );
   const NO_ROASTER = "No roaster";
-  const roasters = new Map<string, { cents: number; grams: number; bags: number }>();
+  const roasters = new Map<number | null, { name: string; cents: number; grams: number; bags: number }>();
   for (const b of priced) {
-    const key = b.roaster ?? NO_ROASTER;
-    const r = roasters.get(key) ?? { cents: 0, grams: 0, bags: 0 };
-    roasters.set(key, { cents: r.cents + b.cost_cents, grams: r.grams + b.amount_g, bags: r.bags + 1 });
+    const key = b.roaster ? b.roaster_id : null;
+    const r = roasters.get(key) ?? { name: b.roaster ?? NO_ROASTER, cents: 0, grams: 0, bags: 0 };
+    roasters.set(key, { name: r.name, cents: r.cents + b.cost_cents, grams: r.grams + b.amount_g, bags: r.bags + 1 });
   }
-  const roasterSpend = [...roasters].map(([name, r]) => ({
-    name,
+  const roasterSpend = [...roasters].map(([roaster_id, r]) => ({
+    roaster_id,
+    name: r.name,
     cents: r.cents,
     per100: per100(r.cents, r.grams),
     bags: r.bags,
