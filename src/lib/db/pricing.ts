@@ -63,40 +63,45 @@ const ORDER_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags
                         LEFT JOIN sellers s ON s.id = o.seller_id
                         LEFT JOIN subscriptions sub ON sub.id = o.subscription_id`;
 
-async function readAll(db: D1Database, userId: number) {
-  const [orders, bags, tags, setting] = await db.batch([
-    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC`).bind(userId),
-    db.prepare(
-      `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
-              r.name AS roaster, o.name AS origin
-         FROM bags b
-         LEFT JOIN roasters r ON r.id = b.roaster_id
-         LEFT JOIN origins o ON o.id = b.origin_id
-        WHERE b.user_id = ? AND b.order_id IS NOT NULL
-        ORDER BY b.id`,
-    ).bind(userId),
-    db.prepare(
-      `SELECT bt.bag_id, t.kind, t.name
-         FROM bag_tags bt
-         JOIN tags t ON t.id = bt.tag_id
-         JOIN bags b ON b.id = bt.bag_id
-        WHERE b.user_id = ? AND b.order_id IS NOT NULL AND t.kind IN ('processing', 'varietal')
-        ORDER BY t.name COLLATE NOCASE`,
-    ).bind(userId),
-    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
-  ]);
-  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
-  const tagsByBag = Map.groupBy(
-    tags.results as unknown as { bag_id: number; kind: string; name: string }[],
-    (t) => t.bag_id,
-  );
-  type RawOrderBag = OrderBag & {
-    origin: string | null;
-    region: string | null;
-    producer: string | null;
-    farm: string | null;
+const ORDER_SUMMARY_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name, o.ordered_on, o.items_cents, o.shipping_cents,
+                                     o.tax_cents, o.discount_cents, o.total_cents, o.note,
+                                     (SELECT COUNT(*) FROM bags b WHERE b.user_id = o.user_id AND b.order_id = o.id) AS bag_count
+                                FROM orders o
+                                LEFT JOIN sellers s ON s.id = o.seller_id
+                                LEFT JOIN subscriptions sub ON sub.id = o.subscription_id`;
+
+type OrderSummaryRow = OrderRow & { bag_count: number };
+
+type RawOrderBag = OrderBag & {
+  origin: string | null;
+  region: string | null;
+  producer: string | null;
+  farm: string | null;
+};
+
+interface BagTagRow {
+  bag_id: number;
+  kind: string;
+  name: string;
+}
+
+function toOrderListItem(o: OrderSummaryRow) {
+  const added = Number(o.bag_count);
+  return {
+    id: o.id,
+    label: orderLabel(o),
+    summary: orderSummary(o, added),
+    box: isBox(o),
+    subscription_id: o.subscription_id,
+    ordered_on: o.ordered_on,
+    bags: added,
+    open: added < expectedBags(o, added),
   };
-  const resolvedBags: OrderBag[] = (bags.results as unknown as RawOrderBag[]).map((b) => {
+}
+
+function resolveOrderBags(rawBags: RawOrderBag[], tagRows: BagTagRow[], coffeeNameEnabled: boolean): OrderBag[] {
+  const tagsByBag = Map.groupBy(tagRows, (t) => t.bag_id);
+  return rawBags.map((b) => {
     const bagTags = tagsByBag.get(b.id) ?? [];
     return {
       id: b.id,
@@ -119,18 +124,11 @@ async function readAll(db: D1Database, userId: number) {
       roaster: b.roaster,
     };
   });
-  const rows = orders.results as unknown as OrderRow[];
-  const members = Map.groupBy(resolvedBags, (b) => b.order_id);
-  const byOrder = new Map<number, PricedBag[]>();
-  for (const o of rows) {
-    const list = members.get(o.id) ?? [];
-    const costs = splitOrder(o.total_cents, list, expectedBags(o, list.length));
-    byOrder.set(
-      o.id,
-      list.map((b, i) => ({ ...b, ...costs[i] })),
-    );
-  }
-  return { orders: rows, byOrder };
+}
+
+function priceOrderBags(order: OrderRow, bags: OrderBag[]): PricedBag[] {
+  const costs = splitOrder(order.total_cents, bags, expectedBags(order, bags.length));
+  return bags.map((b, i) => ({ ...b, ...costs[i] }));
 }
 
 /** Statements that set up the order a bag is joining, and the SQL for its id in the bag's own statement. */
@@ -182,24 +180,59 @@ export async function prepareOrder(
 export async function bagPrice(db: D1Database, userId: number, bagId: number) {
   const row = await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>();
   if (!row?.order_id) return null;
-  const { orders, byOrder } = await readAll(db, userId);
-  const order = orders.find((o) => o.id === row.order_id);
-  const bags = byOrder.get(row.order_id) ?? [];
-  const bag = bags.find((b) => b.id === bagId);
-  if (!order || !bag) return null;
+  const [orders, siblings] = await db.batch([
+    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, row.order_id),
+    db.prepare("SELECT id, amount_g, item_cents FROM bags WHERE user_id = ? AND order_id = ? ORDER BY id").bind(userId, row.order_id),
+  ]);
+  const order = orders.results[0] as unknown as OrderRow | undefined;
+  const bags = siblings.results as unknown as { id: number; amount_g: number; item_cents: number | null }[];
+  if (!order) return null;
+  const idx = bags.findIndex((b) => b.id === bagId);
+  if (idx === -1) return null;
+  const costs = splitOrder(order.total_cents, bags, expectedBags(order, bags.length));
+  const bag = bags[idx];
+  const cost = costs[idx];
   return {
-    cost_cents: bag.cost_cents,
-    per100_cents: bag.cost_per_100g_cents,
+    cost_cents: cost.cost_cents,
+    per100_cents: cost.cost_per_100g_cents,
     item_cents: bag.item_cents,
     order: { id: order.id, label: orderLabel(order), summary: orderSummary(order, bags.length) },
   };
 }
 
 export async function getOrder(db: D1Database, userId: number, id: number) {
-  const { orders, byOrder } = await readAll(db, userId);
-  const order = orders.find((o) => o.id === id);
+  const [orders, bagRows, tagRows, setting] = await db.batch([
+    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, id),
+    db
+      .prepare(
+        `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+                r.name AS roaster, o.name AS origin
+           FROM bags b
+           LEFT JOIN roasters r ON r.id = b.roaster_id
+           LEFT JOIN origins o ON o.id = b.origin_id
+          WHERE b.user_id = ? AND b.order_id = ?
+          ORDER BY b.id`,
+      )
+      .bind(userId, id),
+    db
+      .prepare(
+        `SELECT bt.bag_id, t.kind, t.name
+           FROM bags b
+           JOIN bag_tags bt ON bt.bag_id = b.id
+           JOIN tags t ON t.id = bt.tag_id
+          WHERE b.user_id = ? AND b.order_id = ? AND t.kind IN ('processing', 'varietal')
+          ORDER BY t.name COLLATE NOCASE`,
+      )
+      .bind(userId, id),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const order = orders.results[0] as unknown as OrderRow | undefined;
   if (!order) return null;
-  const bags = byOrder.get(id) ?? [];
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  const bags = priceOrderBags(
+    order,
+    resolveOrderBags(bagRows.results as unknown as RawOrderBag[], tagRows.results as unknown as BagTagRow[], coffeeNameEnabled),
+  );
   const expected = expectedBags(order, bags.length);
   const added = bags.reduce((a, b) => a + b.cost_cents, 0);
   const lines: { label: string; cents: number; muted?: boolean }[] = [];
@@ -233,20 +266,11 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
 export type OrderView = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 
 export async function listOrders(db: D1Database, userId: number) {
-  const { orders, byOrder } = await readAll(db, userId);
-  return orders.map((o) => {
-    const added = byOrder.get(o.id)?.length ?? 0;
-    return {
-      id: o.id,
-      label: orderLabel(o),
-      summary: orderSummary(o, added),
-      box: isBox(o),
-      subscription_id: o.subscription_id,
-      ordered_on: o.ordered_on,
-      bags: added,
-      open: added < expectedBags(o, added),
-    };
-  });
+  const { results } = await db
+    .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC`)
+    .bind(userId)
+    .all<OrderSummaryRow>();
+  return results.map(toOrderListItem);
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
@@ -297,12 +321,13 @@ export async function listSubscriptions(db: D1Database, userId: number, ordersPr
       .all<{ id: number; seller: string; name: string | null; bags_per_box: number; price_cents: number; shipping_cents: number; tax_cents: number; active: number; ended: number }>(),
     ordersPromise,
   ]);
+  const boxesBySubscription = Map.groupBy(orders, (o) => o.subscription_id);
   return results.map((sub) => ({
     ...sub,
     active: sub.active === 1,
     ended: sub.ended === 1,
     box_cents: sub.price_cents + sub.shipping_cents + sub.tax_cents,
-    boxes: orders.filter((o) => o.subscription_id === sub.id),
+    boxes: boxesBySubscription.get(sub.id) ?? [],
   }));
 }
 export type SubscriptionView = Awaited<ReturnType<typeof listSubscriptions>>[number];
@@ -361,23 +386,55 @@ export async function deleteSubscription(db: D1Database, userId: number, id: num
 
 /** What the bag form's Order field offers. */
 export async function orderChoices(db: D1Database, userId: number, today: string, currentOrderId: number | null = null) {
-  const ordersPromise = listOrders(db, userId);
-  const [orders, subscriptions, sellers] = await Promise.all([
-    ordersPromise,
-    listSubscriptions(db, userId, ordersPromise),
-    db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId).all<{ name: string }>(),
-  ]);
   const since = addDays(today, -60);
+  const [orderRows, subRows, sellerRows] = await db.batch([
+    currentOrderId === null
+      ? db.prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? ORDER BY o.ordered_on DESC, o.id DESC`).bind(userId, since)
+      : db
+          .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on >= ? OR o.id = ?) ORDER BY o.ordered_on DESC, o.id DESC`)
+          .bind(userId, since, currentOrderId),
+    db
+      .prepare(
+        `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents
+           FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
+          WHERE sub.user_id = ? AND sub.active = 1
+          ORDER BY s.name COLLATE NOCASE, sub.name COLLATE NOCASE`,
+      )
+      .bind(userId),
+    db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
+  ]);
+  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
   const recent = orders
     .filter((o) => o.id === currentOrderId || (o.ordered_on >= since && (o.open || !o.box)))
     .sort((a, b) => Number(b.open) - Number(a.open) || b.ordered_on.localeCompare(a.ordered_on));
+  const thisMonth = today.slice(0, 7);
+  const openThisMonth = new Set(
+    orders.filter((o) => o.subscription_id !== null && o.open && o.ordered_on.slice(0, 7) === thisMonth).map((o) => o.subscription_id),
+  );
+  const subscriptions = subRows.results as unknown as {
+    id: number;
+    seller: string;
+    name: string | null;
+    bags_per_box: number;
+    price_cents: number;
+    shipping_cents: number;
+    tax_cents: number;
+  }[];
   return {
     orders: recent.map(({ id, label, summary, open }) => ({ id, label, summary, open })),
     // A subscription whose box for this month is already open is offered through that box instead, so it isn't started twice.
     subscriptions: subscriptions
-      .filter((s) => s.active && !s.boxes.some((b) => b.open && b.ordered_on.slice(0, 7) === today.slice(0, 7)))
-      .map((s) => ({ id: s.id, seller: s.seller, name: s.name, bags_per_box: s.bags_per_box, box_cents: s.box_cents, shipping_cents: s.shipping_cents, tax_cents: s.tax_cents })),
-    sellers: sellers.results.map((s) => s.name),
+      .filter((s) => !openThisMonth.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        seller: s.seller,
+        name: s.name,
+        bags_per_box: s.bags_per_box,
+        box_cents: s.price_cents + s.shipping_cents + s.tax_cents,
+        shipping_cents: s.shipping_cents,
+        tax_cents: s.tax_cents,
+      })),
+    sellers: (sellerRows.results as unknown as { name: string }[]).map((s) => s.name),
   };
 }
 export type OrderChoices = Awaited<ReturnType<typeof orderChoices>>;
@@ -385,23 +442,63 @@ export type OrderChoices = Awaited<ReturnType<typeof orderChoices>>;
 const per100 = (cents: number, grams: number) => (grams > 0 ? Math.round((cents * 100) / grams) : 0);
 
 export async function loadSpend(db: D1Database, userId: number, today: string, year = today.slice(0, 4)) {
-  const { orders, byOrder } = await readAll(db, userId);
-  const inYear = orders.filter((o) => o.ordered_on.startsWith(year));
+  const yearStart = `${year}-01-01`;
+  const nextYearStart = `${String(Number(year) + 1).padStart(4, "0")}-01-01`;
+  const [orderRows, bagRows, tagRows, setting] = await db.batch([
+    db
+      .prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? AND o.ordered_on < ? ORDER BY o.ordered_on DESC, o.id DESC`)
+      .bind(userId, yearStart, nextYearStart),
+    db
+      .prepare(
+        `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+                r.name AS roaster, orig.name AS origin
+           FROM orders ord
+           CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
+           LEFT JOIN roasters r ON r.id = b.roaster_id
+           LEFT JOIN origins orig ON orig.id = b.origin_id
+          WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
+          ORDER BY b.id`,
+      )
+      .bind(userId, yearStart, nextYearStart),
+    db
+      .prepare(
+        `SELECT bt.bag_id, t.kind, t.name
+           FROM orders ord
+           CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
+           JOIN bag_tags bt ON bt.bag_id = b.id
+           JOIN tags t ON t.id = bt.tag_id
+          WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
+            AND t.kind IN ('processing', 'varietal')
+          ORDER BY t.name COLLATE NOCASE`,
+      )
+      .bind(userId, yearStart, nextYearStart),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const inYear = orderRows.results as unknown as OrderRow[];
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  const resolvedBags = resolveOrderBags(bagRows.results as unknown as RawOrderBag[], tagRows.results as unknown as BagTagRow[], coffeeNameEnabled);
+  const members = Map.groupBy(resolvedBags, (b) => b.order_id);
+
   const total = inYear.reduce((a, o) => a + o.total_cents, 0);
   const lastMonth = year === today.slice(0, 4) ? Number(today.slice(5, 7)) : 12;
+  const monthTotals = new Array<number>(lastMonth).fill(0);
+  for (const o of inYear) {
+    const monthIndex = Number(o.ordered_on.slice(5, 7)) - 1;
+    if (monthIndex >= 0 && monthIndex < lastMonth) monthTotals[monthIndex] += o.total_cents;
+  }
   const months = Array.from({ length: lastMonth }, (_, i) => {
     const key = `${year}-${String(i + 1).padStart(2, "0")}`;
     return {
       key,
       label: shortMonth.format(utc(`${key}-01`)),
-      cents: inYear.filter((o) => o.ordered_on.startsWith(key)).reduce((a, o) => a + o.total_cents, 0),
+      cents: monthTotals[i],
     };
   });
 
   const sellers = new Map<string, number>();
   for (const o of inYear) sellers.set(o.seller ?? "No seller", (sellers.get(o.seller ?? "No seller") ?? 0) + o.total_cents);
 
-  const priced = inYear.flatMap((o) => (byOrder.get(o.id) ?? []).map((b) => ({ ...b, box: isBox(o) })));
+  const priced = inYear.flatMap((o) => priceOrderBags(o, members.get(o.id) ?? []).map((b) => ({ ...b, box: isBox(o) })));
   const NO_ROASTER = "No roaster";
   const roasters = new Map<string, { cents: number; grams: number; bags: number }>();
   for (const b of priced) {
