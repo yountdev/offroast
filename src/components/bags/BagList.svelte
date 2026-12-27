@@ -44,107 +44,170 @@
   const tableColumns = $derived((coffeeName ? 8 : 7) + (menu ? 1 : 0));
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-normal whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
-  const td = "lg:border-b lg:border-line lg:px-2.5 lg:py-1.5 lg:align-middle lg:group-last:border-b-0";
+  const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-0";
 </script>
 
-{#snippet row(bag: Bag)}<tr data-bag-row class="group">
-    <td data-bag-cell="state" class={td}>
+{#snippet stateBadges(bag: Bag)}<div class="flex flex-wrap items-center gap-1">
+    <StateChip state={bag.state} />
+    {#if dosesSince(bag)}
+      <FrozenDoses since={dosesSince(bag)} />{/if}
+  </div>{/snippet}
+
+{#snippet bagName(bag: Bag, mobile = false)}
+  {#if coffeeName}
+    {const title = $derived(titleOf(bag))}
+    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <a
+        class={`min-w-0 font-body leading-tight font-semibold text-ink no-underline hover:underline ${mobile ? "text-card" : "text-base"}`}
+        href={route(`/bags/${bag.id}`)}
+        title={title}
+      >
+        {title}
+      </a>
+      {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
+    </div>
+    {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
+        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
+        href={route(`/all?roaster=${bag.roaster.id}`)}
+        aria-label={`Filter History by ${bag.roaster.name}`}
+        title={`Filter History by ${bag.roaster.name}`}
+      >
+        {bag.roaster.name}
+      </a>{/if}
+  {:else}
+    {const primary = $derived(bagTablePrimary(bag))}
+    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <a
+        class={`min-w-0 font-body leading-tight font-semibold text-ink no-underline hover:underline ${mobile ? "text-card" : "text-base"}`}
+        href={route(`/bags/${bag.id}`)}
+        title={primary.text}
+      >
+        {primary.text}
+      </a>
+      {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
+    </div>
+    {#if bag.roaster && !primary.usedRoaster}<a
+        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
+        href={route(`/all?roaster=${bag.roaster.id}`)}
+        aria-label={`Filter History by ${bag.roaster.name}`}
+        title={`Filter History by ${bag.roaster.name}`}
+      >
+        {bag.roaster.name}
+      </a>{/if}
+  {/if}
+{/snippet}
+
+{#snippet processChips(bag: Bag)}<TagChips tags={bag.processing}>
+    <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
+  </TagChips>{/snippet}
+
+{#snippet roastMeta(bag: Bag)}<span>{formatDate(bag.roast_date)}</span> {#if roast(bag) || showAmount}<span
+      class="text-label tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
+    >
+      {#if roast(bag)}<span title={levelTitle(bag)}>{roast(bag)}</span>{/if}
+      {#if showAmount}
+        {#if roast(bag)} / {/if}
+        {formatGrams(bag.amount_g)}
+      {/if}
+    </span>{/if}{/snippet}
+
+{#snippet card(bag: Bag)}<li
+    data-bag-card
+    class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere"
+  >
+    <div class="flex items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-1">
+        <span class="sr-only">State: </span>
         <StateChip state={bag.state} />
         {#if dosesSince(bag)}
           <FrozenDoses since={dosesSince(bag)} />{/if}
       </div>
-    </td>
-    <td data-name-cell class={`${td} break-words lg:max-w-[14rem] lg:min-w-40`}>
-      {#if coffeeName}
-        {const title = $derived(titleOf(bag))}
-        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <a
-            class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
-            href={route(`/bags/${bag.id}`)}
-            title={title}
-          >
-            {title}
-          </a>
-          {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
-        </div>
-        {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
-            class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
-            href={route(`/all?roaster=${bag.roaster.id}`)}
-            aria-label={`Filter History by ${bag.roaster.name}`}
-            title={`Filter History by ${bag.roaster.name}`}
-          >
-            {bag.roaster.name}
-          </a>{/if}
-      {:else}
-        {const primary = $derived(bagTablePrimary(bag))}
-        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <a
-            class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
-            href={route(`/bags/${bag.id}`)}
-            title={primary.text}
-          >
-            {primary.text}
-          </a>
-          {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
-        </div>
-        {#if bag.roaster && !primary.usedRoaster}<a
-            class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
-            href={route(`/all?roaster=${bag.roaster.id}`)}
-            aria-label={`Filter History by ${bag.roaster.name}`}
-            title={`Filter History by ${bag.roaster.name}`}
-          >
-            {bag.roaster.name}
-          </a>{/if}
+      <div>
+        <span class="sr-only">Rested: </span>
+        <RestDays {bag} />
+      </div>
+    </div>
+    <div>{@render bagName(bag, true)}</div>
+    {#if coffeeName && bag.origin}<p class="m-0 text-muted">
+        <span class="sr-only">Origin:</span> <span title={bag.origin.name}>{bag.origin.name}</span>
+      </p>{/if}
+    <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
+    {#if hasProcess(bag)}<div>
+        <span class="sr-only">Process: </span>
+        {@render processChips(bag)}
+      </div>{/if}
+    {#if bag.varietals.length > 0}<div>
+        <span class="sr-only">Variety: </span>
+        <TagChips tags={bag.varietals} />
+      </div>{/if}
+    {#if bag.tasting_notes.length > 0}<div>
+        <span class="sr-only">Tasting notes: </span>
+        <TagChips tags={bag.tasting_notes} colored />
+      </div>{/if}
+    <div class="flex items-center justify-between gap-3 text-muted">
+      <div class="flex flex-wrap items-baseline gap-x-2 leading-snug">
+        {#if bag.roast_date}<span class="sr-only">Roasted: </span>{/if}
+        {@render roastMeta(bag)}
+      </div>
+      {#if menu}
+        <BagMenuButton {bag} {coffeeName} shared />
       {/if}
-    </td>
+    </div>
+  </li>{/snippet}
+
+{#snippet row(bag: Bag)}<tr data-bag-row class="group">
+    <td data-bag-cell="state" class={td}>{@render stateBadges(bag)}</td>
+    <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>{@render bagName(bag)}</td>
     <td data-bag-cell="rested" class={td}>
-      <div class={`lg:grid lg:gap-1${hasRulers ? " lg:min-w-32 xl:min-w-36" : ""}`}>
+      <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
         <div data-bag-rest-days><RestDays {bag} /></div>
         <div data-bag-rest-ruler class="empty:hidden"><RestRuler {bag} /></div>
       </div>
     </td>
     {#if coffeeName}<td data-bag-cell="origin" class={td}>{#if bag.origin}<span class="text-ink" title={bag.origin.name}>{bag.origin.name}</span>{/if}</td>{/if}
-    <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit lg:w-[6.75rem] xl:w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
-          <TagChips tags={bag.processing}>
-            <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
-          </TagChips>
+    <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit w-[6.75rem] xl:w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+          {@render processChips(bag)}
         </div>{/if}</td>
-    <td data-bag-cell="variety" class={`${td}${coffeeName ? " lg:hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit lg:w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+    <td data-bag-cell="variety" class={`${td}${coffeeName ? " hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
           <TagChips tags={bag.varietals} />
         </div>{/if}</td>
-    <td data-bag-cell="notes" class={td}>{#if bag.tasting_notes.length > 0}<div class="lg:w-[10.5rem] xl:w-[13rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+    <td data-bag-cell="notes" class={td}>{#if bag.tasting_notes.length > 0}<div class="w-[10.5rem] xl:w-[13rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
           <TagChips tags={bag.tasting_notes} colored />
         </div>{/if}</td>
-    <td data-bag-cell="roasted" class={`${td} text-muted lg:whitespace-nowrap`}>
-      <div class="grid gap-0.5 leading-snug">
-        <span>{formatDate(bag.roast_date)}</span>
-        {#if roast(bag) || showAmount}<span
-            class="text-label tabular-nums text-[color-mix(in_srgb,var(--color-muted)_80%,var(--color-surface))]"
-          >
-            {#if roast(bag)}<span title={levelTitle(bag)}>{roast(bag)}</span>{/if}
-            {#if showAmount}
-              {#if roast(bag)} / {/if}
-              {formatGrams(bag.amount_g)}
-            {/if}
-          </span>{/if}
-      </div>
+    <td data-bag-cell="roasted" class={`${td} whitespace-nowrap text-muted`}>
+      <div class="grid gap-0.5 leading-snug">{@render roastMeta(bag)}</div>
     </td>
-    {#if menu}<td data-bag-cell="actions" class={`${td} lg:sticky lg:right-0 lg:bg-surface lg:text-right`}>
+    {#if menu}<td data-bag-cell="actions" class={`${td} sticky right-0 bg-surface text-right`}>
         <BagMenuButton {bag} {coffeeName} shared />
       </td>{/if}
   </tr>{/snippet}
 
-<div class="lg:overflow-x-auto lg:rounded-md lg:border lg:border-line lg:bg-surface">
+<div data-bag-cards class="font-ui text-ui lg:hidden">
+  {#if !group || group.at > 0}
+    <ul class="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
+      {#each group ? bags.slice(0, group.at) : bags as bag}{@render card(bag)}{/each}
+    </ul>
+  {/if}
+  {#if group}
+    <div class={group.at > 0 ? "mt-5" : undefined}>
+      <h2 class="m-0 mb-3 font-ui text-ui font-semibold text-muted">{group.label}</h2>
+      <ul class="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
+        {#each bags.slice(group.at) as bag}{@render card(bag)}{/each}
+      </ul>
+    </div>
+  {/if}
+</div>
+
+<div class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block">
   <table data-bag-table class="w-full border-collapse font-ui text-ui">
-    <thead class="max-lg:sr-only">
+    <thead>
       <tr>
         <th scope="col" class={th}>State</th>
         <th scope="col" class={th}>{coffeeName ? "Coffee / Roaster" : "Origin / Roaster"}</th>
         <th scope="col" class={th}>Rested</th>
         {#if coffeeName}<th scope="col" class={th}>Origin</th>{/if}
         <th scope="col" class={`${th} w-28`}>Process</th>
-        <th scope="col" class={`${th}${coffeeName ? " lg:hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
+        <th scope="col" class={`${th}${coffeeName ? " hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
         <th scope="col" class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
         <th scope="col" class={th}>Roasted</th>
         {#if menu}<th scope="col" class={th}>

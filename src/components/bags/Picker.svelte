@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import { tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
@@ -64,6 +65,15 @@
         return suggested ? { name, suggested, committed: current.includes(name) } : null;
       })
       .filter((h): h is { name: string; suggested: string; committed: boolean } => Boolean(h));
+  });
+
+  const casingAnnouncement = $derived.by(() => {
+    if (!casing || casingHints.length === 0) return "";
+    if (casingHints.length === 1) {
+      const style = casing === "title" ? "Title Case" : "Sentence case";
+      return `Usually ${style}: ${casingHints[0]!.suggested}`;
+    }
+    return `${casingHints.length} casing suggestions`;
   });
 
   function applySuggestion(name: string, suggested: string, committed: boolean) {
@@ -462,8 +472,9 @@
     </div>
   {/if}
   {#if ordered}<p class="sr-only" role="status">{announcement}</p>{/if}
+  {#if casing}<LiveStatus message={casingAnnouncement} visibility="sr-only" debounce={250} />{/if}
   {#if casingHints.length}
-    <div class="grid gap-1 font-ui text-label text-muted" role="status">
+    <div class="grid gap-1 font-ui text-label text-muted">
       {#each casingHints as hint (hint.name)}
         <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>

@@ -4,6 +4,8 @@
   import { onMount, tick, untrack } from "svelte";
   import { hasPasskeyStore, registerConfirm, setHasPasskey } from "../../lib/confirm-identity";
   import { passkeyErrorMessage } from "../../lib/passkey-error";
+  import { restoreFocus } from "../../lib/focus";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let { email, hasPasskey }: { email: string; hasPasskey: boolean } = $props();
 
@@ -17,6 +19,7 @@
   let error = $state("");
   let status = $state("");
   let settle: ((ok: boolean) => void) | null = null;
+  let opener: HTMLElement | null = null;
 
   const canUsePasskey = $derived(passkeyAvailable && supported);
 
@@ -28,6 +31,10 @@
     });
     const unregisterConfirm = registerConfirm(() => {
       settle?.(false);
+      opener =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null;
       codeSent = false;
       code = error = status = "";
       busy = null;
@@ -43,8 +50,11 @@
   function finish(ok: boolean) {
     const done = settle;
     settle = null;
+    const returnFocusTo = opener;
+    opener = null;
     if (dialog?.open) dialog.close();
     done?.(ok);
+    if (!ok && returnFocusTo) void restoreFocus(returnFocusTo);
   }
 
   /** Buttons lose focus while they're disabled. */
@@ -136,12 +146,15 @@
           autocapitalize="characters"
           spellcheck="false"
           maxlength="20"
-          aria-invalid={error ? "true" : undefined}
           required
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? "confirm-identity-error" : undefined}
+          oninput={() => {
+            if (error) error = "";
+          }}
         />
       </label>
       {#if status}<p class="note text-ui text-muted" role="status">{status}</p>{/if}
-      {#if error}<p class="note note-error text-ui" role="alert">{error}</p>{/if}
       <div class="flex flex-wrap gap-2">
         <button class="btn" type="submit" disabled={busy !== null}>{busy === "code" ? "Checking…" : "Confirm"}</button>
         <button class="btn btn-quiet" type="button" disabled={busy !== null} onclick={sendCode}>{busy === "send" ? "Sending…" : "Send a new code"}</button>
@@ -160,6 +173,12 @@
       <button class={canUsePasskey ? "btn btn-quiet" : "btn"} type="button" disabled={busy !== null} onclick={sendCode}>{busy === "send" ? "Sending…" : "Email me a code"}</button>
       <button class="btn btn-quiet" type="button" onclick={() => finish(false)}>Cancel</button>
     </div>
-    {#if error}<p class="note note-error mt-3 text-ui" role="alert">{error}</p>{/if}
   {/if}
+  <LiveStatus
+    id="confirm-identity-error"
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "block note note-error mt-3 text-ui" : ""}
+  />
 </dialog>

@@ -133,9 +133,106 @@ describe("BagList table header scopes", () => {
     expect(groupHeaders[0]?.textContent?.trim()).toBe("Frozen");
     expect(groupHeaders[0]?.getAttribute("scope")).toBe("rowgroup");
     expect(groupHeaders[0]?.getAttribute("colspan")).toBe(String(columnHeaders.length));
-    expect(container.querySelector("table[data-bag-table] thead")?.className).toContain("max-lg:sr-only");
+
+    const tableWrapper = container.querySelector("table[data-bag-table]")?.parentElement;
+    expect(tableWrapper?.className).toContain("hidden");
+    expect(tableWrapper?.className).toContain("lg:block");
+    expect(container.querySelector("table[data-bag-table] thead")?.className).not.toContain("max-lg:sr-only");
     expect(container.querySelectorAll("tr[data-bag-row]")).toHaveLength(2);
-    expect(container.querySelectorAll("[data-bag-card]")).toHaveLength(0);
+
+    const mobileCards = container.querySelector("[data-bag-cards]");
+    expect(mobileCards?.className).toContain("lg:hidden");
+    const mobileLists = [...(mobileCards?.querySelectorAll("ul") ?? [])];
+    expect(mobileLists).toHaveLength(2);
+    expect(mobileLists[0]?.querySelectorAll(":scope > li[data-bag-card]")).toHaveLength(1);
+    expect(mobileLists[1]?.querySelectorAll(":scope > li[data-bag-card]")).toHaveLength(1);
+    const groupHeading = mobileCards?.querySelector("h2");
+    expect(groupHeading?.textContent?.trim()).toBe("Frozen");
+    expect(groupHeading?.nextElementSibling).toBe(mobileLists[1]);
+
+    expect(container.querySelectorAll("[data-bag-card]")).toHaveLength(2);
     expect(container.querySelectorAll("[data-bag-menu]")).toHaveLength(1);
+  });
+
+  it("renders ungrouped mobile cards in a semantic ul/li list in visual reading order with sr-only labels", () => {
+    const bagWithRuler = sampleBag({
+      rest: {
+        window: { ready: 14, peak_start: 21, peak_end: 42, source: "level" },
+        stage: "ready",
+        alert: null,
+        agtronAdjustment: 0,
+        decafAdjustment: false,
+        days_to_next: 1,
+      },
+    });
+    const { container } = render(BagList, {
+      props: {
+        bags: [bagWithRuler],
+        coffeeName: true,
+        menu: true,
+        showAmount: true,
+        roastLevel: true,
+      },
+    });
+
+    const mobileCards = container.querySelector("[data-bag-cards]");
+    expect(mobileCards?.className).toContain("lg:hidden");
+    expect(mobileCards?.querySelector("h2")).toBeNull();
+    const lists = [...(mobileCards?.querySelectorAll("ul") ?? [])];
+    expect(lists).toHaveLength(1);
+
+    const card = lists[0]?.querySelector(":scope > li[data-bag-card]");
+    expect(card).not.toBeNull();
+    expect(card?.querySelector("[data-tag-clamp]")).toBeNull();
+
+    const text = card?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const expectedSequence = [
+      "State: Sealed",
+      "Rested: 20 days",
+      "Kamwangi AA",
+      "Hydrangea",
+      "Origin: Kenya",
+      "Process: Washed",
+      "Variety: Landrace",
+      "Tasting notes: Blackcurrant",
+      "Roasted: Nov 20, 2026",
+    ];
+    let lastIndex = -1;
+    for (const token of expectedSequence) {
+      const idx = text.indexOf(token);
+      expect(idx, `expected "${token}" in "${text}"`).toBeGreaterThan(lastIndex);
+      lastIndex = idx;
+    }
+
+    const originIdx = text.indexOf("Origin: Kenya");
+    const rulerEl = card?.querySelector("[data-rest-ruler]");
+    expect(rulerEl).not.toBeNull();
+    const rulerText = rulerEl?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const rulerIdx = text.indexOf(rulerText);
+    const processIdx = text.indexOf("Process: Washed");
+    expect(rulerIdx).toBeGreaterThan(originIdx);
+    expect(processIdx).toBeGreaterThan(rulerIdx);
+
+    const menuButton = card?.querySelector("[data-bag-menu-button]");
+    expect(menuButton?.getAttribute("popovertarget")).toBe("bag-menu");
+    expect(menuButton?.getAttribute("aria-label")).toBe("Actions for Kamwangi AA");
+  });
+
+  it("omits standalone Origin and Roasted prefix when coffeeName is off or roast_date is missing", () => {
+    const { container } = render(BagList, {
+      props: {
+        bags: [sampleBag({ roast_date: null, days_rested: null })],
+        coffeeName: false,
+        menu: false,
+      },
+    });
+
+    const card = container.querySelector("[data-bag-cards] li[data-bag-card]");
+    const text = card?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    expect(text).not.toContain("Origin:");
+    expect(text).not.toContain("Roasted:");
+    expect(text).toContain("No roast date");
+    const links = [...(card?.querySelectorAll("a") ?? [])].map((a) => a.textContent?.trim());
+    expect(links).toEqual(["Kenya", "Hydrangea"]);
   });
 });

@@ -309,5 +309,7 @@
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
 <TabBar path={navPath} />
 <section aria-label="Notifications" data-toast-host>
+  <div data-toast-live="polite" role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+  <div data-toast-live="assertive" role="alert" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
   <ol data-toast-list></ol>
 </section>

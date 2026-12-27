@@ -171,4 +171,53 @@ describe("History dropdown options and single-pass roast-date sort", () => {
     // Footer shows full filtered totals across all pages (5 bags, 1.25kg total, 1kg on hand).
     expect(document.querySelector("footer")?.textContent?.trim()).toBe("5 bags / 1.25kg total / 1kg on hand");
   });
+
+  it("renders native disabled buttons instead of aria-disabled spans on first and last pagination pages", async () => {
+    for (let i = 1; i <= 5; i++) {
+      await createBag(
+        d1.db,
+        OWNER_ID,
+        makeBag({
+          name: `Bag ${i}`,
+          roast_date: `2026-12-${String(i).padStart(2, "0")}`,
+        }),
+        TODAY,
+      );
+    }
+
+    const firstPage = await loadHistory(d1.db, OWNER_ID, TODAY, "", 2);
+    render(History, { data: firstPage, search: "" });
+
+    const firstNav = screen.getByRole("navigation", { name: "Pagination" });
+    expect(firstNav.querySelectorAll("span[aria-disabled]")).toHaveLength(0);
+
+    const prevButton = screen.getByRole("button", { name: "Previous" });
+    expect(prevButton.tagName).toBe("BUTTON");
+    expect(prevButton.getAttribute("type")).toBe("button");
+    expect(prevButton.hasAttribute("disabled")).toBe(true);
+    expect(prevButton.hasAttribute("aria-disabled")).toBe(false);
+
+    const nextLink = screen.getByRole("link", { name: "Next" });
+    expect(nextLink.getAttribute("href")).toBe("/all?page=2");
+    expect(nextLink.getAttribute("rel")).toBe("next");
+
+    cleanup();
+
+    const lastSearch = "?page=3";
+    const lastPage = await loadHistory(d1.db, OWNER_ID, TODAY, lastSearch, 2);
+    render(History, { data: lastPage, search: lastSearch });
+
+    const lastNav = screen.getByRole("navigation", { name: "Pagination" });
+    expect(lastNav.querySelectorAll("span[aria-disabled]")).toHaveLength(0);
+
+    const prevLink = screen.getByRole("link", { name: "Previous" });
+    expect(prevLink.getAttribute("href")).toBe("/all?page=2");
+    expect(prevLink.getAttribute("rel")).toBe("prev");
+
+    const nextButton = screen.getByRole("button", { name: "Next" });
+    expect(nextButton.tagName).toBe("BUTTON");
+    expect(nextButton.getAttribute("type")).toBe("button");
+    expect(nextButton.hasAttribute("disabled")).toBe(true);
+    expect(nextButton.hasAttribute("aria-disabled")).toBe(false);
+  });
 });

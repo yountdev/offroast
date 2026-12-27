@@ -6,6 +6,7 @@
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { guardUnsavedChanges } from "../lib/unsaved";
+  import LiveStatus from "./LiveStatus.svelte";
   import RowActionButton from "./RowActionButton.svelte";
 
   interface Passkey {
@@ -29,6 +30,7 @@
   let supported = $state(true);
   let busyAction = $state<"add" | "remove" | null>(null);
   let error = $state("");
+  let renameError = $state("");
   let editing = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
   let pendingDiscard = $state<PendingDiscard | null>(null);
@@ -56,6 +58,7 @@
     pendingDiscard = null;
     editing = passkey.id;
     confirmRemove = null;
+    renameError = "";
     draft = passkey.name;
     void focusAfterTick(() => renameInput);
   }
@@ -73,6 +76,7 @@
   function applyCancelRename(id: string) {
     pendingDiscard = null;
     editing = null;
+    renameError = "";
     void restoreFocus(() => findRowControl("data-passkey-rename", id), () => addBtn ?? listEl);
   }
 
@@ -141,7 +145,10 @@
     let confirmed = false;
     try {
       let tries = 0;
-      const options = await withRecentSignIn(() => (tries++, actions.auth.registerOptions()));
+      const options = await withRecentSignIn(
+        () => (tries++, actions.auth.registerOptions()),
+        () => addBtn ?? listEl,
+      );
       if (!options) return;
       confirmed = tries > 1;
       if (options.error) throw new Error(options.error.message);
@@ -166,8 +173,12 @@
   async function rename(id: string) {
     const name = draft.trim();
     if (!name) return;
+    renameError = "";
     const result = await actions.auth.renamePasskey({ id, name });
-    if (result.error) return void (error = result.error.message);
+    if (result.error) {
+      if (editing === id && draft.trim() === name) renameError = result.error.message;
+      return;
+    }
     passkeys = passkeys.map((p) => (p.id === id ? { ...p, name } : p));
     pendingDiscard = null;
     editing = null;
@@ -178,7 +189,10 @@
   async function remove(passkey: Passkey) {
     busyAction = "remove";
     error = "";
-    const result = await withRecentSignIn(() => actions.auth.deletePasskey({ id: passkey.id }));
+    const result = await withRecentSignIn(
+      () => actions.auth.deletePasskey({ id: passkey.id }),
+      () => addBtn ?? listEl,
+    );
     busyAction = null;
     if (!result) return;
     if (result.error) return void (error = result.error.message);
@@ -218,7 +232,18 @@
     <li class="settings-row settings-row-wrap">
       {#if editing === passkey.id}
         <form class="flex w-full flex-wrap items-center gap-2" onsubmit={(e) => { e.preventDefault(); rename(passkey.id); }}>
-          <input bind:this={renameInput} class="field flex-[1_1_12rem]" bind:value={draft} maxlength="60" aria-label="Passkey name" />
+          <input
+            bind:this={renameInput}
+            class="field flex-[1_1_12rem]"
+            bind:value={draft}
+            maxlength="60"
+            aria-label="Passkey name"
+            aria-invalid={renameError ? "true" : undefined}
+            aria-describedby={renameError ? "rename-error" : undefined}
+            oninput={() => {
+              renameError = "";
+            }}
+          />
           {#if pendingDiscard}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <span
@@ -282,6 +307,17 @@
   </li>
 </ul>
 
-{#if error}
-  <p class="note note-error mt-3" role="alert">{error}</p>
-{/if}
+<LiveStatus
+  id="rename-error"
+  message={renameError}
+  politeness="alert"
+  visibility={renameError ? "visible" : "sr-only"}
+  class={renameError ? "block note note-error mt-3" : ""}
+/>
+<LiveStatus
+  id="passkeys-error"
+  message={error}
+  politeness="alert"
+  visibility={error ? "visible" : "sr-only"}
+  class={error ? "block note note-error mt-3" : ""}
+/>

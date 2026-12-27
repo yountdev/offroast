@@ -7,6 +7,7 @@
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let { email, timeZone }: { email: string; timeZone: string } = $props();
 
@@ -96,7 +97,7 @@
     error = "";
     status = "";
     try {
-      const result = await withRecentSignIn(() => actions.account.requestEmailChange({ email: address }));
+      const result = await withRecentSignIn(() => actions.account.requestEmailChange({ email: address }), () => input ?? trigger);
       if (result && !result.error) {
         code = "";
         return show("code");
@@ -116,7 +117,7 @@
     error = "";
     status = "";
     try {
-      const result = await withRecentSignIn(() => actions.account.requestEmailChange({ email: address }));
+      const result = await withRecentSignIn(() => actions.account.requestEmailChange({ email: address }), () => input ?? trigger);
       if (result && !result.error) {
         code = "";
         status = "Sent a new code.";
@@ -196,17 +197,43 @@
       <form class="grid w-full gap-3" onsubmit={step === "address" ? sendCode : confirmCode}>
         {#if step === "address"}
           <label class="stack">New email
-            <input bind:this={input} bind:value={address} class="field" type="email" autocomplete="email" maxlength="254" required />
+            <input
+              bind:this={input}
+              bind:value={address}
+              class="field"
+              type="email"
+              autocomplete="email"
+              maxlength="254"
+              required
+              aria-invalid={error ? "true" : undefined}
+              aria-describedby={error ? "profile-email-error" : undefined}
+              oninput={() => {
+                if (error) error = "";
+              }}
+            />
             <small>We’ll send a code there. Changing it signs out your other devices.</small>
           </label>
         {:else}
           <label class="stack">Code sent to {address}
-            <input bind:this={input} bind:value={code} class="field" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" aria-invalid={error ? "true" : undefined} required />
+            <input
+              bind:this={input}
+              bind:value={code}
+              class="field"
+              autocomplete="one-time-code"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="20"
+              required
+              aria-invalid={error ? "true" : undefined}
+              aria-describedby={error ? "profile-email-error" : undefined}
+              oninput={() => {
+                if (error) error = "";
+              }}
+            />
             <small>It expires in 10 minutes. Check spam if it isn’t there.</small>
           </label>
         {/if}
         {#if status}<p class="note text-ui text-muted" role="status">{status}</p>{/if}
-        {#if error}<p class="note note-error text-ui" role="alert">{error}</p>{/if}
         {#if pendingStep}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
@@ -240,6 +267,13 @@
         {/if}
       </form>
     {/if}
+    <LiveStatus
+      id="profile-email-error"
+      message={error}
+      politeness="alert"
+      visibility={error ? "visible" : "sr-only"}
+      class={error ? "block note note-error w-full text-ui" : ""}
+    />
   </div>
   <div class="settings-row settings-row-wrap">
     <label class="settings-row-text" for="time-zone">
@@ -253,13 +287,19 @@
         class="field max-w-64"
         value={zone}
         disabled={zoneStatus === "saving"}
-        aria-invalid={zoneStatus === "error"}
+        aria-invalid={zoneError ? "true" : undefined}
         aria-describedby={zoneError ? "time-zone-error" : undefined}
         onchange={saveZone}
       >
         {#each zones as z (z)}<option value={z}>{z.replaceAll("_", " ")}</option>{/each}
       </select>
     </div>
-    {#if zoneError}<p id="time-zone-error" class="note note-error w-full text-ui" role="alert">{zoneError}</p>{/if}
+    <LiveStatus
+      id="time-zone-error"
+      message={zoneError}
+      politeness="alert"
+      visibility={zoneError ? "visible" : "sr-only"}
+      class={zoneError ? "block note note-error w-full text-ui" : ""}
+    />
   </div>
 </div>

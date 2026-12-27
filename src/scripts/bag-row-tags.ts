@@ -259,7 +259,14 @@ function clampTagCells(targets: readonly { cell: HTMLElement; expanded: boolean 
 
 function isDesktopTableRow(row: HTMLElement): boolean {
   const display = getComputedStyle(row).display;
-  return display === "" || display === "table-row";
+  if (display !== "" && display !== "table-row") return false;
+  const table = row.closest<HTMLElement>("[data-bag-table]");
+  if (table) {
+    if (getComputedStyle(table).display === "none") return false;
+    const container = table.parentElement;
+    if (container && getComputedStyle(container).display === "none") return false;
+  }
+  return true;
 }
 
 function resetRowTags(row: HTMLElement): void {

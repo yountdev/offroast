@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropSpot } from "../../src/components/bags/reorder";
 import Harness from "./PickerHarness.svelte";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const notes = [
   { name: "Blackcurrant", tone: "purple" },
@@ -293,6 +296,99 @@ describe("Picker, ordered values", () => {
     expect(removeSpy).toHaveBeenCalledWith("contextmenu", expect.any(Function));
     expect(dispatch("touchmove")).toBe(false);
     expect(dispatch("contextmenu")).toBe(false);
+  });
+});
+
+describe("Picker, casing hints", () => {
+  it("does not mount a casing status region when casing is omitted", () => {
+    const { container } = setup({ multiple: true, value: [] });
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("keeps hints and Use buttons outside live regions while debouncing announcements and clearing on apply", async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(Harness, {
+      props: { options: notes, multiple: true, casing: "title", value: [] },
+    });
+
+    const status = container.querySelector('span[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status!.getAttribute("aria-live")).toBe("polite");
+    expect(status!.getAttribute("aria-atomic")).toBe("true");
+    expect(status!.classList.contains("sr-only")).toBe(true);
+    expect(status!.textContent).toBe("");
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "washed");
+    expect(status!.textContent).toBe("");
+
+    await vi.advanceTimersByTimeAsync(150);
+    await user.type(input, " process");
+    await vi.advanceTimersByTimeAsync(150);
+    expect(status!.textContent).toBe("");
+
+    const useButton = screen.getByRole("button", { name: "Use “Washed Process”" });
+    expect(useButton.closest('[role="status"]')).toBeNull();
+    expect(useButton.closest("[aria-live]")).toBeNull();
+    expect(status!.contains(useButton)).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(status!.textContent).toBe("Usually Title Case: Washed Process");
+    expect(container.querySelector('span[role="status"]')).toBe(status);
+
+    await user.click(useButton);
+    expect(status!.textContent).toBe("");
+    expect(container.querySelector('span[role="status"]')).toBe(status);
+  });
+
+  it("announces the count when multiple casing hints are present and clears when input is cleared", async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(Harness, {
+      props: { options: notes, multiple: true, casing: "sentence", value: ["Blood Orange"] },
+    });
+
+    const status = container.querySelector('span[role="status"]')!;
+    expect(status.textContent).toBe("Usually Sentence case: Blood orange");
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "Dark Chocolate");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(status.textContent).toBe("2 casing suggestions");
+
+    await user.click(screen.getByRole("button", { name: "Use “Blood orange”" }));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(status.textContent).toBe("Usually Sentence case: Dark chocolate");
+
+    await user.clear(input);
+    expect(status.textContent).toBe("");
+  });
+
+  it("keeps reorder and casing status regions separate when both ordered and casing are set", async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(Harness, {
+      props: { options: notes, multiple: true, ordered: true, casing: "sentence", value: ["Plum", "Jasmine"] },
+    });
+
+    const reorderStatus = container.querySelector('p[role="status"]');
+    const casingStatus = container.querySelector('span[role="status"]');
+    expect(reorderStatus).not.toBeNull();
+    expect(casingStatus).not.toBeNull();
+    expect(reorderStatus).not.toBe(casingStatus);
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "Blood Orange");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(casingStatus!.textContent).toBe("Usually Sentence case: Blood orange");
+    expect(reorderStatus!.textContent).toBe("");
+
+    const plumChip = screen.getByRole("button", { name: "Plum" });
+    plumChip.focus();
+    await user.keyboard("{Enter}{ArrowRight}");
+    expect(reorderStatus!.textContent).toBe("Plum, 2 of 3");
+    expect(casingStatus!.textContent).toBe("Usually Sentence case: Blood orange");
   });
 });
 

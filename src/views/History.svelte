@@ -124,13 +124,13 @@
     {#if page > 1}
       <a class="btn btn-small btn-quiet" href={pageHref(page - 1)} rel="prev">Previous</a>
     {:else}
-      <span class="btn btn-small btn-quiet pointer-events-none opacity-40" aria-disabled="true">Previous</span>
+      <button type="button" class="btn btn-small btn-quiet disabled:hover:bg-transparent" disabled>Previous</button>
     {/if}
     <span class="muted font-ui text-label tabular-nums">Page {page} of {totalPages}</span>
     {#if page < totalPages}
       <a class="btn btn-small btn-quiet" href={pageHref(page + 1)} rel="next">Next</a>
     {:else}
-      <span class="btn btn-small btn-quiet pointer-events-none opacity-40" aria-disabled="true">Next</span>
+      <button type="button" class="btn btn-small btn-quiet disabled:hover:bg-transparent" disabled>Next</button>
     {/if}
   </nav>
 {/if}

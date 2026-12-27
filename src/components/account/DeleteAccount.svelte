@@ -4,6 +4,7 @@
   import { withRecentSignIn } from "../../lib/confirm-identity";
   import { clearNoteDrafts } from "../../lib/note-drafts";
   import { forgetPasskeyRenames } from "../../lib/passkey-names";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let { email }: { email: string } = $props();
   let open = $state(false);
@@ -26,7 +27,10 @@
     if (!matches) return;
     busy = true;
     error = "";
-    const result = await withRecentSignIn(() => actions.account.delete({ email: typed }));
+    const result = await withRecentSignIn(
+      () => actions.account.delete({ email: typed }),
+      () => input ?? trigger,
+    );
     if (result?.data) {
       clearNoteDrafts();
       forgetPasskeyRenames();
@@ -46,9 +50,20 @@
     {#if open}
       <form class="grid w-full gap-3" onsubmit={remove}>
         <label class="stack">Type {email} to confirm
-          <input bind:this={input} bind:value={typed} class="field" type="email" autocomplete="off" spellcheck="false" />
+          <input
+            bind:this={input}
+            bind:value={typed}
+            class="field"
+            type="email"
+            autocomplete="off"
+            spellcheck="false"
+            aria-invalid={error ? "true" : undefined}
+            aria-describedby={error ? "delete-account-error" : undefined}
+            oninput={() => {
+              if (error) error = "";
+            }}
+          />
         </label>
-        {#if error}<p class="note note-error text-ui" role="alert">{error}</p>{/if}
         <div class="flex flex-wrap gap-2">
           <button class="btn btn-danger" type="submit" disabled={busy || !matches}>{busy ? "Deleting…" : "Delete my account"}</button>
           <button class="btn btn-quiet" type="button" disabled={busy} onclick={() => show(false)}>Keep account</button>
@@ -59,5 +74,12 @@
         <button bind:this={trigger} type="button" class="btn btn-danger" onclick={() => show(true)}>Delete account</button>
       </div>
     {/if}
+    <LiveStatus
+      id="delete-account-error"
+      message={error}
+      politeness="alert"
+      visibility={error ? "visible" : "sr-only"}
+      class={error ? "block note note-error w-full text-ui" : ""}
+    />
   </div>
 </div>
