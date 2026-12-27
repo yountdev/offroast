@@ -8,12 +8,13 @@ interface Props {
   page: SettingsPage;
   title: string;
   settings?: Settings;
+  rewindInNav?: boolean;
 }
 
-const { page, title, settings } = Astro.props;
+const { page, title, settings, rewindInNav } = Astro.props;
 ---
 
-<App title={title} settings={settings}>
+<App title={title} settings={settings} rewindInNav={rewindInNav}>
   <div class="page-head">
     <h1 class="page-title">Settings</h1>
   </div>

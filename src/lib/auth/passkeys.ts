@@ -65,10 +65,25 @@ export async function passkeyAccount(db: D1Database, userId: number) {
 /** Stands for an account and its name in the browser, without giving away either. */
 export const renameCode = async (webauthnId: string, name: string) => (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
 
+/** Prepared statement that fetches webauthn_user_id if the user has any passkey older than NAMED_SINCE. */
+export const passkeyRenameQuery = (db: D1Database, userId: number) =>
+  db
+    .prepare("SELECT u.webauthn_user_id FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.created_at < ? LIMIT 1")
+    .bind(userId, NAMED_SINCE);
+
+/** Derives the rename code from a raw webauthn_user_id value, or null if absent. */
+export async function passkeyRenameCodeFromId(id: ArrayBuffer | ArrayLike<number> | null | undefined): Promise<string | null> {
+  if (!id) return null;
+  const bytes = new Uint8Array(id);
+  const userIdText = base64url(bytes);
+  const name = await passkeyAccountName(bytes);
+  return renameCode(userIdText, name);
+}
+
 /** The account's code if any of its passkeys may need renaming, otherwise null. */
 export async function passkeyRenameCode(db: D1Database, userId: number): Promise<string | null> {
-  const old = await db.prepare("SELECT 1 FROM passkeys WHERE user_id = ? AND created_at < ? LIMIT 1").bind(userId, NAMED_SINCE).first();
-  return old ? (await passkeyAccount(db, userId)).code : null;
+  const row = await passkeyRenameQuery(db, userId).first<{ webauthn_user_id: ArrayBuffer }>();
+  return passkeyRenameCodeFromId(row?.webauthn_user_id);
 }
 
 async function saveChallenge(db: D1Database, kind: ChallengeKind, challenge: string, userId: number | null, now: number) {

@@ -6,10 +6,8 @@ import SkipLink from "../components/nav/SkipLink.astro";
 import TabBar from "../components/nav/TabBar.svelte";
 import VersionFooter from "../components/nav/VersionFooter.svelte";
 import { MAIN_CLASS, normalizePath } from "../components/nav/links";
-import { getSettings, rewindAvailable, type Settings } from "../lib/db/stats";
-import { passkeyRenameCode } from "../lib/auth/passkeys";
-import { isReadOnly } from "../lib/limits";
-import { isRewindSeason, rewindYearFor } from "../lib/rewind";
+import type { Settings } from "../lib/db/stats";
+import { loadAppLayout } from "../lib/layout";
 import { todayIn } from "../shared/dates";
 import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
@@ -22,19 +20,13 @@ interface Props {
   rewindInNav?: boolean;
 }
 
-const { title, back = false, settings } = Astro.props;
+const { title, back = false, settings, rewindInNav } = Astro.props;
 const today = todayIn(timeZone);
-const rewindYear = rewindYearFor(today);
-const [appSettings, readOnly, passkeyRename] = await Promise.all([
-  settings ?? getSettings(env.DB, userId),
-  isReadOnly(env.DB),
-  passkeyRenameCode(env.DB, userId).catch(() => null),
-]);
-const rewindSettings = isRewindSeason(today) ? appSettings : null;
+const { appSettings, readOnly, passkeyRename, showRewind, rewindYear } = await loadAppLayout(env.DB, userId, today, {
+  settings,
+  rewindInNav,
+});
 const keyboardShortcutsEnabled = appSettings.keyboard_shortcuts_enabled;
-const showRewind = Astro.props.rewindInNav ?? Boolean(
-  rewindSettings && rewindSettings.rewind_dismissed !== rewindYear && (await rewindAvailable(env.DB, userId, rewindSettings, today)),
-);
 const path = normalizePath(Astro.url.pathname);
 ---
 

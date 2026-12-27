@@ -1,27 +1,124 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { passkeyRenameCodeFromId } from "../../src/lib/auth/passkeys";
 
-vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("../../src/lib/limits", () => ({ isReadOnly: async () => false }));
-const passkeyRenameCode = vi.hoisted(() => vi.fn());
-vi.mock("../../src/lib/auth/passkeys", () => ({ passkeyRenameCode }));
-const getSettings = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock("../../src/lib/db/stats", () => ({ getSettings, rewindAvailable: async () => false }));
+interface MockState {
+  readOnly: boolean;
+  settings: { key: string; value: string }[];
+  firstRoast: string | null;
+  webauthnUserId: Uint8Array | null;
+  failPasskey: boolean;
+}
 
-async function mainTag(createdAt: string) {
+const state: MockState = {
+  readOnly: false,
+  settings: [],
+  firstRoast: null,
+  webauthnUserId: null,
+  failPasskey: false,
+};
+
+let batchCalls = 0;
+let unbatchedCalls = 0;
+
+interface FakeStatement {
+  sql: string;
+  params: unknown[];
+  bind: (...params: unknown[]) => FakeStatement;
+  first: () => Promise<unknown>;
+  all: () => Promise<unknown>;
+  run: () => Promise<unknown>;
+}
+
+const db = {
+  prepare(sql: string): FakeStatement {
+    const stmt: FakeStatement = {
+      sql,
+      params: [],
+      bind(...params: unknown[]) {
+        stmt.params = params;
+        return stmt;
+      },
+      async first() {
+        unbatchedCalls++;
+        return null;
+      },
+      async all() {
+        unbatchedCalls++;
+        return { results: [] };
+      },
+      async run() {
+        unbatchedCalls++;
+        return { results: [] };
+      },
+    };
+    return stmt;
+  },
+  async batch(stmts: FakeStatement[]) {
+    batchCalls++;
+    if (state.failPasskey && stmts.some((s) => s.sql.includes("FROM passkeys"))) {
+      throw new Error("D1_ERROR");
+    }
+    return stmts.map((s) => {
+      if (s.sql.includes("service_mode")) {
+        return { results: state.readOnly ? [{ value: "read_only" }] : [] };
+      }
+      if (s.sql.includes("FROM settings")) {
+        return { results: state.settings };
+      }
+      if (s.sql.includes("MIN(roast_date)")) {
+        return { results: [{ first: state.firstRoast }] };
+      }
+      if (s.sql.includes("FROM passkeys")) {
+        return { results: state.webauthnUserId ? [{ webauthn_user_id: state.webauthnUserId }] : [] };
+      }
+      return { results: [] };
+    });
+  },
+};
+
+vi.mock("cloudflare:workers", () => ({ env: { DB: db } }));
+
+beforeEach(() => {
+  state.readOnly = false;
+  state.settings = [];
+  state.firstRoast = null;
+  state.webauthnUserId = null;
+  state.failPasskey = false;
+  batchCalls = 0;
+  unbatchedCalls = 0;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function renderApp(createdAt: string, props: Record<string, unknown> = {}) {
   // A plain path, since tsc can't resolve .astro files.
   const path = "../../src/layouts/App.astro";
   const { default: App } = await import(/* @vite-ignore */ path);
   const container = await AstroContainer.create();
   container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
-  const html = await container.renderToString(App, { locals: { session: { userId: 1, timeZone: "UTC", createdAt } } as never });
+  return container.renderToString(App, {
+    props,
+    locals: { session: { userId: 1, timeZone: "UTC", createdAt } } as never,
+  });
+}
+
+async function mainTag(createdAt: string, props: Record<string, unknown> = {}) {
+  const html = await renderApp(createdAt, props);
   return /<main id="main-content"[^>]*>/.exec(html)![0];
 }
 
 test("every signed-in page says when its session signed in, and if a passkey needs renaming", async () => {
-  for (const [createdAt, code] of [["2026-12-23T10:00:00.000Z", "abc"], ["2026-12-23T11:00:00.000Z", null]] as const) {
-    passkeyRenameCode.mockResolvedValue(code);
+  const ownerId = new TextEncoder().encode("owner");
+  const expectedCode = await passkeyRenameCodeFromId(ownerId);
+  for (const [createdAt, id, code] of [
+    ["2026-12-23T10:00:00.000Z", ownerId, expectedCode],
+    ["2026-12-23T11:00:00.000Z", null, null],
+  ] as const) {
+    state.webauthnUserId = id;
     const main = await mainTag(createdAt);
     expect(main).toContain(`data-signed-in="${createdAt}"`);
     expect(/data-passkey-rename="(.*?)"/.exec(main)?.[1] ?? null).toBe(code);
@@ -29,16 +126,36 @@ test("every signed-in page says when its session signed in, and if a passkey nee
 });
 
 test("every signed-in page exposes keyboard_shortcuts_enabled on main", async () => {
-  passkeyRenameCode.mockResolvedValue(null);
-  getSettings.mockResolvedValueOnce({ keyboard_shortcuts_enabled: false });
+  state.settings = [{ key: "keyboard_shortcuts_enabled", value: "0" }];
   expect(await mainTag("2026-12-23T10:00:00.000Z")).toContain('data-keyboard-shortcuts="0"');
-  getSettings.mockResolvedValueOnce({ keyboard_shortcuts_enabled: true });
+  state.settings = [{ key: "keyboard_shortcuts_enabled", value: "1" }];
   expect(await mainTag("2026-12-23T10:00:00.000Z")).toContain('data-keyboard-shortcuts="1"');
 });
 
 test("a page still loads when checking for old passkeys fails", async () => {
-  passkeyRenameCode.mockRejectedValue(new Error("D1_ERROR"));
+  state.failPasskey = true;
   const main = await mainTag("2026-12-23T10:00:00.000Z");
   expect(main).toContain("data-signed-in");
   expect(main).not.toContain("data-passkey-rename");
+});
+
+test("App.astro executes at most 1 db.batch round trip during both Rewind season and off-season", async () => {
+  state.firstRoast = "2026-01-15";
+
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+  batchCalls = 0;
+  unbatchedCalls = 0;
+  const inSeasonHtml = await renderApp("2026-12-20T10:00:00.000Z");
+  expect(batchCalls).toBe(1);
+  expect(unbatchedCalls).toBe(0);
+  expect(inSeasonHtml).toContain("/rewind");
+
+  vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+  batchCalls = 0;
+  unbatchedCalls = 0;
+  const offSeasonHtml = await renderApp("2026-06-15T10:00:00.000Z");
+  expect(batchCalls).toBe(1);
+  expect(unbatchedCalls).toBe(0);
+  expect(offSeasonHtml).not.toContain("/rewind");
 });

@@ -177,12 +177,15 @@ export async function prepareOrder(
   return { statements, idSql: "(SELECT max(id) FROM orders)", params: [] };
 }
 
-export async function bagPrice(db: D1Database, userId: number, bagId: number) {
-  const row = await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>();
-  if (!row?.order_id) return null;
+export async function bagPrice(db: D1Database, userId: number, bagId: number, knownOrderId?: number | null) {
+  const orderId =
+    knownOrderId !== undefined
+      ? knownOrderId
+      : (await db.prepare("SELECT order_id FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ order_id: number | null }>())?.order_id ?? null;
+  if (!orderId) return null;
   const [orders, siblings] = await db.batch([
-    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, row.order_id),
-    db.prepare("SELECT id, amount_g, item_cents FROM bags WHERE user_id = ? AND order_id = ? ORDER BY id").bind(userId, row.order_id),
+    db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, orderId),
+    db.prepare("SELECT id, amount_g, item_cents FROM bags WHERE user_id = ? AND order_id = ? ORDER BY id").bind(userId, orderId),
   ]);
   const order = orders.results[0] as unknown as OrderRow | undefined;
   const bags = siblings.results as unknown as { id: number; amount_g: number; item_cents: number | null }[];
