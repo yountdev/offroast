@@ -83,8 +83,8 @@ const invite = async (code: string, uses = 1, expires: string | null = null) =>
     .run();
 const users = async () =>
   (await db().prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>())!.n;
-const ask = (email: string, extra: { invite?: string } = {}, now = T0) =>
-  emailSignIn(env(), rp, { email, browser: "browser", via: "link", ...extra }, now);
+const ask = (email: string, extra: { invite?: string; newAccounts?: boolean } = {}, now = T0) =>
+  emailSignIn(env(), rp, { email, browser: "browser", via: "link", newAccounts: true, ...extra }, now);
 const linkToken = () => decodeURIComponent(/#t=(\S+)/.exec(send.mock.calls.at(-1)![0].text)![1]);
 const follow = async (now = T0) => (await consumeLoginToken(db(), linkToken(), "browser", now))!;
 
@@ -107,6 +107,14 @@ describe("who gets an email", () => {
     await mode("open");
     for (const email of ["system", "", "a@b", "x@example.com\nBcc: y@example.com"]) await ask(email);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  test("not a stranger who asks from the sign-in form, even while sign-ups are open", async () => {
+    await mode("open");
+    await ask(NEW, { newAccounts: false });
+    expect(send).not.toHaveBeenCalled();
+    await ask(OWNER, { newAccounts: false });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   test("a failed send is only logged, so it can't reveal an account", async () => {
@@ -179,13 +187,13 @@ describe("creating an account", () => {
     ]);
     expect(made.filter(Boolean)).toHaveLength(1);
     expect(await db().prepare("SELECT uses FROM invites").first("uses")).toBe(1);
-    expect(await emailPurpose(db(), "third@example.com", "ABCD-2345", T0)).toBeNull();
+    expect(await emailPurpose(db(), "third@example.com", "ABCD-2345", true, T0)).toBeNull();
   });
 
   test("not with an expired invite", async () => {
     await mode("invite");
     await invite("OLD1", 1, new Date(T0 - MIN).toISOString());
-    expect(await emailPurpose(db(), NEW, "OLD1", T0)).toBeNull();
+    expect(await emailPurpose(db(), NEW, "OLD1", true, T0)).toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@ import { handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
 import { dataContext } from "../src/lib/data-context";
+import { hashInvite } from "../src/lib/auth/users";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 
@@ -139,60 +140,27 @@ describe("api v1 auth", () => {
   });
 });
 
-describe("api v1 sign-up pause", () => {
-  const set = (key: string, value: string) =>
-    d1.db
-      .prepare(
-        "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
-      )
-      .bind(key, value)
+describe("api v1 accounts", () => {
+  it("never creates one, even with an invite while sign-ups are open", async () => {
+    await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
+    await d1.db
+      .prepare("INSERT INTO invites (code_hash, max_uses, created_at) VALUES (?, 1, '')")
+      .bind(await hashInvite("ABCD-2345"))
       .run();
-  const post = (json: object) => api("/auth/email", { method: "POST", auth: null, json });
-
-  it("tells everyone the same thing, and leaves sign-in alone", async () => {
-    const resets_at = new Date(Date.now() + 3_600_000).toISOString();
-    await set("signup_mode", "open");
-    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
-      mode: "open",
-      paused: false,
-      resumes_at: null,
-    });
-    await set("email_quota", JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at, exact: 1 }));
-    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
-      mode: "open",
-      paused: true,
-      resumes_at: resets_at,
-    });
-
-    for (const extra of [{ signup: true }, { invite: "ABCD" }]) {
-      const [member, stranger] = await Promise.all(
-        ["owner@example.com", "someone@else.com"].map((email) => post({ email, ...extra })),
-      );
-      expect([member.status, stranger.status]).toEqual([503, 503]);
-      expect(await member.text()).toBe(await stranger.text());
+    for (const extra of [{}, { signup: true }, { invite: "ABCD-2345" }]) {
+      const json = { email: "someone@else.com", ...extra };
+      expect((await api("/auth/email", { method: "POST", auth: null, json })).status).toBe(200);
     }
-    expect(deferred).toHaveLength(0);
-
-    const [member, stranger] = [await post({ email: "owner@example.com" }), await post({ email: "someone@else.com" })];
-    for (const res of [member, stranger]) {
-      expect(res.status).toBe(200);
-      expect(Object.keys((await res.json()) as object)).toEqual(["request"]);
-    }
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await settle();
-    log.mockRestore();
-    warn.mockRestore();
-    const { results } = await d1.db
-      .prepare("SELECT email FROM login_tokens WHERE code_hash IS NOT NULL")
-      .all<{ email: string }>();
-    expect(results.map((r) => r.email)).toEqual(["owner@example.com"]);
-    await d1.db.prepare("DELETE FROM settings WHERE user_id = 0 AND key IN ('signup_mode', 'email_quota')").run();
+    expect(await d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first("n")).toBe(0);
+    await d1.db.batch(
+      ["DELETE FROM settings WHERE user_id = 0", "DELETE FROM invites"].map((sql) => d1.db.prepare(sql)),
+    );
   });
 });
 
 describe("api v1 email limit", () => {
-  it("counts and answers the same for a member and a stranger who ask over and over", async () => {
+  it("answers the same for a member and a stranger who ask over and over, and only emails the member", async () => {
     const send = vi.fn(async () => ({}));
     const quiet = (["log", "warn"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
     const start = Date.now();
@@ -228,15 +196,14 @@ describe("api v1 email limit", () => {
         const value = await d1.db
           .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'")
           .first<string>("value");
-        const paused = await (await api("/auth/signup", { auth: null })).json();
-        return { statuses, refused, sent: JSON.parse(value!).sent, paused };
+        return { sent: value ? JSON.parse(value).sent : 0, seen: { statuses, refused } };
       };
       const member = await run("owner@example.com");
       const stranger = await run("someone@else.com");
-      expect(stranger).toEqual(member);
-      expect(member).toMatchObject({ sent: 5, paused: { paused: false } });
-      expect(member.refused).toContain("Too many tries from your network");
-      expect(send).toHaveBeenCalledTimes(10);
+      expect(stranger.seen).toEqual(member.seen);
+      expect([member.sent, stranger.sent]).toEqual([5, 0]);
+      expect(member.seen.refused).toContain("Too many tries from your network");
+      expect(send).toHaveBeenCalledTimes(5);
     } finally {
       vi.useRealTimers();
       Object.assign(env, saved);
@@ -246,27 +213,6 @@ describe("api v1 email limit", () => {
       await d1.db.prepare("DELETE FROM settings WHERE user_id = 0").run();
     }
   }, 30_000);
-
-  it("doesn't mention a pause while sign-ups are closed", async () => {
-    await d1.db
-      .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
-      .bind(
-        JSON.stringify({
-          quota: 200,
-          unit: "day",
-          sent: 150,
-          resets_at: new Date(Date.now() + 3_600_000).toISOString(),
-          exact: 1,
-        }),
-      )
-      .run();
-    expect(
-      (await api("/auth/email", { method: "POST", auth: null, json: { email: "someone@else.com", signup: true } }))
-        .status,
-    ).toBe(200);
-    await settle();
-    await d1.db.prepare("DELETE FROM settings WHERE user_id = 0").run();
-  });
 });
 
 describe("api v1 bags", () => {

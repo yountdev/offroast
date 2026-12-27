@@ -9,16 +9,22 @@ import {
   passkeyAddedEmail,
   passkeyRemovedEmail,
 } from "../email/messages";
+import { OPEN_SHARE, signupPause } from "../email-quota";
+import { beforeNotice } from "../limits";
 import { siteOrigin } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
+import { isNewAccount, mailShare, type MailAccount } from "./mail-share";
 import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "./purged";
 import { endOtherSessions, sessionLastUsed, type Session, type SessionKind } from "./sessions";
 import { DAY, iso, MINUTE } from "./time";
-import { findUserByEmail, isEmail, normalizeEmail, SYSTEM_ID, validTimeZone } from "./users";
+import { findUserByEmail, isEmail, normalizeEmail, OWNER_ID, SYSTEM_ID, validTimeZone } from "./users";
 
 const CODE_TTL = 10 * MINUTE;
+/** Codes for a new address can go to anyone, so an account only gets a few a day. */
+const NEW_ADDRESS_CODES = 5;
+const NEW_ADDRESS_CODES_NEW_ACCOUNT = 3;
 export const GRACE_DAYS = 7;
 
 export interface Device {
@@ -71,22 +77,37 @@ export async function accountOverview(db: D1Database, session: Session, now = Da
   };
 }
 
-const emailOf = (db: D1Database, userId: number) =>
-  db.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<string>("email");
+const accountOf = (db: D1Database, userId: number) =>
+  db
+    .prepare("SELECT id, email, created_at FROM users WHERE id = ?")
+    .bind(userId)
+    .first<MailAccount & { email: string }>();
 
 const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemovedEmail };
 
 /** Tells the owner of an account about a change to it. Run it after responding. */
 export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: keyof typeof NOTICES) {
-  const email = await emailOf(env.DB, userId);
-  if (email) await notify(env, email, NOTICES[kind](siteOrigin(env)));
+  const account = await accountOf(env.DB, userId);
+  if (account)
+    await notify(env, account.email, NOTICES[kind](siteOrigin(env)), () => dailyShare(env, account, "passkey"));
 }
 
-async function notify(env: MailEnv, to: string, message: Message) {
+/** Each kind has its own count, so repeating a harmless change can't hide a serious one. */
+async function dailyShare(env: MailEnv, account: MailAccount, kind: "passkey" | "deletion") {
+  const now = Date.now();
+  const today = await beforeNotice(env.DB, kind, account.id, now);
+  // New accounts can't use the reserve for passkey notices, since anyone can make many of them.
+  if (kind === "passkey" && isNewAccount(account, now)) return OPEN_SHARE;
+  return mailShare(account, today, now);
+}
+
+async function notify(env: MailEnv, to: string, message: Message, share: () => Promise<number | null>) {
   try {
-    await sendMail(env, to, message);
+    await sendMail(env, to, message, await share());
   } catch (err) {
-    console.error("Account notice failed", (err as { code?: string })?.code);
+    const { code, message: reason } = (err ?? {}) as { code?: string; message?: string };
+    // Cloudflare's own errors can include the address.
+    console.error("Account notice failed", code ?? reason?.replace(/[^\s<>]+@[^\s<>]+/g, "[address]"));
   }
 }
 
@@ -104,13 +125,20 @@ export async function setTimeZone(db: D1Database, userId: number, timeZone: stri
 export async function requestEmailChange(env: MailEnv, session: Session, input: string, now = Date.now()) {
   const email = normalizeEmail(input);
   if (!isEmail(email)) throw new DbError("BAD_REQUEST", "Enter a full email address.");
-  if (email === (await emailOf(env.DB, session.userId))) throw conflict("That's already your email.");
+  const account = (await accountOf(env.DB, session.userId))!;
+  if (email === account.email) throw conflict("That's already your email.");
+  const share = account.id === OWNER_ID ? null : OPEN_SHARE;
+  if (share && (await signupPause(env.DB, now)))
+    throw new DbError(
+      "SERVICE_UNAVAILABLE",
+      "Off Roast can't email new addresses right now. Try again in a few hours.",
+    );
   const limit = withinAddressLimit(email, now);
   const code = newCode();
   const saved = await env.DB.prepare(
     `INSERT INTO login_tokens (token_hash, email, purpose, user_id, created_at, expires_at, browser_hash, code_hash, code_expires_at)
        SELECT ?, ?, 'change_email', ?, ?, ?, ?, ?, ? WHERE ${limit.sql}
-          AND (SELECT count(*) FROM login_tokens WHERE user_id = ? AND created_at > ?) < 10`,
+          AND (SELECT count(*) FROM login_tokens WHERE user_id = ? AND created_at > ?) < ?`,
   )
     .bind(
       await sha256(randomToken()),
@@ -124,13 +152,14 @@ export async function requestEmailChange(env: MailEnv, session: Session, input: 
       ...limit.binds,
       session.userId,
       iso(now - DAY),
+      isNewAccount(account, now) ? NEW_ADDRESS_CODES_NEW_ACCOUNT : NEW_ADDRESS_CODES,
     )
     .run();
   if (saved.meta.changes === 0) throw new DbError("TOO_MANY_REQUESTS", "Too many codes sent. Try again later.");
   return async () => {
     try {
       if (await findUserByEmail(env.DB, email)) return;
-      await sendMail(env, email, newAddressCodeEmail(email, code));
+      await sendMail(env, email, newAddressCodeEmail(email, code), share, now);
     } catch (err) {
       console.error("Email change code failed", (err as { code?: string })?.code);
     }
@@ -156,7 +185,7 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
   if (!row) throw expired();
   if ((await sha256(normalizeCode(input))) !== row.code_hash)
     throw new DbError("BAD_REQUEST", "That code didn't match. Check it and try again.");
-  const old = await emailOf(db, session.userId);
+  const account = (await accountOf(db, session.userId))!;
   const used = await db
     .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL")
     .bind(iso(now), row.token_hash)
@@ -175,8 +204,11 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
     email: row.email,
     notices: () =>
       Promise.all([
-        notify(env, old!, oldAddressEmail(siteOrigin(env))),
-        notify(env, row.email, emailChangedEmail(siteOrigin(env))),
+        // Skips the quota shares: it's the old owner's only warning. Each change needs a code, and those are limited.
+        notify(env, account.email, oldAddressEmail(siteOrigin(env)), async () => null),
+        notify(env, row.email, emailChangedEmail(siteOrigin(env)), async () =>
+          account.id === OWNER_ID ? null : OPEN_SHARE,
+        ),
       ]),
   };
 }
@@ -184,8 +216,8 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
 /** Signs out everywhere and hides the account. Signing in again within the grace period can undo it. */
 export async function scheduleDeletion(env: MailEnv, session: Session, typedEmail: string, now = Date.now()) {
   const db = env.DB;
-  const email = await emailOf(db, session.userId);
-  if (normalizeEmail(typedEmail) !== email?.toLowerCase())
+  const account = await accountOf(db, session.userId);
+  if (!account || normalizeEmail(typedEmail) !== account.email.toLowerCase())
     throw new DbError("BAD_REQUEST", "That doesn't match your account's email.");
   const at = iso(now + GRACE_DAYS * DAY);
   await db.batch([
@@ -198,7 +230,10 @@ export async function scheduleDeletion(env: MailEnv, session: Session, typedEmai
   await recordEvent(db, session.userId, "deletion_started", null, now);
   return {
     deletingAt: at,
-    notice: () => notify(env, email, deletionEmail(siteOrigin(env), GRACE_DAYS)),
+    notice: () =>
+      notify(env, account.email, deletionEmail(siteOrigin(env), GRACE_DAYS), () =>
+        dailyShare(env, account, "deletion"),
+      ),
   };
 }
 

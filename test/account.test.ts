@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { definitions } from "../src/actions/definitions";
 import {
   accountOverview,
   confirmEmailChange,
   GRACE_DAYS,
   keepAccount,
+  notifyPasskeyChange,
   prunePurgeList,
   purgeAccounts,
   requestEmailChange,
@@ -136,6 +137,70 @@ test("asking for an address that has an account looks the same but sends nothing
   expect(sent).toEqual([]);
   await expect(requestEmailChange(env, session, OWNER_EMAIL, T0)).rejects.toMatchObject({ code: "CONFLICT" });
   await expect(requestEmailChange(env, session, "nope", T0)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});
+
+test("codes for a new address are limited per account, and more so for a new one", async () => {
+  const ask = async (userId: number) => {
+    const { session } = await signIn(userId);
+    let codes = 0;
+    try {
+      for (; codes < 20; codes++) await (await requestEmailChange(env, session, `a${userId}${codes}@else.com`, T0))();
+    } catch (err) {
+      expect(err).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    }
+    return codes;
+  };
+  expect(await ask(OTHER)).toBe(5);
+  await db().prepare("DELETE FROM login_tokens").run();
+  await db()
+    .prepare("UPDATE users SET created_at = ? WHERE id = ?")
+    .bind(new Date(T0 - DAY).toISOString(), OTHER)
+    .run();
+  expect(await ask(OTHER)).toBe(3);
+  expect(sent).toHaveLength(8);
+});
+
+test("codes for a new address wait once only the members' share of email is left", async () => {
+  const quota = { quota: 200, unit: "day", sent: 150, resets_at: new Date(T0 + DAY / 2).toISOString(), exact: 1 };
+  await db()
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(JSON.stringify(quota))
+    .run();
+  const { session } = await signIn(OTHER);
+  for (const email of ["new@example.com", OWNER_EMAIL])
+    await expect(requestEmailChange(env, session, email, T0)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  await (await requestEmailChange(env, (await signIn(OWNER_ID)).session, "new@example.com", T0))();
+  expect(sent.map((m) => m.to)).toEqual(["new@example.com"]);
+  await db().prepare("DELETE FROM settings WHERE user_id = 0 AND key = 'email_quota'").run();
+});
+
+test("warnings about a new email or a deletion get through after a run of passkey notices", async () => {
+  const { session } = await signIn(OTHER);
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  await (await requestEmailChange(env, session, "thief@example.com", T0))();
+  const code = codeIn(sent[0]);
+  for (let i = 0; i < 12; i++) await notifyPasskeyChange(env, OTHER, "passkey_added");
+  const now = Date.now();
+  const quota = { quota: 200, unit: "day", sent: 190, resets_at: new Date(now + DAY / 2).toISOString(), exact: 1 };
+  await db()
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(JSON.stringify(quota))
+    .run();
+  sent = [];
+  await (await confirmEmailChange(env, session, code, T0)).notices();
+  expect(sent.map((m) => m.to)).toEqual(["b@example.com"]);
+  await (await scheduleDeletion(env, session, "thief@example.com")).notice();
+  expect(sent.map((m) => m.to)).toEqual(["b@example.com", "thief@example.com"]);
+  await db().batch(
+    ["DELETE FROM settings WHERE user_id = 0 AND key = 'email_quota'", "DELETE FROM usage_counters"].map((sql) =>
+      db().prepare(sql),
+    ),
+  );
+  quiet.mockRestore();
 });
 
 test("a failed send gives the same answer as a sent one", async () => {
