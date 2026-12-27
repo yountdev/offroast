@@ -575,16 +575,25 @@ describe("sending rest reminders", () => {
     }
     await db.batch(setupStmts);
 
-    const simulatedLatencyMs = 20;
-    const delayedFetcher = (async () => {
-      await new Promise((r) => setTimeout(r, simulatedLatencyMs));
-      return new Response(null, { status: 200 });
-    }) as unknown as typeof fetch;
+    const simulatedLatencyMs = 50;
 
-    const measure = async (run: (trackedDb: D1Database) => Promise<unknown>) => {
+    const measure = async (run: (trackedDb: D1Database, fetcher: typeof fetch) => Promise<unknown>) => {
       let prepareCount = 0;
       let bagRowsRead = 0;
+      let inFlight = 0;
+      let maxInFlight = 0;
       const bagStmtSet = new WeakSet<D1PreparedStatement>();
+
+      const delayedFetcher = (async () => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          await new Promise((r) => setTimeout(r, simulatedLatencyMs));
+          return new Response(null, { status: 200 });
+        } finally {
+          inFlight--;
+        }
+      }) as unknown as typeof fetch;
 
       const trackedDb = new Proxy(db, {
         get(target, prop) {
@@ -624,13 +633,13 @@ describe("sending rest reminders", () => {
       });
 
       const start = performance.now();
-      await run(trackedDb);
+      await run(trackedDb, delayedFetcher);
       const elapsedMs = performance.now() - start;
-      return { elapsedMs, prepareCount, bagRowsRead };
+      return { elapsedMs, prepareCount, bagRowsRead, maxInFlight };
     };
 
     // Serial baseline: mirrors the previous serial user + device loops, listBags({}, today), and separate getSettings().
-    const serial = await measure(async (tdb) => {
+    const serial = await measure(async (tdb, fetcher) => {
       const { results } = await tdb
         .prepare("SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?")
         .bind(new Date(NINE_AM).toISOString())
@@ -644,7 +653,7 @@ describe("sending rest reminders", () => {
         const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
         for (const device of own) {
           for (const alert of alertsFor(reminders)) {
-            await sendAlert(config, device, alert, delayedFetcher);
+            await sendAlert(config, device, alert, fetcher);
           }
         }
         await tdb.batch(
@@ -658,12 +667,15 @@ describe("sending rest reminders", () => {
     await db.prepare("DELETE FROM notifications_sent").run();
     resetProviderTokenCache();
 
-    const concurrent = await measure((tdb) => sendRestReminders(tdb, config, NINE_AM, delayedFetcher));
+    const concurrent = await measure((tdb, fetcher) => sendRestReminders(tdb, config, NINE_AM, fetcher));
 
     expect(concurrent.bagRowsRead).toBe(userCount);
     expect(serial.bagRowsRead).toBe(userCount * 7);
     expect(concurrent.prepareCount).toBeLessThan(serial.prepareCount);
-    expect(concurrent.elapsedMs).toBeLessThan(serial.elapsedMs * 0.6);
+    expect(serial.maxInFlight).toBe(1);
+    expect(concurrent.maxInFlight).toBeGreaterThan(1);
+    expect(concurrent.maxInFlight).toBeLessThanOrEqual(5);
+    expect(concurrent.elapsedMs).toBeLessThan(serial.elapsedMs * 0.75);
   }, 15_000);
 });
 
