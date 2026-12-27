@@ -867,17 +867,17 @@
               </div>
 
               {#if orderedFlavorFamilies.length > 0}
-                <div class="mb-2 flex h-5 items-center justify-between gap-x-3 font-ui text-label leading-5">
-                  <span class="shrink-0 text-muted">Flavor spectrum</span>
+                <div class="mb-2 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-ui text-label leading-5">
+                  <span class="text-muted">Flavor spectrum</span>
                   {#if activeFamilyEntry}
                     <span
                       class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                      <span class="min-w-0 truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
+                      <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
                     </span>
                   {:else}
-                    <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                    <span class="text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
                   {/if}
                   <LiveStatus message={flavorStatus} />
                 </div>
