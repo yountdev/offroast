@@ -169,6 +169,11 @@ export const HEIF_REASON = "HEIC photos aren't supported. Send the photo as JPEG
 
 export type ScrapeResult = { ok: true; key: string } | { ok: false; reason: string };
 
+export interface BagImageGuard {
+  productUrl: string | null;
+  imageKey: string | null;
+}
+
 export async function storeBagImageBytes(
   bucket: R2Bucket,
   db: D1Database,
@@ -177,6 +182,7 @@ export async function storeBagImageBytes(
   original: ArrayBuffer,
   contentType: string,
   oldKey?: string | null,
+  guard?: BagImageGuard,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
   if (isHeif(original, rawType)) return { ok: false, reason: HEIF_REASON };
@@ -201,7 +207,21 @@ export async function storeBagImageBytes(
   } catch (err) {
     return { ok: false, reason: `R2 store failed (${err instanceof Error ? err.message : "storage error"}).` };
   }
-  await db.prepare("UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(key, bytes.byteLength, userId, bagId).run();
+  const updated = guard
+    ? await db
+        .prepare(
+          "UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND product_url IS ? AND image_key IS ?",
+        )
+        .bind(key, bytes.byteLength, userId, bagId, guard.productUrl, guard.imageKey)
+        .run()
+    : await db
+        .prepare("UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?")
+        .bind(key, bytes.byteLength, userId, bagId)
+        .run();
+  if (guard && !updated.meta.changes) {
+    await bucket.delete(key).catch(() => {});
+    return { ok: false, reason: "Bag changed while fetching photo." };
+  }
   if (oldKey && oldKey !== key) {
     await bucket.delete(oldKey).catch(() => {});
   }
@@ -293,6 +313,7 @@ export async function storeBagImageFromUrl(
   bagId: number,
   imageUrl: string,
   oldKey?: string | null,
+  guard?: BagImageGuard,
 ): Promise<ScrapeResult> {
   if (!isSafePublicUrl(imageUrl)) return { ok: false, reason: "Invalid or private image URL." };
   let imgRes: Response;
@@ -305,7 +326,7 @@ export async function storeBagImageFromUrl(
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
   if (!bytes) return { ok: false, reason: "Image must be under 5 MB." };
-  return storeBagImageBytes(bucket, db, userId, bagId, bytes, imgRes.headers.get("content-type") ?? "", oldKey);
+  return storeBagImageBytes(bucket, db, userId, bagId, bytes, imgRes.headers.get("content-type") ?? "", oldKey, guard);
 }
 
 export async function scrapeAndStoreBagImage(
@@ -315,10 +336,11 @@ export async function scrapeAndStoreBagImage(
   bagId: number,
   productUrl: string,
   oldKey?: string | null,
+  guard?: BagImageGuard,
 ): Promise<ScrapeResult> {
   const found = await listProductImageUrls(productUrl);
   if (!found.ok) return found;
-  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey);
+  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey, guard);
 }
 
 export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number, oldKey?: string | null) {
