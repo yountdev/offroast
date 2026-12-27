@@ -1,8 +1,9 @@
 import { hasRewindHistory } from "../rewind";
 import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../opening";
 import { familySql } from "./family";
+import { aggregateRegions, aggregateTextValues } from "./provenance";
 import { onHandStateSql } from "./states";
-import { byName, mergeSpellings, sameText } from "../../shared/text-values";
+import { byName, sameText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, type BagState, type FreezeMode, type FreezePeriod } from "../../shared/rest";
 import type { RoastLevel } from "../../shared/rest-window";
 import type { Family, SettingsUpdate } from "../../shared/schemas";
@@ -269,88 +270,14 @@ function buildRegionsAndProducers(
   originById: Map<number, string>,
 ): { regions: RegionCount[]; producers: TextCount[] } {
   const byCount = (a: TextCount, b: TextCount) => b.bags - a.bags || byName(a, b);
-  const regionCounts = new Map<string, Omit<RegionCount, "label">>();
-  const producerCounts = new Map<string, number>();
-
-  for (const row of rows) {
-    if (row.region !== null) {
-      const key = `${row.region}\u0000${row.origin_id ?? ""}`;
-      const existing = regionCounts.get(key);
-      if (existing) existing.bags += 1;
-      else {
-        regionCounts.set(key, {
-          name: row.region,
-          origin_id: row.origin_id,
-          origin: row.origin_id !== null ? (originById.get(row.origin_id) ?? null) : null,
-          bags: 1,
-        });
-      }
-    }
-    if (row.producer !== null) {
-      producerCounts.set(row.producer, (producerCounts.get(row.producer) ?? 0) + 1);
-    }
-  }
-
-  const rawRegions = [...regionCounts.values()].sort((a, b) => compareBinary(a.name, b.name));
-  const regionRows = mergeSpellings(rawRegions, (r) => String(r.origin_id ?? "")).sort(byCount);
+  const regionRows = aggregateRegions(rows, originById, (r) => String(r.origin_id ?? "")).sort(byCount);
   const regions: RegionCount[] = regionRows.map((r) => ({
     ...r,
     label: r.origin && regionRows.some((o) => o !== r && sameText(o.name, r.name)) ? `${r.name}, ${r.origin}` : r.name,
   }));
-
-  const rawProducers = [...producerCounts]
-    .map(([name, bags]) => ({ name, bags }))
-    .sort((a, b) => compareBinary(a.name, b.name));
-  const producers = mergeSpellings(rawProducers).sort(byCount);
+  const producers = aggregateTextValues(rows, (row) => row.producer).sort(byCount);
 
   return { regions, producers };
-}
-
-function tagStatsStatements(db: D1Database, userId: number): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        `SELECT o.id, o.name, count(b.id) AS bags
-           FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
-          WHERE o.user_id = ?
-          GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
-      )
-      .bind(userId),
-    allTagStatsStatement(db, userId, false),
-    db
-      .prepare(
-        `SELECT region, origin_id, producer FROM bags
-          WHERE user_id = ? AND (region IS NOT NULL OR producer IS NOT NULL)`,
-      )
-      .bind(userId),
-  ];
-}
-
-function buildTagStats([originsRes, tagsRes, textRes]: D1Result[]): TagStats {
-  const origins = originsRes.results as unknown as NamedCount[];
-  const originById = new Map(origins.map((o) => [o.id, o.name]));
-  const { processes, varieties, families, unclassifiedNotes } = parseTagStatRows(
-    tagsRes.results as unknown as TagStatRow[],
-  );
-  const { regions, producers } = buildRegionsAndProducers(
-    textRes.results as unknown as { region: string | null; origin_id: number | null; producer: string | null }[],
-    originById,
-  );
-
-  return {
-    origins,
-    regions,
-    producers,
-    processes,
-    varieties,
-    families,
-    unclassifiedNotes,
-  };
-}
-
-/** @internal */
-export async function getTagStats(db: D1Database, userId: number): Promise<TagStats> {
-  return buildTagStats(await db.batch(tagStatsStatements(db, userId)));
 }
 
 function roasterStatsStatement(db: D1Database, userId: number): D1PreparedStatement {

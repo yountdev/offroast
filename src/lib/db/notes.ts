@@ -65,24 +65,3 @@ export function textContainsSql(column: string, text: string): { sql: string; pa
     params: [text, text.toLocaleLowerCase(), text.toLocaleUpperCase()],
   };
 }
-
-/**
- * @internal
- * The bags with a note that contains the text, whatever its case. SQLite only lowercases A to Z,
- * so the text is tried as typed and in both cases to match accented letters too.
- */
-export async function bagsWithNote(
-  db: D1Database,
-  userId: number,
-  text: string,
-  bagIds?: readonly number[],
-): Promise<Set<number>> {
-  if (bagIds && bagIds.length === 0) return new Set();
-  const match = textContainsSql("body", text);
-  const scope = bagIds ? ` AND bag_id IN (${bagIds.map(() => "?").join(", ")})` : "";
-  const { results } = await db
-    .prepare(`SELECT DISTINCT bag_id FROM bag_notes WHERE user_id = ?${scope} AND ${match.sql}`)
-    .bind(userId, ...(bagIds ?? []), ...match.params)
-    .all<{ bag_id: number }>();
-  return new Set(results.map((r) => r.bag_id));
-}

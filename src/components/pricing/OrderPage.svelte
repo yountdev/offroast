@@ -234,7 +234,7 @@
       <section class="mb-6 rounded-md border border-line bg-surface px-5 py-4 font-ui">
         <h2 class="panel-heading mb-3">Charges</h2>
         <dl class="m-0 grid gap-1.5 text-ui">
-          {#each order.lines as line (line.label)}<div class="flex justify-between gap-4" class:text-muted={line.muted}>
+          {#each order.lines as line (line.label)}<div class={["flex justify-between gap-4", line.muted && "text-muted"]}>
               <dt>{line.label}</dt>
               <dd class="m-0">{line.cents < 0 ? "−" + formatMoney(-line.cents) : formatMoney(line.cents)}</dd>
             </div>{/each}

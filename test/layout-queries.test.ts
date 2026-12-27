@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import {
   NAMED_SINCE,
   passkeyAccount,
-  passkeyRenameCode,
+  passkeyRenameCodeFromId,
+  passkeyRenameQuery,
   registerPasskey,
   registrationOptions,
 } from "../src/lib/auth/passkeys";
@@ -141,7 +142,7 @@ describe("query batching and index regressions", () => {
     expect(plan).toContain("bags_user_roast_date");
   });
 
-  test("passkeyRenameCode executes at most 1 D1 statement when user has an older passkey", async () => {
+  test("passkeyRenameQuery executes at most 1 D1 statement when user has an older passkey", async () => {
     const before = Date.parse("2026-12-23T11:00:00.000Z");
     const { challenge } = await registrationOptions(local.db, OWNER_ID, RP, before);
     expect(
@@ -157,7 +158,8 @@ describe("query batching and index regressions", () => {
 
     const expected = (await passkeyAccount(local.db, OWNER_ID)).code;
     const { db, log } = spyDb(local.db);
-    const code = await passkeyRenameCode(db, OWNER_ID);
+    const row = await passkeyRenameQuery(db, OWNER_ID).first<{ webauthn_user_id: ArrayBuffer }>();
+    const code = await passkeyRenameCodeFromId(row?.webauthn_user_id);
 
     expect(code).toBe(expected);
     expect(log.roundTrips).toBe(1);
@@ -416,7 +418,8 @@ describe("query batching and index regressions", () => {
     const { challenge } = await registrationOptions(local.db, OWNER_ID, RP, at);
     await registerPasskey(local.db, RP, authenticator(RP.rpID, RP.origin).register(challenge), "new-key", OWNER_ID, at);
     const { db, log } = spyDb(local.db);
-    expect(await passkeyRenameCode(db, OWNER_ID)).toBeNull();
+    const row = await passkeyRenameQuery(db, OWNER_ID).first<{ webauthn_user_id: ArrayBuffer }>();
+    expect(await passkeyRenameCodeFromId(row?.webauthn_user_id)).toBeNull();
     expect(log.statements).toHaveLength(1);
   });
 });

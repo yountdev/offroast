@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWNER_ID } from "../../src/lib/auth/users";
 import * as bagsDb from "../../src/lib/db/bags";
-import { createBag, updateBag } from "../../src/lib/db/bags";
+import { createBag, updateBagForAction } from "../../src/lib/db/bags";
 import { bagCreate } from "../../src/shared/schemas";
 import { loadHistory } from "../../src/views/History";
 import History from "../../src/views/History.svelte";
@@ -81,7 +81,7 @@ describe("History dropdown options and single-pass roast-date sort", () => {
       }),
       TODAY,
     );
-    await updateBag(
+    await updateBagForAction(
       d1.db,
       OWNER_ID,
       { id: detached.id, roaster: null, origin: null, processing: [], varietals: [], tasting_notes: [] },

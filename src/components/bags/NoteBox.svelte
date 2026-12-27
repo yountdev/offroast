@@ -79,6 +79,6 @@
 <div bind:this={box} class="field note-box" data-ready={ready || undefined} data-slants={slants || undefined}>
   <div class="note-box-text">
     <textarea bind:this={textarea} bind:value rows="2" {...rest}></textarea>
-    <div bind:this={copy} aria-hidden="true">{#each styleNote(value) as run}<span class:note-mark={run.mark} class:note-strong={run.strong} class:note-em={run.em}>{run.text}</span>{/each}{"\n"}</div>
+    <div bind:this={copy} aria-hidden="true">{#each styleNote(value) as run}<span class={{ "note-mark": run.mark, "note-strong": run.strong, "note-em": run.em }}>{run.text}</span>{/each}{"\n"}</div>
   </div>
 </div>

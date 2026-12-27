@@ -8,8 +8,6 @@ import { HELP_GROUPS, HELP_POPULAR } from "../../src/components/help/topics";
 vi.mock("cloudflare:workers", () => ({
   env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } },
 }));
-vi.mock("../../src/lib/limits", () => ({ isReadOnly: async () => false }));
-vi.mock("../../src/lib/auth/passkeys", () => ({ passkeyRenameCode: async () => null }));
 vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
 
 async function renderAstro(modulePath: string, options: Parameters<AstroContainer["renderToString"]>[1] = {}) {

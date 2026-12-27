@@ -9,38 +9,37 @@
   import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, readFamily } from "../shared/enums";
   import { compareBaseText, sameText } from "../shared/text-values";
   import type { loadHistory } from "./History";
-  export let data: Awaited<ReturnType<typeof loadHistory>>;
-  const { bags, totalCount, filteredCount, totalGrams, gramsOnHand, page, totalPages, options, settings } = data;
-  export let search: string;
-  const params = new URLSearchParams(search);
+  let { data, search }: { data: Awaited<ReturnType<typeof loadHistory>>; search: string } = $props();
+  const { bags, totalCount, filteredCount, totalGrams, gramsOnHand, page, totalPages, options, settings } = $derived(data);
+  const params = $derived(new URLSearchParams(search));
   const num = (key: string) => {
     const n = Number(params.get(key));
     return Number.isInteger(n) && n > 0 ? n : null;
   };
-  const q = (params.get("q") ?? "").trim();
-  const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
-  const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
-  const level = settings.show_roast_level ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null;
-  const family = readFamily(params.get("family"));
-  const roaster = num("roaster");
-  const origin = num("origin");
+  const q = $derived((params.get("q") ?? "").trim());
+  const state = $derived(BAG_STATES.find((s) => s === params.get("state")) ?? null);
+  const caffeine = $derived(CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null);
+  const level = $derived(settings.show_roast_level ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null);
+  const family = $derived(readFamily(params.get("family")));
+  const roaster = $derived(num("roaster"));
+  const origin = $derived(num("origin"));
   const text = (key: string) => (params.get(key) ?? "").trim() || null;
-  const region = text("region");
-  const producer = text("producer");
+  const region = $derived(text("region"));
+  const producer = $derived(text("producer"));
   const tagFilters = [
     { key: "processing", label: "Process", kind: "processing" },
     { key: "varietal", label: "Variety", kind: "varietal" },
     { key: "note", label: "Tasting note", kind: "tasting_note" },
   ] as const;
-  const tagIds = Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)]));
+  const tagIds = $derived(Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)])));
 
-  const secondaryCount = [caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length;
+  const secondaryCount = $derived([caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length);
   const textChoices = (values: { name: string }[], current: string | null) => {
     const names = [...new Map(values.map((v) => [v.name.toLocaleLowerCase(), v.name])).values()];
     if (current && !names.some((n) => sameText(n, current))) names.push(current);
     return names.sort(compareBaseText);
   };
-  const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
+  const filtered = $derived(Boolean(q || state || family || roaster || origin || secondaryCount > 0));
   const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`;
   const pageHref = (targetPage: number) => {
     const next = new URLSearchParams(params);

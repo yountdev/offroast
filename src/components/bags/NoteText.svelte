@@ -20,7 +20,7 @@
         {/each}
       </svelte:element>
     {:else}
-      <p class="m-0 whitespace-pre-wrap" class:font-semibold={block.type === "heading"}>{@render inline(block.children)}</p>
+      <p class={["m-0 whitespace-pre-wrap", block.type === "heading" && "font-semibold"]}>{@render inline(block.children)}</p>
     {/if}
   {/each}
 {/snippet}

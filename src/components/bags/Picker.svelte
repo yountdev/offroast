@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
   import { tick, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
   import { spellingKey } from "../../shared/starter-options";
   import { dropSpot, move, type Box, type DropSpot } from "./reorder";
@@ -256,20 +257,18 @@
   }
 
   /** Stops the page scrolling under a dragged note. Svelte's own touch listeners are passive and can't. */
-  function holdStill(node: HTMLElement) {
+  const holdStill: Attachment<HTMLElement> = (node) => {
     const stop = (event: Event) => {
       if (drag) event.preventDefault();
     };
     node.addEventListener("touchmove", stop, { passive: false });
     node.addEventListener("contextmenu", stop);
-    return {
-      destroy() {
-        clearTimeout(press?.hold);
-        node.removeEventListener("touchmove", stop);
-        node.removeEventListener("contextmenu", stop);
-      },
+    return () => {
+      clearTimeout(press?.hold);
+      node.removeEventListener("touchmove", stop);
+      node.removeEventListener("contextmenu", stop);
     };
-  }
+  };
 
   function commitTyped() {
     const typed = query.trim();
@@ -336,7 +335,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     bind:this={field}
-    use:holdStill
+    {@attach holdStill}
     class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
     onclick={(e) => {
       if (e.target === e.currentTarget) input?.focus();
@@ -344,8 +343,8 @@
   >
     {#if multiple}
       {#each chosen as name, i (name)}
-        {@const tone = colored ? toneOf(name) : null}
-        {@const held = drag?.name === name}
+        {const tone = $derived(colored ? toneOf(name) : null)}
+        {const held = $derived(drag?.name === name)}
         <span
           bind:this={chips[i]}
           class={`${tone ? `chip tone-${tone}` : "chip chip-plain bg-surface"} relative ${held ? "z-10 shadow-float" : ""} ${selected === name ? "outline-2 outline-offset-1 outline-ink has-[[aria-pressed]:focus-visible]:outline-accent" : ""}`}

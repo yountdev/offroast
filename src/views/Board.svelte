@@ -3,12 +3,12 @@
   import RestLegend from "../components/bags/RestLegend.svelte";
   import { STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { loadBoard } from "./Board";
-  export let data: Awaited<ReturnType<typeof loadBoard>>;
-  const { bags, settings } = data;
+  let { data }: { data: Awaited<ReturnType<typeof loadBoard>> } = $props();
+  const { bags, settings } = $derived(data);
   const BOARD_ORDER = ["open", "sealed", "frozen"] as const;
-  const columns = BOARD_ORDER.map((state) => ({ state, bags: bags.filter((b) => b.state === state) }));
+  const columns = $derived(BOARD_ORDER.map((state) => ({ state, bags: bags.filter((b) => b.state === state) })));
 
-  const firstActive = columns.find((c) => c.bags.length > 0)?.state ?? "open";
+  const firstActive = $derived(columns.find((c) => c.bags.length > 0)?.state ?? "open");
 
   const EMPTY_COPY: Record<(typeof BOARD_ORDER)[number], string> = {
     sealed: "No sealed bags",
