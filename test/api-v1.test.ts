@@ -298,6 +298,87 @@ describe("api v1 bags", () => {
     expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
   });
 
+  it("revalidates bag images with a conditional R2 get and cancels any fallback body on 304", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Cached photo bag" } })).json()) as { id: number };
+    const put = await api(`/bags/${bag.id}/image`, { method: "PUT", body: JPEG, headers: { "Content-Type": "image/jpeg" } });
+    expect(put.status).toBe(200);
+    const { image_key } = (await put.json()) as { image_key: string };
+
+    const initial = await api(`/bags/${bag.id}/image`);
+    expect(initial.status).toBe(200);
+    expect(new Uint8Array(await initial.arrayBuffer())).toEqual(JPEG);
+    const etag = initial.headers.get("ETag")!;
+
+    const origBucket = env.BACKUPS;
+    let bodyStreamsOpened = 0;
+    const getSpy = vi.fn(async (key: string, options?: R2GetOptions) => {
+      const result = await origBucket.get(key, options);
+      if (result && "body" in result) bodyStreamsOpened++;
+      return result;
+    });
+    env.BACKUPS = new Proxy(origBucket, {
+      get(target, prop, receiver) {
+        if (prop === "get") return getSpy;
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    try {
+      // Matching If-None-Match passes onlyIf and returns 304 without opening body streams.
+      for (let i = 0; i < 3; i++) {
+        const res = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
+        expect(res.status).toBe(304);
+        expect(res.headers.get("ETag")).toBe(etag);
+        expect(res.headers.get("Cache-Control")).toBe("private, no-cache");
+      }
+      expect(getSpy).toHaveBeenCalledTimes(3);
+      for (const [key, options] of getSpy.mock.calls) {
+        expect(key).toBe(image_key);
+        expect(options?.onlyIf).toBeInstanceOf(Headers);
+        expect((options?.onlyIf as Headers).get("if-none-match")).toBe(etag);
+      }
+      expect(bodyStreamsOpened).toBe(0);
+
+      // Weak and multi-value If-None-Match headers are evaluated natively by R2 without opening a body stream.
+      const weak = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": `W/${etag}` } });
+      expect(weak.status).toBe(304);
+      const multi = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": `"other-etag", ${etag}` } });
+      expect(multi.status).toBe(304);
+      expect(bodyStreamsOpened).toBe(0);
+
+      // Non-matching If-None-Match returns 200 with image bytes.
+      const stale = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": '"stale-etag"' } });
+      expect(stale.status).toBe(200);
+      expect(stale.headers.get("Content-Type")).toBe("image/jpeg");
+      expect(stale.headers.get("ETag")).toBe(etag);
+      expect(new Uint8Array(await stale.arrayBuffer())).toEqual(JPEG);
+      expect(bodyStreamsOpened).toBe(1);
+
+      // Defensive stream cancellation if a mocked R2 get returns a body on an ETag match.
+      const cancel = vi.fn(async () => {});
+      getSpy.mockResolvedValueOnce({
+        httpEtag: etag,
+        httpMetadata: { contentType: "image/jpeg" },
+        body: { cancel } as unknown as ReadableStream,
+      } as R2ObjectBody);
+      const fallback304 = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
+      expect(fallback304.status).toBe(304);
+      expect(fallback304.headers.get("ETag")).toBe(etag);
+      expect(fallback304.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(cancel).toHaveBeenCalledTimes(1);
+
+      // Missing R2 object still returns 404 and clears the stale image_key in D1.
+      await env.BACKUPS.delete(image_key);
+      const missing = await api(`/bags/${bag.id}/image`, { headers: { "If-None-Match": etag } });
+      expect(missing.status).toBe(404);
+      const row = await d1.db.prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?").bind(bag.id).first<{ image_key: string | null; image_bytes: number }>();
+      expect(row).toEqual({ image_key: null, image_bytes: 0 });
+    } finally {
+      env.BACKUPS = origBucket;
+    }
+  });
+
   it("serves settings and stats", async () => {
     expect((await api("/settings")).status).toBe(200);
     const patched = await api("/settings", { method: "PATCH", json: { weekly_grams: 250 } });

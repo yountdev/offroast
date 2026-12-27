@@ -349,10 +349,24 @@ export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: n
 }
 
 /** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */
-export async function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null> {
+export function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null>;
+export function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  onlyIf: R2Conditional | Headers | undefined,
+): Promise<R2ObjectBody | R2Object | null>;
+export async function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  onlyIf?: R2Conditional | Headers,
+): Promise<R2ObjectBody | R2Object | null> {
   const row = await db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
-  const obj = await bucket.get(row.image_key);
+  const obj = onlyIf ? await bucket.get(row.image_key, { onlyIf }) : await bucket.get(row.image_key);
   if (!obj) await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
   return obj;
 }
