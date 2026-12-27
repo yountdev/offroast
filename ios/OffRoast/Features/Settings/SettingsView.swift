@@ -20,6 +20,11 @@ struct SettingsView: View {
                     } label: {
                         SettingsLabel("Coffee", systemImage: "cup.and.saucer.fill", color: .brandFill)
                     }
+                    NavigationLink {
+                        RecentlyDeletedView()
+                    } label: {
+                        SettingsLabel("Recently Deleted", systemImage: "trash.fill", color: .gray)
+                    }
                 }
 
                 if let account {
@@ -39,7 +44,7 @@ struct SettingsView: View {
                     }
                     .tint(.primary)
                 } footer: {
-                    Text("Restoring deleted bags, rest windows and lists are on the website for now.")
+                    Text("Rest window lengths and lists are on the website for now.")
                 }
 
                 Section {
@@ -135,6 +140,7 @@ private struct CoffeeSettingsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @State private var settings: AccountSettings?
+    @State private var restEnabled: Bool?
     @State private var loadError: String?
     @State private var saveError: String?
 
@@ -156,6 +162,12 @@ private struct CoffeeSettingsView: View {
                     LabeledContent("Grams per Week") {
                         Text("\(settings.weeklyGrams, format: .number) g")
                             .monospacedDigit()
+                    }
+                }
+                if let restEnabled {
+                    Toggle(isOn: Binding(get: { restEnabled }, set: setRestWindows)) {
+                        Text("Rest Windows")
+                        Text("Shows when each bag is ready and at its peak.")
                     }
                 }
                 Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
@@ -220,8 +232,26 @@ private struct CoffeeSettingsView: View {
         }
     }
 
+    private func setRestWindows(_ enabled: Bool) {
+        let before = restEnabled
+        restEnabled = enabled
+        saveError = nil
+        Task {
+            do throws(APIError) {
+                try await session.client.setRestWindowsEnabled(enabled)
+                try? await store.refresh(using: session.client)
+            } catch {
+                restEnabled = before
+                saveError = error.localizedDescription
+                AccessibilityNotification.Announcement(error.localizedDescription).post()
+                session.handle(error)
+            }
+        }
+    }
+
     private func load() async {
         loadError = nil
+        restEnabled = try? await session.client.restWindowsEnabled()
         do throws(APIError) {
             settings = try await session.client.settings()
         } catch {

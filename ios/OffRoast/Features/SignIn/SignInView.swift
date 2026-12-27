@@ -193,6 +193,7 @@ private struct FieldStyle: ViewModifier {
 }
 
 private struct PrimaryButton: View {
+    @Environment(\.accent) private var accent
     let title: LocalizedStringKey
     let isWorking: Bool
     let action: () -> Void
@@ -201,7 +202,7 @@ private struct PrimaryButton: View {
         Button(action: action) {
             ZStack {
                 Text(title).opacity(isWorking ? 0 : 1)
-                if isWorking { ProgressView().tint(.white) }
+                if isWorking { ProgressView().tint(accent.onFill) }
             }
             .brandFont(.headline)
             .frame(maxWidth: .infinity, minHeight: 52)

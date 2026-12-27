@@ -122,3 +122,14 @@ nonisolated struct NewBag: Encodable, Sendable {
             || !processing.isEmpty || !varietals.isEmpty
     }
 }
+
+extension Bag {
+    /// Whether a search matches the bag's name, roaster, origin, region, producer, farm, process, variety or tasting notes.
+    nonisolated func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        let fields: [String?] = [title, roaster?.name, origin?.name, region, producer, farm]
+        let tags = (processing + varietals + tastingNotes).map(\.name)
+        return (fields.compactMap(\.self) + tags).contains { $0.localizedStandardContains(query) }
+    }
+}

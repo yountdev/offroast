@@ -10,6 +10,7 @@ final class TastingNotesUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
+        app.showQueueTab()
         XCTAssertTrue(app.navigationBars["Queue"].waitForExistence(timeout: 10))
     }
 

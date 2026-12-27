@@ -21,7 +21,7 @@ struct BagDetailView: View {
                 PhotoSection(bag: bag)
 
                 Section {
-                    RestSummary(bag: bag)
+                    RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
                         .listRowSeparator(actions.first.map { !$0.isDestructive } == true ? .hidden : .automatic, edges: .bottom)
                     // The main next step sits with the bag's state, so the tab bar can stay (HIG); hiding it made it pop back in late.
                     if let primary = actions.first, !primary.isDestructive {
@@ -192,13 +192,24 @@ struct FlowLayout: Layout {
 /// The bag's state and how long it has rested, with the days as the page's one hero numeral (DESIGN.md).
 private struct RestSummary: View {
     let bag: Bag
+    var showLevel = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            summary
+            if let ruler = RestRuler(bag: bag, showLevel: showLevel) {
+                RestRulerView(ruler: ruler)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var summary: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        layout {
+        return layout {
             VStack(alignment: .leading, spacing: 6) {
                 StateChip(state: bag.state)
                 // Sealed bags say the same thing as the numeral, so only the other states get a line.
@@ -220,7 +231,6 @@ private struct RestSummary: View {
                 }
             }
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 }

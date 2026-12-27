@@ -8,6 +8,8 @@ nonisolated struct RestWindow: Codable, Hashable, Sendable {
     let ready: Int
     let peakStart: Int
     let peakEnd: Int
+    /// `bag`, `roaster` or `level`.
+    var source: String?
 }
 
 nonisolated struct RestStatus: Codable, Hashable, Sendable {
@@ -15,6 +17,8 @@ nonisolated struct RestStatus: Codable, Hashable, Sendable {
     /// Days until the next stage, or nil once fading.
     let daysToNext: Int?
     let window: RestWindow
+    var agtronAdjustment: Int?
+    var decafAdjustment: Bool?
 }
 
 nonisolated struct UpNextReason: Equatable, Sendable {

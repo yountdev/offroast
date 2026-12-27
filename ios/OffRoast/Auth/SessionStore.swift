@@ -2,11 +2,23 @@ import Foundation
 import Observation
 import UIKit
 
+/// Where the sign-in token is kept. The Keychain in the app; tests pass their own.
+nonisolated struct TokenStorage: Sendable {
+    var read: @Sendable () -> String?
+    var write: @Sendable (String?) -> Void
+
+    static let keychain = TokenStorage(read: { Keychain.read("token") }, write: { Keychain.write($0, for: "token") })
+}
+
 @Observable
 final class SessionStore {
-    private(set) var token: String? = Keychain.read("token")
+    private let storage: TokenStorage
+    private(set) var token: String?
 
-    init() {
+    init(storage: TokenStorage = .keychain, readsLaunchToken: Bool = true) {
+        self.storage = storage
+        token = storage.read()
+        guard readsLaunchToken else { return }
         #if DEBUG
         // `simctl launch <udid> app.offroast.ios -devToken <token>` signs in against a local server.
         if let dev = UserDefaults.standard.string(forKey: "devToken"), !dev.isEmpty {
@@ -34,7 +46,7 @@ final class SessionStore {
     }
 
     func signIn(token: String) {
-        Keychain.write(token, for: "token")
+        storage.write(token)
         self.token = token
     }
 
@@ -49,7 +61,7 @@ final class SessionStore {
     }
 
     private func forget() {
-        Keychain.write(nil, for: "token")
+        storage.write(nil)
         token = nil
     }
 }

@@ -133,6 +133,25 @@ extension APIClient {
         _ = try await send(.delete, "notes/\(id)", as: Empty.self)
     }
 
+    func restWindowsEnabled() async throws(APIError) -> Bool {
+        nonisolated struct RestSettings: Decodable, Sendable { let enabled: Bool }
+        return try await send(.get, "settings/rest", as: RestSettings.self).enabled
+    }
+
+    func setRestWindowsEnabled(_ enabled: Bool) async throws(APIError) {
+        nonisolated struct Body: Encodable, Sendable { let enabled: Bool }
+        _ = try await send(.put, "settings/rest/enabled", body: Body(enabled: enabled), as: Empty.self)
+    }
+
+    func deletedBags() async throws(APIError) -> [DeletedBag] {
+        try await send(.get, "deleted-bags")
+    }
+
+    /// Takes the id from `deletedBags()`, not the bag's.
+    func restoreBag(_ id: DeletedBag.ID) async throws(APIError) {
+        _ = try await send(.post, "deleted-bags/\(id)/restore", as: Empty.self)
+    }
+
     func create(_ bag: NewBag) async throws(APIError) -> Bag {
         try await send(.post, "bags", body: bag)
     }

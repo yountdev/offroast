@@ -67,7 +67,7 @@ private struct BagActionHandling: ViewModifier {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) { perform(.delete, on: bag) }
             } message: { _ in
-                Text("You can restore it from the website for 30 days.")
+                Text("You can restore it from Recently Deleted in Settings for 30 days.")
             }
             .alert(
                 "Couldn't Update the Bag",

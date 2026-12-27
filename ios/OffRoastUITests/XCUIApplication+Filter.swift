@@ -11,4 +11,10 @@ extension XCUIApplication {
         XCTAssertTrue(option.waitForExistence(timeout: 5))
         option.tap()
     }
+
+    /// The app reopens on the last tab used, so tests start from Queue.
+    func showQueueTab() {
+        let tab = tabBars.buttons["Queue"]
+        if tab.waitForExistence(timeout: 10) { tab.tap() }
+    }
 }

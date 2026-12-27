@@ -118,7 +118,9 @@ final class BagStore {
             // A deleted bag's notes go with it.
             let known = Set(bags.map(\.id))
             if !known.isEmpty {
-                try context.delete(model: CachedNote.self, where: #Predicate { !known.contains($0.bagID) })
+                for note in try context.fetch(FetchDescriptor<CachedNote>()) where !known.contains(note.bagID) {
+                    context.delete(note)
+                }
             }
             try context.save()
         } catch {

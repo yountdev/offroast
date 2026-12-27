@@ -38,14 +38,18 @@ struct QueueView: View {
 
     @State private var filter = Filter.onHand
     @State private var isAdding = false
+    @State private var query = ""
+
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private static let sectionOrder: [BagState] = [.open, .sealed, .frozen]
 
     private var visible: [Bag] { store.bags.filter(filter.includes).sorted(by: RestQueue.compareQueue) }
+    private var shown: [Bag] { isSearching ? visible.filter { $0.matches(query) } : visible }
 
     /// The website's rule: shown on everything but Open, when the setting is on.
     private var upNext: Bag? {
-        guard filter != .open, store.stats?.settings.upNextEnabled ?? true else { return nil }
+        guard filter != .open, !isSearching, store.stats?.settings.upNextEnabled ?? true else { return nil }
         return RestQueue.nextToOpen(visible)
     }
 
@@ -62,7 +66,7 @@ struct QueueView: View {
     }
 
     private var sections: [QueueSection] {
-        let bags = visible
+        let bags = shown
         var sections: [QueueSection] = upNext.map { [.upNext($0)] } ?? []
         for state in Self.sectionOrder {
             let group = bags.filter { $0.state == state }
@@ -73,7 +77,7 @@ struct QueueView: View {
 
     var body: some View {
         List {
-            ListSummary(text: subtitle)
+            if !isSearching { ListSummary(text: subtitle) }
             Group {
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
@@ -101,6 +105,7 @@ struct QueueView: View {
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
+        .searchable(text: $query, prompt: Text("Bags, Roasters, Origins, Notes"))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -132,7 +137,9 @@ struct QueueView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if visible.isEmpty, let error = store.lastError {
+        if isSearching, shown.isEmpty, !visible.isEmpty {
+            ContentUnavailableView.search(text: query)
+        } else if visible.isEmpty, let error = store.lastError {
             ContentUnavailableView {
                 Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
             } description: {
@@ -201,13 +208,17 @@ struct HistoryView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
-    private var finished: [Bag] {
+    @State private var query = ""
+
+    private var allFinished: [Bag] {
         store.bags.filter { $0.state == .empty }.sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
     }
 
+    private var finished: [Bag] { allFinished.filter { $0.matches(query) } }
+
     var body: some View {
         List {
-            if !finished.isEmpty {
+            if !finished.isEmpty, query.isEmpty {
                 ListSummary(text: Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
             }
             Group {
@@ -222,7 +233,9 @@ struct HistoryView: View {
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
-            if finished.isEmpty, let error = store.lastError {
+            if finished.isEmpty, !allFinished.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else if finished.isEmpty, let error = store.lastError {
                 ContentUnavailableView {
                     Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
                 } description: {
@@ -240,6 +253,7 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
+        .searchable(text: $query, prompt: Text("Bags, Roasters, Origins, Notes"))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
