@@ -1562,33 +1562,33 @@
 
   <div
     class={sectionNav
-      ? "sticky bottom-0 z-10 grid gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
-      : "grid gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
+      ? "sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
+      : "grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1.5"
+        class="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1.5"
         onkeydown={(e) => {
           if (e.key === "Escape" && confirmDiscard) dismissCancelConfirm();
         }}
       >
         {#if confirmDiscard && (onCancel || cancelHref)}
           <span class="font-ui text-ui text-muted">Discard unsaved changes?</span>
-          <button class="btn btn-danger whitespace-nowrap" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
-          <button bind:this={keepEditingBtn} class="btn btn-quiet whitespace-nowrap" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
+          <button class="btn btn-danger" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
+          <button bind:this={keepEditingBtn} class="btn btn-quiet" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
         {:else}
-          <button class="btn whitespace-nowrap max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" disabled={busy}>
+          <button class="btn max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" disabled={busy}>
             {busyMode === "primary" ? "Saving…" : submitLabel}
           </button>
           {#if submitAndAddAnother}
-            <button class="btn btn-quiet whitespace-nowrap max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" disabled={busy}>
+            <button class="btn btn-quiet max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" disabled={busy}>
               {#if busyMode === "another"}Saving…{:else}<span class="max-sm:hidden">Save & add another</span><span class="sm:hidden">Add another</span>{/if}
             </button>
           {/if}
           {#if onCancel || cancelHref}
-            <button bind:this={cancelBtn} class={`btn btn-quiet whitespace-nowrap max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
+            <button bind:this={cancelBtn} class={`btn btn-quiet max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
           {/if}
         {/if}
       </div>
