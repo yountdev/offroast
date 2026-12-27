@@ -6,6 +6,7 @@ struct BagDetailView: View {
     @Environment(BagStore.self) private var store
     @Environment(\.bagAction) private var bagAction
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let initial: Bag
     @State private var notes: [BagNote] = []
     @State private var isEditing = false
@@ -13,6 +14,8 @@ struct BagDetailView: View {
     /// The store's copy, so actions taken here or in the list show up right away.
     private var bag: Bag { store.bags.first { $0.id == initial.id } ?? initial }
     private var isDeleted: Bool { store.lastChange?.action == .delete && store.lastChange?.before.id == initial.id }
+    /// The navigation bar cuts off long names, so those also start the page.
+    private var showsFullTitle: Bool { bag.title.count > (typeSize.isAccessibilitySize ? 12 : 24) }
     private var actions: [BagAction] { BagAction.available(for: bag.state) }
 
     var body: some View {
@@ -20,8 +23,16 @@ struct BagDetailView: View {
             Group {
                 // The bag's state and its next step come first, so they're on screen without scrolling.
                 Section {
-                    RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
-                        .listRowSeparator(.hidden, edges: .bottom)
+                    VStack(alignment: .leading, spacing: 10) {
+                        if showsFullTitle {
+                            Text(bag.title)
+                                .brandFont(.title2, weight: .bold)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
+                    }
+                    .listRowSeparator(.hidden, edges: .bottom)
                     if let primary = actions.first, !primary.isDestructive {
                         Button {
                             bagAction(primary, bag)
@@ -44,7 +55,7 @@ struct BagDetailView: View {
                     PhotoSection(bag: bag)
                 }
 
-                Section("Details") {
+                Section(titled: "Details") {
                     if let roaster = bag.roaster {
                         LabeledContent("Roaster", value: roaster.name)
                     }
@@ -68,7 +79,7 @@ struct BagDetailView: View {
 
                 let place = [bag.origin?.name, bag.region, bag.producer, bag.farm].compactMap(\.self)
                 if !place.isEmpty || !bag.processing.isEmpty || !bag.varietals.isEmpty {
-                    Section("Coffee") {
+                    Section(titled: "Coffee") {
                         if !place.isEmpty {
                             LabeledContent("Origin", value: place.formatted(.list(type: .and, width: .narrow)))
                         }
@@ -85,23 +96,26 @@ struct BagDetailView: View {
                     Section {
                         Link(destination: link) {
                             HStack(spacing: 8) {
-                                Label("Product Page", systemImage: "safari")
-                                    .layoutPriority(1)
-                                // The site's name when it fits on the row; never a wrapped half-domain.
-                                ViewThatFits {
-                                    Text(host.replacingOccurrences(of: "www.", with: ""))
-                                        .lineLimit(1)
-                                    Color.clear.frame(width: 0, height: 0)
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Product Page")
+                                        Text(host.replacingOccurrences(of: "www.", with: ""))
+                                            .brandFont(.footnote)
+                                            .foregroundStyle(Color.inkMuted)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.7)
+                                    }
+                                } icon: {
+                                    Image(systemName: "safari")
                                 }
-                                .foregroundStyle(Color.inkMuted)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .labelStyle(RoomyLabelStyle())
+                                Spacer(minLength: 0)
                                 Image(systemName: "arrow.up.forward")
                                     .brandFont(.footnote, weight: .semibold)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(Color.inkMuted)
                                     .accessibilityHidden(true)
                             }
                         }
-                        .accessibilityHint(Text(host))
                     }
                 }
 
@@ -116,6 +130,8 @@ struct BagDetailView: View {
             }
             .warmRows()
         }
+        .listSectionSpacing(24)
+        .inlineTitleSpacing()
         .warmBackground()
         .animation(.default, value: bag)
         .navigationTitle(bag.title)

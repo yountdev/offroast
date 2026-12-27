@@ -38,6 +38,7 @@ struct EditBagView: View {
                 .warmRows()
             }
             .warmBackground()
+            .inlineTitleSpacing()
             .navigationTitle("Edit Bag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -45,6 +46,7 @@ struct EditBagView: View {
                     Button(role: .close) {
                         if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
+                    .tint(.primary)
                     .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
@@ -52,8 +54,7 @@ struct EditBagView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm, action: save)
-                        .buttonStyle(.glassProminent)
-                        .accentFillTint()
+                        .confirmButtonStyle()
                         .disabled(!canSave)
                         .accessibilityIdentifier("edit-save")
                 }
@@ -64,8 +65,8 @@ struct EditBagView: View {
     }
 
     /// Shows what the bag is called when it has no name of its own.
-    private var namePrompt: String {
-        bag.fallbackTitle == String(localized: "Untitled bag") ? String(localized: "Name") : bag.fallbackTitle
+    private var namePrompt: String? {
+        bag.fallbackTitle == String(localized: "Untitled bag") ? nil : bag.fallbackTitle
     }
 
     private func loadNames() async {
@@ -127,6 +128,7 @@ struct OptionalDateRow: View {
                         }
                     }
                     .datePickerStyle(.compact)
+                    .foregroundStyle(Color.primary)
                     .labelsHidden()
                     Button("Clear \(Text(title))", systemImage: "xmark.circle.fill") {
                         withAnimation { date = nil }
@@ -141,6 +143,7 @@ struct OptionalDateRow: View {
                 Button("Add Date") {
                     withAnimation { date = .now }
                 }
+                .foregroundStyle(.tint)
                 .accessibilityLabel(Text("Add \(Text(title))"))
             }
         } label: {

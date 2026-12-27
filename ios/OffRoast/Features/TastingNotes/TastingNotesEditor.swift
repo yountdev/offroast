@@ -49,10 +49,10 @@ struct TastingNotesEditor: View {
                         .onMove { names.move(fromOffsets: $0, toOffset: $1) }
                         .onDelete { names.remove(atOffsets: $0) }
                     } header: {
-                        Text("On This Bag")
+                        SectionTitle(title: "On This Bag")
                     } footer: {
                         if names.count > 1 {
-                            Text("Drag to put the strongest note first.")
+                            SectionNote("Drag to put the strongest note first.")
                         }
                     }
 
@@ -69,18 +69,18 @@ struct TastingNotesEditor: View {
                         }
                     } footer: {
                         if let error {
-                            Text(error).foregroundStyle(Color.danger)
+                            SectionNote(error: error)
                         }
                     }
 
                     if !suggestions.isEmpty {
-                        Section(trimmed.isEmpty ? "Used Before" : "Matches") {
+                        Section(titled: trimmed.isEmpty ? "Used Before" : "Matches") {
                             ForEach(suggestions) { tag in
                                 Button {
                                     add(tag.name)
                                 } label: {
                                     Label {
-                                        Text(tag.name)
+                                        Text(tag.name).foregroundStyle(Color.primary)
                                     } icon: {
                                         Image(systemName: "plus.circle.fill")
                                             .foregroundStyle(tag.familyColor)
@@ -102,6 +102,7 @@ struct TastingNotesEditor: View {
                     Button(role: .close) {
                         if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
+                    .tint(.primary)
                     .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
@@ -109,8 +110,7 @@ struct TastingNotesEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save() }
-                        .buttonStyle(.glassProminent)
-                        .accentFillTint()
+                        .confirmButtonStyle()
                         .disabled(!hasEdits || isSaving)
                 }
             }

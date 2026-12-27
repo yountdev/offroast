@@ -28,8 +28,12 @@ struct SettingsView: View {
                 }
 
                 if let account {
-                    Section("Account") {
-                        LabeledContent("Email", value: account.email)
+                    Section(titled: "Account") {
+                        LabeledContent("Email") {
+                            Text(account.email)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                        }
                         LabeledContent("Time Zone", value: account.timeZone.replacing("_", with: " "))
                     }
                 }
@@ -47,6 +51,7 @@ struct SettingsView: View {
 
                 Section {
                     Button("Sign Out", role: .destructive) { isConfirmingSignOut = true }
+                        .foregroundStyle(Color.danger)
                         .frame(maxWidth: .infinity)
                         .confirmationDialog("Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
                             Button("Sign Out", role: .destructive) {
@@ -54,7 +59,7 @@ struct SettingsView: View {
                             }
                         }
                 } footer: {
-                    Text("Off Roast \(Self.version)")
+                    SectionNote("Off Roast \(Self.version)")
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
                 }
@@ -94,16 +99,16 @@ private struct AppearanceSettingsView: View {
                     Toggle("Pure Black", isOn: $pureBlack)
                         .disabled(appearance == .light)
                 } header: {
-                    Text("Theme")
+                    SectionTitle(title: "Theme")
                 } footer: {
-                    Text("Pure Black uses true black behind dark mode instead of warm charcoal.")
+                    SectionNote("Pure Black uses true black behind dark mode instead of warm charcoal.")
                 }
 
                 Section {
                     AccentPicker(selection: $accent)
                         .padding(.vertical, 4)
                 } header: {
-                    Text("Accent Color")
+                    SectionTitle(title: "Accent Color")
                 }
 
                 Section {
@@ -118,15 +123,16 @@ private struct AppearanceSettingsView: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } header: {
-                    Text("Font")
+                    SectionTitle(title: "Font")
                 } footer: {
-                    Text("Schibsted Grotesk is the Off Roast typeface. System uses your iPhone's font.")
+                    SectionNote("Schibsted Grotesk is the Off Roast typeface. System uses your iPhone's font.")
                 }
             }
             .warmRows()
         }
         .listSectionSpacing(24)
         .warmBackground()
+        .inlineTitleSpacing()
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -136,6 +142,7 @@ private struct AppearanceSettingsView: View {
 private struct CoffeeSettingsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var settings: AccountSettings?
     @State private var restEnabled: Bool?
     @State private var loadError: String?
@@ -147,6 +154,7 @@ private struct CoffeeSettingsView: View {
                 .warmRows()
         }
         .warmBackground()
+        .inlineTitleSpacing()
         .navigationTitle("Coffee")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -155,33 +163,41 @@ private struct CoffeeSettingsView: View {
     @ViewBuilder private var coffeeSection: some View {
         Section {
             if let settings {
-                Stepper(value: binding(\.weeklyGrams, step: \.weeklyGrams), in: AccountSettings.weeklyGramsRange, step: 10) {
-                    LabeledContent("Grams per Week") {
-                        Text("\(settings.weeklyGrams, format: .number) g")
-                            .monospacedDigit()
+                let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
+                let label = LabeledContent("Grams per Week") {
+                    Text("\(settings.weeklyGrams, format: .number) g")
+                        .monospacedDigit()
+                        .foregroundStyle(Color.inkMuted)
+                }
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        label
+                        Stepper("Grams per Week", value: grams, in: AccountSettings.weeklyGramsRange, step: 10).labelsHidden()
                     }
+                } else {
+                    Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
                 }
                 if let restEnabled {
                     Toggle(isOn: Binding(get: { restEnabled }, set: setRestWindows)) {
                         Text("Rest Windows")
-                        Text("Shows when each bag is ready and at its peak.")
+                        Text("Shows when each bag is ready and at its peak.").foregroundStyle(Color.inkMuted)
                     }
                 }
                 Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
                     Text("Up Next")
-                    Text("Suggests the next bag to open.")
+                    Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
                 }
                 Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
                     Text("Roast Level")
-                    Text("Shows light to dark roast on bags.")
+                    Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
                 }
                 Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
                     Text("Coffee Name")
-                    Text("Turn off to identify bags by origin, process and variety.")
+                    Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
                 }
             } else if let loadError {
                 Label(loadError, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.inkMuted)
                 Button("Try Again") { Task { await load() } }
             } else {
                 ProgressView()
@@ -189,9 +205,9 @@ private struct CoffeeSettingsView: View {
             }
         } footer: {
             if let saveError {
-                Text(saveError).foregroundStyle(Color.danger)
+                SectionNote(error: saveError)
             } else {
-                Text("Shared with the website, where you can also change rest window lengths and lists.")
+                SectionNote("Shared with the website, where you can also change rest window lengths and lists.")
             }
         }
     }
@@ -278,6 +294,7 @@ private struct SettingsLabel: View {
             Image(systemName: systemImage)
                 .foregroundStyle(accent.tint)
         }
+        .labelStyle(RoomyLabelStyle())
     }
 }
 

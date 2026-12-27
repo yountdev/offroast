@@ -35,7 +35,7 @@ struct BagPhoto: View {
     /// The roaster's initial on a quiet tile, so photo-less rows still tell bags apart.
     private var placeholder: some View {
         ZStack {
-            Rectangle().fill(.fill.tertiary)
+            Rectangle().fill(Color.hairline.opacity(0.6))
             if let initial = (bag.roaster?.name ?? bag.title).first {
                 Text(String(initial).uppercased())
                     .brandFont(.title3, weight: .semibold)

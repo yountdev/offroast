@@ -15,11 +15,11 @@ struct RestRulerTests {
 
     @Test(arguments: [
         ("resting", 14, "Ready in about 2 weeks"),
-        ("resting", 5, "Ready this week"),
-        ("ready", 21, "Peak in about 3 weeks"),
-        ("ready", 3, "Peak this week"),
+        ("resting", 5, "Ready in 5 days"),
+        ("ready", 21, "Ready, peak in about 3 weeks"),
+        ("ready", 3, "Ready, peak in 3 days"),
         ("peak", nil, "In peak window"),
-        ("fading", nil, "Past peak"),
+        ("fading", nil, "Past peak, drink soon"),
     ])
     func sealedStageLine(stage: String, daysToNext: Int?, expected: String) throws {
         let ruler = try #require(RestRuler(bag: try bag("sealed", days: 12, rest: rest(stage, daysToNext: daysToNext))))
@@ -28,7 +28,7 @@ struct RestRulerTests {
 
     @Test func lateInPeakWhenPeakEndsWithinAWeek() throws {
         let ruler = try #require(RestRuler(bag: try bag("sealed", days: 16, rest: rest("peak", daysToNext: 5))))
-        #expect(ruler.line == "Late in peak")
+        #expect(ruler.line == "In peak, 5 days left")
         #expect(ruler.urgency == .peak)
         #expect(!ruler.isPaused)
     }
@@ -52,12 +52,12 @@ struct RestRulerTests {
         #expect(ruler.line == "Frozen, in peak")
         #expect(ruler.isPaused)
         #expect(ruler.urgency == nil)
-        #expect(ruler.label.hasSuffix("Paused at 12 days in freezer."))
+        #expect(ruler.label.hasSuffix("Paused at 12 days in the freezer."))
     }
 
     @Test func labelDescribesWindowAndProgress() throws {
         let ruler = try #require(RestRuler(bag: try bag("sealed", days: 2, rest: rest("resting", daysToNext: 5))))
-        #expect(ruler.label == "Resting. Ready ~1wk, peak ~1–3wk. Rested 2 days.")
+        #expect(ruler.label == "Ready from day 7, peak days 10 to 20. Rested 2 days.")
     }
 
     @Test func fractionsForKnownWindow() throws {
@@ -77,29 +77,13 @@ struct RestRulerTests {
         #expect(ruler.peakEnd == 21.0 / 60.0)
     }
 
-    @Test(arguments: [
-        (0, "Day 0"),
-        (1, "~1d"),
-        (6, "~6d"),
-        (7, "~1wk"),
-        (10, "~1wk"),
-        (11, "~2wk"),
-    ])
-    func approxMarkValues(days: Int, expected: String) {
-        #expect(RestRuler.approxMark(days) == expected)
-    }
-
-    @Test(arguments: [
-        (0, 0, "Day 0"),
-        (3, 3, "~3d"),
-        (2, 5, "~2–5d"),
-        (3, 10, "~3d–1wk"),
-        (7, 7, "~1wk"),
-        (7, 14, "~1–2wk"),
-        (10, 20, "~1–3wk"),
-    ])
-    func approxRangeValues(start: Int, end: Int, expected: String) {
-        #expect(RestRuler.approxRange(start, end) == expected)
+    @Test func listLineFlagsOpenBagsLateInPeak() throws {
+        let past = try bag("open", days: 30, rest: rest("fading"))
+        #expect(BagStatus.listLine(for: past) == BagStatus.summary(for: past).map { "\($0), past peak" })
+        let late = try bag("open", days: 16, rest: rest("peak", daysToNext: 5))
+        #expect(BagStatus.listLine(for: late) == BagStatus.summary(for: late).map { "\($0), late in peak" })
+        let fine = try bag("open", days: 12, rest: rest("peak", daysToNext: 9))
+        #expect(BagStatus.listLine(for: fine) == BagStatus.summary(for: fine))
     }
 
     @Test func sourceForBagWindow() throws {

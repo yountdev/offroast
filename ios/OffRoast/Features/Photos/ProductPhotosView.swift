@@ -17,16 +17,17 @@ struct ProductPhotosView: View {
     var body: some View {
         NavigationStack {
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .canvasBackground()
                 .navigationTitle("Product Photos")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
+                        Button(role: .close) { dismiss() }.tint(.primary)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Use Photo", role: .confirm) { choose() }
-                            .buttonStyle(.glassProminent)
-                            .accentFillTint()
+                            .confirmButtonStyle()
                             .disabled(selection == nil || isSaving)
                     }
                 }
@@ -37,7 +38,7 @@ struct ProductPhotosView: View {
 
     @ViewBuilder private var content: some View {
         if let urls, urls.isEmpty {
-            ContentUnavailableView("No Photos Found", systemImage: "photo.on.rectangle.angled", description: Text("The product page didn't have any photos to use."))
+            ContentUnavailableView("No Photos Found", systemImage: "photo.on.rectangle.angled", description: Text("The product page didn't have any photos to use.").foregroundStyle(Color.inkMuted))
         } else if let urls {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
@@ -59,7 +60,7 @@ struct ProductPhotosView: View {
             ContentUnavailableView {
                 Label("Couldn't Load Photos", systemImage: "wifi.exclamationmark")
             } description: {
-                Text(error)
+                Text(error).foregroundStyle(Color.inkMuted)
             } actions: {
                 Button("Try Again") { Task { await load() } }
             }

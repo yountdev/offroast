@@ -58,6 +58,7 @@ extension View {
     func warmBackground() -> some View {
         PaletteReader { palette in
             self.scrollContentBackground(.hidden)
+                .labeledContentStyle(WarmValueStyle())
                 .background(palette.canvas)
         }
     }

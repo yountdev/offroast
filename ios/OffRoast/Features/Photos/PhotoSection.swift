@@ -44,7 +44,8 @@ struct PhotoSection: View {
             } label: {
                 HStack {
                     Label(hasPhoto ? "Change Photo" : "Add Photo", systemImage: hasPhoto ? "photo" : "photo.badge.plus")
-                    Spacer()
+                        .labelStyle(RoomyLabelStyle())
+                    Spacer(minLength: 0)
                     if isWorking {
                         ProgressView()
                             .accessibilityLabel("Saving Photo")
@@ -72,7 +73,7 @@ struct PhotoSection: View {
             }
         } footer: {
             if let error {
-                Text(error).foregroundStyle(Color.danger)
+                SectionNote(error: error)
             }
         }
         .onChange(of: pickedItem) { _, item in

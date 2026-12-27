@@ -45,7 +45,10 @@ struct QueueView: View {
     private static let sectionOrder: [BagState] = [.open, .sealed, .frozen]
 
     private var visible: [Bag] { store.bags.filter(filter.includes).sorted(by: RestQueue.compareQueue) }
-    private var shown: [Bag] { isSearching ? visible.filter { $0.matches(query) } : visible }
+    /// Searching looks through every bag on hand, whatever the filter.
+    private var shown: [Bag] {
+        isSearching ? store.bags.filter { $0.isOnHand && $0.matches(query) }.sorted(by: RestQueue.compareQueue) : visible
+    }
 
     /// The website's rule: shown on everything but Open, when the setting is on.
     private var upNext: Bag? {
@@ -77,18 +80,18 @@ struct QueueView: View {
 
     var body: some View {
         List {
-            if !isSearching { ListSummary(text: subtitle) }
+            if !isSearching, !visible.isEmpty { ListSummary(text: subtitle) }
             Group {
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
                     switch section {
                     case .upNext(let bag):
-                        Section("Up Next") {
+                        Section(titled: "Up Next") {
                             UpNextRow(bag: bag)
                                 .id(bag.id)
                         }
                     case .state(let state, let bags):
-                        Section(state.title) {
+                        Section(titled: Text(state.title), count: bags.count) {
                             ForEach(bags) { bag in
                                 NavigationLink(value: bag) { BagRow(bag: bag, isUpNext: bag.id == upNext?.id) }
                                     .accessibilityIdentifier("bag-row")
@@ -100,12 +103,13 @@ struct QueueView: View {
             }
             .warmRows()
         }
+        .listSectionSpacing(24)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
-        .searchable(text: $query, prompt: Text("Bags, Roasters, Origins, Notes"))
+        .searchable(text: $query, prompt: Text("Bags, Roasters, Tasting Notes"))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -145,22 +149,32 @@ struct QueueView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if isSearching, shown.isEmpty, !visible.isEmpty {
-            ContentUnavailableView.search(text: query)
+        if isSearching, shown.isEmpty, store.bags.contains(where: \.isOnHand) {
+            let finished = store.bags.count { $0.state == .empty && $0.matches(query) }
+            if finished > 0 {
+                ContentUnavailableView {
+                    Label("None on Hand", systemImage: "magnifyingglass")
+                } description: {
+                    Text(finished == 1 ? "1 finished bag in History matches “\(query)”." : "\(finished) finished bags in History match “\(query)”.")
+                        .foregroundStyle(Color.inkMuted)
+                }
+            } else {
+                ContentUnavailableView.search(text: query)
+            }
         } else if visible.isEmpty, let error = store.lastError {
             ContentUnavailableView {
                 Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
             } description: {
-                Text(error.localizedDescription)
+                Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
             } actions: {
                 Button("Try Again") { Task { await sync() } }
             }
         } else if visible.isEmpty, store.hasLoaded {
             if filter == .onHand {
                 ContentUnavailableView {
-                    Label("No Bags Yet", systemImage: "bag")
+                    Label("No Bags Yet", systemImage: "cup.and.saucer")
                 } description: {
-                    Text(filter.emptyHint)
+                    Text(filter.emptyHint).foregroundStyle(Color.inkMuted)
                 } actions: {
                     Button("Add Bag") { isAdding = true }
                         .buttonStyle(.glassProminent)
@@ -171,7 +185,7 @@ struct QueueView: View {
                 ContentUnavailableView {
                     Label("No \(filter.title) Bags", systemImage: "line.3.horizontal.decrease")
                 } description: {
-                    Text(filter.emptyHint)
+                    Text(filter.emptyHint).foregroundStyle(Color.inkMuted)
                 }
             }
         }
@@ -224,22 +238,33 @@ struct HistoryView: View {
 
     private var finished: [Bag] { allFinished.filter { $0.matches(query) } }
 
+    /// Finished bags by month, newest first. Bags without a date come last.
+    private var months: [(title: String, bags: [Bag])] {
+        Dictionary(grouping: finished) { String(($0.emptiedOn ?? "").prefix(7)) }
+            .sorted { $0.key > $1.key }
+            .map { _, bags in
+                let date = bags.first?.emptiedOn.flatMap(LocalDate.parse)
+                return (date?.formatted(.dateTime.month(.wide).year()) ?? String(localized: "No Date"), bags)
+            }
+    }
+
     var body: some View {
         List {
             if !finished.isEmpty, query.isEmpty {
                 ListSummary(text: Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
             }
-            // Its own section, so the summary above doesn't square off the card's top corners.
-            Section {
-                ForEach(finished) { bag in
-                    NavigationLink(value: bag) { BagRow(bag: bag) }
-                        .accessibilityIdentifier("bag-row")
-                        .bagActions(for: bag)
+            ForEach(months, id: \.title) { month in
+                Section(titled: Text(month.title), count: month.bags.count) {
+                    ForEach(month.bags) { bag in
+                        NavigationLink(value: bag) { BagRow(bag: bag) }
+                            .accessibilityIdentifier("bag-row")
+                            .bagActions(for: bag)
+                    }
                 }
             }
             .warmRows()
         }
-        .listSectionSpacing(0)
+        .listSectionSpacing(24)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
@@ -249,7 +274,7 @@ struct HistoryView: View {
                 ContentUnavailableView {
                     Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
                 } description: {
-                    Text(error.localizedDescription)
+                    Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                 } actions: {
                     Button("Try Again") { Task { try? await store.sync(using: session.client) } }
                 }
@@ -257,13 +282,13 @@ struct HistoryView: View {
                 ContentUnavailableView {
                     Label("No Finished Bags", systemImage: "clock.arrow.circlepath")
                 } description: {
-                    Text("Bags you finish show up here.")
+                    Text("Bags you finish show up here.").foregroundStyle(Color.inkMuted)
                 }
             }
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .searchable(text: $query, prompt: Text("Bags, Roasters, Origins, Notes"))
+        .searchable(text: $query, prompt: Text("Bags, Roasters, Tasting Notes"))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
@@ -292,9 +317,9 @@ struct UpNextRow: View {
     @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
 
     private var statusLine: String {
-        if let reason { return reason.text }
-        guard let days = bag.daysRested else { return String(localized: "From your unopened bags") }
-        return days == 1 ? String(localized: "1 day rested") : String(localized: "\(days) days rested")
+        let rested = bag.daysRested.map { String(localized: "\(BagStatus.days($0)) rested") }
+        let parts = [reason?.text, rested].compactMap(\.self)
+        return parts.isEmpty ? String(localized: "From your unopened bags") : parts.joined(separator: " / ")
     }
 
     private var actionTitle: LocalizedStringKey {
@@ -323,7 +348,7 @@ struct UpNextRow: View {
                                 .foregroundStyle(Color.inkMuted)
                         }
                         Text(statusLine)
-                            .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold)
+                            .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold, monospacedDigits: true)
                             .foregroundStyle(reasonColor)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -340,7 +365,7 @@ struct UpNextRow: View {
                     .padding(.horizontal, 4)
             }
             .buttonBorderShape(.capsule)
-            .controlSize(.small)
+            .controlSize(.regular)
             .modifier(UpNextButtonStyle(isQuiet: isWaiting))
             .accessibilityLabel(isWaiting ? (action == .thaw ? "Thaw Anyway" : "Open Anyway") : (action == .thaw ? "Thaw" : "Open Bag"))
             .accessibilityIdentifier("up-next-action")
@@ -375,6 +400,7 @@ struct BagRow: View {
     let bag: Bag
     /// Marks the Up Next pick where it also appears in its state's list, as the website does.
     var isUpNext = false
+    @Environment(\.accent) private var accent
     @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -387,10 +413,13 @@ struct BagRow: View {
             BagPhoto(bag: bag, cornerRadius: 8)
                 .frame(width: thumbnail, height: thumbnail)
                 .overlay(alignment: .bottomTrailing) {
-                    StateDot(state: bag.state)
-                        .padding(2)
-                        .background(Color.surface, in: .circle)
-                        .offset(x: 4, y: 4)
+                    // Every bag in History is finished, so a mark there would say nothing.
+                    if bag.state != .empty {
+                        StateDot(state: bag.state)
+                            .padding(2)
+                            .background(Color.surface, in: .circle)
+                            .offset(x: 4, y: 4)
+                    }
                 }
                 .accessibilityHidden(true)
 
@@ -430,10 +459,10 @@ struct BagRow: View {
                     .padding(.top, 2)
                     .accessibilityElement(children: .combine)
                 }
-                if let status = statusLine {
+                if let status = BagStatus.listLine(for: bag) {
                     Text(status)
-                        .brandFont(.footnote)
-                        .foregroundStyle(Color.inkMuted)
+                        .brandFont(.footnote, weight: urgency == nil ? nil : .semibold)
+                        .foregroundStyle(statusColor)
                 }
                 // At accessibility sizes the numeral would squeeze the name, so it joins the text.
                 if typeSize.isAccessibilitySize { RestDays(bag: bag, isInline: true) }
@@ -448,13 +477,16 @@ struct BagRow: View {
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + (typeSize.isAccessibilitySize ? 0 : thumbnail + 12) }
     }
 
-    /// What the days number doesn't say: how long it's been open or frozen, where it is in its rest, or when it was finished.
-    private var statusLine: String? {
-        switch bag.state {
-        case .open, .frozen: BagStatus.summary(for: bag)
-        case .sealed: RestQueue.upNextReason(for: bag)?.text
-        case .empty: bag.emptiedOn.flatMap(LocalDate.parse).map { String(localized: "Finished \($0.formatted(.dateTime.month().day()))") }
+    private var statusColor: Color {
+        switch urgency {
+        case .fading: .danger
+        case .peak: accent.tint
+        case nil: .inkMuted
         }
+    }
+
+    private var urgency: UpNextReason.Urgency? {
+        bag.state == .open || bag.state == .sealed ? RestQueue.upNextReason(for: bag)?.urgency : nil
     }
 }
 
@@ -513,6 +545,7 @@ extension View {
 
 /// A line under a large title that summarizes the list. It lines up with the title, which a navigation subtitle can't be styled to do.
 private struct ListSummary: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let text: Text
 
     var body: some View {
@@ -521,7 +554,8 @@ private struct ListSummary: View {
             .foregroundStyle(Color.inkMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-            .padding(.top, -12)
+            // Pulls the line up to the title. Large text fills the row, so there it would be cut off.
+            .padding(.top, typeSize.isAccessibilitySize ? 0 : -12)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .accessibilityIdentifier("list-summary")

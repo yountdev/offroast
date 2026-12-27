@@ -18,7 +18,7 @@ struct RecentlyDeletedView: View {
                             row(bag)
                         }
                     } footer: {
-                        Text("Deleted bags are kept for \(DeletedBag.keptDays) days, then removed for good.")
+                        SectionNote("Deleted bags are kept for \(DeletedBag.keptDays) days, then removed for good.")
                     }
                 }
             }
@@ -32,7 +32,7 @@ struct RecentlyDeletedView: View {
                 ContentUnavailableView {
                     Label("Couldn't Load Deleted Bags", systemImage: "wifi.exclamationmark")
                 } description: {
-                    Text(error)
+                    Text(error).foregroundStyle(Color.inkMuted)
                 } actions: {
                     Button("Try Again") { Task { await load() } }
                 }
@@ -40,11 +40,12 @@ struct RecentlyDeletedView: View {
                 ContentUnavailableView {
                     Label("No Recently Deleted Bags", systemImage: "trash")
                 } description: {
-                    Text("Bags you delete stay here for \(DeletedBag.keptDays) days.")
+                    Text("Bags you delete stay here for \(DeletedBag.keptDays) days.").foregroundStyle(Color.inkMuted)
                 }
             }
         }
         .animation(.default, value: bags)
+        .inlineTitleSpacing()
         .navigationTitle("Recently Deleted")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }

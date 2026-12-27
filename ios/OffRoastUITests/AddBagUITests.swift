@@ -56,7 +56,7 @@ final class AddBagUITests: XCTestCase {
         let added = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Added")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 5))
         let cleared = (field.value as? String) ?? ""
-        XCTAssertTrue(cleared.isEmpty || cleared == "Name", "Name should reset after Add Another, got \"\(cleared)\"")
+        XCTAssertTrue(cleared.isEmpty || cleared == "Optional", "Name should reset after Add Another, got \"\(cleared)\"")
         attach("added, sheet still open")
 
         field.tap()

@@ -35,7 +35,7 @@ struct NotesSection: View {
                     .accessibilityIdentifier("add-note")
             }
         } header: {
-            Text("Notes")
+            SectionTitle(title: "Notes")
                 // On the header, not the Section: a Section hands its modifiers to every row.
                 .sheet(item: $editing) { target in
                     NoteEditor(target: target) { body in await save(body, for: target) }
@@ -52,9 +52,9 @@ struct NotesSection: View {
                 }
         } footer: {
             if let error {
-                Text(error).foregroundStyle(Color.danger)
+                SectionNote(error: error)
             } else if notes.count >= BagNote.maxPerBag {
-                Text("A bag holds up to \(BagNote.maxPerBag) notes.")
+                SectionNote("A bag holds up to \(BagNote.maxPerBag) notes.")
             }
         }
     }

@@ -110,12 +110,13 @@ private struct BagActionHandling: ViewModifier {
 /// What the last action did, with an undo. Each screen puts it in its bottom bar, above its own controls.
 struct UndoBannerSlot: View {
     @Environment(BagStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack {
             if let change = store.lastChange {
                 UndoBanner(change: change)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: store.lastChange)

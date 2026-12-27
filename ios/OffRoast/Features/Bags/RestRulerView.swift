@@ -6,6 +6,7 @@ struct RestRulerView: View {
     static let infoWidth = 44.0
 
     let ruler: RestRuler
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var trackHeight = 10.0
     @ScaledMetric(relativeTo: .caption) private var swatch = 10.0
 
@@ -23,24 +24,28 @@ struct RestRulerView: View {
                     .brandFont(.footnote)
                     .foregroundStyle(Color.inkMuted)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.trailing, Self.infoWidth)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ruler.label)
-        .accessibilityValue(ruler.line)
+        .accessibilityValue("\(ruler.line). \(ruler.source)")
     }
 
     private var lineStyle: AnyShapeStyle {
         switch ruler.urgency {
         case .fading: AnyShapeStyle(Color.danger)
-        case .peak: AnyShapeStyle(.accentFill)
+        case .peak: AnyShapeStyle(.tint)
         case nil: AnyShapeStyle(.primary)
         }
     }
 
     /// What each band means, in days rested (DESIGN.md's Days Wording Rule).
     private var legend: some View {
-        HStack(spacing: 16) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             key(Color("RestReady"), text: Text("Ready day \(ruler.readyDay)"))
             key(Color("RestPeak"), text: ruler.peakStartDay == ruler.peakEndDay
                 ? Text("Peak day \(ruler.peakStartDay)")
@@ -54,7 +59,7 @@ struct RestRulerView: View {
         HStack(spacing: 5) {
             RoundedRectangle(cornerRadius: 2)
                 .fill(color)
-                .frame(width: swatch, height: swatch)
+                .frame(width: min(swatch, 18), height: min(swatch, 18))
             text
         }
     }
@@ -119,7 +124,7 @@ struct RestWindowsInfo: View {
                         stage("Peak", "Expected to taste best.")
                         stage("Fading", "Past peak, starting the day after it ends.")
                     } footer: {
-                        Text("These are rough estimates from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. Days in the freezer don't count.")
+                        SectionNote("These are rough estimates from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. Days in the freezer don't count.")
                     }
                     Section {
                         Link("More About Rest Windows", destination: APIClient.configuredBaseURL.appending(path: "help/rest-windows"))
@@ -128,11 +133,12 @@ struct RestWindowsInfo: View {
                 .warmRows()
             }
             .warmBackground()
+            .inlineTitleSpacing()
             .navigationTitle("Rest Windows")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    Button(role: .close) { dismiss() }.tint(.primary)
                 }
             }
         }

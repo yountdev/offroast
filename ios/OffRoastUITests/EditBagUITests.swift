@@ -105,7 +105,8 @@ final class EditBagUITests: XCTestCase {
         let field = app.textFields["edit-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let current = field.value as? String ?? ""
-        field.tap()
+        // The name is right-aligned, so only a tap at its end puts the cursor after the last letter.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         field.typeText(newName)
     }

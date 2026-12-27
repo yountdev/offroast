@@ -13,7 +13,7 @@ struct NamePickerRow: View {
         } label: {
             LabeledContent {
                 Text(selection.isEmpty ? String(localized: "None") : selection)
-                    .foregroundStyle(selection.isEmpty ? .tertiary : .secondary)
+                    .foregroundStyle(selection.isEmpty ? Color.inkMuted : Color.primary)
             } label: {
                 Text(title)
             }
@@ -62,7 +62,7 @@ struct NamePicker: View {
         .warmBackground()
         .overlay {
             if isBlank {
-                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it."))
+                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it.").foregroundStyle(Color.inkMuted))
             }
         }
         .navigationTitle(Text(title))
@@ -80,7 +80,7 @@ struct NamePicker: View {
         } label: {
             HStack {
                 Text(label)
-                    .foregroundStyle(value.isEmpty ? .secondary : .primary)
+                    .foregroundStyle(value.isEmpty ? Color.inkMuted : Color.primary)
                 Spacer()
                 if selection.compare(value, options: .caseInsensitive) == .orderedSame {
                     Image(systemName: "checkmark")
@@ -112,7 +112,7 @@ struct NameListRow: View {
         } label: {
             LabeledContent {
                 Text(selection.isEmpty ? String(localized: "None") : selection.joined(separator: ", "))
-                    .foregroundStyle(selection.isEmpty ? .tertiary : .secondary)
+                    .foregroundStyle(selection.isEmpty ? Color.inkMuted : Color.primary)
                     .lineLimit(2)
             } label: {
                 Text(title)
@@ -177,7 +177,7 @@ struct NameListPicker: View {
         .warmBackground()
         .overlay {
             if matches.isEmpty, !isNew {
-                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it."))
+                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it.").foregroundStyle(Color.inkMuted))
             }
         }
         .navigationTitle(Text(title))

@@ -55,7 +55,7 @@ struct NoteEditor: View {
                     // TextEditor has no placeholder of its own.
                     if text.isEmpty {
                         Text("How it brewed, how it tasted, what to try next")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.inkMuted)
                             .padding(.horizontal, 21)
                             .padding(.top, 8)
                             .allowsHitTesting(false)
@@ -72,6 +72,7 @@ struct NoteEditor: View {
                         Button(role: .close) {
                             if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                         }
+                        .tint(.primary)
                         .confirmationDialog("Discard this note?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                             Button("Discard Changes", role: .destructive) { dismiss() }
                             Button("Keep Editing", role: .cancel) {}
@@ -79,10 +80,8 @@ struct NoteEditor: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save", role: .confirm) { save() }
+                            .confirmButtonStyle()
                             .disabled(!canSave)
-                            // System-drawn white text: the dark-mode accent is too light behind it (2.7:1), AccentFill is 5.2:1.
-                            .buttonStyle(.glassProminent)
-                            .accentFillTint()
                     }
                 }
                 .interactiveDismissDisabled(hasEdits || isSaving)

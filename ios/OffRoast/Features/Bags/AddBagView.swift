@@ -46,8 +46,7 @@ struct AddBagView: View {
                         .accessibilityIdentifier("add-state")
                     } footer: {
                         if let last = added.last {
-                            Text("Added \(last). Add the next one.")
-                                .foregroundStyle(Color.inkMuted)
+                            SectionNote("Added \(last). Add the next one.")
                         }
                     }
 
@@ -90,6 +89,7 @@ struct AddBagView: View {
                 }
             }
             .animation(.default, value: showsAddAnother)
+            .inlineTitleSpacing()
             .navigationTitle("Add Bag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -97,6 +97,7 @@ struct AddBagView: View {
                     Button(role: .close) {
                         if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
+                    .tint(.primary)
                     .confirmationDialog("Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
@@ -104,8 +105,7 @@ struct AddBagView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save(addAnother: false) }
-                        .buttonStyle(.glassProminent)
-                        .accentFillTint()
+                        .confirmButtonStyle()
                         .disabled(!canSave)
                         .accessibilityIdentifier("add-save")
                 }

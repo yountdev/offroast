@@ -15,6 +15,27 @@ nonisolated enum BagStatus {
         }
     }
 
+    /// The line under a bag in a list. An open bag past or near the end of its peak says so, since that's the one to finish.
+    static func listLine(for bag: Bag) -> String? {
+        switch bag.state {
+        case .open:
+            guard let summary = summary(for: bag) else { return nil }
+            return switch RestQueue.upNextReason(for: bag)?.urgency {
+            case .fading: String(localized: "\(summary), past peak")
+            case .peak: String(localized: "\(summary), late in peak")
+            case nil: summary
+            }
+        case .frozen:
+            return summary(for: bag)
+        case .sealed:
+            return RestQueue.upNextReason(for: bag)?.text
+        case .empty:
+            guard let finished = bag.emptiedOn.flatMap(LocalDate.parse)?.formatted(.dateTime.month().day()) else { return nil }
+            guard let rest = bag.restAtOpen else { return String(localized: "Finished \(finished)") }
+            return String(localized: "Opened at \(days(rest)), finished \(finished)")
+        }
+    }
+
     static func days(_ count: Int) -> String {
         count == 1 ? String(localized: "1 day") : String(localized: "\(count) days")
     }

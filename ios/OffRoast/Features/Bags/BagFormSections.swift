@@ -11,25 +11,29 @@ struct BagFormSections: View {
     let saved: SavedNames
     let mode: Mode
     /// What the bag is called when it has no name, shown as the name field's prompt.
-    var namePrompt: String = String(localized: "Name")
+    var namePrompt: String?
     /// Whether to say what the bag still needs. Add Bag waits until something has been typed.
     var showsRequirement = true
 
     @State private var isCustomWeight = false
     @Environment(\.accent) private var accent
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let weightPresets = [100, 200, 250, 300]
     private var isAdding: Bool { if case .add = mode { true } else { false } }
 
     var body: some View {
         Section {
-            TextField("Name", text: $edit.name, prompt: Text(namePrompt))
-                .textInputAutocapitalization(.words)
-                .accessibilityIdentifier("edit-name")
+            // A long name needs the whole row at accessibility sizes.
+            if typeSize.isAccessibilitySize {
+                nameField(prompt: namePrompt ?? String(localized: "Name"))
+            } else {
+                LabeledContent("Name") { nameField(prompt: namePrompt ?? String(localized: "Optional")).multilineTextAlignment(.trailing) }
+            }
             NamePickerRow(title: "Roaster", options: SavedNames.names(saved.roasters), selection: $edit.roaster)
         } footer: {
             if showsRequirement, !edit.isIdentifiable {
-                Text("Add a name, roaster, origin, process or variety to save.")
+                SectionNote("Add a name, roaster, origin, process or variety to save.")
                     .padding(.bottom, 8)
             }
         }
@@ -45,14 +49,14 @@ struct BagFormSections: View {
             }
             weight
         } header: {
-            Text("Roast")
+            SectionTitle(title: "Roast")
         } footer: {
             if edit.roastDate == nil {
-                Text("Without a roast date, Off Roast can't count how long this bag has rested.")
+                SectionNote("Without a roast date, Off Roast can't count how long this bag has rested.")
             }
         }
 
-        Section("Coffee") {
+        Section(titled: "Coffee") {
             NamePickerRow(title: "Origin", options: SavedNames.names(saved.origins), selection: $edit.origin)
             NamePickerRow(title: "Region", options: SavedNames.names(saved.regions), selection: $edit.region)
             NamePickerRow(title: "Producer", options: SavedNames.names(saved.producers), selection: $edit.producer)
@@ -66,19 +70,19 @@ struct BagFormSections: View {
                 LabeledContent("Decaf Method") {
                     TextField("Decaf Method", text: $edit.decafMethod, prompt: Text("Optional"))
                         .multilineTextAlignment(.trailing)
+                        .foregroundStyle(Color.primary)
                 }
             }
         }
 
-        // Its own section, as on the bag's page.
         if case .add = mode {
-            Section("Tasting Notes") {
+            Section {
                 NameListRow(title: "Tasting Notes", options: saved.tags("tasting_note"), selection: $edit.tastingNotes)
             }
         }
 
         if case .edit(let state) = mode, state == .open || state == .empty {
-            Section("Dates") {
+            Section(titled: "Dates") {
                 OptionalDateRow(title: "Opened", date: $edit.openedOn, range: (edit.roastDate ?? .distantPast)...Date.now)
                 if state == .empty {
                     OptionalDateRow(title: "Finished", date: $edit.emptiedOn, range: (edit.openedOn ?? edit.roastDate ?? .distantPast)...Date.now)
@@ -93,12 +97,19 @@ struct BagFormSections: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         } header: {
-            Text("Product Page")
+            SectionTitle(title: "Product Page")
         } footer: {
             if case .add = mode, edit.problem == nil {
-                Text("Off Roast looks for the bag's photo on this page.")
+                SectionNote("Off Roast looks for the bag's photo on this page.")
             }
         }
+    }
+
+    private func nameField(prompt: String) -> some View {
+        TextField("Name", text: $edit.name, prompt: Text(prompt))
+            .textInputAutocapitalization(.words)
+            .foregroundStyle(Color.primary)
+            .accessibilityIdentifier("edit-name")
     }
 
     /// The website's Last Bag shortcut, for a bag from the same order. The date row already starts on today.
@@ -108,6 +119,7 @@ struct BagFormSections: View {
             edit.roastDate = last
         } label: {
             Label("Same as Last Bag, \(last.formatted(.dateTime.month(.abbreviated).day()))", systemImage: isOn ? "checkmark" : "arrow.uturn.backward")
+                .labelStyle(RoomyLabelStyle())
         }
         .disabled(isOn)
     }
@@ -143,12 +155,20 @@ struct BagFormSections: View {
         }
     }
 
-    private var stepper: some View {
-        Stepper(value: $edit.amountG, in: 25...5000, step: 25) {
-            LabeledContent("Weight") {
-                Text(Measurement(value: Double(edit.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
-                    .monospacedDigit()
+    @ViewBuilder private var stepper: some View {
+        let label = LabeledContent("Weight") {
+            Text(Measurement(value: Double(edit.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
+                .monospacedDigit()
+                .foregroundStyle(Color.inkMuted)
+        }
+        // Beside the buttons there's no room for "Weight" at accessibility sizes.
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                label
+                Stepper("Weight", value: $edit.amountG, in: 25...5000, step: 25).labelsHidden()
             }
+        } else {
+            Stepper(value: $edit.amountG, in: 25...5000, step: 25) { label }
         }
     }
 }

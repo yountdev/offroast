@@ -54,7 +54,7 @@ struct StateDot: View {
     var body: some View {
         Circle()
             .fill(state.color)
-            .frame(width: size, height: size)
+            .frame(width: min(size, 20), height: min(size, 20))
             .accessibilityHidden(true)
     }
 }

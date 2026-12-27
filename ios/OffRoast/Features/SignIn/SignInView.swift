@@ -13,6 +13,7 @@ struct SignInView: View {
     /// Sign-in codes are 8 characters from the server's alphabet.
     private static let codeLength = 8
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var step = Step.email
     @State private var email = ""
     @State private var code = ""
@@ -25,19 +26,12 @@ struct SignInView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
+            VStack(spacing: typeSize.isAccessibilitySize ? 20 : 32) {
                 header
                 VStack(spacing: 12) {
                     switch step {
                     case .email: emailStep
                     case .code(let request): codeStep(request)
-                    }
-                    if let error {
-                        Text(error)
-                            .brandFont(.footnote)
-                            .foregroundStyle(Color.danger)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
                     }
                 }
                 #if DEBUG
@@ -45,7 +39,7 @@ struct SignInView: View {
                 #endif
             }
             .padding(.horizontal, 24)
-            .padding(.top, 72)
+            .padding(.top, typeSize.isAccessibilitySize ? 8 : 48)
             .padding(.bottom, 24)
             .frame(maxWidth: 440)
             .frame(maxWidth: .infinity)
@@ -60,24 +54,42 @@ struct SignInView: View {
         VStack(spacing: 16) {
             Image(.brandMark)
                 .resizable()
-                .frame(width: 88, height: 88)
+                .frame(width: logoSize, height: logoSize)
                 .accessibilityHidden(true)
             VStack(spacing: 6) {
                 Text("Off Roast")
                     .brandFont(.largeTitle, weight: .bold)
                     .accessibilityAddTraits(.isHeader)
-                Text(subtitle)
-                    .brandFont(.body)
-                    .foregroundStyle(Color.inkMuted)
-                    .multilineTextAlignment(.center)
+                Group {
+                    switch step {
+                    case .email:
+                        Text("Track every bag and how long it has rested. We’ll email you a code to sign in.")
+                    case .code:
+                        Text("Enter the code we sent to")
+                        // On its own line, so a long address shrinks instead of breaking in the middle.
+                        Text(verbatim: email)
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                    }
+                }
+                .brandFont(.body)
+                .foregroundStyle(Color.inkMuted)
+                .multilineTextAlignment(.center)
             }
         }
     }
 
-    private var subtitle: LocalizedStringKey {
-        switch step {
-        case .email: "Sign in with your email. We’ll send you a code."
-        case .code: "Enter the code we sent to \(email)."
+    private var logoSize: CGFloat { typeSize.isAccessibilitySize ? 56 : 88 }
+
+    /// Right under the field it's about, so the keyboard never covers it.
+    @ViewBuilder private var errorMessage: some View {
+        if let error {
+            Text(error)
+                .brandFont(.footnote)
+                .foregroundStyle(Color.danger)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -91,6 +103,7 @@ struct SignInView: View {
             .focused($focus, equals: .email)
             .onSubmit(sendCode)
             .modifier(FieldStyle())
+        errorMessage
         PrimaryButton(title: "Email Me a Code", isWorking: isWorking, action: sendCode)
             .disabled(!email.contains("@") || isWorking)
     }
@@ -113,20 +126,25 @@ struct SignInView: View {
             }
             .modifier(FieldStyle())
             .accessibilityHint("8 characters")
+        errorMessage
         PrimaryButton(title: "Sign In", isWorking: isWorking) { verify(request) }
             .disabled(code.count < Self.codeLength || isWorking)
-        HStack(spacing: 20) {
-            Button("Resend Code", action: sendCode)
-            Button("Change Email") {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 20))
+        layout {
+            Button(action: sendCode) {
+                Text("Resend Code").frame(minHeight: 44).contentShape(.rect)
+            }
+            Button {
                 step = .email
                 code = ""
                 error = nil
                 focus = .email
+            } label: {
+                Text("Change Email").frame(minHeight: 44).contentShape(.rect)
             }
         }
         .brandFont(.subheadline)
         .disabled(isWorking)
-        .padding(.top, 4)
     }
 
     #if DEBUG
@@ -196,12 +214,13 @@ private struct PrimaryButton: View {
     let title: LocalizedStringKey
     let isWorking: Bool
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             ZStack {
                 Text(title).opacity(isWorking ? 0 : 1)
-                if isWorking { ProgressView().tint(.onAccent) }
+                if isWorking { ProgressView() }
             }
             .brandFont(.headline)
             .frame(maxWidth: .infinity, minHeight: 52)
@@ -209,7 +228,7 @@ private struct PrimaryButton: View {
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.roundedRectangle(radius: 14))
         .accentFillTint()
-        .foregroundStyle(.onAccent)
+        .foregroundStyle(isEnabled ? Color.onAccent : Color.inkMuted)
     }
 }
 

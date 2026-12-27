@@ -34,7 +34,7 @@ struct TastingNotesSection: View {
             }
         } header: {
             HStack {
-                Text("Tasting Notes")
+                SectionTitle(title: "Tasting Notes")
                 Spacer()
                 if !tags.isEmpty {
                     Button("Edit") { isEditing = true }
@@ -51,7 +51,7 @@ struct TastingNotesSection: View {
             }
         } footer: {
             if let error {
-                Text(error).foregroundStyle(Color.danger)
+                SectionNote(error: error)
             }
         }
     }
