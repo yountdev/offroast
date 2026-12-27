@@ -55,8 +55,8 @@ function dispatchToggle(popover: HTMLElement, newState: "open" | "closed", sourc
   popover.dispatchEvent(event);
 }
 
-describe("BagList unified table and shared popover menu", () => {
-  it("renders one tr[data-bag-row] per bag and a single shared [data-bag-menu] popover", () => {
+describe("BagList responsive views and shared popover menu", () => {
+  it("renders mobile cards, desktop rows, and a single shared [data-bag-menu] popover", () => {
     const bags = [
       makeBag({ id: 1, name: "Sealed Lot", state: "sealed" }),
       makeBag({ id: 2, name: "Open Lot", state: "open" }),
@@ -66,22 +66,27 @@ describe("BagList unified table and shared popover menu", () => {
     const { container } = render(BagList, { props: { bags, menu: true } });
 
     expect(container.querySelectorAll("tr[data-bag-row]")).toHaveLength(4);
-    expect(container.querySelectorAll("[data-bag-card]")).toHaveLength(0);
+    expect(container.querySelectorAll("li[data-bag-card]")).toHaveLength(4);
     const menus = container.querySelectorAll("[data-bag-menu]");
     expect(menus).toHaveLength(1);
     expect(menus[0]?.id).toBe("bag-menu");
     expect(menus[0]?.getAttribute("role")).toBe("menu");
     expect(menus[0]?.children).toHaveLength(0);
 
-    const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-bag-menu-button]")];
-    expect(buttons).toHaveLength(4);
-    for (const [i, btn] of buttons.entries()) {
-      expect(btn.getAttribute("popovertarget")).toBe("bag-menu");
-      expect(btn.getAttribute("aria-expanded")).toBe("false");
-      expect(btn.dataset.bagId).toBe(String(bags[i].id));
-      expect(btn.dataset.bagState).toBe(bags[i].state);
-      expect(btn.dataset.bagName).toBe(bags[i].name);
-      expect(btn.dataset.hasFrozenDoses).toBe("false");
+    for (const selector of [
+      "[data-bag-cards] [data-bag-menu-button]",
+      "table[data-bag-table] [data-bag-menu-button]",
+    ]) {
+      const buttons = [...container.querySelectorAll<HTMLButtonElement>(selector)];
+      expect(buttons).toHaveLength(4);
+      for (const [i, btn] of buttons.entries()) {
+        expect(btn.getAttribute("popovertarget")).toBe("bag-menu");
+        expect(btn.getAttribute("aria-expanded")).toBe("false");
+        expect(btn.dataset.bagId).toBe(String(bags[i].id));
+        expect(btn.dataset.bagState).toBe(bags[i].state);
+        expect(btn.dataset.bagName).toBe(bags[i].name);
+        expect(btn.dataset.hasFrozenDoses).toBe("false");
+      }
     }
   });
 
@@ -100,7 +105,13 @@ describe("BagList unified table and shared popover menu", () => {
     ];
     const { container } = render(BagList, { props: { bags, menu: true } });
     const popover = container.querySelector<HTMLElement>("#bag-menu")!;
-    const triggers = [...container.querySelectorAll<HTMLButtonElement>("[data-bag-menu-button]")];
+    const desktopTriggers = [
+      ...container.querySelectorAll<HTMLButtonElement>("table[data-bag-table] [data-bag-menu-button]"),
+    ];
+    const mobileTriggers = [
+      ...container.querySelectorAll<HTMLButtonElement>("[data-bag-cards] [data-bag-menu-button]"),
+    ];
+    const allTriggers = [...mobileTriggers, ...desktopTriggers];
 
     const expected: Record<number, { actions: string[]; labels: string[] }> = {
       0: { actions: ["open", "freeze", "empty"], labels: ["Open", "Freeze", "Mark empty"] },
@@ -116,27 +127,29 @@ describe("BagList unified table and shared popover menu", () => {
       4: { actions: ["open", "seal"], labels: ["Reopen", "Mark sealed"] },
     };
 
-    for (let i = 0; i < bags.length; i++) {
-      triggers[i].click();
-      dispatchToggle(popover, "open");
+    for (const triggers of [mobileTriggers, desktopTriggers]) {
+      for (let i = 0; i < bags.length; i++) {
+        triggers[i].click();
+        dispatchToggle(popover, "open");
 
-      // Only the active trigger has aria-expanded="true"
-      for (let j = 0; j < triggers.length; j++) {
-        expect(triggers[j].getAttribute("aria-expanded")).toBe(String(j === i));
-      }
+        // Only the active trigger has aria-expanded="true"
+        for (const trigger of allTriggers) {
+          expect(trigger.getAttribute("aria-expanded")).toBe(String(trigger === triggers[i]));
+        }
 
-      expect(popover.querySelector(".bag-menu-title")?.textContent).toBe(bags[i].name);
-      expect(screen.getByRole("menu", { name: bags[i].name })).toBe(popover);
-      expect(popover.getAttribute("aria-labelledby")).toBe(popover.querySelector(".bag-menu-title")?.id);
-      const items = [...popover.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-      expect(items.map((el) => el.dataset.bagAction)).toEqual(expected[i].actions);
-      expect(items.map((el) => el.textContent?.trim())).toEqual(expected[i].labels);
-      for (const item of items) {
-        expect(item.dataset.id).toBe(String(bags[i].id));
-        expect(item.dataset.prevState).toBe(bags[i].state);
-        expect(item.dataset.bagName).toBe(bags[i].name);
+        expect(popover.querySelector(".bag-menu-title")?.textContent).toBe(bags[i].name);
+        expect(screen.getByRole("menu", { name: bags[i].name })).toBe(popover);
+        expect(popover.getAttribute("aria-labelledby")).toBe(popover.querySelector(".bag-menu-title")?.id);
+        const items = [...popover.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        expect(items.map((el) => el.dataset.bagAction)).toEqual(expected[i].actions);
+        expect(items.map((el) => el.textContent?.trim())).toEqual(expected[i].labels);
+        for (const item of items) {
+          expect(item.dataset.id).toBe(String(bags[i].id));
+          expect(item.dataset.prevState).toBe(bags[i].state);
+          expect(item.dataset.bagName).toBe(bags[i].name);
+        }
+        expect(document.activeElement).toBe(items[0]);
       }
-      expect(document.activeElement).toBe(items[0]);
     }
 
     // Keyboard navigation works on the populated shared menu
@@ -152,7 +165,7 @@ describe("BagList unified table and shared popover menu", () => {
 
     // Closing resets aria-expanded on the active trigger
     dispatchToggle(popover, "closed");
-    for (const trigger of triggers) {
+    for (const trigger of allTriggers) {
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
     }
   });

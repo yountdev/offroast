@@ -150,7 +150,9 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
     const openBtn = screen.getByRole("button", { name: "Open bag" }) as HTMLButtonElement;
 
     await fireEvent.click(openBtn);
-    expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
     expect(openBtn.disabled).toBe(false);
 
     await fireEvent.click(openBtn);
@@ -163,7 +165,9 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
 
     const btn = screen.getByRole("button", { name: "Thaw doses" }) as HTMLButtonElement;
     await fireEvent.click(btn);
-    expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
     expect(btn.disabled).toBe(false);
   });
 
@@ -174,7 +178,9 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Delete bag" }));
     const confirmBtn = screen.getByRole("button", { name: "Yes, delete" }) as HTMLButtonElement;
     await fireEvent.click(confirmBtn);
-    expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
     expect(confirmBtn.disabled).toBe(false);
   });
 
@@ -188,7 +194,9 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
 
     await fireEvent.change(input);
 
-    expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
     expect(input.disabled).toBe(false);
     expect(input.value).toBe("");
     expect(screen.getByText("Upload photo")).toBeTruthy();
@@ -201,14 +209,18 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
 
     const pickBtn = screen.getByRole("button", { name: "Change image" }) as HTMLButtonElement;
     await fireEvent.click(pickBtn);
-    expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
     expect(pickBtn.disabled).toBe(false);
     expect(pickBtn.textContent?.trim()).toBe("Change image");
 
     await fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
     const confirmRemove = screen.getByRole("button", { name: "Yes, remove" }) as HTMLButtonElement;
     await fireEvent.click(confirmRemove);
-    expect((await screen.findByRole("alert")).textContent).toBe(NETWORK_ERROR);
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
     expect(confirmRemove.disabled).toBe(false);
   });
 });

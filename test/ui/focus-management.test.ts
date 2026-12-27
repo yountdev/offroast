@@ -472,6 +472,33 @@ describe("BagPhoto focus management", () => {
     await user.click(screen.getByRole("button", { name: "Keep" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove image" }));
   });
+
+  it("pads the photo chooser scroll container on all four sides so focus outlines are not clipped", async () => {
+    const user = userEvent.setup();
+    actions.bags.listImages = vi.fn().mockResolvedValue({
+      data: { urls: ["https://example.com/1.jpg", "https://example.com/2.jpg"] },
+    });
+
+    render(BagPhoto, { props: { bag: sampleBag() } });
+
+    await user.click(screen.getByRole("button", { name: "Change image" }));
+    const firstPhoto = await screen.findByRole("button", { name: "Use photo 1" });
+    const scrollContainer = firstPhoto.parentElement;
+    expect(scrollContainer).not.toBeNull();
+    if (!scrollContainer) return;
+
+    const classes = Array.from(scrollContainer.classList);
+    const hasNonZeroPadding = (prefixes: string[]) =>
+      classes.some((cls) =>
+        prefixes.some((prefix) => cls.startsWith(prefix) && !/^0(?:px)?$/.test(cls.slice(prefix.length))),
+      );
+
+    expect(classes).toContain("overflow-x-auto");
+    expect(hasNonZeroPadding(["p-", "py-", "pt-"])).toBe(true);
+    expect(hasNonZeroPadding(["p-", "px-", "pr-"])).toBe(true);
+    expect(hasNonZeroPadding(["p-", "py-", "pb-"])).toBe(true);
+    expect(hasNonZeroPadding(["p-", "px-", "pl-"])).toBe(true);
+  });
 });
 
 describe("RewindDeck focus management", () => {

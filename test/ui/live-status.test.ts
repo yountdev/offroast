@@ -1,7 +1,9 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import EmailLink from "../../src/components/EmailLink.svelte";
 import LiveStatus from "../../src/components/LiveStatus.svelte";
+import Login from "../../src/components/Login.svelte";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
 import RoasterChart from "../../src/components/RoasterChart.svelte";
 import TagManager from "../../src/components/TagManager.svelte";
@@ -19,8 +21,10 @@ import { actions } from "../helpers/astro-actions";
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  delete actions.auth;
   delete actions.bags;
   delete actions.settings;
+  window.history.replaceState(null, "", "/");
 });
 
 describe("LiveStatus", () => {
@@ -424,5 +428,214 @@ describe("RestWindowSettings live region", () => {
       expect(status!.textContent).toBe("");
     });
     expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+  });
+});
+
+describe("EmailLink live regions", () => {
+  it("keeps interactive controls and headings outside [aria-live] and announces checking status via a persistent status region", async () => {
+    let resolveCheck!: (value: { data: { status: string; signup: boolean } }) => void;
+    const checkEmailLink = vi.fn(
+      () =>
+        new Promise<{ data: { status: string; signup: boolean } }>((resolve) => {
+          resolveCheck = resolve;
+        }),
+    );
+    actions.auth = { checkEmailLink };
+    window.history.replaceState(null, "", "/login/email#t=tok-123");
+
+    const { container } = render(EmailLink, { props: { initialView: "missing" } });
+
+    const card = container.querySelector(".card");
+    expect(card).not.toBeNull();
+    expect(card!.hasAttribute("aria-live")).toBe(false);
+    expect(card!.hasAttribute("aria-busy")).toBe(false);
+
+    const status = screen.getByRole("status");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.getAttribute("aria-atomic")).toBe("true");
+    expect(status.classList.contains("hidden")).toBe(false);
+    expect(status.hasAttribute("hidden")).toBe(false);
+
+    await waitFor(() => {
+      expect(status.textContent).toBe("Checking your link…");
+    });
+
+    const checkingHeading = screen.getByRole("heading", { level: 1, name: "Checking your link…" });
+    expect(checkingHeading.closest("[aria-live]")).toBeNull();
+    expect(status.contains(checkingHeading)).toBe(false);
+
+    resolveCheck({ data: { status: "same-browser", signup: false } });
+
+    const signInHeading = await screen.findByRole("heading", { level: 1, name: "Confirm sign-in" });
+    expect(signInHeading.closest("[aria-live]")).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(signInHeading);
+    });
+
+    const signInButton = screen.getByRole("button", { name: "Sign in" });
+    expect(signInButton.closest("[aria-live]")).toBeNull();
+    expect(signInButton.closest("form")!.closest("[aria-live]")).toBeNull();
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("");
+  });
+
+  it("keeps the error alert mounted and re-announces repeated consumeEmailLink failures", async () => {
+    let resolveSecond!: (value: { error: { message: string } }) => void;
+    const consumeEmailLink = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Sign-in failed." } })
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ error: { message: string } }>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    actions.auth = { consumeEmailLink };
+
+    render(EmailLink, { props: { initialView: "sign-in", initialToken: "tok-123" } });
+
+    const alert = screen.getByRole("alert");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(alert.getAttribute("aria-atomic")).toBe("true");
+    expect(alert.classList.contains("hidden")).toBe(false);
+    expect(alert.hasAttribute("hidden")).toBe(false);
+    expect(alert.textContent).toBe("");
+
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Sign in" });
+    expect(button.closest("[aria-live]")).toBeNull();
+
+    await user.click(button);
+    await waitFor(() => {
+      expect(alert.textContent).toBe("Sign-in failed.");
+    });
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(alert.classList.contains("sr-only")).toBe(false);
+
+    // Submitting again clears the alert before the second identical failure re-announces.
+    await user.click(button);
+    await waitFor(() => {
+      expect(alert.textContent).toBe("");
+    });
+    expect(screen.getByRole("alert")).toBe(alert);
+
+    resolveSecond({ error: { message: "Sign-in failed." } });
+    await waitFor(() => {
+      expect(alert.textContent).toBe("Sign-in failed.");
+    });
+    expect(screen.getByRole("alert")).toBe(alert);
+  });
+});
+
+describe("Login live alerts and code error bindings", () => {
+  it("keeps the shared alert mounted across requestEmailLink failures", async () => {
+    const requestEmailLink = vi.fn().mockResolvedValue({ error: { message: "Too many requests." } });
+    actions.auth = { requestEmailLink };
+
+    render(Login, { props: { sender: "noreply@offroast.app" } });
+
+    const alert = screen.getByRole("alert");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(alert.getAttribute("aria-atomic")).toBe("true");
+    expect(alert.classList.contains("hidden")).toBe(false);
+    expect(alert.hasAttribute("hidden")).toBe(false);
+    expect(alert.textContent).toBe("");
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.click(screen.getByRole("button", { name: "Continue with email" }));
+
+    await waitFor(() => {
+      expect(alert.textContent).toBe("Too many requests.");
+    });
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(alert.classList.contains("sr-only")).toBe(false);
+  });
+
+  it("binds #code errors with aria-invalid and aria-describedby, clears on input and changeEmail, and keeps #code-error mounted", async () => {
+    let resolveSecond!: (value: { error: { message: string } }) => void;
+    const requestEmailLink = vi.fn().mockResolvedValue({ data: { sent: true } });
+    const redeemEmailCode = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Invalid or expired code." } })
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ error: { message: string } }>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ error: { message: "Invalid or expired code." } });
+    actions.auth = { requestEmailLink, redeemEmailCode };
+
+    const { container } = render(Login, { props: { sender: "noreply@offroast.app" } });
+    const sharedAlert = screen.getByRole("alert");
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.click(screen.getByRole("button", { name: "Continue with email" }));
+
+    const codeInput = await screen.findByLabelText("Or enter the code from your email.");
+    expect(codeInput.getAttribute("aria-invalid")).toBeNull();
+    expect(codeInput.getAttribute("aria-describedby")).toBeNull();
+
+    const codeError = container.querySelector("#code-error");
+    expect(codeError).not.toBeNull();
+    expect(codeError!.getAttribute("role")).toBe("alert");
+    expect(codeError!.getAttribute("aria-live")).toBe("assertive");
+    expect(codeError!.getAttribute("aria-atomic")).toBe("true");
+    expect(codeError!.classList.contains("hidden")).toBe(false);
+    expect(codeError!.hasAttribute("hidden")).toBe(false);
+    expect(codeError!.textContent).toBe("");
+
+    await user.type(codeInput, "ABCDEF");
+    await user.click(screen.getByRole("button", { name: "Sign in with code" }));
+
+    await waitFor(() => {
+      expect(codeError!.textContent).toBe("Invalid or expired code.");
+    });
+    expect(container.querySelector("#code-error")).toBe(codeError);
+    expect(codeError!.classList.contains("sr-only")).toBe(false);
+    expect(codeInput.getAttribute("aria-invalid")).toBe("true");
+    expect(codeInput.getAttribute("aria-describedby")).toBe("code-error");
+    expect(sharedAlert.textContent).toBe("");
+
+    // Repeated identical failure clears before re-announcing on the same node.
+    await user.click(screen.getByRole("button", { name: "Sign in with code" }));
+    await waitFor(() => {
+      expect(codeError!.textContent).toBe("");
+    });
+    expect(container.querySelector("#code-error")).toBe(codeError);
+
+    resolveSecond({ error: { message: "Invalid or expired code." } });
+    await waitFor(() => {
+      expect(codeError!.textContent).toBe("Invalid or expired code.");
+    });
+    expect(container.querySelector("#code-error")).toBe(codeError);
+    expect(codeInput.getAttribute("aria-invalid")).toBe("true");
+    expect(codeInput.getAttribute("aria-describedby")).toBe("code-error");
+
+    // Typing clears the error and invalid/describedby bindings while keeping #code-error mounted.
+    await user.type(codeInput, "1");
+    expect(codeError!.textContent).toBe("");
+    expect(container.querySelector("#code-error")).toBe(codeError);
+    expect(codeInput.getAttribute("aria-invalid")).toBeNull();
+    expect(codeInput.getAttribute("aria-describedby")).toBeNull();
+
+    // Trigger an error again, then change email and return: stale codeError must be cleared.
+    await user.click(screen.getByRole("button", { name: "Sign in with code" }));
+    await waitFor(() => {
+      expect(codeError!.textContent).toBe("Invalid or expired code.");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Change email or send again" }));
+    await user.click(screen.getByRole("button", { name: "Continue with email" }));
+
+    const nextCodeInput = await screen.findByLabelText("Or enter the code from your email.");
+    const nextCodeError = container.querySelector("#code-error");
+    expect(nextCodeError).not.toBeNull();
+    expect(nextCodeError!.textContent).toBe("");
+    expect(nextCodeInput.getAttribute("aria-invalid")).toBeNull();
+    expect(nextCodeInput.getAttribute("aria-describedby")).toBeNull();
   });
 });

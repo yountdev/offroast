@@ -85,7 +85,7 @@ describe("ConfirmIdentity", () => {
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Sent a new code.");
     expect((input as HTMLInputElement).value).toBe("");
     expect(document.activeElement).toBe(input);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("");
 
     await user.type(input, "NEW67890");
     await user.click(screen.getByRole("button", { name: "Confirm" }));
@@ -196,7 +196,7 @@ describe("ConfirmIdentity", () => {
       Object.assign(new Error("user canceled"), { name: "NotAllowedError" }),
     );
     await user.click(screen.getByRole("button", { name: "Use a passkey" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(""));
 
     // Explicit server error from signInOptions is preserved verbatim.
     auth.signInOptions.mockResolvedValueOnce({

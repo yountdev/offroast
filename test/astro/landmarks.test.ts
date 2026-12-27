@@ -34,7 +34,7 @@ test("App layout renders a shared skip link and places VersionFooter outside mai
   expect(html.slice(mainMatch!.index + mainMatch![0].length)).toContain("<footer");
 });
 
-test("App layout mounts no client islands and renders static toast host and build time", async () => {
+test("App layout mounts no client islands and renders static toast host, live announcers, and build time", async () => {
   const html = await renderAstro("../../src/layouts/App.astro", {
     locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
     request: new Request("https://offroast.example/"),
@@ -44,6 +44,17 @@ test("App layout mounts no client islands and renders static toast host and buil
   expect(html).toContain("data-toast-host");
   expect(html).toContain("data-toast-list");
   expect(html).toContain("data-build-time");
+
+  const hostMatch = /<section[^>]+data-toast-host[^>]*>([\s\S]*?)<\/section>/.exec(html);
+  expect(hostMatch).not.toBeNull();
+  const hostInner = hostMatch![1];
+  expect(hostInner).toMatch(
+    /<div[^>]+data-toast-live="polite"[^>]+role="status"[^>]+aria-live="polite"[^>]+aria-atomic="true"[^>]+class="[^"]*\bsr-only\b[^"]*"/,
+  );
+  expect(hostInner).toMatch(
+    /<div[^>]+data-toast-live="assertive"[^>]+role="alert"[^>]+aria-live="assertive"[^>]+aria-atomic="true"[^>]+class="[^"]*\bsr-only\b[^"]*"/,
+  );
+  expect(hostInner).toMatch(/<ol[^>]+data-toast-list[^>]*><\/ol>/);
 });
 
 test("demo page renders top-level DemoBanner aside without a header wrapper and uses demo-skip", async () => {
