@@ -2,6 +2,7 @@ import type { BagState } from "../shared/rest";
 import { readFamily } from "../shared/enums";
 import type { Family } from "../shared/schemas";
 import { bagTitle } from "../shared/bag-title";
+import { compareBaseText } from "../shared/text-values";
 import type { Bag } from "./db/bags";
 import { summarizeOpening, type DaySpread } from "./opening";
 import { FAMILY_LABEL, formatDate, formatGrams, formatWeight, plural } from "./ui";
@@ -234,7 +235,7 @@ function rankEntities(
     map.set(item.id, prev);
   }
   const sorted = [...map.values()].sort(
-    (a, b) => b.bags - a.bags || b.grams - a.grams || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    (a, b) => b.bags - a.bags || b.grams - a.grams || compareBaseText(a.name, b.name),
   );
   return {
     unique: sorted.length,
@@ -259,7 +260,7 @@ function rankTags(
     }
   }
   const sorted = [...map.values()].sort(
-    (a, b) => b.bags - a.bags || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    (a, b) => b.bags - a.bags || compareBaseText(a.name, b.name),
   );
   return { unique: sorted.length, top: sorted.slice(0, limit) };
 }
@@ -389,7 +390,7 @@ export function buildRewind(
     }
   }
   for (const bucket of months) {
-    bucket.items.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    bucket.items.sort((a, b) => a.date.localeCompare(b.date) || compareBaseText(a.name, b.name));
   }
   const activeMonths = months.filter((m) => m.bags > 0).length;
   const avgBagsPerActiveMonth = activeMonths > 0 ? Math.round((totalBags / activeMonths) * 10) / 10 : 0;
@@ -491,7 +492,7 @@ export function buildRewind(
     }
   }
   const allNotesSorted = [...noteMap.values()].sort(
-    (a, b) => b.bags - a.bags || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    (a, b) => b.bags - a.bags || compareBaseText(a.name, b.name),
   );
   const topNotes = allNotesSorted.slice(0, 10);
 

@@ -3,11 +3,13 @@ import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({
-  env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } },
+  env: {
+    DB: {
+      prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }),
+      batch: async (stmts: unknown[]) => stmts.map(() => ({ results: [] })),
+    },
+  },
 }));
-vi.mock("../../src/lib/limits", () => ({ isReadOnly: async () => false }));
-vi.mock("../../src/lib/auth/passkeys", () => ({ passkeyRenameCode: async () => null }));
-vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
 
 async function renderAstro(modulePath: string, options: Parameters<AstroContainer["renderToString"]>[1] = {}) {
   const { default: Component } = await import(/* @vite-ignore */ modulePath);

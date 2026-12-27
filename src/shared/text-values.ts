@@ -17,4 +17,8 @@ export function mergeSpellings<T extends { name: string; bags: number }>(rows: T
   return [...groups.values()].map(({ best, bags }) => ({ ...best, bags }));
 }
 
-export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+const baseCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+
+export const compareBaseText = (a: string, b: string) => baseCollator.compare(a, b);
+
+export const byName = (a: { name: string }, b: { name: string }) => compareBaseText(a.name, b.name);

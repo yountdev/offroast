@@ -1,8 +1,7 @@
 import { bagTitle, type BagTitleFields } from "../../shared/bag-title";
 import { iso } from "../auth/time";
-import { listBags, type Bag } from "../db/bags";
-import { getSettings } from "../db/stats";
-import { sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
+import { loadCollection, type Bag } from "../db/bags";
+import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 import { todayIn } from "../../shared/dates";
 
 export type ReminderKind = "ready" | "freeze" | "fading";
@@ -71,31 +70,98 @@ interface DeviceRow {
 const REMIND_AT = 9;
 const localHour = (timeZone: string, now: number) => Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
 
+export interface SendRestRemindersOptions {
+  /** Max users processed concurrently. Defaults to 4. */
+  userConcurrency?: number;
+  /** Max concurrent outbound APNs requests across the run. Defaults to 5 (under Cloudflare's 6-connection limit). */
+  apnsConcurrency?: number;
+  /** Per-request APNs timeout in ms. Defaults to DEFAULT_APNS_TIMEOUT_MS. */
+  timeoutMs?: number;
+}
+
+const DEFAULT_USER_CONCURRENCY = 4;
+const DEFAULT_APNS_CONCURRENCY = 5;
+
+async function runWithConcurrency<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  if (!items.length) return;
+  const cap = Math.max(1, Math.min(limit, items.length));
+  let index = 0;
+  await Promise.all(
+    Array.from({ length: cap }, async () => {
+      while (index < items.length) {
+        const current = items[index++];
+        await worker(current);
+      }
+    }),
+  );
+}
+
+function createLimiter(limit: number) {
+  const cap = Math.max(1, limit);
+  let active = 0;
+  const queue: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= cap) {
+      await new Promise<void>((resolve) => queue.push(resolve));
+    }
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      queue.shift()?.();
+    }
+  };
+}
+
 /** Runs hourly and sends rest reminders wherever it's now 9 AM. A reminder counts as sent once any device takes its alert. */
-export async function sendRestReminders(db: D1Database, config: ApnsConfig, now = Date.now(), fetcher: typeof fetch = fetch) {
+export async function sendRestReminders(
+  db: D1Database,
+  config: ApnsConfig,
+  now = Date.now(),
+  fetcher: typeof fetch = fetch,
+  options: SendRestRemindersOptions = {},
+) {
+  const userConcurrency = options.userConcurrency ?? DEFAULT_USER_CONCURRENCY;
+  const apnsConcurrency = options.apnsConcurrency ?? DEFAULT_APNS_CONCURRENCY;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_APNS_TIMEOUT_MS;
+
   const { results } = await db
     .prepare("SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?")
     .bind(iso(now))
     .all<DeviceRow>();
   const devices = results.filter((d) => localHour(d.time_zone, now) === REMIND_AT);
   const totals = { devices: devices.length, reminders: 0, delivered: 0 };
-  for (const [userId, own] of Map.groupBy(devices, (d) => d.user_id)) {
+  const users = [...Map.groupBy(devices, (d) => d.user_id)];
+  const limitApns = createLimiter(apnsConcurrency);
+
+  await runWithConcurrency(users, userConcurrency, async ([userId, own]) => {
     // One user's failure shouldn't cost the others their reminders.
-    const sent = await remindUser(db, userId, own, config, todayIn(own[0].time_zone, new Date(now)), fetcher).catch((err: unknown) => {
+    const today = todayIn(own[0].time_zone, new Date(now));
+    const outcome = await remindUser(db, userId, own, config, today, fetcher, { apnsConcurrency, limitApns, timeoutMs }).catch((err: unknown) => {
       console.error("Rest reminders failed for a user", err instanceof Error ? err.message : err);
       return null;
     });
-    totals.reminders += sent?.reminders ?? 0;
-    totals.delivered += sent?.delivered ?? 0;
-  }
+    if (!outcome) return;
+    totals.reminders += outcome.reminders;
+    totals.delivered += outcome.delivered;
+  });
+
   return totals;
 }
 
-async function remindUser(db: D1Database, userId: number, devices: DeviceRow[], config: ApnsConfig, today: string, fetcher: typeof fetch) {
-  const [bags, sentRows, settings] = await Promise.all([
-    listBags(db, userId, {}, today),
+async function remindUser(
+  db: D1Database,
+  userId: number,
+  devices: DeviceRow[],
+  config: ApnsConfig,
+  today: string,
+  fetcher: typeof fetch,
+  delivery: { apnsConcurrency: number; limitApns: <T>(fn: () => Promise<T>) => Promise<T>; timeoutMs: number },
+) {
+  const [{ bags, settings }, sentRows] = await Promise.all([
+    loadCollection(db, userId, today, "active"),
     db.prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?").bind(userId).all<{ bag_id: number; kind: ReminderKind }>(),
-    getSettings(db, userId),
   ]);
   const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
   if (!reminders.length) return { reminders: 0, delivered: 0 };
@@ -104,29 +170,27 @@ async function remindUser(db: D1Database, userId: number, devices: DeviceRow[], 
   const sent = new Set<Reminder>();
   const gone: string[] = [];
   const planned = plannedAlerts(reminders);
-  for (const device of devices) {
+  await runWithConcurrency(devices, delivery.apnsConcurrency, async (device) => {
     for (const { alert, covers } of planned) {
-      const res = await sendAlert(config, device, alert, fetcher).catch((err: unknown) => {
+      const res = await delivery.limitApns(() => sendAlert(config, device, alert, fetcher, delivery.timeoutMs)).catch((err: unknown) => {
         console.error("APNs send failed", err instanceof Error ? err.message : err);
         return null;
       });
       if (res?.ok) {
         delivered++;
         for (const r of covers) sent.add(r);
-      }
-      else if (res && res.unregistered) {
+      } else if (res && res.unregistered) {
         gone.push(device.token);
         break;
       } else if (res) console.error("APNs rejected a reminder", res.status, res.reason);
     }
-  }
+  });
 
-  const writes = gone.map((token) => db.prepare("DELETE FROM devices WHERE token = ?").bind(token));
-  writes.push(
-    ...[...sent].map((r) =>
-      db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, today, userId, r.bag_id),
-    ),
+  // Saved per user, so one user's failed write doesn't cost the others their records.
+  const writes = [...sent].map((r) =>
+    db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, today, userId, r.bag_id),
   );
+  if (gone.length) writes.unshift(db.prepare(`DELETE FROM devices WHERE token IN (${gone.map(() => "?").join(", ")})`).bind(...gone));
   if (writes.length) await db.batch(writes);
   return { reminders: reminders.length, delivered };
 }
