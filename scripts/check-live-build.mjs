@@ -44,8 +44,55 @@ for (const entry of clientChunks.filter((file) => /^(?:SearchBox|_topic_\.astro_
   }
 }
 
+const routeStyles = new Map();
+for (const file of readdirSync(SERVER_DIR, { recursive: true, encoding: "utf8" })) {
+  if (!/\.m?js$/.test(file)) continue;
+  const code = readFileSync(`${SERVER_DIR}/${file}`, "utf8");
+  for (const route of ["/", "/r/[code]", "/queue"]) {
+    if (routeStyles.has(route)) continue;
+    const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = code.match(new RegExp(`"styles":(\\[[^\\]]*\\]),"routeData":\\{"route":"${escaped}"`));
+    if (match) {
+      routeStyles.set(
+        route,
+        JSON.parse(match[1])
+          .map((style) => style.src)
+          .sort(),
+      );
+    }
+  }
+}
+const homeStyles = routeStyles.get("/");
+const referralStyles = routeStyles.get("/r/[code]");
+const queueStyles = routeStyles.get("/queue");
+if (!homeStyles || !referralStyles || !queueStyles) {
+  problems.push("Could not find stylesheet manifests for /, /r/[code], and /queue");
+} else {
+  if (JSON.stringify(homeStyles) !== JSON.stringify(referralStyles)) {
+    problems.push(
+      `Home route / stylesheets (${homeStyles.join(", ")}) do not match /r/[code] (${referralStyles.join(", ")})`,
+    );
+  }
+  if (homeStyles.length !== 5) {
+    problems.push(`Expected 5 landing stylesheets on /, found ${homeStyles.length}: ${homeStyles.join(", ")}`);
+  }
+  for (const css of homeStyles) {
+    if (/\/(?:App|queue)\./.test(css)) problems.push(`Landing route / unexpectedly includes queue stylesheet ${css}`);
+  }
+  if (queueStyles.length !== 3) {
+    problems.push(`Expected 3 queue stylesheets on /queue, found ${queueStyles.length}: ${queueStyles.join(", ")}`);
+  }
+  for (const css of queueStyles) {
+    if (/\/(?:Landing|PublicHeader|BagArt|Ground)\./.test(css)) {
+      problems.push(`Queue route /queue unexpectedly includes landing stylesheet ${css}`);
+    }
+  }
+}
+
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log("The live build has no preview code and keeps help Markdown rendering on the server.");
+console.log(
+  "The live build has no preview code, keeps help Markdown rendering on the server, and separates / and /queue stylesheets.",
+);

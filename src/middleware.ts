@@ -75,13 +75,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Missing discovery files should return 404 instead of redirecting to HTML.
   if (context.url.pathname.startsWith("/.well-known/")) return new Response(null, { status: 404 });
 
-  // Mostly scanners looking for other software. Answering here saves a session lookup and a trip to /login.
-  if (context.routePattern === "/404") return secure(notFound());
+  const path = context.url.pathname.replace(/\/+$/, "") || "/";
+
+  // Mostly scanners looking for other software, plus the internal /queue route. Answering here saves a session lookup and a trip to /login.
+  if (context.routePattern === "/404" || path === "/queue") return secure(notFound());
 
   // Pull request previews show the public pages with fixed settings, and the app with sample data. They never look for a session.
   if (__DEMO_PREVIEW__ && isPreview(env)) {
     context.locals.session = null;
-    const path = context.url.pathname.replace(/\/+$/, "") || "/";
     const params = context.url.searchParams;
     if (params.get("_action")?.startsWith("auth.signOut")) {
       context.cookies.delete(MEMBER_COOKIE, { path: "/" });
@@ -107,7 +108,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return secure(await next());
   }
 
-  const path = context.url.pathname.replace(/\/+$/, "") || "/";
   const isActionPath = path === "/_actions" || path.startsWith("/_actions/");
 
   const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
@@ -165,5 +165,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (session && (path === "/login" || path === "/signup")) return context.redirect("/", 303);
 
-  return secure(await next(), !!session);
+  const response =
+    session && path === "/" ? await next(new URL("/queue" + context.url.search, context.url)) : await next();
+  return secure(response, !!session);
 });
