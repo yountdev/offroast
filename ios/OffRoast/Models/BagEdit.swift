@@ -47,7 +47,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
     init() {
         name = ""; roaster = ""; origin = ""; region = ""; producer = ""; farm = ""
         amountG = 250
-        roastDate = .now
+        roastDate = nil
         roastLevel = nil
         caffeine = .regular
         decafMethod = ""; productUrl = ""

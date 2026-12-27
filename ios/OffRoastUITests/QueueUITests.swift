@@ -54,6 +54,18 @@ final class QueueUITests: XCTestCase {
     }
 
     @MainActor
+    func testSearchWithNoMatches() {
+        app.swipeDown()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("zzNoSuchCoffee")
+        let empty = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No Results'")).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["bag-row"].exists)
+    }
+
+    @MainActor
     func testTabs() throws {
         for (tab, title) in [("Stats", "Stats"), ("History", "History"), ("Settings", "Settings"), ("Queue", "Queue")] {
             app.tabBars.buttons[tab].tap()

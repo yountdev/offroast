@@ -22,7 +22,7 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         case .freeze: String(localized: "Freeze")
         case .thaw: String(localized: "Thaw")
         case .finish: String(localized: "Finish")
-        case .putBack: String(localized: "Put Back")
+        case .putBack: String(localized: "Reopen")
         case .delete: String(localized: "Delete")
         }
     }
@@ -47,7 +47,7 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         case .freeze: String(localized: "Froze \(bag.title)")
         case .thaw: String(localized: "Thawed \(bag.title)")
         case .finish: String(localized: "Finished \(bag.title)")
-        case .putBack: String(localized: "Put back \(bag.title)")
+        case .putBack: String(localized: "Reopened \(bag.title)")
         case .delete: String(localized: "Deleted \(bag.title)")
         }
     }

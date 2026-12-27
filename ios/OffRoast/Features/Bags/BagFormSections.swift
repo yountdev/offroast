@@ -40,7 +40,7 @@ struct BagFormSections: View {
 
         Section {
             OptionalDateRow(title: "Roast Date", date: $edit.roastDate, range: ...Date.now)
-            if case .add(let last) = mode, let last, !Calendar.current.isDateInToday(last) {
+            if case .add(let last) = mode, let last {
                 lastBagShortcut(last)
             }
             Picker("Roast Level", selection: $edit.roastLevel) {
@@ -112,7 +112,7 @@ struct BagFormSections: View {
             .accessibilityIdentifier("edit-name")
     }
 
-    /// The website's Last Bag shortcut, for a bag from the same order. The date row already starts on today.
+    /// The website's Last Bag shortcut, for a bag from the same order.
     private func lastBagShortcut(_ last: Date) -> some View {
         let isOn = edit.roastDate.map { Calendar.current.isDate($0, inSameDayAs: last) } ?? false
         return Button {
@@ -137,7 +137,7 @@ struct BagFormSections: View {
                                 .foregroundStyle(isOn ? accent.tint : .primary)
                         }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .controlSize(.large)
                             .tint(isOn ? accent.tint : .secondary)
                             .accessibilityLabel("\(grams) g")
                             .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -145,7 +145,7 @@ struct BagFormSections: View {
                     }
                     Button { withAnimation { isCustomWeight = true } } label: { Text("Other").foregroundStyle(.primary) }
                         .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .controlSize(.large)
                         .tint(.secondary)
                 }
                 .monospacedDigit()

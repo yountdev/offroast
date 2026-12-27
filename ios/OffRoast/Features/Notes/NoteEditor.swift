@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Writes a new note or edits one. The caller saves it and says whether that worked.
+/// Writes a new note or edits one. The caller saves it.
 struct NoteEditor: View {
     enum Target: Identifiable, Hashable {
         case new
@@ -16,15 +16,15 @@ struct NoteEditor: View {
 
     @Environment(\.dismiss) private var dismiss
     let target: Target
-    let onSave: (String) async -> Bool
+    let onSave: (String) async throws -> Void
 
     @State private var text: String
     @State private var isSaving = false
     @State private var isConfirmingDiscard = false
-    @State private var didFail = false
+    @State private var saveError: String?
     @FocusState private var isFocused: Bool
 
-    init(target: Target, onSave: @escaping (String) async -> Bool) {
+    init(target: Target, onSave: @escaping (String) async throws -> Void) {
         self.target = target
         self.onSave = onSave
         if case .edit(let note) = target {
@@ -92,10 +92,10 @@ struct NoteEditor: View {
 
     @ViewBuilder private var footer: some View {
         let remaining = BagNote.maxLength - text.count
-        if didFail || remaining < 500 {
+        if saveError != nil || remaining < 500 {
             HStack {
-                if didFail {
-                    Label("Couldn't save the note.", systemImage: "exclamationmark.triangle.fill")
+                if let saveError {
+                    Label(saveError, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Color.danger)
                 }
                 Spacer()
@@ -113,13 +113,15 @@ struct NoteEditor: View {
 
     private func save() {
         isSaving = true
-        didFail = false
+        saveError = nil
         Task {
-            if await onSave(trimmed) {
+            do {
+                try await onSave(trimmed)
                 dismiss()
-            } else {
-                didFail = true
-                AccessibilityNotification.Announcement(String(localized: "Couldn't save the note.")).post()
+            } catch {
+                let message = String(localized: "Couldn't save the note. \(error.localizedDescription)")
+                saveError = message
+                AccessibilityNotification.Announcement(message).post()
             }
             isSaving = false
         }

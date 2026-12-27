@@ -38,7 +38,7 @@ struct NotesSection: View {
             SectionTitle(title: "Notes")
                 // On the header, not the Section: a Section hands its modifiers to every row.
                 .sheet(item: $editing) { target in
-                    NoteEditor(target: target) { body in await save(body, for: target) }
+                    NoteEditor(target: target) { body in try await save(body, for: target) }
                 }
                 .alert(
                     "Delete this note?",
@@ -59,8 +59,7 @@ struct NotesSection: View {
         }
     }
 
-    /// Saves a new or edited note. Returns whether it worked, so the editor knows whether to close.
-    private func save(_ body: String, for target: NoteEditor.Target) async -> Bool {
+    private func save(_ body: String, for target: NoteEditor.Target) async throws(APIError) {
         error = nil
         do throws(APIError) {
             switch target {
@@ -71,10 +70,9 @@ struct NotesSection: View {
                 let note = try await session.client.updateNote(original.id, body: body)
                 if let index = notes.firstIndex(where: { $0.id == note.id }) { notes[index] = note }
             }
-            return true
         } catch {
             session.handle(error)
-            return false
+            throw error
         }
     }
 

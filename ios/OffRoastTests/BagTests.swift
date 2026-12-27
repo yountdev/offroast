@@ -19,6 +19,14 @@ struct BagTests {
         #expect(bag.daysRested == 15)
     }
 
+    @Test func searchMatchesRoastersAndTastingNotes() throws {
+        let bag = try fixture()
+        #expect(bag.matches("  sey "))
+        #expect(bag.matches("BERGAMOT"))
+        #expect(bag.matches("   "))
+        #expect(!bag.matches("unlisted coffee"))
+    }
+
     @Test func ignoresFieldsItDoesNotKnow() throws {
         var object = try #require(try JSONSerialization.jsonObject(with: APIClient.encoder.encode(fixture())) as? [String: Any])
         object["brand_new_field"] = ["nested": true]
@@ -69,7 +77,7 @@ struct BagTests {
         let json = try #require(try JSONSerialization.jsonObject(with: APIClient.encoder.encode(edit.newBag(state: .sealed))) as? [String: Any])
         #expect(json["roaster"] == nil)
         #expect(json["decaf_method"] == nil)
-        #expect(json["roast_date"] as? String == LocalDate.today)
+        #expect(json["roast_date"] == nil)
     }
 
     @Test func editPatchSendsOnlyChangesAndNullsForCleared() throws {

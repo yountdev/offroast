@@ -149,7 +149,7 @@ struct QueueView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if isSearching, shown.isEmpty, store.bags.contains(where: \.isOnHand) {
+        if isSearching, shown.isEmpty {
             let finished = store.bags.count { $0.state == .empty && $0.matches(query) }
             if finished > 0 {
                 ContentUnavailableView {
@@ -161,7 +161,7 @@ struct QueueView: View {
             } else {
                 ContentUnavailableView.search(text: query)
             }
-        } else if visible.isEmpty, let error = store.lastError {
+        } else if shown.isEmpty, let error = store.lastError {
             ContentUnavailableView {
                 Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
             } description: {
@@ -169,10 +169,17 @@ struct QueueView: View {
             } actions: {
                 Button("Try Again") { Task { await sync() } }
             }
-        } else if visible.isEmpty, store.hasLoaded {
+        } else if shown.isEmpty, store.hasLoaded {
             if filter == .onHand {
                 ContentUnavailableView {
-                    Label("No Bags Yet", systemImage: "cup.and.saucer")
+                    VStack(spacing: 16) {
+                        Image("Sunset")
+                            .resizable().scaledToFit()
+                            .frame(maxWidth: 240)
+                            .clipShape(.rect(cornerRadius: 20))
+                            .accessibilityHidden(true)
+                        Text("No Bags Yet")
+                    }
                 } description: {
                     Text(filter.emptyHint).foregroundStyle(Color.inkMuted)
                 } actions: {
@@ -318,7 +325,8 @@ struct UpNextRow: View {
 
     private var statusLine: String {
         let rested = bag.daysRested.map { String(localized: "\(BagStatus.days($0)) rested") }
-        let parts = [reason?.text, rested].compactMap(\.self)
+        let reasonText = reason?.text ?? (bag.daysRested != nil ? String(localized: "Rested longest") : nil)
+        let parts = [reasonText, rested].compactMap(\.self)
         return parts.isEmpty ? String(localized: "From your unopened bags") : parts.joined(separator: " / ")
     }
 
@@ -365,7 +373,7 @@ struct UpNextRow: View {
                     .padding(.horizontal, 4)
             }
             .buttonBorderShape(.capsule)
-            .controlSize(.regular)
+            .controlSize(.large)
             .modifier(UpNextButtonStyle(isQuiet: isWaiting))
             .accessibilityLabel(isWaiting ? (action == .thaw ? "Thaw Anyway" : "Open Anyway") : (action == .thaw ? "Thaw" : "Open Bag"))
             .accessibilityIdentifier("up-next-action")
@@ -474,7 +482,7 @@ struct BagRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + (typeSize.isAccessibilitySize ? 0 : thumbnail + 12) }
+        .alignmentGuide(.listRowSeparatorLeading) { [offset = typeSize.isAccessibilitySize ? 0 : thumbnail + 12] in $0[.leading] + offset }
     }
 
     private var statusColor: Color {
