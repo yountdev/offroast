@@ -7,7 +7,7 @@ export interface PreviewState {
   /** Shows the page people get when sign-ups are open but the day's emails have run out. */
   paused: boolean;
   /** Which version of /login/email to show. */
-  emailLink: "sign-in" | "code" | "expired" | "missing" | "refused";
+  emailLink: "sign-in" | "other-browser" | "code" | "expired" | "missing" | "refused";
   newAccount: boolean;
 }
 
@@ -35,7 +35,7 @@ export function previewState(params: URLSearchParams): PreviewState {
   return {
     signups: signups === "closed" || signups === "invite" ? signups : "open",
     paused: signups === "paused",
-    emailLink: link === "sign-in" || link === "code" || link === "expired" || link === "refused" ? link : "missing",
+    emailLink: link === "sign-in" || link === "other-browser" || link === "code" || link === "expired" || link === "refused" ? link : "missing",
     newAccount: params.has("new"),
   };
 }

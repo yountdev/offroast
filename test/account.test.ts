@@ -57,7 +57,7 @@ async function signIn(userId: number, label = "iPhone", now = T0) {
   const request = new Request("https://coffee.example.com/", { headers: { Authorization: `Bearer ${token}` } });
   return { token, session: (await readBearerSession(db(), request, now)) as Session };
 }
-const codeIn = (mail: Mail) => /code: ([A-Z0-9]{8})/.exec(mail.subject)![1];
+const codeIn = (mail: Mail) => /\n([2-9A-Z]{8})\n/.exec(mail.text)![1];
 const count = (sql: string, ...binds: unknown[]) => db().prepare(sql).bind(...binds).first<number>("n");
 
 test("changing email needs the code from the new address, then signs out other devices", async () => {
@@ -118,7 +118,7 @@ test("an address taken after the code was sent can't be claimed twice", async ()
 
 test("a link sent to the old address stops working after a change", async () => {
   const { session } = await signIn(OWNER_ID);
-  const link = (await issueLoginToken(db(), { email: OWNER_EMAIL, purpose: "signin", inviteHash: null }, "browser", T0))!;
+  const link = (await issueLoginToken(db(), { email: OWNER_EMAIL, purpose: "signin", inviteHash: null }, "browser", T0))!.token;
   await (await requestEmailChange(env, session, "new@example.com", T0))();
   await confirmEmailChange(env, session, codeIn(sent[0]), T0);
   const verified = await consumeLoginToken(db(), link, "browser", T0);

@@ -43,6 +43,7 @@ Off Roast sets a cookie to keep you signed in until you sign out or don’t use 
 Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form, which looks at details such as your IP address and browser. Cloudflare also uses those details to improve its bot detection.
 
 - **Server logs:** Cloudflare sees your IP address when you visit. Its logs keep it, along with your browser type and the pages you open, for about a month. Off Roast doesn’t save IP addresses in its database.
+- **Connection errors:** when a page fails to load, your browser may send Cloudflare a brief error report through Network Error Logging. Cloudflare says it doesn’t keep IP addresses from these reports.
 - **Visit counts:** on public pages, such as the home page, help and demo, Cloudflare Web Analytics counts visits and measures how fast pages load. It doesn’t use cookies or keep your IP address. If you arrive from a link with a referral code, that visit is counted under the code.
 - **Email records:** Cloudflare keeps a record of emails sent for about a month. If an address doesn’t exist or reports an email as spam, Cloudflare keeps it on a do-not-send list until it’s taken off, even if the account is deleted.
 

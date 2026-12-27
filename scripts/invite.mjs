@@ -23,6 +23,6 @@ export function newInvite({ note = null, uses = 1, days = 30 } = {}, now = Date.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { note: { type: "string" }, uses: { type: "string" }, days: { type: "string" } } });
   const { code, sql } = newInvite({ note: values.note, uses: Number(values.uses ?? 1), days: Number(values.days ?? 30) });
-  console.error(`Send this link: https://offroast.app/signup?invite=${code}\n\nRun this on the database:`);
+  console.error(`Send this link: https://offroast.app/signup#invite=${code}\n\nRun this on the database:`);
   console.log(sql);
 }
