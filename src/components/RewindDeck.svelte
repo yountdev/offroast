@@ -615,16 +615,18 @@
                       <button
                         type="button"
                         data-month-btn={m.month}
-                        class="group flex min-w-0 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
+                        class="group flex min-w-0 flex-col-reverse items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
                         aria-expanded={isSelected}
                         aria-controls={isSelected ? "rewind-month-panel" : undefined}
-                        aria-label={`${m.fullLabel}: ${plural(m.bags, "bag")}`}
                         onclick={() => toggleMonth(m.month)}
                       >
-                        <span class={`text-micro tabular-nums ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
-                          {m.bags}
+                        <span class={`text-micro ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
+                          <span aria-hidden="true"><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span><span class="sr-only">{m.fullLabel}:</span>
                         </span>
-                        <span class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken ring-1 ring-ink" : "bg-sunken/70 group-hover:bg-sunken"}`}>
+                        <span
+                          aria-hidden="true"
+                          class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken ring-1 ring-ink" : "bg-sunken/70 group-hover:bg-sunken"}`}
+                        >
                           <span
                             class={`rewind-bar-y w-full rounded-t-[4px] ${
                               isSelected ? "bg-accent" : isPeak ? "bg-ink group-hover:bg-ink/85" : "bg-ink/40 group-hover:bg-ink/75"
@@ -632,8 +634,8 @@
                             style={`height: ${pct}%`}
                           ></span>
                         </span>
-                        <span class={`text-micro ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
-                          <span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span>
+                        <span class={`text-micro tabular-nums ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
+                          {m.bags}<span class="sr-only"> {m.bags === 1 ? "bag" : "bags"}</span>
                         </span>
                       </button>
                     {:else}
