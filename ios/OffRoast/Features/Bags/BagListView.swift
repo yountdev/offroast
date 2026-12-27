@@ -379,8 +379,19 @@ struct BagRow: View {
                         .foregroundStyle(Color.inkMuted)
                 }
                 if !bag.tastingNotes.isEmpty {
-                    FlowLayout(spacing: 4) {
-                        ForEach(bag.tastingNotes.prefix(3)) { NoteChip(tag: $0, isCompact: true) }
+                    // One line of chips: as many as fit, then a count of the rest, so big text doesn't stack them.
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Array(stride(from: min(3, bag.tastingNotes.count), through: 1, by: -1)), id: \.self) { shown in
+                            HStack(spacing: 4) {
+                                ForEach(bag.tastingNotes.prefix(shown)) { NoteChip(tag: $0, isCompact: true) }
+                                if bag.tastingNotes.count > shown {
+                                    Text("+\(bag.tastingNotes.count - shown)")
+                                        .brandFont(.caption)
+                                        .foregroundStyle(Color.inkMuted)
+                                }
+                            }
+                            .fixedSize()
+                        }
                     }
                     .padding(.top, 2)
                     .accessibilityElement(children: .combine)

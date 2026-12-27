@@ -22,6 +22,23 @@ struct BagDetailView: View {
 
                 Section {
                     RestSummary(bag: bag)
+                        .listRowSeparator(actions.first.map { !$0.isDestructive } == true ? .hidden : .automatic, edges: .bottom)
+                    // The main next step sits with the bag's state, so the tab bar can stay (HIG); hiding it made it pop back in late.
+                    if let primary = actions.first, !primary.isDestructive {
+                        Button {
+                            bagAction(primary, bag)
+                        } label: {
+                            Label(primary.title, systemImage: primary.systemImage)
+                                .brandFont(.body, weight: .semibold)
+                                .frame(maxWidth: .infinity)
+                                .foregroundStyle(.onAccent)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .accentFillTint()
+                        .listRowSeparator(.hidden, edges: .top)
+                        .accessibilityIdentifier("primary-action")
+                    }
                     if let roaster = bag.roaster {
                         LabeledContent("Roaster", value: roaster.name)
                     }
@@ -93,7 +110,6 @@ struct BagDetailView: View {
         .navigationTitle(bag.title)
         .navigationBarTitleDisplayMode(.inline)
         // The bottom edge belongs to the bag's main action, so the tab bar steps aside; Back returns to it.
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit") { isEditing = true }
@@ -106,23 +122,7 @@ struct BagDetailView: View {
             }
         }
         .safeAreaBar(edge: .bottom) {
-            // The banner brings its own gap below it.
-            VStack(spacing: 0) {
-                UndoBannerSlot()
-                if let primary = actions.first, !primary.isDestructive {
-                    Button {
-                        bagAction(primary, bag)
-                    } label: {
-                        Label(primary.title, systemImage: primary.systemImage)
-                            .frame(maxWidth: .infinity)
-                            // White on the light dark-mode terracotta is under 3:1, so dark mode uses ink, as on the web.
-                            .foregroundStyle(.onAccent)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .padding(.horizontal)
-                }
-            }
+            UndoBannerSlot()
         }
         .sheet(isPresented: $isEditing) {
             EditBagView(bag: bag)
