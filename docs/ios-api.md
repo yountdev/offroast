@@ -16,10 +16,10 @@ Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` 
 
 Email code (no cookie, no link to open; off with a 404 until `APPLE_APP_IDS` is set):
 
-1. `POST /auth/email` with `{ "email": "...", "invite"? }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. New addresses get one when sign-ups are open to them.
+1. `POST /auth/email` with `{ "email": "...", "invite"? }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. A new address only gets one with a valid `invite`, even while sign-ups on the web are open to everyone, because apps have no spam check.
 2. `POST /auth/email/verify` with `{ request, code, device?, time_zone? }` returns `201 { token, expires_at }`.
 
-Sign-ups pause when only the members' share of the day's emails is left. `GET /auth/signup` returns `{ mode, paused, resumes_at }`, so check it before showing a sign-up form. `resumes_at` is null when the time isn't known. Send `"signup": true` to `POST /auth/email` from that form: while sign-ups are paused, a request with `signup` or `invite` gets a 503, whatever the address. Without them the answer is the usual `{ request }`, members get their code and new addresses get nothing.
+Sign-ups pause when only the members' share of the day's emails is left. `GET /auth/signup` returns `{ mode, paused, resumes_at }`, so check it before showing a sign-up form. `mode` is `invite` or `closed` here, never `open`. `resumes_at` is null when the time isn't known. Send `"signup": true` to `POST /auth/email` from that form: while sign-ups are paused, a request with `signup` or `invite` gets a 503, whatever the address. Without them the answer is the usual `{ request }`, members get their code and new addresses get nothing.
 
 Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client. Adding one needs a token from the last 15 minutes: on 403 `FORBIDDEN`, sign in again and retry with the new token.
 

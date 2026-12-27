@@ -153,13 +153,13 @@ describe("api v1 sign-up pause", () => {
     const resets_at = new Date(Date.now() + 3_600_000).toISOString();
     await set("signup_mode", "open");
     expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
-      mode: "open",
+      mode: "invite",
       paused: false,
       resumes_at: null,
     });
     await set("email_quota", JSON.stringify({ quota: 200, unit: "day", sent: 150, resets_at, exact: 1 }));
     expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
-      mode: "open",
+      mode: "invite",
       paused: true,
       resumes_at: resets_at,
     });
@@ -192,7 +192,7 @@ describe("api v1 sign-up pause", () => {
 });
 
 describe("api v1 email limit", () => {
-  it("counts and answers the same for a member and a stranger who ask over and over", async () => {
+  it("answers the same for a member and a stranger who ask over and over, and only emails the member", async () => {
     const send = vi.fn(async () => ({}));
     const quiet = (["log", "warn"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
     const start = Date.now();
@@ -229,14 +229,15 @@ describe("api v1 email limit", () => {
           .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'")
           .first<string>("value");
         const paused = await (await api("/auth/signup", { auth: null })).json();
-        return { statuses, refused, sent: JSON.parse(value!).sent, paused };
+        return { sent: value ? JSON.parse(value).sent : 0, seen: { statuses, refused, paused } };
       };
       const member = await run("owner@example.com");
       const stranger = await run("someone@else.com");
-      expect(stranger).toEqual(member);
-      expect(member).toMatchObject({ sent: 5, paused: { paused: false } });
-      expect(member.refused).toContain("Too many tries from your network");
-      expect(send).toHaveBeenCalledTimes(10);
+      expect(stranger.seen).toEqual(member.seen);
+      expect([member.sent, stranger.sent]).toEqual([5, 0]);
+      expect(member.seen.paused).toMatchObject({ mode: "invite", paused: false });
+      expect(member.seen.refused).toContain("Too many tries from your network");
+      expect(send).toHaveBeenCalledTimes(5);
     } finally {
       vi.useRealTimers();
       Object.assign(env, saved);

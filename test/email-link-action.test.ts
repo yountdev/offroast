@@ -3,7 +3,8 @@ import { LOGIN_COOKIE, issueLoginToken } from "../src/lib/auth/email-link";
 import { localD1 } from "./helpers/d1";
 
 const env = vi.hoisted(() => ({ RP_ID: "coffee.example.com" }) as { RP_ID: string; DB: D1Database });
-vi.mock("cloudflare:workers", () => ({ env, waitUntil: vi.fn() }));
+const waitUntil = vi.hoisted(() => vi.fn());
+vi.mock("cloudflare:workers", () => ({ env, waitUntil }));
 vi.mock("astro:actions", () => ({
   defineAction: (action: object) => action,
   ActionError: class ActionError extends Error {
@@ -63,6 +64,31 @@ beforeEach(async () => {
       "DELETE FROM users WHERE id > 1",
     ].map((sql) => d1.db.prepare(sql)),
   );
+});
+
+test("only the sign-up form, which shows the terms, can start a new account", async () => {
+  await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
+  const saved = { ...env };
+  Object.assign(env, {
+    ORIGIN: "http://localhost:4321",
+    RP_ID: "localhost",
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const ask = async (input: object) => {
+    waitUntil.mockClear();
+    const { handler } = server.auth.requestEmailLink as unknown as Handler<object, { sent: boolean }>;
+    const answer = await handler(input, makeCtx());
+    await Promise.all(waitUntil.mock.calls.map(([work]) => work));
+    return answer;
+  };
+  const issued = () => d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first<number>("n");
+  expect(await ask({ email: "new@example.com" })).toEqual({ sent: true });
+  expect(await issued()).toBe(0);
+  expect(await ask({ email: "new@example.com", signup: "1" })).toEqual({ sent: true });
+  expect(await issued()).toBe(1);
+  log.mockRestore();
+  Object.assign(env, saved);
 });
 
 test("redeemEmailCode returns the same error for wrong, missing and expired codes", async () => {

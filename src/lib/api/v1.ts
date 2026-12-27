@@ -236,7 +236,8 @@ on(
     if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     const mode = await signupMode(call.env.DB);
     const pause = await openSignupPause(call.env.DB);
-    return { mode, paused: pause !== null, resumes_at: pause?.until ?? null };
+    // There's no spam check here, so apps can only create accounts for people with an invite.
+    return { mode: mode === "open" ? "invite" : mode, paused: pause !== null, resumes_at: pause?.until ?? null };
   },
   false,
 );
@@ -245,7 +246,6 @@ on(
   "POST",
   "auth/email",
   async (call) => {
-    // There's no spam check here, so it stays off until there's an app to use it.
     if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
     await limitSignIn(call, "email");
     const { email, invite, signup } = parse(
@@ -266,6 +266,7 @@ on(
       emailSignIn(call.env, relyingParty(call.env as Env, call.request), {
         email,
         invite,
+        newAccounts: "invited",
         browser: request,
         via: "app",
       }),

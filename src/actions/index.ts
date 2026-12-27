@@ -164,6 +164,8 @@ export const server = {
           emailSignIn(env, relyingParty(env, ctx.request), {
             email: input.email,
             invite: input.invite || undefined,
+            // Only the sign-up form shows the terms.
+            newAccounts: input.signup ? "allowed" : "none",
             browser,
             via: "link",
           }),

@@ -32,6 +32,8 @@ const MODE = `COALESCE((SELECT value FROM settings WHERE user_id = ${SYSTEM_ID} 
 const PAUSED = `EXISTS (SELECT 1 FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'service_mode' AND value = 'read_only')`;
 const VALID_INVITE =
   "EXISTS (SELECT 1 FROM invites WHERE code_hash = ? AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?))";
+/** An invite is needed even while sign-ups are open to everyone. */
+const MAY_SIGN_UP_INVITED = `NOT ${PAUSED} AND ${MODE} IN ('open', 'invite') AND ${VALID_INVITE}`;
 const MAY_SIGN_UP = `NOT ${PAUSED} AND (${MODE} = 'open' OR (${MODE} = 'invite' AND ${VALID_INVITE}))`;
 
 /** Closed also while changes are paused. */
@@ -55,17 +57,22 @@ export const findUserByEmail = (db: D1Database, email: string) =>
     .bind(normalizeEmail(email), SYSTEM_ID)
     .first<User>();
 
+/** Who an email request can create accounts for: whoever `signup_mode` allows, only people with an invite, or nobody. */
+export type NewAccounts = "allowed" | "invited" | "none";
+
 /** What an email to this address should do, or null when it shouldn't get one. */
 export async function emailPurpose(
   db: D1Database,
   email: string,
   invite: string | undefined,
+  newAccounts: NewAccounts,
   now = Date.now(),
 ): Promise<Omit<VerifiedEmail, "email"> | null> {
   if (await findUserByEmail(db, email)) return { purpose: "signin", inviteHash: null };
-  if (!isEmail(email)) return null;
+  if (newAccounts === "none" || !isEmail(email)) return null;
   const inviteHash = invite ? await hashInvite(invite) : null;
-  const allowed = await db.prepare(`SELECT 1 WHERE ${MAY_SIGN_UP}`).bind(inviteHash, iso(now)).first();
+  const rule = newAccounts === "invited" ? MAY_SIGN_UP_INVITED : MAY_SIGN_UP;
+  const allowed = await db.prepare(`SELECT 1 WHERE ${rule}`).bind(inviteHash, iso(now)).first();
   return allowed ? { purpose: "signup", inviteHash } : null;
 }
 
