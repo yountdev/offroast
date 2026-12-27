@@ -18,6 +18,7 @@ import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from 
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import {
+  createOrder,
   createSubscription,
   deleteOrder,
   deleteSubscription,
@@ -38,6 +39,7 @@ import {
   mergeUndo,
   noteBody,
   optionTable,
+  orderCreate,
   orderUpdate,
   subscriptionFields,
   subscriptionUpdate,
@@ -280,6 +282,7 @@ export const pricing = {
     if (!order) throw notFound("Order");
     return order;
   }),
+  createOrder: action(orderCreate, (input, ctx) => createOrder(ctx.db, ctx.userId, input)),
   updateOrder: action(orderUpdate, async (patch, ctx) => {
     await updateOrder(ctx.db, ctx.userId, patch);
     return { ok: true };

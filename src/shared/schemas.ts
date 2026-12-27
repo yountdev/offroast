@@ -1,5 +1,6 @@
 import { z } from "astro/zod";
 import { hasBagIdentity } from "./bag-title";
+import { orderPartsError } from "./cost";
 import { isIsoDate } from "./dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, readFamily, TAG_KINDS } from "./enums";
 import { MAX_NOTE } from "./note";
@@ -231,6 +232,23 @@ const note = z
   .nullable()
   .optional()
   .transform((v) => (v === undefined ? undefined : v || null));
+
+export const orderCreate = z
+  .object({
+    seller: sellerName.nullable().default(null),
+    ordered_on: isoDate,
+    items_cents: cents.nullable().optional(),
+    shipping_cents: cents.default(0),
+    tax_cents: cents.default(0),
+    discount_cents: cents.default(0),
+    total_cents: cents,
+    note,
+  })
+  .superRefine((o, ctx) => {
+    const err = orderPartsError(o.total_cents, o.shipping_cents, o.tax_cents, o.discount_cents);
+    if (err) ctx.addIssue({ code: "custom", message: err, path: ["shipping_cents"] });
+  });
+export type OrderCreate = z.output<typeof orderCreate>;
 
 export const orderUpdate = z.object({
   id,

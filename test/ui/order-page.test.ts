@@ -1,0 +1,222 @@
+import { cleanup, render, screen, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OrderView, UnlinkedBag } from "../../src/lib/db/pricing";
+
+const bags = vi.hoisted(() => ({
+  update: vi.fn(),
+}));
+const pricing = vi.hoisted(() => ({
+  getOrder: vi.fn(),
+  updateOrder: vi.fn(),
+  deleteOrder: vi.fn(),
+}));
+const navigate = vi.hoisted(() => vi.fn());
+const queueToast = vi.hoisted(() => vi.fn());
+const reloadWithToast = vi.hoisted(() => vi.fn());
+const showToast = vi.hoisted(() => vi.fn());
+
+vi.mock("../../src/lib/client", () => ({
+  actions: { bags, pricing },
+  navigate,
+  route: (path: string) => path,
+}));
+vi.mock("../../src/lib/toast", () => ({
+  queueToast,
+  reloadWithToast,
+  showToast,
+}));
+
+import OrderPage from "../../src/components/pricing/OrderPage.svelte";
+
+function makeOrder(overrides: Partial<OrderView> = {}): OrderView {
+  return {
+    id: 10,
+    title: "La Cabra order",
+    seller: "La Cabra",
+    box: false,
+    ordered_on: "2026-12-12",
+    total_cents: 4200,
+    items_cents: null,
+    shipping_cents: 600,
+    tax_cents: 0,
+    discount_cents: 0,
+    note: null,
+    expected: 2,
+    missing: 0,
+    missing_cents: 0,
+    split: "weight",
+    bags: [
+      {
+        id: 1,
+        name: "Kamwangi",
+        roaster: "La Cabra",
+        amount_g: 250,
+        item_cents: null,
+        order_id: 10,
+        cost_cents: 2100,
+        cost_per_100g_cents: 840,
+      },
+      {
+        id: 2,
+        name: "El Paraiso",
+        roaster: "La Cabra",
+        amount_g: 250,
+        item_cents: null,
+        order_id: 10,
+        cost_cents: 2100,
+        cost_per_100g_cents: 840,
+      },
+    ],
+    lines: [
+      { label: "Coffee", cents: 3600 },
+      { label: "Shipping", cents: 600 },
+    ],
+    ...overrides,
+  };
+}
+
+const unlinkedBags: UnlinkedBag[] = [
+  { id: 3, name: "Kii AA", roaster: "Sey", amount_g: 250, roast_date: "2026-12-10" },
+];
+
+beforeEach(() => {
+  bags.update.mockResolvedValue({ data: { id: 1 } });
+  pricing.deleteOrder.mockResolvedValue({ data: { ok: true } });
+  pricing.getOrder.mockReset();
+  navigate.mockReset();
+  queueToast.mockReset();
+  reloadWithToast.mockReset();
+  showToast.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("OrderPage inline bag linking and delete return path", () => {
+  it("unlinks a bag inline, updates remaining bag costs in place, and shows a toast", async () => {
+    const user = userEvent.setup();
+    const updatedOrder = makeOrder({
+      expected: 1,
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          amount_g: 250,
+          item_cents: null,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    pricing.getOrder.mockResolvedValue({ data: updatedOrder });
+
+    render(OrderPage, { props: { order: makeOrder(), sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20" } });
+
+    await user.click(screen.getByRole("button", { name: "Unlink El Paraiso" }));
+
+    expect(bags.update).toHaveBeenCalledWith({ id: 2, order: { kind: "none" }, item_cents: null });
+    expect(pricing.getOrder).toHaveBeenCalledWith({ id: 10 });
+    expect(showToast).toHaveBeenCalledWith("Unlinked El Paraiso.");
+
+    const table = screen.getByRole("table");
+    expect(within(table).queryByText("El Paraiso")).toBeNull();
+    expect(within(table).getByText("$42.00")).toBeTruthy();
+  });
+
+  it("attaches an existing unlinked bag inline and updates the Bags table in place", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          amount_g: 250,
+          item_cents: null,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    const afterAttach = makeOrder({
+      expected: 2,
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          amount_g: 250,
+          item_cents: null,
+          order_id: 10,
+          cost_cents: 2100,
+          cost_per_100g_cents: 840,
+        },
+        {
+          id: 3,
+          name: "Kii AA",
+          roaster: "Sey",
+          amount_g: 250,
+          item_cents: null,
+          order_id: 10,
+          cost_cents: 2100,
+          cost_per_100g_cents: 840,
+        },
+      ],
+    });
+    pricing.getOrder.mockResolvedValue({ data: afterAttach });
+
+    render(OrderPage, { props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20" } });
+
+    const select = screen.getByRole("combobox", { name: "Attach existing bag" });
+    select.querySelector("option")!.setAttribute("disabled", "");
+    await user.selectOptions(select, "3");
+
+    expect(bags.update).toHaveBeenCalledWith({ id: 3, order: { kind: "existing", id: 10 } });
+    expect(pricing.getOrder).toHaveBeenCalledWith({ id: 10 });
+    expect(showToast).toHaveBeenCalledWith("Added Kii AA to this order.");
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("link", { name: "Kii AA" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Attach existing bag" })).toBeNull();
+  });
+
+  it("navigates back to the bag detail page when deleting an order opened from /bags/[id]", async () => {
+    const user = userEvent.setup();
+    render(OrderPage, {
+      props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20", returnTo: "/bags/42" },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    await user.click(screen.getByRole("button", { name: "Delete order" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(pricing.deleteOrder).toHaveBeenCalledWith({ id: 10 });
+    expect(queueToast).toHaveBeenCalledWith({ message: "Order deleted. Its bags no longer have a price." });
+    expect(navigate).toHaveBeenCalledWith("/bags/42");
+  });
+
+  it("falls back to /settings/prices when returnTo is omitted or unsafe", async () => {
+    const user = userEvent.setup();
+    render(OrderPage, {
+      props: {
+        order: makeOrder(),
+        sellers: ["La Cabra"],
+        today: "2026-12-20",
+        returnTo: "https://evil.example/bags/42",
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    await user.click(screen.getByRole("button", { name: "Delete order" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(navigate).toHaveBeenCalledWith("/settings/prices");
+  });
+});

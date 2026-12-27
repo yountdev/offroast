@@ -2,6 +2,7 @@ import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
+import { safeOrderReturnPath } from "../shared/cost";
 import { addDays, localToday } from "../shared/dates";
 import type { open } from "./database";
 
@@ -52,7 +53,8 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     const settings = await readSettings();
     if (path.startsWith("/orders/") && settings.price_tracking) {
       const { loadOrderPage } = await import("../views/Prices");
-      return { view: "Order", data: await loadOrderPage(db, OWNER_ID, path.slice(8)) } as const;
+      const returnTo = safeOrderReturnPath(url.searchParams.get("from"));
+      return { view: "Order", data: { ...(await loadOrderPage(db, OWNER_ID, path.slice(8))), returnTo } } as const;
     }
     if (path === "/add") {
       const order = Number(url.searchParams.get("order"));

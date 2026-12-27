@@ -1,18 +1,44 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { actions, navigate, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
-  import { queueToast, reloadWithToast } from "../../lib/toast";
+  import { queueToast, reloadWithToast, showToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
-  import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
-  import type { OrderView } from "../../lib/db/pricing";
+  import { formatMoney, moneyInput, orderPartsError, parseMoney, safeOrderReturnPath } from "../../shared/cost";
+  import type { OrderView, UnlinkedBag } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
   import FormError from "../FormError.svelte";
+  import RowActionButton from "../RowActionButton.svelte";
 
   const errorId = "order-error";
 
-  let { order, sellers = [], today }: { order: OrderView | null; sellers?: string[]; today: string } = $props();
+  let {
+    order,
+    sellers = [],
+    unlinkedBags = [],
+    today,
+    returnTo,
+  }: {
+    order: OrderView | null;
+    sellers?: string[];
+    unlinkedBags?: UnlinkedBag[];
+    today: string;
+    returnTo?: string;
+  } = $props();
+
+  let currentOrder = $state(untrack(() => order));
+  let availableBags = $state(untrack(() => unlinkedBags));
+  let selectedBagId = $state("");
+  let bagBusy = $state(false);
+  let bagError = $state("");
+  $effect(() => {
+    currentOrder = order;
+  });
+  $effect(() => {
+    availableBags = unlinkedBags;
+  });
 
   let editing = $state(false);
   let busy = $state(false);
@@ -26,17 +52,27 @@
   let keepDeleteBtn = $state<HTMLButtonElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
 
+  function readFromQuery(): string | null {
+    if (typeof location === "undefined") return null;
+    if (location.pathname.replace(/\/+$/, "") === "/demo") {
+      const hash = location.hash.slice(1);
+      const q = hash.indexOf("?");
+      return q >= 0 ? new URLSearchParams(hash.slice(q + 1)).get("from") : null;
+    }
+    return new URLSearchParams(location.search).get("from");
+  }
+
   function startEdit() {
-    if (!order) return;
+    if (!currentOrder) return;
     draft = {
-      seller: order.seller,
-      date: order.ordered_on,
-      total: moneyInput(order.total_cents),
-      items: moneyInput(order.items_cents),
-      shipping: moneyInput(order.shipping_cents || null),
-      tax: moneyInput(order.tax_cents || null),
-      discount: moneyInput(order.discount_cents || null),
-      note: order.note ?? "",
+      seller: currentOrder.seller,
+      date: currentOrder.ordered_on,
+      total: moneyInput(currentOrder.total_cents),
+      items: moneyInput(currentOrder.items_cents),
+      shipping: moneyInput(currentOrder.shipping_cents || null),
+      tax: moneyInput(currentOrder.tax_cents || null),
+      discount: moneyInput(currentOrder.discount_cents || null),
+      note: currentOrder.note ?? "",
     };
     error = "";
     invalid = null;
@@ -62,7 +98,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (!order) return;
+    if (!currentOrder) return;
     const fail = (field: string, message: string) => {
       invalid = field;
       error = message;
@@ -81,9 +117,9 @@
     error = "";
     invalid = null;
     const res = await actions.pricing.updateOrder({
-      id: order.id,
-      seller: order.box ? undefined : draft.seller?.trim() || null,
-      ordered_on: draft.date || order.ordered_on,
+      id: currentOrder.id,
+      seller: currentOrder.box ? undefined : draft.seller?.trim() || null,
+      ordered_on: draft.date || currentOrder.ordered_on,
       total_cents: total,
       items_cents: items ?? null,
       shipping_cents: shipping ?? 0,
@@ -97,23 +133,74 @@
   }
 
   async function remove() {
-    if (!order) return;
+    if (!currentOrder) return;
     busy = true;
-    const res = await actions.pricing.deleteOrder({ id: order.id });
+    const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
     busy = false;
     if (res.error) return void (error = res.error.message);
     queueToast({ message: "Order deleted. Its bags no longer have a price." });
-    navigate("/settings/prices");
+    navigate(safeOrderReturnPath(returnTo ?? readFromQuery()));
+  }
+
+  async function unlinkBag(bag: OrderView["bags"][number]) {
+    if (!currentOrder || bagBusy || busy) return;
+    bagBusy = true;
+    bagError = "";
+    const res = await actions.bags.update({ id: bag.id, order: { kind: "none" }, item_cents: null });
+    if (res.error) {
+      bagBusy = false;
+      bagError = res.error.message;
+      return;
+    }
+    const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
+    bagBusy = false;
+    if (refreshed && "data" in refreshed && refreshed.data) {
+      currentOrder = refreshed.data;
+      if (!availableBags.some((b) => b.id === bag.id)) {
+        availableBags = [
+          { id: bag.id, name: bag.name, roaster: bag.roaster, amount_g: bag.amount_g, roast_date: null },
+          ...availableBags,
+        ];
+      }
+      showToast(`Unlinked ${bag.name}.`);
+      return;
+    }
+    reloadWithToast({ message: `Unlinked ${bag.name}.` });
+  }
+
+  async function attachBag(event: Event) {
+    const select = event.currentTarget as HTMLSelectElement;
+    const bagId = Number(select.value);
+    selectedBagId = "";
+    if (!currentOrder || !Number.isInteger(bagId) || bagId <= 0 || bagBusy || busy) return;
+    const picked = availableBags.find((b) => b.id === bagId);
+    bagBusy = true;
+    bagError = "";
+    const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id } });
+    if (res.error) {
+      bagBusy = false;
+      bagError = res.error.message;
+      return;
+    }
+    const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
+    bagBusy = false;
+    if (refreshed && "data" in refreshed && refreshed.data) {
+      currentOrder = refreshed.data;
+      availableBags = availableBags.filter((b) => b.id !== bagId);
+      showToast(picked ? `Added ${picked.name} to this order.` : "Added bag to this order.");
+      return;
+    }
+    reloadWithToast({ message: picked ? `Added ${picked.name} to this order.` : "Added bag to this order." });
   }
 </script>
 
-{#if order}
+{#if currentOrder}
   <div class="max-w-3xl">
     <div class="page-head">
       <div>
-        <h1 class="page-title">{order.title}</h1>
+        <h1 class="page-title">{currentOrder.title}</h1>
         <p class="muted m-0 mt-1 font-ui text-ui">
-          {order.box ? "Subscription box" : "One-off order"}, {formatDate(order.ordered_on)}
+          {currentOrder.box ? "Subscription box" : "One-off order"}, {formatDate(currentOrder.ordered_on)}
         </p>
       </div>
       {#if !editing}<button bind:this={editOrderBtn} type="button" class="btn btn-quiet btn-small" onclick={startEdit}>Edit order</button>{/if}
@@ -123,10 +210,10 @@
       <div class="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4 pb-2">
         <h2 class="panel-heading">Bags</h2>
         <span class="muted text-label">
-          {#if order.bags.length === 0}No bags{:else}{order.missing > 0 ? `${order.bags.length} of ${order.expected} bags added` : plural(order.bags.length, "bag")}, split by {order.split}{/if}
+          {#if currentOrder.bags.length === 0}No bags{:else}{currentOrder.missing > 0 ? `${currentOrder.bags.length} of ${currentOrder.expected} bags added` : plural(currentOrder.bags.length, "bag")}, split by {currentOrder.split}{/if}
         </span>
       </div>
-      {#if order.bags.length === 0}
+      {#if currentOrder.bags.length === 0}
         <p class="muted m-0 px-5 pb-4 text-ui">
           No bags in this order. It still counts as spending; delete it if it shouldn’t.
         </p>
@@ -137,42 +224,64 @@
               <tr class="text-left text-label text-muted">
                 <th scope="col" class="px-5 py-2 font-normal">Coffee</th>
                 <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
-                {#if order.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
+                {#if currentOrder.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
                 <th scope="col" class="px-2 py-2 text-right font-normal">Share</th>
-                <th scope="col" class="px-5 py-2 text-right font-normal">Per 100g</th>
+                <th scope="col" class="px-2 py-2 text-right font-normal">Per 100g</th>
+                <th scope="col" class="px-5 py-2 text-right font-normal"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {#each order.bags as bag (bag.id)}<tr class="border-t border-line">
+              {#each currentOrder.bags as bag (bag.id)}<tr class="border-t border-line">
                   <td class="px-5 py-2.5">
                     <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
                     {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-label text-muted">{bag.roaster}</span>{/if}
                   </td>
                   <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
-                  {#if order.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
+                  {#if currentOrder.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
                       {formatMoney(bag.item_cents ?? 0)}
                     </td>{/if}
                   <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents)}</td>
-                  <td class="px-5 py-2.5 text-right text-muted">
+                  <td class="px-2 py-2.5 text-right text-muted">
                     {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents)}
                   </td>
+                  <td class="px-5 py-2.5 text-right">
+                    <RowActionButton label="Unlink" context={bag.name} disabled={busy || bagBusy} onclick={() => unlinkBag(bag)} />
+                  </td>
                 </tr>{/each}
-              {#if order.missing > 0}<tr class="border-t border-dashed border-line text-muted">
+              {#if currentOrder.missing > 0}<tr class="border-t border-dashed border-line text-muted">
                   <td class="px-5 py-2.5">
-                    {plural(order.missing, "bag")} not added yet
+                    {plural(currentOrder.missing, "bag")} not added yet
                     <span class="block text-label">Held back so the bags already added don’t look expensive.</span>
                   </td>
                   <td class="hidden sm:table-cell"></td>
-                  {#if order.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
-                  <td class="px-2 py-2.5 text-right">{formatMoney(order.missing_cents)}</td>
+                  {#if currentOrder.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
+                  <td class="px-2 py-2.5 text-right">{formatMoney(currentOrder.missing_cents)}</td>
+                  <td class="px-2 py-2.5"></td>
                   <td class="px-5 py-2.5"></td>
                 </tr>{/if}
             </tbody>
           </table>
         </div>
       {/if}
-      {#if order.missing > 0 || !order.box}<div class="border-t border-line px-5 py-3">
-          <a href={route(`/add?order=${order.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
+      {#if bagError}<p class="note note-error mx-5 mb-3" role="alert">{bagError}</p>{/if}
+      {#if currentOrder.missing > 0 || !currentOrder.box}<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+          <a href={route(`/add?order=${currentOrder.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
+          {#if availableBags.length > 0}
+            <select
+              class="field field-small w-auto max-w-full text-muted sm:max-w-[18rem]"
+              aria-label="Attach existing bag"
+              disabled={busy || bagBusy}
+              value={selectedBagId}
+              onchange={attachBag}
+            >
+              <option value="">Attach existing bag…</option>
+              {#each availableBags as bag (bag.id)}
+                <option value={String(bag.id)}>
+                  {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)})
+                </option>
+              {/each}
+            </select>
+          {/if}
         </div>{/if}
     </section>
 
@@ -180,9 +289,9 @@
       <form bind:this={editFormEl} class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
         <h2 class="panel-heading">Edit order</h2>
         <div class="grid gap-3 *:min-w-0 sm:grid-cols-2">
-          {#if !order.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
+          {#if !currentOrder.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
           <label class="stack">
-            {order.box ? "Box month" : "Order date"}
+            {currentOrder.box ? "Box month" : "Order date"}
             <DateInput class="field pr-2" max={today} bind:value={draft.date} />
           </label>
         </div>
@@ -234,16 +343,16 @@
       <section class="mb-6 rounded-md border border-line bg-surface px-5 py-4 font-ui">
         <h2 class="panel-heading mb-3">Charges</h2>
         <dl class="m-0 grid gap-1.5 text-ui">
-          {#each order.lines as line (line.label)}<div class="flex justify-between gap-4" class:text-muted={line.muted}>
+          {#each currentOrder.lines as line (line.label)}<div class="flex justify-between gap-4" class:text-muted={line.muted}>
               <dt>{line.label}</dt>
               <dd class="m-0">{line.cents < 0 ? "−" + formatMoney(-line.cents) : formatMoney(line.cents)}</dd>
             </div>{/each}
           <div class="mt-1 flex justify-between gap-4 border-t border-line pt-2 font-semibold">
             <dt>Total charged</dt>
-            <dd class="m-0">{formatMoney(order.total_cents)}</dd>
+            <dd class="m-0">{formatMoney(currentOrder.total_cents)}</dd>
           </div>
         </dl>
-        {#if order.note}<p class="muted m-0 mt-3 text-label">{order.note}</p>{/if}
+        {#if currentOrder.note}<p class="muted m-0 mt-3 text-label">{currentOrder.note}</p>{/if}
       </section>
     {/if}
   </div>

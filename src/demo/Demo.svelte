@@ -267,7 +267,7 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{@const PricesSettings = mods.PricesSettings!.default}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
+            {:else if page.prices}{@const PricesSettings = mods.PricesSettings!.default}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} />
             {:else if screenData.path === "/settings/rest"}{@const RestWindowSettings = mods.RestWindowSettings!.default}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else}{@const General = mods.General!.default}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>

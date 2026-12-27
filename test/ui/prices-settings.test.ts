@@ -4,17 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderListItem, SubscriptionView } from "../../src/lib/db/pricing";
 
 const pricing = vi.hoisted(() => ({
+  createOrder: vi.fn(),
   createSubscription: vi.fn(),
   updateSubscription: vi.fn(),
   deleteSubscription: vi.fn(),
 }));
+const navigate = vi.hoisted(() => vi.fn());
+const queueToast = vi.hoisted(() => vi.fn());
 const reloadWithToast = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/lib/client", () => ({
   actions: { pricing },
+  navigate,
   route: (path: string) => path,
 }));
 vi.mock("../../src/lib/toast", () => ({
+  queueToast,
   reloadWithToast,
 }));
 
@@ -35,6 +40,7 @@ const makeSub = (overrides: Partial<SubscriptionView> & { id: number; seller: st
 
 const boxOrder: OrderListItem = {
   id: 101,
+  seller: "SEY",
   subscription_id: 3,
   ordered_on: "2026-11-01",
   box: true,
@@ -51,9 +57,12 @@ const subscriptions: SubscriptionView[] = [
 ];
 
 beforeEach(() => {
+  pricing.createOrder.mockResolvedValue({ data: { id: 55 } });
   pricing.createSubscription.mockResolvedValue({ data: { id: 99 } });
   pricing.updateSubscription.mockResolvedValue({ data: { ok: true } });
   pricing.deleteSubscription.mockResolvedValue({ data: { ok: true } });
+  navigate.mockReset();
+  queueToast.mockReset();
   reloadWithToast.mockReset();
 });
 
@@ -182,5 +191,112 @@ describe("PricesSettings delete confirmation", () => {
     expect(within(seyRow).queryByRole("button", { name: /^Remove\b/ })).toBeNull();
     const spacer = seyRow.querySelector('span.row-action.invisible[aria-hidden="true"]');
     expect(spacer?.textContent).toBe("Remove");
+  });
+});
+
+describe("PricesSettings orders toolbar and inline creation", () => {
+  const makeOrderItem = (
+    id: number,
+    seller: string,
+    date: string,
+    overrides: Partial<OrderListItem> = {},
+  ): OrderListItem => ({
+    id,
+    seller,
+    subscription_id: null,
+    ordered_on: date,
+    box: false,
+    label: `${seller} order, ${date}`,
+    summary: "2 bags, $42",
+    bags: 2,
+    open: false,
+    ...overrides,
+  });
+
+  it("hides Subscriptions and Orders when price tracking is off", () => {
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["SEY"],
+      tracking: false,
+      today: "2026-12-20",
+    });
+
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New order" })).toBeNull();
+  });
+
+  it("opens the inline New order form, validates parts, creates a one-off order, and navigates to it", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: ["La Cabra", "SEY"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    expect(screen.getByRole("button", { name: "Save order" })).toBeTruthy();
+
+    // Parts exceeding total fail validation before calling createOrder.
+    await user.type(screen.getByLabelText("Total ($)"), "10");
+    await user.type(screen.getByLabelText("Shipping ($)"), "12");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(screen.getByRole("alert").textContent).toContain("more than the total charged");
+    expect(pricing.createOrder).not.toHaveBeenCalled();
+
+    // Valid values submit createOrder and open the new order page.
+    await user.type(screen.getByRole("combobox", { name: "Seller" }), "La Cabra");
+    await user.clear(screen.getByLabelText("Total ($)"));
+    await user.type(screen.getByLabelText("Total ($)"), "48.00");
+    await user.clear(screen.getByLabelText("Shipping ($)"));
+    await user.type(screen.getByLabelText("Shipping ($)"), "8.00");
+    await user.type(screen.getByLabelText("Note"), "Holiday filter bundle");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    expect(pricing.createOrder).toHaveBeenCalledWith({
+      seller: "La Cabra",
+      ordered_on: "2026-12-20",
+      total_cents: 4800,
+      shipping_cents: 800,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: "Holiday filter bundle",
+    });
+    expect(queueToast).toHaveBeenCalledWith({ message: "Order created." });
+    expect(navigate).toHaveBeenCalledWith("/orders/55");
+  });
+
+  it("filters orders live by query and seller and removes the 12-row cap when filtered", async () => {
+    const user = userEvent.setup();
+    const manyOrders: OrderListItem[] = Array.from({ length: 15 }, (_, idx) =>
+      makeOrderItem(idx + 1, idx === 14 ? "Tim Wendelboe" : "La Cabra", `2026-11-${String(28 - idx).padStart(2, "0")}`),
+    );
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: manyOrders,
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    // Unfiltered list is capped at 12 rows.
+    expect(screen.getByRole("button", { name: "Show all 15" })).toBeTruthy();
+    expect(screen.queryByText("Tim Wendelboe order, 2026-11-14")).toBeNull();
+
+    // Filtering by seller shows all 14 La Cabra orders without the 12-row cap.
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
+    sellerSelect.querySelector("option")!.setAttribute("disabled", "");
+    await user.selectOptions(sellerSelect, "La Cabra");
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /^La Cabra order/ })).toHaveLength(14);
+
+    // Search query narrows further and finds the 15th order when seller is cleared.
+    sellerSelect.querySelector("option")!.removeAttribute("disabled");
+    await user.selectOptions(sellerSelect, "");
+    await user.type(screen.getByRole("searchbox", { name: "Search orders" }), "Wendelboe");
+    expect(screen.getByRole("link", { name: /Tim Wendelboe order/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
 });

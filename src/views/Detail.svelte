@@ -140,7 +140,7 @@
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-label text-muted">Order</dt>
                   <dd class="m-0 text-ui text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">{price.order.label}</a>
+                    <a href={route(`/orders/${price.order.id}?from=${encodeURIComponent(`/bags/${bag.id}`)}`)} class="text-ink pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">{price.order.label}</a>
                     <p class="m-0 text-label text-muted">{price.order.summary}</p>
                   </dd>
                 </div>{/if}
