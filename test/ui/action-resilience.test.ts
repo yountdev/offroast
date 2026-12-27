@@ -113,17 +113,17 @@ describe("bag-actions.ts resilience and atomic compound thaws", () => {
     });
   });
 
-  it("unlocks menu button and restores original label on rejected compound thaw", async () => {
+  it("unlocks menu button and restores original label on rejected thaw", async () => {
     rawActions.bags.thaw = vi.fn().mockRejectedValue(new TypeError("NetworkError"));
     rawActions.bags.update = vi.fn();
 
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.dataset.bagAction = "thaw-empty";
+    btn.dataset.bagAction = "thaw";
     btn.dataset.id = "42";
     btn.dataset.prevState = "frozen";
     btn.dataset.bagName = "Worka";
-    btn.textContent = "Thaw and finish";
+    btn.textContent = "Thaw";
     document.body.appendChild(btn);
 
     btn.click();
@@ -131,44 +131,8 @@ describe("bag-actions.ts resilience and atomic compound thaws", () => {
     await vi.waitFor(() => {
       expect(btn.disabled).toBe(false);
       expect(btn.hasAttribute("aria-busy")).toBe(false);
-      expect(btn.textContent).toBe("Thaw and finish");
+      expect(btn.textContent).toBe("Thaw");
       expect(document.querySelector("[data-toast]")?.textContent).toContain(NETWORK_ERROR);
-    });
-    expect(rawActions.bags.update).not.toHaveBeenCalled();
-  });
-
-  it("calls atomic actions.bags.thaw with target state and queues undo restore metadata", async () => {
-    vi.spyOn(location, "reload").mockImplementation(() => {});
-    rawActions.bags.thaw = vi.fn().mockResolvedValue({
-      data: {
-        id: 42,
-        state: "empty",
-        opened_on: null,
-        emptied_on: "2026-12-10",
-        previous: { state: "sealed", opened_on: null, emptied_on: null },
-      },
-    });
-    rawActions.bags.update = vi.fn();
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.dataset.bagAction = "thaw-empty";
-    btn.dataset.id = "42";
-    btn.dataset.prevState = "frozen";
-    btn.dataset.bagName = "Worka";
-    btn.textContent = "Thaw and finish";
-    document.body.appendChild(btn);
-
-    btn.click();
-
-    await vi.waitFor(() => {
-      expect(rawActions.bags.thaw).toHaveBeenCalledWith(expect.objectContaining({ id: 42, state: "empty" }));
-      const queued = JSON.parse(sessionStorage.getItem("offroast-toast") ?? "null");
-      expect(queued?.undo).toEqual({
-        type: "freeze",
-        id: 42,
-        restore: { state: "sealed", opened_on: null, emptied_on: null },
-      });
     });
     expect(rawActions.bags.update).not.toHaveBeenCalled();
   });

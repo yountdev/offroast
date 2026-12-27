@@ -1,12 +1,11 @@
 import type { BagLifecycleAction } from "../shared/bag-menu";
 import type { BagState } from "../shared/rest";
 import { actions } from "./client";
-import { type ToastSpec, type ToastTone, type UndoSpec, undoState } from "./toast";
+import { type ToastSpec, type ToastTone, type UndoSpec } from "./toast";
 import { upperFirst } from "./ui";
 
 const ACTION_VERB: Record<string, string> = {
   thaw: "thawed",
-  "thaw-empty": "thawed and marked empty",
   freeze: "frozen",
   seal: "marked sealed",
   open: "opened",
@@ -83,24 +82,6 @@ export async function runBagTransition(input: BagTransitionInput): Promise<BagTr
         message: upperFirst(`${subject}thawed.`),
         tone: stateToastTone(res.data?.state),
         undo: { type: "freeze", id },
-      },
-    };
-  }
-
-  if (action === "thaw-empty") {
-    const thawed = await actions.bags.thaw({ id, today, state: "empty" });
-    if (thawed.error) return { error: thawed.error };
-    const previous = thawed.data?.previous;
-    const undo: UndoSpec = {
-      type: "freeze",
-      id,
-      ...(previous && { restore: undoState(previous) }),
-    };
-    return {
-      toast: {
-        message: upperFirst(`${subject}${ACTION_VERB[action]}.`),
-        tone: "muted",
-        undo,
       },
     };
   }

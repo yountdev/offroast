@@ -299,7 +299,7 @@
       <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
         <Icon name="note-pencil" size={16} /> Add note
       </button>
-      <a class="btn btn-small btn-quiet no-underline" href={route(`/bags/${bag.id}/edit`)}>
+      <a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
         <Icon name="pencil-simple" size={16} /> Edit
       </a>
       {#if menuItems.length > 0}

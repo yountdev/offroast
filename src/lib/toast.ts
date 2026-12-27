@@ -15,16 +15,6 @@ export type UndoSpec =
   | { type: "thaw"; id: number }
   | { type: "freeze"; id: number; doses?: boolean; restore?: UndoState };
 
-/** The state and dates to put back on undo, from a bag as it was before the change. */
-export function undoState(bag: {
-  state: string;
-  opened_on: string | null;
-  emptied_on: string | null;
-}): UndoState | undefined {
-  if (bag.state !== "sealed" && bag.state !== "open" && bag.state !== "empty") return undefined;
-  return { state: bag.state, opened_on: bag.opened_on, emptied_on: bag.emptied_on };
-}
-
 async function runUndo(undo: UndoSpec, today: string): Promise<{ error?: { message: string } }> {
   if (undo.type === "thaw") return actions.bags.thaw({ id: undo.id, today });
   if (undo.type === "state") {

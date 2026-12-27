@@ -82,12 +82,6 @@ describe("header actions and overflow menu", () => {
     }> = [
       { bag: bag({ state: "sealed" }), primary: "Open bag", menuLabels: ["Freeze", "Mark empty"], controlCount: 4 },
       {
-        bag: frozenFrom("sealed"),
-        primary: "Thaw",
-        menuLabels: ["Thaw & finish"],
-        controlCount: 4,
-      },
-      {
         bag: bag({ state: "open" }),
         primary: null,
         menuLabels: ["Mark sealed", "Freeze bag", "Freeze doses", "Mark empty"],
@@ -135,6 +129,13 @@ describe("header actions and overflow menu", () => {
       expect(container.querySelectorAll('[role="menu"]')).toHaveLength(1);
       cleanup();
     }
+  });
+
+  it("offers only Thaw for a frozen bag, with no empty menu", () => {
+    const { container } = setup(frozenFrom("sealed"));
+    const row = screen.getByRole("button", { name: "Thaw" }).parentElement!;
+    expect([...row.children].map((el) => el.textContent?.trim())).toEqual(["Thaw", "Add note", "Edit"]);
+    expect(container.querySelector('[role="menu"]')).toBeNull();
   });
 
   it("supports keyboard navigation and restores focus on Escape and close", async () => {
@@ -207,31 +208,6 @@ describe("lifecycle transitions, tones, and undo", () => {
       expect(queued()).toEqual({ message: "Kamwangi AA thawed.", tone, undo: { type: "freeze", id: 1 } }),
     );
     expect(actions.bags.thaw).toHaveBeenCalledExactlyOnceWith({ id: 1, today: "2026-12-10" });
-    expect(actions.bags.update).not.toHaveBeenCalled();
-  });
-
-  it("thaws and finishes a frozen bag with muted empty tone and restore undo", async () => {
-    sessionStorage.clear();
-    vi.spyOn(location, "reload").mockImplementation(() => {});
-    actions.bags.thaw = vi
-      .fn()
-      .mockResolvedValue({ data: { previous: { state: "open", opened_on: "2026-11-20", emptied_on: null } } });
-    actions.bags.update = vi.fn().mockResolvedValue({ data: {} });
-    setup(frozenFrom("open", { opened_on: "2026-11-20" }));
-
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Thaw & finish" }));
-    await vi.waitFor(() =>
-      expect(queued()).toEqual({
-        message: "Kamwangi AA thawed and marked empty.",
-        tone: "muted",
-        undo: {
-          type: "freeze",
-          id: 1,
-          restore: { state: "open", opened_on: "2026-11-20", emptied_on: null },
-        },
-      }),
-    );
-    expect(actions.bags.thaw).toHaveBeenCalledExactlyOnceWith({ id: 1, today: "2026-12-10", state: "empty" });
     expect(actions.bags.update).not.toHaveBeenCalled();
   });
 
