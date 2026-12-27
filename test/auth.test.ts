@@ -14,7 +14,8 @@ import {
   deletePasskey,
   NAMED_SINCE,
   passkeyAccount,
-  passkeyRenameCode,
+  passkeyRenameCodeFromId,
+  passkeyRenameQuery,
   registerPasskey,
   registrationOptions,
   renameCode,
@@ -23,7 +24,7 @@ import {
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
-import { emailPurpose, hashInvite, OWNER_ID, userForEmail, type VerifiedEmail } from "../src/lib/auth/users";
+import { emailPurpose, hashInvite, OWNER_ID, resolveUserForEmail, type VerifiedEmail } from "../src/lib/auth/users";
 import { getSettings } from "../src/lib/db/stats";
 import { loadQueue } from "../src/views/Queue";
 import { loadStats } from "../src/views/Stats";
@@ -92,7 +93,7 @@ describe("who gets an email", () => {
     await ask("  Owner@Example.COM ");
     expect(send).toHaveBeenCalledOnce();
     expect(send.mock.calls[0][0]).toMatchObject({ to: OWNER, subject: "Sign in to Off Roast" });
-    expect(await userForEmail(db(), await follow())).toBe(OWNER_ID);
+    expect((await resolveUserForEmail(db(), await follow()))?.id).toBe(OWNER_ID);
   });
 
   test.each(["closed", "invite"])("not a stranger while signup is %s", async (value) => {
@@ -135,7 +136,7 @@ describe("creating an account", () => {
     await ask("New@Example.com");
     expect(send.mock.calls[0][0]).toMatchObject({ to: NEW, subject: "Finish creating your Off Roast account" });
     expect(await users()).toBe(1);
-    const id = (await userForEmail(db(), await follow(), "Europe/Paris"))!;
+    const id = (await resolveUserForEmail(db(), await follow(), "Europe/Paris"))!.id;
     expect(id).toBeGreaterThan(OWNER_ID);
     const row = await db()
       .prepare("SELECT time_zone, length(webauthn_user_id) AS n FROM users WHERE id = ?")
@@ -148,20 +149,20 @@ describe("creating an account", () => {
 
     await ask(NEW);
     expect(send.mock.calls.at(-1)![0].subject).toBe("Sign in to Off Roast");
-    expect(await userForEmail(db(), await follow())).toBe(id);
+    expect((await resolveUserForEmail(db(), await follow()))?.id).toBe(id);
   });
 
   test("not if signup closed after the email went out", async () => {
     await mode("open");
     await ask(NEW);
     await mode("closed");
-    expect(await userForEmail(db(), await follow())).toBeNull();
+    expect(await resolveUserForEmail(db(), await follow())).toBeNull();
     expect(await users()).toBe(1);
   });
 
   test("a sign-in token can't create one", async () => {
     await mode("open");
-    expect(await userForEmail(db(), { email: NEW, purpose: "signin", inviteHash: null })).toBeNull();
+    expect(await resolveUserForEmail(db(), { email: NEW, purpose: "signin", inviteHash: null })).toBeNull();
   });
 
   test("an invite is spent once, when the account is made", async () => {
@@ -173,8 +174,8 @@ describe("creating an account", () => {
     const inviteHash = await hashInvite("ABCD-2345");
     const signup = (email: string): VerifiedEmail => ({ email, purpose: "signup", inviteHash });
     const made = await Promise.all([
-      userForEmail(db(), signup(NEW), undefined, T0),
-      userForEmail(db(), signup("second@example.com"), undefined, T0),
+      resolveUserForEmail(db(), signup(NEW), undefined, T0),
+      resolveUserForEmail(db(), signup("second@example.com"), undefined, T0),
     ]);
     expect(made.filter(Boolean)).toHaveLength(1);
     expect(await db().prepare("SELECT uses FROM invites").first("uses")).toBe(1);
@@ -213,7 +214,7 @@ test("parallel guesses still lock a code after 5 tries", async () => {
 describe("passkeys", () => {
   const addUser = async () => {
     await mode("open");
-    return (await userForEmail(db(), { email: NEW, purpose: "signup", inviteHash: null }))!;
+    return (await resolveUserForEmail(db(), { email: NEW, purpose: "signup", inviteHash: null }))!.id;
   };
 
   test("sign in only the user who added them", async () => {
@@ -290,16 +291,20 @@ describe("passkeys", () => {
         await registerPasskey(db(), rp, authenticator(rp.rpID, ORIGIN).register(challenge), "x", user, now),
       ).not.toBeNull();
     };
-    expect(await passkeyRenameCode(db(), OWNER_ID)).toBeNull();
+    const renameCodeFor = async (user: number) => {
+      const row = await passkeyRenameQuery(db(), user).first<{ webauthn_user_id: ArrayBuffer }>();
+      return passkeyRenameCodeFromId(row?.webauthn_user_id);
+    };
+    expect(await renameCodeFor(OWNER_ID)).toBeNull();
     await add(OWNER_ID, NAMED_SINCE);
-    expect(await passkeyRenameCode(db(), OWNER_ID)).toBeNull();
+    expect(await renameCodeFor(OWNER_ID)).toBeNull();
     await add(OWNER_ID, "2026-12-23T11:00:00.000Z");
     const { code, name, userId } = await passkeyAccount(db(), OWNER_ID);
-    expect(await passkeyRenameCode(db(), OWNER_ID)).toBe(code);
+    expect(await renameCodeFor(OWNER_ID)).toBe(code);
     expect(code).toMatch(/^[\w-]{16}$/);
     expect(code).not.toContain(userId);
     expect(code).not.toContain(name.slice(-4));
-    expect(await passkeyRenameCode(db(), other)).toBeNull();
+    expect(await renameCodeFor(other)).toBeNull();
     expect((await passkeyAccount(db(), other)).code).not.toBe(code);
   });
 
@@ -327,7 +332,7 @@ describe("passkeys", () => {
 
 test("signing out other devices leaves this one and other users alone", async () => {
   await mode("open");
-  const other = (await userForEmail(db(), { email: NEW, purpose: "signup", inviteHash: null }))!;
+  const other = (await resolveUserForEmail(db(), { email: NEW, purpose: "signup", inviteHash: null }))!.id;
   const read = (token: string) =>
     readBearerSession(db(), new Request(ORIGIN, { headers: { Authorization: `Bearer ${token}` } }));
   const [here, there, theirs] = await Promise.all(

@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import init from "sql.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, getBag, listBags, updateBag } from "../src/lib/db/bags";
+import { createBag, getBag, listBags, updateBagForAction } from "../src/lib/db/bags";
 import { changesSince } from "../src/lib/db/changes";
 import { mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
 import { deleteBag, listDeletedBags, restoreBag } from "../src/lib/db/trash";
@@ -44,7 +44,7 @@ describe("tasting note order", () => {
     await new Promise((done) => setTimeout(done, 5));
     const { cursor } = await changesSince(db(), OWNER_ID, null);
     await new Promise((done) => setTimeout(done, 5));
-    await updateBag(db(), OWNER_ID, { id: bag.id, tasting_notes: ["Jasmine", "Plum", "Apple"] }, TODAY);
+    await updateBagForAction(db(), OWNER_ID, { id: bag.id, tasting_notes: ["Jasmine", "Plum", "Apple"] }, TODAY);
     expect(await notes(bag.id)).toEqual(["Jasmine", "Plum", "Apple"]);
     const { changes, deleted } = await changesSince(db(), OWNER_ID, cursor);
     const name = new Map(bag.tasting_notes.map((t) => [t.id, t.name]));

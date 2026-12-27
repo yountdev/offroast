@@ -111,11 +111,3 @@ export async function resolveUserForEmail(
   const user = await findUserByEmail(db, verified.email);
   return user ? { id: user.id, created: inserted.meta.changes === 1 } : null;
 }
-
-/** @internal */
-export const userForEmail = async (
-  db: D1Database,
-  verified: VerifiedEmail,
-  timeZone?: string,
-  now = Date.now(),
-): Promise<number | null> => (await resolveUserForEmail(db, verified, timeZone, now))?.id ?? null;

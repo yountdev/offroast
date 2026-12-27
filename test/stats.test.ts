@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag, freezeBag, loadCollection, thawBag, updateBag } from "../src/lib/db/bags";
-import { getStats, getTagStats, rewindAvailable, updateSettings } from "../src/lib/db/stats";
+import { createBag, freezeBag, loadCollection, thawBag, updateBagForAction } from "../src/lib/db/bags";
+import { getStats, rewindAvailable, updateSettings } from "../src/lib/db/stats";
 import { summarizeOpening } from "../src/lib/opening";
-import { isRewindSeason, pastRewindYears } from "../src/lib/rewind";
+import { bagYear, isRewindSeason } from "../src/lib/rewind";
 import { ROAST_LEVELS } from "../src/shared/rest-window";
 import { bagCreate } from "../src/shared/schemas";
 import { loadStats } from "../src/views/Stats";
@@ -63,10 +63,10 @@ describe("loadStats SQL aggregates", () => {
     });
     await freezeBag(db(), OWNER_ID, b1.id, "2024-03-05");
     await thawBag(db(), OWNER_ID, b1.id, "2024-03-10");
-    await updateBag(db(), OWNER_ID, { id: b1.id, state: "open" }, "2024-03-20");
+    await updateBagForAction(db(), OWNER_ID, { id: b1.id, state: "open" }, "2024-03-20");
     await freezeBag(db(), OWNER_ID, b1.id, "2024-03-25");
     await thawBag(db(), OWNER_ID, b1.id, "2024-03-28");
-    await updateBag(db(), OWNER_ID, { id: b1.id, state: "empty" }, "2024-04-05");
+    await updateBagForAction(db(), OWNER_ID, { id: b1.id, state: "empty" }, "2024-04-05");
 
     // 2. Finished bag from 2025 with frozen doses (doses don't pause daysOpen)
     const b2 = await add({
@@ -79,9 +79,9 @@ describe("loadStats SQL aggregates", () => {
       varietals: ["Pink Bourbon"],
       tasting_notes: ["Cherry"],
     });
-    await updateBag(db(), OWNER_ID, { id: b2.id, state: "open" }, "2025-07-15");
+    await updateBagForAction(db(), OWNER_ID, { id: b2.id, state: "open" }, "2025-07-15");
     await freezeBag(db(), OWNER_ID, b2.id, "2025-07-18", "doses");
-    await updateBag(db(), OWNER_ID, { id: b2.id, state: "empty" }, "2025-07-30");
+    await updateBagForAction(db(), OWNER_ID, { id: b2.id, state: "empty" }, "2025-07-30");
 
     // 3. Currently open bag in 2026 without roast_level
     const b3 = await add({
@@ -93,7 +93,7 @@ describe("loadStats SQL aggregates", () => {
       varietals: ["SL28"],
       tasting_notes: ["Blackcurrant"],
     });
-    await updateBag(db(), OWNER_ID, { id: b3.id, state: "open" }, "2026-05-12");
+    await updateBagForAction(db(), OWNER_ID, { id: b3.id, state: "open" }, "2026-05-12");
 
     // 4. Unopened frozen bag with no roast_date (anchor falls back to created_at in 2023)
     const b4 = await add({
@@ -114,12 +114,17 @@ describe("loadStats SQL aggregates", () => {
     for (const today of ["2026-06-01", "2026-12-10"]) {
       const actual = await loadStats(db(), OWNER_ID, today);
       const { settings, bags: allBags } = await loadCollection(db(), OWNER_ID, today, "all");
-      const expectedTagStats = await getTagStats(db(), OWNER_ID);
       const { roasters: expectedRoasters } = await getStats(db(), OWNER_ID);
       const expectedOpening = summarizeOpening(allBags);
       const inSeason = isRewindSeason(today);
       const expectedRewindOn = await rewindAvailable(db(), OWNER_ID, settings, today, allBags);
-      const expectedPastYears = expectedRewindOn && !inSeason ? pastRewindYears(allBags, today) : [];
+      const currentYear = Number(today.slice(0, 4));
+      const expectedPastYears =
+        expectedRewindOn && !inSeason
+          ? [...new Set(allBags.map(bagYear).filter((y): y is number => y !== null && y < currentYear))].sort(
+              (a, b) => b - a,
+            )
+          : [];
 
       expect(actual.totalBags).toBe(allBags.length);
       expect(actual.stateCounts).toEqual({
@@ -137,7 +142,23 @@ describe("loadStats SQL aggregates", () => {
       expect(actual.opening).toEqual({ rest: expectedOpening.rest, finish: expectedOpening.finish });
       expect(actual.opening.rest).not.toBeNull();
       expect(actual.opening.finish).not.toBeNull();
-      expect(actual.stats).toEqual(expectedTagStats);
+      expect(actual.stats.origins.map(({ name, bags }) => ({ name, bags }))).toEqual([
+        { name: "Colombia", bags: 1 },
+        { name: "Ethiopia", bags: 1 },
+        { name: "Kenya", bags: 1 },
+      ]);
+      expect(actual.stats.processes.map(({ name, bags }) => ({ name, bags }))).toEqual([
+        { name: "Washed", bags: 2 },
+        { name: "Anaerobic", bags: 1 },
+        { name: "Natural", bags: 1 },
+      ]);
+      expect(actual.stats.varieties.map(({ name, bags }) => ({ name, bags }))).toEqual([
+        { name: "Heirloom", bags: 1 },
+        { name: "Pink Bourbon", bags: 1 },
+        { name: "SL28", bags: 1 },
+      ]);
+      expect(actual.stats.unclassifiedNotes).toEqual([]);
+      expect(actual.stats.families.map((f) => ({ family: f.family, bags: f.bags }))).toHaveLength(5);
       expect(actual.roasters).toEqual(expectedRoasters);
       expect(actual.showRewind).toBe(expectedRewindOn && inSeason);
       expect(actual.pastYears).toEqual(expectedPastYears);
@@ -247,11 +268,9 @@ describe("loadStats SQL aggregates", () => {
     );
 
     const page = await loadStats(db(), OWNER_ID, "2026-12-10");
-    const tagStats = await getTagStats(db(), OWNER_ID);
 
     expect(page.totalBags).toBe(2);
     expect(page.processingBagCount).toBe(2);
-    expect(page.stats).toEqual(tagStats);
     expect(page.stats.regions).toEqual([
       { name: "Loja", origin_id: expect.any(Number), origin: "Ecuador", bags: 2, label: "Loja" },
     ]);

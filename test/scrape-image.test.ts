@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractImageUrl, isSafePublicUrl } from "../src/lib/scrape-image";
+import { extractImageUrls, isSafePublicUrl } from "../src/lib/scrape-image";
 
 describe("scrape-image", () => {
   it("extracts og:image, twitter:image, and JSON-LD product images in priority order", () => {
@@ -9,14 +9,16 @@ describe("scrape-image", () => {
         <meta content="/img/bag.webp?v=1&amp;w=800" property="og:image" />
       </head></html>
     `;
-    expect(extractImageUrl(html, "https://roaster.example.com/products/suke")).toBe(
+    expect(extractImageUrls(html, "https://roaster.example.com/products/suke")[0] ?? null).toBe(
       "https://roaster.example.com/img/bag.webp?v=1&w=800",
     );
 
     const ldOnly = `
       <script type="application/ld+json">{"@type":"Product","image":["https://cdn.example.com/prod.png"]}</script>
     `;
-    expect(extractImageUrl(ldOnly, "https://roaster.example.com/p")).toBe("https://cdn.example.com/prod.png");
+    expect(extractImageUrls(ldOnly, "https://roaster.example.com/p")[0] ?? null).toBe(
+      "https://cdn.example.com/prod.png",
+    );
   });
 
   it("blocks local and private network URLs", () => {

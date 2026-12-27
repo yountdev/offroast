@@ -306,53 +306,6 @@ function buildRegionsAndProducers(
   return { regions, producers };
 }
 
-function tagStatsStatements(db: D1Database, userId: number): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        `SELECT o.id, o.name, count(b.id) AS bags
-           FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
-          WHERE o.user_id = ?
-          GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
-      )
-      .bind(userId),
-    allTagStatsStatement(db, userId, false),
-    db
-      .prepare(
-        `SELECT region, origin_id, producer FROM bags
-          WHERE user_id = ? AND (region IS NOT NULL OR producer IS NOT NULL)`,
-      )
-      .bind(userId),
-  ];
-}
-
-function buildTagStats([originsRes, tagsRes, textRes]: D1Result[]): TagStats {
-  const origins = originsRes.results as unknown as NamedCount[];
-  const originById = new Map(origins.map((o) => [o.id, o.name]));
-  const { processes, varieties, families, unclassifiedNotes } = parseTagStatRows(
-    tagsRes.results as unknown as TagStatRow[],
-  );
-  const { regions, producers } = buildRegionsAndProducers(
-    textRes.results as unknown as { region: string | null; origin_id: number | null; producer: string | null }[],
-    originById,
-  );
-
-  return {
-    origins,
-    regions,
-    producers,
-    processes,
-    varieties,
-    families,
-    unclassifiedNotes,
-  };
-}
-
-/** @internal */
-export async function getTagStats(db: D1Database, userId: number): Promise<TagStats> {
-  return buildTagStats(await db.batch(tagStatsStatements(db, userId)));
-}
-
 function roasterStatsStatement(db: D1Database, userId: number): D1PreparedStatement {
   return db
     .prepare(

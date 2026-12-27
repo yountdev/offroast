@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { createBag, updateBag } from "../src/lib/db/bags";
+import { createBag, updateBagForAction } from "../src/lib/db/bags";
 import { buildExport } from "../src/lib/db/export";
 import { listOptions } from "../src/lib/db/options";
-import { getTagStats } from "../src/lib/db/stats";
 import { bagCreate } from "../src/shared/schemas";
+import { loadStats } from "../src/views/Stats";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 
@@ -26,7 +26,7 @@ it("saves, edits and clears region, producer and farm", async () => {
   const bag = await add({ origin: "Ecuador", region: " Loja ", producer: "Juan Peña", farm: "Hacienda La Papaya" });
   expect(bag).toMatchObject({ region: "Loja", producer: "Juan Peña", farm: "Hacienda La Papaya" });
 
-  const edited = await updateBag(db(), OWNER_ID, { id: bag.id, farm: "Yacuri", region: null }, TODAY);
+  const { bag: edited } = await updateBagForAction(db(), OWNER_ID, { id: bag.id, farm: "Yacuri", region: null }, TODAY);
   expect(edited).toMatchObject({ region: null, producer: "Juan Peña", farm: "Yacuri" });
   expect((await add({})).producer).toBeNull();
 });
@@ -58,7 +58,7 @@ it("counts regions and producers for stats and includes them in exports", async 
   await add({ origin: "Honduras", region: "Santa Barbara" });
   await add({ origin: "Colombia", region: "santa barbara" });
 
-  const stats = await getTagStats(db(), OWNER_ID);
+  const { stats } = await loadStats(db(), OWNER_ID, TODAY);
   expect(stats.regions.map(({ name, origin, bags, label }) => [name, origin, bags, label])).toEqual([
     ["Kirinyaga", "Kenya", 2, "Kirinyaga"],
     ["Nyeri", "Kenya", 1, "Nyeri"],

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createBag, getBag, updateBag } from "../src/lib/db/bags";
+import { createBag, getBag, updateBagForAction } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import {
   bagPrice,
@@ -144,11 +144,16 @@ describe("price tracking", () => {
   it("moves a bag between orders and out of them", async () => {
     const bag = await add({ order: newOrder({ seller: "Onyx", total_cents: 2500 }) });
     const first = bag.order_id!;
-    await updateBag(db(), OWNER_ID, { id: bag.id, order: newOrder({ seller: "Onyx", total_cents: 3000 }) }, TODAY);
+    await updateBagForAction(
+      db(),
+      OWNER_ID,
+      { id: bag.id, order: newOrder({ seller: "Onyx", total_cents: 3000 }) },
+      TODAY,
+    );
     const moved = await getBag(db(), OWNER_ID, bag.id, TODAY);
     expect(moved.order_id).not.toBe(first);
     expect((await getOrder(db(), OWNER_ID, first))!.bags).toHaveLength(0);
-    await updateBag(db(), OWNER_ID, { id: bag.id, order: { kind: "none" }, item_cents: null }, TODAY);
+    await updateBagForAction(db(), OWNER_ID, { id: bag.id, order: { kind: "none" }, item_cents: null }, TODAY);
     expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).order_id).toBeNull();
     expect((await listOrders(db(), OWNER_ID)).map((o) => o.summary)).toEqual(["No bags, $30", "No bags, $25"]);
   });

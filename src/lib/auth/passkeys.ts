@@ -88,12 +88,6 @@ export async function passkeyRenameCodeFromId(
   return renameCode(userIdText, name);
 }
 
-/** @internal The account's code if any of its passkeys may need renaming, otherwise null. */
-export async function passkeyRenameCode(db: D1Database, userId: number): Promise<string | null> {
-  const row = await passkeyRenameQuery(db, userId).first<{ webauthn_user_id: ArrayBuffer }>();
-  return passkeyRenameCodeFromId(row?.webauthn_user_id);
-}
-
 async function saveChallenge(
   db: D1Database,
   kind: ChallengeKind,

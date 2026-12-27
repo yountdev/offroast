@@ -60,13 +60,8 @@ export function planReminders(
   return out;
 }
 
-/** @internal */
-export function alertsFor(reminders: readonly Reminder[]): ApnsAlert[] {
-  return plannedAlerts(reminders).map((p) => p.alert);
-}
-
 /** Each alert with the reminders it carries, so only delivered ones are recorded. */
-function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; covers: readonly Reminder[] }[] {
+export function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; covers: readonly Reminder[] }[] {
   if (reminders.length > SUMMARY_AFTER) {
     const alert = {
       title: `Rest updates for ${reminders.length} bags`,
