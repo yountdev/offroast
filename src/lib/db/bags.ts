@@ -1,4 +1,5 @@
 import { bagTitle, hasBagIdentity, type BagTitleFields } from "../../shared/bag-title";
+import { compareBaseText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, restDays, type BagState, type FreezeMode } from "../../shared/rest";
 import { parseRestConfig, restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-window";
 import { noteFamily } from "../../shared/note-families";
@@ -236,12 +237,16 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
     };
   });
 
-  bags.sort(
-    (a, b) =>
-      (b.days_rested ?? -Infinity) - (a.days_rested ?? -Infinity) ||
-      bagTitle(a, coffeeNameOn).localeCompare(bagTitle(b, coffeeNameOn), undefined, { sensitivity: "base" }) ||
-      a.id - b.id,
-  );
+  if (bags.length > 1) {
+    const keyed = bags.map((bag) => ({ bag, title: bagTitle(bag, coffeeNameOn) }));
+    keyed.sort(
+      (a, b) =>
+        (b.bag.days_rested ?? -Infinity) - (a.bag.days_rested ?? -Infinity) ||
+        compareBaseText(a.title, b.title) ||
+        a.bag.id - b.bag.id,
+    );
+    return { bags: keyed.map((entry) => entry.bag), settings, restConfig };
+  }
   return { bags, settings, restConfig };
 }
 
@@ -252,9 +257,28 @@ export function compareByRoastDate(
 ): number {
   return (
     (b.roast_date ?? "").localeCompare(a.roast_date ?? "") ||
-    bagTitle(a, coffeeNameEnabled).localeCompare(bagTitle(b, coffeeNameEnabled), undefined, { sensitivity: "base" }) ||
+    compareBaseText(bagTitle(a, coffeeNameEnabled), bagTitle(b, coffeeNameEnabled)) ||
     a.id - b.id
   );
+}
+
+export function sortByRoastDate<T extends Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields>(
+  bags: readonly T[],
+  coffeeNameEnabled = true,
+): T[] {
+  if (bags.length <= 1) return [...bags];
+  const keyed = bags.map((bag) => ({
+    bag,
+    roastDate: bag.roast_date ?? "",
+    title: bagTitle(bag, coffeeNameEnabled),
+  }));
+  keyed.sort(
+    (a, b) =>
+      b.roastDate.localeCompare(a.roastDate) ||
+      compareBaseText(a.title, b.title) ||
+      a.bag.id - b.bag.id,
+  );
+  return keyed.map((entry) => entry.bag);
 }
 
 export function loadCollection(db: D1Database, userId: number, today: string, scope: "all" | "onHand" | { id: number }) {

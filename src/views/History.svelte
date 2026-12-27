@@ -4,12 +4,12 @@
   import BagList from "../components/bags/BagList.svelte";
   import RestLegend from "../components/bags/RestLegend.svelte";
   import SearchField from "../components/SearchField.svelte";
-  import { compareByRoastDate, type Bag } from "../lib/db/bags";
+  import { sortByRoastDate, type Bag } from "../lib/db/bags";
   import { composedBagTitle } from "../shared/bag-title";
   import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../shared/rest-window";
   import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, readFamily } from "../shared/enums";
-  import { sameText } from "../shared/text-values";
+  import { compareBaseText, sameText } from "../shared/text-values";
   import type { loadHistory } from "./History";
   export let data: Awaited<ReturnType<typeof loadHistory>>;
   const { all, options, settings, inNotes } = data;
@@ -49,8 +49,8 @@
     b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
     inNotes.has(b.id);
 
-  const bags = all
-    .filter(
+  const bags = sortByRoastDate(
+    all.filter(
       (b) =>
         matchesQuery(b) &&
         (!state || b.state === state) &&
@@ -62,13 +62,14 @@
         (!region || sameText(b.region, region)) &&
         (!producer || sameText(b.producer, producer)) &&
         tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
-    )
-    .sort((a, b) => compareByRoastDate(a, b, settings.coffee_name_enabled));
+    ),
+    settings.coffee_name_enabled,
+  );
   const secondaryCount = [caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length;
   const textChoices = (values: { name: string }[], current: string | null) => {
     const names = [...new Map(values.map((v) => [v.name.toLocaleLowerCase(), v.name])).values()];
     if (current && !names.some((n) => sameText(n, current))) names.push(current);
-    return names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    return names.sort(compareBaseText);
   };
   const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
   const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
