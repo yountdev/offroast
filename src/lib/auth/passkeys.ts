@@ -123,6 +123,11 @@ async function takeChallenge(
   return result.meta.changes === 1;
 }
 
+export async function hasPasskey(db: D1Database, userId: number): Promise<boolean> {
+  const row = await db.prepare("SELECT 1 FROM passkeys WHERE user_id = ? LIMIT 1").bind(userId).first();
+  return row !== null;
+}
+
 export async function listPasskeys(db: D1Database, userId: number): Promise<PasskeySummary[]> {
   const { results } = await db
     .prepare("SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at")

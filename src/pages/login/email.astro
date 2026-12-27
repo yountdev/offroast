@@ -29,7 +29,7 @@ if (Astro.request.method === "POST") {
     await createSession(env.DB, Astro.cookies, resolved.id, "email", device);
     await recordEvent(env.DB, resolved.id, "signin_email", device);
     if (resolved.created) waitUntil(notifyNewMember(env));
-    return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
+    return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/", 303);
   }
 } else if (preview) {
   view = preview.emailLink === "code" ? "other-browser" : preview.emailLink;

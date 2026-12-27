@@ -1,6 +1,8 @@
 <script lang="ts">
   import { actions } from "astro:actions";
+  import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
+  import { queueToast } from "../lib/toast";
 
   export type EmailLinkView = "checking" | "sign-in" | "other-browser" | "expired" | "missing" | "refused";
 
@@ -97,6 +99,15 @@
         return;
       }
       notifyTabs();
+      if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
+        queueToast({
+          id: "suggest-passkey",
+          message: "Signed in",
+          description: "Skip the email next time.",
+          tone: "default",
+          link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
+        });
+      }
       window.location.assign(result.data.redirect);
     } catch {
       error = "The connection dropped. Try again.";
