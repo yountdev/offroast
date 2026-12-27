@@ -10,6 +10,7 @@ import ConfirmIdentity from "../../components/account/ConfirmIdentity.svelte";
 import DeleteAccount from "../../components/account/DeleteAccount.svelte";
 import DeletedBags from "../../components/account/DeletedBags.svelte";
 import Devices from "../../components/account/Devices.svelte";
+import ImportDemoBags from "../../components/account/ImportDemoBags.svelte";
 import Profile from "../../components/account/Profile.svelte";
 import { accountOverview } from "../../lib/auth/account";
 import type { SecurityEvent } from "../../lib/auth/events";
@@ -66,6 +67,7 @@ const EVENTS: Record<SecurityEvent, string> = {
   <section id="export" class="settings-section">
     <h2>Data</h2>
     <ExportData client:visible today={todayIn(timeZone)} />
+    <ImportDemoBags client:visible />
   </section>
 
   <section id="deleted" class="settings-section">

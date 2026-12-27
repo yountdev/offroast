@@ -48,6 +48,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("keeps action buttons enabled immediately while storage check is pending", async () => {
+  readAddedBags.mockImplementation(() => new Promise(() => {}));
+
+  render(Welcome);
+  const user = userEvent.setup();
+  const passkeyButton = screen.getByRole("button", { name: "Add a passkey" });
+  const skipButton = screen.getByRole("button", { name: "Not now" });
+  expect((passkeyButton as HTMLButtonElement).disabled).toBe(false);
+  expect((skipButton as HTMLButtonElement).disabled).toBe(false);
+
+  await user.click(skipButton);
+  expect(assign).toHaveBeenCalledWith("/");
+});
+
+it("pre-checks demo bag import, shows the excluded-data note, and lets users opt out", async () => {
+  readAddedBags.mockResolvedValue(makeBags(2, false));
+
+  render(Welcome);
+  const user = userEvent.setup();
+  const checkbox = (await screen.findByRole("checkbox")) as HTMLInputElement;
+  expect(checkbox.checked).toBe(true);
+  expect(screen.getByText("Orders, prices and demo settings stay behind.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy bags and add a passkey" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy bags only" })).toBeTruthy();
+
+  await user.click(checkbox);
+  expect(checkbox.checked).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Add a passkey" }));
+  expect(importDemoBags).not.toHaveBeenCalled();
+  expect(assign).toHaveBeenCalledWith("/settings/account?from=email#passkeys");
+});
+
 it("uploads demo photos with bounded concurrency of 4 and updates live progress", async () => {
   const total = 10;
   readAddedBags.mockResolvedValue(makeBags(total, true));
@@ -69,8 +101,8 @@ it("uploads demo photos with bounded concurrency of 4 and updates live progress"
 
   render(Welcome);
   const user = userEvent.setup();
-  const checkbox = await screen.findByRole("checkbox");
-  await user.click(checkbox);
+  const checkbox = (await screen.findByRole("checkbox")) as HTMLInputElement;
+  expect(checkbox.checked).toBe(true);
   await user.click(screen.getByRole("button", { name: "Copy bags only" }));
 
   await waitFor(() => expect(gates).toHaveLength(4));
@@ -111,7 +143,7 @@ it("skips photo progress and redirects immediately when demo bags have no photos
 
   render(Welcome);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("checkbox"));
+  await screen.findByRole("checkbox");
   await user.click(screen.getByRole("button", { name: "Copy bags only" }));
 
   await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
@@ -119,7 +151,7 @@ it("skips photo progress and redirects immediately when demo bags have no photos
   expect(shrinkPhoto).not.toHaveBeenCalled();
 });
 
-it("reports missed photos when some uploads fail", async () => {
+it("reports missed photos and keeps the queue link when Copy bags only was chosen", async () => {
   readAddedBags.mockResolvedValue(makeBags(3, true));
   importDemoBags.mockResolvedValue({
     data: {
@@ -137,10 +169,44 @@ it("reports missed photos when some uploads fail", async () => {
 
   render(Welcome);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("checkbox"));
+  await screen.findByRole("checkbox");
   await user.click(screen.getByRole("button", { name: "Copy bags only" }));
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("a photo didn’t copy");
   expect(assign).not.toHaveBeenCalled();
+  const primary = screen.getByRole("link", { name: "See your bags" });
+  expect(primary.getAttribute("href")).toBe("/");
+  expect(screen.queryByRole("link", { name: "Add a passkey" })).toBeNull();
+});
+
+it("preserves the passkey setup primary link and quiet queue link when photo upload fails after Copy bags and add a passkey", async () => {
+  readAddedBags.mockResolvedValue(makeBags(2, true));
+  importDemoBags.mockResolvedValue({
+    data: {
+      bags: [
+        { id: 1, key: "1" },
+        { id: 2, key: "2" },
+      ],
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("err", { status: 500 })),
+  );
+
+  render(Welcome);
+  const user = userEvent.setup();
+  await screen.findByRole("checkbox");
+  await user.click(screen.getByRole("button", { name: "Copy bags and add a passkey" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("2 photos didn’t copy");
+  expect(assign).not.toHaveBeenCalled();
+  const passkeyLink = screen.getByRole("link", { name: "Add a passkey" });
+  expect(passkeyLink.getAttribute("href")).toBe("/settings/account?from=email#passkeys");
+  expect(passkeyLink.classList.contains("btn-quiet")).toBe(false);
+  const queueLink = screen.getByRole("link", { name: "See your bags" });
+  expect(queueLink.getAttribute("href")).toBe("/");
+  expect(queueLink.classList.contains("btn-quiet")).toBe(true);
 });

@@ -108,12 +108,35 @@
   function updateTitle(view: string) {
     document.title = view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
   }
+  async function syncBanner() {
+    if (preview || !store) return;
+    const banner = document.querySelector<HTMLElement>("[data-demo-banner]");
+    if (!banner) return;
+    const count =
+      (await store.db
+        .prepare(
+          "SELECT count(*) AS n FROM bags b WHERE NOT EXISTS (SELECT 1 FROM sample_bags s WHERE s.id = b.id AND s.created_at = b.created_at)",
+        )
+        .first<number>("n")) ?? 0;
+    const hasAdded = count > 0;
+    banner.toggleAttribute("data-has-added", hasAdded);
+    const privacy = banner.querySelector<HTMLElement>("[data-demo-privacy]");
+    if (privacy) privacy.hidden = hasAdded;
+    const counter = banner.querySelector<HTMLElement>("[data-demo-added-count]");
+    if (counter) {
+      counter.hidden = !hasAdded;
+      counter.textContent = `${count} ${count === 1 ? "bag" : "bags"} added`;
+    }
+    const signup = banner.querySelector<HTMLAnchorElement>("[data-demo-signup]");
+    if (signup) signup.textContent = hasAdded ? "Keep your bags" : "Create account";
+  }
   async function render(scroll = false) {
     const request = ++version;
     try {
       const next = await load(store);
       await need(modulesFor(next));
       if (request !== version) return;
+      await syncBanner();
       const swap = async () => {
         dispose();
         previewing = false;
