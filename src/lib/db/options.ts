@@ -45,7 +45,7 @@ const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Orig
 const lookupCounts = (db: D1Database, userId: number, table: LookupTable) =>
   db.prepare(
     `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""} count(b.id) AS bags FROM ${table} o
-       LEFT JOIN bags b ON b.${BAG_COLUMN[table]} = o.id
+       LEFT JOIN bags b ON b.user_id = o.user_id AND b.${BAG_COLUMN[table]} = o.id
       WHERE o.user_id = ?
       GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
   ).bind(userId);

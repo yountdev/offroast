@@ -15,7 +15,7 @@ import {
 } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
-import { getStats, updateSettings } from "../src/lib/db/stats";
+import { getStats, getTagStats, updateSettings } from "../src/lib/db/stats";
 import { getRestConfig, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
 import { bagCreate } from "../src/shared/schemas";
@@ -573,6 +573,82 @@ describe("options", () => {
     expect((await listOptions(db(), OWNER_ID)).origins).toEqual([{ id: bag.origin!.id, name: "Kenya", bags: 0 }]);
     await deleteOption(db(), OWNER_ID, { table: "origins", id: bag.origin!.id });
     expect((await listOptions(db(), OWNER_ID)).origins).toEqual([]);
+  });
+
+  it("uses bags_user_origin for origin count queries and keeps bags_roaster for roasters", async () => {
+    const plan = async (sql: string) =>
+      ((await db().prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(OWNER_ID).all<{ detail: string }>()).results ?? [])
+        .map((r) => r.detail)
+        .join("\n");
+
+    const lookupOriginsPlan = await plan(
+      `SELECT o.id, o.name, count(b.id) AS bags FROM origins o
+         LEFT JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
+        WHERE o.user_id = ?
+        GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
+    );
+    expect(lookupOriginsPlan).toMatch(/SEARCH b USING .*INDEX bags_user_origin/);
+    expect(lookupOriginsPlan).not.toMatch(/SCAN b\b/);
+
+    const tagStatsOriginsPlan = await plan(
+      `SELECT o.id, o.name, count(b.id) AS bags
+         FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
+        WHERE o.user_id = ?
+        GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
+    );
+    expect(tagStatsOriginsPlan).toMatch(/SEARCH b USING .*INDEX bags_user_origin/);
+    expect(tagStatsOriginsPlan).not.toMatch(/SCAN b\b/);
+
+    const lookupRoastersPlan = await plan(
+      `SELECT o.id, o.name, o.rest_min_days, count(b.id) AS bags FROM roasters o
+         LEFT JOIN bags b ON b.user_id = o.user_id AND b.roaster_id = o.id
+        WHERE o.user_id = ?
+        GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
+    );
+    expect(lookupRoastersPlan).toMatch(/SEARCH b USING .*INDEX bags_roaster/);
+    expect(lookupRoastersPlan).not.toMatch(/SCAN b\b/);
+  });
+
+  it("isolates origin counts across accounts with overlapping origin names and preserves zero-bag origins", async () => {
+    const OTHER_ID = 2;
+    await db()
+      .prepare("INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'other@example.com', X'02', '', '')")
+      .bind(OTHER_ID)
+      .run();
+
+    const addFor = (userId: number, fields: Record<string, unknown>) => {
+      const { today: _today, ...bag } = bagCreate.parse({ name: "Test bag", ...fields });
+      return createBag(db(), userId, bag, TODAY);
+    };
+
+    await addFor(OWNER_ID, { origin: "Kenya" });
+    await addFor(OWNER_ID, { origin: "Kenya" });
+    const cleared = await addFor(OWNER_ID, { origin: "Ethiopia" });
+    await updateBag(db(), OWNER_ID, { id: cleared.id, origin: null }, TODAY);
+
+    await addFor(OTHER_ID, { origin: "Kenya" });
+    await addFor(OTHER_ID, { origin: "Ethiopia" });
+    await addFor(OTHER_ID, { origin: "Ethiopia" });
+    await addFor(OTHER_ID, { origin: "Colombia" });
+
+    expect((await listOptions(db(), OWNER_ID)).origins.map(({ name, bags }) => ({ name, bags }))).toEqual([
+      { name: "Ethiopia", bags: 0 },
+      { name: "Kenya", bags: 2 },
+    ]);
+    expect((await listOptions(db(), OTHER_ID)).origins.map(({ name, bags }) => ({ name, bags }))).toEqual([
+      { name: "Colombia", bags: 1 },
+      { name: "Ethiopia", bags: 2 },
+      { name: "Kenya", bags: 1 },
+    ]);
+
+    expect((await getTagStats(db(), OWNER_ID)).origins.map(({ name, bags }) => ({ name, bags }))).toEqual([
+      { name: "Kenya", bags: 2 },
+    ]);
+    expect((await getTagStats(db(), OTHER_ID)).origins.map(({ name, bags }) => ({ name, bags }))).toEqual([
+      { name: "Ethiopia", bags: 2 },
+      { name: "Colombia", bags: 1 },
+      { name: "Kenya", bags: 1 },
+    ]);
   });
 });
 
