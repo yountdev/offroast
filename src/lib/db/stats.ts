@@ -152,74 +152,168 @@ export interface TagStats {
   unclassifiedNotes: TastingNoteCount[];
 }
 
-function tagStatsStatements(db: D1Database, userId: number): D1PreparedStatement[] {
-  return [
-    db.prepare(
-      `SELECT o.id, o.name, count(b.id) AS bags
-         FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
-        WHERE o.user_id = ?
-        GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
-    ).bind(userId),
-    db.prepare(
-      `SELECT t.id, t.name, count(bt.bag_id) AS bags
-         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.user_id = ? AND t.kind = 'processing'
-        GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
-    ).bind(userId),
-    db.prepare(
-      `SELECT t.id, t.name, count(bt.bag_id) AS bags
-         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.user_id = ? AND t.kind = 'varietal'
-        GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
-    ).bind(userId),
-    db.prepare(
-      `SELECT t.id, t.name, ${familySql("t.family", "t.name")} AS family, count(bt.bag_id) AS bags
-         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.user_id = ? AND t.kind = 'tasting_note'
-        GROUP BY t.id ORDER BY bags DESC, t.name COLLATE NOCASE`,
-    ).bind(userId),
-    db.prepare(
-      `SELECT ${familySql("t.family", "t.name")} AS shown, count(DISTINCT bt.bag_id) AS bags
-         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.user_id = ? AND t.kind = 'tasting_note' AND shown IS NOT NULL
-        GROUP BY shown ORDER BY bags DESC, shown`,
-    ).bind(userId),
-    db.prepare(
-      `SELECT b.region AS name, b.origin_id, o.name AS origin, count(*) AS bags FROM bags b
-         LEFT JOIN origins o ON o.id = b.origin_id
-        WHERE b.user_id = ? AND b.region IS NOT NULL GROUP BY b.region, b.origin_id ORDER BY b.region`,
-    ).bind(userId),
-    db.prepare("SELECT producer AS name, count(*) AS bags FROM bags WHERE user_id = ? AND producer IS NOT NULL GROUP BY producer ORDER BY producer").bind(userId),
-  ];
+const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/;
+
+const compareBinary = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+const foldAscii = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+const compareNoCase = (a: string, b: string) => compareBinary(foldAscii(a), foldAscii(b));
+
+interface TagStatRow {
+  id: number;
+  kind: "processing" | "varietal" | "tasting_note";
+  name: string;
+  family: Family | null;
+  bags: number;
+  bag_ids: string | null;
 }
 
-function buildTagStats([originsRes, procRes, varRes, notesRes, famBagsRes, regionsRes, producersRes]: D1Result[]): TagStats {
-  const byCount = (a: TextCount, b: TextCount) => b.bags - a.bags || byName(a, b);
-  const notes = notesRes.results as unknown as TastingNoteCount[];
-  const byFamily = Map.groupBy(notes.filter((n) => n.family !== null), (n) => n.family as Family);
-  const families: FamilyStat[] = (famBagsRes.results as unknown as { shown: Family; bags: number }[]).map((row) => ({
-    family: row.shown,
-    bags: row.bags,
-    notes: byFamily.get(row.shown) ?? [],
-  }));
+function allTagStatsStatement(db: D1Database, userId: number, includeProcessingBagIds: boolean): D1PreparedStatement {
+  const bagIdsExpr = includeProcessingBagIds
+    ? "CASE WHEN t.kind != 'varietal' THEN group_concat(bt.bag_id) END"
+    : "CASE WHEN t.kind = 'tasting_note' THEN group_concat(bt.bag_id) END";
+  return db
+    .prepare(
+      `SELECT t.id, t.kind, t.name,
+              CASE WHEN t.kind = 'tasting_note' THEN ${familySql("t.family", "t.name")} END AS family,
+              count(bt.bag_id) AS bags,
+              ${bagIdsExpr} AS bag_ids
+         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.user_id = ?
+        GROUP BY t.id
+        ORDER BY t.kind, bags DESC, t.name COLLATE NOCASE`,
+    )
+    .bind(userId);
+}
 
-  const regionRows = mergeSpellings(
-    regionsRes.results as unknown as Omit<RegionCount, "label">[],
-    (r) => String(r.origin_id ?? ""),
-  ).sort(byCount);
+function parseTagStatRows(rows: TagStatRow[]) {
+  const processes: NamedCount[] = [];
+  const varieties: NamedCount[] = [];
+  const unclassifiedNotes: TastingNoteCount[] = [];
+  const notesByFamily = new Map<Family, TastingNoteCount[]>();
+  const bagsByFamily = new Map<Family, Set<string>>();
+  const processingBagIds = new Set<string>();
+
+  for (const row of rows) {
+    if (row.kind === "processing") {
+      processes.push({ id: row.id, name: row.name, bags: row.bags });
+      if (row.bag_ids) {
+        for (const id of row.bag_ids.split(",")) processingBagIds.add(id);
+      }
+    } else if (row.kind === "varietal") {
+      varieties.push({ id: row.id, name: row.name, bags: row.bags });
+    } else {
+      const note: TastingNoteCount = { id: row.id, name: row.name, family: row.family, bags: row.bags };
+      if (row.family === null) {
+        unclassifiedNotes.push(note);
+      } else {
+        let notes = notesByFamily.get(row.family);
+        if (!notes) {
+          notes = [];
+          notesByFamily.set(row.family, notes);
+        }
+        notes.push(note);
+        let bagSet = bagsByFamily.get(row.family);
+        if (!bagSet) {
+          bagSet = new Set();
+          bagsByFamily.set(row.family, bagSet);
+        }
+        if (row.bag_ids) {
+          for (const id of row.bag_ids.split(",")) bagSet.add(id);
+        }
+      }
+    }
+  }
+
+  const families: FamilyStat[] = [...bagsByFamily.entries()]
+    .map(([family, bagSet]) => ({
+      family,
+      bags: bagSet.size,
+      notes: notesByFamily.get(family) ?? [],
+    }))
+    .sort((a, b) => b.bags - a.bags || compareBinary(a.family, b.family));
+
+  return { processes, varieties, families, unclassifiedNotes, processingBagCount: processingBagIds.size };
+}
+
+function buildRegionsAndProducers(
+  rows: { region: string | null; origin_id: number | null; producer: string | null }[],
+  originById: Map<number, string>,
+): { regions: RegionCount[]; producers: TextCount[] } {
+  const byCount = (a: TextCount, b: TextCount) => b.bags - a.bags || byName(a, b);
+  const regionCounts = new Map<string, Omit<RegionCount, "label">>();
+  const producerCounts = new Map<string, number>();
+
+  for (const row of rows) {
+    if (row.region !== null) {
+      const key = `${row.region}\u0000${row.origin_id ?? ""}`;
+      const existing = regionCounts.get(key);
+      if (existing) existing.bags += 1;
+      else {
+        regionCounts.set(key, {
+          name: row.region,
+          origin_id: row.origin_id,
+          origin: row.origin_id !== null ? (originById.get(row.origin_id) ?? null) : null,
+          bags: 1,
+        });
+      }
+    }
+    if (row.producer !== null) {
+      producerCounts.set(row.producer, (producerCounts.get(row.producer) ?? 0) + 1);
+    }
+  }
+
+  const rawRegions = [...regionCounts.values()].sort((a, b) => compareBinary(a.name, b.name));
+  const regionRows = mergeSpellings(rawRegions, (r) => String(r.origin_id ?? "")).sort(byCount);
   const regions: RegionCount[] = regionRows.map((r) => ({
     ...r,
     label: r.origin && regionRows.some((o) => o !== r && sameText(o.name, r.name)) ? `${r.name}, ${r.origin}` : r.name,
   }));
 
+  const rawProducers = [...producerCounts].map(([name, bags]) => ({ name, bags })).sort((a, b) => compareBinary(a.name, b.name));
+  const producers = mergeSpellings(rawProducers).sort(byCount);
+
+  return { regions, producers };
+}
+
+function tagStatsStatements(db: D1Database, userId: number): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        `SELECT o.id, o.name, count(b.id) AS bags
+           FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
+          WHERE o.user_id = ?
+          GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
+      )
+      .bind(userId),
+    allTagStatsStatement(db, userId, false),
+    db
+      .prepare(
+        `SELECT region, origin_id, producer FROM bags
+          WHERE user_id = ? AND (region IS NOT NULL OR producer IS NOT NULL)`,
+      )
+      .bind(userId),
+  ];
+}
+
+function buildTagStats([originsRes, tagsRes, textRes]: D1Result[]): TagStats {
+  const origins = originsRes.results as unknown as NamedCount[];
+  const originById = new Map(origins.map((o) => [o.id, o.name]));
+  const { processes, varieties, families, unclassifiedNotes } = parseTagStatRows(tagsRes.results as unknown as TagStatRow[]);
+  const { regions, producers } = buildRegionsAndProducers(
+    textRes.results as unknown as { region: string | null; origin_id: number | null; producer: string | null }[],
+    originById,
+  );
+
   return {
-    origins: originsRes.results as unknown as NamedCount[],
+    origins,
     regions,
-    producers: mergeSpellings(producersRes.results as unknown as TextCount[]).sort(byCount),
-    processes: procRes.results as unknown as NamedCount[],
-    varieties: varRes.results as unknown as NamedCount[],
+    producers,
+    processes,
+    varieties,
     families,
-    unclassifiedNotes: notes.filter((n) => n.family === null),
+    unclassifiedNotes,
   };
 }
 
@@ -280,89 +374,50 @@ export async function getStats(db: D1Database, userId: number, settingsPromise: 
   };
 }
 
-interface BagOverviewRow {
-  total: number;
-  sealed: number;
-  open: number;
-  frozen: number;
-  empty: number;
-  ultralight: number;
-  extralight: number;
-  light: number;
-  medium_light: number;
-  medium: number;
-  medium_dark: number;
-  dark: number;
-  unleveled: number;
-  first_roast: string | null;
-  anchor_years: string | null;
+interface StatsBagRow {
+  id: number;
+  state: BagState;
+  roast_level: RoastLevel | "" | null;
+  roast_date: string | null;
+  created_at: string | null;
+  opened_on: string | null;
+  emptied_on: string | null;
+  roaster_id: number | null;
+  origin_id: number | null;
+  region: string | null;
+  producer: string | null;
 }
 
-interface OpenedFreezeRow {
-  id: number;
-  roast_date: string | null;
-  opened_on: string;
-  emptied_on: string | null;
-  started_on: string | null;
+interface StatsFreezeRow {
+  bag_id: number;
+  started_on: string;
   ended_on: string | null;
   mode: FreezeMode | null;
 }
 
 export async function getStatsPage(db: D1Database, userId: number, today: string): Promise<StatsPageData> {
-  const [settingsRes, overviewRes, procBagsRes, openedRes, perRoasterRes, ...tagRes] = await db.batch([
-    db.prepare("SELECT key, value FROM settings WHERE user_id = ?").bind(userId),
+  const [settingsRes, bagsRes, roastersRes, originsRes, freezesRes, tagsRes] = await db.batch([
+    settingsQuery(db, userId),
     db
       .prepare(
-        `SELECT
-           count(*) AS total,
-           coalesce(sum(CASE WHEN state = 'sealed' THEN 1 ELSE 0 END), 0) AS sealed,
-           coalesce(sum(CASE WHEN state = 'open' THEN 1 ELSE 0 END), 0) AS open,
-           coalesce(sum(CASE WHEN state = 'frozen' THEN 1 ELSE 0 END), 0) AS frozen,
-           coalesce(sum(CASE WHEN state = 'empty' THEN 1 ELSE 0 END), 0) AS empty,
-           coalesce(sum(CASE WHEN roast_level = 'ultralight' THEN 1 ELSE 0 END), 0) AS ultralight,
-           coalesce(sum(CASE WHEN roast_level = 'extralight' THEN 1 ELSE 0 END), 0) AS extralight,
-           coalesce(sum(CASE WHEN roast_level = 'light' THEN 1 ELSE 0 END), 0) AS light,
-           coalesce(sum(CASE WHEN roast_level = 'medium_light' THEN 1 ELSE 0 END), 0) AS medium_light,
-           coalesce(sum(CASE WHEN roast_level = 'medium' THEN 1 ELSE 0 END), 0) AS medium,
-           coalesce(sum(CASE WHEN roast_level = 'medium_dark' THEN 1 ELSE 0 END), 0) AS medium_dark,
-           coalesce(sum(CASE WHEN roast_level = 'dark' THEN 1 ELSE 0 END), 0) AS dark,
-           coalesce(sum(CASE WHEN roast_level IS NULL OR roast_level = '' THEN 1 ELSE 0 END), 0) AS unleveled,
-           min(CASE WHEN roast_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN roast_date END) AS first_roast,
-           group_concat(DISTINCT CASE
-             WHEN roast_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN substr(roast_date, 1, 4)
-             WHEN created_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN substr(created_at, 1, 4)
-           END) AS anchor_years
-         FROM bags
-         WHERE user_id = ?`,
+        `SELECT id, state, roast_level, roast_date, created_at, opened_on, emptied_on, roaster_id, origin_id, region, producer
+           FROM bags
+          WHERE user_id = ?`,
       )
       .bind(userId),
-    db
-      .prepare(
-        `SELECT count(DISTINCT bt.bag_id) AS n
-           FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-          WHERE t.user_id = ? AND t.kind = 'processing'`,
-      )
-      .bind(userId),
-    db
-      .prepare(
-        `SELECT b.id, b.roast_date, b.opened_on, b.emptied_on,
-                f.started_on, f.ended_on, f.mode
-           FROM bags b
-           LEFT JOIN freezes f ON f.bag_id = b.id AND f.user_id = b.user_id
-          WHERE b.user_id = ? AND b.opened_on IS NOT NULL`,
-      )
-      .bind(userId),
-    roasterStatsStatement(db, userId),
-    ...tagStatsStatements(db, userId),
+    db.prepare("SELECT id, name FROM roasters WHERE user_id = ?").bind(userId),
+    db.prepare("SELECT id, name FROM origins WHERE user_id = ?").bind(userId),
+    db.prepare("SELECT bag_id, started_on, ended_on, mode FROM freezes WHERE user_id = ?").bind(userId),
+    allTagStatsStatement(db, userId, true),
   ]);
 
   const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
-  const overview = (overviewRes.results[0] ?? {
-    total: 0,
-    sealed: 0,
-    open: 0,
-    frozen: 0,
-    empty: 0,
+  const bags = bagsRes.results as unknown as StatsBagRow[];
+  const roasterById = new Map((roastersRes.results as unknown as { id: number; name: string }[]).map((r) => [r.id, r.name]));
+  const originById = new Map((originsRes.results as unknown as { id: number; name: string }[]).map((o) => [o.id, o.name]));
+
+  const stateCounts = emptyCounts();
+  const roastLevelCounts: RoastLevelCounts = {
     ultralight: 0,
     extralight: 0,
     light: 0,
@@ -370,26 +425,76 @@ export async function getStatsPage(db: D1Database, userId: number, today: string
     medium: 0,
     medium_dark: 0,
     dark: 0,
-    unleveled: 0,
-    first_roast: null,
-    anchor_years: null,
-  }) as unknown as BagOverviewRow;
-  const processingBagCount = ((procBagsRes.results[0] as { n?: number } | undefined)?.n ?? 0) as number;
-
+  };
+  let unleveledCount = 0;
+  let firstRoast: string | null = null;
+  const anchorYearSet = new Set<number>();
+  const byRoaster = new Map<number | null, RoasterBar>();
+  const originCounts = new Map<number, number>();
   const openedById = new Map<
     number,
     { id: number; roast_date: string | null; opened_on: string; emptied_on: string | null; freezes: FreezePeriod[] }
   >();
-  for (const row of openedRes.results as unknown as OpenedFreezeRow[]) {
-    let entry = openedById.get(row.id);
-    if (!entry) {
-      entry = { id: row.id, roast_date: row.roast_date, opened_on: row.opened_on, emptied_on: row.emptied_on, freezes: [] };
-      openedById.set(row.id, entry);
+
+  for (const bag of bags) {
+    stateCounts[bag.state] += 1;
+
+    if (bag.roast_level === null || bag.roast_level === "") {
+      unleveledCount += 1;
+    } else if (Object.hasOwn(roastLevelCounts, bag.roast_level)) {
+      roastLevelCounts[bag.roast_level] += 1;
     }
-    if (row.started_on !== null) {
+
+    const hasRoastDate = bag.roast_date !== null && ISO_DATE_PREFIX.test(bag.roast_date);
+    if (hasRoastDate && (firstRoast === null || bag.roast_date! < firstRoast)) {
+      firstRoast = bag.roast_date;
+    }
+
+    const anchor = hasRoastDate
+      ? bag.roast_date
+      : bag.created_at !== null && ISO_DATE_PREFIX.test(bag.created_at)
+        ? bag.created_at
+        : null;
+    if (anchor) {
+      const year = Number(anchor.slice(0, 4));
+      if (Number.isFinite(year) && year > 0) anchorYearSet.add(year);
+    }
+
+    let bar = byRoaster.get(bag.roaster_id);
+    if (!bar) {
+      bar = {
+        id: bag.roaster_id,
+        name: bag.roaster_id !== null ? (roasterById.get(bag.roaster_id) ?? "No roaster") : "No roaster",
+        counts: emptyCounts(),
+        total: 0,
+      };
+      byRoaster.set(bag.roaster_id, bar);
+    }
+    bar.counts[bag.state] += 1;
+    bar.total += 1;
+
+    if (bag.origin_id !== null && originById.has(bag.origin_id)) {
+      originCounts.set(bag.origin_id, (originCounts.get(bag.origin_id) ?? 0) + 1);
+    }
+
+    if (bag.opened_on !== null) {
+      openedById.set(bag.id, {
+        id: bag.id,
+        roast_date: bag.roast_date,
+        opened_on: bag.opened_on,
+        emptied_on: bag.emptied_on,
+        freezes: [],
+      });
+    }
+  }
+
+  for (const row of freezesRes.results as unknown as StatsFreezeRow[]) {
+    const entry = openedById.get(row.bag_id);
+    if (entry) {
       entry.freezes.push({ started_on: row.started_on, ended_on: row.ended_on, mode: row.mode ?? undefined });
     }
   }
+
   const openingBags: OpeningBag[] = [...openedById.values()].map((bag) => ({
     id: bag.id,
     opened_on: bag.opened_on,
@@ -399,38 +504,28 @@ export async function getStatsPage(db: D1Database, userId: number, today: string
   }));
   const { rest, finish } = summarizeOpening(openingBags);
 
-  const anchorYears = overview.anchor_years
-    ? overview.anchor_years
-        .split(",")
-        .map(Number)
-        .filter((y) => Number.isFinite(y) && y > 0)
-        .sort((a, b) => b - a)
-    : [];
+  const origins: NamedCount[] = [...originCounts.entries()]
+    .map(([id, count]) => ({ id, name: originById.get(id)!, bags: count }))
+    .sort((a, b) => b.bags - a.bags || compareNoCase(a.name, b.name));
+  const { regions, producers } = buildRegionsAndProducers(bags, originById);
+  const { processes, varieties, families, unclassifiedNotes, processingBagCount } = parseTagStatRows(
+    tagsRes.results as unknown as TagStatRow[],
+  );
+
+  const roasters = [...byRoaster.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  const anchorYears = [...anchorYearSet].sort((a, b) => b - a);
 
   return {
     settings,
-    stats: buildTagStats(tagRes),
-    roasters: buildRoasterBars(perRoasterRes),
-    totalBags: overview.total,
-    stateCounts: {
-      sealed: overview.sealed,
-      open: overview.open,
-      frozen: overview.frozen,
-      empty: overview.empty,
-    },
-    roastLevelCounts: {
-      ultralight: overview.ultralight,
-      extralight: overview.extralight,
-      light: overview.light,
-      medium_light: overview.medium_light,
-      medium: overview.medium,
-      medium_dark: overview.medium_dark,
-      dark: overview.dark,
-    },
-    unleveledCount: overview.unleveled,
+    stats: { origins, regions, producers, processes, varieties, families, unclassifiedNotes },
+    roasters,
+    totalBags: bags.length,
+    stateCounts,
+    roastLevelCounts,
+    unleveledCount,
     processingBagCount,
     opening: { rest, finish },
-    firstRoast: overview.first_roast,
+    firstRoast,
     anchorYears,
   };
 }

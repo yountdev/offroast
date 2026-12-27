@@ -16,7 +16,7 @@ import {
 } from "../src/lib/db/bags";
 import * as bagTitleModule from "../src/shared/bag-title";
 import { DbError } from "../src/lib/db/errors";
-import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
+import { deleteOption, listOptions, listOptionsForList, mergeOption, undoMerge, updateOption, type OptionListScope } from "../src/lib/db/options";
 import { getStats, getTagStats, updateSettings } from "../src/lib/db/stats";
 import { getRestConfig, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { DEFAULT_REST_CONFIG } from "../src/shared/rest-window";
@@ -577,9 +577,9 @@ describe("options", () => {
     expect((await listOptions(db(), OWNER_ID)).origins).toEqual([]);
   });
 
-  it("uses bags_user_origin for origin count queries and keeps bags_roaster for roasters", async () => {
-    const plan = async (sql: string) =>
-      ((await db().prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(OWNER_ID).all<{ detail: string }>()).results ?? [])
+  it("uses covering indexes for origin, roaster, and tag count queries", async () => {
+    const plan = async (sql: string, ...params: unknown[]) =>
+      ((await db().prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>()).results ?? [])
         .map((r) => r.detail)
         .join("\n");
 
@@ -588,8 +588,9 @@ describe("options", () => {
          LEFT JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
         WHERE o.user_id = ?
         GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
+      OWNER_ID,
     );
-    expect(lookupOriginsPlan).toMatch(/SEARCH b USING .*INDEX bags_user_origin/);
+    expect(lookupOriginsPlan).toMatch(/SEARCH b USING COVERING INDEX bags_user_origin/);
     expect(lookupOriginsPlan).not.toMatch(/SCAN b\b/);
 
     const tagStatsOriginsPlan = await plan(
@@ -597,8 +598,9 @@ describe("options", () => {
          FROM origins o JOIN bags b ON b.user_id = o.user_id AND b.origin_id = o.id
         WHERE o.user_id = ?
         GROUP BY o.id ORDER BY bags DESC, o.name COLLATE NOCASE`,
+      OWNER_ID,
     );
-    expect(tagStatsOriginsPlan).toMatch(/SEARCH b USING .*INDEX bags_user_origin/);
+    expect(tagStatsOriginsPlan).toMatch(/SEARCH b USING COVERING INDEX bags_user_origin/);
     expect(tagStatsOriginsPlan).not.toMatch(/SCAN b\b/);
 
     const lookupRoastersPlan = await plan(
@@ -606,9 +608,131 @@ describe("options", () => {
          LEFT JOIN bags b ON b.user_id = o.user_id AND b.roaster_id = o.id
         WHERE o.user_id = ?
         GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
+      OWNER_ID,
     );
-    expect(lookupRoastersPlan).toMatch(/SEARCH b USING .*INDEX bags_roaster/);
+    expect(lookupRoastersPlan).toMatch(/SEARCH b USING COVERING INDEX bags_user_roaster/);
     expect(lookupRoastersPlan).not.toMatch(/SCAN b\b/);
+
+    const lookupTagsPlan = await plan(
+      `SELECT t.id, t.kind, t.name, count(bt.bag_id) AS bags FROM tags t
+         LEFT JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.user_id = ?
+        GROUP BY t.id ORDER BY t.kind, t.name COLLATE NOCASE`,
+      OWNER_ID,
+    );
+    expect(lookupTagsPlan).toMatch(/SEARCH bt USING COVERING INDEX bag_tags_tag_bag/);
+    expect(lookupTagsPlan).not.toMatch(/SCAN bt\b/);
+
+    const statsTagsPlan = await plan(
+      `SELECT t.id, t.kind, t.name, count(bt.bag_id) AS bags, group_concat(bt.bag_id) AS bag_ids
+         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
+        WHERE t.user_id = ?
+        GROUP BY t.id ORDER BY t.kind, bags DESC, t.name COLLATE NOCASE`,
+      OWNER_ID,
+    );
+    expect(statsTagsPlan).toMatch(/SEARCH bt USING COVERING INDEX bag_tags_tag_bag/);
+    expect(statsTagsPlan).not.toMatch(/SCAN bt\b/);
+  });
+
+  it("listOptionsForList queries only the active category and matches listOptions with multi-user isolation", async () => {
+    const OTHER_ID = 2;
+    await db()
+      .prepare("INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'other@example.com', X'02', '', '')")
+      .bind(OTHER_ID)
+      .run();
+
+    const addFor = (userId: number, fields: Record<string, unknown>) => {
+      const { today: _today, ...bag } = bagCreate.parse({ name: "Test bag", ...fields });
+      return createBag(db(), userId, bag, TODAY);
+    };
+
+    const bag = await addFor(OWNER_ID, {
+      roaster: "Sey",
+      origin: "Ethiopia",
+      region: "Yirgacheffe",
+      producer: "Worka",
+      farm: "Worka Station",
+      processing: ["Washed"],
+      varietals: ["Heirloom"],
+      tasting_notes: ["Bergamot"],
+    });
+    const cleared = await addFor(OWNER_ID, {
+      roaster: "Unused Roaster",
+      origin: "Unused Origin",
+      processing: ["Unused Process"],
+      varietals: ["Unused Varietal"],
+      tasting_notes: ["Unused Note"],
+    });
+    await updateBag(
+      db(),
+      OWNER_ID,
+      { id: cleared.id, roaster: null, origin: null, processing: [], varietals: [], tasting_notes: [] },
+      TODAY,
+    );
+    await addFor(OTHER_ID, {
+      roaster: "Sey",
+      origin: "Ethiopia",
+      processing: ["Washed"],
+      varietals: ["Heirloom"],
+      tasting_notes: ["Bergamot"],
+    });
+
+    const full = await listOptions(db(), OWNER_ID);
+    const scopes: OptionListScope[] = ["roasters", "origins", "processing", "varietal", "tasting_note"];
+
+    for (const scope of scopes) {
+      const queries: string[] = [];
+      const tracedDb = new Proxy(db(), {
+        get(target, prop, receiver) {
+          if (prop === "prepare") {
+            return (sql: string) => {
+              queries.push(sql);
+              return target.prepare(sql);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+
+      const scoped = await listOptionsForList(tracedDb, OWNER_ID, scope);
+      expect(queries).toHaveLength(1);
+      expect(scoped.producers).toEqual([]);
+      expect(scoped.farms).toEqual([]);
+      expect(scoped.regions).toEqual([]);
+
+      if (scope === "roasters") {
+        expect(scoped.roasters).toEqual(full.roasters);
+        expect(scoped.origins).toEqual([]);
+        expect(scoped.tags).toEqual([]);
+      } else if (scope === "origins") {
+        expect(scoped.origins).toEqual(full.origins);
+        expect(scoped.roasters).toEqual([]);
+        expect(scoped.tags).toEqual([]);
+      } else {
+        expect(scoped.tags).toEqual(full.tags.filter((t) => t.kind === scope));
+        expect(scoped.roasters).toEqual([]);
+        expect(scoped.origins).toEqual([]);
+      }
+    }
+
+    // Verify listOptions scans bags once for text options (producer, farm, region).
+    const fullQueries: string[] = [];
+    const tracedFull = new Proxy(db(), {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            fullQueries.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const rechecked = await listOptions(tracedFull, OWNER_ID);
+    expect(rechecked).toEqual(full);
+    expect(fullQueries).toHaveLength(4);
+    expect(fullQueries.filter((sql) => /\bFROM bags\b/i.test(sql))).toHaveLength(1);
+    expect(bag.id).toBeGreaterThan(0);
   });
 
   it("isolates origin counts across accounts with overlapping origin names and preserves zero-bag origins", async () => {

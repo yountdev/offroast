@@ -198,5 +198,70 @@ describe("loadStats SQL aggregates", () => {
     for (const sql of queries.filter((q) => /varietal|tasting_note/.test(q))) {
       expect(sql).toMatch(/\bGROUP BY\b/i);
     }
+    // Consolidated batch: one bags scan and one tags JOIN bag_tags scan.
+    expect(queries.filter((sql) => /\bFROM bags\b/i.test(sql))).toHaveLength(1);
+    expect(queries.filter((sql) => /\bJOIN bag_tags\b/i.test(sql))).toHaveLength(1);
+  });
+
+  it("counts distinct bags per flavor family, merges spellings, and isolates stats across users", async () => {
+    const OTHER_ID = 2;
+    await db()
+      .prepare("INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'other@example.com', X'02', '', '')")
+      .bind(OTHER_ID)
+      .run();
+
+    // Two notes in the same family on one bag should count as 1 bag for the family.
+    await add({
+      name: "Stone Fruit Lot",
+      roaster: "Sey",
+      origin: "Ecuador",
+      region: "Loja",
+      producer: "Juan Peña",
+      processing: ["Washed", "Anaerobic"],
+      tasting_notes: ["Peach", "Apricot", "Unclassified Note"],
+    });
+    await add({
+      name: "Second Loja",
+      roaster: "Sey",
+      origin: "Ecuador",
+      region: "loja",
+      producer: "juan peña",
+      processing: ["Washed"],
+      tasting_notes: ["Peach"],
+    });
+    await createBag(
+      db(),
+      OTHER_ID,
+      bagCreate.parse({
+        name: "Other User Bag",
+        roaster: "Sey",
+        origin: "Ecuador",
+        region: "Loja",
+        producer: "Juan Peña",
+        processing: ["Natural"],
+        tasting_notes: ["Peach", "Cherry"],
+      }),
+      "2026-12-10",
+    );
+
+    const page = await loadStats(db(), OWNER_ID, "2026-12-10");
+    const tagStats = await getTagStats(db(), OWNER_ID);
+
+    expect(page.totalBags).toBe(2);
+    expect(page.processingBagCount).toBe(2);
+    expect(page.stats).toEqual(tagStats);
+    expect(page.stats.regions).toEqual([
+      { name: "Loja", origin_id: expect.any(Number), origin: "Ecuador", bags: 2, label: "Loja" },
+    ]);
+    expect(page.stats.producers).toEqual([{ name: "Juan Peña", bags: 2 }]);
+    expect(page.stats.unclassifiedNotes.map((n) => ({ name: n.name, bags: n.bags }))).toEqual([
+      { name: "Unclassified Note", bags: 1 },
+    ]);
+    const yellow = page.stats.families.find((f) => f.notes.some((n) => n.name === "Peach"));
+    expect(yellow?.bags).toBe(2);
+    expect(yellow?.notes.map((n) => ({ name: n.name, bags: n.bags }))).toEqual([
+      { name: "Peach", bags: 2 },
+      { name: "Apricot", bags: 1 },
+    ]);
   });
 });

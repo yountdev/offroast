@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import TagManager from "../../components/TagManager.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
-import { listOptions } from "../../lib/db/options";
+import { listOptionsForList } from "../../lib/db/options";
 import { getRestConfig } from "../../lib/db/rest";
 
 const { userId } = Astro.locals.session!;
@@ -13,7 +13,7 @@ const entry = (Object.entries(LIST_PAGES) as [ListKey, (typeof LIST_PAGES)[ListK
 if (!entry) return new Response(null, { status: 404 });
 const [list, meta] = entry;
 
-const [options, rest] = await Promise.all([listOptions(env.DB, userId), list === "roasters" ? getRestConfig(env.DB, userId) : null]);
+const [options, rest] = await Promise.all([listOptionsForList(env.DB, userId, list), list === "roasters" ? getRestConfig(env.DB, userId) : null]);
 ---
 
 <SettingsShell page={list} title={`${meta.label} settings`}>
