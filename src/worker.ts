@@ -22,14 +22,35 @@ const REMINDER_CRON = "0 * * * *";
 async function nightly(env: Env, time: Date) {
   const key = await writeBackup(env.DB, env.BACKUPS, time);
   console.log(`Backup written: ${key}`);
-  await pruneTombstones(env.DB, time.getTime());
-  await pruneSessions(env.DB, time.getTime());
-  await pruneEvents(env.DB, time.getTime());
-  await pruneLoginTokens(env.DB, time.getTime());
-  await pruneCounters(env.DB, time.getTime());
-  await prunePurgeList(env.BACKUPS, time.getTime());
-  await purgeDeletedBags(env.DB, env.BACKUPS, time.getTime());
-  await purgeAccounts(env.DB, env.BACKUPS, time.getTime());
+  const now = time.getTime();
+  const tasks: readonly [string, () => Promise<unknown>][] = [
+    ["pruneTombstones", () => pruneTombstones(env.DB, now)],
+    ["pruneSessions", () => pruneSessions(env.DB, now)],
+    ["pruneEvents", () => pruneEvents(env.DB, now)],
+    ["pruneLoginTokens", () => pruneLoginTokens(env.DB, now)],
+    ["pruneCounters", () => pruneCounters(env.DB, now)],
+    ["purgeDeletedBags", () => purgeDeletedBags(env.DB, env.BACKUPS, now)],
+    [
+      "prunePurgeList+purgeAccounts",
+      async () => {
+        await prunePurgeList(env.BACKUPS, now);
+        await purgeAccounts(env.DB, env.BACKUPS, now);
+      },
+    ],
+  ];
+  const settled = await Promise.allSettled(tasks.map(async ([, run]) => run()));
+  const failed: string[] = [];
+  settled.forEach((result, i) => {
+    if (result.status === "rejected") {
+      const name = tasks[i][0];
+      const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
+      console.error("Nightly maintenance task failed", name, message);
+      failed.push(`${name}: ${message}`);
+    }
+  });
+  if (failed.length) {
+    throw new Error(`Nightly maintenance failed (${failed.length}/${tasks.length}): ${failed.join("; ")}`);
+  }
 }
 
 async function reminders(env: Env, time: Date) {

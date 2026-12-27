@@ -159,17 +159,39 @@ export async function keepAccount(db: D1Database, userId: number, now = Date.now
   return true;
 }
 
+export interface PurgeAccountsOptions {
+  /** Max accounts purged concurrently. Defaults to 4. */
+  concurrency?: number;
+}
+
+const DEFAULT_PURGE_CONCURRENCY = 4;
+
+async function runWithConcurrency<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  if (!items.length) return;
+  const cap = Math.max(1, Math.min(Math.floor(limit) || 1, items.length));
+  let index = 0;
+  await Promise.all(
+    Array.from({ length: cap }, async () => {
+      while (index < items.length) {
+        const current = items[index++];
+        await worker(current);
+      }
+    }),
+  );
+}
+
 /**
  * Permanently deletes accounts whose grace period is over. Each one goes on the purge list first, so a restored
  * backup can't bring it back. If any step fails, the account keeps its deletion date and the next run tries again.
  */
-export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date.now()) {
+export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date.now(), options: PurgeAccountsOptions = {}) {
   const { results } = await db
     .prepare("SELECT id, email, webauthn_user_id FROM users WHERE id > ? AND deleting_at <= ?")
     .bind(SYSTEM_ID, iso(now))
     .all<{ id: number; email: string; webauthn_user_id: ArrayBuffer }>();
+  const concurrency = options.concurrency ?? DEFAULT_PURGE_CONCURRENCY;
   let failed = 0;
-  for (const user of results) {
+  await runWithConcurrency(results, concurrency, async (user) => {
     try {
       await bucket.put(await purgedKey(user.webauthn_user_id), iso(now).slice(0, 10), { httpMetadata: { contentType: "text/plain" } });
       await purgeAccount(db, bucket, user.id, user.email);
@@ -177,19 +199,22 @@ export async function purgeAccounts(db: D1Database, bucket: R2Bucket, now = Date
       failed += 1;
       console.error("Account not purged, will retry", user.id, err instanceof Error ? err.message : "unknown error");
     }
-  }
+  });
   if (failed) throw new Error(`${failed} of ${results.length} accounts could not be purged`);
   return results.length;
 }
 
 /** Photos first, since the rows are what a retry finds them by. */
 async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email: string) {
-  const { results: photos } = await db
-    .prepare("SELECT image_key FROM bags WHERE user_id = ?1 AND image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1 AND image_key IS NOT NULL")
-    .bind(id)
-    .all<{ image_key: string }>();
+  const [{ results: photos }, listedKeys] = await Promise.all([
+    db
+      .prepare("SELECT image_key FROM bags WHERE user_id = ?1 AND image_key IS NOT NULL UNION SELECT image_key FROM deleted_bags WHERE user_id = ?1 AND image_key IS NOT NULL")
+      .bind(id)
+      .all<{ image_key: string }>(),
+    collectKeys(bucket, `users/${id}/`),
+  ]);
   const keys = new Set(photos.map((p) => p.image_key));
-  for await (const object of listAll(bucket, `users/${id}/`)) keys.add(object.key);
+  for (const key of listedKeys) keys.add(key);
   await deleteAll(bucket, [...keys]);
   await db.batch([
     db.prepare("DELETE FROM devices WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?)").bind(id),
@@ -198,6 +223,12 @@ async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email:
     // Passkeys, sessions, challenges and activity go with the user.
     db.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
+}
+
+async function collectKeys(bucket: R2Bucket, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  for await (const object of listAll(bucket, prefix)) keys.push(object.key);
+  return keys;
 }
 
 /** Forgets purged accounts once every backup that could hold them has expired. */
