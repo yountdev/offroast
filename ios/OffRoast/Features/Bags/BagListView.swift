@@ -109,7 +109,7 @@ struct QueueView: View {
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
-        .searchable(text: $query, prompt: Text("Bags, Roasters, Tasting Notes"))
+        .searchable(text: $query, prompt: Text("Search Queue"))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -179,11 +179,13 @@ struct QueueView: View {
                             .clipShape(.rect(cornerRadius: 20))
                             .accessibilityHidden(true)
                         Text("No Bags Yet")
+                            .brandFont(.title2, weight: .semibold)
                     }
                 } description: {
                     Text(filter.emptyHint).foregroundStyle(Color.inkMuted)
                 } actions: {
                     Button("Add Bag") { isAdding = true }
+                        .controlSize(.large)
                         .buttonStyle(.glassProminent)
                         .accentFillTint()
                         .foregroundStyle(.onAccent)
@@ -295,7 +297,7 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .searchable(text: $query, prompt: Text("Bags, Roasters, Tasting Notes"))
+        .searchable(text: $query, prompt: Text("Search History"))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {

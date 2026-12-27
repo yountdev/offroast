@@ -13,7 +13,7 @@ struct SectionTitle: View {
     init(title: LocalizedStringResource) { self.init(Text(title)) }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
             title
                 .foregroundStyle(Color.primary)
             if let count {

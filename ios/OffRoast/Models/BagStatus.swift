@@ -19,10 +19,10 @@ nonisolated enum BagStatus {
     static func listLine(for bag: Bag) -> String? {
         switch bag.state {
         case .open:
-            guard let summary = summary(for: bag) else { return nil }
+            let summary = summary(for: bag)
             return switch RestQueue.upNextReason(for: bag)?.urgency {
-            case .fading: String(localized: "\(summary), past peak")
-            case .peak: String(localized: "\(summary), late in peak")
+            case .fading: summary.map { String(localized: "\($0), past peak") } ?? String(localized: "Past peak")
+            case .peak: summary.map { String(localized: "\($0), late in peak") } ?? String(localized: "Late in peak")
             case nil: summary
             }
         case .frozen:

@@ -79,9 +79,11 @@ struct RestRulerTests {
 
     @Test func listLineFlagsOpenBagsLateInPeak() throws {
         let past = try bag("open", days: 30, rest: rest("fading"))
-        #expect(BagStatus.listLine(for: past) == BagStatus.summary(for: past).map { "\($0), past peak" })
+        #expect(BagStatus.listLine(for: past) == "Past peak")
         let late = try bag("open", days: 16, rest: rest("peak", daysToNext: 5))
-        #expect(BagStatus.listLine(for: late) == BagStatus.summary(for: late).map { "\($0), late in peak" })
+        #expect(BagStatus.listLine(for: late) == "Late in peak")
+        let dated = try bag("open", days: 30, rest: rest("fading"), daysOpen: 3)
+        #expect(BagStatus.listLine(for: dated) == "Open 3 days, past peak")
         let fine = try bag("open", days: 12, rest: rest("peak", daysToNext: 9))
         #expect(BagStatus.listLine(for: fine) == BagStatus.summary(for: fine))
     }
@@ -142,6 +144,7 @@ struct RestRulerTests {
         _ state: String,
         days: Int? = 12,
         rest: [String: Any]?,
+        daysOpen: Int? = nil,
         roasterName: String = "Sey",
         roasterRestDays: Int? = 14,
         roastLevel: String? = nil
@@ -149,6 +152,7 @@ struct RestRulerTests {
         let url = try #require(Bundle(for: RestRulerTestsBundle.self).url(forResource: "bag", withExtension: "json"))
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         object["state"] = state
+        object["days_open"] = daysOpen
         if let days {
             object["days_rested"] = days
         } else {
