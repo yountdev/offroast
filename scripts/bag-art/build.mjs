@@ -1,18 +1,18 @@
-// Renders the demo bags listed in
-// src/demo/replaced-images.ts, the three landing page bags and the share preview.
+// Render all demo bags from seed.sql, the landing bags and the share preview.
 // Usage: node scripts/bag-art/build.mjs   (needs Blender on the PATH and model/ filled in)
 // It updates public/demo-bags, public/brand, src/demo/seed.sql and src/demo/replaced-images.ts.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const sharp = require("sharp");
 const { chromium } = require("playwright");
 
-const DIR = new URL(".", import.meta.url).pathname;
-const REPO = new URL("../../", import.meta.url).pathname;
+const DIR = fileURLToPath(new URL(".", import.meta.url));
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const OUT = `${DIR}out/build/`;
 const MODEL = process.env.BAG_MODEL || `${DIR}model/bag.obj`;
 const FILM = process.env.FILM_TEX || `${DIR}model/Foil001/Foil001_2K-JPG_NormalGL.jpg`;
@@ -63,7 +63,6 @@ const bagTags = rows("bag_tags");
 const replacedPath = `${REPO}src/demo/replaced-images.ts`;
 const replacedSrc = readFileSync(replacedPath, "utf8");
 const replaced = Object.fromEntries([...replacedSrc.matchAll(/"([^"]+)": "([^"]+)"/g)].map(m => [m[1], m[2]]));
-const demoNames = new Set(Object.values(replaced));
 
 const families = (bagId) => bagTags.filter(bt => bt.bag_id === bagId)
   .map(bt => ({ ...tags.get(bt.tag_id), position: bt.position ?? 0 }))
@@ -84,7 +83,7 @@ function design(name, country, fams, sceneOverride, palette) {
   };
 }
 
-const demo = rows("bags").filter(b => demoNames.has(b.image_key.split("/").pop().replace(".webp", ""))).map(b => {
+const demo = rows("bags").map(b => {
   const name = b.name.replace(PROCESS_WORDS, "").replace(/\s+/g, " ").trim();
   return { id: b.id, key: b.image_key, ...design(name, origins.get(b.origin_id) || "", families(b.id)) };
 });
@@ -140,13 +139,14 @@ for (const job of demo) {
     .webp({ quality: 86 }).toBuffer();
   const oldName = job.key.split("/").pop().replace(".webp", "");
   const newName = `${job.id}-${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}`;
-  writeFileSync(`${REPO}public/demo-bags/${newName}.webp`, bytes);
+  const imagePath = `${REPO}public/demo-bags/${newName}.webp`;
+  writeFileSync(imagePath, bytes);
   if (newName !== oldName) {
     snapshot = snapshot.replaceAll(`images/bags/${oldName}.webp`, `images/bags/${newName}.webp`);
     seedOut = seedOut.replaceAll(`images/bags/${oldName}.webp`, `images/bags/${newName}.webp`);
     renames[oldName] = newName;
   }
-  console.log(`bag ${job.id}: ${newName}`);
+  console.log(`bag ${job.id}: ${imagePath}`);
 }
 writeFileSync(seedPath, seedOut);
 writeFileSync(snapshotPath, snapshot);
@@ -173,19 +173,25 @@ for (const job of hero) {
   const input = await sharp(cutout).resize(512, 640).png().toBuffer();
   slots.push({ input, left: slots.length * 512, top: 0 });
   if (job.slug !== "guji") {
+    const singlePath = `${REPO}public/brand/coffee-bag-${job.slug}.webp`;
     await sharp(png).resize(512, 640).webp({ quality: 90, alphaQuality: 100 })
-      .toFile(`${REPO}public/brand/coffee-bag-${job.slug}.webp`);
+      .toFile(singlePath);
+    console.log(singlePath);
   }
 }
+const sheetPath = `${REPO}public/brand/coffee-bags-hd.webp`;
 await sharp({ create: { width: 1536, height: 640, channels: 4, background: "#0000" } })
   .composite(slots).webp({ quality: 90, alphaQuality: 100 })
-  .toFile(`${REPO}public/brand/coffee-bags-hd.webp`);
+  .toFile(sheetPath);
+console.log(sheetPath);
 
 // Share preview: the same card, with the new Nyeri and Guji bags.
 const tab = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-await tab.goto(`file://${DIR}preview.html?nyeri=${OUT}hero-nyeri.png&guji=${OUT}hero-guji.png`);
+await tab.goto(`file://${DIR}preview.html?nyeri=${OUT}hero-nyeri-cutout.png&guji=${OUT}hero-guji-cutout.png`);
 await tab.evaluate(() => document.fonts.ready);
-await tab.waitForTimeout(300);
-await tab.screenshot({ path: `${REPO}public/brand/preview.png` });
+await tab.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())));
+const previewPath = `${REPO}public/brand/preview.png`;
+await tab.screenshot({ path: previewPath });
+console.log(previewPath);
 await browser.close();
 console.log("done");

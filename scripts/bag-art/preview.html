@@ -13,9 +13,9 @@
   .logo { position: absolute; left: 62px; top: 70px; height: 48px; }
   h1 { position: absolute; left: 62px; top: 158px; margin: 0; font-size: 86px; line-height: 1.0; font-weight: 600; letter-spacing: -0.025em; }
   svg.hills { position: absolute; left: 0; bottom: 0; width: 1200px; height: 200px; }
-  .bag { position: absolute; bottom: 30px; height: 560px; }
-  .nyeri { left: 548px; rotate: -3deg; }
-  .guji { left: 820px; rotate: 2deg; }
+  .bag { position: absolute; top: 28px; height: 635px; }
+  .nyeri { left: 485px; rotate: -3deg; }
+  .guji { left: 775px; rotate: 2deg; }
 </style>
 </head>
 <body>
@@ -25,10 +25,12 @@
   <svg class="hills" viewBox="0 0 1200 200" preserveAspectRatio="none">
     <path d="M0 150 L 120 100 Q 140 92, 160 100 L 300 150 L 480 70 Q 505 60, 530 72 L 660 120 L 900 60 Q 940 48, 975 62 L 1200 160 V 200 H 0 Z" fill="#b9d6bf"/>
     <path d="M0 175 L 220 140 L 420 155 L 700 112 L 1000 150 L 1200 118 V 200 H 0 Z" fill="#1f8a4c"/>
-    <path d="M0 200 V 168 C 260 140, 520 135, 760 150 C 950 160, 1090 156, 1200 150 V 200 Z" fill="#12452f"/>
   </svg>
   <img class="bag nyeri" alt="">
   <img class="bag guji" alt="">
+  <svg class="hills" viewBox="0 0 1200 200">
+    <path d="M0 200 V 168 C 260 140, 520 135, 760 150 C 950 160, 1090 156, 1200 150 V 200 Z" fill="#12452f"/>
+  </svg>
 </div>
 <script>
   const q = new URLSearchParams(location.search);

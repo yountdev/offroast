@@ -152,6 +152,7 @@ describe("browser demo", () => {
         const image = (id: number) => bags.find((b) => b.id === id)!.image_key;
         expect(bags.filter((b) => b.image_key && b.image_key !== "upload-5" && !existsSync("public/demo-bags/" + b.image_key.split("/").pop()))).toEqual([]);
         expect(bags.find((b) => b.id === 4)).toMatchObject({ name: "Renamed", image_key: file(REPLACED_IMAGES[oldImage]) });
+        expect(image(1)).toBe(file(REPLACED_IMAGES["1-79abf5b8e265"]));
         expect(image(5)).toBe("upload-5");
         expect(image(7)).toBeNull();
         expect(bags.find((b) => b.id === added)!.name).toBe("Mine");
