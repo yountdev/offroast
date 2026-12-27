@@ -362,7 +362,7 @@
 
   const sectionClass = $derived(
     sectionNav
-      ? "grid gap-4 scroll-mt-20 rounded-md border border-line bg-surface p-5 outline-none sm:p-6 lg:scroll-mt-6"
+      ? "grid gap-4 scroll-mt-2 rounded-md border border-line bg-surface p-5 outline-none sm:p-6 lg:scroll-mt-6"
       : "grid gap-4 border-t border-line pt-6 first:border-t-0 first:pt-0 outline-none",
   );
 
@@ -859,6 +859,7 @@
   {#if sectionNav}
     <nav
       aria-label="Form sections"
+      data-form-section-nav
       class="sticky top-0 z-10 -mx-5 mb-5 border-b border-line bg-bg/95 px-5 py-2.5 font-ui backdrop-blur lg:top-6 lg:z-auto lg:mx-0 lg:mb-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
     >
       <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] max-lg:pr-8 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:grid lg:gap-0.5 lg:overflow-visible">
@@ -1275,6 +1276,7 @@
         <div
           bind:this={identityBox}
           role="group"
+          aria-label="Roaster and origin"
           aria-describedby={fieldErrors.identity ? `${formId}-identity-error` : undefined}
           class="grid grid-cols-1 gap-4 *:min-w-0 sm:grid-cols-2 sm:gap-3">
           <Picker label="Roaster" options={lists.roasters} bind:value={values.roaster} />
@@ -1561,34 +1563,35 @@
   </fieldset>
 
   <div
+    data-form-actions
     class={sectionNav
-      ? "sticky bottom-0 z-10 grid gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
-      : "grid gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
+      ? "sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
+      : "grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1.5"
+        class="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1.5"
         onkeydown={(e) => {
           if (e.key === "Escape" && confirmDiscard) dismissCancelConfirm();
         }}
       >
         {#if confirmDiscard && (onCancel || cancelHref)}
           <span class="font-ui text-ui text-muted">Discard unsaved changes?</span>
-          <button class="btn btn-danger whitespace-nowrap" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
-          <button bind:this={keepEditingBtn} class="btn btn-quiet whitespace-nowrap" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
+          <button class="btn btn-danger" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
+          <button bind:this={keepEditingBtn} class="btn btn-quiet" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
         {:else}
-          <button class="btn whitespace-nowrap max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" disabled={busy}>
+          <button class="btn max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" disabled={busy}>
             {busyMode === "primary" ? "Saving…" : submitLabel}
           </button>
           {#if submitAndAddAnother}
-            <button class="btn btn-quiet whitespace-nowrap max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" disabled={busy}>
+            <button class="btn btn-quiet max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" disabled={busy}>
               {#if busyMode === "another"}Saving…{:else}<span class="max-sm:hidden">Save & add another</span><span class="sm:hidden">Add another</span>{/if}
             </button>
           {/if}
           {#if onCancel || cancelHref}
-            <button bind:this={cancelBtn} class={`btn btn-quiet whitespace-nowrap max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
+            <button bind:this={cancelBtn} class={`btn btn-quiet max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
           {/if}
         {/if}
       </div>

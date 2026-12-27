@@ -615,16 +615,18 @@
                       <button
                         type="button"
                         data-month-btn={m.month}
-                        class="group flex min-w-0 flex-col items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
+                        class="group flex min-w-0 flex-col-reverse items-center gap-1.5 border-0 bg-transparent p-0 font-ui"
                         aria-expanded={isSelected}
                         aria-controls={isSelected ? "rewind-month-panel" : undefined}
-                        aria-label={`${m.fullLabel}: ${plural(m.bags, "bag")}`}
                         onclick={() => toggleMonth(m.month)}
                       >
-                        <span class={`text-micro tabular-nums ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
-                          {m.bags}
+                        <span class={`text-micro ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
+                          <span aria-hidden="true"><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span><span class="sr-only">{m.fullLabel}:</span>
                         </span>
-                        <span class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken ring-1 ring-ink" : "bg-sunken/70 group-hover:bg-sunken"}`}>
+                        <span
+                          aria-hidden="true"
+                          class={`flex h-36 w-full items-end rounded-t-[4px] transition-colors duration-100 motion-reduce:transition-none ${isSelected ? "bg-sunken ring-1 ring-ink" : "bg-sunken/70 group-hover:bg-sunken"}`}
+                        >
                           <span
                             class={`rewind-bar-y w-full rounded-t-[4px] ${
                               isSelected ? "bg-accent" : isPeak ? "bg-ink group-hover:bg-ink/85" : "bg-ink/40 group-hover:bg-ink/75"
@@ -632,8 +634,8 @@
                             style={`height: ${pct}%`}
                           ></span>
                         </span>
-                        <span class={`text-micro ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
-                          <span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span>
+                        <span class={`text-micro tabular-nums ${isSelected ? "font-semibold text-accent" : isPeak ? "font-semibold text-ink" : "text-muted"}`}>
+                          {m.bags}<span class="sr-only"> {m.bags === 1 ? "bag" : "bags"}</span>
                         </span>
                       </button>
                     {:else}
@@ -867,17 +869,17 @@
               </div>
 
               {#if orderedFlavorFamilies.length > 0}
-                <div class="mb-2 flex h-5 items-center justify-between gap-x-3 font-ui text-label leading-5">
-                  <span class="shrink-0 text-muted">Flavor spectrum</span>
+                <div class="mb-2 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-ui text-label leading-5">
+                  <span class="text-muted">Flavor spectrum</span>
                   {#if activeFamilyEntry}
                     <span
                       class={`tone-${FAMILY_TONE[activeFamilyEntry.family]} inline-flex min-w-0 items-center gap-1.5 font-medium text-tone-fg`}
                     >
                       <span class="inline-block size-2 shrink-0 rounded-full" style="background: var(--tone-bar)"></span>
-                      <span class="min-w-0 truncate">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
+                      <span class="min-w-0">{activeFamilyEntry.label}, {plural(activeFamilyEntry.bags, "bag")}</span>
                     </span>
                   {:else}
-                    <span class="truncate text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
+                    <span class="text-muted tabular-nums">{plural(report.uniqueTastingNotes, "tasting note")}</span>
                   {/if}
                   <LiveStatus message={flavorStatus} />
                 </div>
@@ -1294,12 +1296,10 @@
                   {#if pace}
                     <dl class="m-0 grid border-t border-line">
                       {#each pace as stat (stat.label)}
-                        <div class="flex items-baseline justify-between gap-3 border-b border-line py-3">
-                          <div class="min-w-0">
-                            <dt class="text-label text-muted">{stat.label}</dt>
-                            <dd class="m-0 text-micro text-muted">{stat.note}</dd>
-                          </div>
-                          <dd class="m-0 shrink-0 text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-line py-3">
+                          <dt class="col-start-1 row-start-1 text-label text-muted">{stat.label}</dt>
+                          <dd class="col-start-2 row-span-2 row-start-1 m-0 text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
+                          <dd class="col-start-1 row-start-2 m-0 text-micro text-muted">{stat.note}</dd>
                         </div>
                       {/each}
                     </dl>

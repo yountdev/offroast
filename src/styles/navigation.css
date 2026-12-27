@@ -39,10 +39,45 @@
   view-transition-name: tabbar;
 }
 
-/* Keeps the line being typed in a note above the tab bar. */
+/* Keeps keyboard-focused controls clear of fixed and sticky bars. */
+html {
+  --scroll-pad-top: 0px;
+  --scroll-pad-bottom: 0px;
+  scroll-padding-top: var(--scroll-pad-top);
+  scroll-padding-bottom: var(--scroll-pad-bottom);
+}
+
+html:has([data-form-actions]) {
+  --scroll-pad-bottom: 5.5rem;
+}
+
 @media (width < 48rem) {
-  html:has([data-tabbar]):has(.note-box textarea:focus) {
-    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  html:has([data-tabbar]) {
+    --scroll-pad-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  html:has([data-tabbar]):has([data-form-actions]) {
+    --scroll-pad-bottom: calc(9.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Allow for a second row of actions with increased text spacing. */
+@media (width < 26rem) {
+  html:has([data-tabbar]):has([data-form-actions]) {
+    --scroll-pad-bottom: calc(12.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (width < 64rem) {
+  html:has([data-form-section-nav]),
+  html:has([data-board-tabs]) {
+    --scroll-pad-top: 4.5rem;
+  }
+}
+
+@media (width >= 64rem) {
+  html:has([data-board]) {
+    --scroll-pad-top: 4rem;
   }
 }
 

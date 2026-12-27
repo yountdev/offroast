@@ -206,6 +206,87 @@ describe("RewindDeck", () => {
     expect(screen.getByRole("switch", { name: "All cards" }).getAttribute("aria-checked")).toBe("true");
   });
 
+  it("keeps pace description list items as direct children of each row div", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    render(RewindDeck, { props: { report } });
+
+    await user.keyboard("{End}");
+    const firstTerm = screen.getByText("Cups a day");
+    const dl = firstTerm.closest("dl");
+    expect(dl).toBeTruthy();
+
+    const rows = [...dl!.children];
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
+      expect(row.tagName).toBe("DIV");
+      expect(row.querySelector("div")).toBeNull();
+      expect([...row.children].map((el) => el.tagName)).toEqual(["DT", "DD", "DD"]);
+    }
+
+    const items = [...dl!.querySelectorAll("dt, dd")];
+    expect(items.length).toBe(9);
+    for (const item of items) {
+      expect(item.parentElement?.tagName).toBe("DIV");
+      expect(item.parentElement?.parentElement).toBe(dl);
+    }
+
+    // First dd in DOM order is the metric value, followed by the secondary note
+    const firstRowChildren = [...rows[0].children];
+    expect(firstRowChildren[0].textContent).toBe("Cups a day");
+    expect(firstRowChildren[1].textContent).toMatch(/^~/);
+    expect(firstRowChildren[2].textContent).toBe("At 15g a cup");
+  });
+
+  it("derives month button accessible names from DOM content without aria-label", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const base = sampleBags();
+    const bags: Bag[] = [
+      ...base,
+      {
+        ...base[2],
+        id: 5,
+        name: "Finca Takesi",
+        roast_date: "2026-05-15",
+        created_at: "2026-05-16 09:00:00",
+        updated_at: "2026-05-16 09:00:00",
+      },
+      {
+        ...base[3],
+        id: 6,
+        name: "Las Lajas",
+        roast_date: "2026-05-22",
+        created_at: "2026-05-23 09:00:00",
+        updated_at: "2026-05-23 09:00:00",
+      },
+    ];
+    const report = buildRewind(bags, 2026, 200, 2026);
+    const { container } = render(RewindDeck, { props: { report } });
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    const janBtn = screen.getByRole("button", { name: "January: 2 bags" });
+    const aprBtn = screen.getByRole("button", { name: "April: 1 bag" });
+    const mayBtn = screen.getByRole("button", { name: "May: 2 bags" });
+    const julBtn = screen.getByRole("button", { name: "July: 1 bag" });
+
+    for (const btn of [janBtn, aprBtn, mayBtn, julBtn]) {
+      expect(btn.hasAttribute("aria-label")).toBe(false);
+    }
+
+    const monthBtns = container.querySelectorAll("button[data-month-btn]");
+    expect(monthBtns.length).toBe(4);
+    for (const btn of monthBtns) {
+      expect(btn.hasAttribute("aria-label")).toBe(false);
+    }
+
+    await user.click(mayBtn);
+    expect(screen.getByRole("link", { name: "Finca Takesi" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Las Lajas" })).toBeTruthy();
+  });
+
   it("shows typical rest and finish stats only when dated bags exist", async () => {
     window.history.replaceState(null, "", "/");
     const user = userEvent.setup();
@@ -256,6 +337,36 @@ it("keeps flavor spectrum segment focus rings unclipped with outer-edge rounding
     expect(seg.classList.contains("last:rounded-e")).toBe(true);
     expect(seg.classList.contains("focus-visible:z-10")).toBe(true);
   }
+});
+
+it("allows the flavor spectrum readout row to wrap without truncating default or active values", async () => {
+  const user = userEvent.setup();
+  const { container } = render(RewindDeck, { props: { report: buildRewind(sampleBags(), 2026, 200, 2026) } });
+  const label = screen.getByText("Flavor spectrum");
+  const row = label.parentElement!;
+
+  expect(row.classList.contains("min-h-5")).toBe(true);
+  expect(row.classList.contains("flex-wrap")).toBe(true);
+  expect(row.classList.contains("gap-y-1")).toBe(true);
+  expect(row.classList.contains("h-5")).toBe(false);
+  expect(label.classList.contains("shrink-0")).toBe(false);
+
+  const defaultValue = row.querySelector<HTMLSpanElement>(":scope > span.tabular-nums");
+  expect(defaultValue).toBeTruthy();
+  expect(defaultValue!.textContent).toMatch(/tasting note/);
+  expect(defaultValue!.classList.contains("truncate")).toBe(false);
+
+  const familyButton = container.querySelector<HTMLButtonElement>('[aria-label="Flavor families"] button')!;
+  await user.click(familyButton);
+
+  const activeGroup = row.querySelector<HTMLSpanElement>(":scope > span.inline-flex");
+  expect(activeGroup).toBeTruthy();
+  const activeDot = activeGroup!.querySelector<HTMLSpanElement>(":scope > span:first-child");
+  const activeValue = activeGroup!.querySelector<HTMLSpanElement>(":scope > span:last-child");
+  expect(activeDot?.classList.contains("shrink-0")).toBe(true);
+  expect(activeValue).toBeTruthy();
+  expect(activeValue!.textContent).toMatch(/,\s*\d+\s+bags?$/);
+  expect(activeValue!.classList.contains("truncate")).toBe(false);
 });
 
 describe("RewindDeck keyboard", () => {

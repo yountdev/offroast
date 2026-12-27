@@ -154,7 +154,7 @@
       {#if withBags}
         <fieldset class="m-0 border-0 p-0">
           <legend class="mb-2 p-0 text-label text-muted">Roasted</legend>
-          <div class="flex flex-wrap gap-1.5" role="radiogroup">
+          <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Roast date range">
             {#each presets as p (p.key)}
               <label
                 class={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent pointer-coarse:min-h-11 ${preset === p.key ? "border-ink bg-surface font-semibold text-ink" : "border-field text-muted hover:border-muted hover:text-ink"}`}

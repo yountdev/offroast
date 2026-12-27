@@ -568,3 +568,45 @@ it("renders section navigation with jump links, required-field markers, and erro
   expect(screen.getByRole("combobox", { name: "Roast level" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Roast" })).toBeNull();
 });
+
+it("allows the sticky action bar and discard confirmation buttons to wrap on narrow viewports", async () => {
+  const submit = vi.fn(async () => null);
+  const submitAndAddAnother = vi.fn(async () => null);
+  const onCancel = vi.fn();
+  render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      sectionNav: true,
+      submitLabel: "Add bag",
+      submit,
+      submitAndAddAnother,
+      onCancel,
+    },
+  });
+  const user = userEvent.setup();
+
+  const primaryBtn = screen.getByRole("button", { name: "Add bag" });
+  const anotherBtn = screen.getByRole("button", { name: "Save & add another" });
+  const cancelBtn = screen.getByRole("button", { name: "Cancel" });
+  const actionRow = primaryBtn.parentElement!;
+  const stickyBar = actionRow.parentElement!.parentElement!;
+
+  expect(stickyBar.className).toContain("min-w-0");
+  expect(actionRow.className).toContain("flex-wrap");
+  expect(actionRow.className).not.toContain("max-sm:flex-nowrap");
+  for (const btn of [primaryBtn, anotherBtn, cancelBtn]) {
+    expect(btn.className).not.toContain("whitespace-nowrap");
+  }
+
+  // Trigger discard confirmation and verify its buttons also wrap without whitespace-nowrap
+  await user.type(screen.getByLabelText("Name"), "Gesha");
+  await user.click(cancelBtn);
+  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+  const discardBtn = screen.getByRole("button", { name: "Discard" });
+  const keepEditingBtn = screen.getByRole("button", { name: "Keep editing" });
+  expect(discardBtn.className).not.toContain("whitespace-nowrap");
+  expect(keepEditingBtn.className).not.toContain("whitespace-nowrap");
+});
