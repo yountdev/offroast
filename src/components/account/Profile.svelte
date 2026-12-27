@@ -10,8 +10,9 @@
   let step = $state<"idle" | "address" | "code">("idle");
   let address = $state("");
   let code = $state("");
-  let busy = $state(false);
+  let busy = $state<"send" | "confirm" | null>(null);
   let error = $state("");
+  let status = $state("");
   let zoneError = $state("");
   let zone = $state(untrack(() => timeZone));
   let savingZone = $state(false);
@@ -26,28 +27,45 @@
   async function show(next: typeof step) {
     step = next;
     error = "";
+    status = "";
     await tick();
     (next === "idle" ? trigger : input)?.focus();
   }
 
   async function sendCode(event: SubmitEvent) {
     event.preventDefault();
-    busy = true;
+    busy = "send";
     error = "";
+    status = "";
     const result = await withRecentSignIn(() => actions.account.requestEmailChange({ email: address }));
-    busy = false;
+    busy = null;
     if (!result) return;
     if (result.error) return void (error = result.error.message);
     code = "";
     await show("code");
   }
 
+  async function resendCode() {
+    busy = "send";
+    error = "";
+    status = "";
+    const result = await withRecentSignIn(() => actions.account.requestEmailChange({ email: address }));
+    busy = null;
+    if (!result) return;
+    if (result.error) return void (error = result.error.message);
+    code = "";
+    status = "Sent a new code.";
+    await tick();
+    input?.focus();
+  }
+
   async function confirmCode(event: SubmitEvent) {
     event.preventDefault();
-    busy = true;
+    busy = "confirm";
     error = "";
+    status = "";
     const result = await actions.account.confirmEmailChange({ code });
-    busy = false;
+    busy = null;
     if (result.error) return void (error = result.error.message);
     queueToast({ message: "Email changed", description: "Your other devices were signed out." });
     refresh();
@@ -89,17 +107,21 @@
           </label>
         {:else}
           <label class="stack">Code sent to {address}
-            <input bind:this={input} bind:value={code} class="field" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required />
+            <input bind:this={input} bind:value={code} class="field" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" aria-invalid={error ? "true" : undefined} required />
             <small>It expires in 10 minutes. Check spam if it isn’t there.</small>
           </label>
         {/if}
+        {#if status}<p class="note text-ui text-muted" role="status">{status}</p>{/if}
         {#if error}<p class="note note-error text-ui" role="alert">{error}</p>{/if}
         <div class="flex flex-wrap gap-2">
-          <button class="btn" type="submit" disabled={busy}>
-            {step === "address" ? (busy ? "Sending…" : "Send code") : busy ? "Checking…" : "Change email"}
+          <button class="btn" type="submit" disabled={busy !== null}>
+            {step === "address" ? (busy === "send" ? "Sending…" : "Send code") : busy === "confirm" ? "Checking…" : "Change email"}
           </button>
-          {#if step === "code"}<button class="btn btn-quiet" type="button" disabled={busy} onclick={() => show("address")}>Use another address</button>{/if}
-          <button class="btn btn-quiet" type="button" disabled={busy} onclick={() => show("idle")}>Cancel</button>
+          {#if step === "code"}
+            <button class="btn btn-quiet" type="button" disabled={busy !== null} onclick={resendCode}>{busy === "send" ? "Sending…" : "Send a new code"}</button>
+            <button class="btn btn-quiet" type="button" disabled={busy !== null} onclick={() => show("address")}>Use another address</button>
+          {/if}
+          <button class="btn btn-quiet" type="button" disabled={busy !== null} onclick={() => show("idle")}>Cancel</button>
         </div>
       </form>
     {/if}

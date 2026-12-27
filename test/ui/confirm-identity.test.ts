@@ -1,0 +1,241 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  signInOptions: vi.fn(),
+  confirm: vi.fn(),
+  sendConfirmCode: vi.fn(),
+  confirmCode: vi.fn(),
+  registerOptions: vi.fn(),
+  register: vi.fn(),
+  deletePasskey: vi.fn(),
+}));
+const webauthn = vi.hoisted(() => ({
+  browserSupportsWebAuthn: vi.fn(() => true),
+  startAuthentication: vi.fn(),
+  startRegistration: vi.fn(),
+}));
+
+vi.mock("astro:actions", () => ({ actions: { auth } }));
+vi.mock("@simplewebauthn/browser", () => webauthn);
+
+import Passkeys from "../../src/components/Passkeys.svelte";
+import ConfirmIdentity from "../../src/components/account/ConfirmIdentity.svelte";
+import { setHasPasskey, withRecentSignIn } from "../../src/lib/confirm-identity";
+
+const KEY = { id: "k1", name: "Mac", createdAt: "2026-12-23T10:00:00.000Z", lastUsedAt: null };
+
+async function openConfirmDialog() {
+  const work = vi
+    .fn()
+    .mockResolvedValueOnce({ error: { code: "FORBIDDEN", message: "Confirm it’s you." } })
+    .mockResolvedValueOnce({ data: { ok: true } });
+  const pending = withRecentSignIn(work);
+  await screen.findByRole("heading", { name: "Confirm it’s you" });
+  return { work, pending };
+}
+
+beforeEach(() => {
+  setHasPasskey(false);
+  webauthn.browserSupportsWebAuthn.mockReturnValue(true);
+  webauthn.startAuthentication.mockResolvedValue({ id: "cred-1" });
+  webauthn.startRegistration.mockResolvedValue({ id: "k1" });
+  auth.signInOptions.mockResolvedValue({ data: { challenge: "abc" } });
+  auth.confirm.mockResolvedValue({ data: { ok: true } });
+  auth.sendConfirmCode.mockResolvedValue({ data: { email: "alex@example.com" } });
+  auth.confirmCode.mockResolvedValue({ data: { ok: true } });
+  auth.registerOptions.mockResolvedValue({ data: {} });
+  auth.register.mockResolvedValue({ data: KEY });
+  auth.deletePasskey.mockResolvedValue({ data: { ok: true } });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("ConfirmIdentity", () => {
+  it("recovers from an expired email code in place via Send a new code", async () => {
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: false });
+
+    const { work, pending } = await openConfirmDialog();
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    const input = screen.getByLabelText(/Code sent to alex@example\.com/);
+    expect(document.activeElement).toBe(input);
+
+    auth.confirmCode.mockResolvedValueOnce({
+      error: { code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new one." },
+    });
+
+    await user.type(input, "OLD12345");
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "That code expired or had too many tries. Ask for a new one.",
+    );
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "Send a new code" }));
+
+    expect(auth.sendConfirmCode).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Sent a new code.");
+    expect((input as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.type(input, "NEW67890");
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(await pending).toEqual({ data: { ok: true } });
+    expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces TOO_MANY_REQUESTS inline on resend without hiding Cancel", async () => {
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: false });
+
+    const { pending } = await openConfirmDialog();
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    auth.sendConfirmCode.mockResolvedValueOnce({
+      error: { code: "TOO_MANY_REQUESTS", message: "Too many codes sent. Try again later." },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Send a new code" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Too many codes sent. Try again later.");
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel).toBeTruthy();
+
+    await user.click(cancel);
+    expect(await pending).toBeNull();
+  });
+
+  it("lets users switch from the codeSent state to passkey verification when available", async () => {
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: true });
+
+    const { work, pending } = await openConfirmDialog();
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    const passkeyBtn = screen.getByRole("button", { name: "Use a passkey" });
+    await user.click(passkeyBtn);
+
+    expect(webauthn.startAuthentication).toHaveBeenCalledTimes(1);
+    expect(auth.confirm).toHaveBeenCalledWith({ response: { id: "cred-1" } });
+    expect(await pending).toEqual({ data: { ok: true } });
+    expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it("hides Use a passkey when the browser does not support WebAuthn", async () => {
+    webauthn.browserSupportsWebAuthn.mockReturnValue(false);
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: true });
+
+    await openConfirmDialog();
+    expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
+  });
+
+  it("reacts immediately when Passkeys adds a first passkey or removes the last passkey", async () => {
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: false });
+    render(Passkeys, { initial: [], accountName: "Off Roast 7KQ2" });
+
+    // Start with no passkeys: dialog should not offer Use a passkey.
+    const first = await openConfirmDialog();
+    expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await first.pending;
+
+    // Add a first passkey without reloading.
+    await user.click(screen.getByRole("button", { name: "Add a passkey" }));
+    expect(await screen.findByRole("button", { name: "Remove Mac" })).toBeTruthy();
+
+    const second = await openConfirmDialog();
+    expect(screen.getByRole("button", { name: "Use a passkey" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    expect(screen.getByRole("button", { name: "Use a passkey" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await second.pending;
+
+    // Remove the last passkey without reloading.
+    await user.click(screen.getByRole("button", { name: "Remove Mac" }));
+    await user.click(screen.getByRole("button", { name: "Yes, remove" }));
+    expect(await screen.findByText("No passkeys yet.")).toBeTruthy();
+
+    const third = await openConfirmDialog();
+    expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await third.pending;
+  });
+
+  it("maps WebAuthn errors through passkeyErrorMessage(err, 'confirm') and preserves server action errors", async () => {
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: true });
+
+    await openConfirmDialog();
+
+    // Non-canceled WebAuthn error shows plain-language confirm copy, not raw err.message.
+    webauthn.startAuthentication.mockRejectedValueOnce(
+      Object.assign(new Error("raw WebAuthn exception details"), { name: "SecurityError" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Use a passkey" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("email code");
+    expect(alert.textContent).not.toContain("raw WebAuthn exception details");
+
+    // Canceled WebAuthn prompt stays quiet.
+    webauthn.startAuthentication.mockRejectedValueOnce(
+      Object.assign(new Error("user canceled"), { name: "NotAllowedError" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Use a passkey" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    // Explicit server error from signInOptions is preserved verbatim.
+    auth.signInOptions.mockResolvedValueOnce({
+      error: { code: "TOO_MANY_REQUESTS", message: "Slow down a moment." },
+    });
+    await user.click(screen.getByRole("button", { name: "Use a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Slow down a moment.");
+
+    // Explicit server error from confirm is preserved verbatim.
+    auth.confirm.mockResolvedValueOnce({
+      error: { code: "UNAUTHORIZED", message: "That passkey didn't work. Try again." },
+    });
+    await user.click(screen.getByRole("button", { name: "Use a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That passkey didn't work. Try again.");
+  });
+
+  it("disables action buttons while a request is in flight", async () => {
+    const user = userEvent.setup();
+    render(ConfirmIdentity, { email: "alex@example.com", hasPasskey: true });
+
+    await openConfirmDialog();
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+
+    let resolveResend!: (value: { data: { email: string } }) => void;
+    auth.sendConfirmCode.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveResend = resolve;
+      }),
+    );
+
+    const resendBtn = screen.getByRole("button", { name: "Send a new code" });
+    await user.click(resendBtn);
+
+    expect((screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Use a passkey" }) as HTMLButtonElement).disabled).toBe(true);
+
+    resolveResend({ data: { email: "alex@example.com" } });
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Sent a new code.");
+    expect((screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

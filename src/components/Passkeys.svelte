@@ -2,7 +2,7 @@
   import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
-  import { withRecentSignIn } from "../lib/confirm-identity";
+  import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import RowActionButton from "./RowActionButton.svelte";
@@ -94,6 +94,7 @@
       const result = await actions.auth.register({ name: guessName(), response });
       if (result.error) throw new Error(result.error.message);
       passkeys = [...passkeys, result.data];
+      setHasPasskey(passkeys.length > 0);
       prompt = false;
       showToast(`Added passkey "${result.data.name}".`);
     } catch (err) {
@@ -129,6 +130,7 @@
     const remaining = passkeys.filter((p) => p.id !== passkey.id);
     const nextPasskey = remaining[idx] ?? remaining[idx - 1] ?? null;
     passkeys = remaining;
+    setHasPasskey(remaining.length > 0);
     // Lets the password manager drop it too, where the browser supports that.
     (window.PublicKeyCredential as unknown as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined)
       ?.signalUnknownCredential?.({ rpId: location.hostname, credentialId: passkey.id })
