@@ -1,0 +1,90 @@
+"""Print flat art onto the rendered bag.
+
+blender -b --factory-startup --python print.py -- RENDER_DIR ART.png OUT.png [--bg HEX] [--ref REF.webp]
+
+color = art (linear) x shade + gloss, sampled through the UV layer, so the art follows every crease.
+"""
+import sys
+import numpy as np
+import OpenImageIO as oiio
+
+a = sys.argv[sys.argv.index("--") + 1:]
+rdir, art_path, out = a[:3]
+opts = dict(zip(a[3::2], a[4::2]))
+
+
+def read(path):
+    img = oiio.ImageInput.open(path)
+    px = img.read_image(format="float")
+    img.close()
+    return np.asarray(px)
+
+
+def to_lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+shade, gloss, uv = read(f"{rdir}/shade.exr"), read(f"{rdir}/gloss.exr"), read(f"{rdir}/uv.exr")
+alpha = shade[..., 3:4]
+art = to_lin(read(art_path)[..., :3])
+ah, aw = art.shape[:2]
+
+# uv.exr is unpremultiplied only inside the bag; divide out the edge coverage.
+cov = np.maximum(uv[..., 3:4], 1e-6)
+u = np.clip(uv[..., 0] / cov[..., 0], 0, 1)
+v = np.clip(uv[..., 1] / cov[..., 0], 0, 1)
+fx, fy = u * (aw - 1), (1 - v) * (ah - 1)
+x0, y0 = np.floor(fx).astype(int), np.floor(fy).astype(int)
+x1, y1 = np.minimum(x0 + 1, aw - 1), np.minimum(y0 + 1, ah - 1)
+tx, ty = (fx - x0)[..., None], (fy - y0)[..., None]
+sample = (art[y0, x0] * (1 - tx) + art[y0, x1] * tx) * (1 - ty) + (art[y1, x0] * (1 - tx) + art[y1, x1] * tx) * ty
+
+a_ = np.maximum(alpha, 1e-6)
+k = float(opts.get("--exposure", 1))
+lit = k * (sample * (shade[..., :3] / a_) + gloss[..., :3] / a_)
+# soft shoulder: highlights roll off instead of clipping to white
+kn = 0.72
+lit = np.where(lit < kn, lit, kn + (1 - kn) * (1 - np.exp(-(lit - kn) / (1 - kn))))
+rgb = to_srgb(lit)
+
+h, w = rgb.shape[:2]
+if "--bg" in opts or True:
+    bg = np.array([int(opts.get("--bg", "f2ecdf")[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+    def blur(img, r):
+        for _ in range(3):
+            for ax in (0, 1):
+                c = np.cumsum(np.pad(img, [(r + 1, r) if i == ax else (0, 0) for i in range(img.ndim)], mode="edge"), axis=ax)
+                img = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax)) / (2 * r + 1)
+        return img
+
+    m = alpha[..., 0]
+    rows = np.nonzero(m.max(1) > 0.5)[0]
+    cols = np.nonzero(m.max(0) > 0.5)[0]
+    yb, cx, half = rows[-1], (cols[0] + cols[-1]) / 2, (cols[-1] - cols[0]) / 2
+    yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
+    contact = np.clip(1 - ((xx - cx) / (half * 1.02)) ** 2 - ((yy - yb) / (half * 0.06)) ** 2, 0, 1)
+    drop = np.roll(m, int(half * 0.03), axis=0)
+    shadow = 0.5 * blur(contact, max(2, int(half * 0.04))) + 0.18 * blur(drop, max(2, int(half * 0.08)))
+    bgimg = bg * (1 - np.clip(shadow, 0, 0.6))[..., None]
+    comp = rgb * alpha + bgimg * (1 - alpha)
+    canvas = [comp]
+    if "--ref" in opts:
+        ref = read(opts["--ref"])[..., :3]
+        rh, rw = ref.shape[:2]
+        # scale the reference to the same height with nearest sampling, good enough for a side-by-side
+        ys = (np.arange(h) * rh / h).astype(int)
+        xs = (np.arange(int(rw * h / rh)) * rh / h).astype(int)
+        canvas = [ref[ys][:, xs], np.ones((h, 24, 3)), comp]
+    full = np.concatenate(canvas, axis=1)
+
+spec = oiio.ImageSpec(full.shape[1], full.shape[0], 3, "uint8")
+o = oiio.ImageOutput.create(out)
+o.open(out, spec)
+o.write_image((full * 255 + 0.5).astype(np.uint8))
+o.close()
+print("wrote", out)
