@@ -878,6 +878,14 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     max-height: var(--bag-row-tags-h);
     overflow: hidden;
   }
+
+  [data-bag-table] [data-tag-clamp] [data-tag-item]:not([hidden]) {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
