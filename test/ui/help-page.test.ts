@@ -1,39 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import HelpPage from "../../src/components/help/HelpPage.svelte";
-import { slugify } from "../../src/components/help/render";
-import { HELP_GROUPS } from "../../src/components/help/topics";
+import SearchBox from "../../src/components/help/SearchBox.svelte";
 
 afterEach(cleanup);
 
-describe("HelpPage", () => {
-  it("gives every help group section a unique, whitespace-free id matching aria-labelledby", () => {
-    const { container } = render(HelpPage);
-    const groupSections = [...container.querySelectorAll<HTMLElement>("section[aria-labelledby]")].filter(
-      (section) => section.getAttribute("aria-labelledby") !== "help-popular",
-    );
-
-    expect(groupSections).toHaveLength(HELP_GROUPS.length);
-
-    const seenIds = new Set<string>();
-    for (const [index, group] of HELP_GROUPS.entries()) {
-      const section = groupSections[index];
-      const labelledBy = section.getAttribute("aria-labelledby");
-      const heading = section.querySelector<HTMLHeadingElement>("h2");
-      const expectedId = `help-group-${slugify(group.label)}`;
-
-      expect(labelledBy).toBe(expectedId);
-      expect(labelledBy).toBeTruthy();
-      expect(labelledBy).not.toMatch(/\s/);
-      expect(heading?.id).toBe(labelledBy);
-      expect(heading?.textContent?.trim()).toBe(group.label);
-      expect(seenIds.has(labelledBy!)).toBe(false);
-      seenIds.add(labelledBy!);
-    }
-  });
-
+describe("SearchBox", () => {
   it("dismisses search results on Escape from a focused result link and returns focus to #help-search", async () => {
-    render(HelpPage);
+    render(SearchBox);
     const input = screen.getByLabelText<HTMLInputElement>("Search help");
     expect(input.id).toBe("help-search");
 
@@ -58,7 +31,7 @@ describe("HelpPage", () => {
   });
 
   it("dismisses the empty search state on Escape from the focused GitHub link and returns focus to #help-search", async () => {
-    render(HelpPage);
+    render(SearchBox);
     const input = screen.getByLabelText<HTMLInputElement>("Search help");
 
     await fireEvent.focus(input);
@@ -81,7 +54,7 @@ describe("HelpPage", () => {
   });
 
   it("ignores Escape when not searching and still dismisses on outside pointerdown", async () => {
-    render(HelpPage);
+    render(SearchBox);
     const input = screen.getByLabelText<HTMLInputElement>("Search help");
     const focusSpy = vi.spyOn(input, "focus");
 

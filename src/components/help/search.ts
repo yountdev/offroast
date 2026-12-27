@@ -1,5 +1,5 @@
 import MiniSearch from "minisearch";
-import { helpSections } from "./render";
+import { helpSections } from "./sections";
 
 export function createHelpIndex() {
   const search = new MiniSearch({

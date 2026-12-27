@@ -2,9 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { appleAppSiteAssociation } from "../src/lib/apple-app-site-association";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
-import { createBag, getBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, listBags, loadCollection, updateBag } from "../src/lib/db/bags";
 import { setRestEnabled } from "../src/lib/db/rest";
-import { apnsConfig, providerToken, resetProviderTokenCache, sendAlert, type ApnsConfig } from "../src/lib/push/apns";
+import { getSettings } from "../src/lib/db/stats";
+import { apnsConfig, DEFAULT_APNS_TIMEOUT_MS, providerToken, resetProviderTokenCache, sendAlert, type ApnsConfig } from "../src/lib/push/apns";
 import { alertsFor, planReminders, sendRestReminders, SUMMARY_AFTER, type Reminder } from "../src/lib/push/reminders";
 import { isHeif } from "../src/lib/scrape-image";
 import { addDays } from "../src/shared/dates";
@@ -65,6 +66,56 @@ describe("APNs", () => {
     expect(await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, gone)).toMatchObject({ ok: false, unregistered: true });
     const throttled = vi.fn(async () => Response.json({ reason: "TooManyRequests" }, { status: 429 }));
     expect(await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, throttled)).toMatchObject({ ok: false, unregistered: false });
+  });
+
+  it("coalesces concurrent cold-start providerToken calls and clears in-flight state on error or reset", async () => {
+    const importSpy = vi.spyOn(crypto.subtle, "importKey");
+    const signSpy = vi.spyOn(crypto.subtle, "sign");
+    try {
+      const ts = 1_700_000_000_000;
+      const tokens = await Promise.all([
+        providerToken(config, ts),
+        providerToken(config, ts),
+        providerToken(config, ts),
+        providerToken(config, ts),
+      ]);
+      expect(new Set(tokens).size).toBe(1);
+      expect(importSpy).toHaveBeenCalledTimes(1);
+      expect(signSpy).toHaveBeenCalledTimes(1);
+
+      // Error clears in-flight promise so subsequent valid calls succeed.
+      resetProviderTokenCache();
+      await expect(providerToken({ ...config, key: "not-valid-pem" }, ts)).rejects.toThrow();
+      const recovered = await providerToken(config, ts);
+      expect(recovered.split(".")).toHaveLength(3);
+
+      // Reset clears cached and in-flight state so a fresh token is signed.
+      resetProviderTokenCache();
+      const fresh = await providerToken(config, ts + 1000);
+      expect(fresh).not.toBe(recovered);
+    } finally {
+      importSpy.mockRestore();
+      signSpy.mockRestore();
+    }
+  });
+
+  it("passes an AbortSignal timeout to fetcher and aborts stalled requests", async () => {
+    const fast = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return new Response(null, { status: 200 });
+    });
+    expect(DEFAULT_APNS_TIMEOUT_MS).toBeGreaterThan(0);
+    await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, fast as unknown as typeof fetch);
+
+    const stalled = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+        }),
+    );
+    await expect(
+      sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, stalled as unknown as typeof fetch, 25),
+    ).rejects.toThrow();
   });
 });
 
@@ -212,6 +263,408 @@ describe("sending rest reminders", () => {
     expect(await sent("2026-12-14T12:00:00Z")).toEqual([]);
     expect(await sent("2026-12-14T09:00:00-05:00")).toEqual(["aa Ready: Mine"]);
   });
+
+  it("filters loadCollection('active') to sealed and open bags and skips duplicate getSettings in reminders", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await setRestEnabled(db, OWNER_ID, true);
+    await db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'coffee_name_enabled', '0')").bind(OWNER_ID).run();
+
+    const mk = (overrides: Record<string, unknown>) => {
+      const { today: _t, ...input } = bagCreate.parse({ roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10), ...overrides });
+      return input;
+    };
+    const sealed = await createBag(db, OWNER_ID, mk({ name: "Sealed Lot", origin: "Kenya", state: "sealed" }), TODAY);
+    const open = await createBag(db, OWNER_ID, mk({ name: "Open Lot", origin: "Ethiopia", state: "open" }), TODAY);
+    const frozen = await createBag(db, OWNER_ID, mk({ name: "Frozen Lot", origin: "Colombia", state: "sealed" }), TODAY);
+    await freezeBag(db, OWNER_ID, frozen.id, TODAY);
+    const empty = await createBag(db, OWNER_ID, mk({ name: "Empty Lot", origin: "Peru", state: "open" }), TODAY);
+    await updateBag(db, OWNER_ID, { id: empty.id, state: "empty" }, TODAY);
+
+    const active = await loadCollection(db, OWNER_ID, TODAY, "active");
+    expect(active.bags.map((b) => b.id).sort((a, b) => a - b)).toEqual([sealed.id, open.id].sort((a, b) => a - b));
+    expect(active.settings.coffee_name_enabled).toBe(false);
+
+    const session = await createBearerSession(db, OWNER_ID, "passkey", null);
+    const now = new Date().toISOString();
+    await db
+      .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+      .bind("aa".repeat(32), await sha256(session.token), now, now)
+      .run();
+
+    const sqlLog: string[] = [];
+    const trackedDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            sqlLog.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const titles: string[] = [];
+    const res = await sendRestReminders(
+      trackedDb,
+      config,
+      NINE_AM,
+      (async (_url: string, init: RequestInit) => {
+        titles.push(JSON.parse(init.body as string).aps.alert.title);
+        return new Response(null);
+      }) as unknown as typeof fetch,
+    );
+    expect(res).toEqual({ devices: 1, reminders: 1, delivered: 1 });
+    // coffee_name_enabled = false came from loadCollection settings, so title uses origin ("Kenya") instead of "Sealed Lot".
+    expect(titles).toEqual(["Ready: Kenya"]);
+    // Active-only SQL filter is applied and settings is queried only once (inside loadCollection, no duplicate getSettings).
+    expect(sqlLog.some((s) => s.includes("b.state IN ('sealed', 'open')"))).toBe(true);
+    expect(sqlLog.filter((s) => s.includes("FROM settings WHERE user_id = ?"))).toHaveLength(1);
+  });
+
+  it("bounds concurrency across users and devices, stops on unregistered devices, isolates stalls, and batches deletes", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID).run();
+
+    const userIds = [OWNER_ID, 2, 3, 4, 5, 6];
+    const now = new Date().toISOString();
+    await db.batch(
+      userIds.slice(1).map((id) =>
+        db
+          .prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, ?, ?, 'America/New_York', '', '')")
+          .bind(id, `u${id}@example.com`, new Uint8Array([id])),
+      ),
+    );
+    const roastDate = addDays(TODAY, -10);
+    const setupStmts: D1PreparedStatement[] = [];
+    for (const userId of userIds) {
+      setupStmts.push(db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')").bind(userId));
+      for (const n of [1, 2]) {
+        setupStmts.push(
+          db
+            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)")
+            .bind(userId, `U${userId} Bag ${n}`, roastDate),
+        );
+      }
+      const session = await createBearerSession(db, userId, "passkey", null);
+      const hash = await sha256(session.token);
+      for (const d of ["a", "b"]) {
+        setupStmts.push(
+          db
+            .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+            .bind(`${d}${userId}`.padEnd(64, "0"), hash, now, now),
+        );
+      }
+    }
+    await db.batch(setupStmts);
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const callsByToken = new Map<string, number>();
+    const deadTokens = new Set([`a2`.padEnd(64, "0"), `a3`.padEnd(64, "0"), `b4`.padEnd(64, "0")]);
+    const stalledToken = `a1`.padEnd(64, "0");
+
+    const sqlLog: string[] = [];
+    const trackedDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            sqlLog.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+        const token = url.slice(url.lastIndexOf("/") + 1);
+        callsByToken.set(token, (callsByToken.get(token) ?? 0) + 1);
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          if (token === stalledToken) {
+            return await new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+            });
+          }
+          await new Promise((r) => setTimeout(r, 20));
+          if (deadTokens.has(token)) return Response.json({ reason: "Unregistered" }, { status: 410 });
+          return new Response(null, { status: 200 });
+        } finally {
+          inFlight--;
+        }
+      });
+
+      const res = await sendRestReminders(trackedDb, config, NINE_AM, fetcher as unknown as typeof fetch, {
+        userConcurrency: 3,
+        apnsConcurrency: 4,
+        timeoutMs: 40,
+      });
+
+      expect(res.devices).toBe(12);
+      expect(res.reminders).toBe(12);
+      // 12 devices total: 1 stalled (0 delivered), 3 dead (0 delivered), 8 healthy * 2 alerts = 16 delivered.
+      expect(res.delivered).toBe(16);
+      // Concurrency was actually used and never exceeded apnsConcurrency.
+      expect(maxInFlight).toBeGreaterThan(1);
+      expect(maxInFlight).toBeLessThanOrEqual(4);
+      // Each dead device stopped after its first alert instead of receiving the second alert.
+      for (const tok of deadTokens) expect(callsByToken.get(tok)).toBe(1);
+      // Dead tokens were deleted with one DELETE ... IN (...) per user, never one statement per token.
+      const deleteSqls = sqlLog.filter((s) => s.startsWith("DELETE FROM devices"));
+      expect(deleteSqls.length).toBeGreaterThan(0);
+      expect(deleteSqls.length).toBeLessThanOrEqual(deadTokens.size);
+      for (const sql of deleteSqls) expect(sql.startsWith("DELETE FROM devices WHERE token IN (")).toBe(true);
+      const remaining = (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token);
+      for (const tok of deadTokens) expect(remaining).not.toContain(tok);
+      expect(remaining).toHaveLength(9);
+      // User 1's other healthy device (b1) delivered both reminders even though a1 stalled.
+      const sentRows = await db.prepare("SELECT user_id, bag_id FROM notifications_sent").all<{ user_id: number; bag_id: number }>();
+      expect(sentRows.results).toHaveLength(12);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("keeps stalled-only-device reminders unsent for retry and isolates per-user failures", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID).run();
+
+    const now = new Date().toISOString();
+    const roastDate = addDays(TODAY, -10);
+    await db.batch([
+      db.prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'u2@example.com', X'02', 'America/New_York', '', '')"),
+      db.prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (3, 'u3@example.com', X'03', 'America/New_York', '', '')"),
+    ]);
+    const setup: D1PreparedStatement[] = [];
+    for (const userId of [OWNER_ID, 2, 3]) {
+      setup.push(
+        db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')").bind(userId),
+        db
+          .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)")
+          .bind(userId, `Lot ${userId}`, roastDate),
+      );
+      const session = await createBearerSession(db, userId, "passkey", null);
+      setup.push(
+        db
+          .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+          .bind(`d${userId}`.padEnd(64, "a"), await sha256(session.token), now, now),
+      );
+    }
+    await db.batch(setup);
+
+    // Fail D1 lookup for user 2; stall APNs for user 1; succeed for user 3.
+    const failingDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            const stmt = target.prepare(sql);
+            if (!sql.includes("FROM notifications_sent WHERE user_id = ?")) return stmt;
+            return new Proxy(stmt, {
+              get(sTarget, sProp) {
+                if (sProp === "bind") {
+                  return (...vals: unknown[]) => {
+                    const bound = sTarget.bind(...vals);
+                    if (vals[0] === 2) {
+                      return new Proxy(bound, {
+                        get(bTarget, bProp) {
+                          if (bProp === "all") return () => Promise.reject(new Error("simulated D1 error"));
+                          const v = Reflect.get(bTarget, bProp);
+                          return typeof v === "function" ? v.bind(bTarget) : v;
+                        },
+                      });
+                    }
+                    return bound;
+                  };
+                }
+                const v = Reflect.get(sTarget, sProp);
+                return typeof v === "function" ? v.bind(sTarget) : v;
+              },
+            });
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const stalledToken = "d1".padEnd(64, "a");
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith(`/${stalledToken}`)) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+          });
+        }
+        return new Response(null, { status: 200 });
+      });
+
+      const res = await sendRestReminders(failingDb, config, NINE_AM, fetcher as unknown as typeof fetch, { timeoutMs: 30 });
+      expect(res).toEqual({ devices: 3, reminders: 2, delivered: 1 });
+      // Only user 3's reminder was recorded; user 1's stalled reminder stays unsent for retry.
+      const sent = (await db.prepare("SELECT user_id FROM notifications_sent").all<{ user_id: number }>()).results.map((r) => r.user_id);
+      expect(sent).toEqual([3]);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("benchmark: bounded concurrency + active queries outperform serial baseline on latency and D1 reads", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID).run();
+
+    const userCount = 8;
+    const userIds = Array.from({ length: userCount }, (_, i) => i + 1);
+    const now = new Date().toISOString();
+    const roastReady = addDays(TODAY, -10);
+    const roastOld = addDays(TODAY, -40);
+    const roastFrozen = addDays(TODAY, -20);
+
+    await db.batch(
+      userIds.slice(1).map((id) =>
+        db
+          .prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, ?, ?, 'America/New_York', '', '')")
+          .bind(id, `bench${id}@example.com`, new Uint8Array([id])),
+      ),
+    );
+    const setupStmts: D1PreparedStatement[] = [];
+    for (const userId of userIds) {
+      setupStmts.push(db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')").bind(userId));
+      // 1 active ready bag + 4 empty + 2 frozen historical bags per user
+      setupStmts.push(
+        db
+          .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)")
+          .bind(userId, `Ready ${userId}`, roastReady),
+      );
+      for (let i = 0; i < 4; i++) {
+        setupStmts.push(
+          db
+            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days, opened_on, emptied_on) VALUES (?, ?, 'empty', 250, ?, 'light', 10, ?, ?)")
+            .bind(userId, `Empty ${userId}-${i}`, roastOld, roastOld, TODAY),
+        );
+      }
+      for (let i = 0; i < 2; i++) {
+        setupStmts.push(
+          db
+            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'frozen', 250, ?, 'light', 10)")
+            .bind(userId, `Frozen ${userId}-${i}`, roastFrozen),
+        );
+      }
+      const session = await createBearerSession(db, userId, "passkey", null);
+      const hash = await sha256(session.token);
+      for (const d of ["a", "b"]) {
+        setupStmts.push(
+          db
+            .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+            .bind(`${d}${userId}`.padEnd(64, "f"), hash, now, now),
+        );
+      }
+    }
+    await db.batch(setupStmts);
+
+    const simulatedLatencyMs = 20;
+    const delayedFetcher = (async () => {
+      await new Promise((r) => setTimeout(r, simulatedLatencyMs));
+      return new Response(null, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const measure = async (run: (trackedDb: D1Database) => Promise<unknown>) => {
+      let prepareCount = 0;
+      let bagRowsRead = 0;
+      const bagStmtSet = new WeakSet<D1PreparedStatement>();
+
+      const trackedDb = new Proxy(db, {
+        get(target, prop) {
+          if (prop === "prepare") {
+            return (sql: string) => {
+              prepareCount++;
+              const isBagSelect = sql.trimStart().startsWith("SELECT b.id, b.name, b.state");
+              const stmt = target.prepare(sql);
+              if (isBagSelect) bagStmtSet.add(stmt);
+              return new Proxy(stmt, {
+                get(sTarget, sProp) {
+                  if (sProp === "bind") {
+                    return (...vals: unknown[]) => {
+                      const bound = sTarget.bind(...vals);
+                      if (isBagSelect) bagStmtSet.add(bound);
+                      return bound;
+                    };
+                  }
+                  const sVal = Reflect.get(sTarget, sProp);
+                  return typeof sVal === "function" ? sVal.bind(sTarget) : sVal;
+                },
+              });
+            };
+          }
+          if (prop === "batch") {
+            return async (stmts: D1PreparedStatement[]) => {
+              const results = await target.batch(stmts);
+              stmts.forEach((s, i) => {
+                if (bagStmtSet.has(s)) bagRowsRead += results[i]?.results?.length ?? 0;
+              });
+              return results;
+            };
+          }
+          const value = Reflect.get(target, prop);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+
+      const start = performance.now();
+      await run(trackedDb);
+      const elapsedMs = performance.now() - start;
+      return { elapsedMs, prepareCount, bagRowsRead };
+    };
+
+    // Serial baseline: mirrors the previous serial user + device loops, listBags({}, today), and separate getSettings().
+    const serial = await measure(async (tdb) => {
+      const { results } = await tdb
+        .prepare("SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?")
+        .bind(new Date(NINE_AM).toISOString())
+        .all<{ user_id: number; time_zone: string; token: string; environment: "sandbox" | "production" }>();
+      for (const [userId, own] of Map.groupBy(results, (d) => d.user_id)) {
+        const [bags, sentRows, settings] = await Promise.all([
+          listBags(tdb, userId, {}, TODAY),
+          tdb.prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?").bind(userId).all<{ bag_id: number; kind: "ready" | "freeze" | "fading" }>(),
+          getSettings(tdb, userId),
+        ]);
+        const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
+        for (const device of own) {
+          for (const alert of alertsFor(reminders)) {
+            await sendAlert(config, device, alert, delayedFetcher);
+          }
+        }
+        await tdb.batch(
+          reminders.map((r) =>
+            tdb.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, TODAY, userId, r.bag_id),
+          ),
+        );
+      }
+    });
+
+    await db.prepare("DELETE FROM notifications_sent").run();
+    resetProviderTokenCache();
+
+    const concurrent = await measure((tdb) => sendRestReminders(tdb, config, NINE_AM, delayedFetcher));
+
+    expect(concurrent.bagRowsRead).toBe(userCount);
+    expect(serial.bagRowsRead).toBe(userCount * 7);
+    expect(concurrent.prepareCount).toBeLessThan(serial.prepareCount);
+    expect(concurrent.elapsedMs).toBeLessThan(serial.elapsedMs * 0.6);
+  }, 15_000);
 });
 
 describe("app site association", () => {

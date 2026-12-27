@@ -1,13 +1,18 @@
 import { pickerLists } from "../components/bags/types";
 import { loadCollection, type Bag } from "../lib/db/bags";
+import { DbError } from "../lib/db/errors";
 import { listNotes } from "../lib/db/notes";
 import { listOptions } from "../lib/db/options";
 import { bagPrice, orderChoices } from "../lib/db/pricing";
 import { bagImageSrc } from "../lib/ui";
 
-async function loadBag(db: D1Database, userId: number, today: string, idParam: string) {
+function parseBagId(idParam: string): number | null {
   const id = Number(idParam);
-  const collection = Number.isInteger(id) && id > 0 ? await loadCollection(db, userId, today, { id }) : null;
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+async function loadBag(db: D1Database, userId: number, today: string, id: number | null) {
+  const collection = id !== null ? await loadCollection(db, userId, today, { id }) : null;
   const bag = collection?.bags[0] ?? null;
   return {
     bag,
@@ -17,22 +22,45 @@ async function loadBag(db: D1Database, userId: number, today: string, idParam: s
 }
 
 export async function loadDetail(db: D1Database, userId: number, today: string, idParam: string, image: (bag: Bag) => string | null = bagImageSrc, timeZone?: string) {
-  const { bag, settings, restConfig } = await loadBag(db, userId, today, idParam);
-  const [price, notes] = bag ? await Promise.all([settings?.price_tracking ? bagPrice(db, userId, bag.id) : null, listNotes(db, userId, bag.id)]) : [null, []];
+  const id = parseBagId(idParam);
+  const [{ bag, settings, restConfig }, notes] = await Promise.all([
+    loadBag(db, userId, today, id),
+    id !== null
+      ? listNotes(db, userId, id).catch((err) => {
+          if (err instanceof DbError && err.code === "NOT_FOUND") return [];
+          throw err;
+        })
+      : Promise.resolve([]),
+  ]);
+  const price = bag && settings?.price_tracking && bag.order_id !== null ? await bagPrice(db, userId, bag.id, bag.order_id) : null;
   const imgSrc = bag ? image(bag) : null;
-  return { bag, restConfig, settings, today, timeZone, imgSrc, price, notes, agtron: Boolean(settings?.agtron_enabled), roastLevel: Boolean(settings?.show_roast_level), coffeeName: settings ? settings.coffee_name_enabled : true };
+  return {
+    bag,
+    restConfig,
+    settings,
+    today,
+    timeZone,
+    imgSrc,
+    price,
+    notes: bag ? notes : [],
+    agtron: Boolean(settings?.agtron_enabled),
+    roastLevel: Boolean(settings?.show_roast_level),
+    coffeeName: settings ? settings.coffee_name_enabled : true,
+  };
 }
 
 export type DetailData = Omit<Awaited<ReturnType<typeof loadDetail>>, "settings">;
 
 export async function loadEditBag(db: D1Database, userId: number, today: string, idParam: string) {
-  const { bag, settings, restConfig } = await loadBag(db, userId, today, idParam);
-  const [lists, pricing] = bag
-    ? await Promise.all([listOptions(db, userId).then(pickerLists), settings?.price_tracking ? orderChoices(db, userId, today, bag.order_id) : null])
-    : [null, null];
+  const id = parseBagId(idParam);
+  const [{ bag, settings, restConfig }, lists] = await Promise.all([
+    loadBag(db, userId, today, id),
+    id !== null ? listOptions(db, userId).then(pickerLists) : Promise.resolve(null),
+  ]);
+  const pricing = bag && settings?.price_tracking ? await orderChoices(db, userId, today, bag.order_id) : null;
   return {
     bag,
-    lists,
+    lists: bag ? lists : null,
     pricing,
     settings,
     today,

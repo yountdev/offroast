@@ -22,6 +22,8 @@ const DAY = 86_400_000;
 const PIECE_BYTES = 10_000_000;
 /** Everything in the photo bucket except the owner's JSON backups. */
 const PREFIXES = ["images/", "users/", "ledger/"];
+const PIECE_CONCURRENCY = 2;
+const MANIFEST_PREFIX = "offsite-manifests";
 const STATE_KEY = "offsite_copy";
 
 const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }, timeout: "5 minutes" } as const;
@@ -82,37 +84,68 @@ async function wantedPhotos(dump: R2ObjectBody) {
   return { names, complete: (start || rest).startsWith("PRAGMA") && tables >= 10, tables };
 }
 
-const inPiece = ({ prefix, after = "", end }: Piece, name: string) => name.startsWith(prefix) && name > after && name <= end;
+async function deletePieceManifests(bucket: R2Bucket, prefix: string, count: number) {
+  const keys = Array.from({ length: count }, (_, i) => `${prefix}${i}.json`);
+  for (let i = 0; i < keys.length; i += 1000) {
+    await bucket.delete(keys.slice(i, i + 1000));
+  }
+}
 
 /** Checks the dump against the photos, and splits the photos into pieces that fit in memory. */
-export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), pieceBytes = PIECE_BYTES) {
+export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), pieceBytes = PIECE_BYTES, day = new Date(now).toISOString().slice(0, 10)) {
   const dump = await freshDump(env, key, now);
   const { names: wanted, complete, tables } = await wantedPhotos(dump);
   if (!complete) throw new Error(`${key} doesn't look like a full dump`);
 
-  const pieces: Piece[] = [];
-  const present = new Set<string>();
-  for (const prefix of PREFIXES) {
-    let bytes = 0;
-    let piece: Piece | undefined;
-    for await (const { key: name, size } of listed(env.PHOTOS, prefix)) {
-      if (!piece || bytes + size > pieceBytes) {
-        piece = { prefix, after: piece?.end, end: name };
-        pieces.push(piece);
-        bytes = 0;
+  const perPrefix = await Promise.all(
+    PREFIXES.map(async (prefix) => {
+      const prefixPieces: Piece[] = [];
+      const keysByPiece: string[][] = [];
+      let bytes = 0;
+      let piece: Piece | undefined;
+      for await (const { key: name, size } of listed(env.PHOTOS, prefix)) {
+        if (!piece || bytes + size > pieceBytes) {
+          piece = { prefix, after: piece?.end, end: name };
+          prefixPieces.push(piece);
+          keysByPiece.push([]);
+          bytes = 0;
+        }
+        piece.end = name;
+        bytes += size;
+        keysByPiece.at(-1)!.push(name);
       }
-      piece.end = name;
-      bytes += size;
-      present.add(name);
+      return { prefixPieces, keysByPiece };
+    }),
+  );
+
+  const pieces: Piece[] = [];
+  const pieceByKey = new Map<string, number>();
+  for (const { prefixPieces, keysByPiece } of perPrefix) {
+    for (let i = 0; i < prefixPieces.length; i++) {
+      const pieceIndex = pieces.length;
+      pieces.push(prefixPieces[i]!);
+      for (const name of keysByPiece[i]!) pieceByKey.set(name, pieceIndex);
     }
   }
 
-  const missing = [...wanted].filter((name) => !present.has(name)).length;
+  const pieceWanted: string[][] = Array.from({ length: pieces.length }, () => []);
+  let outside = 0;
+  for (const name of wanted) {
+    const pieceIndex = pieceByKey.get(name);
+    if (pieceIndex === undefined) outside++;
+    else pieceWanted[pieceIndex]!.push(name);
+  }
   // A few can be deleted between the dump and now.
-  if (missing * 10 > wanted.size) throw new Error(`${missing} of the dump's ${wanted.size} photos are missing`);
-  // The rest are counted piece by piece, by what was really copied.
-  const outside = [...wanted].filter((name) => !pieces.some((piece) => inPiece(piece, name))).length;
-  return { saved: dump.uploaded.toISOString(), tables, outside, pieces };
+  if (outside * 10 > wanted.size) throw new Error(`${outside} of the dump's ${wanted.size} photos are missing`);
+
+  const manifestPrefix = `${MANIFEST_PREFIX}/${day}/${crypto.randomUUID()}/`;
+  for (let i = 0; i < pieceWanted.length; i += 10) {
+    await Promise.all(
+      pieceWanted.slice(i, i + 10).map((keys, offset) => env.DUMPS.put(`${manifestPrefix}${i + offset}.json`, JSON.stringify(keys))),
+    );
+  }
+
+  return { saved: dump.uploaded.toISOString(), tables, outside, pieces, manifestPrefix };
 }
 
 async function encrypt(recipient: string, data: Uint8Array) {
@@ -179,31 +212,39 @@ export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do"
   if (!env.B2_UPLOAD_KEY) throw new Error("B2_UPLOAD_KEY isn't set");
   if ((await step.do("Look up the last off-site copy", () => lastCopy(env.DB))) === month) return "already copied this month";
 
-  const plan = await step.do("Check the dump and photos", RETRIES, () => planCopy(env, dumpKey));
+  const plan = await step.do("Check the dump and photos", RETRIES, () => planCopy(env, dumpKey, Date.now(), PIECE_BYTES, day));
   const database = await step.do("Copy the database off-site", RETRIES, async () => {
     const dump = await freshDump(env, dumpKey, Date.now());
     return upload(env, `${day}/db.sql.gz.age`, new Uint8Array(await dump.arrayBuffer()), request);
   });
 
-  const photos: Uploaded[] = [];
-  for (const [i, piece] of plan.pieces.entries()) {
-    const name = `photos-${String(i + 1).padStart(3, "0")}.tar.age`;
-    photos.push(
-      await step.do(`Copy ${name} off-site`, RETRIES, async () => {
-        const dump = await env.DUMPS.get(dumpKey);
-        if (!dump) throw new Error(`${dumpKey} isn't in the bucket`);
-        const wanted = [...(await wantedPhotos(dump)).names].filter((photo) => inPiece(piece, photo));
-        const { archive, names } = await packPiece(env.PHOTOS, piece);
-        const copied = new Set(names);
-        const purged = names.filter((photo) => photo.startsWith(PURGED_PREFIX)).length;
-        return {
-          ...(await upload(env, `${day}/${name}`, archive, request)),
-          photos: names.length - purged,
-          purged,
-          missing: wanted.filter((photo) => !copied.has(photo)).length,
-        };
+  const photos: Uploaded[] = new Array(plan.pieces.length);
+  for (let start = 0; start < plan.pieces.length; start += PIECE_CONCURRENCY) {
+    const batch = plan.pieces.slice(start, start + PIECE_CONCURRENCY);
+    const uploaded = await Promise.all(
+      batch.map((piece, offset) => {
+        const i = start + offset;
+        const name = `photos-${String(i + 1).padStart(3, "0")}.tar.age`;
+        return step.do(`Copy ${name} off-site`, RETRIES, async () => {
+          const manifestKey = `${plan.manifestPrefix}${i}.json`;
+          const list = await env.DUMPS.get(manifestKey);
+          if (!list) throw new Error(`${manifestKey} isn't in the bucket`);
+          const wanted = await list.json<string[]>();
+          const { archive, names } = await packPiece(env.PHOTOS, piece);
+          const copied = new Set(names);
+          const purged = names.filter((photo) => photo.startsWith(PURGED_PREFIX)).length;
+          return {
+            ...(await upload(env, `${day}/${name}`, archive, request)),
+            photos: names.length - purged,
+            purged,
+            missing: wanted.filter((photo) => !copied.has(photo)).length,
+          };
+        });
       }),
     );
+    for (let offset = 0; offset < uploaded.length; offset++) {
+      photos[start + offset] = uploaded[offset]!;
+    }
   }
 
   const total = (key: "photos" | "purged" | "missing") => photos.reduce((sum, file) => sum + file[key], 0);
@@ -221,6 +262,9 @@ export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do"
   // Last, so a folder without one is an unfinished copy.
   await step.do("Finish the off-site copy", RETRIES, async () => {
     await upload(env, `${day}/manifest.json.age`, new TextEncoder().encode(JSON.stringify(manifest, null, 2)), request);
+  });
+  await step.do("Clean up temporary off-site manifest", RETRIES, async () => {
+    await deletePieceManifests(env.DUMPS, plan.manifestPrefix, plan.pieces.length);
   });
   await step.do("Remember the off-site copy", RETRIES, async () => {
     await env.DB.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
