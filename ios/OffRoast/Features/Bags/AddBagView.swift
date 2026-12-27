@@ -100,7 +100,7 @@ struct AddBagView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save(addAnother: false) }
                         .buttonStyle(.glassProminent)
-                        .tint(.accentFill)
+                        .accentFillTint()
                         .disabled(!canSave)
                         .accessibilityIdentifier("add-save")
                 }

@@ -100,7 +100,7 @@ struct BagFormSections: View {
         let isOn = edit.roastDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
         return Button(title) { edit.roastDate = date }
             .buttonStyle(.bordered)
-            .tint(isOn ? .accentFill : .secondary)
+            .tint(isOn ? AnyShapeStyle(.accentFill) : AnyShapeStyle(.secondary))
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -113,7 +113,7 @@ struct BagFormSections: View {
                     let isOn = edit.amountG == grams
                     Button(String(localized: "\(grams) g")) { edit.amountG = grams }
                         .buttonStyle(.bordered)
-                        .tint(isOn ? .accentFill : .secondary)
+                        .tint(isOn ? AnyShapeStyle(.accentFill) : AnyShapeStyle(.secondary))
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                         .accessibilityIdentifier("weight-\(grams)")
                 }

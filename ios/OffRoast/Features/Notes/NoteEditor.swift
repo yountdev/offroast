@@ -82,7 +82,7 @@ struct NoteEditor: View {
                             .disabled(!canSave)
                             // System-drawn white text: the dark-mode accent is too light behind it (2.7:1), AccentFill is 5.2:1.
                             .buttonStyle(.glassProminent)
-                            .tint(.accentFill)
+                            .accentFillTint()
                     }
                 }
                 .interactiveDismissDisabled(hasEdits || isSaving)

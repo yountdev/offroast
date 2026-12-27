@@ -24,7 +24,6 @@ struct OffRoastApp: App {
         WindowGroup {
             RootView()
                 .brandFont(.body)
-                .tint(.accentColor)
                 .environment(session)
                 .environment(bags)
                 .environment(connectivity)
@@ -54,6 +53,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 struct RootView: View {
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.brand
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var bags
     @Environment(Connectivity.self) private var connectivity
@@ -68,6 +69,9 @@ struct RootView: View {
                 SignInView()
             }
         }
+        .preferredColorScheme(appearance.colorScheme)
+        .environment(\.accent, accent)
+        .tint(accent.tint)
         .environment(\.typeface, typeface)
         .brandFont(.body)
         .task { await connectivity.monitor() }

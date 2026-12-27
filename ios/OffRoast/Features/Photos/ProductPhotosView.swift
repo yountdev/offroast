@@ -26,7 +26,7 @@ struct ProductPhotosView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Use Photo", role: .confirm) { choose() }
                             .buttonStyle(.glassProminent)
-                            .tint(.accentFill)
+                            .accentFillTint()
                             .disabled(selection == nil || isSaving)
                     }
                 }
@@ -108,13 +108,13 @@ private struct CandidateTile: View {
             .clipShape(.rect(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isSelected ? Color.accentFill : .clear, lineWidth: 3)
+                    .strokeBorder(isSelected ? AnyShapeStyle(.accentFill) : AnyShapeStyle(.clear), lineWidth: 3)
             }
             .overlay(alignment: .topTrailing) {
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.onAccent, Color.accentFill)
+                        .foregroundStyle(.onAccent, .accentFill)
                         .brandFont(.title3)
                         .padding(6)
                 }

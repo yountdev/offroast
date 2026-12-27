@@ -19,8 +19,7 @@ struct PhotoSection: View {
 
     var body: some View {
         Section {
-            BagPhoto(bag: bag, cornerRadius: 0)
-                .aspectRatio(4 / 3, contentMode: .fit)
+            BagPhoto(bag: bag, cornerRadius: 0, fitsImage: true)
                 .overlay {
                     if isWorking {
                         ProgressView()

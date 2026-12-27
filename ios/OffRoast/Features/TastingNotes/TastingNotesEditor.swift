@@ -110,7 +110,7 @@ struct TastingNotesEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save() }
                         .buttonStyle(.glassProminent)
-                        .tint(.accentFill)
+                        .accentFillTint()
                         .disabled(!hasEdits || isSaving)
                 }
             }

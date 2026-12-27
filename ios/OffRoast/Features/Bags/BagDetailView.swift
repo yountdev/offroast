@@ -61,13 +61,24 @@ struct BagDetailView: View {
                 if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
                     Section {
                         Link(destination: link) {
-                            LabeledContent("Product Page") {
-                                Text(host.replacingOccurrences(of: "www.", with: ""))
+                            HStack(spacing: 8) {
+                                Label("Product Page", systemImage: "safari")
+                                    .layoutPriority(1)
+                                Spacer(minLength: 12)
+                                // The site's name when it fits on the row; never a wrapped half-domain.
+                                ViewThatFits {
+                                    Text(host.replacingOccurrences(of: "www.", with: ""))
+                                        .lineLimit(1)
+                                    Color.clear.frame(width: 0, height: 0)
+                                }
+                                .foregroundStyle(Color.inkMuted)
                                 Image(systemName: "arrow.up.forward")
-                                    .imageScale(.small)
+                                    .brandFont(.footnote, weight: .semibold)
+                                    .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
                             }
                         }
+                        .accessibilityHint(Text(host))
                     }
                 }
 
@@ -105,7 +116,7 @@ struct BagDetailView: View {
                         Label(primary.title, systemImage: primary.systemImage)
                             .frame(maxWidth: .infinity)
                             // White on the light dark-mode terracotta is under 3:1, so dark mode uses ink, as on the web.
-                            .foregroundStyle(Color.onAccent)
+                            .foregroundStyle(.onAccent)
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)

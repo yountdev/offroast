@@ -53,7 +53,7 @@ struct EditBagView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm, action: save)
                         .buttonStyle(.glassProminent)
-                        .tint(.accentFill)
+                        .accentFillTint()
                         .disabled(!canSave)
                         .accessibilityIdentifier("edit-save")
                 }

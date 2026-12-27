@@ -57,18 +57,3 @@ struct StateDot: View {
             .accessibilityHidden(true)
     }
 }
-
-extension View {
-    /// Rows on the warm surface with warm hairlines (DESIGN.md's Warm Neutral Rule). Apply inside a List or Form.
-    func warmRows() -> some View {
-        listRowBackground(Color.surface)
-            .listRowSeparatorTint(.hairline)
-            .listSectionSeparatorTint(.hairline)
-    }
-
-    /// The warm canvas behind a List or Form, replacing the cool system grouped background.
-    func warmBackground() -> some View {
-        scrollContentBackground(.hidden)
-            .background(Color.canvas)
-    }
-}

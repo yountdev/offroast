@@ -73,6 +73,7 @@ struct QueueView: View {
 
     var body: some View {
         List {
+            ListSummary(text: subtitle)
             Group {
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
@@ -100,7 +101,6 @@ struct QueueView: View {
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
-        .navigationSubtitle(subtitle)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -149,7 +149,7 @@ struct QueueView: View {
                 } actions: {
                     Button("Add Bag") { isAdding = true }
                         .buttonStyle(.glassProminent)
-                        .foregroundStyle(Color.onAccent)
+                        .foregroundStyle(.onAccent)
                 }
             } else {
                 ContentUnavailableView {
@@ -207,6 +207,9 @@ struct HistoryView: View {
 
     var body: some View {
         List {
+            if !finished.isEmpty {
+                ListSummary(text: Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
+            }
             Group {
                 ForEach(finished) { bag in
                     NavigationLink(value: bag) { BagRow(bag: bag) }
@@ -237,7 +240,6 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .navigationSubtitle(finished.isEmpty ? Text(verbatim: "") : Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
@@ -263,11 +265,32 @@ struct UpNextRow: View {
         [bag.roaster?.name, bag.origin?.name].compactMap(\.self).joined(separator: " / ")
     }
 
+    @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
+
+    private var statusLine: String {
+        if let reason { return reason.text }
+        guard let days = bag.daysRested else { return String(localized: "From your unopened bags") }
+        return days == 1 ? String(localized: "1 day rested") : String(localized: "\(days) days rested")
+    }
+
+    private var actionTitle: LocalizedStringKey {
+        action == .thaw ? "Thaw" : "Open"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // A bag row with a small capsule action, like the App Store's Get button: one tap, without a bar across the card.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        layout {
             NavigationLink(value: bag) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center, spacing: 12) {
+                    if !typeSize.isAccessibilitySize {
+                        BagPhoto(bag: bag, cornerRadius: 8)
+                            .frame(width: thumbnail, height: thumbnail)
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(bag.title)
                             .brandFont(.headline)
                         if !details.isEmpty {
@@ -275,36 +298,37 @@ struct UpNextRow: View {
                                 .brandFont(.subheadline)
                                 .foregroundStyle(Color.inkMuted)
                         }
-                        Text(reason?.text ?? (bag.daysRested == nil ? String(localized: "From your unopened bags") : String(localized: "Most rested unopened bag")))
+                        Text(statusLine)
                             .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold)
                             .foregroundStyle(reasonColor)
-                        if typeSize.isAccessibilitySize { RestDays(bag: bag, isInline: true) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
                 }
             }
+            .navigationLinkIndicatorVisibility(.hidden)
             .accessibilityIdentifier("up-next")
 
             Button {
                 bagAction(action, bag)
             } label: {
-                Text(isWaiting ? (action == .thaw ? "Thaw Anyway" : "Open Anyway") : (action == .thaw ? "Thaw" : "Open Bag"))
-                    .brandFont(.body, weight: .semibold)
-                    .frame(maxWidth: .infinity)
+                Text(actionTitle)
+                    .brandFont(.subheadline, weight: .semibold)
+                    .padding(.horizontal, 4)
             }
-            .controlSize(.large)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
             .modifier(UpNextButtonStyle(isQuiet: isWaiting))
+            .accessibilityLabel(isWaiting ? (action == .thaw ? "Thaw Anyway" : "Open Anyway") : (action == .thaw ? "Thaw" : "Open Bag"))
             .accessibilityIdentifier("up-next-action")
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
-    private var reasonColor: Color {
+    private var reasonColor: AnyShapeStyle {
         switch reason?.urgency {
-        case .fading: Color.danger
-        case .peak: .accentColor
-        case nil: Color.inkMuted
+        case .fading: AnyShapeStyle(Color.danger)
+        case .peak: AnyShapeStyle(.tint)
+        case nil: AnyShapeStyle(Color.inkMuted)
         }
     }
 }
@@ -317,7 +341,7 @@ private struct UpNextButtonStyle: ViewModifier {
         if isQuiet {
             content.buttonStyle(.bordered)
         } else {
-            content.buttonStyle(.borderedProminent).tint(.accentFill)
+            content.buttonStyle(.borderedProminent).accentFillTint()
         }
     }
 }
@@ -427,7 +451,7 @@ extension View {
         let actions = BagAction.available(for: bag.state)
         return swipeActions(edge: .leading) {
             if let first = actions.first, !first.isDestructive {
-                BagActionButton(action: first, bag: bag).tint(.accentFill)
+                BagActionButton(action: first, bag: bag).accentFillTint()
             }
         }
         .swipeActions(edge: .trailing) {
@@ -439,5 +463,22 @@ extension View {
         .contextMenu {
             ForEach(actions) { BagActionButton(action: $0, bag: bag) }
         }
+    }
+}
+
+/// A line under a large title that summarizes the list. It lines up with the title, which a navigation subtitle can't be styled to do.
+private struct ListSummary: View {
+    let text: Text
+
+    var body: some View {
+        text
+            .brandFont(.subheadline)
+            .foregroundStyle(Color.inkMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .padding(.top, -12)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .accessibilityIdentifier("list-summary")
     }
 }
