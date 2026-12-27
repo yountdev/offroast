@@ -9,9 +9,7 @@ const args = ["log", "--no-merges", "--format=%ad %s", "--date=short"];
 if (since) args.push(`--since=${since}T00:00:00Z`);
 
 const out = execFileSync("git", args, { encoding: "utf8" }).trim();
-const lines = out
-  .split("\n")
-  .filter((line) => /^\d{4}-\d{2}-\d{2} (?:feat|fix|perf)(?:\([\w./-]+\))?!?: /.test(line));
+const lines = out.split("\n").filter((line) => /^\d{4}-\d{2}-\d{2} (?:feat|fix|perf)(?:\([\w./-]+\))?!?: /.test(line));
 
 if (!lines.length) {
   console.log(since ? `No feat/fix/perf commits since ${since}.` : "No feat/fix/perf commits found.");

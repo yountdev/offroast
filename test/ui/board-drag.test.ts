@@ -135,7 +135,9 @@ describe("performBagTransition", () => {
 
   it("includes the previous dates in the undo, and omits them without previous", async () => {
     const deps = makeDeps({
-      update: vi.fn().mockResolvedValue({ data: { previous: { state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" } } }),
+      update: vi.fn().mockResolvedValue({
+        data: { previous: { state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" } },
+      }),
     });
     const res = await performBagTransition(3, "empty", "open", "Benti Nenka", deps);
     expect(res).toEqual({
@@ -160,7 +162,9 @@ describe("performBagTransition", () => {
   });
 
   it("thaws then updates with freeze undo and flags partial failure if update fails after thaw", async () => {
-    const deps = makeDeps({ thaw: vi.fn().mockResolvedValue({ data: { state: "sealed", opened_on: null, emptied_on: null } }) });
+    const deps = makeDeps({
+      thaw: vi.fn().mockResolvedValue({ data: { state: "sealed", opened_on: null, emptied_on: null } }),
+    });
     const res = await performBagTransition(2, "frozen", "open", "Worka", deps);
     expect(deps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12" });
     expect(deps.update).toHaveBeenCalledWith({ id: 2, state: "open", today: "2026-12-12" });
@@ -249,7 +253,8 @@ describe("initBoardDrag", () => {
     ]);
     const openTarget = dock.querySelector<HTMLElement>('[data-dock-target="open"]')!;
     expect(openTarget.textContent).toContain("Open bag");
-    openTarget.getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
+    openTarget.getBoundingClientRect = () =>
+      ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
 
     firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
     expect(openTarget.dataset.dockActive).toBe("true");
@@ -271,13 +276,16 @@ describe("initBoardDrag", () => {
     const stop = initBoardDrag(board, makeDeps());
     document.elementsFromPoint = vi.fn().mockReturnValue([]);
     for (const col of board.querySelectorAll<HTMLElement>("[data-board-column]:not([hidden])")) {
-      col.getBoundingClientRect = () => ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
+      col.getBoundingClientRect = () =>
+        ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
     }
 
     const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
     firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
     firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
-    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual(["empty"]);
+    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual([
+      "empty",
+    ]);
 
     stop();
   });
@@ -288,7 +296,8 @@ describe("initBoardDrag", () => {
     firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
     firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
     const target = document.querySelector<HTMLElement>('[data-dock-target="empty"]')!;
-    target.getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
+    target.getBoundingClientRect = () =>
+      ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
     firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
     firePointer(window, "pointerup", { clientX: 150, clientY: 30 });
     return card;

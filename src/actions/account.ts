@@ -1,7 +1,13 @@
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
-import { confirmEmailChange, keepAccount, requestEmailChange, scheduleDeletion, setTimeZone } from "../lib/auth/account";
+import {
+  confirmEmailChange,
+  keepAccount,
+  requestEmailChange,
+  scheduleDeletion,
+  setTimeZone,
+} from "../lib/auth/account";
 import { clearSessionCookie, endUserSession } from "../lib/auth/sessions";
 import { signedInRecently } from "../lib/auth/step-up";
 import { importDemoBags } from "../lib/db/demo-import";
@@ -57,7 +63,8 @@ export const account = {
 
   setTimeZone: defineAction({
     input: z.object({ timeZone: z.string().max(60) }),
-    handler: ({ timeZone }, ctx) => run(async () => ({ timeZone: await setTimeZone(env.DB, ctx.locals.session!.userId, timeZone) })),
+    handler: ({ timeZone }, ctx) =>
+      run(async () => ({ timeZone: await setTimeZone(env.DB, ctx.locals.session!.userId, timeZone) })),
   }),
 
   requestEmailChange: defineAction({
@@ -84,7 +91,8 @@ export const account = {
   endSession: defineAction({
     input: z.object({ id: z.string().max(100) }),
     handler: async ({ id }, ctx) => {
-      if (!(await endUserSession(env.DB, ctx.locals.session!.userId, id))) throw new ActionError({ code: "NOT_FOUND", message: "That device is already signed out." });
+      if (!(await endUserSession(env.DB, ctx.locals.session!.userId, id)))
+        throw new ActionError({ code: "NOT_FOUND", message: "That device is already signed out." });
       return { ok: true };
     },
   }),
@@ -115,7 +123,8 @@ export const account = {
   keep: defineAction({
     accept: "form",
     handler: async (_input, ctx) => {
-      if (!(await keepAccount(env.DB, ctx.locals.session!.userId))) throw new ActionError({ code: "NOT_FOUND", message: "It's too late to keep this account." });
+      if (!(await keepAccount(env.DB, ctx.locals.session!.userId)))
+        throw new ActionError({ code: "NOT_FOUND", message: "It's too late to keep this account." });
       waitUntil(
         notifyOperator(env, {
           title: "Account deletion cancelled",

@@ -21,6 +21,10 @@ export function helpSample(bags: Bag[], config: RestConfig, coffeeName = true): 
     .filter((b) => b.state !== "empty" && b.state !== "frozen" && !dosesSince(b))
     .map(withWindow)
     .filter((b): b is Bag => b !== null);
-  const timeline = candidates.find((b) => b.rest?.stage === "peak") ?? candidates.find((b) => b.rest?.stage === "ready") ?? candidates[0] ?? null;
+  const timeline =
+    candidates.find((b) => b.rest?.stage === "peak") ??
+    candidates.find((b) => b.rest?.stage === "ready") ??
+    candidates[0] ??
+    null;
   return { timeline, coffeeName };
 }

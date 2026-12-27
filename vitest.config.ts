@@ -29,7 +29,12 @@ const astro = getViteConfig(
       name: "test",
       hooks: {
         "astro:config:done": ({ setAdapter }) =>
-          setAdapter({ name: "test", entrypointResolution: "auto", serverEntrypoint: "astro/app", supportedAstroFeatures: { serverOutput: "stable" } }),
+          setAdapter({
+            name: "test",
+            entrypointResolution: "auto",
+            serverEntrypoint: "astro/app",
+            supportedAstroFeatures: { serverOutput: "stable" },
+          }),
       },
     },
   },

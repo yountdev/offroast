@@ -66,5 +66,9 @@ it("counts regions and producers for stats and includes them in exports", async 
     ["santa barbara", "Colombia", 1, "santa barbara, Colombia"],
   ]);
   expect(stats.producers).toEqual([{ name: "New Ngariama FCS", bags: 1 }]);
-  expect((await buildExport(db(), OWNER_ID)).bags?.[0]).toMatchObject({ region: "Kirinyaga", producer: "New Ngariama FCS", farm: null });
+  expect((await buildExport(db(), OWNER_ID)).bags?.[0]).toMatchObject({
+    region: "Kirinyaga",
+    producer: "New Ngariama FCS",
+    farm: null,
+  });
 });

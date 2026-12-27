@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/**/*.{ts,mjs}"],
+  "entry": ["scripts/**/*.{ts,mjs}", "workers/backup/index.ts!"],
+  "project": ["src/**!", "!src/integrations/**!", "workers/backup/**!", "!workers/backup/*.config.ts!"],
   "ignoreExportsUsedInFile": true,
-  "ignoreDependencies": ["@iconify-json/ph", "sharp"]
+  "ignoreDependencies": ["@astrojs/svelte", "@iconify-json/ph", "@iconify/tailwind4", "tailwindcss"],
+  "tags": ["-internal"]
 }

@@ -38,7 +38,11 @@ export const CAFFEINE_LABEL: Record<CaffeineLevel, string> = {
   decaf: "Decaf",
 };
 
-export function caffeineSummary(bag: { caffeine: CaffeineLevel; decaf_method: string | null; low_caf_reason: string | null }): string | null {
+export function caffeineSummary(bag: {
+  caffeine: CaffeineLevel;
+  decaf_method: string | null;
+  low_caf_reason: string | null;
+}): string | null {
   if (bag.caffeine === "regular") return null;
   const details = [bag.caffeine === "low_caf" ? bag.low_caf_reason : null, bag.decaf_method].filter(Boolean);
   return details.length ? `${CAFFEINE_LABEL[bag.caffeine]} / ${details.join(", ")}` : CAFFEINE_LABEL[bag.caffeine];
@@ -59,7 +63,12 @@ export const STATE_TONE: Record<BagState, string> = {
 };
 
 const shortDateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 export function formatDate(iso: string | null): string {
   return iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "No roast date";
@@ -103,7 +112,8 @@ export function bagImageSrc(bag: { id: number; image_key: string | null }): stri
   return bag.image_key ? `/api/bags/${bag.id}/image?v=${encodeURIComponent(bag.image_key)}` : null;
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 export const upperFirst = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 

@@ -9,7 +9,14 @@ describe("passkeyErrorMessage", () => {
   });
 
   it("maps WebAuthn errors to plain sentences", () => {
-    for (const name of ["SecurityError", "InvalidStateError", "AbortError", "NotSupportedError", "UnknownError", "TypeError"]) {
+    for (const name of [
+      "SecurityError",
+      "InvalidStateError",
+      "AbortError",
+      "NotSupportedError",
+      "UnknownError",
+      "TypeError",
+    ]) {
       const message = passkeyErrorMessage(named(name));
       expect(message).not.toContain("raw browser text");
       expect(message).toMatch(/\.$/);

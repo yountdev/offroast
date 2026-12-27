@@ -256,7 +256,8 @@ export function nextToOpen<T extends RulerBag>(bags: readonly T[]): T | null {
   const [bag] = [...candidates].sort((a, b) => {
     const rankDiff = openRank(a) - openRank(b);
     if (rankDiff !== 0) return rankDiff;
-    if (openRank(a) === 1 || openRank(a) === 5) return (a.rest?.days_to_next ?? Infinity) - (b.rest?.days_to_next ?? Infinity);
+    if (openRank(a) === 1 || openRank(a) === 5)
+      return (a.rest?.days_to_next ?? Infinity) - (b.rest?.days_to_next ?? Infinity);
     return (b.days_rested ?? -1) - (a.days_rested ?? -1);
   });
   return bag;

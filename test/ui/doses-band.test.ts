@@ -5,7 +5,8 @@ import { actions } from "../helpers/astro-actions";
 
 afterEach(cleanup);
 
-const setup = () => render(DosesBand, { props: { id: 10, name: "Red Fruits", since: "2026-11-16", today: "2026-12-13" } });
+const setup = () =>
+  render(DosesBand, { props: { id: 10, name: "Red Fruits", since: "2026-11-16", today: "2026-12-13" } });
 
 describe("doses band", () => {
   it("shows when the doses went into the freezer", () => {

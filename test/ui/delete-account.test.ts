@@ -8,7 +8,12 @@ vi.mock("../../src/lib/confirm-identity", () => ({ withRecentSignIn: (work: () =
 
 import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
 
-const KEYS = ["offroast:changelog-seen", "offroast:note-draft:1", "offroast:passkeys-renamed:mine", "offroast:passkeys-renamed:theirs"];
+const KEYS = [
+  "offroast:changelog-seen",
+  "offroast:note-draft:1",
+  "offroast:passkeys-renamed:mine",
+  "offroast:passkeys-renamed:theirs",
+];
 
 afterEach(() => {
   cleanup();
@@ -17,7 +22,11 @@ afterEach(() => {
 });
 
 it.each([
-  ["clears drafts and passkey codes once the account is deleted, even with no old passkey left", { data: { ok: true } }, ["offroast:changelog-seen"]],
+  [
+    "clears drafts and passkey codes once the account is deleted, even with no old passkey left",
+    { data: { ok: true } },
+    ["offroast:changelog-seen"],
+  ],
   ["keeps it when deleting fails", { error: { message: "Try again." } }, KEYS],
 ])("%s", async (_, result, left) => {
   remove.mockResolvedValue(result);
@@ -29,6 +38,8 @@ it.each([
   await user.click(screen.getByRole("button", { name: "Delete account" }));
   await user.type(screen.getByRole("textbox"), "a@example.com");
   await user.click(screen.getByRole("button", { name: "Delete my account" }));
-  await waitFor(() => expect("data" in result ? replace.mock.calls.length : screen.queryAllByRole("alert").length).toBe(1));
+  await waitFor(() =>
+    expect("data" in result ? replace.mock.calls.length : screen.queryAllByRole("alert").length).toBe(1),
+  );
   expect(Object.keys(localStorage).sort()).toEqual(left);
 });

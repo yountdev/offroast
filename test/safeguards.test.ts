@@ -10,7 +10,9 @@ const run = promisify(execFile);
 it("pins every action to a full commit hash", async () => {
   const folder = ".github/workflows";
   const files = (await readdir(folder)).filter((f) => /\.ya?ml$/.test(f));
-  const uses = (await Promise.all(files.map((f) => readFile(join(folder, f), "utf8")))).flatMap((text) => text.match(/\buses: (?!\.\/).*/g) ?? []);
+  const uses = (await Promise.all(files.map((f) => readFile(join(folder, f), "utf8")))).flatMap(
+    (text) => text.match(/\buses: (?!\.\/).*/g) ?? [],
+  );
   expect(uses.length).toBeGreaterThan(0);
   for (const line of uses) expect(line).toMatch(/^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });

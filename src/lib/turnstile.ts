@@ -29,7 +29,9 @@ export function mountTurnstile(el: HTMLElement, siteKey: string) {
       "after-interactive-callback": () => (solving = false),
       callback: () => (token = true),
       "expired-callback": () => (token = false),
-      "error-callback": () => void (failed = true),
+      "error-callback": () => {
+        failed = true;
+      },
     });
   };
   document.head.appendChild(script);

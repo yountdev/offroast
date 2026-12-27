@@ -17,8 +17,12 @@
 }
 
 @keyframes nav-progress {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(0.85); }
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.85);
+  }
 }
 
 ::view-transition {
@@ -103,10 +107,14 @@ html:has([data-form-actions]) {
 }
 
 @keyframes fade-in {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 @keyframes fade-out {
-  to { opacity: 0; }
+  to {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

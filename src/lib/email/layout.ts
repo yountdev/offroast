@@ -16,12 +16,30 @@ export interface Message {
 }
 
 // Brand direction F. The colors match DESIGN.md, since emails can't use the app's CSS.
-const LIGHT = { page: "#f2f1ee", card: "#ffffff", ink: "#14120f", muted: "#56514a", line: "#dedcd7", button: "#9a4a1f", onButton: "#ffffff", sunset: ["#d2482b", "#8a2338", "#5a1324"] };
-const DARK = { page: "#23211e", card: "#121110", ink: "#f1eee9", muted: "#b6b0a6", line: "#34312c", button: "#e08a55", onButton: "#181715", sunset: ["#7d2f1f", "#541726", "#320b16"] };
+const LIGHT = {
+  page: "#f2f1ee",
+  card: "#ffffff",
+  ink: "#14120f",
+  muted: "#56514a",
+  line: "#dedcd7",
+  button: "#9a4a1f",
+  onButton: "#ffffff",
+  sunset: ["#d2482b", "#8a2338", "#5a1324"],
+};
+const DARK = {
+  page: "#23211e",
+  card: "#121110",
+  ink: "#f1eee9",
+  muted: "#b6b0a6",
+  line: "#34312c",
+  button: "#e08a55",
+  onButton: "#181715",
+  sunset: ["#7d2f1f", "#541726", "#320b16"],
+};
 const FONT = "font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
 const encode = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const escape = (text: string) => encode(text.replace(/'/g, "’"));
+const escapeHtml = (text: string) => encode(text.replace(/'/g, "’"));
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 export function renderText({ heading, body, action, code, note, notYou, footer }: Message): string {
@@ -36,23 +54,31 @@ const addressLink = (address: string, color: string, className: string, decorati
   return `<a class="${className}" href="${encode(`mailto:${encodeURIComponent(name)}@${domain}`)}" style="color:${color};text-decoration:${decoration}">${encode(address)}</a>`;
 };
 
-const paragraph = (text: string, { size = 16, color = LIGHT.ink, className = "ink", decoration = "underline" } = {}) => {
-  const html = text.split(ADDRESS).map((part, i) => (i % 2 ? addressLink(part, color, className, decoration) : escape(part))).join("");
+const paragraph = (
+  text: string,
+  { size = 16, color = LIGHT.ink, className = "ink", decoration = "underline" } = {},
+) => {
+  const html = text
+    .split(ADDRESS)
+    .map((part, i) => (i % 2 ? addressLink(part, color, className, decoration) : escapeHtml(part)))
+    .join("");
   return `<p class="${className}" style="margin:0 0 16px;${FONT};line-height:1.5;font-size:${size}px;color:${color}">${html.replace(/\n/g, "<br>")}</p>`;
 };
-const small = (text: string, decoration?: string) => paragraph(text, { size: 14, color: LIGHT.muted, className: "muted", decoration });
+const small = (text: string, decoration?: string) =>
+  paragraph(text, { size: 14, color: LIGHT.muted, className: "muted", decoration });
 
 // The padding sits on the cell because Outlook ignores it on links.
 const button = ({ label, url }: NonNullable<Message["action"]>) => `
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr>
-<td class="button" bgcolor="${LIGHT.button}" style="border-radius:6px;padding:13px 22px;background:${LIGHT.button}"><a class="button-text" href="${escape(url)}" style="${FONT};font-size:16px;font-weight:600;line-height:1.25;color:${LIGHT.onButton};text-decoration:none">${escape(label)}</a></td>
+<td class="button" bgcolor="${LIGHT.button}" style="border-radius:6px;padding:13px 22px;background:${LIGHT.button}"><a class="button-text" href="${escapeHtml(url)}" style="${FONT};font-size:16px;font-weight:600;line-height:1.25;color:${LIGHT.onButton};text-decoration:none">${escapeHtml(label)}</a></td>
 </tr></table>`;
 
 const codeBox = (code: string) =>
-  `<p class="page ink" style="margin:8px 0 24px;padding:16px 8px;border-radius:6px;background:${LIGHT.page};${FONT};font-size:28px;font-weight:700;line-height:1.25;letter-spacing:3px;text-align:center;color:${LIGHT.ink}">${escape(spaced(code))}</p>`;
+  `<p class="page ink" style="margin:8px 0 24px;padding:16px 8px;border-radius:6px;background:${LIGHT.page};${FONT};font-size:28px;font-weight:700;line-height:1.25;letter-spacing:3px;text-align:center;color:${LIGHT.ink}">${escapeHtml(spaced(code))}</p>`;
 
 // Stripes show in the picture's place when images are blocked. They stay clear of its sides and its see-through bottom edge, since Safari can leave a gap there.
-const stripes = ([sky, hill, ground]: readonly string[]) => `linear-gradient(${sky} 60%,${hill} 60%,${hill} 76%,${ground} 76%,${ground} 86%,transparent 86%)`;
+const stripes = ([sky, hill, ground]: readonly string[]) =>
+  `linear-gradient(${sky} 60%,${hill} 60%,${hill} 76%,${ground} 76%,${ground} 86%,transparent 86%)`;
 // Outlook ignores the stripes, and 2016 and older can't show SVG, so it gets a plain color behind the picture.
 const sunset = (origin: string) => `<tr>
 <!--[if mso]><td bgcolor="${LIGHT.sunset[2]}" height="188" style="padding:0"><![endif]--><!--[if !mso]><!--><td style="padding:0;font-size:0;line-height:0"><!--<![endif]-->
@@ -73,9 +99,12 @@ const darkRules = `
 .button-text{color:${DARK.onButton}!important}
 .sunset{background-image:${stripes(DARK.sunset)}!important}`;
 
-export function renderHtml({ subject, heading, body, action, code, note, notYou, footer, sunset: showSunset }: Message, origin: string): string {
+export function renderHtml(
+  { subject, heading, body, action, code, note, notYou, footer, sunset: showSunset }: Message,
+  origin: string,
+): string {
   const content = [
-    `<h1 class="ink" style="margin:0 0 14px;${FONT};font-size:28px;font-weight:700;letter-spacing:-0.5px;line-height:1.15;color:${LIGHT.ink}">${escape(heading)}</h1>`,
+    `<h1 class="ink" style="margin:0 0 14px;${FONT};font-size:28px;font-weight:700;letter-spacing:-0.5px;line-height:1.15;color:${LIGHT.ink}">${escapeHtml(heading)}</h1>`,
     ...body.map((line) => paragraph(line)),
     action && button(action),
     code && codeBox(code),
@@ -89,7 +118,7 @@ export function renderHtml({ subject, heading, body, action, code, note, notYou,
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
 <meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
-<title>${escape(subject)}</title>
+<title>${escapeHtml(subject)}</title>
 <style>:root{color-scheme:light dark}
 a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
 @media (max-width:480px){.gutter{padding:16px 12px!important}.pad{padding-left:20px!important;padding-right:20px!important}.logo{padding-left:12px!important}}
@@ -117,4 +146,8 @@ ${notYou ? `${small(notYou)}\n` : ""}${small(footer, "none")}
 }
 
 /** `origin` is where the logo loads from. */
-export const render = (message: Message, origin: string) => ({ subject: message.subject, text: renderText(message), html: renderHtml(message, origin) });
+export const render = (message: Message, origin: string) => ({
+  subject: message.subject,
+  text: renderText(message),
+  html: renderHtml(message, origin),
+});

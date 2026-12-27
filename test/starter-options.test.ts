@@ -22,7 +22,10 @@ describe("starter options", () => {
   ])("treats %s as %s", (a, b) => expect(spellingKey(a)).toBe(spellingKey(b)));
 
   it("keeps the person's spelling and hides ours", () => {
-    expect(withStarters([{ name: "geisha" }], ["Bourbon", "Gesha"])).toEqual([{ name: "geisha" }, { name: "Bourbon", suggested: true }]);
+    expect(withStarters([{ name: "geisha" }], ["Bourbon", "Gesha"])).toEqual([
+      { name: "geisha" },
+      { name: "Bourbon", suggested: true },
+    ]);
   });
 
   it("keeps different varieties apart", () => {
@@ -50,12 +53,20 @@ describe("a blank account", () => {
 
   it("saves a used suggestion once", async () => {
     for (const name of ["One", "Two"]) {
-      const { today: _today, ...bag } = bagCreate.parse({ name, origin: "Kenya", processing: ["Washed"], varietals: ["SL-28"] });
+      const { today: _today, ...bag } = bagCreate.parse({
+        name,
+        origin: "Kenya",
+        processing: ["Washed"],
+        varietals: ["SL-28"],
+      });
       await createBag(d1.db, OWNER_ID, bag, "2026-12-10");
     }
     const saved = await listOptions(d1.db, OWNER_ID);
     expect(saved.origins.map((o) => [o.name, o.bags])).toEqual([["Kenya", 2]]);
-    expect(saved.tags.map((t) => [t.name, t.bags])).toEqual([["Washed", 2], ["SL-28", 2]]);
+    expect(saved.tags.map((t) => [t.name, t.bags])).toEqual([
+      ["Washed", 2],
+      ["SL-28", 2],
+    ]);
     const lists = pickerLists(saved);
     expect(lists.origins[0]).toEqual({ name: "Kenya" });
     expect(lists.origins).toHaveLength(20);

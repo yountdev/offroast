@@ -1,7 +1,12 @@
 import { HELP_TOPICS } from "./topics";
 
-const files = import.meta.glob("../../content/help/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const sources = new Map(Object.entries(files).map(([path, text]) => [path.split("/").pop()!.replace(/\.md$/, ""), text]));
+const files = import.meta.glob("../../content/help/*.md", { query: "?raw", import: "default", eager: true }) as Record<
+  string,
+  string
+>;
+const sources = new Map(
+  Object.entries(files).map(([path, text]) => [path.split("/").pop()!.replace(/\.md$/, ""), text]),
+);
 
 export const helpSource = (slug: string) => sources.get(slug) ?? "";
 
@@ -24,7 +29,12 @@ export interface HelpQuestion {
 export function helpQuestions(): HelpQuestion[] {
   return HELP_TOPICS.flatMap((t) => {
     const source = sources.get(t.slug) ?? "";
-    return [...source.matchAll(/^## (.+\?)\s*$/gm)].map((m) => ({ slug: t.slug, topic: t.title, id: slugify(m[1]), text: m[1] }));
+    return [...source.matchAll(/^## (.+\?)\s*$/gm)].map((m) => ({
+      slug: t.slug,
+      topic: t.title,
+      id: slugify(m[1]),
+      text: m[1],
+    }));
   });
 }
 
@@ -53,7 +63,13 @@ export function helpSections(): HelpSection[] {
     const [intro, ...parts] = source.split(/^## /m);
     const sections: HelpSection[] = parts.map((part) => {
       const [heading, ...body] = part.split("\n");
-      return { id: slugify(heading), slug: t.slug, topic: t.title, title: heading.trim(), text: plain(body.join("\n")) };
+      return {
+        id: slugify(heading),
+        slug: t.slug,
+        topic: t.title,
+        title: heading.trim(),
+        text: plain(body.join("\n")),
+      };
     });
     const lead = plain(intro);
     if (lead) sections.unshift({ id: "", slug: t.slug, topic: t.title, title: t.title, text: lead });

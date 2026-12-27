@@ -1294,7 +1294,8 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   align-items: center;
   min-width: 0;
 }
-[data-toast].offroast-toast.offroast-toast-release [data-toast-title].offroast-toast-title:has(+ [data-toast-description]) {
+[data-toast].offroast-toast.offroast-toast-release
+  [data-toast-title].offroast-toast-title:has(+ [data-toast-description]) {
   font-variant-numeric: tabular-nums;
 }
 [data-toast].offroast-toast.offroast-toast-release [data-toast-description].offroast-toast-description {
@@ -1378,8 +1379,12 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   width: 1rem;
   height: 1rem;
   background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
   transition: transform 150ms ease;
 }
 [data-toast].offroast-toast.offroast-toast-release [data-toast-action].offroast-toast-action:hover {
@@ -1421,7 +1426,9 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   background: transparent;
   color: var(--color-muted);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 [data-toast].offroast-toast [data-toast-close].offroast-toast-close:hover {
   background: var(--color-sunken);
@@ -1550,13 +1557,17 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 }
 .bold-reserve::after {
   content: attr(data-label);
-  content: attr(data-label) / "";
   height: 0;
   overflow: hidden;
   visibility: hidden;
   font-weight: 600;
   pointer-events: none;
   user-select: none;
+}
+@supports (content: "" / "") {
+  .bold-reserve::after {
+    content: attr(data-label) / "";
+  }
 }
 
 header [aria-current="page"] > [data-nav-marker] {

@@ -247,9 +247,13 @@ describe("Queue UpNext integration", () => {
     expect(bands[0]?.dataset.upNextName).toBe("Peak Sealed");
     expect(container.querySelector("[data-rest-toggle]")).toBeNull();
     const rows = [...container.querySelectorAll("tr[data-bag-row]")];
-    const pickedRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Peak Sealed");
+    const pickedRow = rows.find(
+      (row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Peak Sealed",
+    );
     expect(pickedRow?.querySelector("[data-name-cell] a + span")).toBeNull();
-    const otherRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Morning Open");
+    const otherRow = rows.find(
+      (row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Morning Open",
+    );
     expect(otherRow?.querySelector("[data-name-cell] a + span")).toBeNull();
   });
 });

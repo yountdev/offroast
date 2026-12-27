@@ -19,7 +19,12 @@ const HEADERS = {
 export function maintenanceResponse(request: Request): Response {
   const { pathname } = new URL(request.url);
   const init = { status: 503, headers: HEADERS };
-  if (pathname.startsWith("/_actions/")) return Response.json({ type: "AstroActionError", code: "SERVICE_UNAVAILABLE", message: MESSAGE, status: 503 }, init);
-  if (pathname.startsWith("/api/")) return Response.json({ error: { code: "SERVICE_UNAVAILABLE", message: MESSAGE } }, init);
+  if (pathname.startsWith("/_actions/"))
+    return Response.json(
+      { type: "AstroActionError", code: "SERVICE_UNAVAILABLE", message: MESSAGE, status: 503 },
+      init,
+    );
+  if (pathname.startsWith("/api/"))
+    return Response.json({ error: { code: "SERVICE_UNAVAILABLE", message: MESSAGE } }, init);
   return new Response(PAGE, { status: 503, headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" } });
 }

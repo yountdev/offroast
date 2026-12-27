@@ -12,12 +12,20 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 
 test("the nightly job purges accounts and forgets old purge list entries", async () => {
-  await d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'b@example.com', X'02', '', '', '2026-12-20')").run();
+  await d1.db
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'b@example.com', X'02', '', '', '2026-12-20')",
+    )
+    .run();
   await d1.bucket.put(PURGED_PREFIX + "a".repeat(64), "2026-12-17");
   const waits: Promise<unknown>[] = [];
   // Far enough ahead that the entry above has expired.
   const scheduledTime = Date.now() + 101 * 86_400_000;
-  await worker.scheduled({ cron: "0 8 * * *", scheduledTime } as never, { DB: d1.db, BACKUPS: d1.bucket } as never, { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never);
+  await worker.scheduled(
+    { cron: "0 8 * * *", scheduledTime } as never,
+    { DB: d1.db, BACKUPS: d1.bucket } as never,
+    { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+  );
   await Promise.all(waits);
   expect(await d1.db.prepare("SELECT id FROM users WHERE id = 2").first()).toBeNull();
   const keys = (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects.map((o) => o.key);
@@ -28,11 +36,25 @@ test("the nightly job checks the off-site backup, and the hourly one doesn't", a
   const send = vi.fn(async () => ({}));
   const run = async (cron: string, night: number) => {
     const waits: Promise<unknown>[] = [];
-    const env = { DB: d1.db, BACKUPS: d1.bucket, EMAIL: { send }, MAIL_FROM: "a@example.com", ORIGIN: "https://a.example", OFFSITE: "1" };
-    await worker.scheduled({ cron, scheduledTime: Date.now() + night * 86_400_000 } as never, env as never, { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never);
+    const env = {
+      DB: d1.db,
+      BACKUPS: d1.bucket,
+      EMAIL: { send },
+      MAIL_FROM: "a@example.com",
+      ORIGIN: "https://a.example",
+      OFFSITE: "1",
+    };
+    await worker.scheduled(
+      { cron, scheduledTime: Date.now() + night * 86_400_000 } as never,
+      env as never,
+      { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+    );
     await Promise.all(waits);
   };
-  const failures = () => d1.db.prepare("SELECT json_extract(value, '$.failures') AS n FROM settings WHERE key = 'offsite_watchdog'").first<number>("n");
+  const failures = () =>
+    d1.db
+      .prepare("SELECT json_extract(value, '$.failures') AS n FROM settings WHERE key = 'offsite_watchdog'")
+      .first<number>("n");
   await run("0 * * * *", 0);
   expect(await failures()).toBeNull();
   // No key is set, so the check fails. The second night in a row emails the owner.
@@ -40,7 +62,9 @@ test("the nightly job checks the off-site backup, and the hourly one doesn't", a
   expect(await failures()).toBe(1);
   await run("0 8 * * *", 1);
   expect(send).toHaveBeenCalledOnce();
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ subject: "Off Roast's off-site backup needs attention" }));
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({ subject: "Off Roast's off-site backup needs attention" }),
+  );
 });
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -50,10 +74,18 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
   for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
   await d1.db.prepare("DELETE FROM users WHERE id > 1").run();
   await d1.db.batch([
-    d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'u2@example.com', X'02', '', '', '2026-12-20')"),
-    d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (3, 'u3@example.com', X'03', '', '', '2026-12-20')"),
-    d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (4, 'u4@example.com', X'04', '', '', '2026-12-20')"),
-    d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (5, 'u5@example.com', X'05', '', '', '2026-12-20')"),
+    d1.db.prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'u2@example.com', X'02', '', '', '2026-12-20')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (3, 'u3@example.com', X'03', '', '', '2026-12-20')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (4, 'u4@example.com', X'04', '', '', '2026-12-20')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (5, 'u5@example.com', X'05', '', '', '2026-12-20')",
+    ),
   ]);
   await d1.bucket.put(PURGED_PREFIX + "b".repeat(64), "2026-12-17");
 
@@ -182,8 +214,12 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
   for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
   await d1.db.prepare("DELETE FROM users WHERE id > 1").run();
   await d1.db.batch([
-    d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'fail@example.com', X'02', '', '', '2026-12-20')"),
-    d1.db.prepare("INSERT INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (1, 'bags', '99', '2020-01-01T00:00:00.000Z')"),
+    d1.db.prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'fail@example.com', X'02', '', '', '2026-12-20')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (1, 'bags', '99', '2020-01-01T00:00:00.000Z')",
+    ),
   ]);
 
   const failingDb = new Proxy(d1.db, {
@@ -232,7 +268,11 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
     expect(msg).toContain("sessions table unavailable");
     expect(msg).toContain("pruneEvents");
     expect(msg).toContain("events table unavailable");
-    expect(errSpy).toHaveBeenCalledWith("Nightly maintenance task failed", "pruneSessions", "sessions table unavailable");
+    expect(errSpy).toHaveBeenCalledWith(
+      "Nightly maintenance task failed",
+      "pruneSessions",
+      "sessions table unavailable",
+    );
     expect(errSpy).toHaveBeenCalledWith("Nightly maintenance task failed", "pruneEvents", "events table unavailable");
 
     // checkOffsite ran in its own ctx.waitUntil and was not blocked by nightly's failure.

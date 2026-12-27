@@ -12,22 +12,28 @@ export const LIMITS = {
 const hour = (now: number) => new Date(now).toISOString().slice(0, 13);
 
 const countUse = (db: D1Database, kind: "write" | "scrape" | "email", userId: number, now: number) =>
-  db.prepare("INSERT INTO usage_counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1 RETURNING value").bind(`${kind}:${userId}:${hour(now)}`);
+  db
+    .prepare(
+      "INSERT INTO usage_counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1 RETURNING value",
+    )
+    .bind(`${kind}:${userId}:${hour(now)}`);
 
 const tooMany = () => new DbError("TOO_MANY_REQUESTS", "That's a lot of changes at once. Try again in an hour.");
 
-export const serviceModeQuery = (db: D1Database) => db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID);
+export const serviceModeQuery = (db: D1Database) =>
+  db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID);
 
-/** True while an operator has paused all changes, for example during a restore. */
+/** @internal True while an operator has paused all changes, for example during a restore. */
 export const isReadOnly = async (db: D1Database) => (await serviceModeQuery(db).first("value")) === "read_only";
 
 export type WritePreflightResult = Pick<D1Result<{ value: string | number }>, "results">;
 
 /** Statements for checking service mode and incrementing the hourly write counter in a D1 batch. */
-export const beforeWriteStatements = (db: D1Database, userId: number, now = Date.now()): [D1PreparedStatement, D1PreparedStatement] => [
-  serviceModeQuery(db),
-  countUse(db, "write", userId, now),
-];
+export const beforeWriteStatements = (
+  db: D1Database,
+  userId: number,
+  now = Date.now(),
+): [D1PreparedStatement, D1PreparedStatement] => [serviceModeQuery(db), countUse(db, "write", userId, now)];
 
 /** Validates the pair of batch results returned for `beforeWriteStatements`. */
 export function checkBeforeWrite(mode: WritePreflightResult, uses: WritePreflightResult) {
@@ -61,24 +67,37 @@ export async function pauseEmail(db: D1Database, now = Date.now()) {
   const retry = new Date(now + EMAIL_PAUSE).toISOString();
   const resets = await markRefused(db, now);
   await db
-    .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, 'email_paused_until', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (?, 'email_paused_until', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
     .bind(SYSTEM_ID, resets && resets < retry ? resets : retry)
     .run();
 }
 
 /** Only while there are sign-ups to pause. */
-export const openSignupPause = async (db: D1Database, now = Date.now()) => ((await signupMode(db)) === "closed" ? null : signupPause(db, now));
+export const openSignupPause = async (db: D1Database, now = Date.now()) =>
+  (await signupMode(db)) === "closed" ? null : signupPause(db, now);
 
 /** For apps. The web shows SignupPaused.svelte instead. */
-export const AT_CAPACITY = "Off Roast is at capacity for new accounts right now. Try again later. If you already have an account, sign in instead.";
+export const AT_CAPACITY =
+  "Off Roast is at capacity for new accounts right now. Try again later. If you already have an account, sign in instead.";
 
 /** The answer is the same for every address, so it doesn't reveal who has an account. */
 export async function whenEmailWorks(db: D1Database, now = Date.now()) {
-  const until = await db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'email_paused_until'").bind(SYSTEM_ID).first<string>("value");
+  const until = await db
+    .prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'email_paused_until'")
+    .bind(SYSTEM_ID)
+    .first<string>("value");
   if (until && until > new Date(now).toISOString()) {
-    throw new DbError("SERVICE_UNAVAILABLE", "Off Roast has sent all the emails it can for now. Try again in a few hours. If you have a passkey, you can sign in with that.");
+    throw new DbError(
+      "SERVICE_UNAVAILABLE",
+      "Off Roast has sent all the emails it can for now. Try again in a few hours. If you have a passkey, you can sign in with that.",
+    );
   }
 }
 
 export const pruneCounters = (db: D1Database, now = Date.now()) =>
-  db.prepare("DELETE FROM usage_counters WHERE substr(key, -13) < ?").bind(hour(now - 2 * 3_600_000)).run();
+  db
+    .prepare("DELETE FROM usage_counters WHERE substr(key, -13) < ?")
+    .bind(hour(now - 2 * 3_600_000))
+    .run();

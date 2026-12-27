@@ -8,7 +8,11 @@ type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | n
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
   thaw: (input: { id: number; today: string }) => ActionResult<{ state: BagState } & Dates>;
-  update: (input: { id: number; state: "sealed" | "open" | "empty"; today: string }) => ActionResult<{ previous?: Dates }>;
+  update: (input: {
+    id: number;
+    state: "sealed" | "open" | "empty";
+    today: string;
+  }) => ActionResult<{ previous?: Dates }>;
   today: () => string;
   showToast: (message: string, opts?: { error?: boolean; undo?: UndoSpec; action?: ToastAction }) => void;
   reloadWithToast: (toast?: ToastSpec) => void;
@@ -96,7 +100,13 @@ export async function performBagTransition(
   return {
     toast: {
       message: upperFirst(`${subject}${verb}.`),
-      undo: { type: "state", id, state: from, ...(previous?.doses && { doses: true }), ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
+      undo: {
+        type: "state",
+        id,
+        state: from,
+        ...(previous?.doses && { doses: true }),
+        ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }),
+      },
     },
   };
 }
@@ -820,11 +830,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       } else if (ghostEl && !prefersReducedMotion()) {
         draggedCard.style.visibility = "hidden";
         const dest = draggedCard.getBoundingClientRect();
-        flyPromise = animateGhostTo(
-          ghostEl,
-          `translate3d(${dest.left}px, ${dest.top}px, 0) rotate(0deg) scale(1)`,
-          { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        ).then(() => {
+        flyPromise = animateGhostTo(ghostEl, `translate3d(${dest.left}px, ${dest.top}px, 0) rotate(0deg) scale(1)`, {
+          duration: 190,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }).then(() => {
           draggedCard.style.visibility = "";
         });
       } else {

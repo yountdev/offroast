@@ -27,7 +27,14 @@ import {
   renamePasskey,
   verifyPasskey,
 } from "../lib/auth/passkeys";
-import { createSession, endAllSessions, endSession, endSessionByHash, type Session, type SessionMethod } from "../lib/auth/sessions";
+import {
+  createSession,
+  endAllSessions,
+  endSession,
+  endSessionByHash,
+  type Session,
+  type SessionMethod,
+} from "../lib/auth/sessions";
 import { findUserByEmail, resolveUserForEmail } from "../lib/auth/users";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
 import { notifyNewMember } from "../lib/notify";
@@ -61,7 +68,8 @@ export const server = {
       input: z.object({ response: webauthnResponse<AuthenticationResponseJSON>() }),
       handler: async ({ response }, ctx) => {
         const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
-        if (!userId) throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again or use email." });
+        if (!userId)
+          throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again or use email." });
         const device = deviceName(ctx.request.headers.get("user-agent"));
         await createSession(env.DB, ctx.cookies, userId, "passkey", device);
         await recordEvent(env.DB, userId, "signin_passkey", device);
@@ -75,7 +83,8 @@ export const server = {
       handler: async ({ response }, ctx) => {
         const session = ctx.locals.session!;
         const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
-        if (userId !== session.userId) throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again." });
+        if (userId !== session.userId)
+          throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again." });
         await replaceSession(ctx, session, "passkey");
         return { ok: true };
       },
@@ -86,9 +95,19 @@ export const server = {
       handler: async (_input, ctx) => {
         await limitSignIn(ctx.request, "email");
         const { email } = await accountOverview(env.DB, ctx.locals.session!);
-        const sent = await emailConfirmCode(env, relyingParty(env, ctx.request), email, setLoginBrowser(ctx.cookies)).catch(() => null);
-        if (sent === null) throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: "The code couldn't be sent. Try again in a minute." });
-        if (!sent) throw new ActionError({ code: "TOO_MANY_REQUESTS", message: "Too many codes sent. Try again later." });
+        const sent = await emailConfirmCode(
+          env,
+          relyingParty(env, ctx.request),
+          email,
+          setLoginBrowser(ctx.cookies),
+        ).catch(() => null);
+        if (sent === null)
+          throw new ActionError({
+            code: "SERVICE_UNAVAILABLE",
+            message: "The code couldn't be sent. Try again in a minute.",
+          });
+        if (!sent)
+          throw new ActionError({ code: "TOO_MANY_REQUESTS", message: "Too many codes sent. Try again later." });
         return { email };
       },
     }),
@@ -98,9 +117,13 @@ export const server = {
       handler: async ({ code }, ctx) => {
         const session = ctx.locals.session!;
         const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
-        if (result === "wrong") throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't match. Check it and try again." });
+        if (result === "wrong")
+          throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't match. Check it and try again." });
         if (result === "expired" || (await findUserByEmail(env.DB, result.email))?.id !== session.userId) {
-          throw new ActionError({ code: "UNAUTHORIZED", message: "That code expired or had too many tries. Ask for a new one." });
+          throw new ActionError({
+            code: "UNAUTHORIZED",
+            message: "That code expired or had too many tries. Ask for a new one.",
+          });
         }
         clearLoginBrowser(ctx.cookies);
         await replaceSession(ctx, session, "email");
@@ -110,11 +133,25 @@ export const server = {
 
     requestEmailLink: defineAction({
       accept: "form",
-      input: z.object({ email: z.string().trim().max(320), invite: z.string().trim().max(40).optional(), signup: z.literal("1").optional(), "cf-turnstile-response": z.string().max(4096).optional() }),
+      input: z.object({
+        email: z.string().trim().max(320),
+        invite: z.string().trim().max(40).optional(),
+        signup: z.literal("1").optional(),
+        "cf-turnstile-response": z.string().max(4096).optional(),
+      }),
       handler: async (input, ctx) => {
         await limitSignIn(ctx.request, "email");
-        if (!(await passesTurnstile(env.TURNSTILE_SECRET_KEY, input["cf-turnstile-response"], relyingParty(env, ctx.request)))) {
-          throw new ActionError({ code: "FORBIDDEN", message: "The spam check didn't go through. Try again, or use a passkey." });
+        if (
+          !(await passesTurnstile(
+            env.TURNSTILE_SECRET_KEY,
+            input["cf-turnstile-response"],
+            relyingParty(env, ctx.request),
+          ))
+        ) {
+          throw new ActionError({
+            code: "FORBIDDEN",
+            message: "The spam check didn't go through. Try again, or use a passkey.",
+          });
         }
         // Decided by the form, never the address, so it can't show who has an account.
         const pause = input.signup || input.invite ? await openSignupPause(env.DB) : null;
@@ -123,7 +160,14 @@ export const server = {
           throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: err.message });
         });
         const browser = setLoginBrowser(ctx.cookies);
-        waitUntil(emailSignIn(env, relyingParty(env, ctx.request), { email: input.email, invite: input.invite || undefined, browser, via: "link" }));
+        waitUntil(
+          emailSignIn(env, relyingParty(env, ctx.request), {
+            email: input.email,
+            invite: input.invite || undefined,
+            browser,
+            via: "link",
+          }),
+        );
         return { sent: true as const };
       },
     }),
@@ -141,7 +185,8 @@ export const server = {
       input: z.object({ token: z.string().min(1).max(200), timeZone: z.string().max(60).optional() }),
       handler: async ({ token, timeZone }, ctx) => {
         const verified = await consumeLoginToken(env.DB, token, ctx.cookies.get(LOGIN_COOKIE)?.value);
-        if (!verified) return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
+        if (!verified)
+          return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
         const resolved = await resolveUserForEmail(env.DB, verified, timeZone);
         if (!resolved) return { ok: false as const, reason: "refused" as const, signup: true };
         const device = deviceName(ctx.request.headers.get("user-agent"));
@@ -149,7 +194,10 @@ export const server = {
         await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
         await recordEvent(env.DB, resolved.id, "signin_email", device);
         if (resolved.created) waitUntil(notifyNewMember(env));
-        return { ok: true as const, redirect: verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email" };
+        return {
+          ok: true as const,
+          redirect: verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email",
+        };
       },
     }),
 
@@ -160,7 +208,10 @@ export const server = {
         const resolved = typeof result === "string" ? null : await resolveUserForEmail(env.DB, result, timeZone);
         // One answer for every failure so a wrong code can't reveal whether an address has an account.
         if (!resolved) {
-          throw new ActionError({ code: "UNAUTHORIZED", message: "That code didn't work. Check it, or ask for a new one." });
+          throw new ActionError({
+            code: "UNAUTHORIZED",
+            message: "That code didn't work. Check it, or ask for a new one.",
+          });
         }
         clearLoginBrowser(ctx.cookies);
         const device = deviceName(ctx.request.headers.get("user-agent"));
@@ -177,19 +228,30 @@ export const server = {
 
     /** Always the signed-in account, so a page can't rename anyone else's passkeys. */
     passkeyAccount: defineAction({
-      handler: async (_input, ctx) => ({ rpId: env.RP_ID, ...(await passkeyAccount(env.DB, ctx.locals.session!.userId)) }),
+      handler: async (_input, ctx) => ({
+        rpId: env.RP_ID,
+        ...(await passkeyAccount(env.DB, ctx.locals.session!.userId)),
+      }),
     }),
 
     registerOptions: defineAction({
-      handler: async (_input, ctx) => registrationOptions(env.DB, needsRecentSignIn(ctx).userId, relyingParty(env, ctx.request)),
+      handler: async (_input, ctx) =>
+        registrationOptions(env.DB, needsRecentSignIn(ctx).userId, relyingParty(env, ctx.request)),
     }),
 
     register: defineAction({
       input: z.object({ name: passkeyName, response: webauthnResponse<RegistrationResponseJSON>() }),
       handler: async ({ name, response }, ctx) => {
         needsRecentSignIn(ctx);
-        const passkey = await registerPasskey(env.DB, relyingParty(env, ctx.request), response, name, ctx.locals.session!.userId);
-        if (!passkey) throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
+        const passkey = await registerPasskey(
+          env.DB,
+          relyingParty(env, ctx.request),
+          response,
+          name,
+          ctx.locals.session!.userId,
+        );
+        if (!passkey)
+          throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
         await recordEvent(env.DB, ctx.locals.session!.userId, "passkey_added", name);
         waitUntil(notifyPasskeyChange(env, ctx.locals.session!.userId, "passkey_added"));
         return passkey;
@@ -199,7 +261,8 @@ export const server = {
     renamePasskey: defineAction({
       input: z.object({ id: z.string(), name: passkeyName }),
       handler: async ({ id, name }, ctx) => {
-        if (!(await renamePasskey(env.DB, ctx.locals.session!.userId, id, name))) throw new ActionError({ code: "NOT_FOUND" });
+        if (!(await renamePasskey(env.DB, ctx.locals.session!.userId, id, name)))
+          throw new ActionError({ code: "NOT_FOUND" });
         return { ok: true };
       },
     }),

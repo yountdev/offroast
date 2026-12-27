@@ -26,7 +26,8 @@ async function run(
   if (upNextError) announceInRegion(upNextError, "");
   control.disabled = true;
   control.setAttribute("aria-busy", "true");
-  const labelEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
+  const labelEl =
+    control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
   const busyEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-busy]") : null;
   const contents = control instanceof HTMLButtonElement && !labelEl ? Array.from(control.childNodes) : null;
   if (labelEl && busyEl) {
@@ -70,7 +71,8 @@ async function run(
     if (afterToast) showToast(afterToast.message, { undo: afterToast.undo });
     return true;
   }
-  const nextToast = afterToast && control.hasAttribute("data-up-next-action") ? { ...afterToast, focusUpNext: true } : afterToast;
+  const nextToast =
+    afterToast && control.hasAttribute("data-up-next-action") ? { ...afterToast, focusUpNext: true } : afterToast;
   reloadWithToast(nextToast);
   return true;
 }
@@ -87,13 +89,15 @@ document.addEventListener("click", (event) => {
 
   if (action === "freeze-doses") {
     void run(button, actions.bags.freeze({ id, today, mode: "doses" }), {
-      message: `${subject}frozen as doses.`, undo: { type: "thaw", id },
+      message: `${subject}frozen as doses.`,
+      undo: { type: "thaw", id },
     });
     return;
   }
   if (action === "thaw-doses") {
     void run(button, actions.bags.thaw({ id, today }), {
-      message: `${subject}thawed.`, undo: { type: "freeze", id, doses: true },
+      message: `${subject}thawed.`,
+      undo: { type: "freeze", id, doses: true },
     });
     return;
   }
@@ -127,7 +131,12 @@ document.addEventListener("click", (event) => {
     const target = action === "open" ? "open" : action === "seal" ? "sealed" : "empty";
     const updated = await actions.bags.update({ id, state: target, today });
     if (toast.undo?.type === "state" && updated.data) {
-      toast.undo = { ...toast.undo, doses: updated.data.previous.doses, opened_on: updated.data.previous.opened_on, emptied_on: updated.data.previous.emptied_on };
+      toast.undo = {
+        ...toast.undo,
+        doses: updated.data.previous.doses,
+        opened_on: updated.data.previous.opened_on,
+        emptied_on: updated.data.previous.emptied_on,
+      };
     }
     return updated;
   })();
@@ -177,7 +186,9 @@ function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
 document.addEventListener(
   "click",
   (event) => {
-    const trigger = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-bag-menu-button][popovertarget]");
+    const trigger = (event.target as Element | null)?.closest<HTMLButtonElement>(
+      "[data-bag-menu-button][popovertarget]",
+    );
     if (!trigger) return;
     const targetId = trigger.getAttribute("popovertarget");
     if (!targetId) return;
@@ -225,7 +236,8 @@ document.addEventListener(
     const height = popover.offsetHeight;
     const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
     const bar = document.querySelector<HTMLElement>("[data-tabbar]");
-    const floor = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
+    const floor =
+      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
     const below = r.bottom + 4 + height <= floor - 8;
     popover.style.left = `${left}px`;
     popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
@@ -255,8 +267,12 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-window.addEventListener("scroll", () => {
-  for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
-    if (!popover.querySelector("button:disabled")) popover.hidePopover();
-  }
-}, { passive: true });
+window.addEventListener(
+  "scroll",
+  () => {
+    for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
+      if (!popover.querySelector("button:disabled")) popover.hidePopover();
+    }
+  },
+  { passive: true },
+);

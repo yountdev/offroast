@@ -54,7 +54,20 @@ describe("non-text contrast (WCAG 1.4.11)", () => {
     expect(contrastRatio(dark["rest-border"], dark["rest-track"])).toBeGreaterThanOrEqual(3.2);
   });
 
-  const tones = ["blue", "olive", "purple", "green", "gray", "red", "pink", "yellow", "orange", "apricot", "brown", "slate"];
+  const tones = [
+    "blue",
+    "olive",
+    "purple",
+    "green",
+    "gray",
+    "red",
+    "pink",
+    "yellow",
+    "orange",
+    "apricot",
+    "brown",
+    "slate",
+  ];
 
   it.each(tones)("meets >= 3.0:1 contrast for tone-%s --tone-bar in light and dark modes", (tone) => {
     const bars = parseToneBars(tone);
@@ -62,8 +75,11 @@ describe("non-text contrast (WCAG 1.4.11)", () => {
     expect(contrastRatio(bars.dark, dark.surface)).toBeGreaterThanOrEqual(3.0);
   });
 
-  it.each(["olive", "yellow", "apricot", "slate"])("meets >= 3.2:1 contrast for updated light-mode tone-%s --tone-bar", (tone) => {
-    const bars = parseToneBars(tone);
-    expect(contrastRatio(bars.light, light.surface)).toBeGreaterThanOrEqual(3.2);
-  });
+  it.each(["olive", "yellow", "apricot", "slate"])(
+    "meets >= 3.2:1 contrast for updated light-mode tone-%s --tone-bar",
+    (tone) => {
+      const bars = parseToneBars(tone);
+      expect(contrastRatio(bars.light, light.surface)).toBeGreaterThanOrEqual(3.2);
+    },
+  );
 });

@@ -48,38 +48,69 @@ describe("BagList table header scopes", () => {
     {
       coffeeName: true,
       menu: true,
-      expectedHeaders: ["State", "Coffee / Roaster", "Rested", "Origin", "Process", "Variety", "Tasting notes", "Roasted", "Actions"],
+      expectedHeaders: [
+        "State",
+        "Coffee / Roaster",
+        "Rested",
+        "Origin",
+        "Process",
+        "Variety",
+        "Tasting notes",
+        "Roasted",
+        "Actions",
+      ],
     },
     {
       coffeeName: true,
       menu: false,
-      expectedHeaders: ["State", "Coffee / Roaster", "Rested", "Origin", "Process", "Variety", "Tasting notes", "Roasted"],
+      expectedHeaders: [
+        "State",
+        "Coffee / Roaster",
+        "Rested",
+        "Origin",
+        "Process",
+        "Variety",
+        "Tasting notes",
+        "Roasted",
+      ],
     },
     {
       coffeeName: false,
       menu: true,
-      expectedHeaders: ["State", "Origin / Roaster", "Rested", "Process", "Variety", "Tasting notes", "Roasted", "Actions"],
+      expectedHeaders: [
+        "State",
+        "Origin / Roaster",
+        "Rested",
+        "Process",
+        "Variety",
+        "Tasting notes",
+        "Roasted",
+        "Actions",
+      ],
     },
     {
       coffeeName: false,
       menu: false,
       expectedHeaders: ["State", "Origin / Roaster", "Rested", "Process", "Variety", "Tasting notes", "Roasted"],
     },
-  ])("sets scope='col' on all thead headers when coffeeName=$coffeeName and menu=$menu", ({ coffeeName, menu, expectedHeaders }) => {
-    const { container } = render(BagList, {
-      props: {
-        bags: [sampleBag()],
-        coffeeName,
-        menu,
-      },
-    });
+  ])(
+    "sets scope='col' on all thead headers when coffeeName=$coffeeName and menu=$menu",
+    ({ coffeeName, menu, expectedHeaders }) => {
+      const { container } = render(BagList, {
+        props: {
+          bags: [sampleBag()],
+          coffeeName,
+          menu,
+        },
+      });
 
-    const headers = [...container.querySelectorAll("table[data-bag-table] thead th")];
-    expect(headers.map((th) => th.textContent?.trim())).toEqual(expectedHeaders);
-    for (const th of headers) {
-      expect(th.getAttribute("scope")).toBe("col");
-    }
-  });
+      const headers = [...container.querySelectorAll("table[data-bag-table] thead th")];
+      expect(headers.map((th) => th.textContent?.trim())).toEqual(expectedHeaders);
+      for (const th of headers) {
+        expect(th.getAttribute("scope")).toBe("col");
+      }
+    },
+  );
 
   it("retains scope='rowgroup' on grouped tbody header alongside scope='col' column headers", () => {
     const { container } = render(BagList, {

@@ -129,7 +129,10 @@ function inferTone(message: string): ToastTone {
 
 export function saveScroll() {
   try {
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path: location.pathname + location.search + location.hash, y: window.scrollY }));
+    sessionStorage.setItem(
+      SCROLL_KEY,
+      JSON.stringify({ path: location.pathname + location.search + location.hash, y: window.scrollY }),
+    );
   } catch {
     // ignore storage errors
   }

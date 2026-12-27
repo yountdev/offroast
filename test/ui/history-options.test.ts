@@ -16,7 +16,9 @@ const makeBag = (input: Record<string, unknown>) => {
 };
 
 let d1: Awaited<ReturnType<typeof localD1>>;
-beforeAll(async () => void (d1 = await localD1()), 60_000);
+beforeAll(async () => {
+  d1 = await localD1();
+}, 60_000);
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   await d1.reset();
@@ -99,8 +101,12 @@ describe("History dropdown options and single-pass roast-date sort", () => {
     expect(optionLabels("Variety")).toEqual(["Variety", "Heirloom", "Pink Bourbon"]);
     expect(optionLabels("Tasting note")).toEqual(["Tasting note", "Jasmine", "Peach"]);
 
-    const regionSelected = [...screen.getByLabelText("Region").querySelectorAll("option")].find((o) => o.hasAttribute("selected"));
-    const producerSelected = [...screen.getByLabelText("Producer").querySelectorAll("option")].find((o) => o.hasAttribute("selected"));
+    const regionSelected = [...screen.getByLabelText("Region").querySelectorAll("option")].find((o) =>
+      o.hasAttribute("selected"),
+    );
+    const producerSelected = [...screen.getByLabelText("Producer").querySelectorAll("option")].find((o) =>
+      o.hasAttribute("selected"),
+    );
     expect(regionSelected?.getAttribute("value")).toBe("UnknownRegion");
     expect(producerSelected?.getAttribute("value")).toBe("UnknownProducer");
   });

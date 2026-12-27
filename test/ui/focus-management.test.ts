@@ -111,7 +111,12 @@ describe("src/lib/focus helpers", () => {
     expect(document.activeElement).toBe(primary);
 
     primary.remove();
-    expect(await restoreFocus(() => primary, () => fallback)).toBe(true);
+    expect(
+      await restoreFocus(
+        () => primary,
+        () => fallback,
+      ),
+    ).toBe(true);
     expect(document.activeElement).toBe(fallback);
 
     container.remove();
@@ -148,7 +153,9 @@ describe("Passkeys focus management", () => {
     await user.clear(input);
     await user.type(input, "Work Mac");
     await user.click(within(firstRow).getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Rename\b/ })));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: /^Rename\b/ })),
+    );
 
     await user.click(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
     expect(document.activeElement).toBe(within(firstRow).getByRole("button", { name: "Keep" }));
@@ -160,7 +167,9 @@ describe("Passkeys focus management", () => {
     await user.click(within(firstRow).getByRole("button", { name: /^Remove\b/ }));
     await user.click(within(firstRow).getByRole("button", { name: "Yes, remove" }));
     const secondRow = (await screen.findByText("iPhone", { selector: ".settings-row-title" })).closest("li")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(within(secondRow).getByRole("button", { name: /^Rename\b/ })));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(within(secondRow).getByRole("button", { name: /^Rename\b/ })),
+    );
 
     // Removing the last passkey moves focus to Add a passkey
     await user.click(within(secondRow).getByRole("button", { name: /^Remove\b/ }));
@@ -172,7 +181,9 @@ describe("Passkeys focus management", () => {
     const user = userEvent.setup();
     render(Passkeys, { initial: keys, accountName: "Off Roast 7KQ2" });
     const row = screen.getByText("Mac", { selector: ".settings-row-title" }).closest("li")!;
-    within(row).getByRole("button", { name: /^Remove\b/ }).focus();
+    within(row)
+      .getByRole("button", { name: /^Remove\b/ })
+      .focus();
     await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
     expect(actions.auth.deletePasskey).not.toHaveBeenCalled();
@@ -238,7 +249,9 @@ describe("BagEditor focus management", () => {
     actions.bags.deleteFreeze = vi.fn().mockResolvedValue({ data: { ok: true } });
     render(BagEditor, { props: { bag: sampleBag(), today: "2026-12-10" } });
     const freezeRow = screen.getByText("Froze").closest("li")!;
-    within(freezeRow).getByRole("button", { name: /^Remove\b/ }).focus();
+    within(freezeRow)
+      .getByRole("button", { name: /^Remove\b/ })
+      .focus();
     await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
     expect(actions.bags.deleteFreeze).not.toHaveBeenCalled();
@@ -422,7 +435,10 @@ describe("PricesSettings focus management", () => {
   it("sends one delete request when Yes, remove is pressed twice", async () => {
     const user = userEvent.setup();
     let finish: (value: unknown) => void = () => {};
-    actions.pricing = { ...actions.pricing, deleteSubscription: vi.fn(() => new Promise((resolve) => (finish = resolve))) };
+    actions.pricing = {
+      ...actions.pricing,
+      deleteSubscription: vi.fn(() => new Promise((resolve) => (finish = resolve))),
+    };
     render(PricesSettings, { props: { subscriptions, orders: [], sellers: ["Sey", "April"], tracking: true } });
     await user.click(screen.getByRole("button", { name: /^Remove\b/ }));
     const confirm = screen.getByRole("button", { name: "Yes, remove" });
@@ -462,7 +478,12 @@ describe("RewindDeck focus management", () => {
   it("restores focus when closing month panel and dismissing copy fallback", async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, "", "/");
-    const report = buildRewind([sampleBag({ roast_date: "2026-01-12", created_at: "2026-01-14 09:00:00" })], 2026, 200, 2026);
+    const report = buildRewind(
+      [sampleBag({ roast_date: "2026-01-12", created_at: "2026-01-14 09:00:00" })],
+      2026,
+      200,
+      2026,
+    );
     render(RewindDeck, { props: { report } });
 
     // Switch to All cards so both rhythm and keepsake slides are rendered
@@ -585,11 +606,15 @@ describe("Devices focus management", () => {
 
     // Sign out middle non-current device (iPad) -> focuses next remaining Sign out button (Work Laptop)
     await user.click(screen.getByRole("button", { name: "Sign out iPad" }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out Work Laptop" })));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out Work Laptop" })),
+    );
 
     // Sign out last non-current device (Work Laptop) -> focuses previous remaining Sign out button (iPhone)
     await user.click(screen.getByRole("button", { name: "Sign out Work Laptop" }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out iPhone" })));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out iPhone" })),
+    );
 
     // Sign out the only remaining non-current device (iPhone) -> focuses list container
     await user.click(screen.getByRole("button", { name: "Sign out iPhone" }));
@@ -600,7 +625,9 @@ describe("Devices focus management", () => {
     const user = userEvent.setup();
     actions.account = {
       ...actions.account,
-      endSession: vi.fn().mockResolvedValue({ error: { code: "INTERNAL_SERVER_ERROR", message: "Could not sign out." } }),
+      endSession: vi
+        .fn()
+        .mockResolvedValue({ error: { code: "INTERNAL_SERVER_ERROR", message: "Could not sign out." } }),
     };
     render(Devices, { props: { initial: initialDevices } });
 
@@ -636,11 +663,15 @@ describe("DeletedBags focus management", () => {
 
     // Restore middle row (Finca Takesi) -> focuses next remaining Restore button (El Paraiso)
     await user.click(screen.getByRole("button", { name: "Restore Finca Takesi" }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore El Paraiso" })));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore El Paraiso" })),
+    );
 
     // Restore last row (El Paraiso) -> focuses previous remaining Restore button (Kamwangi AA)
     await user.click(screen.getByRole("button", { name: "Restore El Paraiso" }));
-    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore Kamwangi AA" })));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore Kamwangi AA" })),
+    );
 
     // Restore only remaining row (Kamwangi AA) -> empty state renders and list container receives focus
     await user.click(screen.getByRole("button", { name: "Restore Kamwangi AA" }));

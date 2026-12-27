@@ -25,7 +25,9 @@ const lists: PickerLists = {
 
 const setup = (frozen = false, agtron = false, rest = true) => {
   const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, rest, submitLabel: "Add bag", submit } });
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, rest, submitLabel: "Add bag", submit },
+  });
   return { user: userEvent.setup(), submit };
 };
 
@@ -58,7 +60,7 @@ it("colors a new tasting note by its family", async () => {
 it("fills in a known roaster's level and follows roaster changes until a level is picked", async () => {
   const { user } = setup();
   const roaster = screen.getByRole("combobox", { name: "Roaster" });
-  const level = (screen.getByLabelText("Roast level") as HTMLInputElement);
+  const level = screen.getByLabelText("Roast level") as HTMLInputElement;
   await user.type(roaster, "shoe{Enter}");
   expect(level.value).toBe("ultralight");
   expect(screen.getByText("Typical for Shoebox. Sets the rest window.")).toBeTruthy();
@@ -75,7 +77,9 @@ it("fills in a known roaster's level and follows roaster changes until a level i
 
 it("asks before adding a bag without a roast date, and can freeze it on arrival", async () => {
   const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", adding: true, submitLabel: "Add bag", submit } });
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-10", adding: true, submitLabel: "Add bag", submit },
+  });
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
   await user.click(screen.getByLabelText("Freeze on arrival"));
@@ -153,7 +157,13 @@ it("sets aria-invalid and focuses offending field on validation error, clearing 
 it("hides Agtron unless it is turned on, keeping the stored value", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: { ...NEW_BAG, name: "Gesha", agtron: 98 }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+    props: {
+      initial: { ...NEW_BAG, name: "Gesha", agtron: 98 },
+      lists,
+      today: "2026-12-10",
+      submitLabel: "Save",
+      submit,
+    },
   });
   expect(screen.queryByLabelText("Agtron (ground)")).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
@@ -163,7 +173,13 @@ it("hides Agtron unless it is turned on, keeping the stored value", async () => 
 it("hides Rest (days) and rest window wording while rest windows are off, keeping the stored value", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: { ...NEW_BAG, name: "Gesha", rest_days: 30 }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+    props: {
+      initial: { ...NEW_BAG, name: "Gesha", rest_days: 30 },
+      lists,
+      today: "2026-12-10",
+      submitLabel: "Save",
+      submit,
+    },
   });
   expect(screen.queryByLabelText("Rest (days)")).toBeNull();
   expect(screen.queryByText(/rest window/i)).toBeNull();
@@ -318,7 +334,15 @@ it("keeps a dirty demo draft and restores its URL when navigation is canceled", 
 it("offers the most recently added roast date as a quick preset, hides in edit mode, and handles edge cases", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-12", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-12",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   const user = userEvent.setup();
   const roastDate = screen.getByLabelText("Roast date") as HTMLInputElement;
@@ -342,27 +366,58 @@ it("offers the most recently added roast date as a quick preset, hides in edit m
   // Cross-year date includes the year
   cleanup();
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-01-03", lastRoastDate: "2025-12-28", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-01-03",
+      lastRoastDate: "2025-12-28",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   expect(screen.getByRole("button", { name: /Last bag: Dec 28, 2025/ })).toBeTruthy();
 
   // Hidden when equal to today or in the future
   cleanup();
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-16", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-16",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   expect(screen.queryByRole("button", { name: /^Last bag:/ })).toBeNull();
 
   cleanup();
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-17", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-17",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   expect(screen.queryByRole("button", { name: /^Last bag:/ })).toBeNull();
 
   // Edit mode (adding: false) omits roast-date presets entirely
   cleanup();
   render(BagForm, {
-    props: { initial: { ...NEW_BAG, roast_date: "2026-12-01" }, lists, today: "2026-12-16", adding: false, submitLabel: "Save changes", submit },
+    props: {
+      initial: { ...NEW_BAG, roast_date: "2026-12-01" },
+      lists,
+      today: "2026-12-16",
+      adding: false,
+      submitLabel: "Save changes",
+      submit,
+    },
   });
   expect(screen.queryByRole("group", { name: "Roast date presets" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -371,7 +426,15 @@ it("offers the most recently added roast date as a quick preset, hides in edit m
 it("clears roast-date validation error and stale askRoastDate prompt when a preset is clicked", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-12", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-12",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
@@ -436,9 +499,19 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
   sessionStorage.removeItem(key);
   const submit = vi.fn(async () => null);
   const { container: initialContainer } = render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, draftKey: key, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      draftKey: key,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
-  const initialLiveStatus = initialContainer.querySelector('span[role="status"][aria-live="polite"][aria-atomic="true"]');
+  const initialLiveStatus = initialContainer.querySelector(
+    'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+  );
   expect(initialLiveStatus).toBeTruthy();
   expect(initialLiveStatus?.textContent).toBe("");
   expect(initialLiveStatus?.querySelector("button")).toBeNull();
@@ -450,9 +523,20 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
 
   cleanup();
   const { container } = render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, sectionNav: true, draftKey: key, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      sectionNav: true,
+      draftKey: key,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
-  const liveStatus = container.querySelector('span[role="status"][aria-live="polite"][aria-atomic="true"]') as HTMLElement;
+  const liveStatus = container.querySelector(
+    'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+  ) as HTMLElement;
   expect(liveStatus).toBeTruthy();
   expect(liveStatus.textContent).toBe("Unfinished bag restored.");
   expect(liveStatus.querySelector("button")).toBeNull();
@@ -502,7 +586,9 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
       submit,
     },
   });
-  const namelessStatus = namelessContainer.querySelector('span[role="status"][aria-live="polite"][aria-atomic="true"]') as HTMLElement;
+  const namelessStatus = namelessContainer.querySelector(
+    'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+  ) as HTMLElement;
   expect(namelessStatus).toBeTruthy();
   expect(namelessStatus.textContent).toBe("Unfinished bag restored.");
   expect(namelessStatus.querySelector("button")).toBeNull();

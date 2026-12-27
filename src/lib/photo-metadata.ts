@@ -2,14 +2,22 @@
 export function stripPhotoMetadata(input: ArrayBuffer, type: string): ArrayBuffer {
   const bytes = new Uint8Array(input);
   try {
-    const parts = type === "image/jpeg" || type === "image/jpg" ? jpeg(bytes) : type === "image/png" ? png(bytes) : type === "image/webp" ? webp(bytes) : null;
+    const parts =
+      type === "image/jpeg" || type === "image/jpg"
+        ? jpeg(bytes)
+        : type === "image/png"
+          ? png(bytes)
+          : type === "image/webp"
+            ? webp(bytes)
+            : null;
     return parts ? join(parts) : input;
   } catch {
     return input;
   }
 }
 
-const ascii = (bytes: Uint8Array, at: number, length: number) => String.fromCharCode(...bytes.subarray(at, at + length));
+const ascii = (bytes: Uint8Array, at: number, length: number) =>
+  String.fromCharCode(...bytes.subarray(at, at + length));
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 function join(parts: Uint8Array[]): ArrayBuffer {
@@ -48,7 +56,11 @@ function jpeg(bytes: Uint8Array): Uint8Array[] | null {
         turned = true;
       }
     } else if (marker === 0xda) {
-      while (end < bytes.length && !(bytes[end] === 0xff && bytes[end + 1] !== 0 && !(bytes[end + 1] >= 0xd0 && bytes[end + 1] <= 0xd7))) end++;
+      while (
+        end < bytes.length &&
+        !(bytes[end] === 0xff && bytes[end + 1] !== 0 && !(bytes[end + 1] >= 0xd0 && bytes[end + 1] <= 0xd7))
+      )
+        end++;
       parts.push(bytes.subarray(at, end));
     } else if (keepsJpegSegment(marker, segment)) {
       parts.push(segment);
@@ -60,7 +72,9 @@ function jpeg(bytes: Uint8Array): Uint8Array[] | null {
 
 /** Keeps what decoding needs: JFIF, color profiles and Adobe's color flag, but no other app data or comments. */
 const keepsJpegSegment = (marker: number, segment: Uint8Array) =>
-  marker === 0xe0 || marker === 0xee || (marker === 0xe2 ? ascii(segment, 4, 11) === "ICC_PROFILE" : (marker < 0xe0 || marker > 0xef) && marker !== 0xfe);
+  marker === 0xe0 ||
+  marker === 0xee ||
+  (marker === 0xe2 ? ascii(segment, 4, 11) === "ICC_PROFILE" : (marker < 0xe0 || marker > 0xef) && marker !== 0xfe);
 
 function readOrientation(tiff: Uint8Array): number {
   try {
@@ -84,10 +98,42 @@ function readOrientation(tiff: Uint8Array): number {
 const orientationSegment = (orientation: number) =>
   // prettier-ignore
   new Uint8Array([
-    0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0,
-    0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1,
-    0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0,
-    0, 0, 0, 0,
+    0xff,
+    0xe1,
+    0,
+    34,
+    0x45,
+    0x78,
+    0x69,
+    0x66,
+    0,
+    0,
+    0x4d,
+    0x4d,
+    0,
+    42,
+    0,
+    0,
+    0,
+    8,
+    0,
+    1,
+    0x01,
+    0x12,
+    0,
+    3,
+    0,
+    0,
+    0,
+    1,
+    0,
+    orientation,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
   ]);
 
 const PNG_DETAILS = new Set(["eXIf", "tEXt", "zTXt", "iTXt", "tIME"]);

@@ -208,11 +208,15 @@ function historyWhere(userId: number, filters: HistoryFilters): Where {
     params.push(filters.caffeine);
   }
   if (filters.level) {
-    clauses.push("(EXISTS (SELECT 1 FROM settings s WHERE s.user_id = b.user_id AND s.key = 'show_roast_level' AND s.value = '0') OR b.roast_level = ?)");
+    clauses.push(
+      "(EXISTS (SELECT 1 FROM settings s WHERE s.user_id = b.user_id AND s.key = 'show_roast_level' AND s.value = '0') OR b.roast_level = ?)",
+    );
     params.push(filters.level);
   }
   if (filters.family) {
-    clauses.push(`EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND t.kind = 'tasting_note' AND ${familySql("t.family", "t.name")} = ?)`);
+    clauses.push(
+      `EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND t.kind = 'tasting_note' AND ${familySql("t.family", "t.name")} = ?)`,
+    );
     params.push(filters.family);
   }
   if (filters.roaster) {
@@ -244,15 +248,21 @@ function historyWhere(userId: number, filters: HistoryFilters): Where {
     params.push(filters.producer.toLocaleLowerCase());
   }
   if (filters.processing) {
-    clauses.push("EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND bt.tag_id = ? AND t.kind = 'processing')");
+    clauses.push(
+      "EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND bt.tag_id = ? AND t.kind = 'processing')",
+    );
     params.push(filters.processing);
   }
   if (filters.varietal) {
-    clauses.push("EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND bt.tag_id = ? AND t.kind = 'varietal')");
+    clauses.push(
+      "EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND bt.tag_id = ? AND t.kind = 'varietal')",
+    );
     params.push(filters.varietal);
   }
   if (filters.note) {
-    clauses.push("EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND bt.tag_id = ? AND t.kind = 'tasting_note')");
+    clauses.push(
+      "EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND bt.tag_id = ? AND t.kind = 'tasting_note')",
+    );
     params.push(filters.note);
   }
   if (filters.q) {
@@ -271,10 +281,14 @@ function historyWhere(userId: number, filters: HistoryFilters): Where {
     addMatch("COALESCE(b.producer, '')");
     addMatch("COALESCE(b.farm, '')");
     const tagMatch = textContainsSql("t.name", q);
-    orClauses.push(`EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND ${tagMatch.sql})`);
+    orClauses.push(
+      `EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND ${tagMatch.sql})`,
+    );
     params.push(...tagMatch.params);
     const noteMatch = textContainsSql("bn.body", q);
-    orClauses.push(`EXISTS (SELECT 1 FROM bag_notes bn WHERE bn.user_id = b.user_id AND bn.bag_id = b.id AND ${noteMatch.sql})`);
+    orClauses.push(
+      `EXISTS (SELECT 1 FROM bag_notes bn WHERE bn.user_id = b.user_id AND bn.bag_id = b.id AND ${noteMatch.sql})`,
+    );
     params.push(...noteMatch.params);
     if (/[\s,]/.test(q) || "untitled bag".includes(q.toLocaleLowerCase())) {
       addMatch(COMPOSED_TITLE_SQL);
@@ -296,7 +310,13 @@ export interface LoadCollectionOptions {
 
 type BagConfig = ReturnType<typeof parseSettingsAndRest>;
 
-function hydrateBags(bagRows: BagRow[], tagRows: TagRow[], freezeRows: FreezeRow[], today: string, config: BagConfig): Bag[] {
+function hydrateBags(
+  bagRows: BagRow[],
+  tagRows: TagRow[],
+  freezeRows: FreezeRow[],
+  today: string,
+  config: BagConfig,
+): Bag[] {
   const { settings, rest: restConfig } = config;
   const { agtron_enabled: agtronOn } = settings;
   const tagsByBag = Map.groupBy(tagRows, (t) => t.bag_id);
@@ -334,7 +354,10 @@ function hydrateBags(bagRows: BagRow[], tagRows: TagRow[], freezeRows: FreezeRow
       agtron: row.agtron,
       rest_days: row.rest_days,
       roaster_rest_days: row.roaster_rest_days,
-      rest: restStatus({ ...row, agtron: agtronOn ? row.agtron : null, state: row.state, days_rested: rest.days_rested }, restConfig),
+      rest: restStatus(
+        { ...row, agtron: agtronOn ? row.agtron : null, state: row.state, days_rested: rest.days_rested },
+        restConfig,
+      ),
       opened_on: row.opened_on,
       emptied_on: row.emptied_on,
       processing: byKind("processing"),
@@ -352,7 +375,14 @@ function hydrateBags(bagRows: BagRow[], tagRows: TagRow[], freezeRows: FreezeRow
   });
 }
 
-function bagSelectStatements(db: D1Database, userId: number, where: Where, bagsOnly: boolean, config?: BagConfig, pagination?: BagPagination) {
+function bagSelectStatements(
+  db: D1Database,
+  userId: number,
+  where: Where,
+  bagsOnly: boolean,
+  config?: BagConfig,
+  pagination?: BagPagination,
+) {
   const paginated = pagination !== undefined && (pagination.limit !== undefined || pagination.offset !== undefined);
   const orderAndLimit = paginated ? ` ${ROAST_DATE_ORDER} LIMIT ? OFFSET ?` : "";
   const pageParams = paginated ? [pagination.limit ?? -1, pagination.offset ?? 0] : [];
@@ -383,15 +413,32 @@ function bagSelectStatements(db: D1Database, userId: number, where: Where, bagsO
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...idParams),
-    ...(config ? [] : [db.prepare(bagsOnly
-      ? `SELECT key, value FROM settings WHERE user_id = ? AND key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
-      : "SELECT key, value FROM settings WHERE user_id = ?").bind(userId)]),
+    ...(config
+      ? []
+      : [
+          db
+            .prepare(
+              bagsOnly
+                ? `SELECT key, value FROM settings WHERE user_id = ? AND key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
+                : "SELECT key, value FROM settings WHERE user_id = ?",
+            )
+            .bind(userId),
+        ]),
   ];
 
   return { statements, ids, idParams, paginated };
 }
 
-async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false, sort: BagSort = "daysRested", config?: BagConfig, pagination?: BagPagination) {
+async function queryBags(
+  db: D1Database,
+  userId: number,
+  where: Where,
+  today: string,
+  bagsOnly = false,
+  sort: BagSort = "daysRested",
+  config?: BagConfig,
+  pagination?: BagPagination,
+) {
   const { statements, paginated } = bagSelectStatements(db, userId, where, bagsOnly, config, pagination);
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch(statements);
   const parsed = config ?? parseSettingsAndRest(settingRows.results as unknown as { key: string; value: string }[]);
@@ -490,7 +537,11 @@ export async function queryHistoryPage(
 
   const requestedPage = Math.min(Math.max(1, page), Math.floor(Number.MAX_SAFE_INTEGER / pageSize));
   const offset = (requestedPage - 1) * pageSize;
-  const { statements: bagStmts, ids, idParams } = bagSelectStatements(db, userId, where, false, undefined, { limit: pageSize, offset });
+  const {
+    statements: bagStmts,
+    ids,
+    idParams,
+  } = bagSelectStatements(db, userId, where, false, undefined, { limit: pageSize, offset });
 
   const aggStmt = db
     .prepare(
@@ -504,13 +555,19 @@ export async function queryHistoryPage(
     .bind(...where.params);
 
   const roastersStmt = db
-    .prepare("SELECT r.id, r.name FROM roasters r WHERE r.user_id = ? AND EXISTS (SELECT 1 FROM bags b WHERE b.user_id = r.user_id AND b.roaster_id = r.id)")
+    .prepare(
+      "SELECT r.id, r.name FROM roasters r WHERE r.user_id = ? AND EXISTS (SELECT 1 FROM bags b WHERE b.user_id = r.user_id AND b.roaster_id = r.id)",
+    )
     .bind(userId);
   const originsStmt = db
-    .prepare("SELECT o.id, o.name FROM origins o WHERE o.user_id = ? AND EXISTS (SELECT 1 FROM bags b WHERE b.user_id = o.user_id AND b.origin_id = o.id)")
+    .prepare(
+      "SELECT o.id, o.name FROM origins o WHERE o.user_id = ? AND EXISTS (SELECT 1 FROM bags b WHERE b.user_id = o.user_id AND b.origin_id = o.id)",
+    )
     .bind(userId);
   const tagsStmt = db
-    .prepare("SELECT t.id, t.name, t.kind FROM tags t WHERE t.user_id = ? AND EXISTS (SELECT 1 FROM bag_tags bt WHERE bt.tag_id = t.id)")
+    .prepare(
+      "SELECT t.id, t.name, t.kind FROM tags t WHERE t.user_id = ? AND EXISTS (SELECT 1 FROM bag_tags bt WHERE bt.tag_id = t.id)",
+    )
     .bind(userId);
   const textStmt = db
     .prepare("SELECT region, producer FROM bags WHERE user_id = ? AND (region IS NOT NULL OR producer IS NOT NULL)")
@@ -519,14 +576,18 @@ export async function queryHistoryPage(
   const extraStmts: D1PreparedStatement[] = [aggStmt, roastersStmt, originsStmt, tagsStmt, textStmt];
   const totalIdx = hasFilters ? extraStmts.length : -1;
   if (hasFilters) {
-    extraStmts.push(db.prepare("SELECT COUNT(*) AS count, MIN(roast_date) AS first_roast FROM bags WHERE user_id = ?").bind(userId));
+    extraStmts.push(
+      db.prepare("SELECT COUNT(*) AS count, MIN(roast_date) AS first_roast FROM bags WHERE user_id = ?").bind(userId),
+    );
   }
   const notesIdx = filters.q ? extraStmts.length : -1;
   if (filters.q) {
     const noteMatch = textContainsSql("bn.body", filters.q);
     extraStmts.push(
       db
-        .prepare(`SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${ids}) AND ${noteMatch.sql}`)
+        .prepare(
+          `SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${ids}) AND ${noteMatch.sql}`,
+        )
         .bind(userId, ...idParams, ...noteMatch.params),
     );
   }
@@ -534,11 +595,19 @@ export async function queryHistoryPage(
   const results = await db.batch([...bagStmts, ...extraStmts]);
   const [bagRes, tagRes, freezeRes, settingRes, ...restRes] = results;
   const parsed = parseSettingsAndRest(settingRes.results as unknown as { key: string; value: string }[]);
-  const agg = (restRes[0].results[0] as unknown as AggregateRow | undefined) ?? { count: 0, total_g: 0, on_hand_g: 0, first_roast: null };
+  const agg = (restRes[0].results[0] as unknown as AggregateRow | undefined) ?? {
+    count: 0,
+    total_g: 0,
+    on_hand_g: 0,
+    first_roast: null,
+  };
   const filteredCount = Number(agg.count ?? 0);
   const totalGrams = Number(agg.total_g ?? 0);
   const gramsOnHand = Number(agg.on_hand_g ?? 0);
-  const totalRow = totalIdx >= 0 ? (restRes[totalIdx].results[0] as unknown as { count: number; first_roast: string | null } | undefined) : undefined;
+  const totalRow =
+    totalIdx >= 0
+      ? (restRes[totalIdx].results[0] as unknown as { count: number; first_roast: string | null } | undefined)
+      : undefined;
   const totalCount = totalIdx >= 0 ? Number(totalRow?.count ?? 0) : filteredCount;
   const firstRoast = totalIdx >= 0 ? (totalRow?.first_roast ?? null) : (agg.first_roast ?? null);
   const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
@@ -556,7 +625,9 @@ export async function queryHistoryPage(
       const noteMatch = textContainsSql("bn.body", filters.q);
       clampBatch.push(
         db
-          .prepare(`SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${clamped.ids}) AND ${noteMatch.sql}`)
+          .prepare(
+            `SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${clamped.ids}) AND ${noteMatch.sql}`,
+          )
           .bind(userId, ...clamped.idParams, ...noteMatch.params),
       );
     }
@@ -604,6 +675,7 @@ export async function queryHistoryPage(
   };
 }
 
+/** @internal */
 export function compareByRoastDate(
   a: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
   b: Pick<Bag, "roast_date" | "name" | "id"> & BagTitleFields,
@@ -627,10 +699,7 @@ export function sortByRoastDate<T extends Pick<Bag, "roast_date" | "name" | "id"
     title: bagTitle(bag, coffeeNameEnabled),
   }));
   keyed.sort(
-    (a, b) =>
-      b.roastDate.localeCompare(a.roastDate) ||
-      compareBaseText(a.title, b.title) ||
-      a.bag.id - b.bag.id,
+    (a, b) => b.roastDate.localeCompare(a.roastDate) || compareBaseText(a.title, b.title) || a.bag.id - b.bag.id,
   );
   return keyed.map((entry) => entry.bag);
 }
@@ -657,13 +726,21 @@ export interface LastRoastDateOptions {
   since?: string | null;
 }
 
-export async function lastRoastDate(db: D1Database, userId: number, options: LastRoastDateOptions = {}): Promise<string | null> {
-  const latest = db.prepare("SELECT roast_date FROM bags WHERE user_id = ? AND roast_date IS NOT NULL ORDER BY id DESC LIMIT 1").bind(userId);
+export async function lastRoastDate(
+  db: D1Database,
+  userId: number,
+  options: LastRoastDateOptions = {},
+): Promise<string | null> {
+  const latest = db
+    .prepare("SELECT roast_date FROM bags WHERE user_id = ? AND roast_date IS NOT NULL ORDER BY id DESC LIMIT 1")
+    .bind(userId);
   const statements =
     options.orderId != null
       ? [
           db
-            .prepare("SELECT roast_date FROM bags WHERE user_id = ? AND order_id = ? AND roast_date IS NOT NULL ORDER BY id DESC LIMIT 1")
+            .prepare(
+              "SELECT roast_date FROM bags WHERE user_id = ? AND order_id = ? AND roast_date IS NOT NULL ORDER BY id DESC LIMIT 1",
+            )
             .bind(userId, options.orderId),
           latest,
         ]
@@ -684,13 +761,25 @@ function anchorYearWhere(userId: number, year: number): Where {
   };
 }
 
-export async function listBags(db: D1Database, userId: number, filters: Omit<BagFilters, "today">, today: string): Promise<Bag[]> {
+export async function listBags(
+  db: D1Database,
+  userId: number,
+  filters: Omit<BagFilters, "today">,
+  today: string,
+): Promise<Bag[]> {
   const { limit, offset, ...whereFilters } = filters;
   const pagination = limit !== undefined || offset !== undefined ? { limit, offset } : undefined;
-  return (await queryBags(db, userId, bagWhere(userId, whereFilters), today, true, "daysRested", undefined, pagination)).bags;
+  return (await queryBags(db, userId, bagWhere(userId, whereFilters), today, true, "daysRested", undefined, pagination))
+    .bags;
 }
 
-export async function listBagsByAnchorYear(db: D1Database, userId: number, year: number, today: string, config?: BagConfig): Promise<Bag[]> {
+export async function listBagsByAnchorYear(
+  db: D1Database,
+  userId: number,
+  year: number,
+  today: string,
+  config?: BagConfig,
+): Promise<Bag[]> {
   return (await queryBags(db, userId, anchorYearWhere(userId, year), today, true, "daysRested", config)).bags;
 }
 
@@ -724,7 +813,9 @@ export async function listBagAnchorYears(db: D1Database, userId: number): Promis
 }
 
 export async function getBag(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {
-  const { bags: [bag] } = await queryBags(db, userId, bagWhere(userId, { id }), today, true);
+  const {
+    bags: [bag],
+  } = await queryBags(db, userId, bagWhere(userId, { id }), today, true);
   if (!bag) throw notFound("Bag");
   return bag;
 }
@@ -733,29 +824,57 @@ const FUTURE_ROAST = "The roast date can't be in the future.";
 
 const lookupId = (field: LookupField) => `(SELECT id FROM ${LOOKUPS[field]} WHERE user_id = ? AND name = ?)`;
 
-function upsertLookups(db: D1Database, userId: number, values: Partial<Record<LookupField, string | null | undefined>>): D1PreparedStatement[] {
+function upsertLookups(
+  db: D1Database,
+  userId: number,
+  values: Partial<Record<LookupField, string | null | undefined>>,
+): D1PreparedStatement[] {
   return (Object.keys(LOOKUPS) as LookupField[])
     .filter((field) => values[field])
     .map((field) =>
       field === "roaster"
         ? db
-            .prepare("INSERT INTO roasters (user_id, name, rest_min_days) VALUES (?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING")
+            .prepare(
+              "INSERT INTO roasters (user_id, name, rest_min_days) VALUES (?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING",
+            )
             .bind(userId, values.roaster, findRoaster(values.roaster)?.rest_days ?? null)
-        : db.prepare(`INSERT INTO ${LOOKUPS[field]} (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING`).bind(userId, values[field]),
+        : db
+            .prepare(
+              `INSERT INTO ${LOOKUPS[field]} (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
+            )
+            .bind(userId, values[field]),
     );
 }
 
-function linkTags(db: D1Database, userId: number, bagIdSql: string, bagIdParams: unknown[], kind: TagKind, names: string[]) {
+function linkTags(
+  db: D1Database,
+  userId: number,
+  bagIdSql: string,
+  bagIdParams: unknown[],
+  kind: TagKind,
+  names: string[],
+) {
   return names.flatMap((name, i) => [
     // Only a new note gets a family. One that exists keeps its own, or none.
-    db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, kind, name) DO NOTHING").bind(userId, kind, name, kind === "tasting_note" ? noteFamily(name) : null),
     db
-      .prepare(`INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT ?, ${bagIdSql}, id, ? FROM tags WHERE user_id = ? AND kind = ? AND name = ?`)
+      .prepare(
+        "INSERT INTO tags (user_id, kind, name, family) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, kind, name) DO NOTHING",
+      )
+      .bind(userId, kind, name, kind === "tasting_note" ? noteFamily(name) : null),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position) SELECT ?, ${bagIdSql}, id, ? FROM tags WHERE user_id = ? AND kind = ? AND name = ?`,
+      )
       .bind(userId, ...bagIdParams, kind === "tasting_note" ? i : null, userId, kind, name),
   ]);
 }
 
-export async function createBag(db: D1Database, userId: number, input: Omit<BagCreate, "today">, today: string): Promise<Bag> {
+export async function createBag(
+  db: D1Database,
+  userId: number,
+  input: Omit<BagCreate, "today">,
+  today: string,
+): Promise<Bag> {
   if (input.frozen && input.state === "empty") throw badRequest("Empty bags can't be frozen.");
   if (input.roast_date && input.roast_date > today) throw badRequest(FUTURE_ROAST);
   const newestBag = "(SELECT max(id) FROM bags)";
@@ -797,7 +916,11 @@ export async function createBag(db: D1Database, userId: number, input: Omit<BagC
         ...order.params,
       ),
     ...(input.frozen
-      ? [db.prepare(`INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (?, ${newestBag}, ?, ?)`).bind(userId, today, input.state)]
+      ? [
+          db
+            .prepare(`INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (?, ${newestBag}, ?, ?)`)
+            .bind(userId, today, input.state),
+        ]
       : []),
     ...(Object.keys(TAG_FIELDS) as TagKind[]).flatMap((kind) =>
       linkTags(db, userId, newestBag, [], kind, input[TAG_FIELDS[kind]]),
@@ -854,7 +977,8 @@ export function lifecycleDates(
 ): LifecycleDates {
   let { opened_on, emptied_on } = before;
   const target = patch.state ?? before.state;
-  const effective = target !== "frozen" ? target : before.state === "frozen" ? (before.frozen_from ?? "sealed") : before.state;
+  const effective =
+    target !== "frozen" ? target : before.state === "frozen" ? (before.frozen_from ?? "sealed") : before.state;
   if (target !== before.state) {
     if (target === "sealed") {
       opened_on = null;
@@ -869,13 +993,16 @@ export function lifecycleDates(
   if (patch.opened_on !== undefined) opened_on = patch.opened_on;
   if (patch.emptied_on !== undefined) emptied_on = patch.emptied_on;
 
-  if (patch.roast_date && patch.roast_date !== before.roast_date && patch.roast_date > today) throw badRequest(FUTURE_ROAST);
+  if (patch.roast_date && patch.roast_date !== before.roast_date && patch.roast_date > today)
+    throw badRequest(FUTURE_ROAST);
   const roast = patch.roast_date !== undefined ? patch.roast_date : before.roast_date;
-  if ((opened_on && opened_on > today) || (emptied_on && emptied_on > today)) throw badRequest("Dates can't be in the future.");
+  if ((opened_on && opened_on > today) || (emptied_on && emptied_on > today))
+    throw badRequest("Dates can't be in the future.");
   if (opened_on && effective === "sealed") throw badRequest("A sealed bag hasn't been opened yet.");
   if (emptied_on && effective !== "empty") throw badRequest("Only empty bags have an emptied date.");
   if (opened_on && roast && opened_on < roast) throw badRequest("The opened date is before the roast date.");
-  if (opened_on && emptied_on && emptied_on < opened_on) throw badRequest("The emptied date is before the opened date.");
+  if (opened_on && emptied_on && emptied_on < opened_on)
+    throw badRequest("The emptied date is before the opened date.");
   return { opened_on, emptied_on };
 }
 
@@ -939,18 +1066,22 @@ async function updateBagCore(
         .bind(userId, input.id);
 
   const preReadStatements: D1PreparedStatement[] = [bagPreReadStmt];
-  const coffeeNameIdx = needsCoffeeNameCheck ? preReadStatements.push(
-    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
-  ) - 1 : -1;
-  const identityTagsIdx = needsIdentityTags ? preReadStatements.push(
-    db
-      .prepare(
-        `SELECT t.kind, t.name
+  const coffeeNameIdx = needsCoffeeNameCheck
+    ? preReadStatements.push(
+        db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+      ) - 1
+    : -1;
+  const identityTagsIdx = needsIdentityTags
+    ? preReadStatements.push(
+        db
+          .prepare(
+            `SELECT t.kind, t.name
            FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
           WHERE bt.user_id = ? AND bt.bag_id = ? AND t.kind IN ('processing', 'varietal')`,
-      )
-      .bind(userId, input.id),
-  ) - 1 : -1;
+          )
+          .bind(userId, input.id),
+      ) - 1
+    : -1;
   const orderCheckIdx = orderCheck ? preReadStatements.push(orderCheck.statement) - 1 : -1;
 
   const preReadResults = await db.batch(preReadStatements);
@@ -967,7 +1098,12 @@ async function updateBagCore(
     throw conflict("Thaw this bag before changing its state.");
   }
   const dates = lifecycleDates(before, input, today);
-  if (input.roast_date && input.roast_date !== before.roast_date && before.first_freeze && input.roast_date > before.first_freeze) {
+  if (
+    input.roast_date &&
+    input.roast_date !== before.roast_date &&
+    before.first_freeze &&
+    input.roast_date > before.first_freeze
+  ) {
     throw badRequest("The roast date is after this bag was first frozen.");
   }
 
@@ -1047,7 +1183,8 @@ async function updateBagCore(
     db.prepare(`UPDATE bags SET ${sets.join(", ")} WHERE user_id = ? AND id = ?`).bind(...params, userId, input.id),
   ];
   if (before.doses_since) {
-    if (dates.opened_on && dates.opened_on > before.doses_since) throw badRequest("The doses were frozen before that opening date.");
+    if (dates.opened_on && dates.opened_on > before.doses_since)
+      throw badRequest("The doses were frozen before that opening date.");
     if (input.state && input.state !== "open") {
       statements.push(endFreeze(db, userId, input.id, before.doses_since, dates.emptied_on ?? today));
     }
@@ -1057,7 +1194,9 @@ async function updateBagCore(
     if (names === undefined) continue;
     statements.push(
       db
-        .prepare("DELETE FROM bag_tags WHERE user_id = ? AND bag_id = ? AND tag_id IN (SELECT id FROM tags WHERE kind = ?)")
+        .prepare(
+          "DELETE FROM bag_tags WHERE user_id = ? AND bag_id = ? AND tag_id IN (SELECT id FROM tags WHERE kind = ?)",
+        )
         .bind(userId, input.id, kind),
       ...linkTags(db, userId, "?", [input.id], kind, names),
     );
@@ -1065,26 +1204,45 @@ async function updateBagCore(
   const readStmts = bagSelectStatements(db, userId, bagWhere(userId, { id: input.id }), true).statements;
   const results = await db.batch([...statements, ...readStmts]);
   const bag = hydrateSingleBag(results.slice(statements.length), today);
-  const previous = { ...(before.doses_since && { doses: true }), state: before.state, opened_on: before.opened_on, emptied_on: before.emptied_on };
+  const previous = {
+    ...(before.doses_since && { doses: true }),
+    state: before.state,
+    opened_on: before.opened_on,
+    emptied_on: before.emptied_on,
+  };
   return {
     bag: { ...bag, previous },
     before: { product_url: before.product_url, image_key: before.image_key },
   };
 }
 
+/** @internal */
 export async function updateBag(db: D1Database, userId: number, input: BagPatch, today: string): Promise<UpdatedBag> {
   return (await updateBagCore(db, userId, input, today)).bag;
 }
 
-export async function updateBagForAction(db: D1Database, userId: number, input: BagPatch, today: string): Promise<UpdatedBagWithMeta> {
+export async function updateBagForAction(
+  db: D1Database,
+  userId: number,
+  input: BagPatch,
+  today: string,
+): Promise<UpdatedBagWithMeta> {
   return updateBagCore(db, userId, input, today, { enforceCoffeeName: true });
 }
 
-export async function freezeBag(db: D1Database, userId: number, id: number, today: string, mode: FreezeMode = "bag"): Promise<Bag> {
+export async function freezeBag(
+  db: D1Database,
+  userId: number,
+  id: number,
+  today: string,
+  mode: FreezeMode = "bag",
+): Promise<Bag> {
   const [currentRes, lastRes] = await db.batch([
     currentRowStatement(db, userId, id),
     db
-      .prepare("SELECT id, ended_on, state_before, mode FROM freezes WHERE user_id = ? AND bag_id = ? ORDER BY ended_on DESC LIMIT 1")
+      .prepare(
+        "SELECT id, ended_on, state_before, mode FROM freezes WHERE user_id = ? AND bag_id = ? ORDER BY ended_on DESC LIMIT 1",
+      )
       .bind(userId, id),
   ]);
   const row = currentRes.results[0] as unknown as LifecycleRow | undefined;
@@ -1107,11 +1265,18 @@ export async function freezeBag(db: D1Database, userId: number, id: number, toda
   const readStmts = bagSelectStatements(db, userId, bagWhere(userId, { id }), true).statements;
   const [, updated, ...bagResults] = await db.batch([
     resume
-      ? db.prepare("UPDATE freezes SET ended_on = NULL WHERE user_id = ? AND id = ? AND EXISTS (SELECT 1 FROM bags WHERE id = ? AND state = ?)")
+      ? db
+          .prepare(
+            "UPDATE freezes SET ended_on = NULL WHERE user_id = ? AND id = ? AND EXISTS (SELECT 1 FROM bags WHERE id = ? AND state = ?)",
+          )
           .bind(userId, last.id, id, state)
-      : db.prepare("INSERT INTO freezes (user_id, bag_id, started_on, state_before, mode) SELECT user_id, id, ?, state, ? FROM bags WHERE user_id = ? AND id = ? AND state = ?")
+      : db
+          .prepare(
+            "INSERT INTO freezes (user_id, bag_id, started_on, state_before, mode) SELECT user_id, id, ?, state, ? FROM bags WHERE user_id = ? AND id = ? AND state = ?",
+          )
           .bind(today, mode, userId, id, state),
-    db.prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
+    db
+      .prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
       .bind(mode === "doses" ? "open" : "frozen", userId, id, state),
     ...readStmts,
   ]);
@@ -1124,7 +1289,9 @@ function endFreeze(db: D1Database, userId: number, id: number, start: string, en
   if (end < start) throw badRequest("That date is before the freeze started.");
   return start === end
     ? db.prepare("DELETE FROM freezes WHERE user_id = ? AND bag_id = ? AND ended_on IS NULL").bind(userId, id)
-    : db.prepare("UPDATE freezes SET ended_on = ? WHERE user_id = ? AND bag_id = ? AND ended_on IS NULL").bind(end, userId, id);
+    : db
+        .prepare("UPDATE freezes SET ended_on = ? WHERE user_id = ? AND bag_id = ? AND ended_on IS NULL")
+        .bind(end, userId, id);
 }
 
 export async function thawBag(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {
@@ -1134,7 +1301,8 @@ export async function thawBag(db: D1Database, userId: number, id: number, today:
 
   const readStmts = bagSelectStatements(db, userId, bagWhere(userId, { id }), true).statements;
   const [updated, , ...bagResults] = await db.batch([
-    db.prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
+    db
+      .prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
       .bind(frozen_from, userId, id, state),
     endFreeze(db, userId, id, open_freeze_started_on, today),
     ...readStmts,
@@ -1198,12 +1366,17 @@ export async function editFreeze(
   if (ended !== null && ended < input.started_on) throw badRequest("The end date is before the start date.");
 
   if (freeze.parent_bag_id === null) throw notFound("Bag");
-  if (freeze.roast_date && input.started_on < freeze.roast_date && input.started_on !== freeze.started_on) throw badRequest("A freeze can't start before the roast date.");
+  if (freeze.roast_date && input.started_on < freeze.roast_date && input.started_on !== freeze.started_on)
+    throw badRequest("A freeze can't start before the roast date.");
   if (freeze.mode === "doses") {
-    if ((freeze.roast_date && input.started_on < freeze.roast_date) || (freeze.opened_on && input.started_on < freeze.opened_on)) {
+    if (
+      (freeze.roast_date && input.started_on < freeze.roast_date) ||
+      (freeze.opened_on && input.started_on < freeze.opened_on)
+    ) {
       throw badRequest("Freeze doses on or after the bag was roasted and opened.");
     }
-    if (ended && freeze.emptied_on && ended > freeze.emptied_on) throw badRequest("The doses must end by the date the bag was emptied.");
+    if (ended && freeze.emptied_on && ended > freeze.emptied_on)
+      throw badRequest("The doses must end by the date the bag was emptied.");
   }
 
   const others = othersRes.results as unknown as { started_on: string; ended_on: string | null }[];

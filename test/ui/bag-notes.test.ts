@@ -115,11 +115,19 @@ it("keeps what's typed while an edit saves", async () => {
 });
 
 it("keeps unsaved edits when another note is edited, saved or deleted, and after the page reloads", async () => {
-  const notes = [1, 2, 3].map((id) => ({ ...note, id, body: `Note ${id}`, created_at: `2026-12-0${id}T09:00:00.000Z` }));
-  const edits = () => screen.queryAllByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" }).map((el) => el.value);
+  const notes = [1, 2, 3].map((id) => ({
+    ...note,
+    id,
+    body: `Note ${id}`,
+    created_at: `2026-12-0${id}T09:00:00.000Z`,
+  }));
+  const edits = () =>
+    screen.queryAllByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" }).map((el) => el.value);
   setup(notes);
   await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 1/ }));
-  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 1/, { selector: "textarea" }), { target: { value: "Changed" } });
+  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 1/, { selector: "textarea" }), {
+    target: { value: "Changed" },
+  });
   await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 2/ }));
   expect(edits()).toEqual(["Changed", "Note 2"]);
   await fireEvent.input(box(), { target: { value: "New" } });
@@ -158,8 +166,13 @@ it("formats lists, bold, italic, headings and links", () => {
 
 it("never turns a note into HTML", () => {
   for (const body of [
-    "<script>alert(1)</script>", '<img src=x onerror="alert(1)">', "[x](javascript:alert(1))", "[x](data:text/html,<b>x</b>)", "&lt;img src=x&gt;",
-    '**<img src=x onerror="alert(1)">**', '- <svg onload="alert(1)">',
+    "<script>alert(1)</script>",
+    '<img src=x onerror="alert(1)">',
+    "[x](javascript:alert(1))",
+    "[x](data:text/html,<b>x</b>)",
+    "&lt;img src=x&gt;",
+    '**<img src=x onerror="alert(1)">**',
+    '- <svg onload="alert(1)">',
   ]) {
     const el = shown(body);
     expect(el.querySelector("script, img, svg, a, b"), body).toBeNull();
@@ -170,7 +183,8 @@ it("never turns a note into HTML", () => {
 
 it("keeps quotes in an address inside the address", () => {
   const el = shown(`[x](https://x.test/"onmouseover="alert(1)) https://x.test/'onclick='alert(1)`);
-  for (const link of el.querySelectorAll("a")) expect(link.getAttributeNames().filter((n) => n.startsWith("on"))).toEqual([]);
+  for (const link of el.querySelectorAll("a"))
+    expect(link.getAttributeNames().filter((n) => n.startsWith("on"))).toEqual([]);
   expect(el.querySelector("a")!.getAttribute("href")).toBe('https://x.test/"onmouseover="alert(1)');
 });
 

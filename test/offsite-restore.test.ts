@@ -1,7 +1,18 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -21,17 +32,38 @@ const encrypt = async (data: Uint8Array | string) => {
 };
 
 /** A copy as the backup Worker makes it. */
-async function makeCopy(name: string, { photos = 2, missing = 0, sql: extra = "", made = "2027-01-10T07:31:00.000Z", files = { "images/bags/1.webp": "one", "users/2/images/bags/2.webp": "two" } as Record<string, string> } = {}) {
+async function makeCopy(
+  name: string,
+  {
+    photos = 2,
+    missing = 0,
+    sql: extra = "",
+    made = "2027-01-10T07:31:00.000Z",
+    files = { "images/bags/1.webp": "one", "users/2/images/bags/2.webp": "two" } as Record<string, string>,
+  } = {},
+) {
   const folder = join(dir, name);
   mkdirSync(folder);
   const sql = `PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE bags (id INTEGER, image_key TEXT);\nINSERT INTO bags VALUES(1,'images/bags/1.webp');\nINSERT INTO bags VALUES(2,'users/2/images/bags/2.webp');\n${extra}`;
   const all = { ...files, "ledger/purged/ab": "2026-12-30" };
   const archive = tarWriter(Object.values(all).map((text) => text.length));
   for (const [key, text] of Object.entries(all)) archive.add(key, new TextEncoder().encode(text));
-  const saved = { "db.sql.gz.age": await encrypt(gzipSync(sql)), "photos-001.tar.age": await encrypt(archive.finish()) };
-  const list = Object.entries(saved).map(([file, data]) => ({ name: file, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") }));
+  const saved = {
+    "db.sql.gz.age": await encrypt(gzipSync(sql)),
+    "photos-001.tar.age": await encrypt(archive.finish()),
+  };
+  const list = Object.entries(saved).map(([file, data]) => ({
+    name: file,
+    bytes: data.length,
+    sha256: createHash("sha256").update(data).digest("hex"),
+  }));
   for (const [file, data] of Object.entries(saved)) writeFileSync(join(folder, file), data);
-  writeFileSync(join(folder, "manifest.json.age"), await encrypt(JSON.stringify({ version: 1, dump: "daily/x", saved: made, tables: 1, photos, missing, purged: 1, files: list })));
+  writeFileSync(
+    join(folder, "manifest.json.age"),
+    await encrypt(
+      JSON.stringify({ version: 1, dump: "daily/x", saved: made, tables: 1, photos, missing, purged: 1, files: list }),
+    ),
+  );
   return folder;
 }
 
@@ -73,7 +105,10 @@ const keyFile = () => `# created: 2026-12-23T00:00:00Z\n# public key: ${recipien
 
 test("opens a good copy, and testing one leaves nothing behind", async () => {
   const folder = await makeCopy("good");
-  expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("PASSED: daily/x has 1 tables and 2 bags, with 2 photos, 0 missing.") });
+  expect(run(["test", folder])).toMatchObject({
+    status: 0,
+    text: expect.stringContaining("PASSED: daily/x has 1 tables and 2 bags, with 2 photos, 0 missing."),
+  });
   // A path with /ledger/ in it once made the count wrong.
   const out = join(dir, "ledger", "out");
   expect(run(["open", folder, out]).status).toBe(0);
@@ -84,11 +119,26 @@ test("opens a good copy, and testing one leaves nothing behind", async () => {
 }, 30_000);
 
 const addList = async (folder: string, day: string, text?: string) =>
-  writeFileSync(join(folder, `${day}.removals.json.age`), await encrypt(text ?? JSON.stringify({ version: 1, made: `${day.slice(-10)}T07:30:00.000Z`, accounts: { "2026-12-01": 2 }, removed: [], waiting: [] })));
+  writeFileSync(
+    join(folder, `${day}.removals.json.age`),
+    await encrypt(
+      text ??
+        JSON.stringify({
+          version: 1,
+          made: `${day.slice(-10)}T07:30:00.000Z`,
+          accounts: { "2026-12-01": 2 },
+          removed: [],
+          waiting: [],
+        }),
+    ),
+  );
 
 test("opens the newest removal list, and says when there's none or it's too old", async () => {
   const folder = await makeCopy("listed-removals");
-  expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("WARNING: there's no removal list") });
+  expect(run(["test", folder])).toMatchObject({
+    status: 0,
+    text: expect.stringContaining("WARNING: there's no removal list"),
+  });
   const without = join(dir, "without-list");
   expect(run(["open", folder, without]).status).toBe(0);
   expect(existsSync(join(without, "removals.json"))).toBe(false);
@@ -96,13 +146,19 @@ test("opens the newest removal list, and says when there's none or it's too old"
   // A minute before the copy is enough to be too old.
   await addList(folder, "2027-01-10");
   const old = run(["test", folder]);
-  expect(old).toMatchObject({ status: 1, text: expect.stringContaining("before the copy, which is from 2027-01-10T07:31:00.000Z") });
+  expect(old).toMatchObject({
+    status: 1,
+    text: expect.stringContaining("before the copy, which is from 2027-01-10T07:31:00.000Z"),
+  });
   expect(old.text).toContain("go on without a list");
 
   await addList(folder, "2027-01-20");
   const out = join(dir, "with-list");
   const opened = run(["open", folder, out]);
-  expect(opened).toMatchObject({ status: 0, text: expect.stringContaining("Removal list from 2027-01-20: 0 removed, 0 waiting") });
+  expect(opened).toMatchObject({
+    status: 0,
+    text: expect.stringContaining("Removal list from 2027-01-20: 0 removed, 0 waiting"),
+  });
   expect(opened.text).not.toContain("WARNING");
   expect(JSON.parse(readFileSync(join(out, "removals.json"), "utf8")).made).toContain("2027-01-20");
 }, 30_000);
@@ -123,22 +179,38 @@ test("accepts the folder in a downloaded file's name, or the folder itself, but 
   const nested = rename("nested", (file) => `2027-01-10/${file}`);
   mkdirSync(join(nested, "removals"));
   await addList(join(nested, "removals"), "2027-01-21");
-  for (const folder of [prefixed, nested]) expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("PASSED") });
+  for (const folder of [prefixed, nested])
+    expect(run(["test", folder])).toMatchObject({ status: 0, text: expect.stringContaining("PASSED") });
   expect(run(["test", prefixed]).text).toContain("Removal list from 2027-01-21");
 
   // A second download of the same file.
   const again = rename("again", (file) => file.replace(/\.age$/, " (1).age"));
   await addList(again, "2027-01-20");
-  writeFileSync(join(again, "2027-01-22.removals.json (1).age"), await encrypt(JSON.stringify({ version: 1, made: "2027-01-22T07:30:00.000Z", accounts: {}, removed: [], waiting: [] })));
-  expect(run(["test", again])).toMatchObject({ status: 0, text: expect.stringContaining("Removal list from 2027-01-22") });
+  writeFileSync(
+    join(again, "2027-01-22.removals.json (1).age"),
+    await encrypt(
+      JSON.stringify({ version: 1, made: "2027-01-22T07:30:00.000Z", accounts: {}, removed: [], waiting: [] }),
+    ),
+  );
+  expect(run(["test", again])).toMatchObject({
+    status: 0,
+    text: expect.stringContaining("Removal list from 2027-01-22"),
+  });
 
   cpSync(join(good, "manifest.json.age"), join(prefixed, "2027-02-10_manifest.json.age"));
-  expect(run(["test", prefixed])).toMatchObject({ status: 1, text: expect.stringContaining("more than one manifest.json.age") });
+  expect(run(["test", prefixed])).toMatchObject({
+    status: 1,
+    text: expect.stringContaining("more than one manifest.json.age"),
+  });
 }, 60_000);
 
 test("finds a relative folder even with CDPATH set", async () => {
   await makeCopy("relative");
-  const { status } = spawnSync(SCRIPT, ["test", "relative"], { cwd: dir, input: `${identity}\n`, env: { ...environment(), CDPATH: `${tmpdir()}:${dir}` } });
+  const { status } = spawnSync(SCRIPT, ["test", "relative"], {
+    cwd: dir,
+    input: `${identity}\n`,
+    env: { ...environment(), CDPATH: `${tmpdir()}:${dir}` },
+  });
   expect(status).toBe(0);
 }, 30_000);
 
@@ -150,7 +222,10 @@ test("refuses a copy that doesn't say when it was made, if there's a list to com
 
 test("a removal list that can't be read stops it before anything is unpacked", async () => {
   const folder = await makeCopy("bad-removals");
-  for (const [name, write] of Object.entries({ json: () => addList(folder, "2027-01-20", "{"), damaged: async () => writeFileSync(join(folder, "2027-01-20.removals.json.age"), "x") })) {
+  for (const [name, write] of Object.entries({
+    json: () => addList(folder, "2027-01-20", "{"),
+    damaged: async () => writeFileSync(join(folder, "2027-01-20.removals.json.age"), "x"),
+  })) {
     await write();
     const out = join(dir, `bad-${name}`);
     expect(run(["open", folder, out])).toMatchObject({ status: 1, text: expect.stringContaining("can't be used") });
@@ -172,12 +247,21 @@ test("says the files are usable when the photo count is off", async () => {
 
 test("fails when the database or its photos have a problem", async () => {
   const problems = {
-    "The database is damaged": { sql: "CREATE TABLE c (n INTEGER CHECK (n > 0));\nPRAGMA ignore_check_constraints=ON;\nINSERT INTO c VALUES(-1);\n" },
-    "broken links between tables": { sql: "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE c (p INTEGER REFERENCES p(id));\nINSERT INTO c VALUES(7);\n" },
-    "1 used by bags are missing, 0 expected": { files: { "images/bags/1.webp": "one", "images/bags/other.webp": "two" } },
+    "The database is damaged": {
+      sql: "CREATE TABLE c (n INTEGER CHECK (n > 0));\nPRAGMA ignore_check_constraints=ON;\nINSERT INTO c VALUES(-1);\n",
+    },
+    "broken links between tables": {
+      sql: "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE c (p INTEGER REFERENCES p(id));\nINSERT INTO c VALUES(7);\n",
+    },
+    "1 used by bags are missing, 0 expected": {
+      files: { "images/bags/1.webp": "one", "images/bags/other.webp": "two" },
+    },
   };
   for (const [i, [message, options]] of Object.entries(problems).entries()) {
-    expect(run(["test", await makeCopy(`problem-${i}`, options)])).toMatchObject({ status: 1, text: expect.stringContaining(message) });
+    expect(run(["test", await makeCopy(`problem-${i}`, options)])).toMatchObject({
+      status: 1,
+      text: expect.stringContaining(message),
+    });
   }
 }, 30_000);
 
@@ -189,11 +273,23 @@ test("refuses damaged, incomplete and unfinished copies, and the wrong key", asy
     edit(folder);
     return run(["test", folder]);
   };
-  expect(change("damaged", (f) => writeFileSync(join(f, "photos-001.tar.age"), "x"))).toMatchObject({ status: 1, text: expect.stringContaining("missing or damaged") });
-  expect(change("incomplete", (f) => rmSync(join(f, "db.sql.gz.age")))).toMatchObject({ status: 1, text: expect.stringContaining("missing or damaged") });
-  expect(change("unfinished", (f) => rmSync(join(f, "manifest.json.age")))).toMatchObject({ status: 1, text: expect.stringContaining("wasn't finished") });
+  expect(change("damaged", (f) => writeFileSync(join(f, "photos-001.tar.age"), "x"))).toMatchObject({
+    status: 1,
+    text: expect.stringContaining("missing or damaged"),
+  });
+  expect(change("incomplete", (f) => rmSync(join(f, "db.sql.gz.age")))).toMatchObject({
+    status: 1,
+    text: expect.stringContaining("missing or damaged"),
+  });
+  expect(change("unfinished", (f) => rmSync(join(f, "manifest.json.age")))).toMatchObject({
+    status: 1,
+    text: expect.stringContaining("wasn't finished"),
+  });
   expect(run(["test", good], `${await generateHybridIdentity()}\n`).status).not.toBe(0);
-  expect(run(["test", good], "no key here\n")).toMatchObject({ status: 1, text: expect.stringContaining("No private key") });
+  expect(run(["test", good], "no key here\n")).toMatchObject({
+    status: 1,
+    text: expect.stringContaining("No private key"),
+  });
 }, 30_000);
 
 type Stop = "" | "early" | "once" | "twice" | "close" | "quit";
@@ -241,7 +337,11 @@ sys.stdout.buffer.write(out)
 `;
   const HOLD = join(dir, "hold");
   rmSync(HOLD, { force: true });
-  const { stdout, stderr } = spawnSync("python3", ["-c", harness, stop, SCRIPT, ...args], { input: text, encoding: "utf8", env: { ...environment(), HOLD } });
+  const { stdout, stderr } = spawnSync("python3", ["-c", harness, stop, SCRIPT, ...args], {
+    input: text,
+    encoding: "utf8",
+    env: { ...environment(), HOLD },
+  });
   if (!["", "early"].includes(stop)) expect(existsSync(HOLD)).toBe(true);
   return stdout + stderr;
 };

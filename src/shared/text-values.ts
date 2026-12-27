@@ -3,7 +3,10 @@ export const foldText = (s: string | null | undefined) => (s ?? "").toLocaleLowe
 export const sameText = (a: string | null | undefined, b: string | null | undefined) => foldText(a) === foldText(b);
 
 // Rows come one per exact spelling; ties keep the first row, so callers sort by name in binary order to favor capitals.
-export function mergeSpellings<T extends { name: string; bags: number }>(rows: T[], groupKey: (row: T) => string = () => ""): T[] {
+export function mergeSpellings<T extends { name: string; bags: number }>(
+  rows: T[],
+  groupKey: (row: T) => string = () => "",
+): T[] {
   const groups = new Map<string, { best: T; bags: number }>();
   for (const row of rows) {
     const key = `${foldText(row.name)}\u0000${groupKey(row)}`;

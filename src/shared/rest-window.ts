@@ -1,6 +1,14 @@
 import type { BagState } from "./rest.ts";
 
-export const ROAST_LEVELS = ["ultralight", "extralight", "light", "medium_light", "medium", "medium_dark", "dark"] as const;
+export const ROAST_LEVELS = [
+  "ultralight",
+  "extralight",
+  "light",
+  "medium_light",
+  "medium",
+  "medium_dark",
+  "dark",
+] as const;
 export type RoastLevel = (typeof ROAST_LEVELS)[number];
 
 export const ROAST_LEVEL_LABEL: Record<RoastLevel, string> = {
@@ -100,7 +108,10 @@ function nudgeByAgtron(level: RoastLevel, agtron: number, windows: RestConfig["w
 
 export function restWindow(input: WindowInput, config: RestConfig = DEFAULT_REST_CONFIG): RestWindow | null {
   if (!input.roast_level) return null;
-  let w = input.agtron === null ? config.windows[input.roast_level] : nudgeByAgtron(input.roast_level, input.agtron, config.windows);
+  let w =
+    input.agtron === null
+      ? config.windows[input.roast_level]
+      : nudgeByAgtron(input.roast_level, input.agtron, config.windows);
 
   const minimum = input.rest_days ?? input.roaster_rest_days;
   const source: RestSource = input.rest_days !== null ? "bag" : input.roaster_rest_days !== null ? "roaster" : "level";
