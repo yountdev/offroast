@@ -187,15 +187,15 @@
   <table data-bag-table class="w-full border-collapse font-ui text-ui">
     <thead>
       <tr>
-        <th class={th}>State</th>
-        <th class={th}>{coffeeName ? "Coffee / Roaster" : "Origin / Roaster"}</th>
-        <th class={th}>Rested</th>
-        {#if coffeeName}<th class={th}>Origin</th>{/if}
-        <th class={`${th} w-28`}>Process</th>
-        <th class={`${th}${coffeeName ? " hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
-        <th class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
-        <th class={th}>Roasted</th>
-        {#if menu}<th class={th}>
+        <th scope="col" class={th}>State</th>
+        <th scope="col" class={th}>{coffeeName ? "Coffee / Roaster" : "Origin / Roaster"}</th>
+        <th scope="col" class={th}>Rested</th>
+        {#if coffeeName}<th scope="col" class={th}>Origin</th>{/if}
+        <th scope="col" class={`${th} w-28`}>Process</th>
+        <th scope="col" class={`${th}${coffeeName ? " hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
+        <th scope="col" class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
+        <th scope="col" class={th}>Roasted</th>
+        {#if menu}<th scope="col" class={th}>
             <span class="sr-only">Actions</span>
           </th>{/if}
       </tr>
