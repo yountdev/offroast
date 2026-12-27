@@ -58,12 +58,13 @@ private struct BagActionHandling: ViewModifier {
                 },
                 undo: undo
             ))
-            .confirmationDialog(
+            // An alert, not an action sheet: a swipe or menu leaves nothing on screen for a sheet to point at.
+            .alert(
                 "Delete \(pendingDelete?.title ?? "")?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                titleVisibility: .visible,
                 presenting: pendingDelete
             ) { bag in
+                Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) { perform(.delete, on: bag) }
             } message: { _ in
                 Text("You can restore it from the website for 30 days.")
@@ -143,6 +144,8 @@ private struct UndoBanner: View {
         .padding(.vertical, 14)
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal)
+        // Floating controls keep the same gap from the tab bar or button below as from the screen edges.
+        .padding(.bottom, 12)
         .task(id: change.id) {
             // A cancelled sleep means this copy of the banner went away, not that time ran out.
             guard (try? await Task.sleep(for: .seconds(isVoiceOverOn ? 12 : 5))) != nil else { return }

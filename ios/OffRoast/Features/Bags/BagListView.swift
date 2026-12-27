@@ -219,7 +219,15 @@ struct HistoryView: View {
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
-            if finished.isEmpty, store.hasLoaded {
+            if finished.isEmpty, let error = store.lastError {
+                ContentUnavailableView {
+                    Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error.localizedDescription)
+                } actions: {
+                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                }
+            } else if finished.isEmpty, store.hasLoaded {
                 ContentUnavailableView {
                     Label("No Finished Bags", systemImage: "clock.arrow.circlepath")
                 } description: {
@@ -229,7 +237,7 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .navigationSubtitle(finished.isEmpty ? Text(verbatim: "") : Text(finished.count == 1 ? "1 bag" : "\(finished.count) bags"))
+        .navigationSubtitle(finished.isEmpty ? Text(verbatim: "") : Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
@@ -294,7 +302,7 @@ struct UpNextRow: View {
 
     private var reasonColor: Color {
         switch reason?.urgency {
-        case .fading: .red
+        case .fading: Color.danger
         case .peak: .accentColor
         case nil: Color.inkMuted
         }

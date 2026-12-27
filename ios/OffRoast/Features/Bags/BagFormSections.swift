@@ -34,7 +34,7 @@ struct BagFormSections: View {
                 roastShortcuts(last: last)
             }
             Picker("Roast Level", selection: $edit.roastLevel) {
-                Text("Not Set").tag(RoastLevel?.none)
+                Text("None").tag(RoastLevel?.none)
                 ForEach(RoastLevel.allCases) { Text($0.title).tag(Optional($0)) }
             }
             weight
@@ -88,7 +88,7 @@ struct BagFormSections: View {
 
     /// The website's Today and Last Bag shortcuts, as small buttons under the date.
     private func roastShortcuts(last: Date?) -> some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             shortcut(String(localized: "Today"), date: .now)
             if let last, !Calendar.current.isDateInToday(last) {
                 shortcut(String(localized: "Last Bag, \(last.formatted(.dateTime.month(.abbreviated).day()))"), date: last)
@@ -100,8 +100,7 @@ struct BagFormSections: View {
         let isOn = edit.roastDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
         return Button(title) { edit.roastDate = date }
             .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(isOn ? .accentColor : .secondary)
+            .tint(isOn ? .accentFill : .secondary)
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -109,13 +108,12 @@ struct BagFormSections: View {
     @ViewBuilder private var weight: some View {
         stepper
         if isAdding {
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 ForEach(Self.weightPresets, id: \.self) { grams in
                     let isOn = edit.amountG == grams
                     Button(String(localized: "\(grams) g")) { edit.amountG = grams }
                         .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(isOn ? .accentColor : .secondary)
+                        .tint(isOn ? .accentFill : .secondary)
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                         .accessibilityIdentifier("weight-\(grams)")
                 }

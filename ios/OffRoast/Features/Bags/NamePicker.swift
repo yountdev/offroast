@@ -35,6 +35,8 @@ struct NamePicker: View {
     private var isNew: Bool {
         !typed.isEmpty && !options.contains { $0.compare(typed, options: .caseInsensitive) == .orderedSame }
     }
+    /// Nothing saved, nothing chosen and nothing typed: only the hint to type a name shows.
+    private var isBlank: Bool { options.isEmpty && selection.isEmpty && typed.isEmpty }
 
     var body: some View {
         List {
@@ -48,14 +50,21 @@ struct NamePicker: View {
                         }
                     }
                 }
-                Section {
-                    row(String(localized: "None"), value: "")
-                    ForEach(matches, id: \.self) { row($0, value: $0) }
+                if !isBlank {
+                    Section {
+                        row(String(localized: "None"), value: "")
+                        ForEach(matches, id: \.self) { row($0, value: $0) }
+                    }
                 }
             }
             .warmRows()
         }
         .warmBackground()
+        .overlay {
+            if isBlank {
+                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it."))
+            }
+        }
         .navigationTitle(Text(title))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search or Add"))

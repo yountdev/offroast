@@ -50,7 +50,7 @@ struct SignInView: View {
                             Text("Check \(email) for a sign-in code.")
                         }
                         if let error {
-                            Text(error).foregroundStyle(.red)
+                            Text(error).foregroundStyle(Color.danger)
                         }
                     }
 

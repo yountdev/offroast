@@ -68,7 +68,7 @@ struct PhotoSection: View {
             }
         } footer: {
             if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(Color.danger)
             }
         }
         .onChange(of: pickedItem) { _, item in

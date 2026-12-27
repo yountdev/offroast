@@ -97,13 +97,13 @@ struct NoteEditor: View {
             HStack {
                 if didFail {
                     Label("Couldn't save the note.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.danger)
                 }
                 Spacer()
                 if remaining < 500 {
                     Text(remaining >= 0 ? "\(remaining) left" : "\(-remaining) over")
                         .monospacedDigit()
-                        .foregroundStyle(remaining < 0 ? .red : .secondary)
+                        .foregroundStyle(remaining < 0 ? Color.danger : Color.inkMuted)
                 }
             }
             .brandFont(.footnote)

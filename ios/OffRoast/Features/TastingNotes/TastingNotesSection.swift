@@ -40,6 +40,8 @@ struct TastingNotesSection: View {
                     Button("Edit") { isEditing = true }
                         .brandFont(.subheadline)
                         .textCase(nil)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(.rect)
                         .accessibilityIdentifier("edit-notes")
                 }
             }
@@ -49,7 +51,7 @@ struct TastingNotesSection: View {
             }
         } footer: {
             if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(Color.danger)
             }
         }
     }

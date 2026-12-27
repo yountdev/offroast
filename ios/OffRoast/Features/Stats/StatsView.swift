@@ -48,7 +48,7 @@ struct StatsView: View {
                     Section("Roasters") {
                         ForEach(roasters.sorted { $0.total > $1.total }) { roaster in
                             LabeledContent(roaster.name) {
-                                Text(roaster.total == 1 ? "1 bag" : "\(roaster.total) bags")
+                                Text(roaster.total == 1 ? String(localized: "1 bag") : String(localized: "\(roaster.total) bags"))
                                     .monospacedDigit()
                             }
                         }
@@ -58,6 +58,21 @@ struct StatsView: View {
             .warmRows()
         }
         .warmBackground()
+        // Zeros before the first load would read as an empty pantry.
+        .opacity(store.hasLoaded ? 1 : 0)
+        .overlay {
+            if !store.hasLoaded {
+                ProgressView()
+            } else if store.bags.isEmpty, let error = store.lastError {
+                ContentUnavailableView {
+                    Label("Couldn't Load Stats", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error.localizedDescription)
+                } actions: {
+                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                }
+            }
+        }
         .navigationTitle("Stats")
         .refreshable {
             do throws(APIError) {

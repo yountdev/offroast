@@ -95,7 +95,7 @@ struct SettingsView: View {
             Text("Coffee")
         } footer: {
             if let saveError {
-                Text(saveError).foregroundStyle(.red)
+                Text(saveError).foregroundStyle(Color.danger)
             } else {
                 Text("Shared with the website.")
             }

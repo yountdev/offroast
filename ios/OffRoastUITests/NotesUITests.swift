@@ -58,7 +58,7 @@ final class NotesUITests: XCTestCase {
         let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 3))
         delete.tap()
-        let confirm = app.buttons["Delete Note"]
+        let confirm = app.alerts.buttons["Delete"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(noteButton(containing: text).waitForNonExistence(timeout: 5))

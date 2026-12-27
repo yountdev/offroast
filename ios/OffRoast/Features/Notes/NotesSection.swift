@@ -40,19 +40,19 @@ struct NotesSection: View {
                 .sheet(item: $editing) { target in
                     NoteEditor(target: target) { body in await save(body, for: target) }
                 }
-                .confirmationDialog(
+                .alert(
                     "Delete this note?",
                     isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                    titleVisibility: .visible,
                     presenting: pendingDelete
                 ) { note in
-                    Button("Delete Note", role: .destructive) { delete(note) }
+                    Button("Cancel", role: .cancel) {}
+                    Button("Delete", role: .destructive) { delete(note) }
                 } message: { _ in
                     Text("This can't be undone.")
                 }
         } footer: {
             if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(Color.danger)
             } else if notes.count >= BagNote.maxPerBag {
                 Text("A bag holds up to \(BagNote.maxPerBag) notes.")
             }
@@ -106,7 +106,7 @@ private struct NoteRow: View {
             if let created = note.created {
                 Text(created, format: .relative(presentation: .named))
                     .brandFont(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.inkMuted)
             }
         }
         .padding(.vertical, 2)

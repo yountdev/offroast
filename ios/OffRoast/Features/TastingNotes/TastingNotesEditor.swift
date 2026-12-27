@@ -40,8 +40,8 @@ struct TastingNotesEditor: View {
                 Group {
                     Section {
                         if names.isEmpty {
-                            Text("No tasting notes yet.")
-                                .foregroundStyle(.secondary)
+                            Text("No tasting notes on this bag yet")
+                                .foregroundStyle(Color.inkMuted)
                         }
                         ForEach(names, id: \.self) { name in
                             Text(name)
@@ -57,7 +57,7 @@ struct TastingNotesEditor: View {
                     }
 
                     Section {
-                        TextField("Add Note", text: $newName)
+                        TextField("Add Tasting Note", text: $newName)
                             .textInputAutocapitalization(.words)
                             .submitLabel(.done)
                             .focused($isAdding)
@@ -65,11 +65,11 @@ struct TastingNotesEditor: View {
                             .accessibilityIdentifier("new-note")
                         if !trimmed.isEmpty, !names.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }),
                            !suggestions.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-                            Button("Add “\(trimmed)”", systemImage: "plus.circle.fill") { add(trimmed) }
+                            Button("Add “\(trimmed)”", systemImage: "plus") { add(trimmed) }
                         }
                     } footer: {
                         if let error {
-                            Text(error).foregroundStyle(.red)
+                            Text(error).foregroundStyle(Color.danger)
                         }
                     }
 

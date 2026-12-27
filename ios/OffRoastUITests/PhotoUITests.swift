@@ -40,7 +40,7 @@ final class PhotoUITests: XCTestCase {
 
         app.descendants(matching: .any)["Product Page"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Product Photos"].waitForExistence(timeout: 5))
-        let tile = app.buttons["Product Photo"].firstMatch
+        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Product photo 1 of")).firstMatch
         XCTAssertTrue(tile.waitForExistence(timeout: 30))
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: tile)
         XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: 10), .completed)

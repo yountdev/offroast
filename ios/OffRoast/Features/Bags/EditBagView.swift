@@ -31,7 +31,7 @@ struct EditBagView: View {
                     BagFormSections(edit: $edit, saved: saved, mode: .edit(state: bag.state), namePrompt: namePrompt)
                     if let message = error ?? edit.problem {
                         Section {
-                            Text(message).foregroundStyle(.red)
+                            Text(message).foregroundStyle(Color.danger)
                         }
                     }
                 }

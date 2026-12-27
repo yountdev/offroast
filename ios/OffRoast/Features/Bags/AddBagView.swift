@@ -4,6 +4,7 @@ struct AddBagView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var edit: BagEdit
     /// The form as it started (or as Add Another reset it), to tell whether anything was typed.
@@ -49,9 +50,18 @@ struct AddBagView: View {
 
                     BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate))
 
+                    // At accessibility sizes a pinned bar would cover half the form, so the button ends it instead.
+                    if typeSize.isAccessibilitySize {
+                        Section {
+                            Button("Save and Add Another") { save(addAnother: true) }
+                                .disabled(!canSave)
+                                .accessibilityIdentifier("add-another")
+                        }
+                    }
+
                     if let message = error ?? edit.problem {
                         Section {
-                            Text(message).foregroundStyle(.red)
+                            Text(message).foregroundStyle(Color.danger)
                         }
                     }
                 }
@@ -60,18 +70,20 @@ struct AddBagView: View {
             .warmBackground()
             // Always in reach, above the keyboard too, for adding a whole order at once.
             .safeAreaBar(edge: .bottom) {
-                Button {
-                    save(addAnother: true)
-                } label: {
-                    Text("Save and Add Another")
-                        .frame(maxWidth: .infinity)
+                if !typeSize.isAccessibilitySize {
+                    Button {
+                        save(addAnother: true)
+                    } label: {
+                        Text("Save and Add Another")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .disabled(!canSave)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("add-another")
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .disabled(!canSave)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-                .accessibilityIdentifier("add-another")
             }
             .navigationTitle("Add Bag")
             .navigationBarTitleDisplayMode(.inline)

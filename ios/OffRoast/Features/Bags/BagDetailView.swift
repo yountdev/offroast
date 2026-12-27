@@ -37,7 +37,7 @@ struct BagDetailView: View {
                     if let emptiedOn = bag.emptiedOn.flatMap(Self.parseDate) {
                         LabeledContent("Finished", value: emptiedOn, format: .dateTime.month().day().year())
                     }
-                    LabeledContent("Amount", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
+                    LabeledContent("Weight", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
                     if bag.caffeine != .regular {
                         LabeledContent("Caffeine", value: [bag.caffeine.title, bag.decafMethod].compactMap(\.self).formatted(.list(type: .and, width: .narrow)))
                     }
@@ -95,7 +95,8 @@ struct BagDetailView: View {
             }
         }
         .safeAreaBar(edge: .bottom) {
-            VStack(spacing: 8) {
+            // The banner brings its own gap below it.
+            VStack(spacing: 0) {
                 UndoBannerSlot()
                 if let primary = actions.first, !primary.isDestructive {
                     Button {

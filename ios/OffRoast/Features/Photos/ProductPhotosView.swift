@@ -41,12 +41,12 @@ struct ProductPhotosView: View {
         } else if let urls {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(urls, id: \.self) { url in
+                    ForEach(Array(urls.enumerated()), id: \.element) { index, url in
                         Button { selection = url } label: {
                             CandidateTile(url: url, isSelected: selection == url)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Product Photo")
+                        .accessibilityLabel("Product photo \(index + 1) of \(urls.count)")
                         .accessibilityAddTraits(selection == url ? .isSelected : [])
                     }
                 }
@@ -108,13 +108,13 @@ private struct CandidateTile: View {
             .clipShape(.rect(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 3)
+                    .strokeBorder(isSelected ? Color.accentFill : .clear, lineWidth: 3)
             }
             .overlay(alignment: .topTrailing) {
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.accentColor)
+                        .foregroundStyle(Color.onAccent, Color.accentFill)
                         .brandFont(.title3)
                         .padding(6)
                 }
