@@ -214,7 +214,10 @@ export const bags = {
   freeze: action(byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }), ({ id, today, mode }, ctx) =>
     freezeBag(ctx.db, ctx.userId, id, today ?? ctx.today(), mode),
   ),
-  thaw: action(byIdOnDay, ({ id, today }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
+  thaw: action(
+    byIdOnDay.extend({ state: z.enum(["sealed", "open", "empty"]).optional() }),
+    ({ id, today, state }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today(), state),
+  ),
   editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) =>
     editFreeze(ctx.db, ctx.userId, freeze, today ?? ctx.today()),
   ),

@@ -55,8 +55,12 @@ describe("browser demo", () => {
     expect((await getBag(adapter(second), OWNER_ID, sealed.id, today)).state).toBe("sealed");
     const restored = new SQL.Database(first.export());
     expect((await getBag(adapter(restored), OWNER_ID, sealed.id, today)).state).toBe("frozen");
-    await thawBag(adapter(restored), OWNER_ID, sealed.id, today);
-    expect((await getBag(adapter(restored), OWNER_ID, sealed.id, today)).state).toBe("sealed");
+    const thawed = await thawBag(adapter(restored), OWNER_ID, sealed.id, today, "open");
+    expect(thawed).toMatchObject({
+      state: "open",
+      opened_on: today,
+      previous: { state: "sealed", opened_on: null, emptied_on: null },
+    });
     first.close();
     second.close();
     restored.close();

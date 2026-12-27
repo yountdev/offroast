@@ -377,6 +377,70 @@ describe("freeze and thaw", () => {
     expect((await freezeBag(db(), OWNER_ID, bag.id, TODAY)).state).toBe("frozen");
   });
 
+  it("thaws atomically into open, sealed, or empty and returns prior metadata for undo", async () => {
+    // Frozen from sealed -> thaw directly into open
+    const sealed = await add({ roast_date: "2026-11-01" });
+    await freezeBag(db(), OWNER_ID, sealed.id, "2026-11-20");
+    const thawedOpen = await thawBag(db(), OWNER_ID, sealed.id, TODAY, "open");
+    expect(thawedOpen).toMatchObject({
+      state: "open",
+      opened_on: TODAY,
+      emptied_on: null,
+      freezes: [expect.objectContaining({ started_on: "2026-11-20", ended_on: TODAY })],
+      previous: { state: "sealed", opened_on: null, emptied_on: null },
+    });
+
+    // Undo restores exact prior sealed state and dates, then resumes the freeze
+    await updateBag(db(), OWNER_ID, { id: sealed.id, ...thawedOpen.previous }, TODAY);
+    const refrozen = await freezeBag(db(), OWNER_ID, sealed.id, TODAY);
+    expect(refrozen).toMatchObject({
+      state: "frozen",
+      opened_on: null,
+      emptied_on: null,
+      freezes: [expect.objectContaining({ started_on: "2026-11-20", ended_on: null, state_before: "sealed" })],
+    });
+
+    // Frozen from open -> thaw directly into sealed (clears opened_on)
+    const opened = await add({ roast_date: "2026-11-01", state: "open" });
+    await updateBag(db(), OWNER_ID, { id: opened.id, opened_on: "2026-11-15" }, TODAY);
+    await freezeBag(db(), OWNER_ID, opened.id, "2026-11-20");
+    const thawedSealed = await thawBag(db(), OWNER_ID, opened.id, TODAY, "sealed");
+    expect(thawedSealed).toMatchObject({
+      state: "sealed",
+      opened_on: null,
+      emptied_on: null,
+      previous: { state: "open", opened_on: "2026-11-15", emptied_on: null },
+    });
+
+    // Undo restores prior open state + opened_on and resumes the freeze
+    await updateBag(db(), OWNER_ID, { id: opened.id, ...thawedSealed.previous }, TODAY);
+    const refrozenOpen = await freezeBag(db(), OWNER_ID, opened.id, TODAY);
+    expect(refrozenOpen).toMatchObject({
+      state: "frozen",
+      opened_on: "2026-11-15",
+      freezes: [expect.objectContaining({ started_on: "2026-11-20", ended_on: null, state_before: "open" })],
+    });
+
+    // Frozen from open -> thaw directly into empty (stamps emptied_on)
+    const thawedEmpty = await thawBag(db(), OWNER_ID, opened.id, TODAY, "empty");
+    expect(thawedEmpty).toMatchObject({
+      state: "empty",
+      opened_on: "2026-11-15",
+      emptied_on: TODAY,
+      previous: { state: "open", opened_on: "2026-11-15", emptied_on: null },
+    });
+
+    // Validation failure leaves bag frozen with zero partial commit
+    const bad = await add({ roast_date: "2026-11-25" });
+    await freezeBag(db(), OWNER_ID, bad.id, "2026-11-20");
+    await rejects(thawBag(db(), OWNER_ID, bad.id, "2026-11-22", "open"), "BAD_REQUEST");
+    expect(await getBag(db(), OWNER_ID, bad.id, TODAY)).toMatchObject({
+      state: "frozen",
+      opened_on: null,
+      freezes: [expect.objectContaining({ started_on: "2026-11-20", ended_on: null })],
+    });
+  });
+
   it("edits past freeze dates and refuses overlaps or future dates", async () => {
     const bag = await add({ state: "open", roast_date: "2026-08-14" });
     await freezeBag(db(), OWNER_ID, bag.id, "2026-10-25");

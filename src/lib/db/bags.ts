@@ -1294,21 +1294,51 @@ function endFreeze(db: D1Database, userId: number, id: number, start: string, en
         .bind(end, userId, id);
 }
 
-export async function thawBag(db: D1Database, userId: number, id: number, today: string): Promise<Bag> {
-  const { state, doses_since, frozen_from, open_freeze_started_on } = await currentRow(db, userId, id);
-  if (state !== "frozen" && !doses_since) throw conflict("This bag isn't frozen.");
-  if (!open_freeze_started_on || !frozen_from) throw conflict("This bag has no open freeze to end.");
+export async function thawBag(
+  db: D1Database,
+  userId: number,
+  id: number,
+  today: string,
+  targetState?: "sealed" | "open" | "empty",
+): Promise<Bag & { previous: LifecycleDates & { state: "sealed" | "open"; doses?: boolean } }> {
+  const before = await currentRow(db, userId, id);
+  if (before.state !== "frozen" && !before.doses_since) throw conflict("This bag isn't frozen.");
+  if (!before.open_freeze_started_on || !before.frozen_from) throw conflict("This bag has no open freeze to end.");
+
+  const nextState = targetState ?? before.frozen_from;
+  const dates =
+    nextState !== before.frozen_from
+      ? lifecycleDates({ ...before, state: before.frozen_from }, { state: nextState }, today)
+      : { opened_on: before.opened_on, emptied_on: before.emptied_on };
+
+  const sets = ["state = ?", "updated_at = datetime('now')"];
+  const params: unknown[] = [nextState];
+  if (dates.opened_on !== before.opened_on) {
+    sets.push("opened_on = ?");
+    params.push(dates.opened_on);
+  }
+  if (dates.emptied_on !== before.emptied_on) {
+    sets.push("emptied_on = ?");
+    params.push(dates.emptied_on);
+  }
 
   const readStmts = bagSelectStatements(db, userId, bagWhere(userId, { id }), true).statements;
   const [updated, , ...bagResults] = await db.batch([
     db
-      .prepare("UPDATE bags SET state = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ? AND state = ?")
-      .bind(frozen_from, userId, id, state),
-    endFreeze(db, userId, id, open_freeze_started_on, today),
+      .prepare(`UPDATE bags SET ${sets.join(", ")} WHERE user_id = ? AND id = ? AND state = ?`)
+      .bind(...params, userId, id, before.state),
+    endFreeze(db, userId, id, before.open_freeze_started_on, today),
     ...readStmts,
   ]);
   if (updated.meta.changes === 0) throw conflict("This bag changed while thawing. Reload and try again.");
-  return hydrateSingleBag(bagResults, today);
+  const bag = hydrateSingleBag(bagResults, today);
+  const previous = {
+    ...(before.doses_since && { doses: true }),
+    state: before.frozen_from,
+    opened_on: before.opened_on,
+    emptied_on: before.emptied_on,
+  };
+  return { ...bag, previous };
 }
 
 interface FreezeRecord extends Freeze {

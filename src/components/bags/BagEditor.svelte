@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, route } from "../../lib/client";
+  import { NETWORK_ERROR, actions, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { deviceToday } from "../../lib/device-today.svelte";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
@@ -46,14 +46,21 @@
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
     busy = true;
     error = "";
-    const result = await work();
-    if (result.error) {
-      busy = false;
-      error = result.error.message;
-      return;
+    let succeeded = false;
+    try {
+      const result = await work();
+      if (result.error) {
+        error = result.error.message;
+        return;
+      }
+      succeeded = true;
+      errorAt = null;
+      reloadWithToast(afterToast);
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
+      if (!succeeded) busy = false;
     }
-    errorAt = null;
-    reloadWithToast(afterToast);
   }
 
   function startEditFreeze(f: Freeze) {

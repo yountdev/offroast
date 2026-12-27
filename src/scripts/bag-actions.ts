@@ -1,4 +1,4 @@
-import { actions } from "../lib/client";
+import { NETWORK_ERROR, actions } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, undoState, type ToastSpec, type UndoSpec } from "../lib/toast";
 import { upperFirst } from "../lib/ui";
@@ -36,16 +36,27 @@ async function run(
   } else if (control instanceof HTMLButtonElement) {
     control.textContent = "Saving…";
   }
-  const { error } = await work;
-  if (error) {
-    control.disabled = false;
-    control.removeAttribute("aria-busy");
-    if (labelEl && busyEl) {
-      labelEl.removeAttribute("aria-hidden");
-      busyEl.setAttribute("aria-hidden", "true");
-    } else if (contents) {
-      control.replaceChildren(...contents);
+  let error: { message: string } | undefined;
+  let succeeded = false;
+  try {
+    const result = await work;
+    error = result?.error;
+    if (!error) succeeded = true;
+  } catch {
+    error = { message: NETWORK_ERROR };
+  } finally {
+    if (!succeeded) {
+      control.disabled = false;
+      control.removeAttribute("aria-busy");
+      if (labelEl && busyEl) {
+        labelEl.removeAttribute("aria-hidden");
+        busyEl.setAttribute("aria-hidden", "true");
+      } else if (contents) {
+        control.replaceChildren(...contents);
+      }
     }
+  }
+  if (error) {
     const detail = error.message?.trim();
     if (upNextError) {
       const actionLabel =
@@ -120,11 +131,10 @@ document.addEventListener("click", (event) => {
     if (action === "freeze") return actions.bags.freeze({ id, today });
     if (action === "thaw-open" || action === "thaw-seal" || action === "thaw-empty") {
       const target = action === "thaw-open" ? "open" : action === "thaw-seal" ? "sealed" : "empty";
-      const thawed = await actions.bags.thaw({ id, today });
+      const thawed = await actions.bags.thaw({ id, today, state: target });
       if (thawed.error) return thawed;
-      if (thawed.data?.state !== target) {
-        toast.undo = { type: "freeze", id, restore: undoState(thawed.data) };
-        return actions.bags.update({ id, state: target, today });
+      if (thawed.data?.previous && thawed.data.previous.state !== target) {
+        toast.undo = { type: "freeze", id, restore: undoState(thawed.data.previous) };
       }
       return thawed;
     }

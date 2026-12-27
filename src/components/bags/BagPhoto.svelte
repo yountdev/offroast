@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, demo, upload } from "../../lib/client";
+  import { NETWORK_ERROR, actions, demo, upload } from "../../lib/client";
   import { untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
@@ -22,34 +22,46 @@
   async function pickProductImage() {
     busyAction = "pick";
     error = "";
-    const res = await actions.bags.listImages({ id: bag.id });
-    if (res.error) {
+    let singleUrl: string | null = null;
+    try {
+      const res = await actions.bags.listImages({ id: bag.id });
+      if (res.error) {
+        error = res.error.message;
+        return;
+      }
+      if (res.data.urls.length === 1) {
+        singleUrl = res.data.urls[0];
+      } else {
+        imageChoices = res.data.urls;
+      }
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
       busyAction = null;
-      error = res.error.message;
-      return;
     }
-    if (res.data.urls.length === 1) {
-      busyAction = null;
-      await selectImageChoice(res.data.urls[0]);
-      return;
+    if (singleUrl) {
+      await selectImageChoice(singleUrl);
     }
-    imageChoices = res.data.urls;
-    busyAction = null;
   }
 
   async function selectImageChoice(imageUrl: string) {
     busyAction = "pick";
     error = "";
-    const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl });
-    busyAction = null;
-    if (saved.error) {
-      error = saved.error.message;
-      return;
+    try {
+      const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl });
+      if (saved.error) {
+        error = saved.error.message;
+        return;
+      }
+      imageKey = saved.data.image_key;
+      imageChoices = [];
+      showToast("Photo updated.", { tone: "open" });
+      void restoreFocus(() => pickTrigger, () => uploadInput);
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
+      busyAction = null;
     }
-    imageKey = saved.data.image_key;
-    imageChoices = [];
-    showToast("Photo updated.", { tone: "open" });
-    void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 
   async function uploadPhoto(event: Event) {
@@ -58,39 +70,49 @@
     if (!picked) return;
     busyAction = "upload";
     error = "";
-    const file = await shrinkPhoto(picked);
-    const form = new FormData();
-    form.set("file", file);
-    const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
-    busyAction = null;
-    input.value = "";
-    if (!res.ok) {
-      error = (await res.text()) || "Upload failed.";
-      return;
-    }
-    let nextKey: string | null = `upload-${bag.id}`;
     try {
-      const data = (await res.json()) as { image_key?: string };
-      if (data.image_key) nextKey = data.image_key;
-    } catch {}
-    imageKey = nextKey;
-    imageChoices = [];
-    showToast("Photo uploaded.", { tone: "open" });
+      const file = await shrinkPhoto(picked);
+      const form = new FormData();
+      form.set("file", file);
+      const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
+      if (!res.ok) {
+        error = (await res.text()) || "Upload failed.";
+        return;
+      }
+      let nextKey: string | null = `upload-${bag.id}`;
+      try {
+        const data = (await res.json()) as { image_key?: string };
+        if (data.image_key) nextKey = data.image_key;
+      } catch {}
+      imageKey = nextKey;
+      imageChoices = [];
+      showToast("Photo uploaded.", { tone: "open" });
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
+      busyAction = null;
+      input.value = "";
+    }
   }
 
   async function removePhoto() {
     busyAction = "remove";
     error = "";
-    const res = await actions.bags.removeImage({ id: bag.id });
-    busyAction = null;
-    if (res.error) {
-      error = res.error.message;
-      return;
+    try {
+      const res = await actions.bags.removeImage({ id: bag.id });
+      if (res.error) {
+        error = res.error.message;
+        return;
+      }
+      imageKey = null;
+      confirmRemove = false;
+      showToast("Photo removed.", { tone: "muted" });
+      void restoreFocus(() => pickTrigger, () => uploadInput);
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
+      busyAction = null;
     }
-    imageKey = null;
-    confirmRemove = false;
-    showToast("Photo removed.", { tone: "muted" });
-    void restoreFocus(() => pickTrigger, () => uploadInput);
   }
 
   function keep() {

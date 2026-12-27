@@ -1,4 +1,4 @@
-import { actions, demo, navigate, refresh, route } from "./client";
+import { NETWORK_ERROR, actions, demo, navigate, refresh, route } from "./client";
 import { dismissToasts, hasVisibleToasts, mountToastHost, pushToast } from "./toast-host";
 import { LATEST_CHANGELOG_ENTRY } from "../data/changelog";
 import { localToday } from "../shared/dates";
@@ -209,16 +209,20 @@ export function showToast(
       label: "Undo",
       onClick: () => {
         void (async () => {
-          const res = await runUndo(undoSpec, localToday());
-          if (res.error) {
-            showToast(res.error.message, { error: true });
-            return;
-          }
-          if (document.querySelector("[data-board]")) {
-            window.dispatchEvent(new CustomEvent("offroast:sync-board"));
-            showToast("Undone.");
-          } else {
-            reloadWithToast({ message: "Undone." });
+          try {
+            const res = await runUndo(undoSpec, localToday());
+            if (res.error) {
+              showToast(res.error.message, { error: true });
+              return;
+            }
+            if (document.querySelector("[data-board]")) {
+              window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+              showToast("Undone.");
+            } else {
+              reloadWithToast({ message: "Undone." });
+            }
+          } catch {
+            showToast(NETWORK_ERROR, { error: true });
           }
         })();
       },

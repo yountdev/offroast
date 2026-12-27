@@ -161,13 +161,15 @@ describe("performBagTransition", () => {
     });
   });
 
-  it("thaws then updates with freeze undo and flags partial failure if update fails after thaw", async () => {
+  it("thaws atomically to target state with freeze undo and returns error cleanly on failure", async () => {
     const deps = makeDeps({
-      thaw: vi.fn().mockResolvedValue({ data: { state: "sealed", opened_on: null, emptied_on: null } }),
+      thaw: vi.fn().mockResolvedValue({
+        data: { state: "open", previous: { state: "sealed", opened_on: null, emptied_on: null } },
+      }),
     });
     const res = await performBagTransition(2, "frozen", "open", "Worka", deps);
-    expect(deps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12" });
-    expect(deps.update).toHaveBeenCalledWith({ id: 2, state: "open", today: "2026-12-12" });
+    expect(deps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12", state: "open" });
+    expect(deps.update).not.toHaveBeenCalled();
     expect(res).toEqual({
       toast: {
         message: "Worka thawed and opened.",
@@ -175,12 +177,26 @@ describe("performBagTransition", () => {
       },
     });
 
-    const partialDeps = makeDeps({
-      thaw: vi.fn().mockResolvedValue({ data: { state: "sealed" } }),
-      update: vi.fn().mockResolvedValue({ error: { message: "Update failed." } }),
+    const sameStateDeps = makeDeps({
+      thaw: vi.fn().mockResolvedValue({
+        data: { state: "sealed", previous: { state: "sealed", opened_on: null, emptied_on: null } },
+      }),
     });
-    const partialRes = await performBagTransition(2, "frozen", "empty", "Worka", partialDeps);
-    expect(partialRes).toEqual({ error: { message: "Update failed." }, partial: true });
+    const sameRes = await performBagTransition(2, "frozen", "sealed", "Worka", sameStateDeps);
+    expect(sameStateDeps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12", state: "sealed" });
+    expect(sameRes).toEqual({
+      toast: {
+        message: "Worka thawed.",
+        undo: { type: "freeze", id: 2 },
+      },
+    });
+
+    const failDeps = makeDeps({
+      thaw: vi.fn().mockResolvedValue({ error: { message: "Couldn't reach Off Roast." } }),
+    });
+    const failRes = await performBagTransition(2, "frozen", "empty", "Worka", failDeps);
+    expect(failRes).toEqual({ error: { message: "Couldn't reach Off Roast." } });
+    expect(failDeps.update).not.toHaveBeenCalled();
   });
 });
 

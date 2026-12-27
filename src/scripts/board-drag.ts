@@ -7,7 +7,11 @@ type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | n
 
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
-  thaw: (input: { id: number; today: string }) => ActionResult<{ state: BagState } & Dates>;
+  thaw: (input: {
+    id: number;
+    today: string;
+    state?: "sealed" | "open" | "empty";
+  }) => ActionResult<{ state: BagState; previous?: { state: BagState } & Dates } & Dates>;
   update: (input: {
     id: number;
     state: "sealed" | "open" | "empty";
@@ -57,7 +61,7 @@ export async function performBagTransition(
   to: BagState,
   bagName: string,
   deps: Pick<BoardDragDeps, "freeze" | "thaw" | "update" | "today">,
-): Promise<{ toast?: ToastSpec; error?: { message: string }; partial?: boolean }> {
+): Promise<{ toast?: ToastSpec; error?: { message: string } }> {
   const today = deps.today();
   const subject = bagName ? `${bagName} ` : "";
 
@@ -68,11 +72,10 @@ export async function performBagTransition(
   }
 
   if (from === "frozen") {
-    const thawed = await deps.thaw({ id, today });
+    const thawed = await deps.thaw({ id, today, state: to });
     if (thawed.error) return { error: thawed.error };
-    if (thawed.data?.state !== to) {
-      const updated = await deps.update({ id, state: to, today });
-      if (updated.error) return { error: updated.error, partial: true };
+    const previous = thawed.data?.previous;
+    if (previous && previous.state !== to) {
       const verb = to === "empty" ? "marked empty" : to === "open" ? "opened" : "marked sealed";
       return {
         toast: {
@@ -80,10 +83,10 @@ export async function performBagTransition(
           undo: {
             type: "freeze",
             id,
-            restore: thawed.data && {
-              state: thawed.data.state as "sealed" | "open",
-              opened_on: thawed.data.opened_on,
-              emptied_on: thawed.data.emptied_on,
+            restore: {
+              state: previous.state as "sealed" | "open",
+              opened_on: previous.opened_on,
+              emptied_on: previous.emptied_on,
             },
           },
         },
@@ -862,13 +865,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     await flyPromise;
 
     if (result.error) {
-      if (result.partial) {
-        delete draggedCard.dataset.saving;
-        deps.showToast(result.error.message, { error: true });
-        runSync(myGen, true);
-        return;
-      }
-
       for (const node of tempNodes) node.remove();
       for (const el of hiddenPlaceholders) el.hidden = false;
       if (removedSourceList) srcCol.appendChild(removedSourceList);
