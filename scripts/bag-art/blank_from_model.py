@@ -36,6 +36,9 @@ ap.add_argument("--taper", type=float, default=0.045)
 ap.add_argument("--crinkle", type=float, default=2.5)
 ap.add_argument("--ribs", type=float, default=0.4)
 ap.add_argument("--seal", type=float, default=1.905)
+ap.add_argument("--film_tex", default="")
+ap.add_argument("--film", type=float, default=0.5)
+ap.add_argument("--film_tile", type=float, default=4.0)
 FINISH = None
 args = ap.parse_args(argv)
 # roughness, specular, clear coat weight, coat roughness, sheen
@@ -249,7 +252,19 @@ def paper(name, base, spec, sheen, rough=None):
     bump3.inputs["Strength"].default_value = args.ribs
     bump3.inputs["Distance"].default_value = 0.0012
     nt.links.new(rib.outputs[0], bump3.inputs["Height"])
-    if nm:
+    if FILM_IMG and UVSRC:
+        # fine film crinkles from a tiled normal map on the model's own UVs
+        fuv = nt.nodes.new("ShaderNodeUVMap"); fuv.uv_map = UVSRC
+        fmap = nt.nodes.new("ShaderNodeMapping")
+        fmap.inputs["Scale"].default_value = (args.film_tile, args.film_tile, 1)
+        nt.links.new(fuv.outputs["UV"], fmap.inputs["Vector"])
+        ftex = nt.nodes.new("ShaderNodeTexImage"); ftex.image = FILM_IMG
+        nt.links.new(fmap.outputs["Vector"], ftex.inputs["Vector"])
+        fnm = nt.nodes.new("ShaderNodeNormalMap"); fnm.uv_map = UVSRC
+        fnm.inputs["Strength"].default_value = args.film
+        nt.links.new(ftex.outputs["Color"], fnm.inputs["Color"])
+        nt.links.new(fnm.outputs["Normal"], bump2.inputs["Normal"])
+    elif nm:
         nt.links.new(nm.outputs["Normal"], bump2.inputs["Normal"])
     nt.links.new(bump2.outputs["Normal"], bump.inputs["Normal"])
     nt.links.new(bump.outputs["Normal"], bump3.inputs["Normal"])
@@ -271,6 +286,10 @@ def uv_mat():
 
 
 GRAY = (0.50, 0.47, 0.43)
+FILM_IMG = None
+if args.film_tex:
+    FILM_IMG = bpy.data.images.load(args.film_tex)
+    FILM_IMG.colorspace_settings.name = "Non-Color"
 SEAL_LO = args.seal  # height (of 2) where the ribbed heat seal starts, above the zipper
 MATS = {
     "beauty": paper("Film", GRAY, FINISH[1], FINISH[4]),
