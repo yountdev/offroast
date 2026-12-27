@@ -49,7 +49,9 @@ k = float(opts.get("--exposure", 1))
 lit = k * (sample * (shade[..., :3] / a_) + gloss[..., :3] / a_)
 # soft shoulder: highlights roll off instead of clipping to white
 kn = 0.72
-lit = np.where(lit < kn, lit, kn + (1 - kn) * (1 - np.exp(-(lit - kn) / (1 - kn))))
+lum = np.maximum(lit @ np.array([0.2126, 0.7152, 0.0722]), 1e-6)[..., None]
+lum2 = np.where(lum < kn, lum, kn + (1 - kn) * (1 - np.exp(-(lum - kn) / (1 - kn))))
+lit = lit * (lum2 / lum)  # compress brightness, keep the hue
 rgb = to_srgb(lit)
 
 h, w = rgb.shape[:2]
@@ -67,10 +69,20 @@ if "--bg" in opts or True:
     cols = np.nonzero(m.max(0) > 0.5)[0]
     yb, cx, half = rows[-1], (cols[0] + cols[-1]) / 2, (cols[-1] - cols[0]) / 2
     yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
-    contact = np.clip(1 - ((xx - cx) / (half * 1.02)) ** 2 - ((yy - yb) / (half * 0.06)) ** 2, 0, 1)
-    drop = np.roll(m, int(half * 0.03), axis=0)
-    shadow = 0.5 * blur(contact, max(2, int(half * 0.04))) + 0.18 * blur(drop, max(2, int(half * 0.08)))
-    bgimg = bg * (1 - np.clip(shadow, 0, 0.6))[..., None]
+    import os
+    if os.path.exists(f"{rdir}/shadow.exr"):
+        shadow = read(f"{rdir}/shadow.exr")[..., 3] * 0.7
+        m_ = alpha[..., 0]
+        rows_ = np.nonzero(m_.max(1) > 0.5)[0]; cols_ = np.nonzero(m_.max(0) > 0.5)[0]
+        cy_, cx_, hw_ = rows_[-1], (cols_[0] + cols_[-1]) / 2, (cols_[-1] - cols_[0]) / 2
+        yy_, xx_ = np.mgrid[0:m_.shape[0], 0:m_.shape[1]]
+        d_ = np.sqrt(((xx_ - cx_) / (hw_ * 1.25)) ** 2 + ((yy_ - cy_) / (hw_ * 0.35)) ** 2)
+        shadow *= np.clip(1.3 - d_, 0, 1) ** 1.5  # fade the cast shadow out close to the bag
+    else:
+      contact = np.clip(1 - ((xx - cx) / (half * 1.02)) ** 2 - ((yy - yb) / (half * 0.06)) ** 2, 0, 1)
+      drop = np.roll(m, int(half * 0.03), axis=0)
+      shadow = 0.5 * blur(contact, max(2, int(half * 0.04))) + 0.18 * blur(drop, max(2, int(half * 0.08)))
+    bgimg = bg * (1 - np.clip(shadow, 0, 0.75))[..., None]
     comp = rgb * alpha + bgimg * (1 - alpha)
     canvas = [comp]
     if "--ref" in opts:
