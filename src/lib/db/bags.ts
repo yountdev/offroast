@@ -148,7 +148,13 @@ function bagWhere(userId: number, filters: Omit<BagFilters, "today"> & { id?: nu
 const named = (id: number | null, name: string | null): Named | null =>
   id === null || name === null ? null : { id, name };
 
-async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false) {
+export type BagSort = "daysRested" | "roastDate" | "none";
+
+export interface LoadCollectionOptions {
+  sort?: BagSort;
+}
+
+async function queryBags(db: D1Database, userId: number, where: Where, today: string, bagsOnly = false, sort: BagSort = "daysRested") {
   const ids = `SELECT b.id FROM bags b ${where.sql}`;
   const [bagRows, tagRows, freezeRows, settingRows] = await db.batch([
     db
@@ -237,7 +243,10 @@ async function queryBags(db: D1Database, userId: number, where: Where, today: st
     };
   });
 
-  if (bags.length > 1) {
+  if (sort === "roastDate") {
+    return { bags: sortByRoastDate(bags, coffeeNameOn), settings, restConfig };
+  }
+  if (sort === "daysRested" && bags.length > 1) {
     const keyed = bags.map((bag) => ({ bag, title: bagTitle(bag, coffeeNameOn) }));
     keyed.sort(
       (a, b) =>
@@ -281,12 +290,19 @@ export function sortByRoastDate<T extends Pick<Bag, "roast_date" | "name" | "id"
   return keyed.map((entry) => entry.bag);
 }
 
-export function loadCollection(db: D1Database, userId: number, today: string, scope: "all" | "onHand" | "active" | { id: number }) {
-  if (typeof scope === "object") return queryBags(db, userId, bagWhere(userId, scope), today);
+export function loadCollection(
+  db: D1Database,
+  userId: number,
+  today: string,
+  scope: "all" | "onHand" | "active" | { id: number },
+  options: LoadCollectionOptions = {},
+) {
+  const sort = options.sort ?? "daysRested";
+  if (typeof scope === "object") return queryBags(db, userId, bagWhere(userId, scope), today, false, sort);
   const where = bagWhere(userId, {});
   if (scope === "onHand") where.sql += " AND b.state != 'empty'";
   else if (scope === "active") where.sql += " AND b.state IN ('sealed', 'open')";
-  return queryBags(db, userId, where, today);
+  return queryBags(db, userId, where, today, false, sort);
 }
 
 export interface LastRoastDateOptions {
