@@ -8,11 +8,22 @@ final class BagStore {
     private(set) var bags: [Bag] = []
     private(set) var lastError: APIError?
     private(set) var hasLoaded = false
+    /// When the app last heard from the server. Nil until the first sync.
+    private(set) var lastSynced: Date?
+    /// The last sync couldn't reach the server, so everything shown is from the cache.
+    private(set) var isOffline = false
 
     @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
 
-    init(context: ModelContext) {
+    private static let cursorKey = "syncCursor"
+    private static let lastSyncedKey = "lastSynced"
+
+    init(context: ModelContext, defaults: UserDefaults = .standard) {
         self.context = context
+        self.defaults = defaults
+        lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
         bags = cached.compactMap(\.bag)
         hasLoaded = !bags.isEmpty
@@ -24,11 +35,108 @@ final class BagStore {
             bags = fresh
             lastError = nil
             hasLoaded = true
+            isOffline = false
             save(fresh)
         } catch {
             lastError = error
             hasLoaded = true
+            isOffline = error.isOffline
             throw error
+        }
+    }
+
+    /// Pulls what changed since the last sync. Notes are mirrored row by row; bags are refetched
+    /// from `/bags` only when a table behind them changed, since rest stage and status are computed there.
+    /// Calls made while a sync is running wait for that one instead of starting another.
+    func sync(using client: APIClient) async throws(APIError) {
+        if let syncTask {
+            await syncTask.value
+            if let lastError { throw lastError }
+            return
+        }
+        var failure: APIError?
+        let task = Task {
+            do throws(APIError) {
+                try await self.performSync(using: client)
+            } catch {
+                failure = error
+            }
+        }
+        syncTask = task
+        await task.value
+        syncTask = nil
+        if let failure { throw failure }
+    }
+
+    private func performSync(using client: APIClient) async throws(APIError) {
+        let cursor = defaults.string(forKey: Self.cursorKey)
+        let changes: ChangeSet
+        do {
+            changes = try await client.changes(since: cursor)
+        } catch {
+            lastError = error
+            hasLoaded = true
+            isOffline = error.isOffline
+            throw error
+        }
+        if changes.touchesBags || !hasLoaded || bags.isEmpty {
+            try await refresh(using: client)
+        }
+        apply(changes)
+        defaults.set(changes.cursor, forKey: Self.cursorKey)
+        let now = Date.now
+        defaults.set(now, forKey: Self.lastSyncedKey)
+        lastSynced = now
+        lastError = nil
+        isOffline = false
+    }
+
+    func apply(_ changes: ChangeSet) {
+        do {
+            if changes.full {
+                try context.delete(model: CachedNote.self)
+            }
+            for id in changes.deletedNoteIDs {
+                try context.delete(model: CachedNote.self, where: #Predicate { $0.id == id })
+            }
+            for row in changes.notes {
+                let id = row.id
+                if let existing = try context.fetch(FetchDescriptor<CachedNote>(predicate: #Predicate { $0.id == id })).first {
+                    existing.bagID = row.bagId
+                    existing.body = row.body
+                    existing.createdAt = row.createdAt
+                } else {
+                    context.insert(CachedNote(row.note, bagID: row.bagId))
+                }
+            }
+            // A deleted bag's notes go with it.
+            let known = Set(bags.map(\.id))
+            if !known.isEmpty {
+                try context.delete(model: CachedNote.self, where: #Predicate { !known.contains($0.bagID) })
+            }
+            try context.save()
+        } catch {
+            Log.app.error("Applying changes failed: \(error)")
+        }
+    }
+
+    /// Saved notes for a bag, newest first, for showing before the network answers.
+    func cachedNotes(for bagID: Bag.ID) -> [BagNote] {
+        let descriptor = FetchDescriptor<CachedNote>(
+            predicate: #Predicate { $0.bagID == bagID },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.id, order: .reverse)]
+        )
+        return ((try? context.fetch(descriptor)) ?? []).map(\.note)
+    }
+
+    /// Replaces a bag's saved notes with what the server just returned or the member just changed.
+    func cacheNotes(_ notes: [BagNote], for bagID: Bag.ID) {
+        do {
+            try context.delete(model: CachedNote.self, where: #Predicate { $0.bagID == bagID })
+            for note in notes { context.insert(CachedNote(note, bagID: bagID)) }
+            try context.save()
+        } catch {
+            Log.app.error("Caching notes for bag \(bagID) failed: \(error)")
         }
     }
 
@@ -115,8 +223,14 @@ final class BagStore {
 
     func clear() {
         bags = []
+        lastSynced = nil
+        isOffline = false
+        hasLoaded = false
+        defaults.removeObject(forKey: Self.cursorKey)
+        defaults.removeObject(forKey: Self.lastSyncedKey)
         do {
             try context.delete(model: CachedBag.self)
+            try context.delete(model: CachedNote.self)
             try context.save()
         } catch {
             Log.app.error("Clearing the bag cache failed: \(error)")

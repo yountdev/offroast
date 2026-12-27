@@ -17,6 +17,11 @@ nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
     var isUnauthorized: Bool {
         if case .server(401, _, _) = self { true } else { false }
     }
+
+    /// The request never reached the server, so cached data is still the best there is.
+    var isOffline: Bool {
+        if case .transport = self { true } else { false }
+    }
 }
 
 nonisolated struct ErrorEnvelope: Decodable, Sendable {

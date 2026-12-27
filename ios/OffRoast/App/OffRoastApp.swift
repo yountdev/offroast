@@ -6,13 +6,14 @@ struct OffRoastApp: App {
     private let container: ModelContainer
     @State private var session = SessionStore()
     @State private var bags: BagStore
+    @State private var connectivity = Connectivity()
 
     init() {
         do {
-            container = try ModelContainer(for: CachedBag.self)
+            container = try ModelContainer(for: CachedBag.self, CachedNote.self)
         } catch {
             // The cache can always be rebuilt from the server.
-            container = try! ModelContainer(for: CachedBag.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            container = try! ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         }
         _bags = State(initialValue: BagStore(context: container.mainContext))
     }
@@ -23,14 +24,29 @@ struct OffRoastApp: App {
                 .tint(.accentColor)
                 .environment(session)
                 .environment(bags)
+                .environment(connectivity)
         }
         .modelContainer(container)
+        .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
+            await backgroundSync()
+        }
+    }
+}
+
+extension OffRoastApp {
+    private func backgroundSync() async {
+        await BackgroundRefresh.schedule()
+        guard session.isSignedIn else { return }
+        try? await bags.sync(using: session.client)
     }
 }
 
 struct RootView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var bags
+    @Environment(Connectivity.self) private var connectivity
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var wasInBackground = false
 
     var body: some View {
         Group {
@@ -40,10 +56,40 @@ struct RootView: View {
                 SignInView()
             }
         }
+        .task { await connectivity.monitor() }
+        .onChange(of: connectivity.isConnected) { _, connected in
+            if connected, bags.isOffline { sync() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Coming back from the background passes through inactive, so remember where it was.
+            switch phase {
+            case .background:
+                wasInBackground = true
+                if session.isSignedIn { Task { await BackgroundRefresh.schedule() } }
+            case .active where wasInBackground:
+                wasInBackground = false
+                sync()
+            default:
+                break
+            }
+        }
         .onChange(of: session.isSignedIn) { _, signedIn in
             if !signedIn {
                 bags.clear()
                 Task { await BagImageLoader.shared.removeAll() }
+            }
+        }
+    }
+}
+
+extension RootView {
+    private func sync() {
+        guard session.isSignedIn else { return }
+        Task {
+            do throws(APIError) {
+                try await bags.sync(using: session.client)
+            } catch {
+                session.handle(error)
             }
         }
     }

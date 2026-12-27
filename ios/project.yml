@@ -56,6 +56,8 @@ targets:
         NSCameraUsageDescription: Take a photo of a bag so you can recognize it in your list.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [app.offroast.ios.refresh]
   OffRoastTests:
     type: bundle.unit-test
     platform: iOS

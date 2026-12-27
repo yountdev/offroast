@@ -38,9 +38,12 @@ nonisolated struct APIClient: Sendable {
         _ method: Method,
         _ path: String,
         body: (any Encodable & Sendable)? = nil,
+        query: [URLQueryItem] = [],
         as _: Response.Type = Response.self
     ) async throws(APIError) -> Response {
-        var request = URLRequest(url: baseURL.appending(path: "api/v1/\(path)"))
+        var url = baseURL.appending(path: "api/v1/\(path)")
+        if !query.isEmpty { url.append(queryItems: query) }
+        var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(LocalDate.today, forHTTPHeaderField: "X-Client-Date")
@@ -89,6 +92,11 @@ extension APIClient {
 
     func bag(_ id: Bag.ID) async throws(APIError) -> Bag {
         try await send(.get, "bags/\(id)")
+    }
+
+    /// Rows changed since `cursor`, or everything when it's nil.
+    func changes(since cursor: String?) async throws(APIError) -> ChangeSet {
+        try await send(.get, "changes", query: cursor.map { [URLQueryItem(name: "since", value: $0)] } ?? [])
     }
 
     func notes(for id: Bag.ID) async throws(APIError) -> [BagNote] {

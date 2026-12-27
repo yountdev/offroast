@@ -78,6 +78,7 @@ struct BagListView: View {
             .sheet(isPresented: $isAdding) {
                 AddBagView()
             }
+            .navigationSubtitle(subtitle)
             .refreshable { await refresh() }
             .task { await refresh() }
         }
@@ -110,9 +111,18 @@ struct BagListView: View {
         }
     }
 
+    /// Says when the list is from the cache, and how old it is.
+    private var subtitle: Text {
+        guard store.isOffline, !store.bags.isEmpty else { return Text(verbatim: "") }
+        if let synced = store.lastSynced {
+            return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
+        }
+        return Text("Offline")
+    }
+
     private func refresh() async {
         do throws(APIError) {
-            try await store.refresh(using: session.client)
+            try await store.sync(using: session.client)
         } catch {
             session.handle(error)
         }

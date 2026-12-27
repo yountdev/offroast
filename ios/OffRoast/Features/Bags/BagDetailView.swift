@@ -95,9 +95,11 @@ struct BagDetailView: View {
             if deleted { dismiss() }
         }
         .task(id: initial.id) { await load() }
+        .onChange(of: notes) { _, notes in store.cacheNotes(notes, for: initial.id) }
     }
 
     private func load() async {
+        if notes.isEmpty { notes = store.cachedNotes(for: initial.id) }
         // `async let` doesn't carry typed throws, so this catch is untyped.
         do {
             async let fresh = session.client.bag(initial.id)
@@ -105,6 +107,7 @@ struct BagDetailView: View {
             store.replace(try await fresh)
             notes = try await loadedNotes
         } catch let error as APIError {
+            // Offline, the cached bag and notes stay on screen.
             session.handle(error)
         } catch {
             Log.app.error("Loading bag \(initial.id) failed: \(error)")
