@@ -17,13 +17,15 @@ ios/scripts/run-sim.sh "iPhone 18"
 ios/scripts/test.sh
 ```
 
+Set `SIMULATOR_NAME` to pick a device without an argument. Without it or an argument, the scripts use the first available "iPhone NN Pro", then any available iPhone.
+
 `run-sim.sh` generates the project, builds Debug, boots the simulator, opens Device Hub and launches the app. With a token in `OFFROAST_DEV_TOKEN` or `~/.offroast-dev-token`, the app launches signed in to the local server and stays signed in.
 
 `test.sh` runs the unit tests, plus UI tests that drive bag actions against the local server when a token is available. The UI tests undo what they change, and they need at least one open and one sealed bag.
 
 ## Local server
 
-Debug builds call `API_BASE_URL` from `project.yml`. Start the dev server so the simulator can reach it:
+Debug builds call `http://talos.local:4321`, set as `API_BASE_URL` in `project.yml`. On another machine, change that value to the Mac running the dev server. Start the dev server so the simulator can reach it:
 
 ```sh
 __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=talos.local npm run dev -- --host 0.0.0.0

@@ -16,33 +16,76 @@ final class PhotoUITests: XCTestCase {
     @MainActor
     func testPhotoMenuAndProductPhotos() throws {
         app.buttons["Sealed"].firstMatch.tap()
+        let rows = app.buttons.matching(identifier: "bag-row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
         attach("list with photos")
 
-        app.staticTexts["El Paraiso"].firstMatch.tap()
-        let menu = app.buttons["photo-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 5))
-        attach("detail without photo")
-
-        menu.staticTexts.firstMatch.tap()
-        sleep(1)
-        attach("photo menu tapped")
-        XCTAssertTrue(app.descendants(matching: .any)["Photo Library"].firstMatch.waitForExistence(timeout: 3))
+        var found = false
+        for index in 0..<rows.count {
+            openBag(at: index)
+            let menu = app.buttons["photo-menu"]
+            menu.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["Photo Library"].firstMatch.waitForExistence(timeout: 3))
+            if app.descendants(matching: .any)["Product Page"].firstMatch.exists {
+                found = true
+                break
+            }
+            // Tapping outside closes the menu, the way a person would. Tapping the button again can land on an item.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            XCTAssertTrue(app.descendants(matching: .any)["Photo Library"].firstMatch.waitForNonExistence(timeout: 3))
+            goBack()
+        }
+        guard found else { throw XCTSkip("No bag with a product link") }
         attach("photo menu")
 
         app.descendants(matching: .any)["Product Page"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Product Photos"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Product Photo"].firstMatch.waitForExistence(timeout: 30))
-        sleep(3)
+        let tile = app.buttons["Product Photo"].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 30))
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: tile)
+        XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: 10), .completed)
         attach("product photos")
-        app.buttons["Product Photo"].firstMatch.tap()
+        tile.tap()
         attach("product photo selected")
-        app.buttons["Cancel"].tap()
+        app.buttons["Close"].tap()
+    }
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.staticTexts["Gesha Village"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["photo-menu"].waitForExistence(timeout: 5))
-        sleep(1)
+    @MainActor
+    func testDetailWithPhoto() throws {
+        app.buttons["Sealed"].firstMatch.tap()
+        let rows = app.buttons.matching(identifier: "bag-row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+
+        var found = false
+        for index in 0..<rows.count {
+            openBag(at: index)
+            if app.buttons["photo-menu"].label == "Change Photo" {
+                found = true
+                break
+            }
+            goBack()
+        }
+        guard found else { throw XCTSkip("No bag with a photo") }
         attach("detail with photo")
+    }
+
+    /// Opens the row at `index` and returns its title. The bag's page stays open.
+    @MainActor
+    @discardableResult
+    private func openBag(at index: Int) -> String {
+        let row = app.buttons.matching(identifier: "bag-row").element(boundBy: index)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let titles = row.staticTexts.matching(identifier: "bag-title")
+        let title = titles.element(boundBy: titles.count - 1).label
+        row.tap()
+        XCTAssertTrue(app.buttons["photo-menu"].waitForExistence(timeout: 5))
+        return title
+    }
+
+    @MainActor
+    private func goBack() {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "bag-row").firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor

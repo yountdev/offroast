@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import UIKit
 
@@ -9,6 +10,8 @@ actor BagImageLoader {
     private let memory = NSCache<NSString, UIImage>()
     private let directory: URL
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    /// Bumped by `removeAll()`, so a download that started before it can't write afterward.
+    private var generation = 0
 
     init(directory: URL = .cachesDirectory.appending(path: "BagImages", directoryHint: .isDirectory)) {
         self.directory = directory
@@ -28,41 +31,49 @@ actor BagImageLoader {
     func image(for bagID: Int, key: String, client: APIClient) async -> UIImage? {
         if let image = memory.object(forKey: key as NSString) { return image }
         if let task = inFlight[key] { return await task.value }
-        let task = Task { await fetch(bagID: bagID, key: key, client: client) }
+        let task = Task { await fetch(bagID: bagID, key: key, client: client, generation: generation) }
         inFlight[key] = task
         let image = await task.value
         inFlight[key] = nil
         return image
     }
 
-    func store(_ data: Data, for key: String) {
+    func store(_ data: Data, for key: String, bagID: Int) {
         guard let image = UIImage(data: data) else { return }
         memory.setObject(image, forKey: key as NSString)
-        try? data.write(to: file(for: key), options: .atomic)
+        write(data, etag: nil, key: key, bagID: bagID)
+    }
+
+    /// Drops the bag's files on disk, for when its photo is removed.
+    func remove(bagID: Int) {
+        prune(bagID: bagID, keeping: nil)
     }
 
     func removeAll() {
+        generation += 1
+        for task in inFlight.values { task.cancel() }
+        inFlight.removeAll()
         memory.removeAllObjects()
         try? FileManager.default.removeItem(at: directory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    private func fetch(bagID: Int, key: String, client: APIClient) async -> UIImage? {
+    private func fetch(bagID: Int, key: String, client: APIClient, generation: Int) async -> UIImage? {
         let onDisk = try? Data(contentsOf: file(for: key))
         let etag = try? String(contentsOf: etagFile(for: key), encoding: .utf8)
         guard let result = try? await client.image(for: bagID, etag: onDisk == nil ? nil : etag) else {
             return onDisk.flatMap(UIImage.init(data:))
         }
+        guard generation == self.generation, !Task.isCancelled else { return nil }
         switch result {
         case .notModified:
             guard let onDisk, let image = UIImage(data: onDisk) else { return nil }
             memory.setObject(image, forKey: key as NSString)
             return image
         case .image(let data, let etag):
-            guard let image = await Self.decode(data) else { return nil }
+            guard let image = await Self.decode(data), generation == self.generation else { return nil }
             memory.setObject(image, forKey: key as NSString)
-            try? data.write(to: file(for: key), options: .atomic)
-            if let etag { try? etag.write(to: etagFile(for: key), atomically: true, encoding: .utf8) }
+            write(data, etag: etag, key: key, bagID: bagID)
             return image
         case .none:
             return nil
@@ -75,16 +86,37 @@ actor BagImageLoader {
         await UIImage(data: data)?.byPreparingForDisplay()
     }
 
+    /// Writes the photo and drops any older photo of the same bag, so the disk cache holds one per bag.
+    private func write(_ data: Data, etag: String?, key: String, bagID: Int) {
+        try? data.write(to: file(for: key), options: .atomic)
+        if let etag { try? etag.write(to: etagFile(for: key), atomically: true, encoding: .utf8) }
+        prune(bagID: bagID, keeping: key)
+    }
+
+    private func prune(bagID: Int, keeping key: String?) {
+        let kept = key.map(Self.name(for:))
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path())) ?? []
+        for name in files where name.hasPrefix("\(bagID)-") && !(kept.map(name.hasPrefix) ?? false) {
+            try? FileManager.default.removeItem(at: directory.appending(path: name))
+        }
+    }
+
     private func file(for key: String) -> URL {
-        directory.appending(path: Self.safe(key))
+        directory.appending(path: Self.name(for: key))
     }
 
     private func etagFile(for key: String) -> URL {
-        directory.appending(path: Self.safe(key) + ".etag")
+        directory.appending(path: Self.name(for: key) + ".etag")
     }
 
-    private static func safe(_ key: String) -> String {
-        String(key.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." ? $0 : "_" })
+    /// Keys look like `users/1/images/bags/5-<uuid>.jpg`. Hashing them keeps file names safe whatever the server sends.
+    static func name(for key: String) -> String {
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "\(bagID(in: key) ?? 0)-\(digest)"
+    }
+
+    private static func bagID(in key: String) -> Int? {
+        key.split(separator: "/").last?.split(separator: "-").first.flatMap { Int($0) }
     }
 }
 
@@ -95,9 +127,10 @@ nonisolated enum PhotoPreparer {
 
     enum Failure: Error { case unreadable, tooLarge }
 
+    /// Redrawing the image keeps only its pixels, so location and other EXIF metadata never leave the phone.
     @concurrent
     static func jpeg(from data: Data) async throws(Failure) -> Data {
-        guard let image = UIImage(data: data) else { throw .unreadable }
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw .unreadable }
         let scale = min(1, maxDimension / max(image.size.width, image.size.height))
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
         let format = UIGraphicsImageRendererFormat.default()

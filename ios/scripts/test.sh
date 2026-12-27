@@ -3,7 +3,18 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-device="${1:-$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+ Pro \(' | sed 's/ ($//')}"
+available=$(xcrun simctl list devices available)
+device="${1:-${SIMULATOR_NAME:-}}"
+if [[ -z "$device" ]]; then
+  device=$(print -r -- "$available" | grep -m1 -oE 'iPhone [0-9]+ Pro \(' | sed 's/ ($//' || true)
+fi
+if [[ -z "$device" ]]; then
+  device=$(print -r -- "$available" | grep -m1 -oE 'iPhone[^(]*\(' | sed 's/ ($//' || true)
+fi
+if [[ -z "$device" ]]; then
+  print -u2 "No available iPhone simulator found. Pass a device name or set SIMULATOR_NAME."
+  exit 1
+fi
 xcodegen generate --quiet
 # UI tests drive a local server and sign in with OFFROAST_DEV_TOKEN or ~/.offroast-dev-token. Without one they're skipped.
 token="${OFFROAST_DEV_TOKEN:-$(cat ~/.offroast-dev-token 2>/dev/null || true)}"

@@ -1,3 +1,4 @@
+import OSLog
 import Foundation
 import Observation
 import SwiftData
@@ -53,7 +54,16 @@ final class BagStore {
     func undo(_ change: Change, using client: APIClient) async throws(APIError) {
         guard change.action.canUndo else { return }
         dismiss(change)
-        replace(try await client.update(change.before.id, StatePatch(restoring: change.before)))
+        if change.action == .freeze {
+            let previous = Set(change.before.freezes?.map(\.id) ?? [])
+            guard let thawed = try await client.perform(.thaw, on: change.before.id) else { return }
+            replace(thawed)
+            if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
+                replace(try await client.deleteFreeze(added.id))
+            }
+        } else {
+            replace(try await client.update(change.before.id, StatePatch(restoring: change.before)))
+        }
     }
 
     func dismiss(_ change: Change) {
@@ -67,7 +77,7 @@ final class BagStore {
     /// Uploads a prepared JPEG. The bytes go straight into the image cache, so the new photo shows without a download.
     func setPhoto(_ jpeg: Data, for id: Bag.ID, using client: APIClient) async throws(APIError) {
         if let key = try await client.uploadImage(jpeg, for: id) {
-            await BagImageLoader.shared.store(jpeg, for: key)
+            await BagImageLoader.shared.store(jpeg, for: key, bagID: id)
         }
         try await reload(id, using: client)
     }
@@ -79,6 +89,7 @@ final class BagStore {
 
     func removePhoto(for id: Bag.ID, using client: APIClient) async throws(APIError) {
         try await client.removeImage(for: id)
+        await BagImageLoader.shared.remove(bagID: id)
         try await reload(id, using: client)
     }
 
@@ -100,16 +111,23 @@ final class BagStore {
 
     func clear() {
         bags = []
-        try? context.delete(model: CachedBag.self)
-        try? context.save()
+        do {
+            try context.delete(model: CachedBag.self)
+            try context.save()
+        } catch {
+            Log.app.error("Clearing the bag cache failed: \(error)")
+        }
     }
 
     private func save(_ bags: [Bag]) {
-        try? context.delete(model: CachedBag.self)
-        for (position, bag) in bags.enumerated() {
-            guard let payload = try? APIClient.encoder.encode(bag) else { continue }
-            context.insert(CachedBag(id: bag.id, position: position, payload: payload))
+        do {
+            try context.delete(model: CachedBag.self)
+            for (position, bag) in bags.enumerated() {
+                context.insert(CachedBag(id: bag.id, position: position, payload: try APIClient.encoder.encode(bag)))
+            }
+            try context.save()
+        } catch {
+            Log.app.error("Saving the bag cache failed: \(error)")
         }
-        try? context.save()
     }
 }

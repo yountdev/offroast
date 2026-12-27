@@ -53,7 +53,7 @@ struct AddBagView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) {
+                    Button(role: .close) {
                         if hasEdits {
                             isConfirmingDiscard = true
                         } else {

@@ -22,6 +22,12 @@ nonisolated struct Tag: Codable, Hashable, Identifiable, Sendable {
     let family: String?
 }
 
+nonisolated struct Freeze: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let startedOn: String
+    let endedOn: String?
+}
+
 /// A bag as `/bags` returns it. New fields can appear at any time, so everything not always sent is optional.
 nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     let id: Int
@@ -46,6 +52,7 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     let processing: [Tag]
     let varietals: [Tag]
     let tastingNotes: [Tag]
+    let freezes: [Freeze]?
     let daysRested: Int?
     let daysOpen: Int?
     let daysFrozen: Int?

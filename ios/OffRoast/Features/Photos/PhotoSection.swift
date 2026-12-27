@@ -46,6 +46,8 @@ struct PhotoSection: View {
                 }
             } label: {
                 Label(hasPhoto ? "Change Photo" : "Add Photo", systemImage: hasPhoto ? "photo" : "photo.badge.plus")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
             }
             .disabled(isWorking)
             .accessibilityIdentifier("photo-menu")
@@ -77,17 +79,24 @@ struct PhotoSection: View {
     }
 
     private func upload(_ item: PhotosPickerItem) {
-        Task {
-            guard let data = try? await item.loadTransferable(type: Data.self) else {
-                show(String(localized: "That photo couldn't be read."))
-                return
-            }
-            upload(data)
-        }
+        upload { () async -> Data? in try? await item.loadTransferable(type: Data.self) }
     }
 
     private func upload(_ data: Data) {
+        upload { () async -> Data? in data }
+    }
+
+    /// Shows progress from the moment a photo is picked, since reading and shrinking a large photo takes a moment.
+    private func upload(_ source: @escaping () async -> Data?) {
+        guard !isWorking else { return }
+        isWorking = true
+        error = nil
         Task {
+            defer { isWorking = false }
+            guard let data = await source() else {
+                show(String(localized: "That photo couldn't be read."))
+                return
+            }
             let jpeg: Data
             do throws(PhotoPreparer.Failure) {
                 jpeg = try await PhotoPreparer.jpeg(from: data)
@@ -95,16 +104,22 @@ struct PhotoSection: View {
                 show(error == .tooLarge ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read."))
                 return
             }
-            await run { () async throws(APIError) in try await store.setPhoto(jpeg, for: bag.id, using: session.client) }
+            await perform { () async throws(APIError) in try await store.setPhoto(jpeg, for: bag.id, using: session.client) }
         }
     }
 
     /// Runs a photo change, showing progress and any error. Returns whether it worked.
     @discardableResult
     private func run(_ work: () async throws(APIError) -> Void) async -> Bool {
+        guard !isWorking else { return false }
         isWorking = true
         error = nil
         defer { isWorking = false }
+        return await perform(work)
+    }
+
+    @discardableResult
+    private func perform(_ work: () async throws(APIError) -> Void) async -> Bool {
         do throws(APIError) {
             try await work()
             return true

@@ -26,7 +26,7 @@ nonisolated enum Keychain {
         guard let value else { return }
         var add = query
         add[kSecValueData] = Data(value.utf8)
-        add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
+        add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(add as CFDictionary, nil)
         assert(status == errSecSuccess, "Keychain write failed (\(status)). Is the app signed?")
     }

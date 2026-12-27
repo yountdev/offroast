@@ -12,9 +12,11 @@ nonisolated struct APIClient: Sendable {
     var session: URLSession = .shared
 
     static var configuredBaseURL: URL {
+        #if DEBUG
         if let override = UserDefaults.standard.string(forKey: "apiBaseURL"), let url = URL(string: override) {
             return url
         }
+        #endif
         let raw = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String ?? "https://offroast.app"
         return URL(string: raw) ?? URL(string: "https://offroast.app")!
     }
@@ -102,6 +104,10 @@ extension APIClient {
     }
 
     /// Returns the changed bag, or nil when it was deleted.
+    func deleteFreeze(_ id: Freeze.ID) async throws(APIError) -> Bag {
+        try await send(.delete, "freezes/\(id)", as: Bag.self)
+    }
+
     func perform(_ action: BagAction, on id: Bag.ID) async throws(APIError) -> Bag? {
         nonisolated struct NoBody: Encodable, Sendable {}
         switch action {

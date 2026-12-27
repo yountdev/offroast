@@ -2,3 +2,5 @@
 OffRoast/Info.plist
 build/
 xcuserdata/
+.DS_Store
+.swiftpm/

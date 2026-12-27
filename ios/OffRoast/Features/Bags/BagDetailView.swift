@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 
 struct BagDetailView: View {
@@ -122,7 +123,9 @@ struct BagDetailView: View {
             notes = try await loadedNotes
         } catch let error as APIError {
             session.handle(error)
-        } catch {}
+        } catch {
+            Log.app.error("Loading bag \(initial.id) failed: \(error)")
+        }
     }
 
     private static func parseDate(_ value: String) -> Date? {

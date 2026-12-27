@@ -21,7 +21,7 @@ struct ProductPhotosView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", role: .cancel) { dismiss() }
+                        Button(role: .close) { dismiss() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Use Photo", role: .confirm) { choose() }
@@ -40,8 +40,12 @@ struct ProductPhotosView: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(urls, id: \.self) { url in
-                        CandidateTile(url: url, isSelected: selection == url)
-                            .onTapGesture { selection = url }
+                        Button { selection = url } label: {
+                            CandidateTile(url: url, isSelected: selection == url)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Product Photo")
+                        .accessibilityAddTraits(selection == url ? .isSelected : [])
                     }
                 }
                 .padding()
@@ -114,8 +118,5 @@ private struct CandidateTile: View {
                 }
             }
             .contentShape(.rect)
-            .accessibilityElement()
-            .accessibilityLabel("Product Photo")
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
