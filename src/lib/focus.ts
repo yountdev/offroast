@@ -1,4 +1,7 @@
 import { tick } from "svelte";
+import { focusElement } from "./focus-element";
+
+export { focusElement };
 
 export type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);
 export type FocusContainer = HTMLElement | Document | DocumentFragment;
@@ -23,16 +26,6 @@ function resolveContainer(container: ContainerTarget): FocusContainer | null {
   if (!node) return null;
   if ("isConnected" in node && !node.isConnected) return null;
   return node;
-}
-
-/** Moves focus to a connected element without scrolling by default. */
-export function focusElement(
-  target: HTMLElement | null | undefined,
-  options: FocusOptions = { preventScroll: true },
-): boolean {
-  if (!target || !target.isConnected) return false;
-  target.focus(options);
-  return true;
 }
 
 /** Finds the first enabled, focusable descendant inside a container. */
