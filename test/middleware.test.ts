@@ -523,3 +523,85 @@ describe("server error boundary", () => {
     }
   });
 });
+
+describe("closing-account lock", () => {
+  const Cookie = SESSION_COOKIE + "=closing-session-token";
+
+  function stubClosingSession() {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          id_hash: "closing-hash",
+          user_id: 1,
+          time_zone: "UTC",
+          deleting_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+  }
+
+  beforeEach(() => {
+    stubClosingSession();
+  });
+
+  it.each(["/", "/all", "/settings", "/settings/account", "/bags/1"])(
+    "redirects non-closing page %s to /closing with 303",
+    async (path) => {
+      const { next, response } = request(path, { headers: { Cookie } });
+      const res = await response;
+
+      expect(res.status).toBe(303);
+      expect(res.headers.get("Location")).toBe("/closing");
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["/_actions/bags.create", "bags.create", "rpc"],
+    ["/_actions/account.delete", "account.delete", "rpc"],
+    ["/?_action=bags.create", "bags.create", "form"],
+  ] as const)("blocks non-closing action %s with 403", async (path, name, calledFrom) => {
+    getActionContext.mockReturnValue({ action: { name, calledFrom } });
+    const { next, response } = request(path, { method: "POST", headers: { Cookie } });
+    const res = await response;
+
+    expect(res.status).toBe(403);
+    expect(await res.text()).toBe("This account is being deleted");
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/export", "/api/bags/1/image"])("blocks API path %s with 403", async (path) => {
+    const { next, response } = request(path, { headers: { Cookie } });
+    const res = await response;
+
+    expect(res.status).toBe(403);
+    expect(await res.text()).toBe("This account is being deleted");
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("allows /closing", async () => {
+    const { next, response } = request("/closing", { headers: { Cookie } });
+    expect((await response).status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it.each(["account.keep", "auth.signOut"])("allows closing action %s", async (name) => {
+    getActionContext.mockReturnValue({ action: { name, calledFrom: "form" } });
+    const { next, response } = request(`/closing?_action=${name}`, { method: "POST", headers: { Cookie } });
+
+    expect((await response).status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/help", "/help/freezing", "/changelog", "/privacy", "/terms", "/r/reddit", "/demo"])(
+    "allows %s while the account is closing",
+    async (path) => {
+      const { next, response } = request(path, { headers: { Cookie } });
+      expect((await response).status).toBe(200);
+      expect(next).toHaveBeenCalledOnce();
+    },
+  );
+});
