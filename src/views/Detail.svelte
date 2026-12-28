@@ -237,7 +237,7 @@
             {@render purchase()}
           </details>
         {/if}
-        <div class="col-span-full hidden min-w-0 has-[>*]:block">
+        <div class="history col-span-full hidden min-w-0 has-[>*]:block">
           {@render history()}
         </div>
       </div>{/snippet}
@@ -309,9 +309,11 @@
   }
   @media (width >= 64rem) {
     .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-    .columns:not(:has(figure)) .profile { grid-column: 2; grid-row: 1 / 3; }
-    .columns:not(:has(figure)) .notes { grid-column: 1; }
-    .columns:not(:has(figure)) { grid-template-rows: auto 1fr; }
+    .columns:has(.history > :global(*)) .history { grid-column: 1; grid-row: 2; }
+    .columns:has(.history > :global(*)) .notes { grid-column: 2; grid-row: 2; }
+    .columns:not(:has(figure)):has(.history > :global(*)) { grid-template-rows: auto auto 1fr; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1 / 3; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 3; }
     figure { height: 23rem; border-top-width: 1px; }
     figure:not(.matched) button { padding: 1rem; }
   }
