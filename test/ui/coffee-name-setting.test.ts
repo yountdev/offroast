@@ -155,8 +155,8 @@ describe("coffee_name_enabled UI", () => {
     const menuButtons = [...container.querySelectorAll("[data-bag-menu-button]")];
     expect(menuButtons).toHaveLength(2);
     for (const button of menuButtons) {
-      expect(button.getAttribute("aria-label")).toBe("Actions for Washed Kenya Landrace");
-      expect(button.getAttribute("data-bag-name")).toBe("Washed Kenya Landrace");
+      expect(button.getAttribute("aria-label")).toBe("Actions for Hydrangea Washed Kenya Landrace");
+      expect(button.getAttribute("data-bag-name")).toBe("Hydrangea Washed Kenya Landrace");
     }
   });
 
@@ -167,7 +167,7 @@ describe("coffee_name_enabled UI", () => {
     expect(board.container.querySelector("a")?.textContent?.trim()).toBe("Washed Kenya Landrace");
     expect(board.container.querySelector("p.muted")?.textContent?.trim()).toBe("Hydrangea");
     expect(board.container.querySelector("[data-bag-menu-button]")?.getAttribute("aria-label")).toBe(
-      "Actions for Washed Kenya Landrace",
+      "Actions for Hydrangea Washed Kenya Landrace",
     );
     cleanup();
 
@@ -240,7 +240,7 @@ describe("coffee_name_enabled UI", () => {
       inNotes: new Set<number>(),
     };
     render(History, { props: { data, search: "?q=washed+kenya" } as never });
-    expect(screen.getAllByRole("button", { name: "Actions for Washed Kenya Landrace" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Actions for Hydrangea Washed Kenya Landrace" })).toHaveLength(2);
   });
 
   it("does not duplicate roaster on roaster-only nameless bags in BagList when coffeeName is on", () => {

@@ -2,7 +2,7 @@
   import { actions, demo, navigate } from "../../lib/client";
   import { queueToast, showToast } from "../../lib/toast";
   import { tick, untrack } from "svelte";
-  import { bagTitle } from "../../shared/bag-title";
+  import { bagFullTitle } from "../../shared/bag-title";
   import { formatMoney } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
@@ -54,7 +54,7 @@
     if (data.order_id) again.set("order", String(data.order_id));
     if (data.order_id && data.roaster) again.set("roaster", data.roaster.name);
     queueToast({
-      message: `Added ${bagTitle(data, coffeeName)}.`,
+      message: `Added ${bagFullTitle(data, coffeeName)}.`,
       link: data.order_id
         ? { label: "Add another from this order", href: `/add?${again}` }
         : { label: "Add another", href: "/add" },
@@ -111,7 +111,7 @@
             : currentPricing.subscriptions,
       };
     }
-    showToast(`Added ${bagTitle(data, coffeeName)}. Ready for the next one.`);
+    showToast(`Added ${bagFullTitle(data, coffeeName)}. Ready for the next one.`);
     formVersion += 1;
     await tick();
     window.scrollTo?.({ top: 0 });

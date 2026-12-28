@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
   import { bagMenuItems } from "../../shared/bag-menu";
-  import { bagTitle } from "../../shared/bag-title";
+  import { bagFullTitle } from "../../shared/bag-title";
   import { hasFrozenDoses } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
 
@@ -10,7 +10,7 @@
     | { shared?: false; bag: Bag; coffeeName?: boolean };
 
   let { bag, coffeeName = true, shared = false }: Props = $props();
-  const title = $derived(bag ? bagTitle(bag, coffeeName) : "");
+  const title = $derived(bag ? bagFullTitle(bag, coffeeName) : "");
   const items = $derived(bag ? bagMenuItems(bag.state, hasFrozenDoses(bag)) : []);
 </script>
 
