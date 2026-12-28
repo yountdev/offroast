@@ -3,7 +3,13 @@ import { LOGIN_COOKIE, issueLoginToken } from "../src/lib/auth/email-link";
 import { handleEmailLinkPage } from "../src/lib/auth/email-link-page";
 import { localD1 } from "./helpers/d1";
 
-const env = vi.hoisted(() => ({ RP_ID: "coffee.example.com" }) as { RP_ID: string; DB: D1Database });
+const env = vi.hoisted(
+  () =>
+    ({
+      RP_ID: "coffee.example.com",
+      VERIFY_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
+    }) as { RP_ID: string; DB: D1Database; VERIFY_LIMITER: RateLimit },
+);
 const waitUntil = vi.hoisted(() => vi.fn());
 vi.mock("cloudflare:workers", () => ({ env, waitUntil }));
 vi.mock("astro:actions", () => ({

@@ -12,6 +12,8 @@ import { MINUTE, iso } from "./time";
 
 const CHALLENGE_TTL = 5 * MINUTE;
 const RP_NAME = "Off Roast";
+/** Classical COSE algorithms (ES256, RS256, EdDSA), set explicitly so a runtime flag can't switch to ML-DSA silently. */
+export const SUPPORTED_PASSKEY_ALGORITHMS = [-7, -257, -8] as const;
 /** No vowels, 0, 1, I or L, so a code is easy to read and never spells a word. */
 const NAME_ALPHABET = "23456789BCDFGHJKMNPQRSTVWXYZ";
 
@@ -144,6 +146,7 @@ export async function registrationOptions(db: D1Database, userId: number, rp: Re
     userDisplayName: name,
     userID,
     attestationType: "none",
+    supportedAlgorithmIDs: [...SUPPORTED_PASSKEY_ALGORITHMS],
     excludeCredentials: results.map((r) => ({ id: r.id, transports: parseTransports(r.transports) })),
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
