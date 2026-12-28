@@ -30,18 +30,50 @@ enum Typeface: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Navigation titles come from UIKit, so they take the face through appearance: 700 for page titles, 600 inline.
-    /// Bars made after this call pick it up.
-    func styleNavigationBars() {
+    /// Bars, tabs, segments and the search field are drawn by UIKit, so they take the face through appearance.
+    /// Views made after this call pick it up.
+    func styleSystemControls() {
         let bar = UINavigationBar.appearance()
+        let buttons = UIBarButtonItem.appearance()
+        let tabs = UITabBarItem.appearance()
+        let segments = UISegmentedControl.appearance()
+        let search = UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self])
+        let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled]
         switch self {
         case .system:
             bar.largeTitleTextAttributes = nil
             bar.titleTextAttributes = nil
+            for state in states {
+                buttons.setTitleTextAttributes(nil, for: state)
+                tabs.setTitleTextAttributes(nil, for: state)
+                segments.setTitleTextAttributes(nil, for: state)
+            }
+            search.font = nil
         case .brand:
             bar.largeTitleTextAttributes = [.font: Self.uiFont(.largeTitle, weight: .bold)]
             bar.titleTextAttributes = [.font: Self.uiFont(.headline, weight: .semibold)]
+            for state in states {
+                buttons.setTitleTextAttributes([.font: Self.uiFont(.body, weight: .medium)], for: state)
+                tabs.setTitleTextAttributes([.font: Self.uiFont(.caption2, weight: .semibold)], for: state)
+                segments.setTitleTextAttributes([.font: Self.uiFont(.footnote, weight: .medium)], for: state)
+            }
+            search.font = Self.uiFont(.body, weight: .regular)
         }
+        styleTabBar()
+    }
+
+    /// The floating tab bar takes its labels' font from the bar's appearance, not the items'.
+    private func styleTabBar() {
+        let appearance = UITabBarAppearance()
+        if self == .brand {
+            let font = Self.uiFont(.caption2, weight: .semibold)
+            for items in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+                items.normal.titleTextAttributes = [.font: font]
+                items.selected.titleTextAttributes = [.font: font]
+            }
+        }
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 
     /// Apple's text-style sizes, less how much wider Schibsted sets than SF at each size (measured on sample UI text),

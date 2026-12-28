@@ -78,10 +78,9 @@ extension View {
     }
 }
 
-/// The accent color, stored on the device. Off Roast brown is the default. Each light value is deep
-/// enough that white text on it and accent text on a light canvas both read well.
+/// The accent color, stored on the device: Off Roast brown, the default, or one of Apple's system colors.
 nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
-    case brand, red, orange, green, teal, blue, indigo, purple, pink, graphite
+    case brand, red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, graphite
 
     static let storageKey = "accent"
     var id: Self { self }
@@ -91,48 +90,49 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
         case .brand: "Off Roast Brown"
         case .red: "Red"
         case .orange: "Orange"
+        case .yellow: "Yellow"
         case .green: "Green"
+        case .mint: "Mint"
         case .teal: "Teal"
+        case .cyan: "Cyan"
         case .blue: "Blue"
         case .indigo: "Indigo"
         case .purple: "Purple"
         case .pink: "Pink"
-        case .graphite: "Graphite"
+        case .graphite: "Gray"
         }
     }
 
-    /// Light and dark hues. The brand's come from the asset catalog.
-    private var hues: (light: UInt32, dark: UInt32)? {
+    private var systemColor: Color? {
         switch self {
         case .brand: nil
-        case .red: (0xB3261E, 0xFF6961)
-        case .orange: (0xA84B00, 0xFF9F0A)
-        case .green: (0x1F7A47, 0x4FD08A)
-        case .teal: (0x00707A, 0x40C8D0)
-        case .blue: (0x1D5FB0, 0x64A8FF)
-        case .indigo: (0x4B45C6, 0x8F8BFF)
-        case .purple: (0x7A3DB8, 0xC08BF0)
-        case .pink: (0xD1124A, 0xFF5C8A)
-        case .graphite: (0x636368, 0x98989D)
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .mint: .mint
+        case .teal: .teal
+        case .cyan: .cyan
+        case .blue: .blue
+        case .indigo: .indigo
+        case .purple: .purple
+        case .pink: .pink
+        case .graphite: .gray
         }
     }
 
     /// Text, links and controls.
-    var tint: Color {
-        guard let hues else { return .accentColor }
-        return .adaptive(light: UIColor(hex: hues.light), dark: UIColor(hex: hues.dark))
-    }
+    var tint: Color { systemColor ?? .accentColor }
 
-    /// Filled buttons and selection marks, which carry white text in both themes.
-    var fill: Color {
-        guard let hues else { return Color("BrandFill") }
-        return Color(uiColor: UIColor(hex: hues.light))
-    }
-}
+    /// Filled buttons and selection marks.
+    var fill: Color { systemColor ?? Color("BrandFill") }
 
-private nonisolated extension UIColor {
-    convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    /// Text on the fill. White is unreadable on the three palest system colors.
+    var onFill: Color {
+        switch self {
+        case .yellow, .mint, .cyan: .black
+        default: .white
+        }
     }
 }
 
@@ -159,15 +159,15 @@ extension ShapeStyle where Self == AccentFillStyle {
     static var accentFill: AccentFillStyle { AccentFillStyle() }
 }
 
-extension ShapeStyle where Self == Color {
-    /// Text on the accent fill, in both themes. The system's own prominent buttons use white too.
-    static var onAccent: Color { .white }
+/// Text on the accent fill.
+struct OnAccentStyle: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+        environment.accent.onFill.resolve(in: environment)
+    }
 }
 
-private nonisolated extension Color {
-    static func adaptive(light: UIColor, dark: UIColor) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
-    }
+extension ShapeStyle where Self == OnAccentStyle {
+    static var onAccent: OnAccentStyle { OnAccentStyle() }
 }
 
 private struct AccentFillTint: ViewModifier {

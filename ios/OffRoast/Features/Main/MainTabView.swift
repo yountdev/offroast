@@ -29,7 +29,7 @@ struct MainTabView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .id(barStyle)
         .onChange(of: typeface) { _, face in
-            face.styleNavigationBars()
+            face.styleSystemControls()
             barStyle = face
         }
     }

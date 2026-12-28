@@ -315,15 +315,12 @@ struct HistoryView: View {
     }
 }
 
-/// The website's Up next band: the one bag to open (or thaw) next, why, and the action itself.
+/// The website's Up next band: the one bag to open (or thaw) next and why. Its page has the action.
 struct UpNextRow: View {
-    @Environment(\.bagAction) private var bagAction
     @Environment(\.dynamicTypeSize) private var typeSize
     let bag: Bag
 
     private var reason: UpNextReason? { RestQueue.upNextReason(for: bag) }
-    private var isWaiting: Bool { bag.rest?.stage == .resting }
-    private var action: BagAction { bag.state == .frozen ? .thaw : .open }
 
     private var details: String {
         [bag.roaster?.name, bag.origin?.name].compactMap(\.self).joined(separator: " / ")
@@ -338,55 +335,31 @@ struct UpNextRow: View {
         return parts.isEmpty ? String(localized: "From your unopened bags") : parts.joined(separator: " / ")
     }
 
-    private var actionTitle: LocalizedStringKey {
-        action == .thaw ? "Thaw" : "Open"
-    }
-
     var body: some View {
-        // A bag row with a small capsule action, like the App Store's Get button: one tap, without a bar across the card.
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        layout {
-            NavigationLink(value: bag) {
-                HStack(alignment: .center, spacing: 12) {
-                    if !typeSize.isAccessibilitySize {
-                        BagPhoto(bag: bag, cornerRadius: 8)
-                            .frame(width: thumbnail, height: thumbnail)
-                            .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(bag.title)
-                            .brandFont(.headline)
-                        if !details.isEmpty {
-                            Text(details)
-                                .brandFont(.subheadline)
-                                .foregroundStyle(Color.inkMuted)
-                        }
-                        Text(statusLine)
-                            .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold, monospacedDigits: true)
-                            .foregroundStyle(reasonColor)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        NavigationLink(value: bag) {
+            HStack(alignment: .top, spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    BagPhoto(bag: bag, cornerRadius: 8)
+                        .frame(width: thumbnail, height: thumbnail)
+                        .accessibilityHidden(true)
                 }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(bag.title)
+                        .brandFont(.headline)
+                    if !details.isEmpty {
+                        Text(details)
+                            .brandFont(.subheadline)
+                            .foregroundStyle(Color.inkMuted)
+                    }
+                    Text(statusLine)
+                        .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold, monospacedDigits: true)
+                        .foregroundStyle(reasonColor)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationLinkIndicatorVisibility(.hidden)
-            .accessibilityIdentifier("up-next")
-
-            Button {
-                bagAction(action, bag)
-            } label: {
-                Text(actionTitle)
-                    .brandFont(.subheadline, weight: .semibold)
-                    .padding(.horizontal, 4)
-            }
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .modifier(UpNextButtonStyle(isQuiet: isWaiting))
-            .accessibilityLabel(isWaiting ? (action == .thaw ? "Thaw Anyway" : "Open Anyway") : (action == .thaw ? "Thaw" : "Open Bag"))
-            .accessibilityIdentifier("up-next-action")
+            .padding(.vertical, 2)
         }
-        .padding(.vertical, 2)
+        .accessibilityIdentifier("up-next")
     }
 
     private var reasonColor: AnyShapeStyle {
@@ -394,19 +367,6 @@ struct UpNextRow: View {
         case .fading: AnyShapeStyle(Color.danger)
         case .peak: AnyShapeStyle(.tint)
         case nil: AnyShapeStyle(Color.inkMuted)
-        }
-    }
-}
-
-/// A filled terracotta button, or a quiet one while the bag is still resting, as on the website.
-private struct UpNextButtonStyle: ViewModifier {
-    let isQuiet: Bool
-
-    func body(content: Content) -> some View {
-        if isQuiet {
-            content.buttonStyle(.bordered)
-        } else {
-            content.buttonStyle(.borderedProminent).accentFillTint()
         }
     }
 }
@@ -431,37 +391,33 @@ struct BagRow: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(bag.title)
-                        .brandFont(.headline)
-                        .accessibilityIdentifier("bag-title")
-                    if isUpNext {
-                        Text("Up Next")
-                            .brandFont(.caption, weight: .semibold)
-                            .foregroundStyle(.tint)
-                            .fixedSize()
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(bag.title)
+                                .brandFont(.headline)
+                                .accessibilityIdentifier("bag-title")
+                            if isUpNext {
+                                Text("Up Next")
+                                    .brandFont(.caption, weight: .semibold)
+                                    .foregroundStyle(.tint)
+                                    .fixedSize()
+                            }
+                        }
+                        let subtitle = BagStatus.subtitle(for: bag)
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .brandFont(.subheadline)
+                                .foregroundStyle(Color.inkMuted)
+                        }
                     }
-                }
-                let subtitle = BagStatus.subtitle(for: bag)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .brandFont(.subheadline)
-                        .foregroundStyle(Color.inkMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
                 }
                 if !bag.tastingNotes.isEmpty {
-                    // One line of chips: as many as fit, then a count of the rest, so big text doesn't stack them.
-                    ViewThatFits(in: .horizontal) {
-                        ForEach(Array(stride(from: min(3, bag.tastingNotes.count), through: 1, by: -1)), id: \.self) { shown in
-                            HStack(spacing: 4) {
-                                ForEach(bag.tastingNotes.prefix(shown)) { NoteChip(tag: $0, isCompact: true) }
-                                if bag.tastingNotes.count > shown {
-                                    Text("+\(bag.tastingNotes.count - shown)")
-                                        .brandFont(.caption)
-                                        .foregroundStyle(Color.inkMuted)
-                                }
-                            }
-                            .fixedSize()
-                        }
+                    FlowLayout(spacing: 4) {
+                        ForEach(bag.tastingNotes) { NoteChip(tag: $0, isCompact: true) }
                     }
                     .padding(.top, 2)
                     .accessibilityElement(children: .combine)
@@ -475,8 +431,6 @@ struct BagRow: View {
                 if typeSize.isAccessibilitySize { RestDays(bag: bag, isInline: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
@@ -535,13 +489,13 @@ extension View {
         let actions = BagAction.available(for: bag.state)
         return swipeActions(edge: .leading) {
             if let first = actions.first, !first.isDestructive {
-                BagActionButton(action: first, bag: bag).accentFillTint()
+                BagActionButton(action: first, bag: bag).tint(first.swipeTint)
             }
         }
         .swipeActions(edge: .trailing) {
             ForEach(actions.dropFirst().reversed()) { action in
                 BagActionButton(action: action, bag: bag, isSwipe: true)
-                    .tint(action.isDestructive ? .red : action == .freeze ? BagState.frozen.color : .gray)
+                    .tint(action.swipeTint)
             }
         }
         .contextMenu {

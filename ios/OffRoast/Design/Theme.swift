@@ -75,3 +75,26 @@ struct StateDot: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Action buttons take the color of the state the bag ends up in. Each fill is deep enough for white text.
+extension BagAction {
+    var fill: Color {
+        switch self {
+        case .open: Color(red: 0x21 / 255, green: 0x6B / 255, blue: 0x40 / 255)
+        case .freeze: Color(red: 0x64 / 255, green: 0x3B / 255, blue: 0xA3 / 255)
+        case .thaw, .putBack: Color(red: 0x1B / 255, green: 0x5A / 255, blue: 0x96 / 255)
+        // Neutral rather than the empty state's gray, which would look disabled.
+        case .finish: Color(uiColor: .label)
+        case .delete: .red
+        }
+    }
+
+    var onFill: Color {
+        self == .finish ? Color(uiColor: .systemBackground) : .white
+    }
+
+    /// Swipe actions always draw white on their tint, which `label` can't carry in dark mode.
+    var swipeTint: Color {
+        self == .finish ? Color(uiColor: .darkGray) : fill
+    }
+}

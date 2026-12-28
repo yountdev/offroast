@@ -90,11 +90,6 @@ nonisolated struct BagNote: Codable, Hashable, Identifiable, Sendable {
         (try? Date(createdAt, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
             ?? (try? Date(createdAt, strategy: .iso8601))
     }
-
-    /// The body with simple markdown (bold, italics, links) shown as formatting, as on the website.
-    var formatted: AttributedString {
-        (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(body)
-    }
 }
 
 /// A `POST /bags` body. Empty text is left out, so the server applies its defaults.

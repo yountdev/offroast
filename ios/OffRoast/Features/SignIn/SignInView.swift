@@ -228,7 +228,7 @@ private struct PrimaryButton: View {
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.roundedRectangle(radius: 14))
         .accentFillTint()
-        .foregroundStyle(isEnabled ? Color.onAccent : Color.inkMuted)
+        .foregroundStyle(isEnabled ? AnyShapeStyle(.onAccent) : AnyShapeStyle(Color.inkMuted))
     }
 }
 

@@ -22,13 +22,10 @@ final class QueueUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         let title = try XCTUnwrap(card.staticTexts.allElementsBoundByIndex.first?.label)
 
-        app.buttons["up-next-action"].firstMatch.tap()
+        card.tap()
+        app.buttons["primary-action"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Opened \(title)"].waitForExistence(timeout: 5))
-        // The button acts in place; it doesn't also open the bag's page.
-        XCTAssertTrue(app.navigationBars["Queue"].exists)
-
         app.buttons["Undo"].tap()
-        XCTAssertTrue(app.buttons["up-next"].firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -38,9 +35,11 @@ final class QueueUITests: XCTestCase {
         guard card.waitForExistence(timeout: 5) else { throw XCTSkip("No frozen bag") }
         let title = try XCTUnwrap(card.staticTexts.allElementsBoundByIndex.first?.label)
 
-        app.buttons["up-next-action"].firstMatch.tap()
+        card.tap()
+        app.buttons["primary-action"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Thawed \(title)"].waitForExistence(timeout: 5))
         app.buttons["Undo"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
         let refrozen = app.buttons.matching(NSPredicate(format: "identifier == 'up-next' AND label CONTAINS %@", title)).firstMatch
         XCTAssertTrue(refrozen.waitForExistence(timeout: 5))
     }

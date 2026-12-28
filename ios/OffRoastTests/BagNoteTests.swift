@@ -24,18 +24,37 @@ struct BagNoteTests {
         #expect(note(createdAt: "yesterday").created == nil)
     }
 
-    @Test func showsInlineMarkdownAsFormatting() {
-        let formatted = note("**Bright** and *juicy*").formatted
-        #expect(String(formatted.characters) == "Bright and juicy")
-        let bold = formatted.runs.first { $0.inlinePresentationIntent == .stronglyEmphasized }
-        #expect(bold.map { String(formatted[$0.range].characters) } == "Bright")
+    private func text(_ line: NoteFormat.Line) -> String { String(line.text.characters) }
+
+    @Test func showsInlineMarkdownAsFormatting() throws {
+        let line = try #require(NoteFormat.lines("**Bright** and *juicy*").first)
+        #expect(text(line) == "Bright and juicy")
+        let bold = line.text.runs.first { $0.inlinePresentationIntent == .stronglyEmphasized }
+        #expect(bold.map { String(line.text[$0.range].characters) } == "Bright")
     }
 
     @Test func keepsLineBreaks() {
-        #expect(String(note("Day 1\nDay 2").formatted.characters) == "Day 1\nDay 2")
+        #expect(NoteFormat.lines("Day 1\n\nDay 2").map(text) == ["Day 1", "", "Day 2"])
     }
 
-    @Test func plainTextStaysAsWritten() {
-        #expect(String(note("1. Not a list, just text").formatted.characters) == "1. Not a list, just text")
+    @Test func readsHeadings() {
+        let lines = NoteFormat.lines("## From H&S\nHello")
+        #expect(lines.map(\.kind) == [.heading, .text])
+        #expect(text(lines[0]) == "From H&S")
+    }
+
+    @Test func nestsListsByIndent() {
+        let lines = NoteFormat.lines("- **Kojafah**\n  - Yemen\n  - Nectar\n- Abel\nDone")
+        #expect(lines.map(\.depth) == [0, 1, 1, 0, 0])
+        #expect(lines.map(text) == ["Kojafah", "Yemen", "Nectar", "Abel", "Done"])
+        #expect(lines[1].kind == .item(marker: "•"))
+    }
+
+    @Test func keepsNumbersAsTyped() {
+        #expect(NoteFormat.lines("3. Third").first?.kind == .item(marker: "3."))
+    }
+
+    @Test func starsInARecipeStayAsTyped() {
+        #expect(NoteFormat.lines("15g*2*3").map(text) == ["15g*2*3"])
     }
 }

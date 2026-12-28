@@ -35,13 +35,15 @@ final class NotesUITests: XCTestCase {
         app.buttons["Save"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["New Note"].waitForNonExistence(timeout: 5))
 
-        let saved = noteButton(containing: text)
+        let saved = noteText(containing: text)
         scrollUntilHittable(saved, maxSwipes: 3)
         XCTAssertTrue(saved.exists)
         attach("note saved")
 
         // Edit the note by appending text.
-        saved.tap()
+        // Newest first, so the note just added has the first menu.
+        app.buttons["note-actions"].firstMatch.tap()
+        app.buttons["Edit"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Edit Note"].waitForExistence(timeout: 5))
         let editText = app.textViews["note-text"]
         XCTAssertTrue(editText.waitForExistence(timeout: 5))
@@ -50,7 +52,7 @@ final class NotesUITests: XCTestCase {
         app.buttons["Save"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Edit Note"].waitForNonExistence(timeout: 5))
 
-        let edited = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "edited", text)).firstMatch
+        let edited = noteText(containing: "\(text) edited")
         XCTAssertTrue(edited.waitForExistence(timeout: 5))
         attach("note edited")
 
@@ -62,13 +64,12 @@ final class NotesUITests: XCTestCase {
         let confirm = app.alerts.buttons["Delete"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
-        XCTAssertTrue(noteButton(containing: text).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(noteText(containing: text).waitForNonExistence(timeout: 5))
     }
 
-    /// Finds a note button by its text. The label combines the note body with its date.
     @MainActor
-    private func noteButton(containing text: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    private func noteText(containing text: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     /// Swipes up until `element` is on screen and hittable, or gives up after `maxSwipes`.

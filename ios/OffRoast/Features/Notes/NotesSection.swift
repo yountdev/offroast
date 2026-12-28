@@ -13,22 +13,12 @@ struct NotesSection: View {
     var body: some View {
         Section {
             ForEach(notes) { note in
-                Button { editing = .edit(note) } label: {
-                    NoteRow(note: note)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Edits the note")
-                .swipeActions {
-                    // No destructive role: it would remove the row before Delete is confirmed (see BagActionButton).
-                    Button("Delete", systemImage: "trash") { pendingDelete = note }
-                        .tint(.red)
-                }
-                .contextMenu {
-                    Button("Edit", systemImage: "pencil") { editing = .edit(note) }
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.body }
-                    Divider()
-                    Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = note }
-                }
+                NoteRow(note: note, edit: { editing = .edit(note) }, delete: { pendingDelete = note })
+                    .swipeActions {
+                        // No destructive role: it would remove the row before Delete is confirmed (see BagActionButton).
+                        Button("Delete", systemImage: "trash") { pendingDelete = note }
+                            .tint(.red)
+                    }
             }
             if notes.count < BagNote.maxPerBag {
                 Button("Add Note", systemImage: "square.and.pencil") { editing = .new }
@@ -93,22 +83,115 @@ struct NotesSection: View {
     }
 }
 
+/// A note under its date, as on the website, folded when it's long. Its menu edits, copies or deletes it, so links in the text stay tappable.
 private struct NoteRow: View {
     let note: BagNote
+    let edit: () -> Void
+    let delete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(note.formatted)
-                .lineLimit(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let created = note.created {
-                Text(created, format: .relative(presentation: .named))
-                    .brandFont(.footnote)
-                    .foregroundStyle(Color.inkMuted)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                if let created = note.created {
+                    Text(created, format: .dateTime.month().day().year().hour().minute())
+                        .brandFont(.footnote)
+                        .foregroundStyle(Color.inkMuted)
+                }
+                Spacer()
+                Menu {
+                    Button("Edit", systemImage: "pencil", action: edit)
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.body }
+                    Divider()
+                    Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+                } label: {
+                    Label("Note Actions", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 28, alignment: .trailing)
+                        .contentShape(.rect)
+                }
+                .accessibilityIdentifier("note-actions")
+            }
+            FoldingText {
+                NoteText(body: note.body)
             }
         }
         .padding(.vertical, 2)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Cuts a tall note off, fading it out above a button that says there's more.
+private struct FoldingText<Content: View>: View {
+    @ViewBuilder let content: Content
+    @ScaledMetric(relativeTo: .body) private var limit = 168.0
+    @State private var height = 0.0
+    @State private var isOpen = false
+
+    /// A note only a little over the limit shows whole, so the button never hides just a line or two.
+    private var folds: Bool { height > limit * 1.3 }
+    private var isFolded: Bool { folds && !isOpen }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
+                .frame(maxHeight: isFolded ? limit : nil, alignment: .top)
+                .clipped()
+                .mask {
+                    LinearGradient(
+                        stops: [.init(color: .black, location: 0.65), .init(color: isFolded ? .clear : .black, location: 1)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                // Clipping leaves the hidden part tappable.
+                .contentShape(.rect)
+            if folds {
+                Button {
+                    withAnimation { isOpen.toggle() }
+                } label: {
+                    Label(isOpen ? "Show Less" : "Show More", systemImage: isOpen ? "chevron.up" : "chevron.down")
+                        .brandFont(.subheadline, weight: .semibold)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("note-show-more")
+            }
+        }
+    }
+}
+
+private struct NoteText: View {
+    private let lines: [NoteFormat.Line]
+
+    init(body: String) {
+        lines = NoteFormat.lines(body)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(lines) { line in
+                switch line.kind {
+                case .text:
+                    // A space holds the height of a blank line.
+                    Text(line.text.characters.isEmpty ? AttributedString(" ") : line.text)
+                        .padding(.leading, CGFloat(line.depth) * 18)
+                case .heading:
+                    Text(line.text)
+                        .brandFont(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                case .item(let marker):
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(marker)
+                            .foregroundStyle(Color.inkMuted)
+                            .frame(minWidth: 10, alignment: .leading)
+                        Text(line.text)
+                    }
+                    .padding(.leading, CGFloat(line.depth) * 18)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -22,26 +22,26 @@ struct BagDetailView: View {
             Group {
                 // What the bag is, then its next step, so both are on screen without scrolling.
                 Section {
-                    header
-                        .listRowSeparator(.hidden)
-                    RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
-                        .listRowSeparator(.hidden)
-                    if let primary = actions.first, !primary.isDestructive {
-                        Button {
-                            bagAction(primary, bag)
-                        } label: {
-                            Label(primary.title, systemImage: primary.systemImage)
-                                .brandFont(.body, weight: .semibold)
-                                .frame(maxWidth: .infinity)
-                                .foregroundStyle(.onAccent)
+                    VStack(alignment: .leading, spacing: 14) {
+                        header
+                        RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
+                        if let primary = actions.first, !primary.isDestructive {
+                            Button {
+                                bagAction(primary, bag)
+                            } label: {
+                                Label(primary.title, systemImage: primary.systemImage)
+                                    .brandFont(.body, weight: .semibold)
+                                    .frame(maxWidth: .infinity)
+                                    .foregroundStyle(primary.onFill)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.large)
+                            .tint(primary.fill)
+                            .accessibilityIdentifier("primary-action")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.large)
-                        .accentFillTint()
-                        .listRowSeparator(.hidden, edges: .top)
-                        .accessibilityIdentifier("primary-action")
                     }
+                    .padding(.vertical, 4)
                 } footer: {
                     if let photoError {
                         SectionNote(error: photoError)
@@ -114,31 +114,47 @@ struct BagDetailView: View {
                     }
                 }
                 .padding(.top, 2)
+                if let days = bag.daysRested {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(days, format: .number)
+                            .brandFont(.title2, weight: .bold, monospacedDigits: true)
+                        Text(days == 1 ? "day rested" : "days rested")
+                            .brandFont(.subheadline)
+                            .foregroundStyle(Color.inkMuted)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 2)
     }
 
-    /// One list of facts, a row each, as the website's Details panel has them.
-    private var details: some View {
-        Section(titled: "Details") {
-            row("Origin", bag.origin?.name)
-            row("Region", bag.region)
-            row("Producer", bag.producer)
-            row("Farm or Station", bag.farm)
-            row("Process", names(bag.processing))
-            row("Variety", names(bag.varietals))
-            if store.stats?.settings.showRoastLevel ?? true {
-                row("Roast Level", bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title))
+    /// The facts, grouped by what they're about: where it's from, what the coffee is, and this bag of it.
+    @ViewBuilder private var details: some View {
+        let level = store.stats?.settings.showRoastLevel ?? true ? bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title) : nil
+        let caffeine = bag.caffeine == .regular ? nil : [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", ")
+
+        if [bag.origin?.name, bag.region, bag.producer, bag.farm].contains(where: { $0?.isEmpty == false }) {
+            Section(titled: "Origin") {
+                row("Country", bag.origin?.name)
+                row("Region", bag.region)
+                row("Producer", bag.producer)
+                row("Farm or Station", bag.farm)
             }
+        }
+        if !bag.processing.isEmpty || !bag.varietals.isEmpty || level != nil || caffeine != nil {
+            Section(titled: "Coffee") {
+                row("Process", names(bag.processing))
+                row("Variety", names(bag.varietals))
+                row("Roast Level", level)
+                row("Caffeine", caffeine)
+            }
+        }
+        Section(titled: "This Bag") {
             row("Roasted", date(bag.roastDate))
             row("Opened", date(bag.openedOn))
             row("Finished", date(bag.emptiedOn))
             row("Weight", Measurement(value: Double(bag.amountG), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided)))
-            if bag.caffeine != .regular {
-                row("Caffeine", [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", "))
-            }
             if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
                 Link(destination: link) {
                     LabeledContent {
@@ -234,37 +250,17 @@ private struct RestSummary: View {
     @State private var isExplaining = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            summary
-            if let ruler = RestRuler(bag: bag, showLevel: showLevel) {
-                RestRulerView(ruler: ruler)
-                    .overlay(alignment: .bottomTrailing) {
-                        Button("About Rest Windows", systemImage: "info.circle") { isExplaining = true }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .frame(width: RestRulerView.infoWidth, height: 44, alignment: .trailing)
-                            .contentShape(.rect)
-                            .accessibilityIdentifier("rest-info")
-                    }
-                    .sheet(isPresented: $isExplaining) { RestWindowsInfo() }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    @ViewBuilder private var summary: some View {
-        if let days = bag.daysRested {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(days, format: .number)
-                    .brandFont(.largeTitle, weight: .bold)
-                    .monospacedDigit()
-                Text(days == 1 ? "day rested" : "days rested")
-                    .brandFont(.subheadline)
-                    .foregroundStyle(Color.inkMuted)
-            }
-            .accessibilityElement(children: .combine)
+        if let ruler = RestRuler(bag: bag, showLevel: showLevel) {
+            RestRulerView(ruler: ruler)
+                .overlay(alignment: .bottomTrailing) {
+                    Button("About Rest Windows", systemImage: "info.circle") { isExplaining = true }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .frame(width: RestRulerView.infoWidth, height: 44, alignment: .trailing)
+                        .contentShape(.rect)
+                        .accessibilityIdentifier("rest-info")
+                }
+                .sheet(isPresented: $isExplaining) { RestWindowsInfo() }
         }
     }
 }
-
-
