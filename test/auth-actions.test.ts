@@ -1,3 +1,4 @@
+import { withFakeDate } from "./helpers/timing";
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -245,47 +246,49 @@ describe("passkey sign-in and step-up actions", () => {
   });
 
   it("sendConfirmCode emails a code, sets LOGIN_COOKIE, and maps MailLimitError, delivery failure, and per-address limit", async () => {
-    const session = await seedSession(OWNER_ID, "stepup-sess");
-    const { ctx, jar } = makeActionContext({ session });
+    await withFakeDate(Date.now(), async () => {
+      const session = await seedSession(OWNER_ID, "stepup-sess");
+      const { ctx, jar } = makeActionContext({ session });
 
-    expect(await callAction(server.auth.sendConfirmCode, undefined, ctx)).toEqual({ email: "owner@example.com" });
-    expect(jar.get(LOGIN_COOKIE)).toBeTruthy();
-    expect(send).toHaveBeenCalledTimes(1);
+      expect(await callAction(server.auth.sendConfirmCode, undefined, ctx)).toEqual({ email: "owner@example.com" });
+      expect(jar.get(LOGIN_COOKIE)).toBeTruthy();
+      expect(send).toHaveBeenCalledTimes(1);
 
-    // Delivery failure -> SERVICE_UNAVAILABLE
-    send.mockRejectedValueOnce(new Error("smtp down"));
-    await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
-      code: "SERVICE_UNAVAILABLE",
-      message: "The code couldn't be sent. Try again in a minute.",
-    });
+      // Delivery failure -> SERVICE_UNAVAILABLE
+      send.mockRejectedValueOnce(new Error("smtp down"));
+      await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+        message: "The code couldn't be sent. Try again in a minute.",
+      });
 
-    // MailLimitError -> TOO_MANY_REQUESTS
-    const hourKey = `email:${SYSTEM_ID}:${new Date().toISOString().slice(0, 13)}`;
-    await d1.db
-      .prepare(
-        "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      )
-      .bind(hourKey, LIMITS.emailsPerHour)
-      .run();
-    await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
-      code: "TOO_MANY_REQUESTS",
-      message: "Off Roast can't send you another code right now. Use a passkey, or try again in a few hours.",
-    });
+      // MailLimitError -> TOO_MANY_REQUESTS
+      const hourKey = `email:${SYSTEM_ID}:${new Date().toISOString().slice(0, 13)}`;
+      await d1.db
+        .prepare(
+          "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(hourKey, LIMITS.emailsPerHour)
+        .run();
+      await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+        message: "Off Roast can't send you another code right now. Use a passkey, or try again in a few hours.",
+      });
 
-    // Per-address hourly limit (sent === false) -> TOO_MANY_REQUESTS
-    await d1.db.prepare("DELETE FROM usage_counters").run();
-    for (let i = 0; i < 5; i++) {
-      await issueLoginToken(d1.db, { email: "owner@example.com", purpose: "signin", inviteHash: null }, `lim-${i}`);
-    }
-    await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
-      code: "TOO_MANY_REQUESTS",
-      message: "Too many codes sent. Try again later.",
-    });
+      // Per-address hourly limit (sent === false) -> TOO_MANY_REQUESTS
+      await d1.db.prepare("DELETE FROM usage_counters").run();
+      for (let i = 0; i < 5; i++) {
+        await issueLoginToken(d1.db, { email: "owner@example.com", purpose: "signin", inviteHash: null }, `lim-${i}`);
+      }
+      await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+        message: "Too many codes sent. Try again later.",
+      });
 
-    // EMAIL_LIMITER rejection -> TOO_MANY_REQUESTS
-    env.EMAIL_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
-    await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
-      code: "TOO_MANY_REQUESTS",
+      // EMAIL_LIMITER rejection -> TOO_MANY_REQUESTS
+      env.EMAIL_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
+      await expect(callAction(server.auth.sendConfirmCode, undefined, ctx)).rejects.toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+      });
     });
   });
 

@@ -1,3 +1,4 @@
+import { withFakeDate } from "./helpers/timing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
 import { LIMITS } from "../src/lib/limits";
@@ -46,25 +47,27 @@ describe("src/actions/data.ts run() wrapper", () => {
   });
 
   it("enforces beforeWrite() hourly rate limits on write actions while allowing reads", async () => {
-    await d1.db
-      .prepare("INSERT INTO usage_counters (key, value) VALUES (?, ?)")
-      .bind(hourKey(OWNER_ID), LIMITS.writesPerHour)
-      .run();
+    await withFakeDate(Date.now(), async () => {
+      await d1.db
+        .prepare("INSERT INTO usage_counters (key, value) VALUES (?, ?)")
+        .bind(hourKey(OWNER_ID), LIMITS.writesPerHour)
+        .run();
 
-    const { ctx } = makeActionContext();
+      const { ctx } = makeActionContext();
 
-    const err = await callAction(bags.create, { name: "Over Limit" }, ctx).catch((e) => e);
-    expect(err).toBeInstanceOf(MockActionError);
-    expect(err).toMatchObject({
-      code: "TOO_MANY_REQUESTS",
-      message: "That's a lot of changes at once. Try again in an hour.",
+      const err = await callAction(bags.create, { name: "Over Limit" }, ctx).catch((e) => e);
+      expect(err).toBeInstanceOf(MockActionError);
+      expect(err).toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+        message: "That's a lot of changes at once. Try again in an hour.",
+      });
+
+      // Read actions do not invoke beforeWrite().
+      const list = await callAction<unknown[]>(bags.list, {}, ctx);
+      expect(list).toEqual([]);
+      const currentSettings = await callAction(settings.get, undefined, ctx);
+      expect(currentSettings).toBeDefined();
     });
-
-    // Read actions do not invoke beforeWrite().
-    const list = await callAction<unknown[]>(bags.list, {}, ctx);
-    expect(list).toEqual([]);
-    const currentSettings = await callAction(settings.get, undefined, ctx);
-    expect(currentSettings).toBeDefined();
   });
 
   it("blocks write actions in read_only service mode while allowing read actions", async () => {

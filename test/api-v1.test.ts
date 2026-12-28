@@ -7,6 +7,7 @@ import { sha256 } from "../src/lib/auth/crypto";
 import { dataContext } from "../src/lib/data-context";
 import { hashInvite, OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
 import { localD1 } from "./helpers/d1";
+import { backdateSyncRows, withFakeDate } from "./helpers/timing";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -597,79 +598,81 @@ describe("api v1 bags", () => {
   });
 
   it("preserves 404 -> 503/429 -> 413/415 error precedence on PUT /bags/:id/image", async () => {
-    const bag = (await (await api("/bags", { method: "POST", json: { name: "Precedence bag" } })).json()) as {
-      id: number;
-    };
-    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    await withFakeDate(Date.now(), async () => {
+      const bag = (await (await api("/bags", { method: "POST", json: { name: "Precedence bag" } })).json()) as {
+        id: number;
+      };
+      const big = new Uint8Array(5 * 1024 * 1024 + 1);
 
-    // 404 takes precedence over 503, 413, and 415, and does not count toward the hourly write limit.
-    const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
-    await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
-    await d1.db
-      .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only')")
-      .bind(SYSTEM_ID)
-      .run();
-    const missing = await api("/bags/999999/image", {
-      method: "PUT",
-      body: big,
-      headers: { "Content-Type": "image/heic" },
-    });
-    expect(missing.status).toBe(404);
-    const missingCount = await d1.db
-      .prepare("SELECT value FROM usage_counters WHERE key = ?")
-      .bind(hourKey)
-      .first<{ value: number }>();
-    expect(missingCount).toBeNull();
+      // 404 takes precedence over 503, 413, and 415, and does not count toward the hourly write limit.
+      const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
+      await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
+      await d1.db
+        .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only')")
+        .bind(SYSTEM_ID)
+        .run();
+      const missing = await api("/bags/999999/image", {
+        method: "PUT",
+        body: big,
+        headers: { "Content-Type": "image/heic" },
+      });
+      expect(missing.status).toBe(404);
+      const missingCount = await d1.db
+        .prepare("SELECT value FROM usage_counters WHERE key = ?")
+        .bind(hourKey)
+        .first<{ value: number }>();
+      expect(missingCount).toBeNull();
 
-    // 503 takes precedence over 413 and 415.
-    const readOnlyBig = await api(`/bags/${bag.id}/image`, {
-      method: "PUT",
-      body: big,
-      headers: { "Content-Type": "image/jpeg" },
-    });
-    expect(readOnlyBig.status).toBe(503);
-    const readOnlyHeic = await api(`/bags/${bag.id}/image`, {
-      method: "PUT",
-      body: HEIC,
-      headers: { "Content-Type": "image/heic" },
-    });
-    expect(readOnlyHeic.status).toBe(503);
+      // 503 takes precedence over 413 and 415.
+      const readOnlyBig = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: big,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+      expect(readOnlyBig.status).toBe(503);
+      const readOnlyHeic = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: HEIC,
+        headers: { "Content-Type": "image/heic" },
+      });
+      expect(readOnlyHeic.status).toBe(503);
 
-    await d1.db.prepare("DELETE FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID).run();
+      await d1.db.prepare("DELETE FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID).run();
 
-    // 429 takes precedence over 413 and 415.
-    await d1.db
-      .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
-      .bind(hourKey, LIMITS.writesPerHour)
-      .run();
-    const rateLimitedBig = await api(`/bags/${bag.id}/image`, {
-      method: "PUT",
-      body: big,
-      headers: { "Content-Type": "image/jpeg" },
-    });
-    expect(rateLimitedBig.status).toBe(429);
-    const rateLimitedHeic = await api(`/bags/${bag.id}/image`, {
-      method: "PUT",
-      body: HEIC,
-      headers: { "Content-Type": "image/heic" },
-    });
-    expect(rateLimitedHeic.status).toBe(429);
+      // 429 takes precedence over 413 and 415.
+      await d1.db
+        .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
+        .bind(hourKey, LIMITS.writesPerHour)
+        .run();
+      const rateLimitedBig = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: big,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+      expect(rateLimitedBig.status).toBe(429);
+      const rateLimitedHeic = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: HEIC,
+        headers: { "Content-Type": "image/heic" },
+      });
+      expect(rateLimitedHeic.status).toBe(429);
 
-    await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
+      await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
 
-    // 413 takes precedence over 415, and 415 rejects HEIC under the size limit.
-    const tooBigHeic = await api(`/bags/${bag.id}/image`, {
-      method: "PUT",
-      body: big,
-      headers: { "Content-Type": "image/heic" },
+      // 413 takes precedence over 415, and 415 rejects HEIC under the size limit.
+      const tooBigHeic = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: big,
+        headers: { "Content-Type": "image/heic" },
+      });
+      expect(tooBigHeic.status).toBe(413);
+      const heic = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: HEIC,
+        headers: { "Content-Type": "image/heic" },
+      });
+      expect(heic.status).toBe(415);
     });
-    expect(tooBigHeic.status).toBe(413);
-    const heic = await api(`/bags/${bag.id}/image`, {
-      method: "PUT",
-      body: HEIC,
-      headers: { "Content-Type": "image/heic" },
-    });
-    expect(heic.status).toBe(415);
   });
 
   it("serves settings and stats", async () => {
@@ -720,7 +723,7 @@ describe("api v1 bags", () => {
       expect(deferred).toHaveLength(1);
 
       const beforeSync = (await (await api("/changes")).json()) as { cursor: string };
-      await new Promise((r) => setTimeout(r, 5));
+      await backdateSyncRows(d1.db, ["bags"]);
 
       releaseCreate();
       await settle();
@@ -811,7 +814,7 @@ describe("api v1 changes", () => {
     expect(first.changes.bags.map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
     expect(first.changes.bag_tags).toHaveLength(1);
 
-    await new Promise((r) => setTimeout(r, 5));
+    await backdateSyncRows(d1.db, ["bags", "bag_tags", "tags", "roasters"]);
     await api(`/bags/${a.id}`, { method: "PATCH", json: { name: "A2" } });
     await api(`/bags/${b.id}`, { method: "DELETE" });
 

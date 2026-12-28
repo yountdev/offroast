@@ -1,3 +1,4 @@
+import { withFakeDate } from "./helpers/timing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBag } from "../src/lib/db/bags";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
@@ -116,39 +117,41 @@ describe("account actions", () => {
   });
 
   it("importDemoBags imports bags and enforces beforeWrite() limits", async () => {
-    const { ctx } = makeActionContext();
-    const sampleBag = {
-      key: "demo-1",
-      name: "Demo Coffee",
-      state: "open" as const,
-      roaster: "Demo Roaster",
-      origin: "Colombia",
-      roast_date: "2026-12-01",
-      opened_on: "2026-12-05",
-      emptied_on: null,
-      tags: [],
-      notes: [],
-      freezes: [],
-    };
-    const imported = await callAction<{ bags: { id: number; key: string; photo: boolean }[] }>(
-      account.importDemoBags,
-      { bags: [sampleBag] },
-      ctx,
-    );
-    expect(imported.bags).toHaveLength(1);
-    expect(imported.bags[0]).toMatchObject({ key: "demo-1" });
+    await withFakeDate(Date.now(), async () => {
+      const { ctx } = makeActionContext();
+      const sampleBag = {
+        key: "demo-1",
+        name: "Demo Coffee",
+        state: "open" as const,
+        roaster: "Demo Roaster",
+        origin: "Colombia",
+        roast_date: "2026-12-01",
+        opened_on: "2026-12-05",
+        emptied_on: null,
+        tags: [],
+        notes: [],
+        freezes: [],
+      };
+      const imported = await callAction<{ bags: { id: number; key: string; photo: boolean }[] }>(
+        account.importDemoBags,
+        { bags: [sampleBag] },
+        ctx,
+      );
+      expect(imported.bags).toHaveLength(1);
+      expect(imported.bags[0]).toMatchObject({ key: "demo-1" });
 
-    // Exceed hourly write limit and verify DbError -> ActionError translation.
-    const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
-    await d1.db
-      .prepare(
-        "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      )
-      .bind(hourKey, LIMITS.writesPerHour)
-      .run();
+      // Exceed hourly write limit and verify DbError -> ActionError translation.
+      const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
+      await d1.db
+        .prepare(
+          "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(hourKey, LIMITS.writesPerHour)
+        .run();
 
-    await expect(callAction(account.importDemoBags, { bags: [sampleBag] }, ctx)).rejects.toMatchObject({
-      code: "TOO_MANY_REQUESTS",
+      await expect(callAction(account.importDemoBags, { bags: [sampleBag] }, ctx)).rejects.toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+      });
     });
   });
 

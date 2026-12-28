@@ -6,6 +6,7 @@ import { dumpKeys, saveDump } from "../workers/backup/dump";
 import backupWorker, { BackupWorkflow } from "../workers/backup/index";
 import { appConfig, backupConfig, text } from "./helpers/config";
 import { localD1 } from "./helpers/d1";
+import { deferred } from "./helpers/timing";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
@@ -324,6 +325,18 @@ it("aborts all open multipart uploads when maintenance starts or an error occurs
   // 2. Stream fails after part 1 has been uploaded.
   {
     const { bucket, objects, multipart } = fakeBucket();
+    const part1Uploaded = deferred();
+    const origCreate = bucket.createMultipartUpload.bind(bucket);
+    bucket.createMultipartUpload = async (key, options) => {
+      const upload = await origCreate(key, options);
+      const origUploadPart = upload.uploadPart.bind(upload);
+      upload.uploadPart = async (partNumber, value) => {
+        const res = await origUploadPart(partNumber, value);
+        if (partNumber === 1) part1Uploaded.resolve();
+        return res;
+      };
+      return upload;
+    };
     const encoder = new TextEncoder();
     const bigChunk = encoder.encode(largeDump(1500));
     let sent = false;
@@ -334,7 +347,7 @@ it("aborts all open multipart uploads when maintenance starts or an error occurs
           controller.enqueue(bigChunk);
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await part1Uploaded.promise;
         controller.error(new Error("stream broke"));
       },
     });

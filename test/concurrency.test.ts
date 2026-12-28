@@ -1,13 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runWithConcurrency } from "../src/lib/concurrency";
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
+import { deferred } from "./helpers/timing";
 
 async function measureConcurrency(items: readonly number[], limit: number) {
   let inFlight = 0;

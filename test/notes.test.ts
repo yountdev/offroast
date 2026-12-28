@@ -18,6 +18,7 @@ import { demoBags } from "../src/shared/demo-bags";
 import { MAX_NOTE } from "../src/shared/note";
 import { loadHistory } from "../src/views/History";
 import { localD1 } from "./helpers/d1";
+import { backdateSyncRows } from "./helpers/timing";
 
 const TODAY = "2026-12-10";
 const NEW = 7;
@@ -159,7 +160,7 @@ test("sync sends new, edited and deleted notes", async () => {
   const [kept, gone] = [await add(id, "Kept"), await add(id, "Gone")];
   const { cursor, changes } = await changesSince(db(), OWNER_ID, null);
   expect(changes.bag_notes.map((n) => n.body)).toEqual(["Kept", "Gone"]);
-  await new Promise((r) => setTimeout(r, 5));
+  await backdateSyncRows(db(), ["bags", "bag_notes"]);
   await notes.update.handler({ id: kept.id, body: "Edited" }, ctx());
   await notes.delete.handler({ id: gone.id }, ctx());
   const next = await changesSince(db(), OWNER_ID, cursor);

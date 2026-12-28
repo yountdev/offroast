@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropSpot } from "../../src/components/bags/reorder";
+import { withFakeTimers } from "../helpers/timing";
 import Harness from "./PickerHarness.svelte";
 
 afterEach(() => {
@@ -265,24 +266,27 @@ describe("Picker, ordered values", () => {
   });
 
   it("drags a note to a new place, and Escape cancels", async () => {
-    const { user, value } = setup(three);
-    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
-      chip(name).parentElement!.getBoundingClientRect = () => new DOMRect(i * 100, 0, 90, 20);
+    await withFakeTimers(async () => {
+      const { value } = setup(three);
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
+        chip(name).parentElement!.getBoundingClientRect = () => new DOMRect(i * 100, 0, 90, 20);
+      });
+      const grab = (x: number) => [
+        { keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } },
+        { coords: { clientX: x, clientY: 10 } },
+      ];
+      await user.pointer(grab(260));
+      await user.keyboard("{Escape}");
+      await user.pointer("[/MouseLeft]");
+      expect(value()).toEqual(["Plum", "Jasmine", "Black tea"]);
+      await vi.advanceTimersByTimeAsync(0);
+      await user.keyboard("{Enter}");
+      expect(chip("Plum").getAttribute("aria-pressed")).toBe("true");
+      await user.pointer([...grab(180), "[/MouseLeft]"]);
+      expect(value()).toEqual(["Jasmine", "Plum", "Black tea"]);
+      expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
     });
-    const grab = (x: number) => [
-      { keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } },
-      { coords: { clientX: x, clientY: 10 } },
-    ];
-    await user.pointer(grab(260));
-    await user.keyboard("{Escape}");
-    await user.pointer("[/MouseLeft]");
-    expect(value()).toEqual(["Plum", "Jasmine", "Black tea"]);
-    await new Promise((done) => setTimeout(done));
-    await user.keyboard("{Enter}");
-    expect(chip("Plum").getAttribute("aria-pressed")).toBe("true");
-    await user.pointer([...grab(180), "[/MouseLeft]"]);
-    expect(value()).toEqual(["Jasmine", "Plum", "Black tea"]);
-    expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
   });
 
   // Safari doesn't focus a button when it's clicked.
@@ -298,25 +302,26 @@ describe("Picker, ordered values", () => {
     Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: init.pointerType ?? "mouse" } });
     return fireEvent(target, event);
   };
-  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
   it.each([
     ["with a click after it", true],
     ["without one", false],
   ])("selects a note on a slow tap, %s", async (_, click) => {
-    setup(three);
-    const tap = async () => {
-      await point("pointerdown", chip("Plum"), { pointerType: "touch", clientX: 10, clientY: 10 });
-      await wait(260);
-      await point("pointermove", window, { pointerType: "touch", clientX: 12, clientY: 11 });
-      await point("pointerup", window, { pointerType: "touch", clientX: 12, clientY: 11 });
-      await wait(20);
-      if (click) await fireEvent.click(chip("Plum"), { detail: 1 });
-    };
-    await tap();
-    expect(chip("Plum").getAttribute("aria-pressed")).toBe("true");
-    await tap();
-    expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
+    await withFakeTimers(async () => {
+      setup(three);
+      const tap = async () => {
+        await point("pointerdown", chip("Plum"), { pointerType: "touch", clientX: 10, clientY: 10 });
+        await vi.advanceTimersByTimeAsync(260);
+        await point("pointermove", window, { pointerType: "touch", clientX: 12, clientY: 11 });
+        await point("pointerup", window, { pointerType: "touch", clientX: 12, clientY: 11 });
+        await vi.advanceTimersByTimeAsync(20);
+        if (click) await fireEvent.click(chip("Plum"), { detail: 1 });
+      };
+      await tap();
+      expect(chip("Plum").getAttribute("aria-pressed")).toBe("true");
+      await tap();
+      expect(chip("Plum").getAttribute("aria-pressed")).toBe("false");
+    });
   });
 
   const layOut = (top = 0) => {

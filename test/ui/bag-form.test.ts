@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import BagForm from "../../src/components/bags/BagForm.svelte";
 import { NEW_BAG, type PickerLists } from "../../src/components/bags/types";
+import { withFakeTimers } from "../helpers/timing";
 
 afterEach(cleanup);
 
@@ -815,83 +816,84 @@ it("does not recreate IntersectionObserver across keystrokes when section keys s
 });
 
 it("debounces sessionStorage draft writes across keystrokes and flushes on pagehide and unmount", async () => {
-  const key = "offroast:test-debounced-draft";
-  const cancelKey = "offroast:test-cancelled-draft";
-  sessionStorage.removeItem(key);
-  sessionStorage.removeItem(cancelKey);
-  const setItemSpy = vi.spyOn(sessionStorage, "setItem");
-
-  try {
-    render(BagForm, {
-      props: {
-        initial: NEW_BAG,
-        lists,
-        today: "2026-12-16",
-        adding: true,
-        draftKey: key,
-        submitLabel: "Add bag",
-        submit: vi.fn(async () => null),
-      },
-    });
-
-    const user = userEvent.setup();
-    const nameInput = screen.getByLabelText("Name");
-    await user.type(nameInput, "Kamwangi");
-
-    // Not written synchronously on every keystroke.
-    const draftWrites = () => setItemSpy.mock.calls.filter(([k]) => k === key);
-    expect(draftWrites()).toHaveLength(0);
-    expect(sessionStorage.getItem(key)).toBeNull();
-
-    // Written once after the 300ms debounce window.
-    await vi.waitFor(() => {
-      expect(sessionStorage.getItem(key)).toContain("Kamwangi");
-    });
-    expect(draftWrites()).toHaveLength(1);
-
-    // Flushes immediately on pagehide without waiting for the debounce window.
-    setItemSpy.mockClear();
-    await user.type(nameInput, " AA");
-    expect(draftWrites()).toHaveLength(0);
-    window.dispatchEvent(new Event("pagehide"));
-    expect(draftWrites()).toHaveLength(1);
-    expect(sessionStorage.getItem(key)).toContain("Kamwangi AA");
-
-    // Flushes immediately on unmount without losing recent edits.
-    setItemSpy.mockClear();
-    await user.type(nameInput, " Lot 1");
-    expect(draftWrites()).toHaveLength(0);
-    cleanup();
-    expect(draftWrites()).toHaveLength(1);
-    expect(sessionStorage.getItem(key)).toContain("Kamwangi AA Lot 1");
-
-    // Cancelling/discarding cancels any queued draft write and does not rewrite on unmount.
-    const onCancel = vi.fn();
-    setItemSpy.mockClear();
-    render(BagForm, {
-      props: {
-        initial: NEW_BAG,
-        lists,
-        today: "2026-12-16",
-        adding: true,
-        draftKey: cancelKey,
-        submitLabel: "Add bag",
-        submit: vi.fn(async () => null),
-        onCancel,
-      },
-    });
-    await user.type(screen.getByLabelText("Name"), "Discard Me");
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(screen.getByRole("button", { name: "Discard" }));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    cleanup();
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    expect(sessionStorage.getItem(cancelKey)).toBeNull();
-  } finally {
-    setItemSpy.mockRestore();
+  await withFakeTimers(async () => {
+    const key = "offroast:test-debounced-draft";
+    const cancelKey = "offroast:test-cancelled-draft";
     sessionStorage.removeItem(key);
     sessionStorage.removeItem(cancelKey);
-  }
+    const setItemSpy = vi.spyOn(sessionStorage, "setItem");
+
+    try {
+      render(BagForm, {
+        props: {
+          initial: NEW_BAG,
+          lists,
+          today: "2026-12-16",
+          adding: true,
+          draftKey: key,
+          submitLabel: "Add bag",
+          submit: vi.fn(async () => null),
+        },
+      });
+
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const nameInput = screen.getByLabelText("Name");
+      await user.type(nameInput, "Kamwangi");
+
+      // Not written synchronously on every keystroke.
+      const draftWrites = () => setItemSpy.mock.calls.filter(([k]) => k === key);
+      expect(draftWrites()).toHaveLength(0);
+      expect(sessionStorage.getItem(key)).toBeNull();
+
+      // Written once after the 300ms debounce window.
+      await vi.advanceTimersByTimeAsync(300);
+      expect(sessionStorage.getItem(key)).toContain("Kamwangi");
+      expect(draftWrites()).toHaveLength(1);
+
+      // Flushes immediately on pagehide without waiting for the debounce window.
+      setItemSpy.mockClear();
+      await user.type(nameInput, " AA");
+      expect(draftWrites()).toHaveLength(0);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(draftWrites()).toHaveLength(1);
+      expect(sessionStorage.getItem(key)).toContain("Kamwangi AA");
+
+      // Flushes immediately on unmount without losing recent edits.
+      setItemSpy.mockClear();
+      await user.type(nameInput, " Lot 1");
+      expect(draftWrites()).toHaveLength(0);
+      cleanup();
+      expect(draftWrites()).toHaveLength(1);
+      expect(sessionStorage.getItem(key)).toContain("Kamwangi AA Lot 1");
+
+      // Cancelling/discarding cancels any queued draft write and does not rewrite on unmount.
+      const onCancel = vi.fn();
+      setItemSpy.mockClear();
+      render(BagForm, {
+        props: {
+          initial: NEW_BAG,
+          lists,
+          today: "2026-12-16",
+          adding: true,
+          draftKey: cancelKey,
+          submitLabel: "Add bag",
+          submit: vi.fn(async () => null),
+          onCancel,
+        },
+      });
+      await user.type(screen.getByLabelText("Name"), "Discard Me");
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await user.click(screen.getByRole("button", { name: "Discard" }));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      cleanup();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(sessionStorage.getItem(cancelKey)).toBeNull();
+    } finally {
+      setItemSpy.mockRestore();
+      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(cancelKey);
+    }
+  });
 });
 
 it("tracks dirty state across scalar, array, freeze-on-arrival, and pricing edits", async () => {

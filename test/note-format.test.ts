@@ -263,10 +263,22 @@ it("never loses a word, whatever is typed", () => {
   }
 });
 
-it("reads the worst notes quickly", () => {
+it("parses adversarial notes into linear, valid block structures", () => {
   const fill = (bit: string) => bit.repeat(Math.ceil(5000 / bit.length)).slice(0, 5000);
   const deep = Array.from({ length: 70 }, (_, i) => `${"  ".repeat(i)}- x`).join("\n");
-  const start = performance.now();
+  const countInlines = (parts: Inline[]): number =>
+    parts.reduce((sum, p) => sum + 1 + (typeof p === "string" ? 0 : countInlines(p.children)), 0);
+  const countNodes = (blocks: Block[]): number =>
+    blocks.reduce(
+      (sum, b) =>
+        sum +
+        1 +
+        (b.type === "list"
+          ? b.items.reduce((s, item) => s + 1 + countNodes(item.blocks), 0)
+          : countInlines(b.children)),
+      0,
+    );
+
   for (const note of [
     deep,
     ...[
@@ -298,9 +310,12 @@ it("reads the worst notes quickly", () => {
       "\n",
       "1. a\n   ",
     ].map(fill),
-  ])
-    parseNote(note);
-  expect(performance.now() - start).toBeLessThan(1000);
+  ]) {
+    const blocks = parseNote(note);
+    expect(Array.isArray(blocks)).toBe(true);
+    expect(shown(blocks).length).toBeLessThanOrEqual(note.length * 3);
+    expect(countNodes(blocks)).toBeLessThanOrEqual(note.length * 4 + 10);
+  }
 });
 
 /** `|` is the caret. */

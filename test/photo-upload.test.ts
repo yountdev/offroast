@@ -9,6 +9,7 @@ import {
   storeBagImageBytes,
   storeBagImageFromUrl,
 } from "../src/lib/scrape-image";
+import { createConcurrencyBarrier, deferred } from "./helpers/timing";
 
 const { get, put, del, batch, first, run, bind, prepare, waitUntil } = vi.hoisted(() => ({
   get: vi.fn(),
@@ -226,10 +227,13 @@ test("defers oldKey R2 deletion via waitUntil when replacing a photo", async () 
 
 test("falls back to awaiting oldKey R2 deletion when defer is omitted", async () => {
   let deleteDone = false;
+  const deleteStarted = deferred();
+  const deleteGate = deferred();
   const bucket = {
     put: vi.fn(async () => {}),
     delete: vi.fn(async () => {
-      await new Promise((r) => setTimeout(r, 10));
+      deleteStarted.resolve();
+      await deleteGate.promise;
       deleteDone = true;
     }),
   } as unknown as R2Bucket;
@@ -243,24 +247,24 @@ test("falls back to awaiting oldKey R2 deletion when defer is omitted", async ()
   } as unknown as D1Database;
 
   const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]).buffer;
-  const res = await storeBagImageBytes(bucket, db, 1, 1, bytes, "image/jpeg", "users/1/images/bags/1-old.jpg");
+  const pending = storeBagImageBytes(bucket, db, 1, 1, bytes, "image/jpeg", "users/1/images/bags/1-old.jpg");
+  await deleteStarted.promise;
+  expect(bucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old.jpg");
+  expect(deleteDone).toBe(false);
+  deleteGate.resolve();
+  const res = await pending;
   expect(res.ok).toBe(true);
   expect(deleteDone).toBe(true);
 });
 
 test("bounded 4-way concurrency uploads 20 photos with 1 preflight batch each", async () => {
-  const latency = () => new Promise((r) => setTimeout(r, 5));
+  const barrier = createConcurrencyBarrier(4);
   batch.mockImplementation(async () => {
-    await latency();
+    await barrier.wait();
     return defaultBatch();
   });
-  put.mockImplementation(async () => {
-    await latency();
-  });
-  run.mockImplementation(async () => {
-    await latency();
-    return { meta: { changes: 1 } };
-  });
+  put.mockImplementation(async () => {});
+  run.mockImplementation(async () => ({ meta: { changes: 1 } }));
 
   const ids = Array.from({ length: 20 }, (_, i) => String(i + 1));
   let inFlight = 0;
@@ -342,14 +346,17 @@ test("storeBagImageFromUrl defers oldKey R2 deletion when options.defer is provi
     expect(deleteDone).toBe(true);
 
     let awaitedDone = false;
+    const syncDeleteStarted = deferred();
+    const syncDeleteGate = deferred();
     const syncBucket = {
       put: vi.fn(async () => {}),
       delete: vi.fn(async () => {
-        await new Promise((r) => setTimeout(r, 10));
+        syncDeleteStarted.resolve();
+        await syncDeleteGate.promise;
         awaitedDone = true;
       }),
     } as unknown as R2Bucket;
-    const syncRes = await storeBagImageFromUrl(
+    const pendingSync = storeBagImageFromUrl(
       syncBucket,
       mockStorageDb(),
       1,
@@ -357,6 +364,11 @@ test("storeBagImageFromUrl defers oldKey R2 deletion when options.defer is provi
       "https://roaster.example/photo.jpg",
       "users/1/images/bags/1-old.jpg",
     );
+    await syncDeleteStarted.promise;
+    expect(syncBucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old.jpg");
+    expect(awaitedDone).toBe(false);
+    syncDeleteGate.resolve();
+    const syncRes = await pendingSync;
     expect(syncRes.ok).toBe(true);
     expect(awaitedDone).toBe(true);
   } finally {
@@ -416,14 +428,17 @@ test("scrapeAndStoreBagImage defers oldKey R2 deletion when options.defer is pro
     expect(deleteDone).toBe(true);
 
     let awaitedDone = false;
+    const syncDeleteStarted = deferred();
+    const syncDeleteGate = deferred();
     const syncBucket = {
       put: vi.fn(async () => {}),
       delete: vi.fn(async () => {
-        await new Promise((r) => setTimeout(r, 10));
+        syncDeleteStarted.resolve();
+        await syncDeleteGate.promise;
         awaitedDone = true;
       }),
     } as unknown as R2Bucket;
-    const syncRes = await scrapeAndStoreBagImage(
+    const pendingSync = scrapeAndStoreBagImage(
       syncBucket,
       mockStorageDb(),
       1,
@@ -431,6 +446,11 @@ test("scrapeAndStoreBagImage defers oldKey R2 deletion when options.defer is pro
       pageUrl,
       "users/1/images/bags/1-old.jpg",
     );
+    await syncDeleteStarted.promise;
+    expect(syncBucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old.jpg");
+    expect(awaitedDone).toBe(false);
+    syncDeleteGate.resolve();
+    const syncRes = await pendingSync;
     expect(syncRes.ok).toBe(true);
     expect(awaitedDone).toBe(true);
   } finally {
