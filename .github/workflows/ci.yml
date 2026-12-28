@@ -66,7 +66,53 @@ jobs:
       - run: npm ci
       - if: matrix.project == 'server'
         run: npm ci --prefix workers/backup
-      - run: npx vitest run --project ${{ matrix.project }}
+      - name: Run ${{ matrix.project }} tests with coverage
+        run: |
+          INCLUDE_ARGS=()
+          if [ "${{ matrix.project }}" = "server" ]; then
+            INCLUDE_ARGS=(--coverage.include="src/**/*.ts" --coverage.include="workers/backup/**/*.ts")
+          elif [ "${{ matrix.project }}" = "ui" ]; then
+            INCLUDE_ARGS=(--coverage.include="src/**/*.{ts,svelte}" --coverage.include="workers/backup/**/*.ts")
+          fi
+          npx vitest run \
+            --project "${{ matrix.project }}" \
+            --coverage \
+            "${INCLUDE_ARGS[@]}" \
+            --coverage.reporter=json-summary \
+            --coverage.thresholds.lines=0 \
+            --coverage.thresholds.statements=0 \
+            --coverage.thresholds.functions=0 \
+            --coverage.thresholds.branches=0 \
+            --reporter=default \
+            --reporter=blob \
+            --outputFile.blob=".vitest-reports/blob-${{ matrix.project }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-blob-${{ matrix.project }}
+          path: .vitest-reports/blob-${{ matrix.project }}.json
+          retention-days: 1
+
+  coverage:
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-blob-*
+          path: .vitest-reports
+          merge-multiple: true
+      - name: Merge coverage reports and enforce thresholds
+        run: npx vitest run --merge-reports=.vitest-reports --coverage
+      - name: Publish coverage summary
+        if: always() && hashFiles('coverage/coverage-summary.json') != ''
+        run: node scripts/coverage-summary.mjs
 
   e2e:
     runs-on: ubuntu-latest
@@ -105,7 +151,7 @@ jobs:
           retention-days: 7
 
   check:
-    needs: [verify, test, e2e]
+    needs: [verify, test, e2e, coverage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -115,8 +161,9 @@ jobs:
           VERIFY_RESULT: ${{ needs.verify.result }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
         run: |
-          if [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
-            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
+          if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$COVERAGE_RESULT" != "success" ]; then
+            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
             exit 1
           fi

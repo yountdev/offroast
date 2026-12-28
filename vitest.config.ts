@@ -43,6 +43,26 @@ const astro = getViteConfig(
 export default defineConfig({
   define,
   test: {
+    testTimeout: 20_000,
+    coverage: {
+      provider: "v8",
+      reportsDirectory: "./coverage",
+      reporter: ["text", "html", "json-summary"],
+      include: ["src/**/*.{ts,svelte,astro}", "workers/backup/**/*.ts"],
+      exclude: [
+        "**/*.d.ts",
+        "**/*.config.{ts,js,mjs,cjs}",
+        "src/integrations/**",
+        "test/**",
+        "workers/backup/node_modules/**",
+      ],
+      thresholds: {
+        lines: 85,
+        statements: 80,
+        functions: 83,
+        branches: 72,
+      },
+    },
     projects: [
       {
         test: {
