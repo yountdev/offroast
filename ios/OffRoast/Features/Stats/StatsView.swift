@@ -1,20 +1,31 @@
 import SwiftUI
 
-/// The Stats tab: what's on hand and how long it lasts, the last 30 days, bags by state, and roasters.
+/// The Stats tab: what's on hand and how long it lasts, the last 30 days, and the website's Stats page:
+/// opening and finishing, bags on hand, roast level, roasters, coffees and flavors.
 struct StatsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var showsAllRoasters = false
-
-    private static let topRoasters = 8
+    @State private var route: StatsRoute?
+    @State private var jump: StatsSections.Anchor?
 
     private var onHand: [Bag] { store.bags.filter(\.isOnHand) }
 
     var body: some View {
-        List {
-            // Zeros before the first load would read as an empty pantry.
-            if store.hasLoaded, !store.bags.isEmpty { sections }
+        let stats = BagStats(bags: store.bags)
+        ScrollViewReader { proxy in
+            List {
+                // Zeros before the first load would read as an empty pantry.
+                if store.hasLoaded, !store.bags.isEmpty {
+                    summary
+                    StatsSections(stats: stats, route: $route)
+                }
+            }
+            .onChange(of: jump) { _, anchor in
+                guard let anchor else { return }
+                withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+                jump = nil
+            }
         }
         .listSectionSpacing(.compact)
         .warmBackground()
@@ -33,12 +44,28 @@ struct StatsView: View {
                 ContentUnavailableView {
                     Label("No Stats Yet", systemImage: "chart.bar")
                 } description: {
-                    Text("Add a bag in Queue to see how much coffee you have.").foregroundStyle(Color.inkMuted)
+                    Text("Charts of your roasters, origins and flavors appear once you add a bag in Queue.").foregroundStyle(Color.inkMuted)
                 }
             }
         }
         .navigationTitle("Stats")
         .toolbarTitleDisplayMode(.large)
+        .toolbar {
+            if store.hasLoaded, !store.bags.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Sections", systemImage: "list.bullet") {
+                        Button("Roasters") { jump = .roasters }
+                        Button("Coffees") { jump = .coffees }
+                        if !stats.families.isEmpty || !stats.unassignedNotes.isEmpty {
+                            Button("Flavors") { jump = .flavors }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationDestination(for: StatsRoute.self) { destination($0) }
+        .navigationDestination(item: $route) { destination($0) }
+        .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
                 try await store.sync(using: session.client)
@@ -48,7 +75,14 @@ struct StatsView: View {
         }
     }
 
-    private var sections: some View {
+    @ViewBuilder private func destination(_ route: StatsRoute) -> some View {
+        switch route {
+        case .bags(let filter, let title): StatsBagsView(filter: filter, title: title)
+        case .noteSettings: OptionListView(list: .tastingNotes)
+        }
+    }
+
+    private var summary: some View {
         Group {
             Section {
                 let layout = typeSize.isAccessibilitySize
@@ -68,7 +102,7 @@ struct StatsView: View {
                 }
             }
 
-            Section(titled: "Last 30 Days") {
+            Section {
                 let recent = RecentActivity(bags: store.bags)
                 LabeledContent("Bags Opened") {
                     Text(recent.opened, format: .number).monospacedDigit()
@@ -78,43 +112,14 @@ struct StatsView: View {
                 }
                 if let rest = recent.averageRestAtOpen {
                     LabeledContent("Average Rest at Opening") {
-                        Text(rest == 1 ? String(localized: "1 day") : String(localized: "\(rest) days"))
+                        Text(BagStatus.days(rest))
                             .monospacedDigit()
                     }
                 }
-            }
-
-            Section(titled: "By State") {
-                StateBar(bags: store.bags)
-                    .listRowSeparator(.hidden, edges: .bottom)
-                ForEach([BagState.open, .sealed, .frozen, .empty], id: \.self) { state in
-                    LabeledContent {
-                        Text(store.bags.filter { $0.state == state }.count, format: .number)
-                            .monospacedDigit()
-                    } label: {
-                        Label {
-                            Text(state.title)
-                        } icon: {
-                            StateDot(state: state)
-                        }
-                    }
-                }
-            }
-
-            if let roasters = store.stats?.roasters, !roasters.isEmpty {
-                Section(titled: "Roasters", count: roasters.count) {
-                    let ranked = roasters.sorted { $0.total > $1.total }
-                    ForEach(showsAllRoasters ? ranked : Array(ranked.prefix(Self.topRoasters))) { roaster in
-                        LabeledContent(roaster.name) {
-                            Text(roaster.total == 1 ? String(localized: "1 bag") : String(localized: "\(roaster.total) bags"))
-                                .monospacedDigit()
-                        }
-                    }
-                    if !showsAllRoasters, ranked.count > Self.topRoasters {
-                        Button("Show All") { withAnimation { showsAllRoasters = true } }
-                            .accessibilityLabel("Show All Roasters")
-                    }
-                }
+            } header: {
+                SectionTitle(title: "Last 30 Days")
+            } footer: {
+                SectionNote(store.bags.count == 1 ? "Everything below covers your 1 bag, all time." : "Everything below covers all \(store.bags.count) bags, all time.")
             }
         }
         .warmRows()
@@ -145,34 +150,5 @@ struct StatsView: View {
                 .foregroundStyle(Color.inkMuted)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// How the bags split between states, in the state colors the rows below name.
-private struct StateBar: View {
-    let bags: [Bag]
-
-    private var counts: [(state: BagState, count: Int)] {
-        [BagState.open, .sealed, .frozen, .empty]
-            .map { state in (state, bags.count { $0.state == state }) }
-            .filter { $0.count > 0 }
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let gap = 2.0
-            let width = proxy.size.width - gap * Double(counts.count - 1)
-            HStack(spacing: gap) {
-                ForEach(counts, id: \.state) { item in
-                    Rectangle()
-                        .fill(item.state.color)
-                        .frame(width: max(0, width * Double(item.count) / Double(max(1, bags.count))))
-                }
-            }
-        }
-        .frame(height: 12)
-        .clipShape(.rect(cornerRadius: 4))
-        .padding(.top, 6)
-        .accessibilityHidden(true)
     }
 }

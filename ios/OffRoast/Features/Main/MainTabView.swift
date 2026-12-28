@@ -17,6 +17,7 @@ struct MainTabView: View {
             }
             Tab("Stats", systemImage: "chart.bar", value: .stats) {
                 NavigationStack { StatsView() }
+                    .handlesBagActions()
             }
             Tab("History", systemImage: "book.closed", value: .history) {
                 NavigationStack { HistoryView() }

@@ -6,6 +6,9 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
     var upNextEnabled: Bool
     var showRoastLevel: Bool
     var coffeeNameEnabled: Bool
+    /// Roasters with this many bags or fewer are folded away on the Stats tab.
+    var otherThreshold: Int? = nil
+
     static let weeklyGramsRange = 1...10_000
 }
 
