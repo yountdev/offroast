@@ -17,12 +17,6 @@ struct Tone {
     let background: Color
     let foreground: Color
 
-    /// From one system color. The ink leans toward the label color so pale hues stay readable.
-    init(color: Color) {
-        background = color.opacity(0.2)
-        foreground = color.mix(with: .primary, by: 0.35)
-    }
-
     /// The website's light and dark hex pairs (`tone-*` in global.css).
     init(ink: (light: UInt32, dark: UInt32), paper: (light: UInt32, dark: UInt32)) {
         background = Color(light: paper.light, dark: paper.dark)
@@ -31,7 +25,7 @@ struct Tone {
 }
 
 extension Color {
-    fileprivate init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32) {
         self.init(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(
@@ -60,8 +54,21 @@ extension Tag {
     }
 }
 
+extension Tone {
+    /// The website's `tone-brown`, used for the roast date in a bag's history.
+    static let roasted = Tone(ink: (0x633B24, 0xD4AD93), paper: (0xEAD9CB, 0x36251B))
+}
+
 extension BagState {
-    var tone: Tone { Tone(color: color) }
+    /// The website's state chip colors.
+    var tone: Tone {
+        switch self {
+        case .sealed: Tone(ink: (0x1B5A96, 0x99C6F2), paper: (0xDDEBF7, 0x1B3048))
+        case .open: Tone(ink: (0x216B40, 0x92DBB0), paper: (0xDCF0E4, 0x1A3827))
+        case .frozen: Tone(ink: (0x643BA3, 0xCBB4F2), paper: (0xECE3F8, 0x302349))
+        case .empty: Tone(ink: (0x57524C, 0xC2BAB0), paper: (0xEAE6E1, 0x2E2A26))
+        }
+    }
 }
 
 /// A bag's state in words, in the state's colors, like the website's state chips.

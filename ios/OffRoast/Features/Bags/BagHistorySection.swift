@@ -121,7 +121,7 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
 
     @MainActor var tone: Tone {
         switch self {
-        case .roasted: Tone(color: .brown)
+        case .roasted: .roasted
         case .opened: BagState.open.tone
         case .freeze: BagState.frozen.tone
         case .finished: BagState.empty.tone

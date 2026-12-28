@@ -419,7 +419,7 @@ Two sizes, and every control in a row uses the same one:
 
 ### Native iOS
 
-The app follows Apple's conventions over the website's look. Use system colors for backgrounds, text, separators, state labels and the accent (brown by default), and the website's exact `tone-*` pairs for tasting-note families, in place of the palette above, except muted text, which is a darker gray (`#636366`, dark `#AEAEB2`) than Apple's secondary label so it stays readable. Respect the member's typeface, accent and appearance choices. Bag rows put the roaster above the name and origin with process below it, without slashes, one line each, then as many tasting notes as fit and `+N`.
+The app follows Apple's conventions over the website's look. Use system colors for backgrounds, text, separators and the other accent choices. State labels, tasting-note families and the default accent use the website's exact colors, in place of the palette above, except muted text, which is a darker gray (`#636366`, dark `#AEAEB2`) than Apple's secondary label so it stays readable. Respect the member's typeface, accent and appearance choices. Bag rows put the roaster above the name and origin with process below it, without slashes, one line each, then as many tasting notes as fit and `+N`.
 
 - Use a native tab bar for Queue, Stats, History and Settings. Keep it on every page and don't minimize it on scroll.
 - Use standard large titles, with no subtitles or custom title layouts.
