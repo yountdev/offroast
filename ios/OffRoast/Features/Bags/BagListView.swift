@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The Queue tab: bags on hand, Up next at the top, then open, sealed and frozen bags in queue order.
 struct QueueView: View {
+    var showInHistory: (String) -> Void = { _ in }
+
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
@@ -165,6 +167,8 @@ struct QueueView: View {
                 } description: {
                     Text(finished == 1 ? "1 finished bag in History matches “\(query)”." : "\(finished) finished bags in History match “\(query)”.")
                         .foregroundStyle(Color.inkMuted)
+                } actions: {
+                    Button("Show in History") { showInHistory(query) }
                 }
             } else {
                 ContentUnavailableView.search(text: query)
@@ -228,7 +232,8 @@ struct HistoryView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
-    @State private var query = ""
+    @Binding var query: String
+    @Binding var isSearching: Bool
 
     private var allFinished: [Bag] {
         store.bags.filter { $0.state == .empty }.sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
@@ -284,7 +289,7 @@ struct HistoryView: View {
         .overlay(alignment: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
         .toolbarTitleDisplayMode(.large)
-        .searchable(text: $query, placement: .toolbar, prompt: Text("Search History"))
+        .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {

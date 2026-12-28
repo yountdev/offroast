@@ -8,11 +8,19 @@ struct MainTabView: View {
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
     /// UIKit styles only new navigation bars, so a font change rebuilds the stacks.
     @State private var barStyle = Typeface.current
+    @State private var historyQuery = ""
+    @State private var isSearchingHistory = false
 
     var body: some View {
         TabView(selection: $selection) {
             Tab("Queue", systemImage: "square.stack", value: .queue) {
-                NavigationStack { QueueView() }
+                NavigationStack {
+                    QueueView { query in
+                        historyQuery = query
+                        isSearchingHistory = true
+                        selection = .history
+                    }
+                }
                     .handlesBagActions()
             }
             Tab("Stats", systemImage: "chart.bar", value: .stats) {
@@ -20,7 +28,7 @@ struct MainTabView: View {
                     .handlesBagActions()
             }
             Tab("History", systemImage: "book.closed", value: .history) {
-                NavigationStack { HistoryView() }
+                NavigationStack { HistoryView(query: $historyQuery, isSearching: $isSearchingHistory) }
                     .handlesBagActions()
             }
             Tab("Settings", systemImage: "gearshape", value: .settings) {
