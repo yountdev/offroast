@@ -59,10 +59,19 @@ document.addEventListener("astro:before-preparation", (event) => {
   event.loader = async () => {
     try {
       await load();
+    } catch {
+      clearMotion();
+      sidebarTop = undefined;
+      event.preventDefault();
+      return;
     } finally {
       clear();
     }
-    if (event.signal.aborted || event.defaultPrevented) return;
+    if (event.signal.aborted || event.defaultPrevented || !event.newDocument) {
+      clearMotion();
+      sidebarTop = undefined;
+      return;
+    }
     const motion = pageMotion(event.from, event.to);
     const next = event.newDocument;
     const nav =

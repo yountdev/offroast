@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import "../../src/scripts/navigation";
 
 function header(path: string) {
@@ -24,8 +24,11 @@ async function prepare(from: string, to: string, top: number) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   document.body.replaceChildren();
+  document.documentElement.removeAttribute("data-navigating");
   document.documentElement.removeAttribute("data-skip-nav-motion");
+  document.documentElement.removeAttribute("data-side-motion");
 });
 
 it.each([
@@ -36,4 +39,58 @@ it.each([
   for (const root of await prepare(from, to, top)) {
     expect(root.hasAttribute("data-skip-nav-motion")).toBe(skip);
   }
+});
+
+it("clears data-navigating and motion attributes when offline loader throws", async () => {
+  vi.useFakeTimers();
+  document.documentElement.setAttribute("data-skip-nav-motion", "");
+  document.documentElement.setAttribute("data-side-motion", "");
+
+  let rejectLoader!: (err: unknown) => void;
+  const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+    from: new URL("/", "https://offroast.app"),
+    to: new URL("/board", "https://offroast.app"),
+    newDocument: undefined,
+    signal: new AbortController().signal,
+    loader: () =>
+      new Promise<void>((_resolve, reject) => {
+        rejectLoader = reject;
+      }),
+  });
+
+  document.dispatchEvent(event);
+  const pending = event.loader();
+  vi.advanceTimersByTime(600);
+  expect(document.documentElement.hasAttribute("data-navigating")).toBe(true);
+
+  rejectLoader(new TypeError("Failed to fetch"));
+  await pending;
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(document.documentElement.hasAttribute("data-navigating")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
+});
+
+it("clears data-navigating and motion attributes when loader calls preventDefault on offline failure", async () => {
+  document.documentElement.setAttribute("data-skip-nav-motion", "");
+  document.documentElement.setAttribute("data-side-motion", "");
+
+  const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+    from: new URL("/", "https://offroast.app"),
+    to: new URL("/settings", "https://offroast.app"),
+    newDocument: undefined,
+    signal: new AbortController().signal,
+    loader: async () => {
+      event.preventDefault();
+    },
+  });
+
+  document.dispatchEvent(event);
+  await event.loader();
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(document.documentElement.hasAttribute("data-navigating")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
 });
