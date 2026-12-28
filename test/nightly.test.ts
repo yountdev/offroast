@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { PURGED_PREFIX, purgedKey } from "../src/lib/auth/purged";
 import worker from "../src/worker";
 import { localD1 } from "./helpers/d1";
+import { createConcurrencyBarrier } from "./helpers/timing";
 
 vi.mock("@astrojs/cloudflare/handler", () => ({ handle: vi.fn() }));
 
@@ -67,8 +68,6 @@ test("the nightly job checks the off-site backup, and the hourly one doesn't", a
   );
 });
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccounts, and runs independent tasks concurrently", async () => {
   await d1.reset();
   for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
@@ -91,23 +90,19 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
 
   const events: string[] = [];
   let backupDone = false;
-  let maintenanceStart = 0;
   let inFlight = 0;
   let maxInFlight = 0;
-  let cumulativeTaskMs = 0;
-  const LATENCY_MS = 60;
+  const barrier = createConcurrencyBarrier(4);
 
   const track = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
-    const t0 = Date.now();
     events.push(`${label}:start`);
     inFlight++;
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
-      await delay(LATENCY_MS);
+      await barrier.wait();
       return await fn();
     } finally {
       inFlight--;
-      cumulativeTaskMs += Date.now() - t0;
       events.push(`${label}:done`);
     }
   };
@@ -159,7 +154,6 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
           const res = await target.put(key, value as never, options);
           if (key.startsWith("nightly/")) {
             backupDone = true;
-            maintenanceStart = Date.now();
             events.push("backup:done");
           }
           return res;
@@ -189,7 +183,6 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
     { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
   );
   await Promise.all(waits);
-  const maintenanceElapsedMs = Date.now() - maintenanceStart;
 
   // writeBackup finished before any maintenance task started.
   const backupIdx = events.indexOf("backup:done");
@@ -199,8 +192,6 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
   expect(events.indexOf("purgeAccounts:select:start")).toBeGreaterThan(events.indexOf("prunePurgeList:list:done"));
   // Multiple independent maintenance tasks overlapped in flight.
   expect(maxInFlight).toBeGreaterThanOrEqual(4);
-  // Wall-clock maintenance time is well below the sum of individual task durations (serial baseline).
-  expect(maintenanceElapsedMs).toBeLessThan(cumulativeTaskMs * 0.75);
 
   // All 4 expired accounts were purged and only their new ledger entries remain.
   expect((await d1.db.prepare("SELECT id FROM users WHERE id > 1").all()).results).toEqual([]);

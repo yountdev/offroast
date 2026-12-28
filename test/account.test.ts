@@ -23,6 +23,7 @@ import {
   type Session,
 } from "../src/lib/auth/sessions";
 import { findUserByEmail, OWNER_ID } from "../src/lib/auth/users";
+import { createConcurrencyBarrier } from "./helpers/timing";
 import { API_PREFIX, handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { dataContext } from "../src/lib/data-context";
 import { deleteBag } from "../src/lib/db/trash";
@@ -544,9 +545,7 @@ test("a purge only takes the account's own photos, from every page of the listin
   expect(await prunePurgeList(paged, Date.now() + 101 * DAY)).toBe(3);
 });
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-test("purgeAccounts processes expired users with bounded concurrency and cuts wall-clock latency", async () => {
+test("purgeAccounts processes expired users with bounded concurrency", async () => {
   const seedUsers = async (ids: number[]) => {
     await db().prepare("DELETE FROM users WHERE id > 1").run();
     for (const id of ids) {
@@ -560,60 +559,43 @@ test("purgeAccounts processes expired users with bounded concurrency and cuts wa
     }
   };
 
-  const makeDelayedBucket = (delayMs: number) => {
+  const makeGatedBucket = (targetInFlight: number) => {
     let inFlight = 0;
     let maxInFlight = 0;
+    const barrier = createConcurrencyBarrier(targetInFlight);
     const bucket = bucketWith({
-      put: (async (key: string, value: unknown, options?: R2PutOptions) => {
-        await delay(delayMs);
-        return await d1.bucket.put(key, value as never, options);
-      }) as unknown as R2Bucket["put"],
       list: (async (options: R2ListOptions) => {
         inFlight++;
         maxInFlight = Math.max(maxInFlight, inFlight);
         try {
-          await delay(delayMs);
+          await barrier.wait();
           return await d1.bucket.list(options);
         } finally {
           inFlight--;
         }
       }) as R2Bucket["list"],
-      delete: (async (keys: string | string[]) => {
-        await delay(delayMs);
-        return await d1.bucket.delete(keys);
-      }) as R2Bucket["delete"],
     });
     return { bucket, getMaxInFlight: () => maxInFlight };
   };
 
   // Default concurrency (4) bounds 6 users to at most 4 in flight at once.
   await seedUsers([2, 3, 4, 5, 6, 7]);
-  const defaultRun = makeDelayedBucket(20);
+  const defaultRun = makeGatedBucket(4);
   expect(await purgeAccounts(db(), defaultRun.bucket, DUE)).toBe(6);
-  expect(defaultRun.getMaxInFlight()).toBeGreaterThan(1);
-  expect(defaultRun.getMaxInFlight()).toBeLessThanOrEqual(4);
+  expect(defaultRun.getMaxInFlight()).toBe(4);
   expect((await db().prepare("SELECT id FROM users WHERE id > 1").all()).results).toEqual([]);
 
   // Custom concurrency option is respected.
   await seedUsers([2, 3, 4, 5, 6]);
-  const customRun = makeDelayedBucket(20);
+  const customRun = makeGatedBucket(2);
   expect(await purgeAccounts(db(), customRun.bucket, DUE, { concurrency: 2 })).toBe(5);
   expect(customRun.getMaxInFlight()).toBe(2);
 
-  // Concurrent run is measurably faster than serial (concurrency: 1) under simulated I/O latency.
+  // Serial concurrency option (1) keeps only one user in flight at a time.
   await seedUsers([2, 3, 4, 5]);
-  const serialRun = makeDelayedBucket(50);
-  const serialStart = Date.now();
+  const serialRun = makeGatedBucket(1);
   expect(await purgeAccounts(db(), serialRun.bucket, DUE, { concurrency: 1 })).toBe(4);
-  const serialMs = Date.now() - serialStart;
-
-  await seedUsers([2, 3, 4, 5]);
-  const concurrentRun = makeDelayedBucket(50);
-  const concurrentStart = Date.now();
-  expect(await purgeAccounts(db(), concurrentRun.bucket, DUE)).toBe(4);
-  const concurrentMs = Date.now() - concurrentStart;
-
-  expect(concurrentMs).toBeLessThan(serialMs * 0.75);
+  expect(serialRun.getMaxInFlight()).toBe(1);
 }, 15_000);
 
 test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keeping ledger first and R2 deletes before D1 batch", async () => {
@@ -626,6 +608,7 @@ test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keepi
   let dbPhotosInFlight = false;
   let r2ListInFlight = false;
   let overlapped = false;
+  const overlapBarrier = createConcurrencyBarrier(2);
 
   const trackedDb = new Proxy(db(), {
     get(target, prop) {
@@ -643,7 +626,7 @@ test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keepi
                     dbPhotosInFlight = true;
                     if (r2ListInFlight) overlapped = true;
                     try {
-                      await delay(30);
+                      await overlapBarrier.wait();
                       return await t.all();
                     } finally {
                       dbPhotosInFlight = false;
@@ -681,7 +664,7 @@ test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keepi
         r2ListInFlight = true;
         if (dbPhotosInFlight) overlapped = true;
         try {
-          await delay(30);
+          await overlapBarrier.wait();
           return await d1.bucket.list(options);
         } finally {
           r2ListInFlight = false;

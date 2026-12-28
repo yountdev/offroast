@@ -5,6 +5,7 @@ import worker from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
 import { backupConfig, crons } from "./helpers/config";
+import { flushMicrotasks } from "./helpers/timing";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
@@ -223,7 +224,7 @@ it("runs checkEmailLimits and watchUsage concurrently on USAGE_CRON and rethrows
       if (++arrived === 2) release();
       await secondBarrier;
       if (String(url).includes("/email/sending/limits")) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushMicrotasks();
         emailFinished = true;
         return Response.json({ result: { quota: null, usage: null } });
       }

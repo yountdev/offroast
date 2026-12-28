@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExportSummary } from "../../src/lib/db/export";
+import { flushMicrotasks } from "../helpers/timing";
 
 const mockExportSummary = vi.hoisted(() => vi.fn());
 const mockCheckRecent = vi.hoisted(() => vi.fn());
@@ -322,7 +324,8 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
     expect(document.activeElement).toBe(closeBtn);
 
     resolveRetry({ data: SAMPLE_SUMMARY });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flushMicrotasks();
+    await tick();
     expect(document.activeElement).toBe(closeBtn);
   });
 });

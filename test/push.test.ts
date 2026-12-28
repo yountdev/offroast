@@ -23,6 +23,7 @@ import {
 import { isHeif } from "../src/lib/scrape-image";
 import { addDays } from "../src/shared/dates";
 import { bagCreate } from "../src/shared/schemas";
+import { createConcurrencyBarrier } from "./helpers/timing";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 
@@ -513,6 +514,7 @@ describe("sending rest reminders", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
+      const barrier = createConcurrencyBarrier(2);
       const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
         const token = url.slice(url.lastIndexOf("/") + 1);
         callsByToken.set(token, (callsByToken.get(token) ?? 0) + 1);
@@ -520,11 +522,16 @@ describe("sending rest reminders", () => {
         maxInFlight = Math.max(maxInFlight, inFlight);
         try {
           if (token === stalledToken) {
-            return await new Promise<Response>((_resolve, reject) => {
-              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
-            });
+            barrier.enter();
+            try {
+              return await new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+              });
+            } finally {
+              barrier.leave();
+            }
           }
-          await new Promise((r) => setTimeout(r, 20));
+          await barrier.wait();
           if (deadTokens.has(token)) return Response.json({ reason: "Unregistered" }, { status: 410 });
           return new Response(null, { status: 200 });
         } finally {
@@ -738,20 +745,22 @@ describe("sending rest reminders", () => {
     }
     await db.batch(setupStmts);
 
-    const simulatedLatencyMs = 50;
-
-    const measure = async (run: (trackedDb: D1Database, fetcher: typeof fetch) => Promise<unknown>) => {
+    const measure = async (
+      run: (trackedDb: D1Database, fetcher: typeof fetch) => Promise<unknown>,
+      targetInFlight: number,
+    ) => {
       let prepareCount = 0;
       let bagRowsRead = 0;
       let inFlight = 0;
       let maxInFlight = 0;
       const bagStmtSet = new WeakSet<D1PreparedStatement>();
+      const barrier = createConcurrencyBarrier(targetInFlight);
 
-      const delayedFetcher = (async () => {
+      const gatedFetcher = (async () => {
         inFlight++;
         maxInFlight = Math.max(maxInFlight, inFlight);
         try {
-          await new Promise((r) => setTimeout(r, simulatedLatencyMs));
+          await barrier.wait();
           return new Response(null, { status: 200 });
         } finally {
           inFlight--;
@@ -795,10 +804,8 @@ describe("sending rest reminders", () => {
         },
       });
 
-      const start = performance.now();
-      await run(trackedDb, delayedFetcher);
-      const elapsedMs = performance.now() - start;
-      return { elapsedMs, prepareCount, bagRowsRead, maxInFlight };
+      await run(trackedDb, gatedFetcher);
+      return { prepareCount, bagRowsRead, maxInFlight };
     };
 
     // Serial baseline: mirrors the previous serial user + device loops, listBags({}, today), and separate getSettings().
@@ -838,12 +845,12 @@ describe("sending rest reminders", () => {
           ),
         );
       }
-    });
+    }, 1);
 
     await db.prepare("DELETE FROM notifications_sent").run();
     resetProviderTokenCache();
 
-    const concurrent = await measure((tdb, fetcher) => sendRestReminders(tdb, config, NINE_AM, fetcher));
+    const concurrent = await measure((tdb, fetcher) => sendRestReminders(tdb, config, NINE_AM, fetcher), 5);
 
     expect(concurrent.bagRowsRead).toBe(userCount);
     expect(serial.bagRowsRead).toBe(userCount * 7);
@@ -851,7 +858,6 @@ describe("sending rest reminders", () => {
     expect(serial.maxInFlight).toBe(1);
     expect(concurrent.maxInFlight).toBeGreaterThan(1);
     expect(concurrent.maxInFlight).toBeLessThanOrEqual(5);
-    expect(concurrent.elapsedMs).toBeLessThan(serial.elapsedMs * 0.75);
   }, 15_000);
 });
 
