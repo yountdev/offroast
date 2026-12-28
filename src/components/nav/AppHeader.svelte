@@ -17,7 +17,9 @@
 </script>
 
 <header data-site-header class="border-b border-line bg-bg">
-  <div class="mx-auto flex max-w-[76rem] items-center gap-3 px-4 py-2 md:gap-2 md:py-0 lg:gap-6 lg:px-5">
+  <div
+    class="mx-auto flex max-w-[76rem] items-center gap-3 py-2 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] md:gap-2 md:py-0 lg:gap-6 lg:pl-[max(1.25rem,env(safe-area-inset-left,0px))] lg:pr-[max(1.25rem,env(safe-area-inset-right,0px))]"
+  >
     {#if back}
       <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href={route("/")} data-back>
         <Icon name="caret-left" size={22} />

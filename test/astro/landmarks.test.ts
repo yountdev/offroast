@@ -1,7 +1,9 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, expect, test, vi } from "vitest";
+import { MAIN_CLASS, mainClass } from "../../src/components/nav/links";
 import { setPageMode } from "../../src/lib/auth/users";
+import { TOUCH_ICON } from "../../src/shared/brand";
 
 vi.mock("cloudflare:workers", () => ({
   env: {
@@ -191,4 +193,93 @@ test("account-deleted page renders inside AuthShell with no toast host", async (
   expect(html).toContain("Back to Off Roast");
   expect(html).toContain("Sign in to keep your account");
   expect(html).not.toContain("data-toast-host");
+});
+
+test("all layouts and pages using Base emit manifest, iOS standalone meta, and versioned 180x180 touch icon", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  const routes: Array<[string, string, Parameters<AstroContainer["renderToString"]>[1]]> = [
+    [
+      "App",
+      "../../src/layouts/App.astro",
+      {
+        locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
+        request: new Request("https://offroast.example/"),
+      },
+    ],
+    [
+      "PublicShell",
+      "../../src/layouts/PublicShell.astro",
+      {
+        props: { title: "Help" },
+        locals: { session: null } as never,
+        request: new Request("https://offroast.example/help"),
+      },
+    ],
+    [
+      "AuthShell",
+      "../../src/layouts/AuthShell.astro",
+      {
+        props: { title: "Sign in" },
+        locals: { session: null } as never,
+        request: new Request("https://offroast.example/login"),
+      },
+    ],
+    [
+      "demo",
+      "../../src/pages/demo.astro",
+      {
+        locals: { session: null } as never,
+        request: new Request("https://offroast.example/demo"),
+      },
+    ],
+    [
+      "Landing",
+      "../../src/components/landing/Landing.astro",
+      {
+        locals: { session: null } as never,
+        request: new Request("https://offroast.example/"),
+      },
+    ],
+  ];
+
+  for (const [label, modulePath, options] of routes) {
+    const html = await renderAstro(modulePath, options);
+    expect(html, `${label} should link manifest.webmanifest`).toMatch(
+      /<link[^>]+rel="manifest"[^>]+href="\/manifest\.webmanifest"/,
+    );
+    expect(html, `${label} should emit apple-mobile-web-app-capable`).toMatch(
+      /<meta[^>]+name="apple-mobile-web-app-capable"[^>]+content="yes"/,
+    );
+    expect(html, `${label} should emit mobile-web-app-capable`).toMatch(
+      /<meta[^>]+name="mobile-web-app-capable"[^>]+content="yes"/,
+    );
+    expect(html, `${label} should emit versioned 180x180 apple-touch-icon`).toContain(
+      `<link rel="apple-touch-icon" href="${TOUCH_ICON}" sizes="180x180">`,
+    );
+  }
+});
+
+test("AppHeader, TabBar, MAIN_CLASS, and mainClass(/add) include horizontal safe-area insets", async () => {
+  const html = await renderAstro("../../src/layouts/App.astro", {
+    locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
+    request: new Request("https://offroast.example/"),
+  });
+
+  const headerMatch = /<header[^>]+data-site-header[^>]*>[\s\S]*?<div[^>]+class="([^"]+)"/.exec(html);
+  expect(headerMatch).not.toBeNull();
+  expect(headerMatch![1]).toContain("pl-[max(1rem,env(safe-area-inset-left,0px))]");
+  expect(headerMatch![1]).toContain("pr-[max(1rem,env(safe-area-inset-right,0px))]");
+  expect(headerMatch![1]).toContain("lg:pl-[max(1.25rem,env(safe-area-inset-left,0px))]");
+  expect(headerMatch![1]).toContain("lg:pr-[max(1.25rem,env(safe-area-inset-right,0px))]");
+
+  const tabBarMatch = /<nav[^>]+data-tabbar[^>]+class="([^"]+)"/.exec(html);
+  expect(tabBarMatch).not.toBeNull();
+  expect(tabBarMatch![1]).toContain("pl-[env(safe-area-inset-left,0px)]");
+  expect(tabBarMatch![1]).toContain("pr-[env(safe-area-inset-right,0px)]");
+
+  for (const cls of [MAIN_CLASS, mainClass("/"), mainClass("/add")]) {
+    expect(cls).toContain("pl-[max(1.25rem,env(safe-area-inset-left,0px))]");
+    expect(cls).toContain("pr-[max(1.25rem,env(safe-area-inset-right,0px))]");
+  }
+  expect(mainClass("/add")).toContain("pb-0");
 });
