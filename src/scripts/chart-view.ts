@@ -7,7 +7,9 @@ export function initChartViews() {
     const key = prefix + card.dataset.chartView;
     const set = (view: string, save: boolean) => {
       card.dataset.view = view;
-      card.querySelectorAll<HTMLButtonElement>("[data-view-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewBtn === view)));
+      card.querySelectorAll<HTMLButtonElement>("[data-view-btn]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.viewBtn === view));
+      });
       if (!save) return;
       try {
         if (view === "bars") localStorage.setItem(key, "bars");
@@ -21,7 +23,8 @@ export function initChartViews() {
       const button = (e.target as Element).closest<HTMLButtonElement>("[data-view-btn], [data-view-set]");
       if (!button) return;
       set(button.dataset.viewBtn ?? button.dataset.viewSet ?? "donut", true);
-      if (button.dataset.viewSet) card.querySelector<HTMLButtonElement>(`[data-view-btn="${button.dataset.viewSet}"]`)?.focus();
+      if (button.dataset.viewSet)
+        card.querySelector<HTMLButtonElement>(`[data-view-btn="${button.dataset.viewSet}"]`)?.focus();
     });
   });
 }
@@ -40,7 +43,9 @@ export function initDonuts() {
     let selectedAtDown: string | undefined;
     const show = (key: string | null) => {
       if (key && key === donut.dataset.active) return;
-      donut.querySelectorAll("[data-on]").forEach((el) => el.removeAttribute("data-on"));
+      donut.querySelectorAll("[data-on]").forEach((el) => {
+        el.removeAttribute("data-on");
+      });
       const slice = key ? donut.querySelector<SVGElement>(`svg [data-slice="${CSS.escape(key)}"]`) : null;
       if (!key || !slice) {
         delete donut.dataset.active;
@@ -49,11 +54,14 @@ export function initDonuts() {
         return;
       }
       donut.dataset.active = key;
-      donut.querySelectorAll(`[data-slice="${CSS.escape(key)}"]`).forEach((el) => el.setAttribute("data-on", ""));
+      donut.querySelectorAll(`[data-slice="${CSS.escape(key)}"]`).forEach((el) => {
+        el.setAttribute("data-on", "");
+      });
       value.textContent = slice.dataset.pct ?? "";
       label.textContent = slice.dataset.label ?? "";
     };
-    const from = (e: Event) => (e.target as Element).closest<Element>("[data-slice]")?.getAttribute("data-slice") ?? null;
+    const from = (e: Event) =>
+      (e.target as Element).closest<Element>("[data-slice]")?.getAttribute("data-slice") ?? null;
     donut.addEventListener("pointerdown", (e) => {
       touch = e.pointerType !== "mouse";
       selectedAtDown = donut.dataset.active;

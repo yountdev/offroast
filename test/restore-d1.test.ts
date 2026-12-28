@@ -74,7 +74,10 @@ test("uploads the file, checks it arrived whole, and waits for D1 to run it", as
 test("stops before running SQL that didn't upload whole", async () => {
   const file = join(dir, "in.sql");
   await writeFile(file, "INSERT INTO t VALUES (1);");
-  const { calls, target } = fake([() => ok({ upload_url: "https://r2.example/up", filename: "f.sql" }), () => new Response(null, { headers: { ETag: '"other"' } })]);
+  const { calls, target } = fake([
+    () => ok({ upload_url: "https://r2.example/up", filename: "f.sql" }),
+    () => new Response(null, { headers: { ETag: '"other"' } }),
+  ]);
   await expect(importFile(target, file)).rejects.toThrow("doesn't match");
   expect(calls).toHaveLength(2);
 });

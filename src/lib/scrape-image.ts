@@ -25,7 +25,8 @@ const PRIVATE_HOST = /^\[|^[\d.]+$|^[^.]+$|\.(?:local|localhost|internal|lan|hom
 export function isSafePublicUrl(raw: string): URL | null {
   try {
     const url = new URL(raw);
-    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.port || url.username || url.password) return null;
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.port || url.username || url.password)
+      return null;
     if (PRIVATE_HOST.test(url.hostname.replace(/\.$/, ""))) return null;
     return url;
   } catch {
@@ -34,7 +35,12 @@ export function isSafePublicUrl(raw: string): URL | null {
 }
 
 const unescapeHtml = (s: string) =>
-  s.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+  s
+    .replaceAll("&amp;", "&")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">");
 
 function parseAttrs(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -54,7 +60,8 @@ function collectJsonLdImages(node: unknown, out: string[]) {
   const obj = node as Record<string, unknown>;
   const type = obj["@type"];
   const isProduct =
-    type === "Product" || (Array.isArray(type) && type.some((t) => typeof t === "string" && t.toLowerCase() === "product"));
+    type === "Product" ||
+    (Array.isArray(type) && type.some((t) => typeof t === "string" && t.toLowerCase() === "product"));
   if (isProduct && obj.image) {
     const imgs = Array.isArray(obj.image) ? obj.image : [obj.image];
     for (const img of imgs) {
@@ -67,7 +74,8 @@ function collectJsonLdImages(node: unknown, out: string[]) {
   if (obj["@graph"]) collectJsonLdImages(obj["@graph"], out);
 }
 
-const SKIP_IMG = /(?:logo|icon|favicon|sprite|badge|avatar|spinner|placeholder|payment|visa|mastercard|amex|paypal|shop-pay|\.svg(?:\?|$))/i;
+const SKIP_IMG =
+  /(?:logo|icon|favicon|sprite|badge|avatar|spinner|placeholder|payment|visa|mastercard|amex|paypal|shop-pay|\.svg(?:\?|$))/i;
 
 function normalizeKey(u: string): string {
   try {
@@ -136,12 +144,12 @@ export function extractImageUrls(html: string, baseUrl: string): string[] {
   return out;
 }
 
-export function extractImageUrl(html: string, baseUrl: string): string | null {
-  return extractImageUrls(html, baseUrl)[0] ?? null;
-}
-
 /** Fetches a public page or photo, checking every redirect the same way as the first address. */
-async function fetchPublic(raw: string, headers: Record<string, string>, timeout = TIMEOUT_MS): Promise<{ res: Response; url: string }> {
+async function fetchPublic(
+  raw: string,
+  headers: Record<string, string>,
+  timeout = TIMEOUT_MS,
+): Promise<{ res: Response; url: string }> {
   const signal = AbortSignal.timeout(timeout);
   let url = isSafePublicUrl(raw);
   for (let hops = 0; url && hops <= MAX_REDIRECTS; hops++) {
@@ -167,7 +175,69 @@ export function isHeif(bytes: ArrayBuffer, contentType = ""): boolean {
 
 export const HEIF_REASON = "HEIC photos aren't supported. Send the photo as JPEG.";
 
+const AVIF_BRANDS = new Set(["avif", "avis"]);
+const CONTAINER_BRANDS = new Set(["mif1", "msf1"]);
+
+/** Confirms the first bytes of a photo match its declared MIME type. */
+export function matchesImageType(bytes: ArrayBuffer, contentType: string): boolean {
+  const type = contentType.split(";")[0].trim().toLowerCase();
+  const b = new Uint8Array(bytes);
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  switch (type) {
+    case "image/jpeg":
+    case "image/jpg":
+      return b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case "image/png":
+      return (
+        b.length >= 8 &&
+        b[0] === 0x89 &&
+        b[1] === 0x50 &&
+        b[2] === 0x4e &&
+        b[3] === 0x47 &&
+        b[4] === 0x0d &&
+        b[5] === 0x0a &&
+        b[6] === 0x1a &&
+        b[7] === 0x0a
+      );
+    case "image/gif":
+      return b.length >= 6 && (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a");
+    case "image/webp":
+      return b.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+    case "image/avif": {
+      if (b.length < 12 || ascii(4, 8) !== "ftyp") return false;
+      const major = ascii(8, 12);
+      if (AVIF_BRANDS.has(major)) return true;
+      if (!CONTAINER_BRANDS.has(major)) return false;
+      const boxSize = new DataView(bytes).getUint32(0);
+      if (boxSize < 16) return false;
+      const end = Math.min(b.length, boxSize, 256);
+      for (let i = 16; i + 4 <= end; i += 4) {
+        if (AVIF_BRANDS.has(ascii(i, i + 4))) return true;
+      }
+      return false;
+    }
+    default:
+      return false;
+  }
+}
+
 export type ScrapeResult = { ok: true; key: string } | { ok: false; reason: string };
+
+export interface BagImageGuard {
+  productUrl: string | null;
+  imageKey: string | null;
+}
+
+export interface StoreBagImageOptions {
+  usedBytes?: number;
+  defer?: (work: Promise<unknown>) => void;
+}
+
+const imageBytesUsedSql = `(SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
+  + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1)`;
+
+export const imageBytesUsedQuery = (db: D1Database, userId: number, bagId: number) =>
+  db.prepare(`SELECT ${imageBytesUsedSql} AS n`).bind(userId, bagId);
 
 export async function storeBagImageBytes(
   bucket: R2Bucket,
@@ -177,6 +247,8 @@ export async function storeBagImageBytes(
   original: ArrayBuffer,
   contentType: string,
   oldKey?: string | null,
+  guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
   if (isHeif(original, rawType)) return { ok: false, reason: HEIF_REASON };
@@ -185,15 +257,13 @@ export async function storeBagImageBytes(
   if (!original.byteLength || original.byteLength > MAX_IMAGE_BYTES) {
     return { ok: false, reason: "Image must be under 5 MB." };
   }
+  if (!matchesImageType(original, rawType)) {
+    return { ok: false, reason: "Image contents don't match its declared type." };
+  }
   const bytes = stripPhotoMetadata(original, rawType);
-  const used = await db
-    .prepare(
-      `SELECT (SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
-            + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1) AS n`,
-    )
-    .bind(userId, bagId)
-    .first<{ n: number }>();
-  if (used!.n + bytes.byteLength > LIMITS.imageBytes) return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
+  const usedBytes = options?.usedBytes ?? (await imageBytesUsedQuery(db, userId, bagId).first<{ n: number }>())!.n;
+  if (usedBytes + bytes.byteLength > LIMITS.imageBytes)
+    return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };
   // Random, because a deleted bag keeps its photo for 30 days and its id can go to a new bag.
   const key = `users/${userId}/images/bags/${bagId}-${crypto.randomUUID()}.${ext}`;
   try {
@@ -201,9 +271,34 @@ export async function storeBagImageBytes(
   } catch (err) {
     return { ok: false, reason: `R2 store failed (${err instanceof Error ? err.message : "storage error"}).` };
   }
-  await db.prepare("UPDATE bags SET image_key = ?, image_bytes = ?, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(key, bytes.byteLength, userId, bagId).run();
+  // Other uploads may have used the remaining space since preflight.
+  const updated = await db
+    .prepare(
+      `UPDATE bags SET image_key = ?3, image_bytes = ?4, updated_at = datetime('now')
+        WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
+          AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
+    )
+    .bind(
+      userId,
+      bagId,
+      key,
+      bytes.byteLength,
+      guard ? guard.imageKey : (oldKey ?? null),
+      LIMITS.imageBytes,
+      ...(guard ? [guard.productUrl] : []),
+    )
+    .run();
+  if (!updated.meta.changes) {
+    await bucket.delete(key).catch(() => {});
+    return {
+      ok: false,
+      reason: guard ? "Bag changed while fetching photo." : "Bag or available photo storage changed. Try again.",
+    };
+  }
   if (oldKey && oldKey !== key) {
-    await bucket.delete(oldKey).catch(() => {});
+    const cleanup = bucket.delete(oldKey).catch(() => {});
+    if (options?.defer) options.defer(cleanup);
+    else await cleanup;
   }
   return { ok: true, key };
 }
@@ -218,7 +313,9 @@ async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
     if (!res.ok) return [];
     const body = await readCapped(res, MAX_PAGE_BYTES);
     if (!body) return [];
-    const data = JSON.parse(new TextDecoder().decode(body)) as { product?: { image?: { src?: string }; images?: { src?: string }[] } };
+    const data = JSON.parse(new TextDecoder().decode(body)) as {
+      product?: { image?: { src?: string }; images?: { src?: string }[] };
+    };
     const srcs = [data.product?.image?.src, ...(data.product?.images?.map((i) => i.src) ?? [])].filter(
       (s): s is string => Boolean(s),
     );
@@ -293,6 +390,8 @@ export async function storeBagImageFromUrl(
   bagId: number,
   imageUrl: string,
   oldKey?: string | null,
+  guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   if (!isSafePublicUrl(imageUrl)) return { ok: false, reason: "Invalid or private image URL." };
   let imgRes: Response;
@@ -305,7 +404,17 @@ export async function storeBagImageFromUrl(
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
   if (!bytes) return { ok: false, reason: "Image must be under 5 MB." };
-  return storeBagImageBytes(bucket, db, userId, bagId, bytes, imgRes.headers.get("content-type") ?? "", oldKey);
+  return storeBagImageBytes(
+    bucket,
+    db,
+    userId,
+    bagId,
+    bytes,
+    imgRes.headers.get("content-type") ?? "",
+    oldKey,
+    guard,
+    options,
+  );
 }
 
 export async function scrapeAndStoreBagImage(
@@ -315,22 +424,61 @@ export async function scrapeAndStoreBagImage(
   bagId: number,
   productUrl: string,
   oldKey?: string | null,
+  guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   const found = await listProductImageUrls(productUrl);
   if (!found.ok) return found;
-  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey);
+  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey, guard, options);
 }
 
-export async function removeBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number, oldKey?: string | null) {
-  await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0, updated_at = datetime('now') WHERE user_id = ? AND id = ?").bind(userId, bagId).run();
+export async function removeBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  oldKey?: string | null,
+) {
+  await db
+    .prepare(
+      "UPDATE bags SET image_key = NULL, image_bytes = 0, updated_at = datetime('now') WHERE user_id = ? AND id = ?",
+    )
+    .bind(userId, bagId)
+    .run();
   if (oldKey) await bucket.delete(oldKey).catch(() => {});
 }
 
 /** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */
-export async function readBagImage(bucket: R2Bucket, db: D1Database, userId: number, bagId: number): Promise<R2ObjectBody | null> {
-  const row = await db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId).first<{ image_key: string | null }>();
+export function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+): Promise<R2ObjectBody | null>;
+export function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  onlyIf: R2Conditional | Headers | undefined,
+): Promise<R2ObjectBody | R2Object | null>;
+export async function readBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  onlyIf?: R2Conditional | Headers,
+): Promise<R2ObjectBody | R2Object | null> {
+  const row = await db
+    .prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?")
+    .bind(userId, bagId)
+    .first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
-  const obj = await bucket.get(row.image_key);
-  if (!obj) await db.prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?").bind(userId, bagId, row.image_key).run();
+  const obj = onlyIf ? await bucket.get(row.image_key, { onlyIf }) : await bucket.get(row.image_key);
+  if (!obj)
+    await db
+      .prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?")
+      .bind(userId, bagId, row.image_key)
+      .run();
   return obj;
 }

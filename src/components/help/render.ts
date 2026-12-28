@@ -3,9 +3,12 @@ import { route } from "../../lib/client";
 import { AGTRON_RANGE, DEFAULT_REST_CONFIG, ROAST_LEVELS, ROAST_LEVEL_LABEL } from "../../shared/rest-window";
 import { helpSource, slugify } from "./sections";
 
-export { helpQuestions, helpSections, helpSource, slugify, type HelpQuestion, type HelpSection } from "./sections";
+export { helpSource, slugify } from "./sections";
+/** @internal */
+export { helpQuestions, helpSections } from "./sections";
 
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const marked = new Marked({
   renderer: {
@@ -16,7 +19,9 @@ const marked = new Marked({
     },
     link({ href, tokens }: Tokens.Link) {
       const text = this.parser.parseInline(tokens);
-      return href.startsWith("app:") ? `<a href="${escapeHtml(route(href.slice(4)))}">${text}</a>` : `<a href="${escapeHtml(href)}">${text}</a>`;
+      return href.startsWith("app:")
+        ? `<a href="${escapeHtml(route(href.slice(4)))}">${text}</a>`
+        : `<a href="${escapeHtml(href)}">${text}</a>`;
     },
   },
 });

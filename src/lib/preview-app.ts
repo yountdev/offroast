@@ -51,7 +51,10 @@ function sampleBags(SQL: SqlJsStatic, today: string) {
   try {
     populate(sql, today);
     const now = Date.now();
-    sql.run("INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind, label) VALUES (?, ?, 'email', ?, ?, 'cookie', 'Sample browser')", [SESSION, OWNER_ID, iso(now), iso(now + 30 * DAY)]);
+    sql.run(
+      "INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind, label) VALUES (?, ?, 'email', ?, ?, 'cookie', 'Sample browser')",
+      [SESSION, OWNER_ID, iso(now), iso(now + 30 * DAY)],
+    );
     return sql.export();
   } finally {
     sql.close();
@@ -102,7 +105,9 @@ async function takeCopy(visitor: string, today: string) {
 const samplePhotos = (origin: string) => ({
   async get(key: string) {
     const photo = await env.ASSETS.fetch(new URL(`/demo-bags/${key.split("/").pop()}`, origin));
-    return photo.ok ? { body: photo.body, httpMetadata: { contentType: "image/webp" }, httpEtag: photo.headers.get("ETag") ?? "" } : null;
+    return photo.ok
+      ? { body: photo.body, httpMetadata: { contentType: "image/webp" }, httpEtag: photo.headers.get("ETag") ?? "" }
+      : null;
   },
   async delete() {},
 });
@@ -111,16 +116,36 @@ const samplePhotos = (origin: string) => ({
 export async function asSampleMember(context: APIContext, next: MiddlewareNext, visitor: string): Promise<Response> {
   const copy = await takeCopy(visitor, todayIn(HOME_TIME_ZONE));
   if (!copy) {
-    const page = plainPage("This preview is busy", "<p>Too many people are using it right now. Try again in a minute.</p>", PREVIEW_NOTE);
-    return new Response(page, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": "30" } });
+    const page = plainPage(
+      "This preview is busy",
+      "<p>Too many people are using it right now. Try again in a minute.</p>",
+      PREVIEW_NOTE,
+    );
+    return new Response(page, {
+      status: 503,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": "30" },
+    });
   }
   const { DB, release } = copy;
   try {
-    const timeZone = (await DB.prepare("SELECT time_zone FROM users WHERE id = ?").bind(OWNER_ID).first<string>("time_zone"))!;
+    const timeZone = (await DB.prepare("SELECT time_zone FROM users WHERE id = ?")
+      .bind(OWNER_ID)
+      .first<string>("time_zone"))!;
     const now = Date.now();
     // Always just signed in, since exporting needs a recent sign-in.
-    context.locals.session = { idHash: SESSION, userId: OWNER_ID, timeZone, method: "email", createdAt: iso(now), expiresAt: iso(now + 30 * DAY) };
-    const response = (await withEnv({ ...env, DB, BACKUPS: samplePhotos(context.url.origin) }, () => next())) as Response;
+    context.locals.session = {
+      idHash: SESSION,
+      userId: OWNER_ID,
+      timeZone,
+      method: "email",
+      createdAt: iso(now),
+      expiresAt: iso(now + 30 * DAY),
+    };
+    const path = context.url.pathname.replace(/\/+$/, "") || "/";
+    const target = path === "/" ? new URL("/queue" + context.url.search, context.url) : undefined;
+    const response = (await withEnv({ ...env, DB, BACKUPS: samplePhotos(context.url.origin) }, () =>
+      target ? next(target) : next(),
+    )) as Response;
     // Pages keep reading the bags while they stream, so finish the page before letting go of them.
     return new Response(response.body && (await response.arrayBuffer()), response);
   } finally {

@@ -1,47 +1,17 @@
 ---
 import AddBag from "../components/bags/AddBag.svelte";
-import { pickerLists } from "../components/bags/types";
 import App from "../layouts/App.astro";
-import { lastRoastDate } from "../lib/db/bags";
-import { listOptions } from "../lib/db/options";
-import { orderChoices } from "../lib/db/pricing";
-import { getSettings } from "../lib/db/stats";
-import { getRestConfig } from "../lib/db/rest";
-import { addDays, todayIn } from "../shared/dates";
+import { todayIn } from "../shared/dates";
+import { loadAddBag } from "../views/AddBag";
 import { env } from "cloudflare:workers";
 
 const { userId, timeZone } = Astro.locals.session!;
-const today = todayIn(timeZone);
-const since = addDays(today, -60);
-const orderParam = Number(Astro.url.searchParams.get("order"));
-const requestedOrder = Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
-const settingsPromise = getSettings(env.DB, userId);
-const [lists, settings, rest, pricing, orderRoastDate, latestRoastDate] = await Promise.all([
-  listOptions(env.DB, userId).then(pickerLists),
-  settingsPromise,
-  getRestConfig(env.DB, userId),
-  settingsPromise.then((s) => (s.price_tracking ? orderChoices(env.DB, userId, today, requestedOrder) : null)),
-  requestedOrder === null ? null : lastRoastDate(env.DB, userId, { orderId: requestedOrder, since }),
-  lastRoastDate(env.DB, userId, { since }),
-]);
-const known = requestedOrder !== null && pricing?.orders.some((o) => o.id === requestedOrder) ? requestedOrder : null;
-const recentRoastDate = known === null ? latestRoastDate : orderRoastDate;
+const { settings, ...data } = await loadAddBag(env.DB, userId, todayIn(timeZone), Astro.url.searchParams);
 ---
 
-<App settings={settings} title="Add bag">
+<App settings={settings} title="Add bag" back>
   <div class="page-head">
     <h1 class="page-title">Add a bag</h1>
   </div>
-  <AddBag
-    client:load
-    {lists}
-    {today}
-    lastRoastDate={recentRoastDate}
-    {pricing}
-    agtron={settings.agtron_enabled}
-    coffeeName={settings.coffee_name_enabled}
-    rest={rest.enabled}
-    fromOrder={known}
-    roaster={known ? Astro.url.searchParams.get("roaster") : null}
-  />
+  <AddBag client:load {...data} />
 </App>

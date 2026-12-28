@@ -1,16 +1,27 @@
 import { STATE_LABEL, upperFirst } from "../lib/ui";
 import type { BagState } from "../shared/rest";
-import type { ToastAction, ToastSpec, UndoSpec } from "../lib/toast";
+import type { ToastAction, ToastSpec, ToastTone, UndoSpec } from "../lib/toast";
 
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
 type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | null };
 
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
-  thaw: (input: { id: number; today: string }) => ActionResult<{ state: BagState } & Dates>;
-  update: (input: { id: number; state: "sealed" | "open" | "empty"; today: string }) => ActionResult<{ previous?: Dates }>;
+  thaw: (input: {
+    id: number;
+    today: string;
+    state?: "sealed" | "open" | "empty";
+  }) => ActionResult<{ state: BagState; previous?: { state: BagState } & Dates } & Dates>;
+  update: (input: {
+    id: number;
+    state: "sealed" | "open" | "empty";
+    today: string;
+  }) => ActionResult<{ previous?: Dates }>;
   today: () => string;
-  showToast: (message: string, opts?: { error?: boolean; undo?: UndoSpec; action?: ToastAction }) => void;
+  showToast: (
+    message: string,
+    opts?: { error?: boolean; tone?: ToastTone; undo?: UndoSpec; action?: ToastAction },
+  ) => void;
   reloadWithToast: (toast?: ToastSpec) => void;
   syncBoard?: (shouldAbort?: () => boolean) => Promise<boolean>;
 }
@@ -53,39 +64,40 @@ export async function performBagTransition(
   to: BagState,
   bagName: string,
   deps: Pick<BoardDragDeps, "freeze" | "thaw" | "update" | "today">,
-): Promise<{ toast?: ToastSpec; error?: { message: string }; partial?: boolean }> {
+): Promise<{ toast?: ToastSpec; error?: { message: string } }> {
   const today = deps.today();
   const subject = bagName ? `${bagName} ` : "";
 
   if (to === "frozen") {
     const { error } = await deps.freeze({ id, today });
     if (error) return { error };
-    return { toast: { message: upperFirst(`${subject}frozen.`), undo: { type: "thaw", id } } };
+    return { toast: { message: upperFirst(`${subject}frozen.`), tone: "frozen", undo: { type: "thaw", id } } };
   }
 
   if (from === "frozen") {
-    const thawed = await deps.thaw({ id, today });
+    const thawed = await deps.thaw({ id, today, state: to });
     if (thawed.error) return { error: thawed.error };
-    if (thawed.data?.state !== to) {
-      const updated = await deps.update({ id, state: to, today });
-      if (updated.error) return { error: updated.error, partial: true };
+    const previous = thawed.data?.previous;
+    const tone = to === "empty" ? "muted" : to === "open" ? "open" : "sealed";
+    if (previous && previous.state !== to) {
       const verb = to === "empty" ? "marked empty" : to === "open" ? "opened" : "marked sealed";
       return {
         toast: {
           message: upperFirst(`${subject}thawed and ${verb}.`),
+          tone,
           undo: {
             type: "freeze",
             id,
-            restore: thawed.data && {
-              state: thawed.data.state as "sealed" | "open",
-              opened_on: thawed.data.opened_on,
-              emptied_on: thawed.data.emptied_on,
+            restore: {
+              state: previous.state as "sealed" | "open",
+              opened_on: previous.opened_on,
+              emptied_on: previous.emptied_on,
             },
           },
         },
       };
     }
-    return { toast: { message: upperFirst(`${subject}thawed.`), undo: { type: "freeze", id } } };
+    return { toast: { message: upperFirst(`${subject}thawed.`), tone, undo: { type: "freeze", id } } };
   }
 
   const { data, error } = await deps.update({ id, state: to, today });
@@ -96,7 +108,13 @@ export async function performBagTransition(
   return {
     toast: {
       message: upperFirst(`${subject}${verb}.`),
-      undo: { type: "state", id, state: from, ...(previous?.doses && { doses: true }), ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }) },
+      undo: {
+        type: "state",
+        id,
+        state: from,
+        ...(previous?.doses && { doses: true }),
+        ...(previous && { opened_on: previous.opened_on, emptied_on: previous.emptied_on }),
+      },
     },
   };
 }
@@ -268,6 +286,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   let hiddenPlaceholder: HTMLElement | null = null;
   let dock: HTMLElement | null = null;
   let dockHover: HTMLElement | null = null;
+  let cachedBottomFloor: number | null = null;
+  let cachedDockTargets: HTMLElement[] = [];
+  let cachedDockRects: Array<{ target: HTMLElement; rect: DOMRect }> | null = null;
+  let dragReducedMotion = false;
 
   let startX = 0;
   let startY = 0;
@@ -438,6 +460,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const el = document.createElement("div");
     el.className = "board-dock";
     el.setAttribute("aria-hidden", "true");
+    const dockTargets: HTMLElement[] = [];
     for (const col of targets) {
       const to = col.dataset.boardColumn as BagState;
       const target = document.createElement("div");
@@ -454,21 +477,40 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       hint.textContent = dropWhisper(from, to);
       for (const part of [name, count, hint]) target.appendChild(part);
       el.appendChild(target);
+      dockTargets.push(target);
     }
     document.body.appendChild(el);
     dock = el;
+    cachedDockTargets = dockTargets;
+    cachedDockRects = null;
+    el.addEventListener(
+      "animationend",
+      () => {
+        if (dock === el) {
+          cachedDockRects = null;
+        }
+      },
+      { once: true, signal },
+    );
   }
 
   function removeDock() {
     dock?.remove();
     dock = null;
     dockHover = null;
+    cachedDockTargets = [];
+    cachedDockRects = null;
   }
 
   function dockTargetAtPoint(x: number, y: number): HTMLElement | null {
     if (!dock) return null;
-    for (const target of dock.querySelectorAll<HTMLElement>("[data-dock-target]")) {
-      const r = target.getBoundingClientRect();
+    if (cachedDockRects === null) {
+      cachedDockRects = cachedDockTargets.map((target) => ({
+        target,
+        rect: target.getBoundingClientRect(),
+      }));
+    }
+    for (const { target, rect: r } of cachedDockRects) {
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return target;
     }
     return null;
@@ -515,11 +557,12 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   }
 
   function getBottomFloor(): number {
+    if (cachedBottomFloor !== null) return cachedBottomFloor;
     const bar = document.querySelector<HTMLElement>("[data-tabbar]");
-    if (bar && getComputedStyle(bar).display !== "none") {
-      return bar.getBoundingClientRect().top;
-    }
-    return window.innerHeight;
+    const floor =
+      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
+    if (active) cachedBottomFloor = floor;
+    return floor;
   }
 
   function tick(now: number) {
@@ -532,7 +575,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const vx = x - prevGhostX;
     prevGhostX = x;
 
-    const reduced = prefersReducedMotion();
+    const reduced = dragReducedMotion;
     const targetTilt = reduced ? 0 : Math.max(-MAX_TILT_DEG, Math.min(MAX_TILT_DEG, vx * 0.35));
     currentTilt += (targetTilt - currentTilt) * 0.22;
     if (Math.abs(currentTilt) < 0.05) currentTilt = 0;
@@ -584,6 +627,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     lastTickTime = 0;
     document.body.classList.remove("board-is-dragging");
     removeDock();
+    cachedBottomFloor = null;
+    cachedDockTargets = [];
+    cachedDockRects = null;
+    dragReducedMotion = false;
     window.removeEventListener("touchmove", preventTouchScroll);
     window.removeEventListener("contextmenu", preventContextMenu);
     pointerId = null;
@@ -684,10 +731,13 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
 
     prevGhostX = pointerX - offsetX;
     currentTilt = 0;
-    currentScale = prefersReducedMotion() ? 1 : 1.02;
+    dragReducedMotion = prefersReducedMotion();
+    cachedBottomFloor = null;
+    cachedBottomFloor = getBottomFloor();
+    currentScale = dragReducedMotion ? 1 : 1.02;
     currentTrail = 0;
     lastTickTime = 0;
-    updateGhostTransform(prevGhostX, pointerY - offsetY, 0, prefersReducedMotion() ? 1 : 1.02);
+    updateGhostTransform(prevGhostX, pointerY - offsetY, 0, currentScale);
 
     card.dataset.dragging = "true";
     document.body.classList.add("board-is-dragging");
@@ -788,11 +838,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       } else if (ghostEl && !prefersReducedMotion()) {
         draggedCard.style.visibility = "hidden";
         const dest = draggedCard.getBoundingClientRect();
-        flyPromise = animateGhostTo(
-          ghostEl,
-          `translate3d(${dest.left}px, ${dest.top}px, 0) rotate(0deg) scale(1)`,
-          { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        ).then(() => {
+        flyPromise = animateGhostTo(ghostEl, `translate3d(${dest.left}px, ${dest.top}px, 0) rotate(0deg) scale(1)`, {
+          duration: 190,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }).then(() => {
           draggedCard.style.visibility = "";
         });
       } else {
@@ -821,13 +870,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     await flyPromise;
 
     if (result.error) {
-      if (result.partial) {
-        delete draggedCard.dataset.saving;
-        deps.showToast(result.error.message, { error: true });
-        runSync(myGen, true);
-        return;
-      }
-
       for (const node of tempNodes) node.remove();
       for (const el of hiddenPlaceholders) el.hidden = false;
       if (removedSourceList) srcCol.appendChild(removedSourceList);
@@ -868,7 +910,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     }
 
     if (result.toast) {
-      deps.showToast(result.toast.message, { undo: result.toast.undo });
+      deps.showToast(result.toast.message, { tone: result.toast.tone, undo: result.toast.undo });
       announce(result.toast.message);
     }
 
@@ -1014,6 +1056,15 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     },
     { signal },
   );
+
+  function invalidateDragLayout() {
+    if (!active) return;
+    cachedBottomFloor = null;
+    cachedDockRects = null;
+  }
+
+  window.addEventListener("resize", invalidateDragLayout, { signal });
+  window.addEventListener("orientationchange", invalidateDragLayout, { signal });
 
   window.addEventListener(
     "blur",

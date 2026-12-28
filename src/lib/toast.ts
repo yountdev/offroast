@@ -1,8 +1,9 @@
-import { actions, demo, navigate, refresh, route } from "./client";
-
-import { toast, type ExternalToast } from "svelte-sonner";
+import { NETWORK_ERROR, actions, demo, navigate, refresh, route } from "./client";
+import { dismissToasts, hasVisibleToasts, mountToastHost, pushToast } from "./toast-host";
 import { LATEST_CHANGELOG_ENTRY } from "../data/changelog";
 import { localToday } from "../shared/dates";
+
+export { dismissToasts };
 
 const TOAST_KEY = (demo ? "demo:" : "") + "offroast-toast";
 const SCROLL_KEY = (demo ? "demo:" : "") + "bag-actions-scroll";
@@ -13,16 +14,6 @@ export type UndoSpec =
   | ({ type: "state"; id: number; doses?: boolean } & UndoState)
   | { type: "thaw"; id: number }
   | { type: "freeze"; id: number; doses?: boolean; restore?: UndoState };
-
-/** The state and dates to put back on undo, from a bag as it was before the change. */
-export function undoState(bag: {
-  state: string;
-  opened_on: string | null;
-  emptied_on: string | null;
-}): UndoState | undefined {
-  if (bag.state !== "sealed" && bag.state !== "open" && bag.state !== "empty") return undefined;
-  return { state: bag.state, opened_on: bag.opened_on, emptied_on: bag.emptied_on };
-}
 
 async function runUndo(undo: UndoSpec, today: string): Promise<{ error?: { message: string } }> {
   if (undo.type === "thaw") return actions.bags.thaw({ id: undo.id, today });
@@ -59,12 +50,12 @@ interface ParsedToast {
   tone?: ToastTone;
 }
 
-const BAG_SUFFIXES: Array<{ re: RegExp; title: string; tone: ToastTone }> = [
+const BAG_SUFFIXES: Array<{ re: RegExp; title: string; tone?: ToastTone }> = [
   { re: /^(.+?)\s+thawed and marked empty\.?$/i, title: "Thawed & finished", tone: "muted" },
   { re: /^(.+?)\s+thawed and opened\.?$/i, title: "Thawed & opened", tone: "open" },
   { re: /^(.+?)\s+thawed and marked sealed\.?$/i, title: "Thawed", tone: "sealed" },
   { re: /^(.+?)\s+frozen\.?$/i, title: "Frozen", tone: "frozen" },
-  { re: /^(.+?)\s+thawed\.?$/i, title: "Thawed", tone: "open" },
+  { re: /^(.+?)\s+thawed\.?$/i, title: "Thawed" },
   { re: /^(.+?)\s+reopened\.?$/i, title: "Reopened", tone: "open" },
   { re: /^(.+?)\s+opened\.?$/i, title: "Opened", tone: "open" },
   { re: /^(.+?)\s+marked empty\.?$/i, title: "Marked empty", tone: "muted" },
@@ -121,14 +112,17 @@ function parseToastMessage(message: string): ParsedToast {
 function inferTone(message: string): ToastTone {
   if (/\bfrozen\b/i.test(message)) return "frozen";
   if (/\bsealed\b/i.test(message)) return "sealed";
-  if (/\b(opened|reopened|thawed|added|saved|restored|undone)\b/i.test(message)) return "open";
+  if (/\b(opened|reopened|added|saved|restored|undone)\b/i.test(message)) return "open";
   if (/\b(deleted|removed|marked empty)\b/i.test(message)) return "muted";
   return "default";
 }
 
 export function saveScroll() {
   try {
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path: location.pathname + location.search + location.hash, y: window.scrollY }));
+    sessionStorage.setItem(
+      SCROLL_KEY,
+      JSON.stringify({ path: location.pathname + location.search + location.hash, y: window.scrollY }),
+    );
   } catch {
     // ignore storage errors
   }
@@ -183,51 +177,51 @@ export function showToast(
     opts.duration ?? (opts.error ? 6500 : opts.undo ? Number.POSITIVE_INFINITY : opts.link ? 6000 : 4500);
   const persistent = duration === Number.POSITIVE_INFINITY;
 
-  const options: ExternalToast = {
-    duration,
-    description,
-    ...(persistent ? {} : { style: `--toast-duration: ${duration}ms;` }),
-  };
-
   const id = opts.id ?? (opts.undo ? `bag-${opts.undo.id}` : parsed.dedupeId);
-  if (id !== undefined) options.id = id;
 
+  let className: string | undefined;
+  let finalDescription = description;
   if (!opts.error) {
     const tone = opts.tone ?? parsed.tone ?? inferTone(message);
-    options.class = `offroast-toast-${tone}`;
-    if (opts.release) options.class += " offroast-toast-release";
-  } else if (!description) {
-    options.description = message;
+    className = `offroast-toast-${tone}`;
+    if (opts.release) className += " offroast-toast-release";
+  } else if (!finalDescription) {
+    finalDescription = message;
   }
   if (persistent) {
-    options.class = options.class ? `${options.class} offroast-toast-persistent` : "offroast-toast-persistent";
+    className = className ? `${className} offroast-toast-persistent` : "offroast-toast-persistent";
   }
 
+  let action: ToastAction | undefined;
   if (opts.undo) {
     const undoSpec = opts.undo;
-    options.action = {
+    action = {
       label: "Undo",
       onClick: () => {
         void (async () => {
-          const res = await runUndo(undoSpec, localToday());
-          if (res.error) {
-            showToast(res.error.message, { error: true });
-            return;
-          }
-          if (document.querySelector("[data-board]")) {
-            window.dispatchEvent(new CustomEvent("offroast:sync-board"));
-            showToast("Undone.");
-          } else {
-            reloadWithToast({ message: "Undone." });
+          try {
+            const res = await runUndo(undoSpec, localToday());
+            if (res.error) {
+              showToast(res.error.message, { error: true });
+              return;
+            }
+            if (document.querySelector("[data-board]")) {
+              window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+              showToast("Undone.");
+            } else {
+              reloadWithToast({ message: "Undone." });
+            }
+          } catch {
+            showToast(NETWORK_ERROR, { error: true });
           }
         })();
       },
     };
   } else if (opts.action) {
-    options.action = opts.action;
+    action = opts.action;
   } else if (opts.link) {
     const link = opts.link;
-    options.action = {
+    action = {
       label: link.label,
       onClick: () => {
         navigate(link.href);
@@ -235,11 +229,15 @@ export function showToast(
     };
   }
 
-  if (opts.error) {
-    return toast.error(description ? title : "Error", options);
-  }
-
-  return toast(title, options);
+  return pushToast({
+    id,
+    title: opts.error ? (description ? title : "Error") : title,
+    description: finalDescription,
+    error: opts.error,
+    className,
+    duration,
+    action,
+  });
 }
 
 export function flushQueuedToast() {
@@ -344,7 +342,7 @@ export function notifyIfUpdated(
     remember(!build.preview && seen && isNewerMinor(seen, current) ? seen : current);
     return noop;
   }
-  if (attempt < 3 && document.querySelector("[data-sonner-toast]")) {
+  if (attempt < 3 && hasVisibleToasts()) {
     let cancelNext = noop;
     const timer = setTimeout(() => {
       cancelNext = notifyIfUpdated(build, attempt + 1);
@@ -380,4 +378,23 @@ export function notifyIfUpdated(
     duration: 6000,
   });
   return noop;
+}
+
+/** Wires the persistent toast host, flushes any queued toast, and schedules the release check. */
+export function initToastHost(): () => void {
+  const unmount = mountToastHost();
+  restoreScroll();
+  flushQueuedToast();
+  let idle: number | undefined;
+  let cancel: (() => void) | undefined;
+  const timer = window.setTimeout(() => {
+    if (window.requestIdleCallback) idle = window.requestIdleCallback(() => (cancel = notifyIfUpdated()));
+    else cancel = notifyIfUpdated();
+  }, 3000);
+  return () => {
+    window.clearTimeout(timer);
+    if (idle !== undefined) window.cancelIdleCallback?.(idle);
+    cancel?.();
+    unmount();
+  };
 }

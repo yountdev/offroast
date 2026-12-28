@@ -94,7 +94,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function renderApp(createdAt: string, props: Record<string, unknown> = {}) {
+async function renderApp(createdAt: string, props: Record<string, unknown> = {}, request?: Request) {
   // A plain path, since tsc can't resolve .astro files.
   const path = "../../src/layouts/App.astro";
   const { default: App } = await import(/* @vite-ignore */ path);
@@ -102,6 +102,7 @@ async function renderApp(createdAt: string, props: Record<string, unknown> = {})
   container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
   return container.renderToString(App, {
     props,
+    request,
     locals: { session: { userId: 1, timeZone: "UTC", createdAt } } as never,
   });
 }
@@ -158,4 +159,30 @@ test("App.astro executes at most 1 db.batch round trip during both Rewind season
   expect(batchCalls).toBe(1);
   expect(unbatchedCalls).toBe(0);
   expect(offSeasonHtml).not.toContain("/rewind");
+});
+
+test("App.astro uses originPathname so Queue stays active when / is internally rewritten to /queue", async () => {
+  const rewritten = new Request("https://offroast.example/queue?view=frozen");
+  Reflect.set(rewritten, Symbol.for("astro.originPathname"), encodeURIComponent("/"));
+  const html = await renderApp("2026-12-23T10:00:00.000Z", { title: "Queue" }, rewritten);
+  const queueLinks = html.match(/<a[^>]+href="\/"[^>]*>/g) ?? [];
+  const activeQueueLinks = queueLinks.filter((tag) => tag.includes('aria-current="page"'));
+  expect(activeQueueLinks.length).toBeGreaterThanOrEqual(2);
+});
+
+test("App.astro hides TabBar, removes excess mobile main padding, and renders Back link on /add", async () => {
+  const addReq = new Request("https://offroast.example/add");
+  const addHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Add bag", back: true }, addReq);
+  expect(addHtml).not.toContain("data-tabbar");
+  expect(addHtml).toContain("data-back");
+  const addMain = /<main id="main-content"[^>]*>/.exec(addHtml)![0];
+  expect(addMain).toContain("pb-0");
+  expect(addMain).not.toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
+
+  const queueReq = new Request("https://offroast.example/");
+  const queueHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Queue" }, queueReq);
+  expect(queueHtml).toContain("data-tabbar");
+  expect(queueHtml).not.toContain("data-back");
+  const queueMain = /<main id="main-content"[^>]*>/.exec(queueHtml)![0];
+  expect(queueMain).toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
 });

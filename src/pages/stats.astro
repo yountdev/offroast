@@ -18,9 +18,17 @@ const data = await loadStats(env.DB, userId, todayIn(timeZone));
 
   document.addEventListener("astro:page-load", () => {
     if (!document.querySelector("[data-chart], [data-chart-view], [data-donut], a[data-jump]")) return;
-    initChart();
+    const cleanupChart = initChart();
     initChartViews();
     initSectionJumps();
-    document.addEventListener("astro:before-swap", initDonuts(), { once: true });
+    const cleanupDonuts = initDonuts();
+    document.addEventListener(
+      "astro:before-swap",
+      () => {
+        cleanupChart();
+        cleanupDonuts();
+      },
+      { once: true },
+    );
   });
 </script>

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { actions, demo, navigate } from "../../lib/client";
-  import { queueToast } from "../../lib/toast";
+  import { queueToast, showToast } from "../../lib/toast";
   import { tick, untrack } from "svelte";
-  import { toast } from "svelte-sonner";
   import { formatMoney } from "../../shared/cost";
   import { bagTitle } from "../../shared/bag-title";
   import { localToday } from "../../shared/dates";
@@ -94,7 +93,7 @@
             : currentPricing.subscriptions,
       };
     }
-    toast.success(`Added ${bagTitle(data, coffeeName)}. Ready for the next one.`);
+    showToast(`Added ${bagTitle(data, coffeeName)}. Ready for the next one.`);
     formVersion += 1;
     await tick();
     window.scrollTo?.({ top: 0 });
@@ -117,6 +116,7 @@
       lastRoastDate={currentLastRoastDate}
       {draftKey}
       sectionNav
+      dockBottom
       submitLabel="Add bag"
       adding
       cancelHref="/"

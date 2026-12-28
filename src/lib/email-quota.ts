@@ -15,8 +15,9 @@ const field = (name: string) => `json_extract(value, '$.${name}')`;
 // ?1 is always the current time.
 const RUNNING = `${field("resets_at")} > ?1`;
 const SENT = `CASE WHEN ${RUNNING} THEN ${field("sent")} ELSE 0 END`;
-/** The last quarter is for members. */
-const SIGNUP_SHARE = `CAST(${field("quota")} * 0.75 AS INTEGER)`;
+/** The part of the quota that anyone can use. The last quarter is for members. */
+export const OPEN_SHARE = 0.75;
+const SIGNUP_SHARE = `CAST(${field("quota")} * ${OPEN_SHARE} AS INTEGER)`;
 /** Cloudflare has turned an email away in this window. */
 const REFUSED = `(${RUNNING} AND coalesce(${field("refused")}, 0))`;
 const PAUSED = `(${REFUSED} OR ${SENT} >= ${SIGNUP_SHARE})`;
@@ -26,7 +27,7 @@ const SAME_WINDOW = `abs(julianday(${field("resets_at")}) - julianday(?5)) * 24 
 const iso = (time: number) => new Date(time).toISOString();
 
 /** Counts an email in the current window, or starts one. A single statement, so emails sent at once can't pass the limit together. */
-const count = async (db: D1Database, member: boolean, now: number) =>
+const count = async (db: D1Database, share: number | null, signup: boolean, now: number) =>
   db
     .prepare(
       `INSERT INTO settings (user_id, key, value)
@@ -36,22 +37,25 @@ const count = async (db: D1Database, member: boolean, now: number) =>
          '$.resets_at', CASE WHEN ${RUNNING} THEN ${field("resets_at")} WHEN ${field("unit")} = 'hour' THEN ?3 ELSE ?2 END,
          '$.exact', CASE WHEN ${RUNNING} THEN ${field("exact")} ELSE 0 END,
          '$.refused', ${REFUSED})
-       WHERE ?4 OR NOT ${PAUSED}
+       WHERE (?4 IS NULL OR ${SENT} < CAST(${field("quota")} * ?4 AS INTEGER)) AND NOT (?5 AND ${REFUSED})
        RETURNING ${field("resets_at")} AS resets_at`,
     )
-    .bind(iso(now), iso(now + 24 * HOUR), iso(now + HOUR), member ? 1 : 0)
+    .bind(iso(now), iso(now + 24 * HOUR), iso(now + HOUR), share, signup ? 1 : 0)
     .first<string>("resets_at");
 
-/** Never refuses. Returns the window the email counts in. */
-export const countMemberEmail = (db: D1Database, now = Date.now()) => count(db, true, now);
+/** Returns the window the email counts in, or null once `share` of the quota is used. Without a share it never refuses. */
+export const countMemberEmail = (db: D1Database, share: number | null, now = Date.now()) =>
+  count(db, share, false, now);
 
 /** Null once only the members' share is left. */
-export const claimSignupEmail = (db: D1Database, now = Date.now()) => count(db, false, now);
+export const claimSignupEmail = (db: D1Database, now = Date.now()) => count(db, OPEN_SHARE, true, now);
 
 /** Takes back an email that wasn't sent. */
 export const uncountEmail = (db: D1Database, window: string) =>
   db
-    .prepare(`UPDATE settings SET value = json_set(value, '$.sent', max(${field("sent")} - 1, 0)) WHERE user_id = 0 AND key = '${KEY}' AND ${field("resets_at")} = ?`)
+    .prepare(
+      `UPDATE settings SET value = json_set(value, '$.sent', max(${field("sent")} - 1, 0)) WHERE user_id = 0 AND key = '${KEY}' AND ${field("resets_at")} = ?`,
+    )
     .bind(window)
     .run();
 
@@ -67,12 +71,18 @@ export const markRefused = (db: D1Database, now = Date.now()) =>
 
 /** An email that went out shows there's room again. */
 export const clearRefused = async (db: D1Database) =>
-  db.prepare(`UPDATE settings SET value = json_set(value, '$.refused', 0) WHERE user_id = 0 AND key = '${KEY}' AND ${field("refused")}`).run();
+  db
+    .prepare(
+      `UPDATE settings SET value = json_set(value, '$.refused', 0) WHERE user_id = 0 AND key = '${KEY}' AND ${field("refused")}`,
+    )
+    .run();
 
 /** Cloudflare refused an email, and a check in the last two hours found no room. */
 export const stillRefused = async (db: D1Database, now = Date.now()) =>
   (await db
-    .prepare(`SELECT ${REFUSED} AND coalesce(${field("full_at")} > ?2, 0) AS refused FROM settings WHERE user_id = 0 AND key = '${KEY}'`)
+    .prepare(
+      `SELECT ${REFUSED} AND coalesce(${field("full_at")} > ?2, 0) AS refused FROM settings WHERE user_id = 0 AND key = '${KEY}'`,
+    )
     .bind(iso(now), iso(now - 2 * HOUR))
     .first<number>("refused")) === 1;
 
@@ -95,7 +105,15 @@ export async function saveEmailLimits(db: D1Database, { quota, usage }: EmailLim
          '$.resets_at', coalesce(?5, ${field("resets_at")}),
          '$.exact', CASE WHEN ?5 IS NULL THEN ${field("exact")} ELSE 1 END)`,
     )
-    .bind(iso(now), quota?.value ?? null, quota?.unit ?? null, usage?.sent ?? null, resets, room ? 1 : 0, full ? iso(now) : null)
+    .bind(
+      iso(now),
+      quota?.value ?? null,
+      quota?.unit ?? null,
+      usage?.sent ?? null,
+      resets,
+      room ? 1 : 0,
+      full ? iso(now) : null,
+    )
     .run();
   if (room) {
     await db.prepare("DELETE FROM settings WHERE user_id = 0 AND key = 'email_paused_until'").run();

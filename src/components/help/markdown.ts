@@ -2,7 +2,8 @@ import { AGTRON_RANGE, DEFAULT_REST_CONFIG, ROAST_LEVELS, ROAST_LEVEL_LABEL } fr
 import { helpSource } from "./render";
 import { HELP_TOPICS, type HelpTopic } from "./topics";
 
-const REST_BAR = "The rest bar is on each bag’s page. Its light section is Ready, its dark section is Peak, and the tick is today.";
+const REST_BAR =
+  "The rest bar is on each bag’s page. Its light section is Ready, its dark section is Peak, and the tick is today.";
 
 const restDefaults = () =>
   [

@@ -2,6 +2,7 @@ import { Encrypter } from "age-encryption";
 import type { WorkflowStep } from "cloudflare:workers";
 import { PURGED_PREFIX } from "../../src/lib/auth/purged";
 import { call, signIn } from "../../src/lib/b2";
+import { fetchOk } from "../../src/lib/fetch-timeout";
 import { tarWriter } from "./tar";
 
 export interface OffsiteEnv {
@@ -27,6 +28,7 @@ const MANIFEST_PREFIX = "offsite-manifests";
 const STATE_KEY = "offsite_copy";
 
 const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }, timeout: "5 minutes" } as const;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** One tar file's worth of photos: everything under `prefix` after `after`, up to and including `end`. */
 interface Piece {
@@ -60,7 +62,8 @@ export async function* listed(bucket: OffsiteEnv["PHOTOS"], prefix: string, star
 async function freshDump(env: OffsiteEnv, key: string, now: number) {
   const dump = await env.DUMPS.get(key);
   if (!dump) throw new Error(`${key} isn't in the bucket`);
-  if (now - dump.uploaded.getTime() > DAY) throw new Error(`${key} is more than a day old, so it can't be copied off-site`);
+  if (now - dump.uploaded.getTime() > DAY)
+    throw new Error(`${key} is more than a day old, so it can't be copied off-site`);
   return dump;
 }
 
@@ -74,7 +77,9 @@ async function wantedPhotos(dump: R2ObjectBody) {
     for (const [name] of line.matchAll(/(?:users\/\d+\/)?images\/bags\/[^']+/g)) names.add(name);
   };
   const decoder = new TextDecoder();
-  for await (const chunk of dump.body.pipeThrough(new DecompressionStream("gzip")) as unknown as AsyncIterable<Uint8Array>) {
+  for await (const chunk of dump.body.pipeThrough(
+    new DecompressionStream("gzip"),
+  ) as unknown as AsyncIterable<Uint8Array>) {
     const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
     start ||= lines[0]!.slice(0, 6);
     rest = lines.pop()!;
@@ -92,7 +97,13 @@ async function deletePieceManifests(bucket: R2Bucket, prefix: string, count: num
 }
 
 /** Checks the dump against the photos, and splits the photos into pieces that fit in memory. */
-export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), pieceBytes = PIECE_BYTES, day = new Date(now).toISOString().slice(0, 10)) {
+export async function planCopy(
+  env: OffsiteEnv,
+  key: string,
+  now = Date.now(),
+  pieceBytes = PIECE_BYTES,
+  day = new Date(now).toISOString().slice(0, 10),
+) {
   const dump = await freshDump(env, key, now);
   const { names: wanted, complete, tables } = await wantedPhotos(dump);
   if (!complete) throw new Error(`${key} doesn't look like a full dump`);
@@ -141,7 +152,9 @@ export async function planCopy(env: OffsiteEnv, key: string, now = Date.now(), p
   const manifestPrefix = `${MANIFEST_PREFIX}/${day}/${crypto.randomUUID()}/`;
   for (let i = 0; i < pieceWanted.length; i += 10) {
     await Promise.all(
-      pieceWanted.slice(i, i + 10).map((keys, offset) => env.DUMPS.put(`${manifestPrefix}${i + offset}.json`, JSON.stringify(keys))),
+      pieceWanted
+        .slice(i, i + 10)
+        .map((keys, offset) => env.DUMPS.put(`${manifestPrefix}${i + offset}.json`, JSON.stringify(keys))),
     );
   }
 
@@ -156,24 +169,45 @@ async function encrypt(recipient: string, data: Uint8Array) {
   return age.encrypt(data);
 }
 
-export async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: typeof fetch) {
+export async function upload(
+  env: OffsiteEnv,
+  name: string,
+  data: Uint8Array,
+  request: typeof fetch,
+  timeoutMs = UPLOAD_TIMEOUT_MS,
+) {
   const file = (await encrypt(env.OFFSITE_RECIPIENT, data)) as Uint8Array<ArrayBuffer>;
   const sha1 = hex(await crypto.subtle.digest("SHA-1", file));
-  const session = await signIn({ keyId: env.B2_UPLOAD_KEY_ID, key: env.B2_UPLOAD_KEY!, bucketId: env.B2_BUCKET_ID }, ["writeFiles"], request);
-  const target = await call<{ uploadUrl: string; authorizationToken: string }>(session, "b2_get_upload_url", { bucketId: env.B2_BUCKET_ID }, request);
-  const res = await request(target.uploadUrl, {
-    method: "POST",
-    headers: {
-      Authorization: target.authorizationToken,
-      "X-Bz-File-Name": name,
-      "Content-Type": "application/octet-stream",
-      "X-Bz-Content-Sha1": sha1,
+  const session = await signIn(
+    { keyId: env.B2_UPLOAD_KEY_ID, key: env.B2_UPLOAD_KEY!, bucketId: env.B2_BUCKET_ID },
+    ["writeFiles"],
+    request,
+  );
+  const target = await call<{ uploadUrl: string; authorizationToken: string }>(
+    session,
+    "b2_get_upload_url",
+    { bucketId: env.B2_BUCKET_ID },
+    request,
+  );
+  const res = await fetchOk(
+    target.uploadUrl,
+    {
+      method: "POST",
+      headers: {
+        Authorization: target.authorizationToken,
+        "X-Bz-File-Name": name,
+        "Content-Type": "application/octet-stream",
+        "X-Bz-Content-Sha1": sha1,
+      },
+      body: file,
+      timeoutMs,
+      request,
     },
-    body: file,
-  });
-  if (!res.ok) throw new Error(`Uploading ${name} returned HTTP ${res.status}`);
+    (status) => `Uploading ${name} returned HTTP ${status}`,
+  );
   const saved = (await res.json()) as { contentSha1?: string; contentLength?: number };
-  if (saved.contentSha1 !== sha1 || saved.contentLength !== file.length) throw new Error(`Backblaze saved ${name} incorrectly`);
+  if (saved.contentSha1 !== sha1 || saved.contentLength !== file.length)
+    throw new Error(`Backblaze saved ${name} incorrectly`);
   return { name: name.split("/").pop()!, bytes: file.length, sha256: hex(await crypto.subtle.digest("SHA-256", file)) };
 }
 
@@ -203,16 +237,28 @@ async function packPiece(bucket: OffsiteEnv["PHOTOS"], piece: Piece) {
 }
 
 const lastCopy = (db: D1Database) =>
-  db.prepare("SELECT json_extract(value, '$.month') AS month FROM settings WHERE user_id = 0 AND key = ?").bind(STATE_KEY).first<string>("month");
+  db
+    .prepare("SELECT json_extract(value, '$.month') AS month FROM settings WHERE user_id = 0 AND key = ?")
+    .bind(STATE_KEY)
+    .first<string>("month");
 
 /** Copies the night's dump and all photos to Backblaze, encrypted, on the first night each month that works. */
-export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do">, dumpKey: string, day: string, request: typeof fetch = fetch) {
+export async function copyOffsite(
+  env: OffsiteEnv,
+  step: Pick<WorkflowStep, "do">,
+  dumpKey: string,
+  day: string,
+  request: typeof fetch = fetch,
+) {
   const month = day.slice(0, 7);
   if (env.OFFSITE !== "1") return "off";
   if (!env.B2_UPLOAD_KEY) throw new Error("B2_UPLOAD_KEY isn't set");
-  if ((await step.do("Look up the last off-site copy", () => lastCopy(env.DB))) === month) return "already copied this month";
+  if ((await step.do("Look up the last off-site copy", () => lastCopy(env.DB))) === month)
+    return "already copied this month";
 
-  const plan = await step.do("Check the dump and photos", RETRIES, () => planCopy(env, dumpKey, Date.now(), PIECE_BYTES, day));
+  const plan = await step.do("Check the dump and photos", RETRIES, () =>
+    planCopy(env, dumpKey, Date.now(), PIECE_BYTES, day),
+  );
   const database = await step.do("Copy the database off-site", RETRIES, async () => {
     const dump = await freshDump(env, dumpKey, Date.now());
     return upload(env, `${day}/db.sql.gz.age`, new Uint8Array(await dump.arrayBuffer()), request);
@@ -267,7 +313,9 @@ export async function copyOffsite(env: OffsiteEnv, step: Pick<WorkflowStep, "do"
     await deletePieceManifests(env.DUMPS, plan.manifestPrefix, plan.pieces.length);
   });
   await step.do("Remember the off-site copy", RETRIES, async () => {
-    await env.DB.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+    await env.DB.prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
       .bind(STATE_KEY, JSON.stringify({ month, folder: day }))
       .run();
   });

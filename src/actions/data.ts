@@ -1,12 +1,13 @@
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import type { z } from "astro/zod";
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { asDbError, DbError } from "../lib/db/errors";
 import { dataContext } from "../lib/data-context";
 import { beforeWrite } from "../lib/limits";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "./definitions";
 
-const context = (ctx: ActionAPIContext) => dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone);
+const context = (ctx: ActionAPIContext) =>
+  dataContext(env, ctx.locals.session?.userId ?? 0, ctx.locals.session?.timeZone, waitUntil);
 
 async function run<T>(ctx: ActionAPIContext, writes: boolean, work: (data: DataContext) => Promise<T>) {
   try {
@@ -21,7 +22,10 @@ async function run<T>(ctx: ActionAPIContext, writes: boolean, work: (data: DataC
 }
 
 function action<S extends z.ZodType, R>({ input, handler, writes }: ActionDef<S, R>) {
-  return { input, handler: (value: z.output<S>, ctx: ActionAPIContext) => run(ctx, writes, (data) => handler(value, data)) };
+  return {
+    input,
+    handler: (value: z.output<S>, ctx: ActionAPIContext) => run(ctx, writes, (data) => handler(value, data)),
+  };
 }
 function query<R>({ handler, writes }: QueryDef<R>) {
   return defineAction({ handler: (_input, ctx) => run(ctx, writes, (data) => handler(undefined, data)) });
@@ -70,7 +74,9 @@ export const settings = {
 };
 export const pricing = {
   orders: query(definitions.pricing.orders),
+  ordersPage: defineAction(action(definitions.pricing.ordersPage)),
   getOrder: defineAction(action(definitions.pricing.getOrder)),
+  createOrder: defineAction(action(definitions.pricing.createOrder)),
   updateOrder: defineAction(action(definitions.pricing.updateOrder)),
   deleteOrder: defineAction(action(definitions.pricing.deleteOrder)),
   subscriptions: query(definitions.pricing.subscriptions),

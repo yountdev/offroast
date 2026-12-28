@@ -28,7 +28,13 @@ function header(path: string, size: number): Uint8Array {
   put(156, "0");
   put(257, "ustar\u000000");
   put(345, prefix);
-  put(148, `${octal(block.reduce((sum, byte) => sum + byte, 0), 6)}\0 `);
+  put(
+    148,
+    `${octal(
+      block.reduce((sum, byte) => sum + byte, 0),
+      6,
+    )}\0 `,
+  );
   return block;
 }
 
@@ -38,7 +44,8 @@ export function tarWriter(sizes: number[]) {
   let offset = 0;
   return {
     add(name: string, data: Uint8Array) {
-      if (offset + entrySize(data.length) + 2 * BLOCK > out.length) throw new Error("A photo changed while it was being copied");
+      if (offset + entrySize(data.length) + 2 * BLOCK > out.length)
+        throw new Error("A photo changed while it was being copied");
       out.set(header(name, data.length), offset);
       out.set(data, offset + BLOCK);
       offset += entrySize(data.length);

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import { tick, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
   import { spellingKey } from "../../shared/starter-options";
   import { dropSpot, move, type Box, type DropSpot } from "./reorder";
@@ -44,12 +46,55 @@
     });
   });
 
+  interface IndexedOption {
+    option: PickerOption;
+    lower: string;
+    key: string;
+  }
+
+  interface SearchItem {
+    name: string;
+    tone: string | null | undefined;
+    isNew: boolean;
+  }
+
+  interface SearchResult {
+    items: SearchItem[];
+    totalMatches: number;
+    truncated: boolean;
+    alreadyChosen: boolean;
+  }
+
+  const EMPTY_SEARCH: SearchResult = {
+    items: [],
+    totalMatches: 0,
+    truncated: false,
+    alreadyChosen: false,
+  };
+
   const chosen = $derived(multiple ? (value as string[]) : []);
+  const indexedOptions = $derived<IndexedOption[]>(
+    options.map((option) => ({
+      option,
+      lower: lc(option.name),
+      key: option.suggested ? spellingKey(option.name) : "",
+    })),
+  );
+  const optionByLower = $derived.by(() => {
+    const map = new Map<string, PickerOption>();
+    for (const entry of indexedOptions) {
+      if (!map.has(entry.lower)) map.set(entry.lower, entry.option);
+    }
+    return map;
+  });
+  const taken = $derived(new Set(chosen.map(lc)));
+  const takenKeys = $derived(new Set(chosen.map(spellingKey)));
+
   const toneOf = (name: string) => {
-    const option = options.find((o) => lc(o.name) === lc(name));
+    const option = optionByLower.get(lc(name));
     return (option ? option.tone : toneForNew?.(name)) ?? null;
   };
-  const isKnown = (name: string) => options.some((o) => lc(o.name) === lc(name));
+  const isKnown = (name: string) => optionByLower.has(lc(name));
 
   const casingHints = $derived.by(() => {
     if (!casing) return [];
@@ -65,6 +110,15 @@
       .filter((h): h is { name: string; suggested: string; committed: boolean } => Boolean(h));
   });
 
+  const casingAnnouncement = $derived.by(() => {
+    if (!casing || casingHints.length === 0) return "";
+    if (casingHints.length === 1) {
+      const style = casing === "title" ? "Title Case" : "Sentence case";
+      return `Usually ${style}: ${casingHints[0]!.suggested}`;
+    }
+    return `${casingHints.length} casing suggestions`;
+  });
+
   function applySuggestion(name: string, suggested: string, committed: boolean) {
     if (committed) {
       if (multiple) value = chosen.map((c) => (c === name ? suggested : c));
@@ -78,26 +132,33 @@
     input.focus();
   }
 
-  const search = $derived.by(() => {
-    const q = lc(query.trim());
-    const taken = new Set(chosen.map(lc));
-    const takenKeys = new Set(chosen.map(spellingKey));
-    const key = spellingKey(q);
-    const isTaken = (o: PickerOption) => (o.suggested ? takenKeys.has(spellingKey(o.name)) : taken.has(lc(o.name)));
-    const matches = (o: PickerOption) => !q || lc(o.name).includes(q) || (Boolean(o.suggested && key) && spellingKey(o.name).includes(key));
-    // An exact match leads, then the person's own entries, then suggestions.
-    const rank = (o: PickerOption) => (q && lc(o.name) === q ? 0 : (o.suggested ? 3 : 1) + (lc(o.name).startsWith(q) ? 0 : 1));
-    const matched = options.filter((o) => !isTaken(o) && matches(o)).sort((a, b) => rank(a) - rank(b));
-    const found = matched.slice(0, 40).map((o) => ({ name: o.name, tone: o.tone, isNew: false }));
+  const search = $derived.by<SearchResult>(() => {
+    if (!open) return EMPTY_SEARCH;
     const typed = query.trim();
-    const alreadyChosen = multiple && Boolean(typed) && taken.has(lc(typed));
-    const known = options.some((o) => lc(o.name) === lc(typed)) || taken.has(lc(typed));
+    const q = lc(typed);
+    const key = q ? spellingKey(q) : "";
+    const matched: { option: PickerOption; rank: number }[] = [];
+    for (const entry of indexedOptions) {
+      const { option, lower } = entry;
+      const isTaken = option.suggested ? takenKeys.has(entry.key) : taken.has(lower);
+      if (isTaken) continue;
+      const matches = !q || lower.includes(q) || (Boolean(option.suggested && key) && entry.key.includes(key));
+      if (!matches) continue;
+      // An exact match leads, then the person's own entries, then suggestions.
+      const rank = q && lower === q ? 0 : (option.suggested ? 3 : 1) + (lower.startsWith(q) ? 0 : 1);
+      matched.push({ option, rank });
+    }
+    matched.sort((a, b) => a.rank - b.rank);
+    const found: SearchItem[] = matched.slice(0, 40).map(({ option }) => ({ name: option.name, tone: option.tone, isNew: false }));
+    const alreadyChosen = multiple && Boolean(typed) && taken.has(q);
+    const known = optionByLower.has(q) || taken.has(q);
     const items = typed && !known ? [...found, { name: typed, tone: null, isNew: true }] : found;
     return { items, totalMatches: matched.length, truncated: matched.length > 40, alreadyChosen };
   });
   const items = $derived(search.items);
 
   $effect(() => {
+    if (!open) return;
     if (active >= items.length) active = Math.max(0, items.length - 1);
   });
 
@@ -107,13 +168,13 @@
   });
 
   function canonical(name: string) {
-    return options.find((o) => lc(o.name) === lc(name))?.name ?? name.trim();
+    return optionByLower.get(lc(name))?.name ?? name.trim();
   }
 
   function choose(name: string) {
     const picked = canonical(name);
     if (multiple) {
-      if (!chosen.some((c) => lc(c) === lc(picked))) value = [...chosen, picked];
+      if (!taken.has(lc(picked))) value = [...chosen, picked];
       query = "";
       active = 0;
       input.focus();
@@ -256,20 +317,18 @@
   }
 
   /** Stops the page scrolling under a dragged note. Svelte's own touch listeners are passive and can't. */
-  function holdStill(node: HTMLElement) {
+  const holdStill: Attachment<HTMLElement> = (node) => {
     const stop = (event: Event) => {
       if (drag) event.preventDefault();
     };
     node.addEventListener("touchmove", stop, { passive: false });
     node.addEventListener("contextmenu", stop);
-    return {
-      destroy() {
-        clearTimeout(press?.hold);
-        node.removeEventListener("touchmove", stop);
-        node.removeEventListener("contextmenu", stop);
-      },
+    return () => {
+      clearTimeout(press?.hold);
+      node.removeEventListener("touchmove", stop);
+      node.removeEventListener("contextmenu", stop);
     };
-  }
+  };
 
   function commitTyped() {
     const typed = query.trim();
@@ -336,7 +395,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     bind:this={field}
-    use:holdStill
+    {@attach holdStill}
     class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
     onclick={(e) => {
       if (e.target === e.currentTarget) input?.focus();
@@ -344,8 +403,8 @@
   >
     {#if multiple}
       {#each chosen as name, i (name)}
-        {@const tone = colored ? toneOf(name) : null}
-        {@const held = drag?.name === name}
+        {const tone = $derived(colored ? toneOf(name) : null)}
+        {const held = $derived(drag?.name === name)}
         <span
           bind:this={chips[i]}
           class={`${tone ? `chip tone-${tone}` : "chip chip-plain bg-surface"} relative ${held ? "z-10 shadow-float" : ""} ${selected === name ? "outline-2 outline-offset-1 outline-ink has-[[aria-pressed]:focus-visible]:outline-accent" : ""}`}
@@ -463,8 +522,9 @@
     </div>
   {/if}
   {#if ordered}<p class="sr-only" role="status">{announcement}</p>{/if}
+  {#if casing}<LiveStatus message={casingAnnouncement} visibility="sr-only" debounce={250} />{/if}
   {#if casingHints.length}
-    <div class="grid gap-1 font-ui text-label text-muted" role="status">
+    <div class="grid gap-1 font-ui text-label text-muted">
       {#each casingHints as hint (hint.name)}
         <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>

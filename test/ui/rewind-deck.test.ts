@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import { buildRewind } from "../../src/lib/rewind";
-import { FAMILY_TONE } from "../../src/lib/ui";
+import { FAMILY_LABEL, FAMILY_TONE } from "../../src/lib/ui";
 import { setKeyboardShortcutsEnabled } from "../../src/lib/shortcuts";
 import { FAMILIES, type Family } from "../../src/shared/enums";
 
@@ -200,7 +200,7 @@ describe("RewindDeck", () => {
     expect(screen.getByText(/Sey led your rotation/)).toBeTruthy();
 
     await user.click(screen.getByRole("switch", { name: "All cards" }));
-    expect(screen.getByText("Your 2026 in coffee")).toBeTruthy();
+    expect(screen.getByText("Your 2026 in coffee, itemized")).toBeTruthy();
     expect(screen.getByText(/single bag/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save receipt" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "All cards" }).getAttribute("aria-checked")).toBe("true");
@@ -237,6 +237,94 @@ describe("RewindDeck", () => {
     expect(firstRowChildren[0].textContent).toBe("Cups a day");
     expect(firstRowChildren[1].textContent).toMatch(/^~/);
     expect(firstRowChildren[2].textContent).toBe("At 15g a cup");
+  });
+
+  it("renders the Step 5 persona header inline with a dominant-family chip and right-aligned flavor counts", () => {
+    window.history.replaceState(null, "", "/?slide=flavors");
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    const { container, unmount } = render(RewindDeck, { props: { report } });
+
+    const personaHeading = screen.getByRole("heading", { name: report.persona.title });
+    const personaHeader = personaHeading.parentElement;
+    expect(personaHeader).toBeTruthy();
+    expect(personaHeader?.classList.contains("border-b")).toBe(true);
+    expect(personaHeader?.classList.contains("border-line")).toBe(true);
+    expect(personaHeader?.classList.contains("pb-5")).toBe(true);
+    expect(personaHeader?.classList.contains("border")).toBe(false);
+    expect(personaHeader?.classList.contains("rounded-md")).toBe(false);
+    expect(personaHeader?.classList.contains("border-l-[3px]")).toBe(false);
+    expect(personaHeader?.classList.contains("border-l-tone-bar")).toBe(false);
+    expect(personaHeader?.classList.contains("bg-tone-bg")).toBe(false);
+    expect(personaHeader?.classList.contains("text-tone-fg")).toBe(false);
+    expect(personaHeading.classList.contains("text-ink")).toBe(true);
+    expect(personaHeader?.querySelector("p")?.classList.contains("text-muted")).toBe(true);
+
+    const dominant = report.persona.dominantFamily;
+    expect(dominant).toBeTruthy();
+    if (!dominant) throw new Error("Expected dominantFamily to be set");
+    const personaChip = personaHeader?.querySelector<HTMLElement>(".chip");
+    expect(personaChip).toBeTruthy();
+    expect(personaChip?.textContent?.trim()).toBe(FAMILY_LABEL[dominant]);
+    expect(personaChip?.classList.contains(`tone-${FAMILY_TONE[dominant]}`)).toBe(true);
+
+    const familyGroup = container.querySelector<HTMLElement>('[role="group"][aria-label="Flavor families"]');
+    expect(familyGroup).toBeTruthy();
+    expect(familyGroup?.classList.contains("grid-cols-[max-content_1fr]")).toBe(true);
+    const familyButtons = [...(familyGroup?.querySelectorAll("button") ?? [])];
+    expect(familyButtons.length).toBeGreaterThan(0);
+    for (const btn of familyButtons) {
+      expect(btn.classList.contains("col-span-2")).toBe(true);
+      expect(btn.classList.contains("grid-cols-subgrid")).toBe(true);
+      const bar = btn.querySelector<HTMLElement>(".rewind-bar-x");
+      expect(bar).toBeTruthy();
+      expect(bar?.classList.contains("block")).toBe(true);
+      const track = bar?.parentElement;
+      expect(track?.classList.contains("flex-1")).toBe(true);
+      expect(track?.classList.contains("min-w-0")).toBe(true);
+      const count = track?.nextElementSibling;
+      expect(count?.classList.contains("tabular-nums")).toBe(true);
+      expect(count?.classList.contains("text-right")).toBe(true);
+    }
+
+    unmount();
+
+    window.history.replaceState(null, "", "/?slide=flavors");
+    const noDominantReport = {
+      ...report,
+      persona: { ...report.persona, dominantFamily: null },
+    };
+    render(RewindDeck, { props: { report: noDominantReport } });
+    const neutralHeader = screen.getByRole("heading", { name: noDominantReport.persona.title }).parentElement;
+    expect(neutralHeader?.classList.contains("border-b")).toBe(true);
+    expect(neutralHeader?.classList.contains("border-line")).toBe(true);
+    expect(neutralHeader?.querySelector(".chip")).toBeNull();
+    expect(neutralHeader?.classList.contains("border-l-tone-bar")).toBe(false);
+    expect(neutralHeader?.classList.contains("bg-tone-bg")).toBe(false);
+  });
+
+  it("renders the Step 9 receipt heading in one rewind-heading and vertically centers pace rows", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    const { container } = render(RewindDeck, { props: { report } });
+
+    await user.keyboard("{End}");
+
+    const heading = screen.getByRole("heading", { name: "Your 2026 in coffee, itemized" });
+    expect(heading.classList.contains("rewind-heading")).toBe(true);
+    expect(heading.classList.contains("rewind-mono")).toBe(false);
+    expect(heading.classList.contains("text-rewind-stat")).toBe(false);
+    expect(container.querySelector(".rewind-mono")).toBeNull();
+
+    const dl = screen.getByText("Cups a day").closest("dl");
+    expect(dl).toBeTruthy();
+    for (const row of [...(dl?.children ?? [])]) {
+      expect(row.classList.contains("items-center")).toBe(true);
+      expect(row.classList.contains("items-baseline")).toBe(false);
+      expect(row.classList.contains("min-h-[4.75rem]")).toBe(true);
+      const value = row.children[1];
+      expect(value.classList.contains("tabular-nums")).toBe(true);
+    }
   });
 
   it("derives month button accessible names from DOM content without aria-label", async () => {
@@ -316,10 +404,18 @@ describe("RewindDeck", () => {
 it("puts the flavor bar and its list in family order, however many bags each has", () => {
   const [a, b] = sampleBags();
   const note = (id: number, family: Family) => ({ id, name: `Note ${id}`, family });
-  const bags = [{ ...a, tasting_notes: FAMILIES.map((f, i) => note(i + 1, f)).reverse() }, { ...b, tasting_notes: [note(FAMILIES.length, "brown"), note(FAMILIES.indexOf("sweet") + 1, "sweet")] }];
+  const bags = [
+    { ...a, tasting_notes: FAMILIES.map((f, i) => note(i + 1, f)).reverse() },
+    { ...b, tasting_notes: [note(FAMILIES.length, "brown"), note(FAMILIES.indexOf("sweet") + 1, "sweet")] },
+  ];
   const { container } = render(RewindDeck, { props: { report: buildRewind(bags, 2026, 200, 2026) } });
-  const order = (group: Element) => [...group.querySelectorAll("button")].map((el) => FAMILIES.find((f) => el.className.split(" ").includes(`tone-${FAMILY_TONE[f]}`)));
-  const groups = [...container.querySelectorAll('.rewind-bar-x, [aria-label="Flavor families"]')].map(order).filter((g) => g.length);
+  const order = (group: Element) =>
+    [...group.querySelectorAll("button")].map((el) =>
+      FAMILIES.find((f) => el.className.split(" ").includes(`tone-${FAMILY_TONE[f]}`)),
+    );
+  const groups = [...container.querySelectorAll('.rewind-bar-x, [aria-label="Flavor families"]')]
+    .map(order)
+    .filter((g) => g.length);
   expect(groups.length).toBeGreaterThanOrEqual(2);
   for (const group of groups) expect(group).toEqual([...FAMILIES]);
 });

@@ -30,8 +30,16 @@ function setUp(built: boolean, vars: object) {
   Object.assign(env, vars);
 }
 
-async function visit(path: string, init?: RequestInit, routePattern = "", render = async () => new Response("Rendered")) {
-  const context = createContext({ request: new Request(new URL(path, "https://pr-7.beta.example"), init), defaultLocale: "" });
+async function visit(
+  path: string,
+  init?: RequestInit,
+  routePattern = "",
+  render = async () => new Response("Rendered"),
+) {
+  const context = createContext({
+    request: new Request(new URL(path, "https://pr-7.beta.example"), init),
+    defaultLocale: "",
+  });
   Object.defineProperty(context, "routePattern", { value: routePattern });
   const next = vi.fn(render);
   const response = (await onRequest(context, next)) as Response;
@@ -41,7 +49,10 @@ async function visit(path: string, init?: RequestInit, routePattern = "", render
 const ANA = "00000000-0000-4000-8000-00000000000a";
 const BEN = "00000000-0000-4000-8000-00000000000b";
 const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const asMember = (init: RequestInit = {}, visitor = ANA) => ({ ...init, headers: { Cookie: `${MEMBER_COOKIE}=${visitor}` } });
+const asMember = (init: RequestInit = {}, visitor = ANA) => ({
+  ...init,
+  headers: { Cookie: `${MEMBER_COOKIE}=${visitor}` },
+});
 
 beforeEach(() => {
   prepare.mockClear();
@@ -49,12 +60,25 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const PAGES = ["/", "/login", "/login/email?link=code", "/signup?signups=invite", "/help", "/help/freezing", "/changelog", "/privacy", "/terms", "/r/reddit"];
+const PAGES = [
+  "/",
+  "/login",
+  "/login/email?link=code",
+  "/signup?signups=invite",
+  "/signup/email?link=error",
+  "/help",
+  "/help/freezing",
+  "/changelog",
+  "/privacy",
+  "/terms",
+  "/r/reddit",
+];
 
 test.each(PAGES)("a preview renders %s without a database, and stays out of search", async (path) => {
   setUp(true, { PREVIEW: "1" });
   const { context, next, response } = await visit(path, { headers: { Cookie: `${SESSION_COOKIE}=token` } });
   expect(next).toHaveBeenCalledOnce();
+  expect(next).toHaveBeenCalledWith();
   expect(context.locals.session).toBeNull();
   expect(context.locals.preview).toBeDefined();
   expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
@@ -62,7 +86,15 @@ test.each(PAGES)("a preview renders %s without a database, and stays out of sear
 
 test("a preview never runs an action, API call or form", async () => {
   setUp(true, { PREVIEW: "1" });
-  for (const path of ["/_actions/auth.requestEmailLink", "/_actions/auth.signInOptions/", "/api/v1/bags", "/api/export", "/login/email", "/login?_action=auth.signIn", "/"]) {
+  for (const path of [
+    "/_actions/auth.requestEmailLink",
+    "/_actions/auth.signInOptions/",
+    "/api/v1/bags",
+    "/api/export",
+    "/login/email",
+    "/login?_action=auth.signIn",
+    "/",
+  ]) {
     const { next, response } = await visit(path, { method: "POST" });
     expect(next, path).not.toHaveBeenCalled();
     expect(response.status, path).toBe(403);
@@ -75,12 +107,24 @@ test("any link into the app opens it as the sample member, on sample data", asyn
   for (const path of ["/?member", "/settings", "/settings/account", "/bags/1", "/board"]) {
     const { context, next, response } = await visit(path);
     expect(next, path).toHaveBeenCalledOnce();
+    if (path === "/?member") {
+      expect(next).toHaveBeenCalledWith(new URL("https://pr-7.beta.example/queue?member"));
+    } else {
+      expect(next, path).toHaveBeenCalledWith();
+    }
     expect(context.locals.session, path).toMatchObject({ userId: OWNER_ID, timeZone: "America/New_York" });
     expect(context.cookies.get(MEMBER_COOKIE)?.value, path).toMatch(RANDOM_ID);
     expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex, nofollow");
   }
+  const { next: filteredNext } = await visit("/?view=frozen", asMember());
+  expect(filteredNext).toHaveBeenCalledWith(new URL("https://pr-7.beta.example/queue?view=frozen"));
+  const { next: queueNext, response: queueResponse } = await visit("/queue", asMember(), "/queue");
+  expect(queueResponse.status).toBe(404);
+  expect(queueNext).not.toHaveBeenCalled();
   const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
-  expect(await DB.prepare("SELECT COUNT(*) AS n FROM bags WHERE user_id = ?").bind(OWNER_ID).first<number>("n")).toBeGreaterThan(50);
+  expect(
+    await DB.prepare("SELECT COUNT(*) AS n FROM bags WHERE user_id = ?").bind(OWNER_ID).first<number>("n"),
+  ).toBeGreaterThan(50);
   expect(env).not.toHaveProperty("DB");
   expect((await visit("/nothing-here", {}, "/404")).response.status).toBe(404);
 });
@@ -88,8 +132,19 @@ test("any link into the app opens it as the sample member, on sample data", asyn
 test("the sample member can change bags and settings, but not sign-in, email or the account", async () => {
   setUp(true, { PREVIEW: "1" });
   const post = (path: string) => visit(path, asMember({ method: "POST" }));
-  for (const name of ["bags.create", "options.merge", "settings.update", "pricing.getOrder", "account.setTimeZone"]) expect((await post(`/_actions/${name}`)).next, name).toHaveBeenCalledOnce();
-  const blocked = ["/_actions/auth.requestEmailLink", "/_actions/auth.signInOptions", "/_actions/account.delete", "/_actions/account.requestEmailChange", "/_actions/bags.create/x", "/api/bags/1/image", "/api/v1/bags", "/login/email", "/settings/account?_action=account.delete"];
+  for (const name of ["bags.create", "options.merge", "settings.update", "pricing.getOrder", "account.setTimeZone"])
+    expect((await post(`/_actions/${name}`)).next, name).toHaveBeenCalledOnce();
+  const blocked = [
+    "/_actions/auth.requestEmailLink",
+    "/_actions/auth.signInOptions",
+    "/_actions/account.delete",
+    "/_actions/account.requestEmailChange",
+    "/_actions/bags.create/x",
+    "/api/bags/1/image",
+    "/api/v1/bags",
+    "/login/email",
+    "/settings/account?_action=account.delete",
+  ];
   for (const path of blocked) {
     const { next, response } = await post(path);
     expect([next.mock.calls.length, response.status], path).toEqual([0, 403]);
@@ -109,7 +164,10 @@ test("every group of actions works for the sample member, or is left off on purp
   expect(groups.filter((name) => !LEFT_OFF.includes(name)).sort()).toEqual(Object.keys(definitions).sort());
   for (const [group, actions] of Object.entries(definitions)) {
     for (const name of Object.keys(actions)) {
-      expect((await visit(`/_actions/${group}.${name}`, asMember({ method: "POST" }))).next, `${group}.${name}`).toHaveBeenCalledOnce();
+      expect(
+        (await visit(`/_actions/${group}.${name}`, asMember({ method: "POST" }))).next,
+        `${group}.${name}`,
+      ).toHaveBeenCalledOnce();
     }
   }
 });
@@ -136,7 +194,9 @@ test("each visitor has their own copy of the bags", async () => {
 
 test("every first visit gets a different ID", async () => {
   setUp(true, { PREVIEW: "1" });
-  const ids = await Promise.all([1, 2, 3].map(async () => (await visit("/settings")).context.cookies.get(MEMBER_COOKIE)?.value));
+  const ids = await Promise.all(
+    [1, 2, 3].map(async () => (await visit("/settings")).context.cookies.get(MEMBER_COOKIE)?.value),
+  );
   expect(new Set(ids).size).toBe(3);
 });
 
@@ -167,13 +227,15 @@ function slowVisit(n: number) {
   const done = visit("/", asMember({}, visitor(n)), "", async () => {
     const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
     started();
-    return new Response(new ReadableStream({
-      async start(body) {
-        await finished;
-        body.enqueue(new TextEncoder().encode(`Bag: ${await nameOf(DB)}`));
-        body.close();
-      },
-    }));
+    return new Response(
+      new ReadableStream({
+        async start(body) {
+          await finished;
+          body.enqueue(new TextEncoder().encode(`Bag: ${await nameOf(DB)}`));
+          body.close();
+        },
+      }),
+    );
   });
   return { reading, finish, done };
 }
@@ -182,7 +244,8 @@ test("a copy isn't dropped while a page is still reading it, however many visito
   setUp(true, { PREVIEW: "1" });
   const slow = slowVisit(100);
   await slow.reading;
-  for (let n = 0; n < MAX_COPIES * 2; n++) expect((await visit("/", asMember({}, visitor(n)))).response.status).toBe(200);
+  for (let n = 0; n < MAX_COPIES * 2; n++)
+    expect((await visit("/", asMember({}, visitor(n)))).response.status).toBe(200);
   slow.finish();
   expect(await (await slow.done).response.text()).toMatch(/^Bag: .+/);
 });
@@ -195,7 +258,9 @@ test("when every copy is in use, a new visitor is asked to wait", async () => {
   expect([response.status, next.mock.calls.length]).toEqual([503, 0]);
   expect(await response.text()).toContain("This preview is busy");
 
-  slow.forEach((page) => page.finish());
+  slow.forEach((page) => {
+    page.finish();
+  });
   for (const page of slow) expect((await page.done).response.status).toBe(200);
   expect((await visit("/", asMember({}, visitor(100)))).response.status).toBe(200);
 });
@@ -209,7 +274,9 @@ test("requests that never finish don't hold their copies forever", async () => {
     expect((await visit("/", asMember({}, visitor(100)))).response.status).toBe(200);
   } finally {
     now.mockRestore();
-    stuck.slice(1).forEach((page) => page.finish());
+    stuck.slice(1).forEach((page) => {
+      page.finish();
+    });
     await Promise.all(stuck.slice(1).map((page) => page.done));
   }
 });
@@ -217,7 +284,9 @@ test("requests that never finish don't hold their copies forever", async () => {
 test("a copy can only grow so far", async () => {
   setUp(true, { PREVIEW: "1" });
   const db = await bagsOf(ANA);
-  await expect(db.prepare("UPDATE bags SET name = ? WHERE id = 1").bind("x".repeat(4_000_000)).run()).rejects.toThrow(/full/);
+  await expect(db.prepare("UPDATE bags SET name = ? WHERE id = 1").bind("x".repeat(4_000_000)).run()).rejects.toThrow(
+    /full/,
+  );
 });
 
 test("plain pages in a preview say so", async () => {
@@ -226,7 +295,10 @@ test("plain pages in a preview say so", async () => {
   vi.resetModules();
   const { onRequest: start } = await import("../src/middleware");
   const text = async (path: string, method: string, routePattern = "") => {
-    const context = createContext({ request: new Request(new URL(path, "https://pr-7.beta.example"), { method }), defaultLocale: "" });
+    const context = createContext({
+      request: new Request(new URL(path, "https://pr-7.beta.example"), { method }),
+      defaultLocale: "",
+    });
     Object.defineProperty(context, "routePattern", { value: routePattern });
     return ((await start(context, async () => new Response())) as Response).text();
   };
@@ -254,6 +326,7 @@ test("the address picks what a preview shows, and anything else gets the default
   expect(state("signups=closed").signups).toBe("closed");
   expect(state("signups=paused")).toMatchObject({ signups: "open", paused: true });
   expect(state("link=sign-in&new")).toMatchObject({ emailLink: "sign-in", newAccount: true });
+  expect(state("link=error")).toMatchObject({ emailLink: "error", newAccount: false });
   expect(state("signups=x&link=x")).toEqual(state(""));
   setUp(true, { PREVIEW: "1" });
   expect(await pageMode((await visit("/?signups=invite")).context.request, undefined as never)).toBe("invite");
@@ -294,7 +367,15 @@ test("the flag does nothing in a normal build, even without a database", async (
 
 test("only the exact flag, without a database, is a preview", () => {
   expect(isPreview({ PREVIEW: "1" })).toBe(true);
-  for (const vars of [{}, { PREVIEW: "0" }, { PREVIEW: "true" }, { PREVIEW: "1", DB: undefined }, { PREVIEW: "1", BACKUPS: {} }, { PREVIEW: "1", EMAIL: {} }]) expect(isPreview(vars)).toBe(false);
+  for (const vars of [
+    {},
+    { PREVIEW: "0" },
+    { PREVIEW: "true" },
+    { PREVIEW: "1", DB: undefined },
+    { PREVIEW: "1", BACKUPS: {} },
+    { PREVIEW: "1", EMAIL: {} },
+  ])
+    expect(isPreview(vars)).toBe(false);
 });
 
 test("the live site's config has no preview flag, and previews get nothing but the flag", () => {
@@ -305,14 +386,23 @@ test("the live site's config has no preview flag, and previews get nothing but t
   expect(appConfig().triggers.map((trigger) => trigger.schedule)).toEqual(["0 8 * * *", "0 * * * *"]);
 });
 
-test("the check job inspects the live build", () => {
-  expect(readFileSync(".github/workflows/deploy.yml", "utf8")).toMatch(/- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n\n  deploy:/);
+test("the verify job inspects the live build", () => {
+  expect(readFileSync(".github/workflows/ci.yml", "utf8")).toMatch(
+    /- run: npm run build\n +- run: node scripts\/check-live-build\.mjs\n/,
+  );
 });
 
-test("only the preview job builds a preview", () => {
-  const [others, preview] = readFileSync(".github/workflows/deploy.yml", "utf8").split(/^  preview:$/m);
-  expect(others).toContain("  deploy:\n");
-  expect(others).not.toContain("PREVIEW");
-  expect(preview).toContain('PREVIEW_PR="$PR"');
-  expect(preview).not.toMatch(/^  \w+:$/m);
+test("only the preview workflow builds a preview", () => {
+  const workflow = (name: string) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
+  for (const name of ["ci", "deploy", "preview-cleanup"]) expect(workflow(name)).not.toContain("PREVIEW");
+  expect(workflow("preview")).toContain('PREVIEW_PR="$PR"');
+  expect(workflow("deploy")).not.toContain("pull_request");
+});
+
+test("preview jobs only run for pull requests with the preview label", () => {
+  for (const name of ["preview", "preview-cleanup"]) {
+    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^    if: .*/gm) ?? [];
+    expect(conditions).toHaveLength(1);
+    expect(conditions[0]).toContain("'preview'");
+  }
 });

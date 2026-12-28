@@ -46,9 +46,9 @@ describe("module graph", () => {
   });
 
   it("ignores URLs outside /_astro/ even when self is true", () => {
-    expect(preloadTags(graph, ["https://elsewhere.example/Login.js", '/_astro/"bad".js', "/_astro/ok.js"], new Set())).toBe(
-      '<link rel="modulepreload" href="/_astro/ok.js" fetchpriority="low">',
-    );
+    expect(
+      preloadTags(graph, ["https://elsewhere.example/Login.js", '/_astro/"bad".js', "/_astro/ok.js"], new Set()),
+    ).toBe('<link rel="modulepreload" href="/_astro/ok.js" fetchpriority="low">');
   });
 });
 

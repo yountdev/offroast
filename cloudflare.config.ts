@@ -25,6 +25,7 @@ const productionEnv = {
   EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["coffee@example.com"] }),
   SIGN_IN_LIMITER: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
   EMAIL_LIMITER: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
+  VERIFY_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 30, period: 60 } }),
   ASSETS: bindings.assets(),
 };
 
@@ -50,11 +51,10 @@ export default defineConfig(({ isPreview, mode }) => ({
     entrypoint: "./src/worker.ts",
     workersDev: false,
     previewUrls: false,
-    domains: [
-      "coffee.example.com",
-      { hostname: "beta.coffee.example.com", production: false, previews: true },
-    ],
-    triggers: isPreview ? [] : [triggers.scheduled({ schedule: "0 8 * * *" }), triggers.scheduled({ schedule: "0 * * * *" })],
+    domains: ["coffee.example.com", { hostname: "beta.coffee.example.com", production: false, previews: true }],
+    triggers: isPreview
+      ? []
+      : [triggers.scheduled({ schedule: "0 8 * * *" }), triggers.scheduled({ schedule: "0 * * * *" })],
     // Stops a runaway request. Real ones stay under 150 ms, and the nightly job grows with the number of accounts.
     limits: { cpuMs: 5000 },
     // Sign-in and invite links carry their codes in the query string.

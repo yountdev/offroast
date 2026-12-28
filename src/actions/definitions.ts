@@ -1,7 +1,16 @@
 // The data actions, written once against a plain database and image store. The server wraps them in
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
-import { createBag, deleteFreeze, editFreeze, freezeBag, getBag, listBags, thawBag, updateBag } from "../lib/db/bags";
+import {
+  createBag,
+  deleteFreeze,
+  editFreeze,
+  freezeBag,
+  getBag,
+  listBags,
+  thawBag,
+  updateBagForAction,
+} from "../lib/db/bags";
 import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
 import { badRequest, notFound } from "../lib/db/errors";
@@ -9,11 +18,13 @@ import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from 
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
 import {
+  createOrder,
   createSubscription,
   deleteOrder,
   deleteSubscription,
   getOrder,
   listOrders,
+  listOrdersPage,
   listSubscriptions,
   updateOrder,
   updateSubscription,
@@ -29,6 +40,8 @@ import {
   mergeUndo,
   noteBody,
   optionTable,
+  orderCreate,
+  ordersPageInput,
   orderUpdate,
   subscriptionFields,
   subscriptionUpdate,
@@ -39,11 +52,29 @@ import {
 
 export type ImageResult = { ok: true; key: string } | { ok: false; reason: string };
 
+export interface ScrapeGuard {
+  productUrl: string | null;
+  imageKey: string | null;
+}
+
 /** Where bag photos live: R2 on the server, IndexedDB in the demo. */
 export interface ImageStore {
-  scrape(db: D1Database, userId: number, bagId: number, productUrl: string, oldKey?: string | null): Promise<ImageResult>;
+  scrape(
+    db: D1Database,
+    userId: number,
+    bagId: number,
+    productUrl: string,
+    oldKey?: string | null,
+    guard?: ScrapeGuard,
+  ): Promise<ImageResult>;
   listUrls(productUrl: string): Promise<{ ok: true; urls: string[] } | { ok: false; reason: string }>;
-  storeFromUrl(db: D1Database, userId: number, bagId: number, imageUrl: string, oldKey: string | null): Promise<ImageResult>;
+  storeFromUrl(
+    db: D1Database,
+    userId: number,
+    bagId: number,
+    imageUrl: string,
+    oldKey: string | null,
+  ): Promise<ImageResult>;
   remove(db: D1Database, userId: number, bagId: number, oldKey: string | null): Promise<void>;
 }
 
@@ -53,6 +84,8 @@ export interface DataContext {
   images: ImageStore;
   /** Today for requests that don't send one. */
   today: () => string;
+  /** Runs work after the response is sent (the Worker's waitUntil). */
+  defer?: (work: Promise<unknown>) => void;
 }
 
 export interface ActionDef<S extends z.ZodType, R> {
@@ -67,9 +100,21 @@ export interface QueryDef<R> {
   handler: (input: undefined, ctx: DataContext) => Promise<R>;
 }
 
-const action = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({ writes: true, input, handler });
-const read = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({ writes: false, input, handler });
-const query = <R>(handler: (ctx: DataContext) => Promise<R>, writes = false): QueryDef<R> => ({ writes, input: undefined, handler: (_, ctx) => handler(ctx) });
+const action = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({
+  writes: true,
+  input,
+  handler,
+});
+const read = <S extends z.ZodType, R>(input: S, handler: ActionDef<S, R>["handler"]): ActionDef<S, R> => ({
+  writes: false,
+  input,
+  handler,
+});
+const query = <R>(handler: (ctx: DataContext) => Promise<R>, writes = false): QueryDef<R> => ({
+  writes,
+  input: undefined,
+  handler: (_, ctx) => handler(ctx),
+});
 
 const byId = z.object({ id });
 const byIdOnDay = z.object({ id, today: isoDate.optional() });
@@ -86,7 +131,10 @@ async function imageRow(db: D1Database, userId: number, bagId: number) {
 
 async function requireNameWhenEnabled(db: D1Database, userId: number, name: string) {
   if (name.trim()) return;
-  const row = await db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId).first<{ value: string }>();
+  const row = await db
+    .prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'")
+    .bind(userId)
+    .first<{ value: string }>();
   if ((row?.value ?? "1") === "1") throw badRequest("Give the bag a name.");
 }
 
@@ -97,24 +145,36 @@ export const bags = {
     await requireNameWhenEnabled(ctx.db, ctx.userId, bag.name);
     const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
     if (created.product_url) {
-      const res = await ctx.images.scrape(ctx.db, ctx.userId, created.id, created.product_url).catch(() => null);
-      if (res?.ok) return { ...created, image_key: res.key };
+      const work = ctx.images
+        .scrape(ctx.db, ctx.userId, created.id, created.product_url, null, {
+          productUrl: created.product_url,
+          imageKey: created.image_key,
+        })
+        .catch(() => null);
+      if (ctx.defer) {
+        ctx.defer(work);
+      } else {
+        const res = await work;
+        if (res?.ok) return { ...created, image_key: res.key };
+      }
     }
     return created;
   }),
   update: action(bagUpdate, async ({ today, ...patch }, ctx) => {
-    const before =
-      patch.product_url !== undefined
-        ? await ctx.db
-            .prepare("SELECT product_url, image_key FROM bags WHERE user_id = ? AND id = ?")
-            .bind(ctx.userId, patch.id)
-            .first<{ product_url: string | null; image_key: string | null }>()
-        : null;
-    if (patch.name !== undefined) await requireNameWhenEnabled(ctx.db, ctx.userId, patch.name);
-    const updated = await updateBag(ctx.db, ctx.userId, patch, today ?? ctx.today());
-    if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before?.product_url) {
-      const res = await ctx.images.scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before?.image_key).catch(() => null);
-      if (res?.ok) return { ...updated, image_key: res.key };
+    const { bag: updated, before } = await updateBagForAction(ctx.db, ctx.userId, patch, today ?? ctx.today());
+    if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before.product_url) {
+      const work = ctx.images
+        .scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before.image_key, {
+          productUrl: updated.product_url,
+          imageKey: updated.image_key,
+        })
+        .catch(() => null);
+      if (ctx.defer) {
+        ctx.defer(work);
+      } else {
+        const res = await work;
+        if (res?.ok) return { ...updated, image_key: res.key };
+      }
     }
     return updated;
   }),
@@ -125,12 +185,15 @@ export const bags = {
     if (!res.ok) throw badRequest(res.reason);
     return { urls: res.urls };
   }),
-  setImageFromUrl: action(z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }), async ({ id, imageUrl }, ctx) => {
-    const row = await imageRow(ctx.db, ctx.userId, id);
-    const res = await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key);
-    if (!res.ok) throw badRequest(res.reason);
-    return { image_key: res.key };
-  }),
+  setImageFromUrl: action(
+    z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }),
+    async ({ id, imageUrl }, ctx) => {
+      const row = await imageRow(ctx.db, ctx.userId, id);
+      const res = await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key);
+      if (!res.ok) throw badRequest(res.reason);
+      return { image_key: res.key };
+    },
+  ),
   refreshImage: action(byId, async ({ id }, ctx) => {
     const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
@@ -155,14 +218,21 @@ export const bags = {
   freeze: action(byIdOnDay.extend({ mode: z.enum(["bag", "doses"]).optional() }), ({ id, today, mode }, ctx) =>
     freezeBag(ctx.db, ctx.userId, id, today ?? ctx.today(), mode),
   ),
-  thaw: action(byIdOnDay, ({ id, today }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
-  editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) => editFreeze(ctx.db, ctx.userId, freeze, today ?? ctx.today())),
+  thaw: action(
+    byIdOnDay.extend({ state: z.enum(["sealed", "open", "empty"]).optional() }),
+    ({ id, today, state }, ctx) => thawBag(ctx.db, ctx.userId, id, today ?? ctx.today(), state),
+  ),
+  editFreeze: action(freezeEdit, ({ today, ...freeze }, ctx) =>
+    editFreeze(ctx.db, ctx.userId, freeze, today ?? ctx.today()),
+  ),
   deleteFreeze: action(byIdOnDay, ({ id, today }, ctx) => deleteFreeze(ctx.db, ctx.userId, id, today ?? ctx.today())),
 };
 
 export const notes = {
   list: read(z.object({ bag_id: id }), ({ bag_id }, ctx) => listNotes(ctx.db, ctx.userId, bag_id)),
-  add: action(z.object({ bag_id: id, body: noteBody }), ({ bag_id, body }, ctx) => addNote(ctx.db, ctx.userId, bag_id, body)),
+  add: action(z.object({ bag_id: id, body: noteBody }), ({ bag_id, body }, ctx) =>
+    addNote(ctx.db, ctx.userId, bag_id, body),
+  ),
   update: action(z.object({ id, body: noteBody }), ({ id, body }, ctx) => updateNote(ctx.db, ctx.userId, id, body)),
   delete: action(byId, async ({ id }, ctx) => {
     await deleteNote(ctx.db, ctx.userId, id);
@@ -212,11 +282,13 @@ export const settings = {
 
 export const pricing = {
   orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
+  ordersPage: read(ordersPageInput, (input, ctx) => listOrdersPage(ctx.db, ctx.userId, input)),
   getOrder: read(byId, async ({ id }, ctx) => {
     const order = await getOrder(ctx.db, ctx.userId, id);
     if (!order) throw notFound("Order");
     return order;
   }),
+  createOrder: action(orderCreate, (input, ctx) => createOrder(ctx.db, ctx.userId, input)),
   updateOrder: action(orderUpdate, async (patch, ctx) => {
     await updateOrder(ctx.db, ctx.userId, patch);
     return { ok: true };

@@ -1,3 +1,10 @@
+<script module lang="ts">
+  export function revokeScreenImage({ view, data }: { view: string; data: object }) {
+    if ((view === "Bag" || view === "Edit bag") && "imgSrc" in data && typeof data.imgSrc === "string" && data.imgSrc.startsWith("blob:"))
+      URL.revokeObjectURL(data.imgSrc);
+  }
+</script>
+
 <script lang="ts">
   import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
@@ -5,7 +12,6 @@
   import { pageMotion } from "../lib/motion";
   import { initBagRowTags } from "../scripts/bag-row-tags";
   import { onMount, tick } from "svelte";
-  import { toast } from "svelte-sonner";
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
@@ -13,14 +19,13 @@
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
-  import { flushQueuedToast, restoreScroll } from "../lib/toast";
+  import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
-  import ToastHost from "../components/ToastHost.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
-  import { MAIN_CLASS } from "../components/nav/links";
+  import { hidesTabBar, mainClass } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
@@ -84,6 +89,7 @@
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
   );
   const navPath = $derived(screenData?.path ?? currentPath());
+  const hideTabBar = $derived(hidesTabBar(navPath));
   $effect(() => {
     if (screenData) setKeyboardShortcutsEnabled(screenData.settings.keyboard_shortcuts_enabled);
   });
@@ -96,8 +102,8 @@
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
     const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
+    const chart = view === "Stats" ? mods.chart!.initChart() : undefined;
     if (view === "Stats") {
-      mods.chart!.initChart();
       mods.chartView!.initChartViews();
       mods.chart!.initSectionJumps();
     }
@@ -105,10 +111,33 @@
       cleanup?.();
       history?.();
       donuts?.();
+      chart?.();
     };
   }
   function updateTitle(view: string) {
     document.title = view + (preview ? ` / PR #${preview.pr}` : " / Off Roast demo");
+  }
+  async function syncBanner() {
+    if (preview || !store) return;
+    const banner = document.querySelector<HTMLElement>("[data-demo-banner]");
+    if (!banner) return;
+    const count =
+      (await store.db
+        .prepare(
+          "SELECT count(*) AS n FROM bags b WHERE NOT EXISTS (SELECT 1 FROM sample_bags s WHERE s.id = b.id AND s.created_at = b.created_at)",
+        )
+        .first<number>("n")) ?? 0;
+    const hasAdded = count > 0;
+    banner.toggleAttribute("data-has-added", hasAdded);
+    const privacy = banner.querySelector<HTMLElement>("[data-demo-privacy]");
+    if (privacy) privacy.hidden = hasAdded;
+    const counter = banner.querySelector<HTMLElement>("[data-demo-added-count]");
+    if (counter) {
+      counter.hidden = !hasAdded;
+      counter.textContent = `${count} ${count === 1 ? "bag" : "bags"} added`;
+    }
+    const signup = banner.querySelector<HTMLAnchorElement>("[data-demo-signup]");
+    if (signup) signup.textContent = hasAdded ? "Keep your bags" : "Create account";
   }
   async function render(scroll = false) {
     const request = ++version;
@@ -116,11 +145,11 @@
       const next = await load(store);
       await need(modulesFor(next));
       if (request !== version) return;
+      await syncBanner();
       const swap = async () => {
         dispose();
         previewing = false;
-        if (screenData?.page.view === "Bag" && screenData.page.data.imgSrc?.startsWith("blob:"))
-          URL.revokeObjectURL(screenData.page.data.imgSrc);
+        if (screenData) revokeScreenImage(screenData.page);
         screenData = next;
         updateTitle(next.page.view);
         await tick();
@@ -174,6 +203,7 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
+    const disposeToasts = initToastHost();
     const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
     resetButton.addEventListener("click", restart);
     resetButton.disabled = false;
@@ -211,6 +241,7 @@
     return () => {
       dispose();
       disposeNav();
+      disposeToasts();
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
@@ -221,7 +252,7 @@
     try {
       if (store) await store.restart();
       else await reset();
-      toast.dismiss();
+      dismissToasts();
       localStorage.removeItem("demo:notes-by-family");
       for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
       history.replaceState(null, "", "/demo");
@@ -236,23 +267,23 @@
   }
 </script>
 
-<AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
-<main bind:this={mainEl} id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
+<AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
+<main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData.page}
-      {@const page = screenData.page}
+      {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
-      {:else if page.view === "Board"}{@const Board = mods.Board!.default}<Board data={page.data} />
-      {:else if page.view === "History"}{@const History = mods.History!.default}<History data={page.data} search={screenData.search} />
-      {:else if page.view === "Stats"}{@const Stats = mods.Stats!.default}<Stats data={page.data} />
-      {:else if page.view === "Bag"}{@const Detail = mods.Detail!.default}<Detail data={page.data} />
-      {:else if page.view === "Edit bag"}{@const EditBag = mods.EditBag!.default}{@const { bag, lists, settings: _, ...rest } = page.data}
+      {:else if page.view === "Board"}{const Board = $derived(mods.Board!.default)}<Board data={page.data} />
+      {:else if page.view === "History"}{const History = $derived(mods.History!.default)}<History data={page.data} search={screenData.search} />
+      {:else if page.view === "Stats"}{const Stats = $derived(mods.Stats!.default)}<Stats data={page.data} />
+      {:else if page.view === "Bag"}{const Detail = $derived(mods.Detail!.default)}<Detail data={page.data} />
+      {:else if page.view === "Edit bag"}{const EditBag = $derived(mods.EditBag!.default)}{const { bag, lists, settings: _, ...rest } = $derived(page.data)}
         {#if bag && lists}<EditBag {bag} {lists} {...rest} />{:else}<div class="page-head"><h1 class="page-title">Bag not found</h1></div>{/if}
-      {:else if page.view === "Order"}{@const OrderPage = mods.OrderPage!.default}<OrderPage {...page.data} today={screenData.today} />
-      {:else if page.view === "Add a bag"}{@const AddBag = mods.AddBag!.default}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
-        <AddBag lists={page.lists} today={screenData.today} lastRoastDate={page.lastRoastDate} pricing={page.pricing} agtron={screenData.settings.agtron_enabled} coffeeName={screenData.settings.coffee_name_enabled} rest={page.rest} fromOrder={page.fromOrder} roaster={page.roaster} />
-      {:else if page.view === "Rewind"}{@const RewindDeck = mods.RewindDeck!.default}
+      {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} today={screenData.today} />
+      {:else if page.view === "Add a bag"}{const AddBag = $derived(mods.AddBag!.default)}{const { settings: _, ...rest } = $derived(page.data)}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
+        <AddBag {...rest} />
+      {:else if page.view === "Rewind"}{const RewindDeck = $derived(mods.RewindDeck!.default)}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
         <div class="page-head"><h1 class="page-title">Settings</h1></div>
@@ -260,16 +291,16 @@
           <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
           <div class="min-w-0">
             {#if page.list}
-              {@const meta = LIST_PAGES[page.list]}
-              {@const TagManager = mods.TagManager!.default}
+              {const meta = $derived(LIST_PAGES[page.list])}
+              {const TagManager = $derived(mods.TagManager!.default)}
               <section class="settings-section">
                 <h2>{meta.label}</h2>
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{@const PricesSettings = mods.PricesSettings!.default}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} />
-            {:else if screenData.path === "/settings/rest"}{@const RestWindowSettings = mods.RestWindowSettings!.default}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}{@const General = mods.General!.default}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} />
+            {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
+            {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>
         </div>
       {/if}
@@ -277,5 +308,9 @@
   {:else}<p role="status">Opening the demo…</p>{/if}
 </main>
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
-<TabBar path={navPath} />
-<ToastHost />
+{#if !hideTabBar}<TabBar path={navPath} />{/if}
+<section aria-label="Notifications" data-toast-host>
+  <div data-toast-live="polite" role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+  <div data-toast-live="assertive" role="alert" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
+  <ol data-toast-list></ol>
+</section>

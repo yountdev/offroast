@@ -19,7 +19,12 @@ export function moduleClosure(graph: ModuleGraph, url: string): string[] {
 }
 
 /** `<link rel="modulepreload">` tags for modules this page hasn't preloaded yet. A `<script>` already loads itself, so it passes `self: false`. */
-export function preloadTags(graph: ModuleGraph, urls: (string | null)[], seen: Set<string>, { self = true } = {}): string {
+export function preloadTags(
+  graph: ModuleGraph,
+  urls: (string | null)[],
+  seen: Set<string>,
+  { self = true } = {},
+): string {
   let html = "";
   for (const url of urls) {
     if (!url || !ASSET_URL.test(url)) continue;

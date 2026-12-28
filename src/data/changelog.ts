@@ -6,7 +6,7 @@ export interface ChangelogHighlight {
 }
 
 /** Links that open without an account. Everything else leads signed-out visitors to sign-in. */
-export const opensSignedOut = (href: string) => /^\/(?:help|demo|changelog|privacy|terms)(?:[/#?]|$)/.test(href);
+export const opensSignedOut = (href: string) => /^\/(?:help|demo|signup|changelog|privacy|terms)(?:[/#?]|$)/.test(href);
 
 export interface ChangelogEntry {
   /** Stable identifier (YYYY-MM-DD or YYYY-MM-DD-slug), newest first. */
@@ -22,6 +22,35 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: "2026-12-27",
+    date: "2026-12-27",
+    title: "Off Roast is open to everyone",
+    highlights: [
+      {
+        lead: "Create an account",
+        body: "Sign up with your email address. You can keep the bags you added in the demo now or import them later from Account settings.",
+        href: "/signup",
+        linkLabel: "Sign up",
+      },
+      {
+        lead: "History shows 50 bags per page",
+        body: "Search and filters still cover your whole collection.",
+        href: "/all",
+        linkLabel: "Open History",
+      },
+      {
+        lead: "Open matching bags from Stats",
+        body: "Select a chart row, slice or tasting note to see those bags in History.",
+        href: "/stats",
+        linkLabel: "Open Stats",
+      },
+    ],
+    improvements: [
+      "If you track prices, you can add and filter orders, and attach or unlink bags from an order.",
+      "Settings and orders ask before you lose unsaved changes.",
+    ],
+  },
   {
     id: "2026-12-26",
     date: "2026-12-26",
@@ -40,7 +69,9 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Keyboard settings",
       },
     ],
-    improvements: ["Off Roast is easier to use with a keyboard or screen reader. Focus stays where you expect after you edit or remove something, and updates are read aloud."],
+    improvements: [
+      "Off Roast is easier to use with a keyboard or screen reader. Focus stays where you expect after you edit or remove something, and updates are read aloud.",
+    ],
   },
   {
     id: "2026-12-25",
@@ -130,7 +161,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         linkLabel: "Open Prices",
       },
     ],
-    improvements: ["The Board now shows only the bags you still have. Finished bags are in History.", "Removing a passkey now signs out your other devices."],
+    improvements: [
+      "The Board now shows only the bags you still have. Finished bags are in History.",
+      "Removing a passkey now signs out your other devices.",
+    ],
   },
   {
     id: "2026-12-20-demo",
@@ -196,9 +230,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Adding a bag now offers a one-tap preset for your most recently entered roast date, speeding up multi-bag orders.",
       },
     ],
-    improvements: [
-      "Yearly Rewind stays hidden until your oldest roasted bag is over a month old.",
-    ],
+    improvements: ["Yearly Rewind stays hidden until your oldest roasted bag is over a month old."],
   },
   {
     id: "2026-12-15",

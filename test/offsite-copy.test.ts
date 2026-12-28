@@ -46,17 +46,28 @@ beforeEach(async () => {
 
 const sha1 = (data: Uint8Array) => createHash("sha1").update(data).digest("hex");
 
-function backblaze({ capabilities = ["writeFiles"], buckets = [{ id: "bucket" }] as { id: string }[] | null, broken = "none", answer = {} as object } = {}) {
+function backblaze({
+  capabilities = ["writeFiles"],
+  buckets = [{ id: "bucket" }] as { id: string }[] | null,
+  broken = "none",
+  answer = {} as object,
+} = {}) {
   const files = new Map<string, Uint8Array>();
   const request = vi.fn(async (url: string, init: RequestInit) => {
     const headers = init.headers as Record<string, string>;
     if (url.endsWith("/b2_authorize_account")) {
-      if (headers.Authorization !== `Basic ${btoa("id:secret")}`) return Response.json({ code: "bad_auth_token" }, { status: 401 });
-      return Response.json({ authorizationToken: "session", apiInfo: { storageApi: { apiUrl: "https://b2.test", allowed: { capabilities, buckets } } } });
+      if (headers.Authorization !== `Basic ${btoa("id:secret")}`)
+        return Response.json({ code: "bad_auth_token" }, { status: 401 });
+      return Response.json({
+        authorizationToken: "session",
+        apiInfo: { storageApi: { apiUrl: "https://b2.test", allowed: { capabilities, buckets } } },
+      });
     }
-    if (url === "https://b2.test/b2api/v4/b2_get_upload_url") return Response.json({ uploadUrl: "https://pod.test/up", authorizationToken: "upload" });
+    if (url === "https://b2.test/b2api/v4/b2_get_upload_url")
+      return Response.json({ uploadUrl: "https://pod.test/up", authorizationToken: "upload" });
     const name = headers["X-Bz-File-Name"]!;
-    if (url !== "https://pod.test/up" || name.includes(broken)) return Response.json({ code: "service_unavailable" }, { status: 503 });
+    if (url !== "https://pod.test/up" || name.includes(broken))
+      return Response.json({ code: "service_unavailable" }, { status: 503 });
     const data = init.body as Uint8Array;
     if (headers["X-Bz-Content-Sha1"] !== sha1(data)) return Response.json({ code: "bad_request" }, { status: 400 });
     files.set(name, data);
@@ -71,7 +82,12 @@ const dumps = (sql = dumpOf(PHOTOS), uploaded = new Date()) => {
   return {
     head: async () => ({}),
     get: async (key: string) => {
-      if (key === KEY) return { uploaded, body: new Response(compressed).body, arrayBuffer: async () => new Uint8Array(compressed).buffer };
+      if (key === KEY)
+        return {
+          uploaded,
+          body: new Response(compressed).body,
+          arrayBuffer: async () => new Uint8Array(compressed).buffer,
+        };
       const value = objects.get(key);
       if (value === undefined) return null;
       return {
@@ -89,7 +105,9 @@ const dumps = (sql = dumpOf(PHOTOS), uploaded = new Date()) => {
       for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);
     },
     list: async (options?: { prefix?: string }) => ({
-      objects: [...objects.keys()].filter((key) => !options?.prefix || key.startsWith(options.prefix)).map((key) => ({ key })),
+      objects: [...objects.keys()]
+        .filter((key) => !options?.prefix || key.startsWith(options.prefix))
+        .map((key) => ({ key })),
       truncated: false,
     }),
   } as unknown as R2Bucket;
@@ -110,7 +128,9 @@ const env = (extra: Partial<OffsiteEnv> = {}): OffsiteEnv => ({
 /** Runs each step once, and keeps what Cloudflare would store about it. */
 function steps() {
   const results: Record<string, unknown> = {};
-  const step = { do: async (name: string, ...rest: unknown[]) => (results[name] = await (rest.at(-1) as () => unknown)()) };
+  const step = {
+    do: async (name: string, ...rest: unknown[]) => (results[name] = await (rest.at(-1) as () => unknown)()),
+  };
   return { results, step: step as never };
 }
 const copy = (from: OffsiteEnv, request: typeof fetch, day = DAY) => copyOffsite(from, steps().step, KEY, day, request);
@@ -125,7 +145,10 @@ function untar(archive: Uint8Array): Record<string, string> {
   const dir = mkdtempSync(join(tmpdir(), "offsite-"));
   try {
     writeFileSync(join(dir, "a.tar"), archive);
-    const names = execFileSync("tar", ["-tf", "a.tar"], { cwd: dir, encoding: "utf8" }).trim().split("\n").filter(Boolean);
+    const names = execFileSync("tar", ["-tf", "a.tar"], { cwd: dir, encoding: "utf8" })
+      .trim()
+      .split("\n")
+      .filter(Boolean);
     execFileSync("tar", ["-xf", "a.tar"], { cwd: dir });
     return Object.fromEntries(names.map((name) => [name, readFileSync(join(dir, name), "utf8")]));
   } finally {
@@ -137,14 +160,31 @@ test("copies the database, photos and purge list so they can be opened again", a
   const { files, request } = backblaze();
   const uploaded = new Date(Date.now() - 60_000);
   expect(await copy(env({ DUMPS: dumps(undefined, uploaded) }), request)).toBe("copied 3 photos in 4 files");
-  expect([...files.keys()]).toEqual(["db.sql.gz", "photos-001.tar", "photos-002.tar", "photos-003.tar", "manifest.json"].map((name) => `${DAY}/${name}.age`));
+  const keys = [...files.keys()];
+  expect(keys[0]).toBe(`${DAY}/db.sql.gz.age`);
+  expect(keys.slice(1, -1).sort()).toEqual(["001", "002", "003"].map((part) => `${DAY}/photos-${part}.tar.age`));
+  expect(keys.at(-1)).toBe(`${DAY}/manifest.json.age`);
 
   expect(gunzipSync(await open(files.get(`${DAY}/db.sql.gz.age`)!)).toString()).toBe(dumpOf(PHOTOS));
-  const opened = Object.assign({}, ...(await Promise.all([1, 2, 3].map(async (i) => untar(await open(files.get(`${DAY}/photos-00${i}.tar.age`)!))))));
-  expect(opened).toEqual({ ...Object.fromEntries(PHOTOS.map((name) => [name, `photo ${name}`])), [PURGED]: "2026-12-30" });
+  const opened = Object.assign(
+    {},
+    ...(await Promise.all([1, 2, 3].map(async (i) => untar(await open(files.get(`${DAY}/photos-00${i}.tar.age`)!))))),
+  );
+  expect(opened).toEqual({
+    ...Object.fromEntries(PHOTOS.map((name) => [name, `photo ${name}`])),
+    [PURGED]: "2026-12-30",
+  });
 
   const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
-  expect(manifest).toMatchObject({ version: 1, dump: KEY, saved: uploaded.toISOString(), tables: 10, photos: 3, missing: 0, purged: 1 });
+  expect(manifest).toMatchObject({
+    version: 1,
+    dump: KEY,
+    saved: uploaded.toISOString(),
+    tables: 10,
+    photos: 3,
+    missing: 0,
+    purged: 1,
+  });
   for (const { name, bytes, sha256 } of manifest.files) {
     const data = files.get(`${DAY}/${name}`)!;
     expect([data.length, createHash("sha256").update(data).digest("hex")]).toEqual([bytes, sha256]);
@@ -171,18 +211,22 @@ test("an unfinished copy has no manifest and is made again the next night", asyn
 
 test("does nothing while it's off", async () => {
   const { request } = backblaze();
-  for (const OFFSITE of [undefined, "", "0"]) expect(await copy(env({ OFFSITE, B2_UPLOAD_KEY: undefined }), request)).toBe("off");
+  for (const OFFSITE of [undefined, "", "0"])
+    expect(await copy(env({ OFFSITE, B2_UPLOAD_KEY: undefined }), request)).toBe("off");
   expect(request).not.toHaveBeenCalled();
 });
 
 test("refuses a dump that's old, missing, cut short or without its photos", async () => {
   const { files, request } = backblaze();
-  const refuse = async (sql: string | undefined, message: string, uploaded?: Date) => expect(copy(env({ DUMPS: dumps(sql, uploaded) }), request)).rejects.toThrow(message);
+  const refuse = async (sql: string | undefined, message: string, uploaded?: Date) =>
+    expect(copy(env({ DUMPS: dumps(sql, uploaded) }), request)).rejects.toThrow(message);
   await refuse(undefined, "more than a day old", new Date(Date.now() - 25 * 3_600_000));
   await refuse("<html>", "doesn't look like a full dump");
   await refuse("PRAGMA x;\nCREATE TABLE a (id);\n", "doesn't look like a full dump");
   await refuse(dumpOf([...PHOTOS, "images/bags/gone.webp"]), "1 of the dump's 4 photos are missing");
-  await expect(copyOffsite(env(), steps().step, "daily/2027-01-05.sql.gz", DAY, request)).rejects.toThrow("isn't in the bucket");
+  await expect(copyOffsite(env(), steps().step, "daily/2027-01-05.sql.gz", DAY, request)).rejects.toThrow(
+    "isn't in the bucket",
+  );
   expect(files.size).toBe(0);
 });
 
@@ -204,7 +248,8 @@ test("refuses a key that can do more than upload, or reach other buckets", async
 test("refuses to encrypt with anything but a post-quantum key", async () => {
   const { files, request } = backblaze();
   const old = await identityToRecipient(await generateX25519Identity());
-  for (const OFFSITE_RECIPIENT of ["", old]) await expect(copy(env({ OFFSITE_RECIPIENT }), request)).rejects.toThrow("post-quantum");
+  for (const OFFSITE_RECIPIENT of ["", old])
+    await expect(copy(env({ OFFSITE_RECIPIENT }), request)).rejects.toThrow("post-quantum");
   expect(files.size).toBe(0);
 });
 
@@ -212,7 +257,11 @@ test("checks the dump's age again just before uploading it", async () => {
   const { files, request } = backblaze();
   let reads = 0;
   const base = dumps();
-  const DUMPS = { ...base, get: (key: string) => (key === KEY ? dumps(undefined, new Date(Date.now() - (reads++ ? 25 : 1) * 3_600_000)).get(key) : base.get(key)) } as unknown as R2Bucket;
+  const DUMPS = {
+    ...base,
+    get: (key: string) =>
+      key === KEY ? dumps(undefined, new Date(Date.now() - (reads++ ? 25 : 1) * 3_600_000)).get(key) : base.get(key),
+  } as unknown as R2Bucket;
   await expect(copy(env({ DUMPS }), request)).rejects.toThrow("more than a day old");
   expect(reads).toBe(2);
   expect(files.size).toBe(0);
@@ -251,9 +300,15 @@ test("counts a missing photo that sorts after every piece", async () => {
 
 test("a photo deleted while its piece is being packed is counted too", async () => {
   const { files, request } = backblaze();
-  const PHOTOS_BUCKET = { ...env().PHOTOS, get: (async (key: string) => (key === PHOTOS[1] ? null : d1.bucket.get(key))) as unknown as R2Bucket["get"] };
+  const PHOTOS_BUCKET = {
+    ...env().PHOTOS,
+    get: (async (key: string) => (key === PHOTOS[1] ? null : d1.bucket.get(key))) as unknown as R2Bucket["get"],
+  };
   await copy(env({ PHOTOS: PHOTOS_BUCKET }), request);
-  expect(JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString())).toMatchObject({ photos: 2, missing: 1 });
+  expect(JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString())).toMatchObject({
+    photos: 2,
+    missing: 1,
+  });
 });
 
 test("pieces stay small enough for a Worker, with the largest photos the app takes", async () => {
@@ -282,7 +337,9 @@ test("stores no photo names or secrets in the workflow's history", async () => {
 });
 
 test("the photo bucket is never written to", () => {
-  const code = ["index", "offsite", "removals"].map((file) => readFileSync(`workers/backup/${file}.ts`, "utf8")).join("\n");
+  const code = ["index", "offsite", "removals"]
+    .map((file) => readFileSync(`workers/backup/${file}.ts`, "utf8"))
+    .join("\n");
   expect(code).toContain("PHOTOS");
   expect(code).not.toMatch(/PHOTOS\.(?!list|get)\w+/);
 });
@@ -300,7 +357,8 @@ test("everything is filled in while it's on", () => {
   const value = text;
   if (value(app, "OFFSITE") !== "1") return;
   expect(value(app, "B2_BUCKET_ID")).toMatch(/^[0-9a-f]{24}$/);
-  for (const id of [value(app, "B2_CHECK_KEY_ID"), value(backup, "B2_UPLOAD_KEY_ID")]) expect(id).toMatch(/^[0-9A-Za-z]{25}$/);
+  for (const id of [value(app, "B2_CHECK_KEY_ID"), value(backup, "B2_UPLOAD_KEY_ID")])
+    expect(id).toMatch(/^[0-9A-Za-z]{25}$/);
   expect(value(app, "B2_CHECK_KEY_ID")).not.toBe(value(backup, "B2_UPLOAD_KEY_ID"));
   expect(value(backup, "OFFSITE_RECIPIENT")).toMatch(/^age1pq1[0-9a-z]{1900,}$/);
 });
@@ -319,19 +377,33 @@ test("makes tar files the usual tool can open, long names included", () => {
 test("a failed copy emails the owner and leaves the nightly dump alone", async () => {
   const send = vi.fn(async (_message: { subject: string; text: string }) => ({}));
   const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), {
-    env: { ...env({ B2_UPLOAD_KEY: undefined }), EMAIL: { send }, OWNER_EMAIL: "o@example.com", MAIL_FROM: "a@example.com", ORIGIN: "https://a.example" },
+    env: {
+      ...env({ B2_UPLOAD_KEY: undefined }),
+      EMAIL: { send },
+      OWNER_EMAIL: "o@example.com",
+      MAIL_FROM: "a@example.com",
+      ORIGIN: "https://a.example",
+    },
   });
-  await expect(flow.run({ timestamp: new Date(`${DAY}T07:30:00Z`) } as never, steps().step)).rejects.toThrow("B2_UPLOAD_KEY");
+  await expect(flow.run({ timestamp: new Date(`${DAY}T07:30:00Z`) } as never, steps().step)).rejects.toThrow(
+    "B2_UPLOAD_KEY",
+  );
   expect(send).toHaveBeenCalledOnce();
   expect(send.mock.calls[0]![0].subject).toBe("Off Roast's off-site backup failed");
   expect(send.mock.calls[0]![0].text).toContain("nightly database backup in Cloudflare was saved");
 });
 
 const addUser = (id: number, deleting: string | null) =>
-  d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', ?)").bind(id, `${id}@example.com`, new Uint8Array(32).fill(id), deleting).run();
+  d1.db
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (?, ?, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', ?)",
+    )
+    .bind(id, `${id}@example.com`, new Uint8Array(32).fill(id), deleting)
+    .run();
 const hashOf = async (id: number) => (await purgedKey(new Uint8Array(32).fill(id))).slice(PURGED_PREFIX.length);
 const LIST = /^removals\/\d{4}-\d{2}-\d{2}\.removals\.json\.age$/;
-const listIn = async (files: Map<string, Uint8Array>) => JSON.parse((await open(files.get([...files.keys()].find((name) => LIST.test(name))!)!)).toString());
+const listIn = async (files: Map<string, Uint8Array>) =>
+  JSON.parse((await open(files.get([...files.keys()].find((name) => LIST.test(name))!)!)).toString());
 
 test("the removal list has scrambled ids and dates, and nothing else", async () => {
   await addUser(7, "2027-01-05T12:00:00.000Z");
@@ -343,7 +415,9 @@ test("the removal list has scrambled ids and dates, and nothing else", async () 
   expect([...files.keys()]).toEqual([expect.stringMatching(LIST)]);
   const today = new Date().toISOString().slice(0, 10);
   const list = await listIn(files);
-  const ownerDay = (await d1.db.prepare("SELECT created_at FROM users WHERE id = 1").first<string>("created_at"))!.slice(0, 10);
+  const ownerDay = (await d1.db
+    .prepare("SELECT created_at FROM users WHERE id = 1")
+    .first<string>("created_at"))!.slice(0, 10);
   expect(list).toEqual({
     version: 1,
     made: expect.stringContaining(today),
@@ -412,13 +486,20 @@ test.each([
       },
     };
     const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), {
-      env: { ...env(), EMAIL: { send: async () => ({}) }, OWNER_EMAIL: "o@example.com", MAIL_FROM: "a@example.com", ORIGIN: "https://a.example" },
+      env: {
+        ...env(),
+        EMAIL: { send: async () => ({}) },
+        OWNER_EMAIL: "o@example.com",
+        MAIL_FROM: "a@example.com",
+        ORIGIN: "https://a.example",
+      },
     });
     const run = flow.run({ timestamp: new Date(`${DAY}T07:30:00Z`) } as never, step as never);
     if (finishes) await run;
     else await expect(run).rejects.toThrow("broken");
     expect([...files.keys()].some((name) => LIST.test(name))).toBe(failing !== "Save the removal list off-site");
-    if (failing !== "Save the dump" && !finishes) expect(ran.slice(0, 2)).toEqual(["Save the dump", "Save the removal list off-site"]);
+    if (failing !== "Save the dump" && !finishes)
+      expect(ran.slice(0, 2)).toEqual(["Save the dump", "Save the removal list off-site"]);
     if (finishes) expect(ran).toEqual(expect.arrayContaining(["Save the dump", "Remember the off-site copy"]));
   } finally {
     vi.unstubAllGlobals();
@@ -432,8 +513,13 @@ test("a list is saved on nights without a monthly copy, but not during maintenan
     vi.stubGlobal("fetch", request);
     try {
       const { step } = steps();
-      const dumpless = { do: (name: string, ...rest: unknown[]) => (name === "Save the dump" ? [KEY] : (step as { do: (...args: unknown[]) => unknown }).do(name, ...rest)) };
-      const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env: { ...env(), ...extra } });
+      const dumpless = {
+        do: (name: string, ...rest: unknown[]) =>
+          name === "Save the dump" ? [KEY] : (step as { do: (...args: unknown[]) => unknown }).do(name, ...rest),
+      };
+      const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), {
+        env: { ...env(), ...extra },
+      });
       await flow.run({ timestamp: new Date(`${DAY}T07:30:00Z`) } as never, dumpless as never);
       return [...files.keys()];
     } finally {
@@ -520,7 +606,12 @@ test("bounds piece step concurrency to 2 and preserves manifest.files order", as
   await copyOffsite(env(), trackingStep as never, KEY, DAY, request);
   expect(maxActive).toBe(2);
   const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
-  expect(manifest.files.map((file: { name: string }) => file.name)).toEqual(["db.sql.gz.age", "photos-001.tar.age", "photos-002.tar.age", "photos-003.tar.age"]);
+  expect(manifest.files.map((file: { name: string }) => file.name)).toEqual([
+    "db.sql.gz.age",
+    "photos-001.tar.age",
+    "photos-002.tar.age",
+    "photos-003.tar.age",
+  ]);
 });
 
 test("avoids repeated decompression of a large gzipped SQL dump across multiple pieces", async () => {
@@ -574,7 +665,9 @@ test("avoids repeated decompression of a large gzipped SQL dump across multiple 
   const repeatedStart = performance.now();
   for (let i = 0; i < plan.pieces.length; i++) {
     const decoder = new TextDecoder();
-    for await (const chunk of new Response(compressed).body!.pipeThrough(new DecompressionStream("gzip")) as unknown as AsyncIterable<Uint8Array>) {
+    for await (const chunk of new Response(compressed).body!.pipeThrough(
+      new DecompressionStream("gzip"),
+    ) as unknown as AsyncIterable<Uint8Array>) {
       decoder.decode(chunk, { stream: true }).split("\n");
     }
   }
@@ -588,4 +681,55 @@ test("avoids repeated decompression of a large gzipped SQL dump across multiple 
   await copy(env({ DUMPS }), request);
   expect(dumpGets).toBe(2);
   expect(decompressCalls).toBe(1);
+});
+
+test("passes AbortSignal to Backblaze uploads, uses a shorter timeout for removals, and cancels error bodies", async () => {
+  const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+  try {
+    const archiveRun = backblaze();
+    await copy(env(), archiveRun.request);
+    for (const call of archiveRun.request.mock.calls) {
+      expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    const archiveTimeouts = timeoutSpy.mock.calls.map(([ms]) => ms);
+    const maxArchiveTimeout = Math.max(...archiveTimeouts);
+
+    timeoutSpy.mockClear();
+    const removalsRun = backblaze();
+    await saveRemovals(env(), steps().step, removalsRun.request);
+    for (const call of removalsRun.request.mock.calls) {
+      expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    const removalTimeouts = timeoutSpy.mock.calls.map(([ms]) => ms);
+    const maxRemovalTimeout = Math.max(...removalTimeouts);
+    expect(maxRemovalTimeout).toBeLessThan(maxArchiveTimeout);
+    expect(maxRemovalTimeout).toBeLessThan(60_000);
+
+    const cancel = vi.fn(async () => {});
+    const failingUpload = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      if (url.endsWith("/b2_authorize_account")) {
+        return Response.json({
+          authorizationToken: "session",
+          apiInfo: {
+            storageApi: {
+              apiUrl: "https://b2.test",
+              allowed: { capabilities: ["writeFiles"], buckets: [{ id: "bucket" }] },
+            },
+          },
+        });
+      }
+      if (url === "https://b2.test/b2api/v4/b2_get_upload_url") {
+        return Response.json({ uploadUrl: "https://pod.test/up", authorizationToken: "upload" });
+      }
+      const res = new Response("unavailable", { status: 503 });
+      vi.spyOn(res.body!, "cancel").mockImplementation(cancel);
+      return res;
+    }) as unknown as typeof fetch;
+
+    await expect(saveRemovals(env(), steps().step, failingUpload)).rejects.toThrow("returned HTTP 503");
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally {
+    timeoutSpy.mockRestore();
+  }
 });

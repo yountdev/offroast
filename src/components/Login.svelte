@@ -3,7 +3,9 @@
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
   import { passkeyErrorMessage } from "../lib/passkey-error";
+  import { queueToast } from "../lib/toast";
   import { mountTurnstile } from "../lib/turnstile";
+  import LiveStatus from "./LiveStatus.svelte";
   import SignupPaused from "./SignupPaused.svelte";
 
   interface Props {
@@ -15,13 +17,15 @@
     /** The address sign-in emails come from. */
     sender: string;
   }
-  let { siteKey, signup, invite = "", canSignUp = false, sender }: Props = $props();
+  let { siteKey, signup, invite: initialInvite = "", canSignUp = false, sender }: Props = $props();
 
+  let invite = $state(initialInvite);
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
   let error = $state("");
   let emailError = $state("");
   let inviteError = $state("");
+  let codeError = $state("");
   let sent = $state(false);
   let sentTo = $state("");
   /** Set if sign-ups paused after the page loaded. */
@@ -34,6 +38,27 @@
   onMount(() => {
     supported = browserSupportsWebAuthn();
     if (siteKey) check = mountTurnstile(checkSlot, siteKey);
+    if (signup === "invite") {
+      const hashInvite = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("invite");
+      const queryInvite = new URLSearchParams(window.location.search).get("invite");
+      const fromUrl = (hashInvite || queryInvite || "").trim().slice(0, 40);
+      if (fromUrl) {
+        invite = fromUrl;
+        history.replaceState(null, "", window.location.pathname);
+      }
+    }
+  });
+
+  $effect(() => {
+    if (!sent) return;
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel("offroast-auth");
+      channel.onmessage = () => window.location.assign(signup ? "/welcome" : "/");
+    } catch {
+      // BroadcastChannel may be unavailable in restricted contexts.
+    }
+    return () => channel?.close();
   });
 
   /** Buttons lose focus while they're disabled. */
@@ -45,6 +70,7 @@
   async function changeEmail() {
     sent = false;
     error = "";
+    codeError = "";
     check?.reset();
     await tick();
     emailField.focus();
@@ -110,14 +136,25 @@
     event.preventDefault();
     busy = "code";
     error = "";
+    codeError = "";
     const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
     const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     busy = null;
     if (result.error) {
-      error = result.error.message;
+      codeError = result.error.message;
       refocus(event.submitter);
+    } else {
+      if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
+        queueToast({
+          id: "suggest-passkey",
+          message: "Signed in",
+          description: "Skip the email next time.",
+          tone: "default",
+          link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
+        });
+      }
+      window.location.assign(result.data.isNew ? "/welcome" : "/");
     }
-    else window.location.assign(result.data.isNew ? "/welcome" : "/");
   }
 </script>
 
@@ -148,9 +185,9 @@
       {#if signup === "invite"}If your invite code is valid, a link is on its way to <strong class="font-semibold wrap-anywhere">{sentTo}</strong>.{:else if signup}A link to finish is on its way to <strong class="font-semibold wrap-anywhere">{sentTo}</strong>.{:else}If <strong class="font-semibold wrap-anywhere">{sentTo}</strong> has an account, a sign-in link is on its way.{/if}
       It works once and expires in 15 minutes.
     </p>
-    <p class="muted mt-3 text-ui">The email comes from <span class="break-words">{sender}</span>. If you don’t see it in a minute, check your spam or junk folder and mark it “Not spam”.</p>
+    <p class="muted mt-3 text-ui">The email comes from <span class="break-words">{sender}</span>. If you don’t see it in a minute, check your spam or junk folder and mark it “Not spam”. If you asked more than once, use the newest email.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
-      <label class="muted text-ui leading-snug" for="code">Opened the link in another browser? Enter the code shown there.</label>
+      <label class="muted text-ui leading-snug" for="code">Or enter the code from your email.</label>
       <input
         class="field px-3 font-ui text-section tracking-[0.15em] uppercase"
         id="code"
@@ -161,6 +198,16 @@
         spellcheck="false"
         maxlength="12"
         required
+        aria-invalid={codeError ? "true" : undefined}
+        aria-describedby={codeError ? "code-error" : undefined}
+        oninput={() => (codeError = "")}
+      />
+      <LiveStatus
+        id="code-error"
+        message={codeError}
+        politeness="alert"
+        visibility={codeError ? "visible" : "sr-only"}
+        class={codeError ? "note note-error block" : ""}
       />
       <button class="btn mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "code" ? "Checking…" : signup ? "Continue" : "Sign in with code"}
@@ -193,7 +240,7 @@
           class="field px-3 uppercase placeholder:normal-case"
           id="invite"
           name="invite"
-          value={invite}
+          bind:value={invite}
           maxlength="40"
           autocomplete="off"
           autocapitalize="characters"
@@ -215,9 +262,12 @@
       </button>
     </form>
 
-  {#if error}
-    <p class="note note-error mt-5" role="alert">{error}</p>
-  {/if}
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "note note-error mt-5 block" : ""}
+  />
 
   {#if signup}
     <p class="muted mt-6 text-ui">Already have an account? <a class="touch-link" href="/login">Sign in</a>.</p>

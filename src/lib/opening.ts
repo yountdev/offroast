@@ -31,8 +31,7 @@ export function isFinished(bag: Pick<Bag, "opened_on" | "emptied_on" | "days_ope
 
 export function summarizeOpening<T extends OpeningBag>(bags: readonly T[], min = MIN_OPENING_BAGS): OpeningSummary<T> {
   const finished = bags.filter(isFinished);
-  const fastest =
-    [...finished].sort((a, b) => (a.days_open ?? 0) - (b.days_open ?? 0) || a.id - b.id)[0] ?? null;
+  const fastest = [...finished].sort((a, b) => (a.days_open ?? 0) - (b.days_open ?? 0) || a.id - b.id)[0] ?? null;
   return {
     rest: daySpread(
       bags.filter((b) => b.rest_at_open !== null && b.rest_at_open >= 0).map((b) => b.rest_at_open as number),

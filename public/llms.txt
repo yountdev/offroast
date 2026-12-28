@@ -2,7 +2,7 @@
 
 > Off Roast is a free web app for people who buy more coffee than they can drink right away. It tracks each bag's rest days, pauses the count while a bag is in the freezer, suggests which bag to open next, and shows how many weeks of coffee are on hand.
 
-- New sign-ups are closed for now. People with an account sign in with a passkey or an email link.
+- Anyone can create a free account with an email address. There are no passwords: people sign in with a passkey or an email link.
 - The demo uses fictional bags. Changes stay in the browser that made them.
 - There is no public API. Bags, prices and photos are private to each account and need a sign-in.
 - Rest windows are rough estimates from roast level and roaster guidance, not a measure of the coffee.
@@ -11,6 +11,7 @@
 
 - [Overview](/): how the rest tracker works, with live calculators
 - [Demo](/demo): the full app with sample coffees, no account needed
+- [Create an account](/signup): only needs an email address
 - [Changelog](/changelog): what's new
 - [Privacy](/privacy) and [Terms](/terms)
 
@@ -24,7 +25,7 @@
 - [Stats](/help/stats.md): what the numbers and charts count
 - [Rewind](/help/rewind.md): the yearly recap
 - [Glossary](/help/glossary.md): days rested, rest window and doses
-- [Account](/help/account.md): signing in, changing email, and deleting or restoring
+- [Account](/help/account.md): creating an account, signing in, changing email, and deleting or restoring
 
 ## Optional
 

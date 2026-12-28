@@ -41,6 +41,13 @@ function parseToneBars(name: string): { light: string; dark: string } {
   return { light: lightBar.toLowerCase(), dark: darkBar.toLowerCase() };
 }
 
+describe("text contrast (WCAG 1.4.3)", () => {
+  it("meets >= 4.5:1 contrast for dark-mode ink and muted banner copy on dark sunken surfaces", () => {
+    expect(contrastRatio(dark.ink, dark.sunken)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark.muted, dark.sunken)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("non-text contrast (WCAG 1.4.11)", () => {
   it("meets >= 3.2:1 contrast for form field outlines in light and dark modes", () => {
     expect(contrastRatio(light.field, light.surface)).toBeGreaterThanOrEqual(3.2);
@@ -54,7 +61,20 @@ describe("non-text contrast (WCAG 1.4.11)", () => {
     expect(contrastRatio(dark["rest-border"], dark["rest-track"])).toBeGreaterThanOrEqual(3.2);
   });
 
-  const tones = ["blue", "olive", "purple", "green", "gray", "red", "pink", "yellow", "orange", "apricot", "brown", "slate"];
+  const tones = [
+    "blue",
+    "olive",
+    "purple",
+    "green",
+    "gray",
+    "red",
+    "pink",
+    "yellow",
+    "orange",
+    "apricot",
+    "brown",
+    "slate",
+  ];
 
   it.each(tones)("meets >= 3.0:1 contrast for tone-%s --tone-bar in light and dark modes", (tone) => {
     const bars = parseToneBars(tone);
@@ -62,8 +82,11 @@ describe("non-text contrast (WCAG 1.4.11)", () => {
     expect(contrastRatio(bars.dark, dark.surface)).toBeGreaterThanOrEqual(3.0);
   });
 
-  it.each(["olive", "yellow", "apricot", "slate"])("meets >= 3.2:1 contrast for updated light-mode tone-%s --tone-bar", (tone) => {
-    const bars = parseToneBars(tone);
-    expect(contrastRatio(bars.light, light.surface)).toBeGreaterThanOrEqual(3.2);
-  });
+  it.each(["olive", "yellow", "apricot", "slate"])(
+    "meets >= 3.2:1 contrast for updated light-mode tone-%s --tone-bar",
+    (tone) => {
+      const bars = parseToneBars(tone);
+      expect(contrastRatio(bars.light, light.surface)).toBeGreaterThanOrEqual(3.2);
+    },
+  );
 });

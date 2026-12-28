@@ -6,36 +6,38 @@
   import UpNext from "../components/bags/UpNext.svelte";
   import { compareQueue, compareSealedByReadiness, nextToOpen } from "../lib/rest-ui";
   import { formatGrams, formatRunway, formatWeight, plural } from "../lib/ui";
-  import type { loadQueue } from "./Queue";
-  export let data: Awaited<ReturnType<typeof loadQueue>>;
-  const { settings, grams, weeks: runway } = data;
-  const onHand = data.onHand.sort(compareQueue);
-  const next = settings.up_next_enabled ? nextToOpen(onHand) : null;
-  const sealedBags = onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness);
-
-  export let search: string;
-  const viewParam = new URLSearchParams(search).get("view");
   import { queueViews as views } from "../lib/motion";
+  import type { loadQueue } from "./Queue";
   type QueueView = (typeof views)[number];
-  const view: QueueView = views.find((v) => v === viewParam) ?? "all";
-  const bags =
-    view === "all" ? onHand : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view);
-  const frozenAt = view === "all" ? bags.findIndex((b) => b.state === "frozen") : -1;
+  let { data, search }: { data: Awaited<ReturnType<typeof loadQueue>>; search: string } = $props();
+  const { settings, grams, weeks: runway } = $derived(data);
+  const onHand = $derived([...data.onHand].sort(compareQueue));
+  const next = $derived(settings.up_next_enabled ? nextToOpen(onHand) : null);
+  const sealedBags = $derived(onHand.filter((b) => b.state === "sealed").sort(compareSealedByReadiness));
 
-  const counts: Record<QueueView, number> = {
+  const viewParam = $derived(new URLSearchParams(search).get("view"));
+  const view: QueueView = $derived(views.find((v) => v === viewParam) ?? "all");
+  const bags = $derived(
+    view === "all" ? onHand : view === "sealed" ? sealedBags : onHand.filter((b) => b.state === view),
+  );
+  const frozenAt = $derived(view === "all" ? bags.findIndex((b) => b.state === "frozen") : -1);
+
+  const counts: Record<QueueView, number> = $derived({
     all: onHand.length,
     open: onHand.filter((b) => b.state === "open").length,
     sealed: sealedBags.length,
     frozen: onHand.filter((b) => b.state === "frozen").length,
-  };
+  });
   const pills: { key: QueueView; label: string; href: string }[] = [
     { key: "all", label: "All", href: "/" },
     { key: "open", label: "Open", href: "/?view=open" },
     { key: "sealed", label: "Sealed", href: "/?view=sealed" },
     { key: "frozen", label: "Frozen", href: "/?view=frozen" },
   ];
-  const weeks = runway.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  const tooltip = `${formatGrams(grams)} on hand, ${weeks} ${runway === 1 ? "week" : "weeks"} at ${formatGrams(settings.weekly_grams)}/week`;
+  const weeks = $derived(runway.toLocaleString("en-US", { maximumFractionDigits: 1 }));
+  const tooltip = $derived(
+    `${formatGrams(grams)} on hand, ${weeks} ${runway === 1 ? "week" : "weeks"} at ${formatGrams(settings.weekly_grams)}/week`,
+  );
 </script>
 
 <div class="page-head">
@@ -45,11 +47,11 @@
   </span>{/if}
 </div>
 <p data-up-next-live role="status" aria-live="polite" class="sr-only"></p>
-{#if next}
+{#if next && view !== "open"}
   <UpNext bag={next} coffeeName={settings.coffee_name_enabled} />
 {/if}
 {#if onHand.length > 0}<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-    <nav data-queue-tabs aria-label="Filter queue" class="flex gap-1 font-ui max-sm:w-full sm:flex-wrap sm:gap-1.5">
+    <nav data-queue-tabs aria-label="Filter queue" class="flex flex-wrap gap-1 font-ui max-sm:w-full sm:gap-1.5">
       {#each pills as p}<a
           href={route(p.href)}
           aria-current={view === p.key ? "page" : undefined}
@@ -73,7 +75,7 @@
     Sorted by readiness: fading and peak bags first, then closest to ready.
   </p>{/if}
 {#if bags.length}
-  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
+  <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} upNextId={view !== "open" ? next?.id : undefined} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
     </p>{:else}<section class="mt-2 grid overflow-hidden rounded-md border border-line bg-surface sm:min-h-[25rem] sm:grid-cols-2">
       <div class="self-center px-5 py-6 sm:p-10">

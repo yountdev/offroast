@@ -1,6 +1,7 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, expect, test, vi } from "vitest";
+import { setPageMode } from "../../src/lib/auth/users";
 
 vi.mock("cloudflare:workers", () => ({
   env: {
@@ -32,6 +33,29 @@ test("App layout renders a shared skip link and places VersionFooter outside mai
   expect(mainMatch![0]).toContain('tabindex="-1"');
   expect(mainMatch![1]).not.toContain("<footer");
   expect(html.slice(mainMatch!.index + mainMatch![0].length)).toContain("<footer");
+});
+
+test("App layout mounts no client islands and renders static toast host, live announcers, and build time", async () => {
+  const html = await renderAstro("../../src/layouts/App.astro", {
+    locals: { session: { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" } } as never,
+    request: new Request("https://offroast.example/"),
+  });
+
+  expect(html).not.toContain("<astro-island");
+  expect(html).toContain("data-toast-host");
+  expect(html).toContain("data-toast-list");
+  expect(html).toContain("data-build-time");
+
+  const hostMatch = /<section[^>]+data-toast-host[^>]*>([\s\S]*?)<\/section>/.exec(html);
+  expect(hostMatch).not.toBeNull();
+  const hostInner = hostMatch![1];
+  expect(hostInner).toMatch(
+    /<div[^>]+data-toast-live="polite"[^>]+role="status"[^>]+aria-live="polite"[^>]+aria-atomic="true"[^>]+class="[^"]*\bsr-only\b[^"]*"/,
+  );
+  expect(hostInner).toMatch(
+    /<div[^>]+data-toast-live="assertive"[^>]+role="alert"[^>]+aria-live="assertive"[^>]+aria-atomic="true"[^>]+class="[^"]*\bsr-only\b[^"]*"/,
+  );
+  expect(hostInner).toMatch(/<ol[^>]+data-toast-list[^>]*><\/ol>/);
 });
 
 test("demo page renders top-level DemoBanner aside without a header wrapper and uses demo-skip", async () => {
@@ -78,4 +102,40 @@ test("Landing renders skip link and focusable main", async () => {
   });
   expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
   expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+});
+
+test("PublicHeader renders Demo as a quiet button beside Create account when sign-ups are open", async () => {
+  const homeReq = new Request("https://offroast.example/");
+  setPageMode(homeReq, "open");
+  const homeHtml = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: homeReq,
+  });
+  expect(homeHtml).toMatch(/<a[^>]+href="\/demo"[^>]+class="[^"]*action quiet[^"]*"[^>]*>Demo<\/a>/);
+  expect(homeHtml).toMatch(/<a[^>]+href="\/signup"[^>]+class="[^"]*action[^"]*"[^>]*>Create account<\/a>/);
+  expect(homeHtml).toContain("data-site-menu");
+  expect(homeHtml).not.toContain('href="/help"');
+  expect(homeHtml).not.toContain('href="/changelog"');
+
+  const signupReq = new Request("https://offroast.example/signup");
+  setPageMode(signupReq, "open");
+  const signupHtml = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: signupReq,
+  });
+  expect(signupHtml).not.toContain("action quiet");
+  expect(signupHtml).toMatch(/<a[^>]+href="\/demo"[^>]+class="[^"]*action[^"]*"[^>]*>Try the demo<\/a>/);
+});
+
+test("PublicHeader omits Help and Changelog links and hides the mobile menu when sign-ups are closed", async () => {
+  const html = await renderAstro("../../src/components/nav/PublicHeader.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/"),
+  });
+  expect(html).not.toContain('href="/help"');
+  expect(html).not.toContain('href="/changelog"');
+  expect(html).not.toContain("data-site-menu");
+  expect(html).not.toContain('aria-label="Main"');
+  expect(html).toContain('href="/login"');
+  expect(html).toContain('href="/demo"');
 });

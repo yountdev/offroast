@@ -5,6 +5,7 @@
   import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
+  import { guardUnsavedChanges } from "../lib/unsaved";
   import { FAMILIES, type Family } from "../shared/enums";
   import type { MergeUndo } from "../shared/schemas";
   import Icon from "./Icon.svelte";
@@ -40,10 +41,17 @@
 
   const pick = (o: Options): Row[] => (table === "tags" ? o.tags.filter((t) => t.kind === list) : o[table]);
 
+  type PendingDiscard = { kind: "toggle"; row: Row } | { kind: "group"; family: Family | null };
+
   let all = $state<Row[]>(untrack(() => pick(options)));
   let query = $state("");
   let expanded = $state<number | null>(null);
   let draft = $state("");
+  let restDirty = $state(false);
+  let restSaving = $state(false);
+  let pendingDiscard = $state<PendingDiscard | null>(null);
+  // A switch requested mid-save waits for the result instead of asking about a value that is being saved.
+  let waiting = $state(false);
   let mergeInto = $state<number | null>(null);
   let confirmMerge = $state(false);
   let confirmDelete = $state<number | null>(null);
@@ -56,17 +64,20 @@
   let backMergeBtn = $state<HTMLButtonElement>();
   let deleteBtn = $state<HTMLButtonElement>();
   let keepDeleteBtn = $state<HTMLButtonElement>();
+  let keepEditingBtn = $state<HTMLButtonElement>();
 
   const q = $derived(query.trim().toLocaleLowerCase());
-  const rows = $derived(q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all);
+  const matches = $derived(q ? all.filter((r) => r.name.toLocaleLowerCase().includes(q)) : all);
+  // A row with unsaved edits stays listed, so a search can't hide them or their discard prompt.
+  const rows: Row[] = $derived(q ? all.filter((r) => matches.includes(r) || (r.id === expanded && hasUnsavedRow)) : all);
   let hasSearched = $state(false);
   $effect(() => {
     if (q) hasSearched = true;
   });
   const filterStatus = $derived.by(() => {
     if (!q) return hasSearched ? count(all.length) : "";
-    if (rows.length === 0) return `Nothing matches “${query.trim()}”.`;
-    return count(rows.length);
+    if (matches.length === 0) return `Nothing matches “${query.trim()}”.`;
+    return count(matches.length);
   });
   const GROUP_KEY = demo ? "demo:notes-by-family" : "offroast:notes-by-family";
   let grouped = $state(true);
@@ -109,6 +120,34 @@
   const rowsById = $derived(new Map(all.map((r) => [r.id, r])));
   const editing = $derived(expanded === null ? undefined : rowsById.get(expanded));
   const mergeTarget = $derived(mergeInto === null ? undefined : rowsById.get(mergeInto));
+  const renameDirty = $derived(Boolean(editing && draft.trim() !== editing.name));
+  const hasUnsavedRow: boolean = $derived(renameDirty || restDirty);
+
+  $effect(() => {
+    const action = pendingDiscard;
+    if (!action || restSaving) return;
+    if (!hasUnsavedRow) {
+      pendingDiscard = null;
+      if (waiting) untrack(() => perform(action));
+      waiting = false;
+    } else if (waiting) {
+      waiting = false;
+      void focusAfterTick(() => keepEditingBtn);
+    }
+  });
+
+  function ask(action: PendingDiscard) {
+    pendingDiscard = action;
+    waiting = restSaving;
+    if (!waiting) void focusAfterTick(() => keepEditingBtn);
+  }
+
+  function perform(action: PendingDiscard) {
+    if (action.kind === "toggle") applyToggle(action.row);
+    else applyToggleGroup(action.family);
+  }
+
+  $effect(() => guardUnsavedChanges(() => renameDirty));
 
   function isOpen(family: Family | null) {
     const key = groupKey(family);
@@ -122,13 +161,22 @@
     else toggled = { ...toggled, [key]: open };
   }
 
-  function toggleGroup(family: Family | null) {
+  function applyToggleGroup(family: Family | null) {
     const open = !isOpen(family);
     if (!open && editing && groupKey(editing.family) === groupKey(family)) {
       reset();
       expanded = null;
+      restDirty = false;
     }
     setOpen(family, open);
+  }
+
+  function toggleGroup(family: Family | null) {
+    const open = !isOpen(family);
+    if (!open && editing && groupKey(editing.family) === groupKey(family) && hasUnsavedRow) {
+      return ask({ kind: "group", family });
+    }
+    applyToggleGroup(family);
   }
 
   const unused = $derived(all.filter((r) => r.bags === 0).length);
@@ -144,14 +192,41 @@
     mergeInto = null;
     confirmMerge = false;
     confirmDelete = null;
+    pendingDiscard = null;
     rowError = null;
   }
 
-  function toggle(row: Row) {
+  function applyToggle(row: Row) {
     reset();
     if (editing) setOpen(editing.family, true);
     expanded = expanded === row.id ? null : row.id;
     draft = row.name;
+    restDirty = false;
+  }
+
+  function toggle(row: Row) {
+    if (editing && hasUnsavedRow) {
+      return ask({ kind: "toggle", row });
+    }
+    applyToggle(row);
+  }
+
+  function confirmDiscard() {
+    const action = pendingDiscard;
+    if (!action) return;
+    pendingDiscard = null;
+    perform(action);
+  }
+
+  function dismissDiscard() {
+    const action = pendingDiscard;
+    pendingDiscard = null;
+    if (!action) return;
+    if (action.kind === "toggle") {
+      void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`[data-row-toggle="${action.row.id}"]`));
+    } else {
+      void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#family-${groupKey(action.family)} button`));
+    }
   }
 
   async function run<T>(
@@ -193,8 +268,11 @@
     };
   }
 
-  const rename = (row: Row) =>
-    run(row, () => actions.options.update({ table, id: row.id, name: draft.trim() }), `Renamed to ${draft.trim()}.`);
+  const rename = async (row: Row) => {
+    const trimmed = draft.trim();
+    await run(row, () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
+    if (!rowError && expanded === row.id) draft = trimmed;
+  };
 
   function adjacentRowId(row: Row): number | null {
     const visible =
@@ -302,15 +380,15 @@
   {:else if grouped && list === "tasting_note"}
     <div bind:this={panelEl} class="settings-panel">
       {#each groups as g (groupKey(g.family))}
-        {@const key = groupKey(g.family)}
-        {@const open = isOpen(g.family)}
+        {const key = $derived(groupKey(g.family))}
+        {const open = $derived(isOpen(g.family))}
         <section class="border-line [&+&]:border-t" aria-labelledby={`family-${key}`}>
           <h3 id={`family-${key}`} class="m-0 text-ui">
             <button
               type="button"
               class={`flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-4 py-2 text-left font-ui text-ui font-semibold text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 ${g.family ? `tone-${FAMILY_TONE[g.family]}` : ""}`}
               aria-expanded={open}
-              aria-controls={`family-notes-${key}`}
+              aria-controls={open ? `family-notes-${key}` : undefined}
               onclick={() => toggleGroup(g.family)}
             >
               <span class={`size-2.5 shrink-0 rounded-full ${g.family ? "bg-tone-bar" : "border border-muted"}`} aria-hidden="true"></span>
@@ -335,14 +413,14 @@
 {/if}
 
 {#snippet item(row: Row, nested = false)}
-  {@const open = expanded === row.id}
+  {const open = $derived(expanded === row.id)}
   <li class="border-line [&+&]:border-t">
     <button
       type="button"
       data-row-toggle={row.id}
       class={`flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent py-2 text-left font-ui text-ink hover:bg-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}
       aria-expanded={open}
-      aria-controls={`edit-${row.id}`}
+      aria-controls={open ? `edit-${row.id}` : undefined}
       onclick={() => toggle(row)}
     >
       <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 sm:flex-nowrap">
@@ -359,11 +437,29 @@
 
     {#if open}
       <div id={`edit-${row.id}`} class={`grid gap-4 border-t border-line bg-sunken/40 py-4 ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}>
+        {#if pendingDiscard && !waiting}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 font-ui text-ui"
+            role="group"
+            aria-labelledby={`discard-tag-${row.id}`}
+            onkeydown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                dismissDiscard();
+              }
+            }}
+          >
+            <span id={`discard-tag-${row.id}`} class="text-muted">Discard unsaved changes?</span>
+            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={confirmDiscard}>Discard</button>
+            <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={dismissDiscard}>Keep editing</button>
+          </div>
+        {/if}
         <form
           class="editor-field"
           onsubmit={(e) => {
             e.preventDefault();
-            if (draft.trim() && draft.trim() !== row.name) rename(row);
+            if (draft.trim() && draft.trim() !== row.name) void rename(row);
           }}
         >
           <label class="editor-label" for={`name-${row.id}`}>Name</label>
@@ -384,6 +480,10 @@
               days={row.rest_min_days ?? null}
               bare
               onsaved={(days) => (row.rest_min_days = days)}
+              onDirtyChange={(dirty, saving) => {
+                restDirty = dirty;
+                restSaving = saving;
+              }}
             />
             <span class="text-label text-muted sm:col-start-2">Leave blank to use the roast level’s Ready day.</span>
           </div>

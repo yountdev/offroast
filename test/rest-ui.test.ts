@@ -16,7 +16,10 @@ import { DEFAULT_REST_CONFIG, restStatus } from "../src/shared/rest-window";
 
 const ENABLED = { ...DEFAULT_REST_CONFIG, enabled: true };
 
-function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaster_rest_days?: number; agtron?: number; rest_days?: number } = {}): RulerBag {
+function bag(
+  fields: Partial<RulerBag> & { days_rested: number },
+  rest: { roaster_rest_days?: number; agtron?: number; rest_days?: number } = {},
+): RulerBag {
   const base = {
     state: "sealed" as const,
     roast_level: "extralight" as const,
@@ -27,15 +30,18 @@ function bag(fields: Partial<RulerBag> & { days_rested: number }, rest: { roaste
   };
   return {
     ...base,
-    rest: restStatus({
-      roast_level: base.roast_level,
-      agtron: rest.agtron ?? null,
-      caffeine: base.caffeine as "regular" | "decaf",
-      rest_days: rest.rest_days ?? null,
-      roaster_rest_days: rest.roaster_rest_days ?? null,
-      state: base.state,
-      days_rested: base.days_rested,
-    }, ENABLED),
+    rest: restStatus(
+      {
+        roast_level: base.roast_level,
+        agtron: rest.agtron ?? null,
+        caffeine: base.caffeine as "regular" | "decaf",
+        rest_days: rest.rest_days ?? null,
+        roaster_rest_days: rest.roaster_rest_days ?? null,
+        state: base.state,
+        days_rested: base.days_rested,
+      },
+      ENABLED,
+    ),
   };
 }
 
@@ -76,9 +82,9 @@ describe("rulerView", () => {
     expect(sealed.urgent).toBe(false);
     expect(sealed.source).toBe("From Shoebox’s 30-day rest");
     expect(rulerView(bag({ days_rested: 58, state: "open" }))).toMatchObject({ line: "In peak window", urgent: false });
-    expect(rulerView(bag({ days_rested: 58, roaster: { name: "Bean’s Beans" } }, { roaster_rest_days: 60 }))?.source).toBe(
-      "From Bean’s Beans’ 60-day rest",
-    );
+    expect(
+      rulerView(bag({ days_rested: 58, roaster: { name: "Bean’s Beans" } }, { roaster_rest_days: 60 }))?.source,
+    ).toBe("From Bean’s Beans’ 60-day rest");
     expect(rulerView(bag({ days_rested: 58, roaster: { name: "H&S" } }, { roaster_rest_days: 40 }))?.source).toBe(
       "From H&S’ 40-day rest",
     );
@@ -88,14 +94,20 @@ describe("rulerView", () => {
     expect(rulerView(bag({ days_rested: 68 }))).toMatchObject({ line: "In peak window", urgent: false });
     expect(rulerView(bag({ days_rested: 69 }))).toMatchObject({ line: "Late in peak", urgent: true, urgency: "peak" });
     expect(rulerView(bag({ days_rested: 75 }))).toMatchObject({ line: "Late in peak", urgent: true, urgency: "peak" });
-    expect(rulerView(bag({ days_rested: 70, state: "open" }))).toMatchObject({ line: "Late in peak", urgent: true, urgency: "peak" });
+    expect(rulerView(bag({ days_rested: 70, state: "open" }))).toMatchObject({
+      line: "Late in peak",
+      urgent: true,
+      urgency: "peak",
+    });
   });
 
   it("names only adjustments that change the window", () => {
     const fields = { days_rested: 10, roast_level: "light" as const };
     expect(rulerView(bag(fields, { agtron: 107 }))?.source).toContain("adjusted for Agtron 107");
     expect(rulerView(bag(fields, { agtron: 101 }))?.source).not.toContain("Agtron");
-    expect(rulerView(bag({ ...fields, caffeine: "decaf" }, { rest_days: 21 }))?.source).toBe("From this bag’s 21-day rest");
+    expect(rulerView(bag({ ...fields, caffeine: "decaf" }, { rest_days: 21 }))?.source).toBe(
+      "From this bag’s 21-day rest",
+    );
   });
 
   it("says when decaf shortens a roaster's rest", () => {
@@ -116,7 +128,9 @@ describe("rulerView", () => {
   });
 
   it("names frozen doses on an open bag so the caption doesn't read as a frozen bag", () => {
-    const view = rulerView(bag({ days_rested: 58, state: "open", freezes: [{ mode: "doses", started_on: "2026-11-16", ended_on: null }] }))!;
+    const view = rulerView(
+      bag({ days_rested: 58, state: "open", freezes: [{ mode: "doses", started_on: "2026-11-16", ended_on: null }] }),
+    )!;
     expect(view.line).toBe("Doses frozen");
     expect(view.paused).toBe(true);
   });
@@ -182,7 +196,9 @@ describe("Queue triage helpers", () => {
     const lightFading = bag({ days_rested: 60, roast_level: "light" }); // fading
     const extralightRestingFar = bag({ days_rested: 10, roast_level: "extralight" }); // 20 days to ready
 
-    const sorted = [extralightRestingFar, ultralightResting, lightReady, lightPeak, lightFading].sort(compareSealedByReadiness);
+    const sorted = [extralightRestingFar, ultralightResting, lightReady, lightPeak, lightFading].sort(
+      compareSealedByReadiness,
+    );
     expect(sorted).toEqual([lightFading, lightPeak, lightReady, ultralightResting, extralightRestingFar]);
   });
 
@@ -257,6 +273,8 @@ describe("nextToOpen", () => {
     expect(restDaysTitle({ state: "sealed", days_frozen: 0 })).toBeUndefined();
     expect(restDaysTitle({ state: "sealed", days_frozen: 12 })).toBe("Days since roast minus 12 days frozen");
     expect(restDaysTitle({ state: "frozen", days_frozen: 0 })).toBe("Days rested, paused while frozen");
-    expect(restDaysTitle({ state: "frozen", days_frozen: 5 })).toBe("Days since roast minus 5 days frozen, paused while frozen");
+    expect(restDaysTitle({ state: "frozen", days_frozen: 5 })).toBe(
+      "Days since roast minus 5 days frozen, paused while frozen",
+    );
   });
 });

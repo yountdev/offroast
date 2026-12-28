@@ -85,7 +85,10 @@ describe("restWindow", () => {
     config.windows.medium.ready = 0;
     const expected = { ready: 10, peak_start: 24, peak_end: 38 };
     expect(restWindow(input({ roast_level: "medium", rest_days: 10 }), config)).toEqual({ ...expected, source: "bag" });
-    expect(restWindow(input({ roast_level: "medium", roaster_rest_days: 10 }), config)).toEqual({ ...expected, source: "roaster" });
+    expect(restWindow(input({ roast_level: "medium", roaster_rest_days: 10 }), config)).toEqual({
+      ...expected,
+      source: "roaster",
+    });
   });
 });
 
@@ -123,7 +126,10 @@ describe("restStatus", () => {
     expect(restStatus({ ...input(), state: "sealed", days_rested: null })).toBeNull();
   });
   it("combines window, stage and alert", () => {
-    const s = restStatus({ ...input({ roast_level: "extralight", roaster_rest_days: 30 }), state: "sealed", days_rested: 58 }, { ...DEFAULT_REST_CONFIG, enabled: true })!;
+    const s = restStatus(
+      { ...input({ roast_level: "extralight", roaster_rest_days: 30 }), state: "sealed", days_rested: 58 },
+      { ...DEFAULT_REST_CONFIG, enabled: true },
+    )!;
     expect(s.stage).toBe("peak");
     expect(s.alert).toBe("freeze");
     expect(s.days_to_next).toBe(18);
@@ -136,7 +142,10 @@ describe("parseRestConfig", () => {
   });
   it("takes valid saved rows (ignoring legacy stale keys) and skips broken ones", () => {
     const config = parseRestConfig(
-      JSON.stringify({ light: { ready: 25, peak_start: 40, peak_end: 60, stale: 130 }, dark: { ready: 9, peak_start: 1, peak_end: 2 } }),
+      JSON.stringify({
+        light: { ready: 25, peak_start: 40, peak_end: 60, stale: 130 },
+        dark: { ready: 9, peak_start: 1, peak_end: 2 },
+      }),
       JSON.stringify({ start: 10, stale: 500 }),
     );
     expect(config.windows.light).toEqual({ ready: 25, peak_start: 40, peak_end: 60 });

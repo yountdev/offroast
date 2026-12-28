@@ -64,7 +64,15 @@ function renderStats(showRoastLevel: boolean) {
     showRewind: false,
     rewindYear: 2026,
     rewindInNav: false,
-    stats: { origins: [], processes: [], varieties: [], regions: [], producers: [], families: [], unclassifiedNotes: [] },
+    stats: {
+      origins: [],
+      processes: [],
+      varieties: [],
+      regions: [],
+      producers: [],
+      families: [],
+      unclassifiedNotes: [],
+    },
     roasters: [],
     roasterCutoff: 2,
     showRoastLevel,
@@ -81,10 +89,22 @@ function renderStats(showRoastLevel: boolean) {
 }
 
 function renderHistory(show: boolean, search = "") {
+  const all = [bag(), bag({ id: 2, name: "Gatomboya", roast_level: "medium" })];
+  const level = show ? new URLSearchParams(search).get("level") : null;
+  const bags = level ? all.filter((b) => b.roast_level === level) : all;
   const data = {
-    all: [bag(), bag({ id: 2, name: "Gatomboya", roast_level: "medium" })],
-    options: { roasters: [], origins: [], tags: [], producers: [], farms: [], regions: [] },
+    bags,
+    totalCount: all.length,
+    filteredCount: bags.length,
+    totalGrams: bags.reduce((s, b) => s + b.amount_g, 0),
+    gramsOnHand: bags.filter((b) => b.state !== "empty").reduce((s, b) => s + b.amount_g, 0),
+    firstRoast: "2026-11-20",
+    page: 1,
+    pageSize: 50,
+    totalPages: 1,
+    options: { roasters: [], origins: [], tags: [], producers: [], regions: [] },
     settings: settings(show),
+    inNotes: new Set<number>(),
   };
   render(History, { props: { data, search } as never });
 }

@@ -25,7 +25,9 @@ const lists: PickerLists = {
 
 const setup = (frozen = false, agtron = false, rest = true) => {
   const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, rest, submitLabel: "Add bag", submit } });
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-10", frozen, agtron, rest, submitLabel: "Add bag", submit },
+  });
   return { user: userEvent.setup(), submit };
 };
 
@@ -58,7 +60,7 @@ it("colors a new tasting note by its family", async () => {
 it("fills in a known roaster's level and follows roaster changes until a level is picked", async () => {
   const { user } = setup();
   const roaster = screen.getByRole("combobox", { name: "Roaster" });
-  const level = (screen.getByLabelText("Roast level") as HTMLInputElement);
+  const level = screen.getByLabelText("Roast level") as HTMLInputElement;
   await user.type(roaster, "shoe{Enter}");
   expect(level.value).toBe("ultralight");
   expect(screen.getByText("Typical for Shoebox. Sets the rest window.")).toBeTruthy();
@@ -75,7 +77,9 @@ it("fills in a known roaster's level and follows roaster changes until a level i
 
 it("asks before adding a bag without a roast date, and can freeze it on arrival", async () => {
   const submit = vi.fn(async () => null);
-  render(BagForm, { props: { initial: NEW_BAG, lists, today: "2026-12-10", adding: true, submitLabel: "Add bag", submit } });
+  render(BagForm, {
+    props: { initial: NEW_BAG, lists, today: "2026-12-10", adding: true, submitLabel: "Add bag", submit },
+  });
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
   await user.click(screen.getByLabelText("Freeze on arrival"));
@@ -153,7 +157,13 @@ it("sets aria-invalid and focuses offending field on validation error, clearing 
 it("hides Agtron unless it is turned on, keeping the stored value", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: { ...NEW_BAG, name: "Gesha", agtron: 98 }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+    props: {
+      initial: { ...NEW_BAG, name: "Gesha", agtron: 98 },
+      lists,
+      today: "2026-12-10",
+      submitLabel: "Save",
+      submit,
+    },
   });
   expect(screen.queryByLabelText("Agtron (ground)")).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
@@ -163,7 +173,13 @@ it("hides Agtron unless it is turned on, keeping the stored value", async () => 
 it("hides Rest (days) and rest window wording while rest windows are off, keeping the stored value", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: { ...NEW_BAG, name: "Gesha", rest_days: 30 }, lists, today: "2026-12-10", submitLabel: "Save", submit },
+    props: {
+      initial: { ...NEW_BAG, name: "Gesha", rest_days: 30 },
+      lists,
+      today: "2026-12-10",
+      submitLabel: "Save",
+      submit,
+    },
   });
   expect(screen.queryByLabelText("Rest (days)")).toBeNull();
   expect(screen.queryByText(/rest window/i)).toBeNull();
@@ -318,7 +334,15 @@ it("keeps a dirty demo draft and restores its URL when navigation is canceled", 
 it("offers the most recently added roast date as a quick preset, hides in edit mode, and handles edge cases", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-12", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-12",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   const user = userEvent.setup();
   const roastDate = screen.getByLabelText("Roast date") as HTMLInputElement;
@@ -342,27 +366,58 @@ it("offers the most recently added roast date as a quick preset, hides in edit m
   // Cross-year date includes the year
   cleanup();
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-01-03", lastRoastDate: "2025-12-28", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-01-03",
+      lastRoastDate: "2025-12-28",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   expect(screen.getByRole("button", { name: /Last bag: Dec 28, 2025/ })).toBeTruthy();
 
   // Hidden when equal to today or in the future
   cleanup();
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-16", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-16",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   expect(screen.queryByRole("button", { name: /^Last bag:/ })).toBeNull();
 
   cleanup();
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-17", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-17",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   expect(screen.queryByRole("button", { name: /^Last bag:/ })).toBeNull();
 
   // Edit mode (adding: false) omits roast-date presets entirely
   cleanup();
   render(BagForm, {
-    props: { initial: { ...NEW_BAG, roast_date: "2026-12-01" }, lists, today: "2026-12-16", adding: false, submitLabel: "Save changes", submit },
+    props: {
+      initial: { ...NEW_BAG, roast_date: "2026-12-01" },
+      lists,
+      today: "2026-12-16",
+      adding: false,
+      submitLabel: "Save changes",
+      submit,
+    },
   });
   expect(screen.queryByRole("group", { name: "Roast date presets" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -371,7 +426,15 @@ it("offers the most recently added roast date as a quick preset, hides in edit m
 it("clears roast-date validation error and stale askRoastDate prompt when a preset is clicked", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", lastRoastDate: "2026-12-12", adding: true, submitLabel: "Add bag", submit },
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      lastRoastDate: "2026-12-12",
+      adding: true,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
@@ -435,31 +498,110 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
   const key = "offroast:test-draft";
   sessionStorage.removeItem(key);
   const submit = vi.fn(async () => null);
-  render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, draftKey: key, submitLabel: "Add bag", submit },
+  const { container: initialContainer } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      draftKey: key,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
+  const initialLiveStatus = initialContainer.querySelector(
+    'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+  );
+  expect(initialLiveStatus).toBeTruthy();
+  expect(initialLiveStatus?.textContent).toBe("");
+  expect(initialLiveStatus?.querySelector("button")).toBeNull();
+
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Saved Draft");
   await user.click(screen.getByRole("button", { name: "Today" }));
-  expect(sessionStorage.getItem(key)).toContain("Saved Draft");
+  await vi.waitFor(() => {
+    expect(sessionStorage.getItem(key)).toContain("Saved Draft");
+  });
 
   cleanup();
-  render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-16", adding: true, draftKey: key, submitLabel: "Add bag", submit },
+  const { container } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      sectionNav: true,
+      draftKey: key,
+      submitLabel: "Add bag",
+      submit,
+    },
   });
-  expect(screen.getByText(/Unfinished bag restored/)).toBeTruthy();
+  const liveStatus = container.querySelector(
+    'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+  ) as HTMLElement;
+  expect(liveStatus).toBeTruthy();
+  expect(liveStatus.textContent).toBe("Unfinished bag restored.");
+  expect(liveStatus.querySelector("button")).toBeNull();
+  for (const statusRegion of screen.getAllByRole("status")) {
+    expect(within(statusRegion).queryAllByRole("button")).toEqual([]);
+  }
+
+  const clearDraftBtn = screen.getByRole("button", { name: "Clear draft" });
+  expect(clearDraftBtn.closest('[role="status"]')).toBeNull();
+  expect(clearDraftBtn.parentElement?.textContent).toContain("Unfinished bag restored.");
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Saved Draft");
   expect((screen.getByLabelText("Roast date") as HTMLInputElement).value).toBe("2026-12-16");
 
-  await user.click(screen.getByRole("button", { name: "Clear draft" }));
+  await user.click(clearDraftBtn);
   expect(screen.getByText("Clear restored draft?")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Yes, clear" }).closest('[role="status"]')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
   await user.click(screen.getByRole("button", { name: "Keep" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clear draft" }));
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Saved Draft");
 
   await user.click(screen.getByRole("button", { name: "Clear draft" }));
   await user.click(screen.getByRole("button", { name: "Yes, clear" }));
-  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+  const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
+  expect(nameInput.value).toBe("");
   expect(sessionStorage.getItem(key)).toBeNull();
+  expect(liveStatus.textContent).toBe("Draft cleared.");
+  expect(document.activeElement).toBe(nameInput);
+
+  await user.type(nameInput, "Fresh Bag");
+  expect(liveStatus.textContent).toBe("");
+
+  // When coffeeName is false with sectionNav enabled, clearing a draft restores focus to the first identityBox input.
+  cleanup();
+  const namelessKey = "offroast:test-draft-nameless";
+  sessionStorage.setItem(namelessKey, JSON.stringify({ values: { roaster: "Shoebox" } }));
+  const { container: namelessContainer } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      coffeeName: false,
+      sectionNav: true,
+      draftKey: namelessKey,
+      submitLabel: "Add bag",
+      submit,
+    },
+  });
+  const namelessStatus = namelessContainer.querySelector(
+    'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+  ) as HTMLElement;
+  expect(namelessStatus).toBeTruthy();
+  expect(namelessStatus.textContent).toBe("Unfinished bag restored.");
+  expect(namelessStatus.querySelector("button")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Clear draft" }));
+  await user.click(screen.getByRole("button", { name: "Yes, clear" }));
+  expect(namelessStatus.textContent).toBe("Draft cleared.");
+  expect(sessionStorage.getItem(namelessKey)).toBeNull();
+  const roasterInput = screen.getByRole("combobox", { name: "Roaster" });
+  expect(document.activeElement).toBe(roasterInput);
+  expect(document.activeElement?.closest("nav")).toBeNull();
 });
 
 it("shows all validation errors at once, awaits DOM attributes before focus, and links helper hints", async () => {
@@ -524,7 +666,10 @@ it("renders section navigation with jump links, required-field markers, and erro
     .map((b) => b.querySelector("span")?.textContent);
   expect(navLabels).toEqual(["Bag", "Origin", "Coffee", "Roast & rest", "Order & price"]);
   const navButton = (name: string) => within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
+  expect(navButton("Bag").textContent).toContain("Required");
+  expect(navButton("Bag").textContent).not.toContain("·");
   expect(navButton("Bag").textContent).toContain("needs a required field");
+  expect(navButton("Bag").querySelector('[class*="border-[1.5px]"]')).toBeNull();
   expect(navButton("Origin").textContent?.trim()).toBe("Origin");
 
   const originBtn = within(nav).getByRole("button", { name: "Origin" });
@@ -537,9 +682,12 @@ it("renders section navigation with jump links, required-field markers, and erro
 
   await user.type(screen.getByRole("textbox", { name: /Name/ }), "Kamwangi");
   expect(navButton("Bag").textContent).toContain("required fields filled");
+  expect(navButton("Bag").textContent).not.toContain("Required");
+  expect(navButton("Bag").querySelector('[class*="icon-[ph--check-bold]"]')).toBeTruthy();
 
   // A new order adds required fields to its section
   await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "new");
+  expect(navButton("Order & price").textContent).toContain("Required");
   expect(navButton("Order & price").textContent).toContain("needs a required field");
 
   // Nameless mode orders Coffee and Sourcing first
@@ -609,4 +757,233 @@ it("allows the sticky action bar and discard confirmation buttons to wrap on nar
   const keepEditingBtn = screen.getByRole("button", { name: "Keep editing" });
   expect(discardBtn.className).not.toContain("whitespace-nowrap");
   expect(keepEditingBtn.className).not.toContain("whitespace-nowrap");
+});
+
+it("does not recreate IntersectionObserver across keystrokes when section keys stay stable", async () => {
+  let constructorCalls = 0;
+  let disconnectCalls = 0;
+
+  class MockIntersectionObserver {
+    constructor() {
+      constructorCalls += 1;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      disconnectCalls += 1;
+    }
+    takeRecords() {
+      return [];
+    }
+  }
+
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  try {
+    render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        rest: true,
+        sectionNav: true,
+        pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+      },
+    });
+    expect(constructorCalls).toBe(1);
+    expect(disconnectCalls).toBe(0);
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
+    const weight = screen.getByLabelText("Weight (g)");
+    await user.clear(weight);
+    await user.type(weight, "250");
+    await user.selectOptions(screen.getByLabelText("Order"), "new");
+    await user.type(screen.getByRole("combobox", { name: "Seller" }), "Sey");
+    await user.type(screen.getByLabelText("Total charged ($)"), "42.50");
+
+    expect(constructorCalls).toBe(1);
+    expect(disconnectCalls).toBe(0);
+
+    cleanup();
+    expect(disconnectCalls).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("debounces sessionStorage draft writes across keystrokes and flushes on pagehide and unmount", async () => {
+  const key = "offroast:test-debounced-draft";
+  const cancelKey = "offroast:test-cancelled-draft";
+  sessionStorage.removeItem(key);
+  sessionStorage.removeItem(cancelKey);
+  const setItemSpy = vi.spyOn(sessionStorage, "setItem");
+
+  try {
+    render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        draftKey: key,
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+      },
+    });
+
+    const user = userEvent.setup();
+    const nameInput = screen.getByLabelText("Name");
+    await user.type(nameInput, "Kamwangi");
+
+    // Not written synchronously on every keystroke.
+    const draftWrites = () => setItemSpy.mock.calls.filter(([k]) => k === key);
+    expect(draftWrites()).toHaveLength(0);
+    expect(sessionStorage.getItem(key)).toBeNull();
+
+    // Written once after the 300ms debounce window.
+    await vi.waitFor(() => {
+      expect(sessionStorage.getItem(key)).toContain("Kamwangi");
+    });
+    expect(draftWrites()).toHaveLength(1);
+
+    // Flushes immediately on pagehide without waiting for the debounce window.
+    setItemSpy.mockClear();
+    await user.type(nameInput, " AA");
+    expect(draftWrites()).toHaveLength(0);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(draftWrites()).toHaveLength(1);
+    expect(sessionStorage.getItem(key)).toContain("Kamwangi AA");
+
+    // Flushes immediately on unmount without losing recent edits.
+    setItemSpy.mockClear();
+    await user.type(nameInput, " Lot 1");
+    expect(draftWrites()).toHaveLength(0);
+    cleanup();
+    expect(draftWrites()).toHaveLength(1);
+    expect(sessionStorage.getItem(key)).toContain("Kamwangi AA Lot 1");
+
+    // Cancelling/discarding cancels any queued draft write and does not rewrite on unmount.
+    const onCancel = vi.fn();
+    setItemSpy.mockClear();
+    render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        draftKey: cancelKey,
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+        onCancel,
+      },
+    });
+    await user.type(screen.getByLabelText("Name"), "Discard Me");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(sessionStorage.getItem(cancelKey)).toBeNull();
+  } finally {
+    setItemSpy.mockRestore();
+    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(cancelKey);
+  }
+});
+
+it("tracks dirty state across scalar, array, freeze-on-arrival, and pricing edits", async () => {
+  const dirtyStates: boolean[] = [];
+  const lastDirty = () => dirtyStates[dirtyStates.length - 1];
+
+  render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      agtron: true,
+      rest: true,
+      pricing: {
+        orders: [{ id: 7, label: "Sey", summary: "$40, 1 bag", open: true }],
+        subscriptions: [],
+        sellers: ["Sey"],
+      },
+      submitLabel: "Add bag",
+      submit: vi.fn(async () => null),
+      onDirtyChange: (d: boolean) => dirtyStates.push(d),
+    },
+  });
+
+  expect(lastDirty()).toBe(false);
+  const user = userEvent.setup();
+
+  // Scalar field edit and revert.
+  const nameInput = screen.getByLabelText("Name");
+  await user.type(nameInput, "Gesha");
+  expect(lastDirty()).toBe(true);
+  await user.clear(nameInput);
+  expect(lastDirty()).toBe(false);
+
+  // String-array field edit and revert.
+  const notesInput = screen.getByRole("combobox", { name: "Tasting notes" });
+  await user.type(notesInput, "Blackcurrant{Enter}");
+  expect(lastDirty()).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Remove Blackcurrant" }));
+  expect(lastDirty()).toBe(false);
+
+  // Freeze on arrival toggle and revert.
+  const freezeCheckbox = screen.getByLabelText("Freeze on arrival");
+  await user.click(freezeCheckbox);
+  expect(lastDirty()).toBe(true);
+  await user.click(freezeCheckbox);
+  expect(lastDirty()).toBe(false);
+
+  // Pricing edits: existing order, item price, new order, and revert.
+  const orderSelect = screen.getByLabelText("Order");
+  await user.selectOptions(orderSelect, "order:7");
+  expect(lastDirty()).toBe(true);
+  await user.selectOptions(orderSelect, "none");
+  expect(lastDirty()).toBe(false);
+
+  await user.selectOptions(orderSelect, "new");
+  expect(lastDirty()).toBe(true);
+  await user.selectOptions(orderSelect, "none");
+  expect(lastDirty()).toBe(false);
+});
+
+it("docks [data-form-actions] to bottom: 0 with safe-area padding when dockBottom is enabled, and above TabBar otherwise", () => {
+  const { container: docked } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      sectionNav: true,
+      dockBottom: true,
+      submitLabel: "Add bag",
+      submit: vi.fn(async () => null),
+    },
+  });
+  const dockedBar = docked.querySelector("[data-form-actions]")!;
+  expect(dockedBar.className).toContain("max-md:bottom-0");
+  expect(dockedBar.className).toContain("max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]");
+  expect(dockedBar.className).not.toContain("max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]");
+
+  cleanup();
+  const { container: aboveTabBar } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      sectionNav: true,
+      submitLabel: "Save changes",
+      submit: vi.fn(async () => null),
+    },
+  });
+  const editBar = aboveTabBar.querySelector("[data-form-actions]")!;
+  expect(editBar.className).toContain("max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]");
+  expect(editBar.className).not.toContain("max-md:bottom-0");
 });

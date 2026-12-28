@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import BagList from "../../src/components/bags/BagList.svelte";
 import UpNext from "../../src/components/bags/UpNext.svelte";
 import Queue from "../../src/views/Queue.svelte";
 import type { Bag } from "../../src/lib/db/bags";
@@ -138,7 +139,7 @@ describe("UpNext", () => {
 
     expect(screen.getByText("In peak")).toBeTruthy();
     const btn = screen.getByRole("button", { name: "Thaw (Las Flores Sidra)" });
-    expect(btn.dataset.bagAction).toBe("thaw-seal");
+    expect(btn.dataset.bagAction).toBe("thaw");
     expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
   });
 
@@ -174,7 +175,7 @@ describe("UpNext", () => {
     expect(screen.getByText("Resting")).toBeTruthy();
     const quietBtn = screen.getByRole("button", { name: "Thaw anyway (Frozen Pink Bourbon)" });
     expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
-    expect(quietBtn.dataset.bagAction).toBe("thaw-seal");
+    expect(quietBtn.dataset.bagAction).toBe("thaw");
   });
 
   it("shows CaffeineChip for decaf and low-caf bags", () => {
@@ -214,6 +215,47 @@ describe("UpNext", () => {
     expect(screen.getByText("From your unopened bags")).toBeTruthy();
     expect(screen.queryByText(/days rested/)).toBeNull();
   });
+
+  it.each([
+    ["peak (>7d)", bag({ rest: rest("peak", 10) }), "In peak window"],
+    ["ready", bag({ rest: rest("ready", 5) }), "Ready, peak in 5 days"],
+    ["resting", bag({ rest: rest("resting", 5) }), "Nothing ready yet, ready in 5 days"],
+    ["frozen", bag({ state: "frozen", rest: rest("peak", 12) }), "In peak"],
+    ["rest windows off", bag({ rest: null }), "Most rested unopened bag"],
+  ])("keeps the readiness reason visible on mobile for %s picks", (_label, sample, expectedText) => {
+    render(UpNext, { props: { bag: sample } });
+    const reason = screen.getByText(expectedText).parentElement;
+    expect(reason?.classList.contains("max-sm:hidden")).toBe(false);
+  });
+});
+
+describe("BagList Up next label", () => {
+  const first = bag({ id: 2, name: "Bukeye", roaster: { id: 1, name: "Sey" }, origin: { id: 1, name: "Burundi" } });
+  const second = bag({
+    id: 3,
+    name: "Las Flores Sidra",
+    roaster: { id: 2, name: "Hydrangea" },
+    origin: { id: 2, name: "Colombia" },
+  });
+
+  it.each([true, false])(
+    "renders an inline accent Up next label for the matching bag when coffeeName=%s",
+    (coffeeName) => {
+      const { container } = render(BagList, {
+        props: { bags: [first, second], coffeeName, upNextId: 3 },
+      });
+      const rows = [...container.querySelectorAll("tr[data-bag-row]")];
+      expect(rows[0]?.querySelector("[data-name-cell] a + span")).toBeNull();
+      const label = rows[1]?.querySelector("[data-name-cell] a + span");
+      expect(label?.textContent?.trim()).toBe("Up next");
+      expect(label?.classList.contains("text-accent")).toBe(true);
+    },
+  );
+
+  it("renders no Up next label when upNextId is omitted", () => {
+    const { container } = render(BagList, { props: { bags: [first, second] } });
+    expect(container.querySelector("[data-name-cell] a + span")).toBeNull();
+  });
 });
 
 describe("Queue UpNext integration", () => {
@@ -228,9 +270,15 @@ describe("Queue UpNext integration", () => {
     settings,
   };
 
-  it.each(["", "?view=open", "?view=sealed", "?view=frozen"])("shows UpNext on every tab (%s)", (search) => {
+  it.each(["", "?view=sealed", "?view=frozen"])("shows UpNext on All, Sealed, and Frozen tabs (%s)", (search) => {
     const { container } = render(Queue, { props: { data: queueData, search } });
     expect(container.querySelectorAll("section[data-up-next]")).toHaveLength(1);
+  });
+
+  it("hides UpNext and omits the Up next list label on the Open tab", () => {
+    const { container } = render(Queue, { props: { data: queueData, search: "?view=open" } });
+    expect(container.querySelectorAll("section[data-up-next]")).toHaveLength(0);
+    expect(container.querySelector("[data-name-cell] a + span")).toBeNull();
   });
 
   it("hides UpNext when up_next_enabled is false", () => {
@@ -238,18 +286,25 @@ describe("Queue UpNext integration", () => {
       props: { data: { ...queueData, settings: { ...settings, up_next_enabled: false } }, search: "" },
     });
     expect(container.querySelectorAll("section[data-up-next]")).toHaveLength(0);
+    expect(container.querySelector("[data-name-cell] a + span")).toBeNull();
   });
 
-  it("renders a single UpNext band with no per-page Rest windows switch", () => {
+  it("renders a single UpNext band with no per-page Rest windows switch and labels the picked bag in the list", () => {
     const { container } = render(Queue, { props: { data: queueData, search: "" } });
     const bands = container.querySelectorAll<HTMLElement>("section[data-up-next]");
     expect(bands).toHaveLength(1);
     expect(bands[0]?.dataset.upNextName).toBe("Peak Sealed");
     expect(container.querySelector("[data-rest-toggle]")).toBeNull();
     const rows = [...container.querySelectorAll("tr[data-bag-row]")];
-    const pickedRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Peak Sealed");
-    expect(pickedRow?.querySelector("[data-name-cell] a + span")).toBeNull();
-    const otherRow = rows.find((row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Morning Open");
+    const pickedRow = rows.find(
+      (row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Peak Sealed",
+    );
+    const label = pickedRow?.querySelector("[data-name-cell] a + span");
+    expect(label?.textContent?.trim()).toBe("Up next");
+    expect(label?.classList.contains("text-accent")).toBe(true);
+    const otherRow = rows.find(
+      (row) => row.querySelector("[data-name-cell] a")?.textContent?.trim() === "Morning Open",
+    );
     expect(otherRow?.querySelector("[data-name-cell] a + span")).toBeNull();
   });
 });

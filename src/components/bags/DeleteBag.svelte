@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, demo, navigate } from "../../lib/client";
+  import { NETWORK_ERROR, actions, demo, navigate } from "../../lib/client";
   import { tick } from "svelte";
   import { queueToast } from "../../lib/toast";
 
@@ -14,15 +14,22 @@
   async function remove() {
     busy = true;
     error = "";
-    const res = await actions.bags.delete({ id });
-    if (res.error) {
-      busy = false;
-      error = res.error.message;
-      return;
+    let succeeded = false;
+    try {
+      const res = await actions.bags.delete({ id });
+      if (res.error) {
+        error = res.error.message;
+        return;
+      }
+      succeeded = true;
+      onDeleted?.();
+      queueToast({ message: `Deleted ${title}.` });
+      navigate("/all");
+    } catch {
+      error = NETWORK_ERROR;
+    } finally {
+      if (!succeeded) busy = false;
     }
-    onDeleted?.();
-    queueToast({ message: `Deleted ${title}.` });
-    navigate("/all");
   }
 
   function keep() {

@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import BagNotes from "../../src/components/bags/BagNotes.svelte";
+import * as NoteBoxModule from "../../src/components/bags/NoteBox.svelte";
 import { actions } from "../helpers/astro-actions";
+
+const { resetHiddenPaddingCache } = NoteBoxModule as unknown as { resetHiddenPaddingCache: () => void };
 
 vi.mock("../../src/lib/toast", () => ({ reloadWithToast: vi.fn() }));
 
@@ -13,10 +16,16 @@ const box = () => screen.getByLabelText<HTMLTextAreaElement>("New note");
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 
 beforeEach(() => {
+  resetHiddenPaddingCache();
   localStorage.clear();
   actions.notes = { add: vi.fn(async () => ({})), update: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetHiddenPaddingCache();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it("shows notes as plain text with the account's time", () => {
   const { container } = setup();
@@ -27,11 +36,18 @@ it("shows notes as plain text with the account's time", () => {
 
 it("saves a note and forgets the draft", async () => {
   setup([]);
-  expect(button("Save note").disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
+  await fireEvent.input(box(), { target: { value: "   \n  " } });
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
   await fireEvent.input(box(), { target: { value: "Juicy" } });
+  expect(button("Save note").disabled).toBe(false);
   expect(localStorage.getItem(KEY)).toBe("Juicy");
+  await fireEvent.input(box(), { target: { value: "" } });
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
+  await fireEvent.input(box(), { target: { value: "Juicy" } });
   await fireEvent.click(button("Save note"));
   await waitFor(() => expect(box().value).toBe(""));
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
   expect(actions.notes.add).toHaveBeenCalledWith({ bag_id: 4, body: "Juicy" });
   expect(localStorage.getItem(KEY)).toBeNull();
 });
@@ -115,11 +131,19 @@ it("keeps what's typed while an edit saves", async () => {
 });
 
 it("keeps unsaved edits when another note is edited, saved or deleted, and after the page reloads", async () => {
-  const notes = [1, 2, 3].map((id) => ({ ...note, id, body: `Note ${id}`, created_at: `2026-12-0${id}T09:00:00.000Z` }));
-  const edits = () => screen.queryAllByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" }).map((el) => el.value);
+  const notes = [1, 2, 3].map((id) => ({
+    ...note,
+    id,
+    body: `Note ${id}`,
+    created_at: `2026-12-0${id}T09:00:00.000Z`,
+  }));
+  const edits = () =>
+    screen.queryAllByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" }).map((el) => el.value);
   setup(notes);
   await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 1/ }));
-  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 1/, { selector: "textarea" }), { target: { value: "Changed" } });
+  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 1/, { selector: "textarea" }), {
+    target: { value: "Changed" },
+  });
   await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 2/ }));
   expect(edits()).toEqual(["Changed", "Note 2"]);
   await fireEvent.input(box(), { target: { value: "New" } });
@@ -146,7 +170,11 @@ const shown = (body: string) => setup([{ ...note, body }]).container.querySelect
 it("formats lists, bold, italic, headings and links", () => {
   const el = shown("## Pours\n3. *Third* pour\n   - **slow**\n\nFrom [the shop](https://x.test/?a=1&b=2)");
   expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
-  expect(el.querySelector("p")!.textContent).toBe("Pours");
+  const paragraphs = [...el.querySelectorAll("p")];
+  expect(paragraphs[0]!.textContent).toBe("Pours");
+  expect(paragraphs[0]!.classList.contains("font-semibold")).toBe(true);
+  expect(paragraphs.at(-1)!.textContent).toBe("From the shop");
+  expect(paragraphs.at(-1)!.classList.contains("font-semibold")).toBe(false);
   expect(el.querySelector("ol > li > span")!.textContent).toBe("3.");
   expect(el.querySelector("ol ul strong")!.textContent).toBe("slow");
   expect(el.querySelector("ol em")!.textContent).toBe("Third");
@@ -158,8 +186,13 @@ it("formats lists, bold, italic, headings and links", () => {
 
 it("never turns a note into HTML", () => {
   for (const body of [
-    "<script>alert(1)</script>", '<img src=x onerror="alert(1)">', "[x](javascript:alert(1))", "[x](data:text/html,<b>x</b>)", "&lt;img src=x&gt;",
-    '**<img src=x onerror="alert(1)">**', '- <svg onload="alert(1)">',
+    "<script>alert(1)</script>",
+    '<img src=x onerror="alert(1)">',
+    "[x](javascript:alert(1))",
+    "[x](data:text/html,<b>x</b>)",
+    "&lt;img src=x&gt;",
+    '**<img src=x onerror="alert(1)">**',
+    '- <svg onload="alert(1)">',
   ]) {
     const el = shown(body);
     expect(el.querySelector("script, img, svg, a, b"), body).toBeNull();
@@ -170,7 +203,8 @@ it("never turns a note into HTML", () => {
 
 it("keeps quotes in an address inside the address", () => {
   const el = shown(`[x](https://x.test/"onmouseover="alert(1)) https://x.test/'onclick='alert(1)`);
-  for (const link of el.querySelectorAll("a")) expect(link.getAttributeNames().filter((n) => n.startsWith("on"))).toEqual([]);
+  for (const link of el.querySelectorAll("a"))
+    expect(link.getAttributeNames().filter((n) => n.startsWith("on"))).toEqual([]);
   expect(el.querySelector("a")!.getAttribute("href")).toBe('https://x.test/"onmouseover="alert(1)');
 });
 
@@ -231,6 +265,8 @@ it("shows the formatting in both boxes as text, hidden from screen readers", asy
   expect([...copy.querySelectorAll(".note-mark")].map((el) => el.textContent)).toEqual(["**", "**", "_", "_"]);
   expect(copy.querySelector(".note-strong")!.textContent).toBe("a");
   expect(copy.querySelector(".note-em")!.textContent).toBe("b");
+  const plainSpan = [...copy.querySelectorAll("span")].find((el) => el.textContent === " ");
+  expect(plainSpan?.getAttribute("class") ?? "").toBe("");
   await fireEvent.click(button(/^Edit note/));
   const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
   expect(edit.nextElementSibling!.querySelector(".note-mark")!.textContent).toBe("# ");
@@ -239,4 +275,100 @@ it("shows the formatting in both boxes as text, hidden from screen readers", asy
 it("switches to the formatted copy once the page is ready", async () => {
   setup([]);
   await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+});
+
+it("skips hidden-padding probe insertion on non-WebKit browsers", async () => {
+  const supports = vi.fn(() => false);
+  vi.stubGlobal("CSS", { supports });
+  const afterSpy = vi.spyOn(HTMLTextAreaElement.prototype, "after");
+
+  setup();
+  await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+  await fireEvent.click(button(/^Edit note/));
+  const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+
+  expect(supports).toHaveBeenCalledWith("-webkit-touch-callout", "none");
+  expect(afterSpy).not.toHaveBeenCalled();
+  expect(box().parentElement!.style.getPropertyValue("--hidden-padding")).toBe("");
+  expect(edit.parentElement!.style.getPropertyValue("--hidden-padding")).toBe("");
+});
+
+it("probes hidden padding once per computed font on WebKit browsers and caches the result", async () => {
+  vi.stubGlobal("CSS", {
+    supports: vi.fn((prop: string, value?: string) => prop === "-webkit-touch-callout" && value === "none"),
+  });
+  let font = "16px sans-serif";
+  const origGetComputedStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+    const style = origGetComputedStyle(el);
+    return new Proxy(style, {
+      get(target, prop) {
+        if (prop === "font") return font;
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+
+  const afterSpy = vi.spyOn(HTMLTextAreaElement.prototype, "after").mockImplementation(((
+    span: HTMLSpanElement,
+    probe: HTMLTextAreaElement,
+  ) => {
+    span.getBoundingClientRect = () => ({ width: 100, height: 20 }) as DOMRect;
+    Object.defineProperty(probe, "scrollHeight", {
+      configurable: true,
+      get: () => (Number.parseFloat(probe.style.width) >= 106.1 ? 20 : 40),
+    });
+  }) as unknown as typeof HTMLTextAreaElement.prototype.after);
+
+  setup();
+  await waitFor(() => expect(box().parentElement!.style.getPropertyValue("--hidden-padding")).toBe("3px"));
+  expect(afterSpy).toHaveBeenCalledTimes(1);
+
+  await fireEvent.click(button(/^Edit note/));
+  const edit = screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  expect(edit.parentElement!.style.getPropertyValue("--hidden-padding")).toBe("3px");
+  expect(afterSpy).toHaveBeenCalledTimes(1);
+
+  cleanup();
+  font = "18px serif";
+  setup([]);
+  await waitFor(() => expect(box().parentElement!.style.getPropertyValue("--hidden-padding")).toBe("3px"));
+  expect(afterSpy).toHaveBeenCalledTimes(2);
+});
+
+it("falls back to the cached probe when CSS.supports is unavailable", async () => {
+  vi.stubGlobal("CSS", undefined);
+  const afterSpy = vi.spyOn(HTMLTextAreaElement.prototype, "after");
+
+  setup();
+  await waitFor(() => expect(box().closest(".note-box")!.hasAttribute("data-ready")).toBe(true));
+  await fireEvent.click(button(/^Edit note/));
+  expect(afterSpy).toHaveBeenCalledTimes(1);
+});
+
+it("reads copy.offsetHeight once per input update and scrolls when growing", async () => {
+  vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
+  setup([]);
+  const textarea = box();
+  const copy = textarea.nextElementSibling as HTMLDivElement;
+  const noteBox = textarea.closest(".note-box") as HTMLDivElement;
+  const scrollIntoView = vi.fn();
+  noteBox.scrollIntoView = scrollIntoView;
+
+  let currentHeight = 80;
+  const offsetHeightSpy = vi.fn(() => currentHeight);
+  Object.defineProperty(copy, "offsetHeight", { configurable: true, get: offsetHeightSpy });
+
+  textarea.focus();
+  await fireEvent.input(textarea, { target: { value: "First line\nSecond line" } });
+  expect(offsetHeightSpy).toHaveBeenCalledTimes(1);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+
+  currentHeight = 80;
+  offsetHeightSpy.mockClear();
+  scrollIntoView.mockClear();
+  await fireEvent.input(textarea, { target: { value: "First line\nSecond line!" } });
+  expect(offsetHeightSpy).toHaveBeenCalledTimes(1);
+  expect(scrollIntoView).not.toHaveBeenCalled();
 });

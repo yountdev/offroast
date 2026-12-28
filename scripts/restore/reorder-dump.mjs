@@ -43,8 +43,12 @@ export function reorderDump(sql) {
     else if (/^CREATE TABLE/i.test(s)) {
       groups.tables.push(s);
       const name = /^CREATE TABLE (?:IF NOT EXISTS )?"?([^"\s(]+)/i.exec(s)[1];
-      parents.set(name, [...s.matchAll(/REFERENCES\s+"?([^"\s(]+)/gi)].map((m) => m[1]).filter((p) => p !== name));
-    } else if (/^DELETE FROM sqlite_sequence/i.test(s) || insertedTable(s) === "sqlite_sequence") groups.sequence.push(s);
+      parents.set(
+        name,
+        [...s.matchAll(/REFERENCES\s+"?([^"\s(]+)/gi)].map((m) => m[1]).filter((p) => p !== name),
+      );
+    } else if (/^DELETE FROM sqlite_sequence/i.test(s) || insertedTable(s) === "sqlite_sequence")
+      groups.sequence.push(s);
     else if (insertedTable(s)) groups.rows.push(s);
     else groups.rest.push(s);
   }

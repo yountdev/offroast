@@ -12,8 +12,11 @@ import { moduleGraph } from "./src/integrations/module-graph.mjs";
 const info = buildInfo();
 // The only inline scripts the pages contain: Astro's own, plus the one in Base.astro.
 const sha256 = (/** @type {string} */ text) => createHash("sha256").update(text).digest("base64");
-const runtime = (/** @type {string} */ file) => import(`@astrojs/runtime/_internal/${file}.prebuilt.js`).then((m) => m.default);
-const scripts = await Promise.all(["server/astro-island", "client/load", "client/visible", "client/idle", "client/media", "client/only"].map(runtime));
+const runtime = (/** @type {string} */ file) =>
+  import(`@astrojs/runtime/_internal/${file}.prebuilt.js`).then((m) => m.default);
+const scripts = await Promise.all(
+  ["server/astro-island", "client/load", "client/visible", "client/idle", "client/media", "client/only"].map(runtime),
+);
 const scriptHashes = [JS_FLAG, ...scripts].map(sha256);
 
 const preview = process.env.PREVIEW_PR ? { pr: process.env.PREVIEW_PR, sha: process.env.PREVIEW_SHA ?? "" } : null;
@@ -26,18 +29,49 @@ const unlistedPreview = {
 };
 /** Set only for the live site, so previews and other copies aren't counted. */
 const analyticsToken = process.env.ANALYTICS_TOKEN ?? "";
+const csp = contentSecurityPolicy(scriptHashes, !!analyticsToken);
+const demoCsp = csp.replace("script-src ", "script-src 'wasm-unsafe-eval' ");
+
+const staticSecurityHeaders = {
+  name: "offroast:static-security-headers",
+  hooks: {
+    "astro:build:done": () =>
+      appendFile(
+        `${CLIENT_DIR}/_headers`,
+        [
+          "",
+          "/demo",
+          "  X-Content-Type-Options: nosniff",
+          "  X-Frame-Options: DENY",
+          "  Referrer-Policy: no-referrer",
+          "  Cross-Origin-Opener-Policy: same-origin",
+          "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          `  Content-Security-Policy: ${demoCsp}`,
+          "",
+          "/guidelines",
+          "  X-Content-Type-Options: nosniff",
+          "  X-Frame-Options: DENY",
+          "  Referrer-Policy: no-referrer",
+          "  Cross-Origin-Opener-Policy: same-origin",
+          "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          `  Content-Security-Policy: ${csp}`,
+          "",
+        ].join("\n"),
+      ),
+  },
+};
 
 export default defineConfig({
   output: "server",
   site: process.env.SITE_URL,
   adapter: cloudflare({ imageService: "passthrough" }),
-  integrations: [svelte(), moduleGraph(), ...(preview ? [unlistedPreview] : [])],
+  integrations: [svelte(), moduleGraph(), staticSecurityHeaders, ...(preview ? [unlistedPreview] : [])],
   vite: {
     plugins: [tailwindcss()],
     // Keeps small page scripts in files, which the content security policy allows.
     build: { assetsInlineLimit: 0 },
     define: {
-      __CSP__: JSON.stringify(contentSecurityPolicy(scriptHashes, !!analyticsToken)),
+      __CSP__: JSON.stringify(csp),
       __ANALYTICS_TOKEN__: JSON.stringify(analyticsToken),
       __APP_VERSION__: JSON.stringify(info.version),
       __APP_COMMIT__: JSON.stringify(info.commit),

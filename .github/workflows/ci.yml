@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+concurrency:
+  # A new push to a pull request replaces its running checks. Deploy calls this for each commit on main, which is never cut off.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CF_SEND_TELEMETRY: "false"
+  ASTRO_TELEMETRY_DISABLED: "1"
+  CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Check commit messages
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE="$HEAD~1"
+          fi
+          node scripts/check-commits.mjs "$BASE..$HEAD"
+      - run: npm ci
+      - run: npm ci --prefix workers/backup
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run lint:unused
+      - run: npm run check
+      - run: npm run build
+      - run: node scripts/check-live-build.mjs
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [server, ui, astro]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - if: matrix.project == 'server'
+        run: npm ci --prefix workers/backup
+      - run: npx vitest run --project ${{ matrix.project }}
+
+  check:
+    needs: [verify, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all required jobs succeeded
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ]; then
+            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT"
+            exit 1
+          fi

@@ -1,11 +1,28 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const fetchExportSummary = vi.hoisted(() => vi.fn());
+vi.mock("astro:actions", () => ({
+  actions: {
+    bags: {},
+    account: {
+      exportSummary: fetchExportSummary,
+    },
+  },
+}));
+
 import Board from "../../src/views/Board.svelte";
 import BagForm from "../../src/components/bags/BagForm.svelte";
+import BoardCard from "../../src/components/bags/BoardCard.svelte";
 import ExportData from "../../src/components/ExportData.svelte";
+import TagManager from "../../src/components/TagManager.svelte";
 import { NEW_BAG, type PickerLists } from "../../src/components/bags/types";
 import type { Bag } from "../../src/lib/db/bags";
+import type { Options } from "../../src/lib/db/options";
 import type { Settings } from "../../src/lib/db/stats";
+import { FAMILY_LABEL } from "../../src/lib/ui";
+import { bagTitle } from "../../src/shared/bag-title";
+import { FAMILIES } from "../../src/shared/enums";
 
 afterEach(cleanup);
 
@@ -168,29 +185,37 @@ describe("BagForm.svelte ARIA relationships", () => {
 
 describe("ExportData.svelte ARIA relationships", () => {
   it("names the roast date radiogroup inside the Roasted fieldset and resolves aria-controls to the builder panel", async () => {
+    fetchExportSummary.mockResolvedValue({
+      data: {
+        bags: [
+          { state: "open", roast_date: "2026-12-01", count: 1 },
+          { state: "sealed", roast_date: "2026-11-15", count: 1 },
+        ],
+        counts: { roasters: 1, origins: 1, tags: 2, orders: 0 },
+      },
+    });
+
     const { container } = render(ExportData, {
       props: {
-        bags: [
-          { state: "open", roast_date: "2026-12-01" },
-          { state: "sealed", roast_date: "2026-11-15" },
-        ],
-        roasters: 1,
-        origins: 1,
-        tags: 2,
         today: "2026-12-10",
       },
     });
 
     const toggle = screen.getByRole("button", { name: "Choose" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    expect(document.getElementById("export-builder")).toBeNull();
+
     await fireEvent.click(toggle);
 
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     const controlsId = toggle.getAttribute("aria-controls");
     expect(controlsId).toBe("export-builder");
     const panel = document.getElementById(controlsId!);
     expect(panel).not.toBeNull();
     expect(panel!.tagName).toBe("DIV");
 
-    const radiogroup = screen.getByRole("radiogroup", { name: "Roast date range" });
+    const radiogroup = await screen.findByRole("radiogroup", { name: "Roast date range" });
     expect(radiogroup.getAttribute("aria-label")).toBe("Roast date range");
     expect(within(radiogroup).getAllByRole("radio")).toHaveLength(4);
 
@@ -207,5 +232,97 @@ describe("ExportData.svelte ARIA relationships", () => {
     expect(radiogroup.contains(toInput)).toBe(false);
 
     assertAllGroupsNamed(container);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    expect(document.getElementById("export-builder")).toBeNull();
+  });
+});
+
+describe("TagManager.svelte ARIA relationships", () => {
+  const [firstFamily] = FAMILIES;
+  const sampleOptions = (): Options =>
+    ({
+      roasters: [],
+      origins: [],
+      tags: [
+        { id: 10, kind: "tasting_note", name: "Blackberry", family: firstFamily, bags: 2 },
+        { id: 11, kind: "tasting_note", name: "Mystery note", family: null, bags: 1 },
+      ],
+    }) as unknown as Options;
+
+  it("omits aria-controls on collapsed family and row disclosure buttons and resolves them when expanded", async () => {
+    localStorage.clear();
+    render(TagManager, {
+      props: {
+        options: sampleOptions(),
+        list: "tasting_note",
+      },
+    });
+
+    const firstFamilyButton = within(
+      screen.getByRole("heading", { name: new RegExp(`^${FAMILY_LABEL[firstFamily]}`) }),
+    ).getByRole("button");
+    const noFamilyButton = within(screen.getByRole("heading", { name: /^No family/ })).getByRole("button");
+
+    expect(firstFamilyButton.getAttribute("aria-expanded")).toBe("false");
+    expect(firstFamilyButton.getAttribute("aria-controls")).toBeNull();
+    expect(document.getElementById(`family-notes-${firstFamily}`)).toBeNull();
+
+    expect(noFamilyButton.getAttribute("aria-expanded")).toBe("true");
+    const noFamilyControls = noFamilyButton.getAttribute("aria-controls");
+    expect(noFamilyControls).toBe("family-notes-none");
+    expect(document.getElementById(noFamilyControls!)?.tagName).toBe("UL");
+
+    await fireEvent.click(firstFamilyButton);
+    expect(firstFamilyButton.getAttribute("aria-expanded")).toBe("true");
+    const firstFamilyControls = firstFamilyButton.getAttribute("aria-controls");
+    expect(firstFamilyControls).toBe(`family-notes-${firstFamily}`);
+    expect(document.getElementById(firstFamilyControls!)?.tagName).toBe("UL");
+
+    const rowToggle = screen.getByRole("button", { name: /^Blackberry\b/ });
+    expect(rowToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(rowToggle.getAttribute("aria-controls")).toBeNull();
+    expect(document.getElementById("edit-10")).toBeNull();
+
+    await fireEvent.click(rowToggle);
+    expect(rowToggle.getAttribute("aria-expanded")).toBe("true");
+    const editControls = rowToggle.getAttribute("aria-controls");
+    expect(editControls).toBe("edit-10");
+    expect(document.getElementById(editControls!)?.tagName).toBe("DIV");
+
+    await fireEvent.click(rowToggle);
+    expect(rowToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(rowToggle.getAttribute("aria-controls")).toBeNull();
+    expect(document.getElementById("edit-10")).toBeNull();
+
+    await fireEvent.click(firstFamilyButton);
+    expect(firstFamilyButton.getAttribute("aria-expanded")).toBe("false");
+    expect(firstFamilyButton.getAttribute("aria-controls")).toBeNull();
+    expect(document.getElementById(`family-notes-${firstFamily}`)).toBeNull();
+  });
+});
+
+describe("BagMenu.svelte ARIA relationships", () => {
+  it("names role=menu popovers via bagTitle in BoardCard.svelte", () => {
+    const bag = sampleBag({ id: 7, name: "Kamwangi AA" });
+    render(BoardCard, {
+      props: {
+        bag,
+        coffeeName: false,
+      },
+    });
+
+    const expectedTitle = bagTitle(bag, false);
+    const menu = screen.getByRole("menu", { name: expectedTitle });
+    expect(menu.id).toBe("bag-menu-7");
+    expect(menu.getAttribute("aria-labelledby")).toBe("bag-menu-title-7");
+
+    const titleEl = document.getElementById("bag-menu-title-7");
+    expect(titleEl).not.toBeNull();
+    expect(titleEl!.tagName).toBe("P");
+    expect(titleEl!.getAttribute("aria-hidden")).toBeNull();
+    expect(titleEl!.textContent?.trim()).toBe(expectedTitle);
   });
 });

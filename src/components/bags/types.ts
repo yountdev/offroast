@@ -59,7 +59,9 @@ export interface InitialOrder {
 export function pickerLists(options: Options): PickerLists {
   const plain = (list: { name: string }[]) => list.map(({ name }) => ({ name }));
   const tags = (kind: string) =>
-    options.tags.filter((t) => t.kind === kind).map(({ name, family }) => ({ name, tone: family ? FAMILY_TONE[family] : null }));
+    options.tags
+      .filter((t) => t.kind === kind)
+      .map(({ name, family }) => ({ name, tone: family ? FAMILY_TONE[family] : null }));
   return {
     roasters: options.roasters.map(({ name, rest_min_days }) => ({ name, rest_days: rest_min_days })),
     origins: withStarters(plain(options.origins), STARTER_OPTIONS.origins),

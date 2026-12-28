@@ -1,20 +1,30 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { isReadOnly } from "../src/lib/limits";
+import { serviceModeQuery } from "../src/lib/limits";
+import worker from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
 import { backupConfig, crons } from "./helpers/config";
 
+vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
+
 let local: Awaited<ReturnType<typeof localD1>>;
-beforeAll(async () => { local = await localD1(); });
+beforeAll(async () => {
+  local = await localD1();
+});
 beforeEach(() => local.reset());
 afterAll(() => local.dispose());
 
 const NOW = Date.parse("2027-03-31T12:15:00Z");
 const config = { accountId: "acc", token: "secret" };
 const quiet: Usage = {
-  "D1 rows read": 0, "D1 rows written": 0, "D1 storage": 0, "R2 storage": 0,
-  "R2 writes and lists": 0, "R2 reads": 0, "Emails sent": 0,
+  "D1 rows read": 0,
+  "D1 rows written": 0,
+  "D1 storage": 0,
+  "R2 storage": 0,
+  "R2 writes and lists": 0,
+  "R2 reads": 0,
+  "Emails sent": 0,
 };
 const emails = (share: number): Usage => ({ ...quiet, "Emails sent": share * 3000 });
 
@@ -25,7 +35,10 @@ const account = () => {
   };
   for (let i = 0; i < 5; i++) {
     groups[`d1_${i}`] = [{ sum: { rowsRead: 10, rowsWritten: 2 } }];
-    groups[`r2_${i}`] = ["PutObject", "SomethingNew", "GetObject", "DeleteObject"].map((actionType) => ({ sum: { requests: 1 }, dimensions: { actionType } }));
+    groups[`r2_${i}`] = ["PutObject", "SomethingNew", "GetObject", "DeleteObject"].map((actionType) => ({
+      sum: { requests: 1 },
+      dimensions: { actionType },
+    }));
     groups[`email_${i}`] = i ? [] : [{ count: 7 }];
   }
   return groups;
@@ -36,13 +49,21 @@ const answer = (body: object, status = 200) =>
 it("adds up 31 days with no gaps or overlaps", async () => {
   const request = answer({ data: { viewer: { accounts: [account()] } }, errors: null });
   expect(await readUsage(config, NOW, request)).toEqual({
-    "D1 rows read": 50, "D1 rows written": 10, "D1 storage": 120, "R2 storage": 55,
-    "R2 writes and lists": 10, "R2 reads": 5, "Emails sent": 7,
+    "D1 rows read": 50,
+    "D1 rows written": 10,
+    "D1 storage": 120,
+    "R2 storage": 55,
+    "R2 writes and lists": 10,
+    "R2 reads": 5,
+    "Emails sent": 7,
   });
   const { query } = JSON.parse(request.mock.calls[0]![1].body) as { query: string };
-  const days = [...query.matchAll(/d1_\d: \w+\(limit: 1, filter: \{ date_geq: "([^"]+)", date_leq: "([^"]+)"/g)].flatMap(([, from, to]) => {
+  const days = [
+    ...query.matchAll(/d1_\d: \w+\(limit: 1, filter: \{ date_geq: "([^"]+)", date_leq: "([^"]+)"/g),
+  ].flatMap(([, from, to]) => {
     const range = [];
-    for (let t = Date.parse(from!); t <= Date.parse(to!); t += 86_400_000) range.push(new Date(t).toISOString().slice(0, 10));
+    for (let t = Date.parse(from!); t <= Date.parse(to!); t += 86_400_000)
+      range.push(new Date(t).toISOString().slice(0, 10));
     return range;
   });
   expect(days).toEqual(Array.from({ length: 31 }, (_, i) => `2027-03-${String(i + 1).padStart(2, "0")}`));
@@ -50,10 +71,14 @@ it("adds up 31 days with no gaps or overlaps", async () => {
 
 it("never mistakes missing data for no usage", async () => {
   await expect(readUsage(config, NOW, answer({}, 403))).rejects.toThrow("HTTP 403");
-  await expect(readUsage(config, NOW, answer({ data: null, errors: [{ message: "not authorized" }] }))).rejects.toThrow("not authorized");
+  await expect(readUsage(config, NOW, answer({ data: null, errors: [{ message: "not authorized" }] }))).rejects.toThrow(
+    "not authorized",
+  );
   await expect(readUsage(config, NOW, answer({ data: { viewer: { accounts: [] } } }))).rejects.toThrow("no usage");
   const { r2_3: _, ...partial } = account();
-  await expect(readUsage(config, NOW, answer({ data: { viewer: { accounts: [partial] } } }))).rejects.toThrow("left out r2");
+  await expect(readUsage(config, NOW, answer({ data: { viewer: { accounts: [partial] } } }))).rejects.toThrow(
+    "left out r2",
+  );
 });
 
 it("emails once at 75% and once at 100%, and never pauses the app", async () => {
@@ -67,12 +92,15 @@ it("emails once at 75% and once at 100%, and never pauses the app", async () => 
 
   for (const share of [1, 0.9, 1.5]) await at(share);
   expect(notify).toHaveBeenCalledTimes(2);
-  expect(notify).toHaveBeenLastCalledWith("Off Roast went over its Cloudflare plan", expect.stringContaining("Emails sent: 100%"));
+  expect(notify).toHaveBeenLastCalledWith(
+    "Off Roast went over its Cloudflare plan",
+    expect.stringContaining("Emails sent: 100%"),
+  );
 
   await at(0.1);
   await at(0.8);
   expect(notify).toHaveBeenCalledTimes(3);
-  expect(await isReadOnly(local.db)).toBe(false);
+  expect(await serviceModeQuery(local.db).first("value")).not.toBe("read_only");
 });
 
 it("sends a failed email again an hour later", async () => {
@@ -86,12 +114,19 @@ it("sends a failed email again an hour later", async () => {
 
 it("tells the owner when usage can't be read", async () => {
   const notify = vi.fn(async () => {});
-  const fail = () => watchUsage(local.db, async () => { throw new Error("HTTP 403"); }, notify);
+  const fail = () =>
+    watchUsage(
+      local.db,
+      async () => {
+        throw new Error("HTTP 403");
+      },
+      notify,
+    );
   for (let i = 0; i < 26; i++) await expect(fail()).rejects.toThrow("HTTP 403");
   expect(notify).toHaveBeenCalledTimes(1);
   await expect(fail()).rejects.toThrow();
   expect(notify).toHaveBeenCalledTimes(2);
-  expect(await isReadOnly(local.db)).toBe(false);
+  expect(await serviceModeQuery(local.db).first("value")).not.toBe("read_only");
   await watchUsage(local.db, async () => quiet, notify);
   await expect(fail()).rejects.toThrow();
   expect(notify).toHaveBeenCalledTimes(2);
@@ -100,4 +135,105 @@ it("tells the owner when usage can't be read", async () => {
 it("runs on the cron the Worker is deployed with", () => {
   const cron = /USAGE_CRON = "([^"]+)"/.exec(readFileSync("workers/backup/index.ts", "utf8"))?.[1];
   expect(crons(backupConfig())).toEqual(["30 7 * * *", cron]);
+});
+
+it("passes AbortSignal to the analytics API, cancels non-2xx bodies, and records timeout failures", async () => {
+  const okRequest = answer({ data: { viewer: { accounts: [account()] } }, errors: null });
+  await readUsage(config, NOW, okRequest);
+  expect((okRequest.mock.calls[0]![1] as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
+
+  const cancel = vi.fn(async () => {});
+  const errRequest = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    const res = new Response("bad gateway", { status: 502 });
+    vi.spyOn(res.body!, "cancel").mockImplementation(cancel);
+    return res;
+  }) as unknown as typeof fetch;
+  await expect(readUsage(config, NOW, errRequest)).rejects.toThrow("The analytics API returned HTTP 502");
+  expect(cancel).toHaveBeenCalledOnce();
+
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  const timeoutRequest = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  }) as unknown as typeof fetch;
+  const run = () => watchUsage(local.db, () => readUsage(config, NOW, timeoutRequest), notify);
+  for (let i = 0; i < 3; i++) {
+    await expect(run()).rejects.toThrow("aborted due to timeout");
+  }
+  expect(notify).toHaveBeenCalledOnce();
+  expect(notify.mock.calls[0]![1]).toContain("failed 3 times in a row");
+  const saved = await local.db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'usage_watchdog'")
+    .first<string>("value");
+  expect(JSON.parse(saved!).failures).toBe(3);
+});
+
+it("runs checkEmailLimits and watchUsage concurrently on USAGE_CRON and rethrows watchUsage errors", async () => {
+  let arrived = 0;
+  let release!: () => void;
+  const bothStarted = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let emailFinished = false;
+  let usageStatus = 200;
+
+  const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    if (++arrived === 2) release();
+    await bothStarted;
+    if (String(url).includes("/email/sending/limits")) {
+      emailFinished = true;
+      return Response.json({
+        result: {
+          quota: { unit: "day", value: 200 },
+          usage: { sent: 1, over_quota: false, resets_at: "2027-04-01T00:00:00Z" },
+        },
+      });
+    }
+    if (usageStatus !== 200) return new Response("unavailable", { status: usageStatus });
+    return Response.json({ data: { viewer: { accounts: [account()] } }, errors: null });
+  });
+
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const baseEnv = {
+      DB: local.db,
+      ACCOUNT_ID: "acc",
+      D1_EXPORT_TOKEN: "secret",
+      EMAIL_LIMITS_TOKEN: "limits-secret",
+      EMAIL: { send: vi.fn(async () => ({})) },
+      OWNER_EMAIL: "owner@example.com",
+      MAIL_FROM: "coffee@example.com",
+      ORIGIN: "https://coffee.example.com",
+    };
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(arrived).toBe(2);
+    expect(emailFinished).toBe(true);
+
+    // When watchUsage fails, checkEmailLimits still settles and watchUsage's error is rethrown.
+    arrived = 0;
+    emailFinished = false;
+    usageStatus = 503;
+    const secondBarrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock.mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      if (++arrived === 2) release();
+      await secondBarrier;
+      if (String(url).includes("/email/sending/limits")) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        emailFinished = true;
+        return Response.json({ result: { quota: null, usage: null } });
+      }
+      return new Response("unavailable", { status: 503 });
+    });
+    await expect(
+      worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never),
+    ).rejects.toThrow("The analytics API returned HTTP 503");
+    expect(emailFinished).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

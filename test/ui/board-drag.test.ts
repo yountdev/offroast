@@ -135,7 +135,9 @@ describe("performBagTransition", () => {
 
   it("includes the previous dates in the undo, and omits them without previous", async () => {
     const deps = makeDeps({
-      update: vi.fn().mockResolvedValue({ data: { previous: { state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" } } }),
+      update: vi.fn().mockResolvedValue({
+        data: { previous: { state: "empty", opened_on: "2026-11-20", emptied_on: "2026-12-01" } },
+      }),
     });
     const res = await performBagTransition(3, "empty", "open", "Benti Nenka", deps);
     expect(res).toEqual({
@@ -155,28 +157,48 @@ describe("performBagTransition", () => {
     const res = await performBagTransition(1, "open", "frozen", "El Paraiso", deps);
     expect(deps.freeze).toHaveBeenCalledWith({ id: 1, today: "2026-12-12" });
     expect(res).toEqual({
-      toast: { message: "El Paraiso frozen.", undo: { type: "thaw", id: 1 } },
+      toast: { message: "El Paraiso frozen.", tone: "frozen", undo: { type: "thaw", id: 1 } },
     });
   });
 
-  it("thaws then updates with freeze undo and flags partial failure if update fails after thaw", async () => {
-    const deps = makeDeps({ thaw: vi.fn().mockResolvedValue({ data: { state: "sealed", opened_on: null, emptied_on: null } }) });
+  it("thaws atomically to target state with freeze undo and returns error cleanly on failure", async () => {
+    const deps = makeDeps({
+      thaw: vi.fn().mockResolvedValue({
+        data: { state: "open", previous: { state: "sealed", opened_on: null, emptied_on: null } },
+      }),
+    });
     const res = await performBagTransition(2, "frozen", "open", "Worka", deps);
-    expect(deps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12" });
-    expect(deps.update).toHaveBeenCalledWith({ id: 2, state: "open", today: "2026-12-12" });
+    expect(deps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12", state: "open" });
+    expect(deps.update).not.toHaveBeenCalled();
     expect(res).toEqual({
       toast: {
         message: "Worka thawed and opened.",
+        tone: "open",
         undo: { type: "freeze", id: 2, restore: { state: "sealed", opened_on: null, emptied_on: null } },
       },
     });
 
-    const partialDeps = makeDeps({
-      thaw: vi.fn().mockResolvedValue({ data: { state: "sealed" } }),
-      update: vi.fn().mockResolvedValue({ error: { message: "Update failed." } }),
+    const sameStateDeps = makeDeps({
+      thaw: vi.fn().mockResolvedValue({
+        data: { state: "sealed", previous: { state: "sealed", opened_on: null, emptied_on: null } },
+      }),
     });
-    const partialRes = await performBagTransition(2, "frozen", "empty", "Worka", partialDeps);
-    expect(partialRes).toEqual({ error: { message: "Update failed." }, partial: true });
+    const sameRes = await performBagTransition(2, "frozen", "sealed", "Worka", sameStateDeps);
+    expect(sameStateDeps.thaw).toHaveBeenCalledWith({ id: 2, today: "2026-12-12", state: "sealed" });
+    expect(sameRes).toEqual({
+      toast: {
+        message: "Worka thawed.",
+        tone: "sealed",
+        undo: { type: "freeze", id: 2 },
+      },
+    });
+
+    const failDeps = makeDeps({
+      thaw: vi.fn().mockResolvedValue({ error: { message: "Couldn't reach Off Roast." } }),
+    });
+    const failRes = await performBagTransition(2, "frozen", "empty", "Worka", failDeps);
+    expect(failRes).toEqual({ error: { message: "Couldn't reach Off Roast." } });
+    expect(failDeps.update).not.toHaveBeenCalled();
   });
 });
 
@@ -249,7 +271,8 @@ describe("initBoardDrag", () => {
     ]);
     const openTarget = dock.querySelector<HTMLElement>('[data-dock-target="open"]')!;
     expect(openTarget.textContent).toContain("Open bag");
-    openTarget.getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
+    openTarget.getBoundingClientRect = () =>
+      ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
 
     firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
     expect(openTarget.dataset.dockActive).toBe("true");
@@ -271,13 +294,16 @@ describe("initBoardDrag", () => {
     const stop = initBoardDrag(board, makeDeps());
     document.elementsFromPoint = vi.fn().mockReturnValue([]);
     for (const col of board.querySelectorAll<HTMLElement>("[data-board-column]:not([hidden])")) {
-      col.getBoundingClientRect = () => ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
+      col.getBoundingClientRect = () =>
+        ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400 }) as DOMRect;
     }
 
     const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
     firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
     firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
-    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual(["empty"]);
+    expect([...document.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual([
+      "empty",
+    ]);
 
     stop();
   });
@@ -288,7 +314,8 @@ describe("initBoardDrag", () => {
     firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
     firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
     const target = document.querySelector<HTMLElement>('[data-dock-target="empty"]')!;
-    target.getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
+    target.getBoundingClientRect = () =>
+      ({ left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 }) as DOMRect;
     firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
     firePointer(window, "pointerup", { clientX: 150, clientY: 30 });
     return card;
@@ -383,6 +410,151 @@ describe("initBoardDrag", () => {
     expect(openCol.querySelector("[data-count]")?.textContent).toBe("0");
     expect(placeholder.hidden).toBe(false);
 
+    stop();
+  });
+
+  it("caches matchMedia, bottom floor, and dock target bounds across pointermove events and rAF ticks", () => {
+    const matchMediaSpy = vi.fn().mockReturnValue({ matches: false });
+    Object.defineProperty(window, "matchMedia", { writable: true, value: matchMediaSpy });
+
+    const tabbar = document.createElement("nav");
+    tabbar.dataset.tabbar = "";
+    const tabbarRectSpy = vi.fn(
+      () => ({ left: 0, right: 400, top: 720, bottom: 780, width: 400, height: 60 }) as DOMRect,
+    );
+    tabbar.getBoundingClientRect = tabbarRectSpy;
+    document.body.appendChild(tabbar);
+
+    const getComputedStyleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ display: "flex" } as CSSStyleDeclaration);
+
+    let rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+
+    const dockTargets = [...document.querySelectorAll<HTMLElement>("[data-dock-target]")];
+    expect(dockTargets.length).toBe(3);
+    const dockRectSpies = dockTargets.map((target, idx) => {
+      const spy = vi.fn(
+        () => ({ left: idx * 100, right: idx * 100 + 80, top: 10, bottom: 60, width: 80, height: 50 }) as DOMRect,
+      );
+      target.getBoundingClientRect = spy;
+      return spy;
+    });
+
+    // Run 5 pointermoves and 5 animation frames
+    for (let i = 1; i <= 5; i++) {
+      firePointer(window, "pointermove", { clientX: 40 + i * 10, clientY: 500 });
+      const pending = rafQueue;
+      rafQueue = [];
+      for (const cb of pending) cb(i * 16);
+    }
+
+    expect(matchMediaSpy).toHaveBeenCalledTimes(1);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(1);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(1);
+    for (const spy of dockRectSpies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+
+    firePointer(window, "pointercancel", { clientX: 90, clientY: 500 });
+    stop();
+  });
+
+  it("invalidates cached geometry on resize, orientationchange, and dock animationend during a drag", () => {
+    mockReducedMotion();
+
+    const tabbar = document.createElement("nav");
+    tabbar.dataset.tabbar = "";
+    let tabbarTop = 720;
+    const tabbarRectSpy = vi.fn(
+      () => ({ left: 0, right: 400, top: tabbarTop, bottom: tabbarTop + 60, width: 400, height: 60 }) as DOMRect,
+    );
+    tabbar.getBoundingClientRect = tabbarRectSpy;
+    document.body.appendChild(tabbar);
+
+    const getComputedStyleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ display: "flex" } as CSSStyleDeclaration);
+
+    let rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const flushRaf = (ts: number) => {
+      const pending = rafQueue;
+      rafQueue = [];
+      for (const cb of pending) cb(ts);
+    };
+
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 500 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 500 });
+
+    const dock = document.querySelector<HTMLElement>(".board-dock")!;
+    const openTarget = dock.querySelector<HTMLElement>('[data-dock-target="open"]')!;
+    let openRect = { left: 100, right: 200, top: 10, bottom: 60, width: 100, height: 50 } as DOMRect;
+    const openRectSpy = vi.fn(() => openRect);
+    openTarget.getBoundingClientRect = openRectSpy;
+
+    // Initial read populates caches
+    firePointer(window, "pointermove", { clientX: 150, clientY: 30 });
+    flushRaf(16);
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(1);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(1);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(1);
+
+    // animationend invalidates dock rects (e.g., after board-dock-in finishes)
+    openRect = { left: 100, right: 200, top: 20, bottom: 70, width: 100, height: 50 } as DOMRect;
+    dock.dispatchEvent(new Event("animationend"));
+    firePointer(window, "pointermove", { clientX: 150, clientY: 65 });
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(2);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(1);
+
+    // resize invalidates both bottom floor and dock rects
+    tabbarTop = 640;
+    openRect = { left: 220, right: 320, top: 20, bottom: 70, width: 100, height: 50 } as DOMRect;
+    window.dispatchEvent(new Event("resize"));
+    firePointer(window, "pointermove", { clientX: 250, clientY: 40 });
+    flushRaf(32);
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(3);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(2);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(2);
+
+    // orientationchange invalidates both bottom floor and dock rects
+    tabbarTop = 500;
+    openRect = { left: 340, right: 440, top: 20, bottom: 70, width: 100, height: 50 } as DOMRect;
+    window.dispatchEvent(new Event("orientationchange"));
+    firePointer(window, "pointermove", { clientX: 380, clientY: 40 });
+    flushRaf(48);
+    expect(openTarget.dataset.dockActive).toBe("true");
+    expect(openRectSpy).toHaveBeenCalledTimes(4);
+    expect(tabbarRectSpy).toHaveBeenCalledTimes(3);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(3);
+
+    firePointer(window, "pointercancel", { clientX: 380, clientY: 40 });
     stop();
   });
 });

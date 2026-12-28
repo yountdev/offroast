@@ -15,7 +15,7 @@ It runs as a single Cloudflare Worker. Astro and Svelte render the pages, D1 hol
 - **Freezing:** log freezes and thaws without losing track of rest time.
 - **Stats and Rewind:** how fast the stash goes, standout bags and a yearly look back.
 - **Price tracking:** optional and off by default (`price_tracking` in Settings).
-- **Sign-in:** passkeys, or a one-time link or code by email. Registration is closed.
+- **Sign-in:** passkeys, or a one-time link or code by email. Anyone can create an account.
 
 Signed-out visitors get a public preview at `/` with live rest and supply calculators that run in the browser on fictional bags. Help (`/help`) and the changelog (`/changelog`) are public too. Signing in opens the Queue at the same URL.
 
@@ -46,7 +46,7 @@ Local data moved to `.cloudflare/state` and starts empty. Existing local data st
 
 ## Deploy
 
-GitHub Actions checks, tests and builds every push and pull request with the [`cf` CLI](https://developers.cloudflare.com/cf/). Pull requests get their own Cloudflare preview. Pushes to `main` apply D1 migrations and deploy the `offroast` and `offroast-backup` Workers. The Workers are configured in [`cloudflare.config.ts`](cloudflare.config.ts) and [`workers/backup/cloudflare.config.ts`](workers/backup/cloudflare.config.ts).
+GitHub Actions checks, tests and builds every push and pull request with the [`cf` CLI](https://developers.cloudflare.com/cf/) ([`ci.yml`](.github/workflows/ci.yml)). Pull requests with the `preview` label get their own Cloudflare preview ([`preview.yml`](.github/workflows/preview.yml)), which is deleted when the pull request closes or loses the label ([`preview-cleanup.yml`](.github/workflows/preview-cleanup.yml)). Pushes to `main` run the checks again, then apply D1 migrations and deploy the `offroast` and `offroast-backup` Workers ([`deploy.yml`](.github/workflows/deploy.yml)). The Workers are configured in [`cloudflare.config.ts`](cloudflare.config.ts) and [`workers/backup/cloudflare.config.ts`](workers/backup/cloudflare.config.ts).
 
 The `production` environment needs these secrets:
 
@@ -72,22 +72,34 @@ Set these Worker secrets with `cf workers secrets update NAME --worker offroast`
 | `TURNSTILE_SECRET_KEY` | Checks the Turnstile spam test on the email sign-in form. Without it, email sign-in is refused everywhere but `localhost`. Its site key is `TURNSTILE_SITE_KEY` in `cloudflare.config.ts`, and the widget has to allow the site's domain. Turnstile's test keys don't work, because they don't report the site or form |
 | `APPLE_APP_IDS` | Comma-separated `TEAMID.bundle.id` values, served in `/.well-known/apple-app-site-association` so an iOS client can use this domain's passkeys |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Turn on push rest reminders. `APNS_KEY` is the `.p8` file's text and `APNS_TOPIC` is the bundle ID |
+| `ACTIVITYSMITH_API_KEY` | Optional ActivitySmith API key for count-only operator push alerts, metadata, action buttons and backup/quota Live Activities. Set on `offroast` and `offroast-backup` |
 
 ## Sign-ups
 
-New accounts are off until `signup_mode` says otherwise. It lives in the database, so it changes without a deploy: `closed`, `invite` or `open`.
+Anyone can create an account on offroast.app. The `signup_mode` setting decides that. It lives in the database, so it changes without a deploy:
 
-Set `LIVE_ID` to the UUID of the live Worker's `DB` binding. Check it against the latest successful production deploy summary, especially after a restore. To switch to invite-only sign-ups, verify the account, database ID and SQL in the dry run below before repeating it without `--dry-run`.
+| Mode | Who can create an account |
+| --- | --- |
+| `open` | Anyone with an email address. offroast.app uses this |
+| `invite` | Anyone with an invite link |
+| `closed` | Nobody. A new database starts this way |
+
+Set `LIVE_ID` to the UUID of the live Worker's `DB` binding. Check it against the latest successful production deploy summary, especially after a restore. To change the mode, verify the account, database ID and SQL in the dry run below before repeating it without `--dry-run`.
 
 ```sh
-npx cf d1 query "${LIVE_ID:?Set LIVE_ID to the verified database UUID}" --dry-run --sql "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'invite') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
+npx cf d1 query "${LIVE_ID:?Set LIVE_ID to the verified database UUID}" --dry-run --sql "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
 ```
 
-`node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
+In `invite` mode, `node scripts/invite.mjs --note "Sam"` prints an invite link and the SQL that adds it. An invite works once and lasts 30 days unless you pass `--uses` or `--days`.
 
 ### Email limit
 
-Cloudflare limits how many emails the account can send in a day, and raises the limit over time. A quarter of it is kept for members: once 75% is used, sign-up emails pause until the limit resets, and `/signup` says so. Members' emails don't pause.
+Cloudflare limits how many emails the account can send in a day, and raises the limit over time. A quarter of it is kept for members: once 75% is used, sign-up emails pause until the limit resets, and `/signup` says so. Members' emails can use the rest, within limits that keep one person from using it up (`src/lib/auth/mail-share.ts`):
+
+- An account's first 3 sign-in emails a day, and its first 3 notices of each kind, can use all of it. Later ones stop at 75%.
+- An account under 30 days old gets 1 instead of 3 and stops at 90%, and its passkey notices stop at 75%.
+- Codes to confirm a new address stop at 75%. Each account’s first warning to an old address per UTC day skips the cutoff. Later warnings stop at 75%.
+- The owner's emails skip the shares, but not the hourly and daily limits.
 
 The `offroast-backup` Worker reads the limit every hour and saves it in the database, and the app counts its own emails in between. This needs an `EMAIL_LIMITS_TOKEN` secret on that Worker with only Email Sending Read. It isn't on the app Worker, which is public. Without the token the app assumes 200 a day, and if a check fails it keeps the last known limit.
 

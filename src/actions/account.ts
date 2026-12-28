@@ -1,12 +1,20 @@
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
-import { confirmEmailChange, keepAccount, requestEmailChange, scheduleDeletion, setTimeZone } from "../lib/auth/account";
+import {
+  confirmEmailChange,
+  keepAccount,
+  requestEmailChange,
+  scheduleDeletion,
+  setTimeZone,
+} from "../lib/auth/account";
 import { clearSessionCookie, endUserSession } from "../lib/auth/sessions";
 import { signedInRecently } from "../lib/auth/step-up";
 import { importDemoBags } from "../lib/db/demo-import";
 import { DbError } from "../lib/db/errors";
+import { exportSummary } from "../lib/db/export";
 import { beforeWrite } from "../lib/limits";
+import { notifyOperator } from "../lib/notify";
 import { demoBags } from "../shared/demo-bags";
 
 /**
@@ -37,7 +45,12 @@ export const account = {
     },
   }),
 
-  /** Brings along the bags someone added in the demo. Only an account with no bags can. */
+  /** Aggregated bag buckets and section counts for the custom export builder. */
+  exportSummary: defineAction({
+    handler: (_input, ctx) => run(() => exportSummary(env.DB, ctx.locals.session!.userId)),
+  }),
+
+  /** Brings along the bags someone added in the demo, skipping any already in the account. */
   importDemoBags: defineAction({
     input: z.object({ bags: demoBags }),
     handler: ({ bags }, ctx) =>
@@ -50,7 +63,8 @@ export const account = {
 
   setTimeZone: defineAction({
     input: z.object({ timeZone: z.string().max(60) }),
-    handler: ({ timeZone }, ctx) => run(async () => ({ timeZone: await setTimeZone(env.DB, ctx.locals.session!.userId, timeZone) })),
+    handler: ({ timeZone }, ctx) =>
+      run(async () => ({ timeZone: await setTimeZone(env.DB, ctx.locals.session!.userId, timeZone) })),
   }),
 
   requestEmailChange: defineAction({
@@ -77,7 +91,8 @@ export const account = {
   endSession: defineAction({
     input: z.object({ id: z.string().max(100) }),
     handler: async ({ id }, ctx) => {
-      if (!(await endUserSession(env.DB, ctx.locals.session!.userId, id))) throw new ActionError({ code: "NOT_FOUND", message: "That device is already signed out." });
+      if (!(await endUserSession(env.DB, ctx.locals.session!.userId, id)))
+        throw new ActionError({ code: "NOT_FOUND", message: "That device is already signed out." });
       return { ok: true };
     },
   }),
@@ -89,7 +104,17 @@ export const account = {
       return run(async () => {
         const { deletingAt, notice } = await scheduleDeletion(env, session, email);
         clearSessionCookie(ctx.cookies);
-        waitUntil(notice());
+        waitUntil(
+          Promise.allSettled([
+            notice(),
+            notifyOperator(env, {
+              title: "Account deletion scheduled",
+              body: "An account entered the 7-day deletion grace period.",
+              redirection: env.ORIGIN,
+              metadata: { event: "deletion_scheduled", grace_days: 7, source: "web" },
+            }),
+          ]),
+        );
         return { deletingAt };
       });
     },
@@ -98,7 +123,16 @@ export const account = {
   keep: defineAction({
     accept: "form",
     handler: async (_input, ctx) => {
-      if (!(await keepAccount(env.DB, ctx.locals.session!.userId))) throw new ActionError({ code: "NOT_FOUND", message: "It's too late to keep this account." });
+      if (!(await keepAccount(env.DB, ctx.locals.session!.userId)))
+        throw new ActionError({ code: "NOT_FOUND", message: "It's too late to keep this account." });
+      waitUntil(
+        notifyOperator(env, {
+          title: "Account deletion cancelled",
+          body: "A member chose to keep their account.",
+          redirection: env.ORIGIN,
+          metadata: { event: "deletion_cancelled", source: "web" },
+        }),
+      );
       return { ok: true };
     },
   }),

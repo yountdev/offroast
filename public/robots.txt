@@ -1,7 +1,10 @@
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /$
+Allow: /?ref=
+Allow: /r/
 Allow: /demo$
+Allow: /signup$
 Allow: /demo-bags/
 Allow: /help$
 Allow: /help/

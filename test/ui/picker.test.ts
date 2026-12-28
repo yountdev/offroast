@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { flushSync } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropSpot } from "../../src/components/bags/reorder";
 import Harness from "./PickerHarness.svelte";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const notes = [
   { name: "Blackcurrant", tone: "purple" },
@@ -35,7 +38,12 @@ describe("Picker, many values", () => {
   });
 
   it("colors a new value by its name, but never one that's in the list", async () => {
-    const { user, input } = setup({ multiple: true, options: [...notes, { name: "Mango", tone: null }], value: ["Mango"], toneForNew: (name: string) => (name === "Petrichor" ? null : "green") });
+    const { user, input } = setup({
+      multiple: true,
+      options: [...notes, { name: "Mango", tone: null }],
+      value: ["Mango"],
+      toneForNew: (name: string) => (name === "Petrichor" ? null : "green"),
+    });
     await user.type(input, "Papaya{Enter}Petrichor{Enter}");
     const chip = (name: string) => screen.getByText(name).closest(".chip")!.className;
     expect(chip("Papaya")).toContain("tone-green");
@@ -85,6 +93,108 @@ describe("Picker, many values", () => {
     expect(value()).toEqual([]);
     await user.tab();
     expect(value()).toEqual([]);
+  });
+
+  it("skips option search normalization on mount while closed and avoids re-normalizing options per keystroke", async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      name: `NoteOption${i}`,
+      tone: null,
+      suggested: i >= 50,
+    }));
+    const spy = vi.spyOn(String.prototype, "toLocaleLowerCase");
+    try {
+      const { user, input } = setup({ multiple: true, value: [], options: many });
+      expect(spy.mock.contexts.some((c) => String(c).startsWith("NoteOption"))).toBe(false);
+
+      await user.click(input);
+      const afterOpen = spy.mock.calls.length;
+      expect(afterOpen).toBeGreaterThan(0);
+
+      spy.mockClear();
+      await user.type(input, "noteoption1");
+      expect(spy.mock.contexts.some((c) => String(c).startsWith("NoteOption"))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("opens and selects against real results on ArrowDown from a closed input", async () => {
+    const { user, input, value } = setup({ multiple: true, value: [] });
+    await user.click(input);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect(screen.getAllByRole("option")[1].getAttribute("aria-selected")).toBe("true");
+
+    await user.keyboard("{Enter}");
+    expect(value()).toEqual(["Black tea"]);
+  });
+
+  it("ranks exact, own prefix, own substring, suggested prefix, and suggested substring in order", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: [],
+      options: [
+        { name: "Dark plum", tone: null },
+        { name: "Plumaria", tone: null, suggested: true },
+        { name: "Sugar plum", tone: null, suggested: true },
+        { name: "Plumage", tone: null },
+        { name: "Plum", tone: "purple" },
+      ],
+    });
+    await user.type(input, "plum");
+    const rendered = screen.getAllByRole("option").map((o) => o.textContent?.trim());
+    expect(rendered).toEqual(["Plum", "Plumage", "Dark plum", "Plumaria", "Sugar plum"]);
+  });
+
+  it("hides suggested spelling aliases that are already chosen and matches spelling aliases on search", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: ["Geisha"],
+      options: [
+        { name: "Gesha", tone: null, suggested: true },
+        { name: "SL-28", tone: null, suggested: true },
+      ],
+    });
+    await user.click(input);
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["SL-28"]);
+
+    await user.type(input, "sl28");
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["SL-28", "Add “sl28”"]);
+  });
+
+  it("keeps first-match semantics for toneOf and canonical when options contain case-variant duplicates", async () => {
+    const dupOptions = [
+      { name: "Plum", tone: "purple" },
+      { name: "plum", tone: "blue" },
+    ];
+    setup({ multiple: true, value: ["plum"], options: dupOptions });
+    expect(screen.getByText("plum").closest(".chip")!.className).toContain("tone-purple");
+
+    cleanup();
+    const single = setup({ value: null, options: dupOptions });
+    await single.user.type(single.input, "PLUM");
+    await single.user.tab();
+    expect(single.value()).toBe("Plum");
+  });
+
+  it("shows casingHints only for unknown values and applies the suggestion", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: [],
+      casing: "title",
+      options: [{ name: "blackcurrant", tone: "purple" }],
+    });
+    await user.type(input, "blackcurrant");
+    expect(screen.queryByRole("button", { name: /Use “/ })).toBeNull();
+
+    await user.clear(input);
+    await user.type(input, "red berry");
+    const useBtn = screen.getByRole("button", { name: "Use “Red Berry”" });
+    await user.click(useBtn);
+    expect((input as HTMLInputElement).value).toBe("Red Berry");
   });
 });
 
@@ -159,7 +269,10 @@ describe("Picker, ordered values", () => {
     ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
       chip(name).parentElement!.getBoundingClientRect = () => new DOMRect(i * 100, 0, 90, 20);
     });
-    const grab = (x: number) => [{ keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } }, { coords: { clientX: x, clientY: 10 } }];
+    const grab = (x: number) => [
+      { keys: "[MouseLeft>]", target: chip("Plum"), coords: { clientX: 10, clientY: 10 } },
+      { coords: { clientX: x, clientY: 10 } },
+    ];
     await user.pointer(grab(260));
     await user.keyboard("{Escape}");
     await user.pointer("[/MouseLeft]");
@@ -207,9 +320,12 @@ describe("Picker, ordered values", () => {
   });
 
   const layOut = (top = 0) => {
-    const at = (el: HTMLElement, x: number, width: number) => (el.getBoundingClientRect = () => new DOMRect(x, top, width, 20));
+    const at = (el: HTMLElement, x: number, width: number) =>
+      (el.getBoundingClientRect = () => new DOMRect(x, top, width, 20));
     at(chip("Plum").closest<HTMLElement>(".field")!, 0, 400);
-    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => at(chip(name).parentElement!, i * 100, 90));
+    ["Plum", "Jasmine", "Black tea"].forEach((name, i) => {
+      at(chip(name).parentElement!, i * 100, 90);
+    });
   };
 
   it("keeps a dragged note under the pointer when the page scrolls", async () => {
@@ -241,6 +357,140 @@ describe("Picker, ordered values", () => {
     cleanup();
     setup({ ...three, ordered: false });
     expect(screen.queryByRole("button", { name: "Plum" })).toBeNull();
+  });
+
+  it("prevents touchmove and contextmenu only while dragging and cleans up on unmount", async () => {
+    const { unmount } = setup(three);
+    layOut();
+    const field = chip("Plum").closest<HTMLElement>(".field")!;
+    const removeSpy = vi.spyOn(field, "removeEventListener");
+
+    const dispatch = (type: "touchmove" | "contextmenu") => {
+      const event =
+        type === "contextmenu"
+          ? new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+          : new Event("touchmove", { bubbles: true, cancelable: true });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(dispatch("touchmove")).toBe(false);
+    expect(dispatch("contextmenu")).toBe(false);
+
+    await point("pointerdown", chip("Plum"), { buttons: 1, clientX: 10, clientY: 10 });
+    await point("pointermove", window, { buttons: 1, clientX: 40, clientY: 10 });
+    expect(dispatch("touchmove")).toBe(true);
+    expect(dispatch("contextmenu")).toBe(true);
+
+    await point("pointerup", window, { clientX: 40, clientY: 10 });
+    expect(dispatch("touchmove")).toBe(false);
+    expect(dispatch("contextmenu")).toBe(false);
+
+    // Attachment should not tear down and re-attach when drag state toggles.
+    expect(removeSpy).not.toHaveBeenCalledWith("touchmove", expect.any(Function));
+    expect(removeSpy).not.toHaveBeenCalledWith("contextmenu", expect.any(Function));
+
+    // Pending touch-hold timer and DOM listeners should be cleaned up on unmount.
+    await point("pointerdown", chip("Plum"), { pointerType: "touch", clientX: 10, clientY: 10 });
+    unmount();
+
+    expect(removeSpy).toHaveBeenCalledWith("touchmove", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("contextmenu", expect.any(Function));
+    expect(dispatch("touchmove")).toBe(false);
+    expect(dispatch("contextmenu")).toBe(false);
+  });
+});
+
+describe("Picker, casing hints", () => {
+  it("does not mount a casing status region when casing is omitted", () => {
+    const { container } = setup({ multiple: true, value: [] });
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("keeps hints and Use buttons outside live regions while debouncing announcements and clearing on apply", async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(Harness, {
+      props: { options: notes, multiple: true, casing: "title", value: [] },
+    });
+
+    const status = container.querySelector('span[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status!.getAttribute("aria-live")).toBe("polite");
+    expect(status!.getAttribute("aria-atomic")).toBe("true");
+    expect(status!.classList.contains("sr-only")).toBe(true);
+    expect(status!.textContent).toBe("");
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "washed");
+    expect(status!.textContent).toBe("");
+
+    await vi.advanceTimersByTimeAsync(150);
+    await user.type(input, " process");
+    await vi.advanceTimersByTimeAsync(150);
+    expect(status!.textContent).toBe("");
+
+    const useButton = screen.getByRole("button", { name: "Use “Washed Process”" });
+    expect(useButton.closest('[role="status"]')).toBeNull();
+    expect(useButton.closest("[aria-live]")).toBeNull();
+    expect(status!.contains(useButton)).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(status!.textContent).toBe("Usually Title Case: Washed Process");
+    expect(container.querySelector('span[role="status"]')).toBe(status);
+
+    await user.click(useButton);
+    expect(status!.textContent).toBe("");
+    expect(container.querySelector('span[role="status"]')).toBe(status);
+  });
+
+  it("announces the count when multiple casing hints are present and clears when input is cleared", async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(Harness, {
+      props: { options: notes, multiple: true, casing: "sentence", value: ["Blood Orange"] },
+    });
+
+    const status = container.querySelector('span[role="status"]')!;
+    expect(status.textContent).toBe("Usually Sentence case: Blood orange");
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "Dark Chocolate");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(status.textContent).toBe("2 casing suggestions");
+
+    await user.click(screen.getByRole("button", { name: "Use “Blood orange”" }));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(status.textContent).toBe("Usually Sentence case: Dark chocolate");
+
+    await user.clear(input);
+    expect(status.textContent).toBe("");
+  });
+
+  it("keeps reorder and casing status regions separate when both ordered and casing are set", async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = render(Harness, {
+      props: { options: notes, multiple: true, ordered: true, casing: "sentence", value: ["Plum", "Jasmine"] },
+    });
+
+    const reorderStatus = container.querySelector('p[role="status"]');
+    const casingStatus = container.querySelector('span[role="status"]');
+    expect(reorderStatus).not.toBeNull();
+    expect(casingStatus).not.toBeNull();
+    expect(reorderStatus).not.toBe(casingStatus);
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "Blood Orange");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(casingStatus!.textContent).toBe("Usually Sentence case: Blood orange");
+    expect(reorderStatus!.textContent).toBe("");
+
+    const plumChip = screen.getByRole("button", { name: "Plum" });
+    plumChip.focus();
+    await user.keyboard("{Enter}{ArrowRight}");
+    expect(reorderStatus!.textContent).toBe("Plum, 2 of 3");
+    expect(casingStatus!.textContent).toBe("Usually Sentence case: Blood orange");
   });
 });
 

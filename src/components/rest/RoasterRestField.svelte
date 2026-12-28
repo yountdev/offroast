@@ -2,9 +2,9 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { untrack } from "svelte";
-  import { showToast } from "../../lib/toast";
-  import { plural, possessive } from "../../lib/ui";
+  import { focusAfterTick } from "../../lib/focus";
   import { findRoaster } from "../../shared/roaster-catalog";
+  import FieldStatus from "../FieldStatus.svelte";
 
   let {
     id,
@@ -12,24 +12,41 @@
     days,
     bare = false,
     onsaved,
-  }: { id: number; name: string; days: number | null; bare?: boolean; onsaved?: (days: number | null) => void } = $props();
+    onDirtyChange,
+  }: {
+    id: number;
+    name: string;
+    days: number | null;
+    bare?: boolean;
+    onsaved?: (days: number | null) => void;
+    onDirtyChange?: (dirty: boolean, saving: boolean) => void;
+  } = $props();
 
   let value = $state(untrack(() => days?.toString() ?? ""));
   let saved = $state(untrack(() => days?.toString() ?? ""));
   let status = $state<"idle" | "saving" | "saved" | "invalid" | "failed">("idle");
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let inputEl: HTMLInputElement | undefined = $state();
 
   const errorId = $derived(`rest-error-${id}`);
   const hasError = $derived(status === "invalid" || status === "failed");
+  const dirty = $derived(status === "saving" || value.trim() !== saved);
+  const fieldStatus = $derived<"idle" | "saving" | "saved" | "error">(hasError ? "error" : status);
   const published = $derived(findRoaster(name));
 
   function usePublished(days: number) {
     value = String(days);
-    commit();
+    void focusAfterTick(() => inputEl);
+    void commit();
   }
 
   $effect(() => {
-    const cleanup = guardUnsavedChanges(() => status === "saving" || value.trim() !== saved);
+    onDirtyChange?.(dirty, status === "saving");
+    return () => onDirtyChange?.(false, false);
+  });
+
+  $effect(() => {
+    const cleanup = guardUnsavedChanges(() => dirty);
     return () => {
       cleanup();
       clearTimeout(timer);
@@ -68,7 +85,6 @@
     timer = setTimeout(() => {
       if (status === "saved") status = "idle";
     }, 2000);
-    showToast(next === null ? `Cleared ${possessive(name)} rest.` : `${name} rests ${plural(next, "day")}.`);
   }
 </script>
 
@@ -76,37 +92,36 @@
 <span class="flex items-center gap-1.5 font-ui text-label text-muted">
   <label class="flex items-center gap-1.5">
     {#if !bare}<span>Min rest</span>{/if}
-    <input
-      class="field field-small w-16 px-2 text-right text-base tabular-nums"
-      inputmode="numeric"
-      pattern="[0-9]*"
-      placeholder="Level"
-      aria-label={`${name} minimum rest (days)`}
-      aria-invalid={status === "invalid"}
-      aria-describedby={hasError ? errorId : undefined}
-      readonly={status === "saving"}
-      bind:value
-      oninput={() => {
-        clearTimeout(timer);
-        status = "idle";
-      }}
-      onkeydown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        }
-      }}
-      onchange={() => {
-        if (status === "idle") commit();
-      }}
-    />
+    <span class="relative inline-flex">
+      <input
+        bind:this={inputEl}
+        class="field field-small w-24 px-2 text-right text-base tabular-nums"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        placeholder="Level"
+        aria-label={`${name} minimum rest (days)`}
+        aria-invalid={status === "invalid"}
+        aria-describedby={hasError ? errorId : undefined}
+        readonly={status === "saving"}
+        bind:value
+        oninput={() => {
+          clearTimeout(timer);
+          status = "idle";
+        }}
+        onkeydown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+        }}
+        onchange={() => {
+          if (status === "idle") commit();
+        }}
+      />
+      <FieldStatus status={fieldStatus} />
+    </span>
     <span>days</span>
   </label>
-  {#if status === "saving"}
-    <span role="status">Saving…</span>
-  {:else if status === "saved"}
-    <span class="sr-only" role="status">Saved</span>
-  {/if}
 </span>
 {#if published?.rest_days != null && !hasError}
   <span class="flex flex-wrap items-center gap-x-1.5 font-ui text-label text-muted">
@@ -131,9 +146,27 @@
       {name}: {status === "invalid" ? "Enter 0 to 365 whole days or leave blank." : "Couldn’t save the minimum rest."}
     </p>
     {#if status === "failed"}
-      <button type="button" class="btn btn-small" onclick={commit}>Retry</button>
+      <button
+        type="button"
+        class="btn btn-small"
+        onclick={() => {
+          void focusAfterTick(() => inputEl);
+          void commit();
+        }}
+      >
+        Retry
+      </button>
     {/if}
-    <button type="button" class="btn btn-small btn-quiet" onclick={revert}>Revert</button>
+    <button
+      type="button"
+      class="btn btn-small btn-quiet"
+      onclick={() => {
+        revert();
+        void focusAfterTick(() => inputEl);
+      }}
+    >
+      Revert
+    </button>
   </div>
 {/if}
 </div>

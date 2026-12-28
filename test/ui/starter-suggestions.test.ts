@@ -9,7 +9,11 @@ afterEach(cleanup);
 
 const varieties = (...names: string[]) =>
   pickerLists({
-    roasters: [], origins: [], producers: [], farms: [], regions: [],
+    roasters: [],
+    origins: [],
+    producers: [],
+    farms: [],
+    regions: [],
     tags: names.map((name, id) => ({ id, name, kind: "varietal", family: null, bags: 1 })),
   } satisfies Options).varietals;
 

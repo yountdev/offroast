@@ -1,29 +1,61 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clampTagCell, initBagRowTags, syncBagRow } from "../../src/scripts/bag-row-tags";
+import { initBagRowTags, syncBagRow } from "../../src/scripts/bag-row-tags";
 
 interface ChipSpec {
   name: string;
   width: number;
 }
 
+interface LayoutHooks {
+  onRead?: () => void;
+  onWrite?: () => void;
+}
+
 /**
- * Simulates flex-wrap layout on a tag list so `offsetTop` reflects real wrapping
- * inside happy-dom (which does not run a CSS layout engine).
+ * Simulates flex-wrap layout on a tag list so `offsetTop`, `getBoundingClientRect`,
+ * and `columnGap` reflect real wrapping inside happy-dom (which does not run a CSS layout engine).
  */
-function attachWrapLayout(cell: HTMLElement, containerWidth: number, chipWidths: Map<HTMLElement, number>, toggleWidth = 34) {
+function attachWrapLayout(
+  cell: HTMLElement,
+  containerWidth: number,
+  chipWidths: Map<HTMLElement, number>,
+  toggleWidth: number | ((text: string) => number) = 34,
+  hooks?: LayoutHooks,
+) {
   const list = cell.querySelector<HTMLElement>("[data-tag-list]")!;
-  Object.defineProperty(cell, "clientWidth", { configurable: true, get: () => containerWidth });
-  Object.defineProperty(list, "clientWidth", { configurable: true, get: () => containerWidth });
+  Object.defineProperty(cell, "clientWidth", {
+    configurable: true,
+    get: () => {
+      hooks?.onRead?.();
+      return containerWidth;
+    },
+  });
+  Object.defineProperty(list, "clientWidth", {
+    configurable: true,
+    get: () => {
+      hooks?.onRead?.();
+      return containerWidth;
+    },
+  });
 
   const gap = 5;
   const rowHeight = 28;
+  list.style.columnGap = `${gap}px`;
+
+  const resolveToggleWidth = (el: HTMLElement): number =>
+    typeof toggleWidth === "function" ? toggleWidth(el.textContent ?? "") : toggleWidth;
+
+  const getWidth = (el: HTMLElement): number => {
+    if (el.hidden) return 0;
+    return el.hasAttribute("data-tag-toggle") ? resolveToggleWidth(el) : (chipWidths.get(el) ?? 60);
+  };
 
   const computeTop = (target: HTMLElement): number => {
     let x = 0;
     let row = 0;
     for (const child of Array.from(list.children)) {
       if (!(child instanceof HTMLElement) || child.hidden) continue;
-      const w = child.hasAttribute("data-tag-toggle") ? toggleWidth : (chipWidths.get(child) ?? 60);
+      const w = child.hasAttribute("data-tag-toggle") ? resolveToggleWidth(child) : (chipWidths.get(child) ?? 60);
       if (x > 0 && x + gap + w > containerWidth) {
         row += 1;
         x = w;
@@ -35,25 +67,82 @@ function attachWrapLayout(cell: HTMLElement, containerWidth: number, chipWidths:
     return 0;
   };
 
-  const defineTop = (el: HTMLElement) => {
-    Object.defineProperty(el, "offsetTop", { configurable: true, get: () => computeTop(el) });
+  const defineMetrics = (el: HTMLElement) => {
+    Object.defineProperty(el, "offsetTop", {
+      configurable: true,
+      get: () => {
+        hooks?.onRead?.();
+        return computeTop(el);
+      },
+    });
+    el.getBoundingClientRect = () => {
+      hooks?.onRead?.();
+      const width = getWidth(el);
+      const top = computeTop(el);
+      return {
+        x: 0,
+        y: top,
+        top,
+        left: 0,
+        right: width,
+        bottom: top + rowHeight,
+        width,
+        height: el.hidden ? 0 : rowHeight,
+        toJSON: () => ({}),
+      };
+    };
+    if (hooks?.onWrite) {
+      const hiddenDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hidden");
+      if (hiddenDesc?.get && hiddenDesc.set) {
+        Object.defineProperty(el, "hidden", {
+          configurable: true,
+          get() {
+            return hiddenDesc.get!.call(this);
+          },
+          set(value: boolean) {
+            hooks.onWrite!();
+            hiddenDesc.set!.call(this, value);
+          },
+        });
+      }
+      const textDesc = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+      if (textDesc?.get && textDesc.set) {
+        Object.defineProperty(el, "textContent", {
+          configurable: true,
+          get() {
+            return textDesc.get!.call(this);
+          },
+          set(value: string | null) {
+            hooks.onWrite!();
+            textDesc.set!.call(this, value);
+          },
+        });
+      }
+    }
   };
 
   for (const child of Array.from(list.children)) {
-    if (child instanceof HTMLElement) defineTop(child);
+    if (child instanceof HTMLElement) defineMetrics(child);
   }
 
   const origAppendChild = list.appendChild.bind(list);
   list.appendChild = <T extends Node>(node: T): T => {
+    hooks?.onWrite?.();
     const res = origAppendChild(node);
-    if (node instanceof HTMLElement) defineTop(node);
+    if (node instanceof HTMLElement) defineMetrics(node);
     return res;
   };
 }
 
 function buildCell(
   chips: ChipSpec[],
-  opts: { width: number; singular: string; plural: string; toggleWidth?: number },
+  opts: {
+    width: number;
+    singular: string;
+    plural: string;
+    toggleWidth?: number | ((text: string) => number);
+    hooks?: LayoutHooks;
+  },
 ): HTMLElement {
   const cell = document.createElement("div");
   cell.dataset.tagClamp = "";
@@ -73,7 +162,7 @@ function buildCell(
     list.appendChild(a);
   }
   cell.appendChild(list);
-  attachWrapLayout(cell, opts.width, widths, opts.toggleWidth);
+  attachWrapLayout(cell, opts.width, widths, opts.toggleWidth, opts.hooks);
   return cell;
 }
 
@@ -105,8 +194,10 @@ describe("bag-row-tags", () => {
     const fonts = Object.getOwnPropertyDescriptor(document, "fonts");
     const ready = Promise.resolve();
     Object.defineProperty(document, "fonts", { configurable: true, value: { status: "loading", ready } });
-    const cell = buildCell(["A", "B", "C"].map((name) => ({ name, width: 40 })),
-      { width: 144, singular: "note", plural: "notes" });
+    const cell = buildCell(
+      ["A", "B", "C"].map((name) => ({ name, width: 40 })),
+      { width: 144, singular: "note", plural: "notes" },
+    );
     buildTableRow([cell]);
     const stop = initBagRowTags();
     try {
@@ -126,13 +217,16 @@ describe("bag-row-tags", () => {
     const observe = vi.fn();
     const disconnect = vi.fn();
     let intersect!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
-    vi.stubGlobal("IntersectionObserver", class {
-      constructor(callback: typeof intersect) {
-        intersect = callback;
-      }
-      observe = observe;
-      disconnect = disconnect;
-    });
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof intersect) {
+          intersect = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
     const cell = buildCell([{ name: "Washed", width: 80 }], { width: 144, singular: "process", plural: "processes" });
     const { row } = buildTableRow([cell]);
     for (let i = 0; i < 20; i++) row.parentElement!.appendChild(row.cloneNode(true));
@@ -155,10 +249,9 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "process", plural: "processes" },
     );
-    document.body.appendChild(cell);
+    const { row } = buildTableRow([cell]);
 
-    const overflow = clampTagCell(cell, false);
-    expect(overflow).toBe(false);
+    syncBagRow(row);
     expect(cell.dataset.tagOverflow).toBe("false");
     expect(cell.dataset.tagReady).toBe("true");
     expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
@@ -177,9 +270,10 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "variety", plural: "varieties", toggleWidth: 34 },
     );
-    document.body.appendChild(fitsCell);
+    const { row: fitsRow } = buildTableRow([fitsCell]);
 
-    expect(clampTagCell(fitsCell, false)).toBe(true);
+    syncBagRow(fitsRow);
+    expect(fitsCell.dataset.tagOverflow).toBe("true");
     const fitsToggle = fitsCell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(fitsToggle.textContent).toBe("+2");
     expect(fitsToggle.getAttribute("aria-label")).toBe("Show 2 more varieties");
@@ -201,9 +295,10 @@ describe("bag-row-tags", () => {
       ],
       { width: 144, singular: "tasting note", plural: "tasting notes", toggleWidth: 34 },
     );
-    document.body.appendChild(wrapsCell);
+    const { row: wrapsRow } = buildTableRow([wrapsCell]);
 
-    expect(clampTagCell(wrapsCell, false)).toBe(true);
+    syncBagRow(wrapsRow);
+    expect(wrapsCell.dataset.tagOverflow).toBe("true");
     const wrapsToggle = wrapsCell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(wrapsToggle.textContent).toBe("+2");
     expect(wrapsToggle.getAttribute("aria-label")).toBe("Show 2 more tasting notes");
@@ -225,9 +320,10 @@ describe("bag-row-tags", () => {
       ],
       { width: 155, singular: "tasting note", plural: "tasting notes", toggleWidth: 35 },
     );
-    document.body.appendChild(cell);
+    const { row } = buildTableRow([cell]);
 
-    expect(clampTagCell(cell, false)).toBe(true);
+    syncBagRow(row);
+    expect(cell.dataset.tagOverflow).toBe("true");
     const toggle = cell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
     expect(toggle.textContent).toBe("+1");
     expect(toggle.getAttribute("aria-label")).toBe("Show 1 more tasting note");
@@ -270,8 +366,12 @@ describe("bag-row-tags", () => {
     expect(row.dataset.rowExpanded).toBe("true");
     expect(varToggle.textContent).toBe("Less");
     expect(varToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(varToggle.getAttribute("aria-label")).toBe("Less, collapse row tags");
+    expect(varToggle.getAttribute("aria-label")?.startsWith("Less")).toBe(true);
     expect(noteToggle.textContent).toBe("Less");
     expect(noteToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(noteToggle.getAttribute("aria-label")).toBe("Less, collapse row tags");
+    expect(noteToggle.getAttribute("aria-label")?.startsWith("Less")).toBe(true);
     expect([...varieties.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
     expect([...notes.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
     expect(document.activeElement).toBe(varToggle);
@@ -282,8 +382,10 @@ describe("bag-row-tags", () => {
     expect(row.dataset.rowExpanded).toBeUndefined();
     expect(varToggle.textContent).toBe("+1");
     expect(varToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(varToggle.getAttribute("aria-label")).toBe("Show 1 more variety");
     expect(noteToggle.textContent).toBe("+2");
     expect(noteToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(noteToggle.getAttribute("aria-label")).toBe("Show 2 more tasting notes");
     expect(document.activeElement).toBe(noteToggle);
 
     stop();
@@ -309,5 +411,266 @@ describe("bag-row-tags", () => {
     expect(row.dataset.rowExpanded).toBeUndefined();
     expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
     expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
+  });
+
+  it("batches DOM reads and writes into O(1) forced reflows across multi-row tables", async () => {
+    let dirty = false;
+    let forcedReflows = 0;
+    const hooks: LayoutHooks = {
+      onWrite: () => {
+        dirty = true;
+      },
+      onRead: () => {
+        if (dirty) {
+          forcedReflows += 1;
+          dirty = false;
+        }
+      },
+    };
+
+    const table = document.createElement("table");
+    table.dataset.bagTable = "";
+    const tbody = document.createElement("tbody");
+    const rowCount = 8;
+
+    for (let r = 0; r < rowCount; r++) {
+      const row = document.createElement("tr");
+      row.dataset.bagRow = "";
+      const specs = [
+        { width: 144, singular: "process", plural: "processes", chips: [100, 100, 100, 100, 70] },
+        { width: 144, singular: "variety", plural: "varieties", chips: [120, 120, 120, 120, 60] },
+        { width: 155, singular: "tasting note", plural: "tasting notes", chips: [99, 130, 70, 90, 80] },
+      ];
+      for (const spec of specs) {
+        const td = document.createElement("td");
+        td.appendChild(
+          buildCell(
+            spec.chips.map((w, i) => ({ name: `Tag ${r}-${i}`, width: w })),
+            { width: spec.width, singular: spec.singular, plural: spec.plural, toggleWidth: 35, hooks },
+          ),
+        );
+        row.appendChild(td);
+      }
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+    document.body.appendChild(table);
+
+    const fonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    let resolveFonts!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      resolveFonts = resolve;
+    });
+    Object.defineProperty(document, "fonts", { configurable: true, value: { status: "loading", ready } });
+
+    const stop = initBagRowTags(document);
+    try {
+      // Initial load: Phase 1 makes 0 writes (items already visible, no toggles),
+      // Phase 2 reads clean layout, Phase 3 appends toggles, Phase 4 measures toggle widths (1 forced reflow).
+      expect(forcedReflows).toBeLessThanOrEqual(2);
+      expect(document.querySelectorAll("[data-tag-toggle]")).toHaveLength(rowCount * 3);
+
+      // Re-sync after font load across all 24 already-clamped cells:
+      // Phase 1 unhides items/hides toggles -> Phase 2 reads (1) -> Phase 3 unhides toggles -> Phase 4 reads (2).
+      forcedReflows = 0;
+      dirty = false;
+      resolveFonts();
+      await ready;
+      expect(forcedReflows).toBeLessThanOrEqual(2);
+    } finally {
+      stop();
+      if (fonts) Object.defineProperty(document, "fonts", fonts);
+      else Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
+  it("batches multiple newly intersecting rows from IntersectionObserver into one O(1) pass", () => {
+    let dirty = false;
+    let forcedReflows = 0;
+    const hooks: LayoutHooks = {
+      onWrite: () => {
+        dirty = true;
+      },
+      onRead: () => {
+        if (dirty) {
+          forcedReflows += 1;
+          dirty = false;
+        }
+      },
+    };
+
+    let intersect!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof intersect) {
+          intersect = callback;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+
+    const table = document.createElement("table");
+    table.dataset.bagTable = "";
+    const tbody = document.createElement("tbody");
+    const rows: HTMLTableRowElement[] = [];
+
+    for (let r = 0; r < 15; r++) {
+      const row = document.createElement("tr");
+      row.dataset.bagRow = "";
+      for (let c = 0; c < 3; c++) {
+        const td = document.createElement("td");
+        td.appendChild(
+          buildCell(
+            [120, 120, 120, 120].map((w, i) => ({ name: `Chip ${r}-${c}-${i}`, width: w })),
+            { width: 144, singular: "tag", plural: "tags", toggleWidth: 34, hooks },
+          ),
+        );
+        row.appendChild(td);
+      }
+      rows.push(row);
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+    document.body.appendChild(table);
+
+    const stop = initBagRowTags(document);
+    try {
+      forcedReflows = 0;
+      dirty = false;
+      intersect(rows.slice(0, 6).map((row) => ({ target: row, isIntersecting: true })));
+      expect(forcedReflows).toBeLessThanOrEqual(2);
+      expect(document.querySelectorAll("[data-tag-toggle]")).toHaveLength(18);
+    } finally {
+      stop();
+    }
+  });
+
+  it("measures toggle width with max hidden-count digits so +9 to +10 growth never wraps", () => {
+    // 10 items: item 0 (100px) on row 1, item 1 (105px) on row 2, items 2..9 overflow.
+    // Single-digit toggle "+9" is 34px (105 + 5 + 34 = 144 <= 144), while two-digit "+10" is 42px
+    // (105 + 5 + 42 = 152 > 144). Measuring with max digits ("+10") backs off item 1 so "+9" never wraps
+    // even if backing off grows the count from 1 digit to 2 digits.
+    const chips: ChipSpec[] = [
+      { name: "Row1", width: 100 },
+      { name: "Row2", width: 105 },
+      ...Array.from({ length: 8 }, (_, i) => ({ name: `Extra ${i}`, width: 120 })),
+    ];
+    const cell = buildCell(chips, {
+      width: 144,
+      singular: "note",
+      plural: "notes",
+      toggleWidth: (text) => (text.length >= 3 ? 42 : 34),
+    });
+    const { row } = buildTableRow([cell]);
+
+    syncBagRow(row);
+    expect(cell.dataset.tagOverflow).toBe("true");
+    const toggle = cell.querySelector<HTMLButtonElement>("[data-tag-toggle]")!;
+    expect(toggle.textContent).toBe("+9");
+    const items = [...cell.querySelectorAll<HTMLElement>("[data-tag-item]")];
+    // Toggle must remain within 2 rows (row index 0 or 1, i.e., offsetTop <= 28).
+    expect(toggle.offsetTop).toBeLessThanOrEqual(28);
+    expect(items[0].hidden).toBe(false);
+    expect(items[1].hidden).toBe(true);
+  });
+
+  it("tolerates subpixel floating-point width noise without false wraps", () => {
+    // 44.8 + 5 + 44.8 + 5 + 44.40000000000001 = 144.00000000000001 (floating-point drift over 144)
+    const cell = buildCell(
+      [
+        { name: "A", width: 44.8 },
+        { name: "B", width: 44.8 },
+        { name: "C", width: 44.40000000000001 },
+        { name: "D", width: 144 },
+      ],
+      { width: 144, singular: "note", plural: "notes" },
+    );
+    const { row } = buildTableRow([cell]);
+
+    syncBagRow(row);
+    expect(cell.dataset.tagOverflow).toBe("false");
+    expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
+  });
+
+  it("skips clamping and resets expanded/hidden state when tr[data-bag-row] uses mobile grid layout", () => {
+    const cell = buildCell(
+      [
+        { name: "SL28", width: 100 },
+        { name: "SL34", width: 100 },
+        { name: "Ruiru 11", width: 100 },
+      ],
+      { width: 144, singular: "variety", plural: "varieties" },
+    );
+    const { row } = buildTableRow([cell]);
+
+    // Desktop layout clamps overflowing tags
+    row.style.display = "table-row";
+    syncBagRow(row);
+    expect(cell.querySelector("[data-tag-toggle]")?.textContent).toBe("+1");
+    expect(cell.dataset.tagReady).toBe("true");
+
+    // Switching to mobile grid layout clears toggle, unhides all items, and clears row/cell state
+    row.dataset.rowExpanded = "true";
+    row.style.display = "grid";
+    syncBagRow(row);
+
+    expect(row.dataset.rowExpanded).toBeUndefined();
+    expect(cell.dataset.tagReady).toBeUndefined();
+    expect(cell.dataset.tagOverflow).toBeUndefined();
+    expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
+    expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
+  });
+
+  it("skips clamping when the desktop table container is hidden on mobile and ignores mobile cards", () => {
+    const mobileList = document.createElement("ul");
+    const mobileCard = document.createElement("li");
+    mobileCard.dataset.bagCard = "";
+    const mobileTags = document.createElement("span");
+    mobileTags.className = "chips";
+    mobileTags.dataset.tagList = "";
+    for (const name of ["SL28", "SL34", "Ruiru 11", "Batian"]) {
+      const chip = document.createElement("span");
+      chip.className = "chip chip-plain";
+      chip.dataset.tagItem = "";
+      chip.textContent = name;
+      mobileTags.appendChild(chip);
+    }
+    mobileCard.appendChild(mobileTags);
+    mobileList.appendChild(mobileCard);
+    document.body.appendChild(mobileList);
+
+    const wrapper = document.createElement("div");
+    const cell = buildCell(
+      [
+        { name: "SL28", width: 100 },
+        { name: "SL34", width: 100 },
+        { name: "Ruiru 11", width: 100 },
+      ],
+      { width: 144, singular: "variety", plural: "varieties" },
+    );
+    const { table, row } = buildTableRow([cell]);
+    wrapper.appendChild(table);
+    document.body.appendChild(wrapper);
+
+    // Desktop visible: clamps desktop row only, leaves mobile card untouched
+    wrapper.style.display = "block";
+    row.style.display = "table-row";
+    const stop = initBagRowTags(document);
+    expect(cell.querySelector("[data-tag-toggle]")?.textContent).toBe("+1");
+    expect(mobileCard.querySelector("[data-tag-toggle]")).toBeNull();
+    expect([...mobileCard.querySelectorAll("[data-tag-item]")].every((el) => !(el as HTMLElement).hidden)).toBe(true);
+
+    // Mobile viewport: desktop wrapper is display: none, resets desktop row state
+    row.dataset.rowExpanded = "true";
+    wrapper.style.display = "none";
+    syncBagRow(row);
+    expect(row.dataset.rowExpanded).toBeUndefined();
+    expect(cell.dataset.tagReady).toBeUndefined();
+    expect(cell.dataset.tagOverflow).toBeUndefined();
+    expect(cell.querySelector("[data-tag-toggle]")).toBeNull();
+    expect([...cell.querySelectorAll<HTMLElement>("[data-tag-item]")].every((el) => !el.hidden)).toBe(true);
+    stop();
   });
 });

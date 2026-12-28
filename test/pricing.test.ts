@@ -1,22 +1,27 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createBag, getBag, updateBag } from "../src/lib/db/bags";
+import { createBag, getBag, updateBagForAction } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import {
   bagPrice,
+  createOrder,
   createSubscription,
   deleteOrder,
   deleteSubscription,
   getOrder,
   listOrders,
+  listOrdersPage,
   listSubscriptions,
+  listUnlinkedBags,
   loadSpend,
   orderChoices,
   updateSubscription,
   updateOrder,
 } from "../src/lib/db/pricing";
+import { loadPrices } from "../src/views/Prices";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
-import { bagCreate, orderChoice, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
+import { safeOrderReturnPath } from "../src/shared/cost";
+import { bagCreate, orderChoice, orderCreate, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { deleteBag } from "../src/lib/db/trash";
@@ -35,7 +40,8 @@ const add = (fields: Record<string, unknown>) => {
   const { today: _today, ...bag } = bagCreate.parse({ name: "Test bag", ...fields });
   return createBag(db(), OWNER_ID, bag, TODAY);
 };
-const newOrder = (fields: Record<string, unknown>) => orderChoice.parse({ kind: "new", ordered_on: TODAY, total_cents: 0, ...fields });
+const newOrder = (fields: Record<string, unknown>) =>
+  orderChoice.parse({ kind: "new", ordered_on: TODAY, total_cents: 0, ...fields });
 
 describe("price tracking", () => {
   it("is off until turned on", async () => {
@@ -50,7 +56,11 @@ describe("price tracking", () => {
   });
 
   it("splits a one-off order by item price, with shipping", async () => {
-    const first = await add({ amount_g: 250, item_cents: 3000, order: newOrder({ seller: "Sey", total_cents: 5400, shipping_cents: 900 }) });
+    const first = await add({
+      amount_g: 250,
+      item_cents: 3000,
+      order: newOrder({ seller: "Sey", total_cents: 5400, shipping_cents: 900 }),
+    });
     const second = await add({ amount_g: 250, item_cents: 1500, order: { kind: "existing", id: first.order_id } });
     expect(second.order_id).toBe(first.order_id);
     expect(await bagPrice(db(), OWNER_ID, first.id)).toMatchObject({ cost_cents: 3600, per100_cents: 1440 });
@@ -73,14 +83,26 @@ describe("price tracking", () => {
     const order = (await getOrder(db(), OWNER_ID, bag.order_id!))!;
     expect(order).toMatchObject({ title: "Shoebox, December 2026", box: true, missing: 1, missing_cents: 1600 });
     const choices = await orderChoices(db(), OWNER_ID, TODAY);
-    expect(choices.orders).toEqual([expect.objectContaining({ id: bag.order_id, summary: "1 of 2 bags added, $32", open: true })]);
+    expect(choices.orders).toEqual([
+      expect.objectContaining({ id: bag.order_id, summary: "1 of 2 bags added, $32", open: true }),
+    ]);
     expect(choices.subscriptions).toEqual([]);
-    expect((await orderChoices(db(), OWNER_ID, "2027-01-05")).subscriptions).toEqual([expect.objectContaining({ id: sub })]);
+    expect((await orderChoices(db(), OWNER_ID, "2027-01-05")).subscriptions).toEqual([
+      expect.objectContaining({ id: sub }),
+    ]);
     await expect(deleteSubscription(db(), OWNER_ID, sub)).rejects.toBeInstanceOf(DbError);
   });
 
   it("names a subscription and ends it", async () => {
-    const { id } = await createSubscription(db(), OWNER_ID, { seller: "Airworks", name: "Decaf", bags_per_box: 1, price_cents: 2000, shipping_cents: 0, tax_cents: 0, active: true });
+    const { id } = await createSubscription(db(), OWNER_ID, {
+      seller: "Airworks",
+      name: "Decaf",
+      bags_per_box: 1,
+      price_cents: 2000,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
     const bag = await add({ order: newOrder({ subscription_id: id, total_cents: 2000 }) });
     expect((await getOrder(db(), OWNER_ID, bag.order_id!))!.title).toBe("Airworks Decaf box, December 2026");
     await updateSubscription(db(), OWNER_ID, { id, ended: true });
@@ -94,9 +116,16 @@ describe("price tracking", () => {
     const { id } = await createSubscription(
       db(),
       OWNER_ID,
-      subscriptionFields.parse({ seller: "Airworks", bags_per_box: 2, price_cents: 3500, shipping_cents: 678, tax_cents: 120 }),
+      subscriptionFields.parse({
+        seller: "Airworks",
+        bags_per_box: 2,
+        price_cents: 3500,
+        shipping_cents: 678,
+        tax_cents: 120,
+      }),
     );
-    const update = (patch: Record<string, unknown>) => updateSubscription(db(), OWNER_ID, subscriptionUpdate.parse({ id, ...patch }));
+    const update = (patch: Record<string, unknown>) =>
+      updateSubscription(db(), OWNER_ID, subscriptionUpdate.parse({ id, ...patch }));
     const current = async () => (await listSubscriptions(db(), OWNER_ID))[0];
     const amounts = { price_cents: 3500, shipping_cents: 678, tax_cents: 120 };
 
@@ -120,11 +149,16 @@ describe("price tracking", () => {
   it("moves a bag between orders and out of them", async () => {
     const bag = await add({ order: newOrder({ seller: "Onyx", total_cents: 2500 }) });
     const first = bag.order_id!;
-    await updateBag(db(), OWNER_ID, { id: bag.id, order: newOrder({ seller: "Onyx", total_cents: 3000 }) }, TODAY);
+    await updateBagForAction(
+      db(),
+      OWNER_ID,
+      { id: bag.id, order: newOrder({ seller: "Onyx", total_cents: 3000 }) },
+      TODAY,
+    );
     const moved = await getBag(db(), OWNER_ID, bag.id, TODAY);
     expect(moved.order_id).not.toBe(first);
     expect((await getOrder(db(), OWNER_ID, first))!.bags).toHaveLength(0);
-    await updateBag(db(), OWNER_ID, { id: bag.id, order: { kind: "none" }, item_cents: null }, TODAY);
+    await updateBagForAction(db(), OWNER_ID, { id: bag.id, order: { kind: "none" }, item_cents: null }, TODAY);
     expect((await getBag(db(), OWNER_ID, bag.id, TODAY)).order_id).toBeNull();
     expect((await listOrders(db(), OWNER_ID)).map((o) => o.summary)).toEqual(["No bags, $30", "No bags, $25"]);
   });
@@ -141,11 +175,106 @@ describe("price tracking", () => {
   });
 
   it("sums spending for the year from priced bags only", async () => {
-    await add({ roast_date: "2026-11-01", amount_g: 200, order: newOrder({ seller: "Sey", total_cents: 4000, shipping_cents: 1000 }) });
+    await add({
+      roast_date: "2026-11-01",
+      amount_g: 200,
+      order: newOrder({ seller: "Sey", total_cents: 4000, shipping_cents: 1000 }),
+    });
     await add({ roast_date: "2026-11-02" });
     const spend = await loadSpend(db(), OWNER_ID, TODAY);
     expect(spend).toMatchObject({ total: 4000, orders: 1, per100: 2000, extrasShare: 0.25, pricedBags: 1 });
     expect(spend.months.at(-1)).toMatchObject({ key: "2026-12", cents: 4000 });
+    expect(spend.roasters).toEqual([expect.objectContaining({ roaster_id: null, name: "No roaster", bags: 1 })]);
+  });
+
+  it("exposes roaster_id on named roasters in loadSpend", async () => {
+    await add({
+      roaster: "Hydrangea",
+      roast_date: "2026-11-01",
+      amount_g: 250,
+      order: newOrder({ seller: "Hydrangea", total_cents: 2500 }),
+    });
+    const roasterId = (await db()
+      .prepare("SELECT id FROM roasters WHERE user_id = ? AND name = 'Hydrangea'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const spend = await loadSpend(db(), OWNER_ID, TODAY);
+    expect(spend.roasters).toEqual([
+      expect.objectContaining({ roaster_id: roasterId, name: "Hydrangea", per100: 1000, bags: 1 }),
+    ]);
+  });
+
+  it("creates a standalone one-off order and validates totals with orderPartsError", async () => {
+    const invalid = orderCreate.safeParse({
+      seller: "La Cabra",
+      ordered_on: TODAY,
+      total_cents: 1000,
+      shipping_cents: 800,
+      tax_cents: 500,
+      discount_cents: 0,
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(invalid.error.issues[0]?.message).toContain("more than the total charged");
+    }
+
+    const parsed = orderCreate.parse({
+      seller: "La Cabra",
+      ordered_on: TODAY,
+      total_cents: 4800,
+      shipping_cents: 800,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: "Holiday filter bundle",
+    });
+    const { id } = await createOrder(db(), OWNER_ID, parsed);
+    const order = (await getOrder(db(), OWNER_ID, id))!;
+    expect(order).toMatchObject({
+      id,
+      seller: "La Cabra",
+      box: false,
+      ordered_on: TODAY,
+      total_cents: 4800,
+      shipping_cents: 800,
+      note: "Holiday filter bundle",
+      bags: [],
+    });
+    const orders = await listOrders(db(), OWNER_ID);
+    expect(orders[0]).toMatchObject({ id, seller: "La Cabra", bags: 0 });
+  });
+
+  it("lists only unlinked bags for attaching to an order", async () => {
+    const linked = await add({
+      name: "Linked Bag",
+      roaster: "Sey",
+      amount_g: 250,
+      order: newOrder({ seller: "Sey", total_cents: 2400 }),
+    });
+    const unlinked = await add({ name: "Loose Bag", roaster: "La Cabra", amount_g: 200 });
+    const list = await listUnlinkedBags(db(), OWNER_ID);
+    expect(list.map((b) => b.id)).toEqual([unlinked.id]);
+    expect(list[0]).toMatchObject({ id: unlinked.id, name: "Loose Bag", roaster: "La Cabra", amount_g: 200 });
+    expect(list.some((b) => b.id === linked.id)).toBe(false);
+  });
+
+  it("lists every unlinked bag, however old", async () => {
+    await db().batch(
+      Array.from({ length: 101 }, (_, i) =>
+        db().prepare("INSERT INTO bags (user_id, name, amount_g) VALUES (?, ?, 250)").bind(OWNER_ID, `Bag ${i}`),
+      ),
+    );
+    expect(await listUnlinkedBags(db(), OWNER_ID)).toHaveLength(101);
+  });
+
+  it("validates safe order return paths", () => {
+    expect(safeOrderReturnPath("/bags/42")).toBe("/bags/42");
+    expect(safeOrderReturnPath("/settings/prices")).toBe("/settings/prices");
+    expect(safeOrderReturnPath(null)).toBe("/settings/prices");
+    expect(safeOrderReturnPath(undefined)).toBe("/settings/prices");
+    expect(safeOrderReturnPath("https://evil.example/bags/1")).toBe("/settings/prices");
+    expect(safeOrderReturnPath("//evil.example/bags/1")).toBe("/settings/prices");
+    expect(safeOrderReturnPath("/bags/../admin")).toBe("/settings/prices");
+    expect(safeOrderReturnPath("/all")).toBe("/settings/prices");
   });
 
   it("exports orders, subscriptions and sellers", async () => {
@@ -168,10 +297,23 @@ describe("price tracking", () => {
       rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
       rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Pink Bourbon')").bind(OWNER_ID),
     ]);
-    const roasterId = (await rawDb.prepare("SELECT id FROM roasters WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!.id;
-    const originId = (await rawDb.prepare("SELECT id FROM origins WHERE user_id = ?").bind(OWNER_ID).first<{ id: number }>())!.id;
-    const sellers = (await rawDb.prepare("SELECT id, name FROM sellers WHERE user_id = ? ORDER BY name").bind(OWNER_ID).all<{ id: number; name: string }>()).results;
-    const tagIds = (await rawDb.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()).results.map((t) => t.id);
+    const roasterId = (await rawDb
+      .prepare("SELECT id FROM roasters WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const originId = (await rawDb
+      .prepare("SELECT id FROM origins WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const sellers = (
+      await rawDb
+        .prepare("SELECT id, name FROM sellers WHERE user_id = ? ORDER BY name")
+        .bind(OWNER_ID)
+        .all<{ id: number; name: string }>()
+    ).results;
+    const tagIds = (
+      await rawDb.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()
+    ).results.map((t) => t.id);
 
     const { id: subActive } = await createSubscription(rawDb, OWNER_ID, {
       seller: "Shoebox",
@@ -200,18 +342,27 @@ describe("price tracking", () => {
       const sellerId = subId ? sellers[0].id : sellers[i % sellers.length].id;
       orderStmts.push(
         rawDb
-          .prepare("INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 400, 0, 0, 4400)")
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 400, 0, 0, 4400)",
+          )
           .bind(OWNER_ID, sellerId, subId, `${yr}-${month}-15`),
       );
     }
     // Add an open subscription box in the current month (2026-12) with 1 of 2 bags added
     orderStmts.push(
       rawDb
-        .prepare("INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 3200)")
+        .prepare(
+          "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 3200)",
+        )
         .bind(OWNER_ID, sellers[1].id, subActive, "2026-12-05"),
     );
     await rawDb.batch(orderStmts);
-    const allOrders = (await rawDb.prepare("SELECT id, ordered_on FROM orders WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number; ordered_on: string }>()).results;
+    const allOrders = (
+      await rawDb
+        .prepare("SELECT id, ordered_on FROM orders WHERE user_id = ? ORDER BY id")
+        .bind(OWNER_ID)
+        .all<{ id: number; ordered_on: string }>()
+    ).results;
     const openBoxId = allOrders.at(-1)!.id;
     const oldOrderId = allOrders[0].id; // 2024-01-15 (>60 days before TODAY)
 
@@ -221,15 +372,24 @@ describe("price tracking", () => {
       for (let j = 0; j < count; j++) {
         bagStmts.push(
           rawDb
-            .prepare("INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, ?, 'empty', ?, ?, 250, ?, ?, 2000)")
+            .prepare(
+              "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, ?, 'empty', ?, ?, 250, ?, ?, 2000)",
+            )
             .bind(OWNER_ID, `Lot ${o.id}-${j}`, roasterId, originId, o.ordered_on, o.id),
         );
       }
     }
     await rawDb.batch(bagStmts);
-    const allBags = (await rawDb.prepare("SELECT id, order_id FROM bags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number; order_id: number }>()).results;
+    const allBags = (
+      await rawDb
+        .prepare("SELECT id, order_id FROM bags WHERE user_id = ? ORDER BY id")
+        .bind(OWNER_ID)
+        .all<{ id: number; order_id: number }>()
+    ).results;
     const tagStmts = allBags.flatMap((b) =>
-      tagIds.map((tid) => rawDb.prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)").bind(OWNER_ID, b.id, tid)),
+      tagIds.map((tid) =>
+        rawDb.prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)").bind(OWNER_ID, b.id, tid),
+      ),
     );
     await rawDb.batch(tagStmts);
 
@@ -346,4 +506,682 @@ describe("price tracking", () => {
     // Must read significantly fewer rows than scanning all 3 years of bags & tags
     expect(rowsRead).toBeLessThan(450);
   }, 30_000);
+
+  it("uses composite covering indexes and keeps rows_read constant from 100 to 200 orders", async () => {
+    const rawDb = db();
+    // Create a second user to verify multi-tenant isolation
+    const otherUserRes = await rawDb
+      .prepare(
+        "INSERT INTO users (email, webauthn_user_id, created_at, verified_at) VALUES ('other@example.com', CAST('other' AS BLOB), '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+      )
+      .run();
+    const otherUserId = otherUserRes.meta.last_row_id;
+
+    await rawDb.batch([
+      rawDb.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Colombia')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Pink Bourbon')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Peach')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Jasmine')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Bergamot')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Honey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'OtherRoaster')").bind(otherUserId),
+    ]);
+
+    const roasterId = (await rawDb
+      .prepare("SELECT id FROM roasters WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const originId = (await rawDb
+      .prepare("SELECT id FROM origins WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const sellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const otherSellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ?")
+      .bind(otherUserId)
+      .first<{ id: number }>())!.id;
+    const tagIds = (
+      await rawDb.prepare("SELECT id FROM tags WHERE user_id = ? ORDER BY id").bind(OWNER_ID).all<{ id: number }>()
+    ).results.map((t) => t.id);
+
+    // Seed another user's order in 2026 to verify isolation
+    const otherOrderRes = await rawDb
+      .prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (?, ?, '2026-11-20', 9900)")
+      .bind(otherUserId, otherSellerId)
+      .run();
+    const otherOrderId = otherOrderRes.meta.last_row_id;
+
+    const seedOrdersWithBagsAndTags = async (dates: string[]) => {
+      const insertedOrderIds: number[] = [];
+      for (let i = 0; i < dates.length; i += 50) {
+        const chunk = dates.slice(i, i + 50);
+        const res = await rawDb.batch(
+          chunk.map((date) =>
+            rawDb
+              .prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (?, ?, ?, 4000)")
+              .bind(OWNER_ID, sellerId, date),
+          ),
+        );
+        for (const r of res) insertedOrderIds.push(r.meta.last_row_id);
+      }
+
+      const insertedBagIds: number[] = [];
+      const bagStmts: D1PreparedStatement[] = [];
+      for (let idx = 0; idx < insertedOrderIds.length; idx++) {
+        const oid = insertedOrderIds[idx];
+        const date = dates[idx];
+        for (let j = 0; j < 2; j++) {
+          bagStmts.push(
+            rawDb
+              .prepare(
+                "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, ?, 'empty', ?, ?, 250, ?, ?, 2000)",
+              )
+              .bind(OWNER_ID, `Lot ${oid}-${j}`, roasterId, originId, date, oid),
+          );
+        }
+      }
+      for (let i = 0; i < bagStmts.length; i += 100) {
+        const res = await rawDb.batch(bagStmts.slice(i, i + 100));
+        for (const r of res) insertedBagIds.push(r.meta.last_row_id);
+      }
+
+      const btStmts = insertedBagIds.flatMap((bid) =>
+        tagIds.map((tid) =>
+          rawDb.prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)").bind(OWNER_ID, bid, tid),
+        ),
+      );
+      for (let i = 0; i < btStmts.length; i += 200) {
+        await rawDb.batch(btStmts.slice(i, i + 200));
+      }
+      return insertedOrderIds;
+    };
+
+    // 100 orders: 12 in 2026 (including 3 in the 60-day window ending 2026-12-10, with a same-day tie) + 88 in 2023-2025
+    const initialDates: string[] = [
+      "2026-11-25",
+      "2026-11-25", // tie-break test on ordered_on DESC, id DESC
+      "2026-11-05",
+      "2026-08-15",
+      "2026-07-15",
+      "2026-06-15",
+      "2026-05-15",
+      "2026-04-15",
+      "2026-03-15",
+      "2026-02-15",
+      "2026-01-20",
+      "2026-01-10",
+    ];
+    for (let i = 0; i < 88; i++) {
+      const yr = 2023 + (i % 3);
+      const mo = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      initialDates.push(`${yr}-${mo}-${day}`);
+    }
+    const initialOrderIds = await seedOrdersWithBagsAndTags(initialDates);
+    const recentOrderId = initialOrderIds[0];
+    const oldOrderId = initialOrderIds[12]; // 2023-01-01, interior order_id outside 60-day window
+
+    // Instrument D1 to record SQL, bound params, and rows_read
+    type CapturedStmt = { sql: string; params: unknown[] };
+    const stmtMeta = new WeakMap<D1PreparedStatement, { raw: D1PreparedStatement; sql: string; params: unknown[] }>();
+    let captured: CapturedStmt[] = [];
+    let rowsRead = 0;
+    const resetMetrics = () => {
+      captured = [];
+      rowsRead = 0;
+    };
+    const wrapStmt = (raw: D1PreparedStatement, sql: string, params: unknown[] = []): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals), sql, vals);
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              captured.push({ sql, params });
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, { raw, sql, params });
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql);
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const raws = stmts.map((s) => {
+              const meta = stmtMeta.get(s);
+              if (meta) captured.push({ sql: meta.sql, params: meta.params });
+              return meta?.raw ?? s;
+            });
+            const results = await target.batch(raws);
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const explain = async (stmt: CapturedStmt) => {
+      const res = await rawDb
+        .prepare(`EXPLAIN QUERY PLAN ${stmt.sql}`)
+        .bind(...stmt.params)
+        .all<{ detail: string }>();
+      return res.results.map((r) => r.detail);
+    };
+
+    // Measure at 100 orders and verify EXPLAIN QUERY PLAN for every query
+    resetMetrics();
+    const spend100 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows100 = rowsRead;
+    const spendPlans = await Promise.all(captured.slice(0, 3).map(explain));
+    expect(spendPlans[0].join("\n")).toMatch(
+      /USING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/,
+    );
+    expect(spendPlans[0].join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    expect(spendPlans[1].join("\n")).toMatch(
+      /USING COVERING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/,
+    );
+    expect(spendPlans[1].join("\n")).toMatch(/USING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(spendPlans[2].join("\n")).toMatch(
+      /USING COVERING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\? AND ordered_on<\?\)/,
+    );
+    expect(spendPlans[2].join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(spendPlans[2].join("\n")).toMatch(
+      /SEARCH bt USING COVERING INDEX sqlite_autoindex_bag_tags_1 \(bag_id=\?\)/,
+    );
+    expect(spendPlans[2].join("\n")).toMatch(/SEARCH t USING INTEGER PRIMARY KEY \(rowid=\?\)/);
+
+    resetMetrics();
+    const choicesNull100 = await orderChoices(trackedDb, OWNER_ID, TODAY);
+    const choicesNullRows100 = rowsRead;
+    const choicesNullPlan = await explain(captured[0]);
+    expect(choicesNullPlan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\?\)/);
+    expect(choicesNullPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(choicesNullPlan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    resetMetrics();
+    const choicesOld100 = await orderChoices(trackedDb, OWNER_ID, TODAY, oldOrderId);
+    const choicesOldRows100 = rowsRead;
+    const choicesOldPlan = await explain(captured[0]);
+    expect(choicesOldPlan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\? AND ordered_on>\?\)/);
+    expect(choicesOldPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(choicesOldPlan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    resetMetrics();
+    const choicesRecent100 = await orderChoices(trackedDb, OWNER_ID, TODAY, recentOrderId);
+    const choicesRecentRows100 = rowsRead;
+    // Current order inside 60-day window must not be duplicated, and tie-break order (id DESC) is preserved
+    expect(choicesRecent100.orders.map((o) => o.id)).toEqual([
+      initialOrderIds[1],
+      initialOrderIds[0],
+      initialOrderIds[2],
+    ]);
+
+    // Passing another user's order ID must not leak it
+    const choicesOther = await orderChoices(trackedDb, OWNER_ID, TODAY, otherOrderId);
+    expect(choicesOther.orders.some((o) => o.id === otherOrderId)).toBe(false);
+
+    resetMetrics();
+    const listed = await listOrders(trackedDb, OWNER_ID);
+    expect(listed).toHaveLength(100);
+    const listPlan = await explain(captured[0]);
+    expect(listPlan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on \(user_id=\?\)/);
+    expect(listPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(listPlan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    resetMetrics();
+    const orderDetail = await getOrder(trackedDb, OWNER_ID, recentOrderId);
+    expect(orderDetail?.bags).toHaveLength(2);
+    const getOrderTagPlan = await explain(captured[2]);
+    expect(getOrderTagPlan.join("\n")).toMatch(/USING COVERING INDEX bags_user_order \(user_id=\? AND order_id=\?\)/);
+    expect(getOrderTagPlan.join("\n")).toMatch(
+      /SEARCH bt USING COVERING INDEX sqlite_autoindex_bag_tags_1 \(bag_id=\?\)/,
+    );
+    expect(getOrderTagPlan.join("\n")).toMatch(/SEARCH t USING INTEGER PRIMARY KEY \(rowid=\?\)/);
+
+    // Double lifetime history to 200 orders (all new orders in 2022-2025, keeping 2026 & 60-day windows fixed)
+    const extraDates: string[] = [];
+    for (let i = 0; i < 100; i++) {
+      const yr = 2022 + (i % 4);
+      const mo = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      extraDates.push(`${yr}-${mo}-${day}`);
+    }
+    await seedOrdersWithBagsAndTags(extraDates);
+
+    resetMetrics();
+    const spend200 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows200 = rowsRead;
+    expect(spend200).toEqual(spend100);
+    expect(spendRows200).toBe(spendRows100);
+
+    resetMetrics();
+    const choicesNull200 = await orderChoices(trackedDb, OWNER_ID, TODAY);
+    const choicesNullRows200 = rowsRead;
+    expect(choicesNull200).toEqual(choicesNull100);
+    expect(choicesNullRows200).toBe(choicesNullRows100);
+
+    resetMetrics();
+    const choicesOld200 = await orderChoices(trackedDb, OWNER_ID, TODAY, oldOrderId);
+    const choicesOldRows200 = rowsRead;
+    expect(choicesOld200).toEqual(choicesOld100);
+    expect(choicesOldRows200).toBe(choicesOldRows100);
+
+    resetMetrics();
+    const choicesRecent200 = await orderChoices(trackedDb, OWNER_ID, TODAY, recentOrderId);
+    const choicesRecentRows200 = rowsRead;
+    expect(choicesRecent200).toEqual(choicesRecent100);
+    expect(choicesRecentRows200).toBe(choicesRecentRows100);
+
+    await rawDb.batch([
+      rawDb.prepare("DELETE FROM orders WHERE user_id = ?").bind(otherUserId),
+      rawDb.prepare("DELETE FROM sellers WHERE user_id = ?").bind(otherUserId),
+      rawDb.prepare("DELETE FROM tombstones WHERE user_id = ?").bind(otherUserId),
+      rawDb.prepare("DELETE FROM users WHERE id = ?").bind(otherUserId),
+    ]);
+  }, 60_000);
+
+  it("keeps loadSpend and getOrder rows_read constant when unrelated user tags double", async () => {
+    const rawDb = db();
+
+    await rawDb.batch([
+      rawDb.prepare("INSERT INTO roasters (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Colombia')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'Sey')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'processing', 'Washed')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'varietal', 'Pink Bourbon')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, 'tasting_note', 'Peach')").bind(OWNER_ID),
+    ]);
+
+    const roasterId = (await rawDb
+      .prepare("SELECT id FROM roasters WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const originId = (await rawDb
+      .prepare("SELECT id FROM origins WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const sellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const washedId = (await rawDb
+      .prepare("SELECT id FROM tags WHERE user_id = ? AND kind = 'processing' AND name = 'Washed'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const varietalId = (await rawDb
+      .prepare("SELECT id FROM tags WHERE user_id = ? AND kind = 'varietal' AND name = 'Pink Bourbon'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const noteId = (await rawDb
+      .prepare("SELECT id FROM tags WHERE user_id = ? AND kind = 'tasting_note' AND name = 'Peach'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+
+    // Seed 5 orders in 2026 with bags covering: tagged (processing + varietal), tasting_note-only, and zero tags
+    const orderIds: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const res = await rawDb
+        .prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (?, ?, ?, 6000)")
+        .bind(OWNER_ID, sellerId, `2026-0${i + 1}-15`)
+        .run();
+      const oid = res.meta.last_row_id;
+      orderIds.push(oid);
+      const [b1, b2, b3] = await rawDb.batch([
+        rawDb
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, '', 'empty', ?, ?, 250, ?, ?, 2000)",
+          )
+          .bind(OWNER_ID, roasterId, originId, `2026-0${i + 1}-15`, oid),
+        rawDb
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, '', 'empty', ?, ?, 250, ?, ?, 2000)",
+          )
+          .bind(OWNER_ID, roasterId, originId, `2026-0${i + 1}-15`, oid),
+        rawDb
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, roaster_id, origin_id, amount_g, roast_date, order_id, item_cents) VALUES (?, '', 'empty', ?, ?, 250, ?, ?, 2000)",
+          )
+          .bind(OWNER_ID, roasterId, originId, `2026-0${i + 1}-15`, oid),
+      ]);
+      await rawDb.batch([
+        rawDb
+          .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)")
+          .bind(OWNER_ID, b1.meta.last_row_id, washedId),
+        rawDb
+          .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)")
+          .bind(OWNER_ID, b1.meta.last_row_id, varietalId),
+        rawDb
+          .prepare("INSERT INTO bag_tags (user_id, bag_id, tag_id) VALUES (?, ?, ?)")
+          .bind(OWNER_ID, b2.meta.last_row_id, noteId),
+      ]);
+      // b3 intentionally has zero tags
+      void b3;
+    }
+
+    const insertUnrelatedTags = async (start: number, count: number) => {
+      const stmts: D1PreparedStatement[] = [];
+      for (let i = start; i < start + count; i++) {
+        const kind = i % 2 === 0 ? "processing" : "varietal";
+        stmts.push(
+          rawDb
+            .prepare("INSERT INTO tags (user_id, kind, name) VALUES (?, ?, ?)")
+            .bind(OWNER_ID, kind, `Unrelated ${kind} ${i}`),
+        );
+      }
+      await rawDb.batch(stmts);
+    };
+
+    // Baseline: 40 unrelated processing/varietal tags
+    await insertUnrelatedTags(0, 40);
+
+    const stmtMeta = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+    let rowsRead = 0;
+    const wrapStmt = (raw: D1PreparedStatement): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals));
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, raw);
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql));
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const results = await target.batch(stmts.map((s) => stmtMeta.get(s) ?? s));
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    rowsRead = 0;
+    const spend40 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows40 = rowsRead;
+
+    rowsRead = 0;
+    const order40 = await getOrder(trackedDb, OWNER_ID, orderIds[0]);
+    const orderRows40 = rowsRead;
+
+    expect(order40?.bags).toHaveLength(3);
+    expect(order40?.bags[0].name).toContain("Washed");
+    expect(order40?.bags[0].name).toContain("Pink Bourbon");
+    expect(order40?.bags[1].name).not.toContain("Peach");
+
+    // Double unrelated user tags from 40 to 80
+    await insertUnrelatedTags(40, 40);
+
+    rowsRead = 0;
+    const spend80 = await loadSpend(trackedDb, OWNER_ID, TODAY, "2026");
+    const spendRows80 = rowsRead;
+
+    rowsRead = 0;
+    const order80 = await getOrder(trackedDb, OWNER_ID, orderIds[0]);
+    const orderRows80 = rowsRead;
+
+    expect(spend80).toEqual(spend40);
+    expect(spendRows80).toBe(spendRows40);
+    expect(order80).toEqual(order40);
+    expect(orderRows80).toBe(orderRows40);
+  }, 30_000);
+
+  it("keeps loadPrices rows_read and payload size constant from 50 to 500 orders, deduplicates boxes, and paginates orders", async () => {
+    const rawDb = db();
+    await updateSettings(rawDb, OWNER_ID, { price_tracking: true });
+
+    const { id: activeSubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "Shoebox",
+      name: "Monthly",
+      bags_per_box: 2,
+      price_cents: 4000,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
+    const { id: oldSubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "SEY",
+      name: "Archive",
+      bags_per_box: 2,
+      price_cents: 3600,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: false,
+    });
+
+    await rawDb
+      .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
+      .bind(OWNER_ID, "La Cabra")
+      .run();
+    const laCabraSellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'La Cabra'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const shoeboxSellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'Shoebox'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const seySellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'SEY'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+
+    // Seed 8 boxes for activeSub (some in top 12, some older) and 8 older boxes for oldSub (all older than top 12)
+    const seedBatch = async (stmts: D1PreparedStatement[]) => {
+      for (let i = 0; i < stmts.length; i += 100) {
+        await rawDb.batch(stmts.slice(i, i + 100));
+      }
+    };
+
+    const subBoxStmts: D1PreparedStatement[] = [];
+    // 8 boxes for activeSub: 2026-12-09 down to 2026-05-09
+    for (let i = 0; i < 8; i++) {
+      const month = String(12 - i).padStart(2, "0");
+      subBoxStmts.push(
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 4000)",
+          )
+          .bind(OWNER_ID, shoeboxSellerId, activeSubId, `2026-${month}-09`),
+      );
+    }
+    // 8 boxes for oldSub: 2025-08-01 down to 2025-01-01 (all older than the 12 newest global orders)
+    for (let i = 0; i < 8; i++) {
+      const month = String(8 - i).padStart(2, "0");
+      subBoxStmts.push(
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 3600)",
+          )
+          .bind(OWNER_ID, seySellerId, oldSubId, `2025-${month}-01`),
+      );
+    }
+    await seedBatch(subBoxStmts);
+
+    // Add 34 one-off orders (10 newest in Dec 2026 + 24 older) to reach 50 total lifetime orders
+    const seedOneOffs = async (dates: string[]) => {
+      const stmts = dates.map((d) =>
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, NULL, ?, 500, 0, 0, 3500)",
+          )
+          .bind(OWNER_ID, laCabraSellerId, d),
+      );
+      await seedBatch(stmts);
+    };
+
+    const initialOneOffDates: string[] = [
+      "2026-12-10",
+      "2026-12-10", // same-day tie for cursor pagination test
+      "2026-12-08",
+      "2026-12-07",
+      "2026-12-06",
+      "2026-12-05",
+      "2026-12-04",
+      "2026-12-03",
+      "2026-12-02",
+      "2026-12-01",
+    ];
+    for (let i = 0; i < 24; i++) {
+      const month = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 20) + 1).padStart(2, "0");
+      initialOneOffDates.push(`2024-${month}-${day}`);
+    }
+    await seedOneOffs(initialOneOffDates);
+
+    const count50 = (await rawDb
+      .prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ n: number }>())!.n;
+    expect(count50).toBe(50);
+
+    // Instrument D1 to measure rows_read and capture SQL
+    type CapturedStmt = { sql: string; params: unknown[] };
+    const stmtMeta = new WeakMap<D1PreparedStatement, { raw: D1PreparedStatement; sql: string; params: unknown[] }>();
+    let captured: CapturedStmt[] = [];
+    let rowsRead = 0;
+    const resetMetrics = () => {
+      captured = [];
+      rowsRead = 0;
+    };
+    const wrapStmt = (raw: D1PreparedStatement, sql: string, params: unknown[] = []): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals), sql, vals);
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              captured.push({ sql, params });
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, { raw, sql, params });
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql);
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const raws = stmts.map((s) => {
+              const meta = stmtMeta.get(s);
+              if (meta) captured.push({ sql: meta.sql, params: meta.params });
+              return meta?.raw ?? s;
+            });
+            const results = await target.batch(raws);
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const explain = async (stmt: CapturedStmt) => {
+      const res = await rawDb
+        .prepare(`EXPLAIN QUERY PLAN ${stmt.sql}`)
+        .bind(...stmt.params)
+        .all<{ detail: string }>();
+      return res.results.map((r) => r.detail);
+    };
+
+    // Measure at 50 lifetime orders
+    resetMetrics();
+    const res50 = await loadPrices(trackedDb, OWNER_ID);
+    const rows50 = rowsRead;
+    const bytes50 = JSON.stringify(res50).length;
+
+    expect(res50.orders).toHaveLength(12);
+    expect(res50.hasMoreOrders).toBe(true);
+    expect(res50.nextOrdersCursor).not.toBeNull();
+
+    // No subscription includes more than 6 boxIds
+    for (const sub of res50.subscriptions) {
+      expect(sub.boxIds.length).toBeLessThanOrEqual(6);
+    }
+    const activeSubView = res50.subscriptions.find((s) => s.id === activeSubId)!;
+    const oldSubView = res50.subscriptions.find((s) => s.id === oldSubId)!;
+    expect(activeSubView.boxIds).toHaveLength(6);
+    expect(oldSubView.boxIds).toHaveLength(6);
+
+    // Every order appears at most once across orders and subscriptionBoxes
+    const orderIds = res50.orders.map((o) => o.id);
+    const extraBoxIds = res50.subscriptionBoxes.map((b) => b.id);
+    const allSerializedIds = [...orderIds, ...extraBoxIds];
+    expect(new Set(allSerializedIds).size).toBe(allSerializedIds.length);
+    for (const id of extraBoxIds) {
+      expect(orderIds).not.toContain(id);
+    }
+    // Every boxId on every subscription resolves in orders U subscriptionBoxes
+    const allById = new Set(allSerializedIds);
+    for (const sub of res50.subscriptions) {
+      for (const boxId of sub.boxIds) {
+        expect(allById.has(boxId)).toBe(true);
+      }
+    }
+
+    // Verify listOrdersPage cursor pagination uses orders_user_ordered_on without temp B-tree
+    resetMetrics();
+    const page2 = await listOrdersPage(trackedDb, OWNER_ID, { limit: 12, cursor: res50.nextOrdersCursor });
+    expect(page2.orders).toHaveLength(12);
+    expect(page2.hasMore).toBe(true);
+    expect(page2.orders.every((o) => !orderIds.includes(o.id))).toBe(true);
+    const page2Plan = await explain(captured[0]);
+    expect(page2Plan.join("\n")).toMatch(/USING INDEX orders_user_ordered_on/);
+    expect(page2Plan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    // Add 450 older one-off orders (2020-2023) to reach 500 total lifetime orders
+    const extraDates: string[] = [];
+    for (let i = 0; i < 450; i++) {
+      const year = 2020 + (i % 4);
+      const month = String((i % 12) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      extraDates.push(`${year}-${month}-${day}`);
+    }
+    await seedOneOffs(extraDates);
+
+    const count500 = (await rawDb
+      .prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id = ?")
+      .bind(OWNER_ID)
+      .first<{ n: number }>())!.n;
+    expect(count500).toBe(500);
+
+    // Measure at 500 lifetime orders: rows_read and serialized payload size must remain constant
+    resetMetrics();
+    const res500 = await loadPrices(trackedDb, OWNER_ID);
+    const rows500 = rowsRead;
+    const bytes500 = JSON.stringify(res500).length;
+
+    expect(res500).toEqual(res50);
+    expect(rows500).toBe(rows50);
+    expect(bytes500).toBe(bytes50);
+  }, 60_000);
 });

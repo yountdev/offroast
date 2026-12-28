@@ -42,6 +42,7 @@ describe("public landing route", () => {
 
     expect((await response).headers.get("Cache-Control")).toBe("private, no-store");
     expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith();
     expect(context.locals.session).toBeNull();
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -71,6 +72,26 @@ describe("public landing route", () => {
     expect(context.locals.session?.method).toBe("passkey");
     expect(context.url.searchParams.get("view")).toBe("frozen");
     expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith(new URL("https://offroast.example/queue?view=frozen"));
+  });
+
+  it("rewrites signed-in / to /queue without a query string", async () => {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const { next, response } = request("/", {
+      headers: { Cookie: SESSION_COOKIE + "=session-token" },
+    });
+
+    expect((await response).status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith(new URL("https://offroast.example/queue"));
   });
 
   it("keeps a route's own Cache-Control for signed-in requests", async () => {
@@ -86,7 +107,9 @@ describe("public landing route", () => {
     const { next, response } = request("/api/bags/1/image?v=key", {
       headers: { Cookie: SESSION_COOKIE + "=session-token" },
     });
-    next.mockResolvedValueOnce(new Response("image", { headers: { "Cache-Control": "private, max-age=31536000, immutable" } }));
+    next.mockResolvedValueOnce(
+      new Response("image", { headers: { "Cache-Control": "private, max-age=31536000, immutable" } }),
+    );
 
     expect((await response).headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
   });
@@ -94,15 +117,19 @@ describe("public landing route", () => {
 
 describe("a cookie whose session is gone", () => {
   const Cookie = SESSION_COOKIE + "=replaced-token";
-  const cleared = (context: ReturnType<typeof request>["context"]) => [...context.cookies.headers()].filter((c) => c.startsWith(SESSION_COOKIE + "="));
+  const cleared = (context: ReturnType<typeof request>["context"]) =>
+    [...context.cookies.headers()].filter((c) => c.startsWith(SESSION_COOKIE + "="));
   beforeEach(() => void prepare.mockReturnValue({ bind: () => ({ first: async () => null }) }));
 
-  it.each(["/_actions/auth.passkeyAccount", "/_actions/bags.list/"])("is left alone by %s, which may finish after a new sign-in", async (path) => {
-    const { context, next, response } = request(path, { method: "POST", headers: { Cookie } });
-    expect((await response).status).toBe(401);
-    expect(next).not.toHaveBeenCalled();
-    expect(cleared(context)).toEqual([]);
-  });
+  it.each(["/_actions/auth.passkeyAccount", "/_actions/bags.list/"])(
+    "is left alone by %s, which may finish after a new sign-in",
+    async (path) => {
+      const { context, next, response } = request(path, { method: "POST", headers: { Cookie } });
+      expect((await response).status).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+      expect(cleared(context)).toEqual([]);
+    },
+  );
 
   it.each(["/settings/account", "/"])("is deleted when %s loads", async (path) => {
     const { context, response } = request(path, { headers: { Cookie } });
@@ -122,7 +149,7 @@ describe("anonymous route and action guards", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["/login", "/login/email"])("continues to serve %s", async (path) => {
+  it.each(["/login", "/login/email", "/signup", "/signup/email"])("continues to serve %s", async (path) => {
     const { next, response } = request(path);
 
     expect((await response).status).toBe(200);
@@ -168,8 +195,27 @@ describe("anonymous route and action guards", () => {
 });
 
 describe("unknown URLs", () => {
-  it.each([undefined, { headers: { Cookie: SESSION_COOKIE + "=session-token" } }, { method: "POST" }])("get a 404 without a session lookup (%j)", async (init) => {
-    const { next, response } = request("/wp-login.php", init, "/404");
+  it.each([undefined, { headers: { Cookie: SESSION_COOKIE + "=session-token" } }, { method: "POST" }])(
+    "get a 404 without a session lookup (%j)",
+    async (init) => {
+      const { next, response } = request("/wp-login.php", init, "/404");
+      const result = await response;
+
+      expect(result.status).toBe(404);
+      expect(next).not.toHaveBeenCalled();
+      expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(prepare).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["/queue", undefined],
+    ["/queue/", undefined],
+    ["/queue", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
+    ["/queue?view=frozen", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
+    ["/queue", { method: "POST" }],
+  ])("blocks direct external requests to %s (%j) with 404", async (path, init) => {
+    const { next, response } = request(path, init, "/queue");
     const result = await response;
 
     expect(result.status).toBe(404);
@@ -195,7 +241,9 @@ describe("referral links", () => {
 
 describe("native API", () => {
   it("leaves /api/v1 to its own bearer check without reading the cookie", async () => {
-    const { context, next, response } = request("/api/v1/bags", { headers: { Cookie: SESSION_COOKIE + "=session-token" } });
+    const { context, next, response } = request("/api/v1/bags", {
+      headers: { Cookie: SESSION_COOKIE + "=session-token" },
+    });
     const res = await response;
     expect(next).toHaveBeenCalledOnce();
     expect(context.locals.session).toBeNull();
@@ -207,5 +255,30 @@ describe("native API", () => {
     const { next, response } = request("/api/export");
     expect((await response).status).toBe(401);
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("content security policy", () => {
+  it.each([
+    ["/settings/account", true],
+    ["/", true],
+    ["/login", false],
+  ])("on %s allows WebAssembly only when signed in", async (path, signedIn) => {
+    vi.stubEnv("PROD", true);
+    vi.stubGlobal("__CSP__", "default-src 'self'; script-src 'self'");
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const headers = signedIn ? { Cookie: SESSION_COOKIE + "=session-token" } : undefined;
+    const policy = (await request(path, { headers }).response).headers.get("Content-Security-Policy");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    expect(policy?.includes("'wasm-unsafe-eval'")).toBe(signedIn);
   });
 });

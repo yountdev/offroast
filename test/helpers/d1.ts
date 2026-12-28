@@ -1,11 +1,33 @@
 import { readdir, readFile } from "node:fs/promises";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
-const DATA_TABLES = ["deleted_notes", "deleted_bags", "usage_counters", "notifications_sent", "bag_tags", "freezes", "bag_notes", "bags", "orders", "subscriptions", "sellers", "tags", "roasters", "origins"];
+const DATA_TABLES = [
+  "deleted_notes",
+  "deleted_bags",
+  "usage_counters",
+  "notifications_sent",
+  "bag_tags",
+  "freezes",
+  "bag_notes",
+  "bags",
+  "orders",
+  "subscriptions",
+  "sellers",
+  "tags",
+  "roasters",
+  "origins",
+];
 
 /** The app's D1 and R2 bindings in workerd, in memory. */
 export function localBindings() {
-  return new Miniflare(convertV4MiniflareOptions({ modules: true, script: "export default {}", d1Databases: ["DB"], r2Buckets: ["BACKUPS"] }));
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {}",
+      d1Databases: ["DB"],
+      r2Buckets: ["BACKUPS"],
+    }),
+  );
 }
 
 export async function applyMigrations(db: D1Database) {

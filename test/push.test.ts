@@ -2,11 +2,24 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { appleAppSiteAssociation } from "../src/lib/apple-app-site-association";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
-import { createBag, freezeBag, getBag, listBags, loadCollection, updateBag } from "../src/lib/db/bags";
+import { createBag, freezeBag, getBag, listBags, loadCollection, updateBagForAction } from "../src/lib/db/bags";
 import { setRestEnabled } from "../src/lib/db/rest";
 import { getSettings } from "../src/lib/db/stats";
-import { apnsConfig, DEFAULT_APNS_TIMEOUT_MS, providerToken, resetProviderTokenCache, sendAlert, type ApnsConfig } from "../src/lib/push/apns";
-import { alertsFor, planReminders, sendRestReminders, SUMMARY_AFTER, type Reminder } from "../src/lib/push/reminders";
+import {
+  apnsConfig,
+  DEFAULT_APNS_TIMEOUT_MS,
+  providerToken,
+  resetProviderTokenCache,
+  sendAlert,
+  type ApnsConfig,
+} from "../src/lib/push/apns";
+import {
+  plannedAlerts,
+  planReminders,
+  sendRestReminders,
+  SUMMARY_AFTER,
+  type Reminder,
+} from "../src/lib/push/reminders";
 import { isHeif } from "../src/lib/scrape-image";
 import { addDays } from "../src/shared/dates";
 import { bagCreate } from "../src/shared/schemas";
@@ -19,7 +32,10 @@ let config: ApnsConfig;
 let publicKey: CryptoKey;
 
 beforeAll(async () => {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
   const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
   const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----`;
   config = { key: pem, keyId: "ABC123DEFG", teamId: "TEAM123456", topic: "dev.offroast.app" };
@@ -27,12 +43,18 @@ beforeAll(async () => {
 });
 beforeEach(() => resetProviderTokenCache());
 
-const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const fromB64url = (s: string) =>
+  Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 describe("APNs", () => {
   it("needs all four settings", () => {
     expect(apnsConfig({ APNS_KEY: "k", APNS_KEY_ID: "i", APNS_TEAM_ID: "t" })).toBeNull();
-    expect(apnsConfig({ APNS_KEY: "k", APNS_KEY_ID: "i", APNS_TEAM_ID: "t", APNS_TOPIC: "b" })).toEqual({ key: "k", keyId: "i", teamId: "t", topic: "b" });
+    expect(apnsConfig({ APNS_KEY: "k", APNS_KEY_ID: "i", APNS_TEAM_ID: "t", APNS_TOPIC: "b" })).toEqual({
+      key: "k",
+      keyId: "i",
+      teamId: "t",
+      topic: "b",
+    });
   });
 
   it("signs an ES256 provider token Apple can verify, and reuses it", async () => {
@@ -53,19 +75,31 @@ describe("APNs", () => {
 
   it("posts the alert to the device's environment and spots dead tokens", async () => {
     const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
-    const res = await sendAlert(config, { token: "aa", environment: "sandbox" }, { title: "T", body: "B", data: { bag_id: 4 }, collapseId: "c" }, fetcher);
+    const res = await sendAlert(
+      config,
+      { token: "aa", environment: "sandbox" },
+      { title: "T", body: "B", data: { bag_id: 4 }, collapseId: "c" },
+      fetcher,
+    );
     expect(res).toEqual({ ok: true });
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.sandbox.push.apple.com/3/device/aa");
     const headers = init.headers as Record<string, string>;
     expect(headers["apns-topic"]).toBe("dev.offroast.app");
     expect(headers["apns-collapse-id"]).toBe("c");
-    expect(JSON.parse(init.body as string)).toEqual({ aps: { alert: { title: "T", body: "B" }, sound: "default" }, bag_id: 4 });
+    expect(JSON.parse(init.body as string)).toEqual({
+      aps: { alert: { title: "T", body: "B" }, sound: "default" },
+      bag_id: 4,
+    });
 
     const gone = vi.fn(async () => Response.json({ reason: "Unregistered" }, { status: 410 }));
-    expect(await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, gone)).toMatchObject({ ok: false, unregistered: true });
+    expect(
+      await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, gone),
+    ).toMatchObject({ ok: false, unregistered: true });
     const throttled = vi.fn(async () => Response.json({ reason: "TooManyRequests" }, { status: 429 }));
-    expect(await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, throttled)).toMatchObject({ ok: false, unregistered: false });
+    expect(
+      await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, throttled),
+    ).toMatchObject({ ok: false, unregistered: false });
   });
 
   it("coalesces concurrent cold-start providerToken calls and clears in-flight state on error or reset", async () => {
@@ -105,7 +139,12 @@ describe("APNs", () => {
       return new Response(null, { status: 200 });
     });
     expect(DEFAULT_APNS_TIMEOUT_MS).toBeGreaterThan(0);
-    await sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, fast as unknown as typeof fetch);
+    await sendAlert(
+      config,
+      { token: "aa", environment: "production" },
+      { title: "T", body: "B" },
+      fast as unknown as typeof fetch,
+    );
 
     const stalled = vi.fn(
       (_url: string, init?: RequestInit) =>
@@ -114,7 +153,13 @@ describe("APNs", () => {
         }),
     );
     await expect(
-      sendAlert(config, { token: "aa", environment: "production" }, { title: "T", body: "B" }, stalled as unknown as typeof fetch, 25),
+      sendAlert(
+        config,
+        { token: "aa", environment: "production" },
+        { title: "T", body: "B" },
+        stalled as unknown as typeof fetch,
+        25,
+      ),
     ).rejects.toThrow();
   });
 });
@@ -122,11 +167,24 @@ describe("APNs", () => {
 describe("planning rest reminders", () => {
   const window = { ready: 30, peak_start: 40, peak_end: 60, source: "level" as const };
   const bag = (id: number, state: string, stage: string, alert: string | null) =>
-    ({ id, name: `Bag ${id}`, state, days_rested: 45, roaster: { name: "Shoebox" }, rest: { window, stage, alert } }) as never;
+    ({
+      id,
+      name: `Bag ${id}`,
+      state,
+      days_rested: 45,
+      roaster: { name: "Shoebox" },
+      rest: { window, stage, alert },
+    }) as never;
 
   it("picks one reminder per bag and skips ones already sent", () => {
     const plan = planReminders(
-      [bag(1, "sealed", "ready", null), bag(2, "sealed", "peak", "freeze"), bag(3, "open", "fading", "fading"), bag(4, "frozen", "peak", null), bag(5, "open", "ready", null)],
+      [
+        bag(1, "sealed", "ready", null),
+        bag(2, "sealed", "peak", "freeze"),
+        bag(3, "open", "fading", "fading"),
+        bag(4, "frozen", "peak", null),
+        bag(5, "open", "ready", null),
+      ],
       new Set(["3:fading"]),
     );
     expect(plan.map((r) => [r.bag_id, r.kind])).toEqual([
@@ -164,9 +222,14 @@ describe("planning rest reminders", () => {
   });
 
   it("rolls a busy day into one summary", () => {
-    const many: Reminder[] = Array.from({ length: SUMMARY_AFTER + 1 }, (_, i) => ({ bag_id: i, kind: "ready", title: `t${i}`, body: "b" }));
-    expect(alertsFor(many)).toHaveLength(1);
-    expect(alertsFor(many.slice(0, SUMMARY_AFTER))).toHaveLength(SUMMARY_AFTER);
+    const many: Reminder[] = Array.from({ length: SUMMARY_AFTER + 1 }, (_, i) => ({
+      bag_id: i,
+      kind: "ready",
+      title: `t${i}`,
+      body: "b",
+    }));
+    expect(plannedAlerts(many)).toHaveLength(1);
+    expect(plannedAlerts(many.slice(0, SUMMARY_AFTER))).toHaveLength(SUMMARY_AFTER);
   });
 });
 
@@ -181,7 +244,12 @@ describe("sending rest reminders", () => {
     const db = d1.db;
     await d1.reset();
     await setRestEnabled(db, OWNER_ID, true);
-    const { today: _t, ...input } = bagCreate.parse({ name: "Lot 9", roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
+    const { today: _t, ...input } = bagCreate.parse({
+      name: "Lot 9",
+      roast_level: "light",
+      rest_days: 10,
+      roast_date: addDays(TODAY, -10),
+    });
     const created = await createBag(db, OWNER_ID, input, TODAY);
     expect((await getBag(db, OWNER_ID, created.id, TODAY)).rest?.stage).toBe("ready");
 
@@ -190,14 +258,22 @@ describe("sending rest reminders", () => {
     const hash = await sha256(token);
     await db.batch(
       ["aa", "bb"].map((t) =>
-        db.prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)").bind(t.repeat(32), hash, now, now),
+        db
+          .prepare(
+            "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+          )
+          .bind(t.repeat(32), hash, now, now),
       ),
     );
 
-    const fetcher = vi.fn(async (url: string) => (url.includes("bbbb") ? Response.json({ reason: "BadDeviceToken" }, { status: 400 }) : new Response(null)));
+    const fetcher = vi.fn(async (url: string) =>
+      url.includes("bbbb") ? Response.json({ reason: "BadDeviceToken" }, { status: 400 }) : new Response(null),
+    );
     const first = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
     expect(first).toEqual({ devices: 2, reminders: 1, delivered: 1 });
-    expect((await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token)).toEqual(["aa".repeat(32)]);
+    expect(
+      (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token),
+    ).toEqual(["aa".repeat(32)]);
 
     const again = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
     expect(again.reminders).toBe(0);
@@ -209,25 +285,42 @@ describe("sending rest reminders", () => {
     await db.prepare("DELETE FROM devices").run();
     const ids: number[] = [];
     for (const name of ["Lot 1", "Lot 2"]) {
-      const { today: _t, ...input } = bagCreate.parse({ name, roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
+      const { today: _t, ...input } = bagCreate.parse({
+        name,
+        roast_level: "light",
+        rest_days: 10,
+        roast_date: addDays(TODAY, -10),
+      });
       ids.push((await createBag(db, OWNER_ID, input, TODAY)).id);
     }
     const { token } = await createBearerSession(db, OWNER_ID, "passkey", null);
     const now = new Date().toISOString();
     await db
-      .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+      .prepare(
+        "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+      )
       .bind("cc".repeat(32), await sha256(token), now, now)
       .run();
 
     const failSecond = vi.fn(async (_url: string, init: RequestInit) =>
-      (init.headers as Record<string, string>)["apns-collapse-id"] === `rest-${ids[1]}` ? new Response(null, { status: 500 }) : new Response(null),
+      (init.headers as Record<string, string>)["apns-collapse-id"] === `rest-${ids[1]}`
+        ? new Response(null, { status: 500 })
+        : new Response(null),
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await sendRestReminders(db, config, NINE_AM, failSecond as unknown as typeof fetch)).toMatchObject({ reminders: 2, delivered: 1 });
+    expect(await sendRestReminders(db, config, NINE_AM, failSecond as unknown as typeof fetch)).toMatchObject({
+      reminders: 2,
+      delivered: 1,
+    });
     const sent = await db.prepare("SELECT bag_id FROM notifications_sent").all<{ bag_id: number }>();
     expect(sent.results.map((r) => r.bag_id)).toEqual([ids[0]]);
 
-    const retry = await sendRestReminders(db, config, NINE_AM, vi.fn(async () => new Response(null)) as unknown as typeof fetch);
+    const retry = await sendRestReminders(
+      db,
+      config,
+      NINE_AM,
+      vi.fn(async () => new Response(null)) as unknown as typeof fetch,
+    );
     expect(retry).toMatchObject({ reminders: 1, delivered: 1 });
     vi.restoreAllMocks();
   });
@@ -238,16 +331,30 @@ describe("sending rest reminders", () => {
     const other = 2;
     await db.batch([
       db.prepare("DELETE FROM devices"),
-      db.prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, 'b@example.com', X'02', 'Asia/Tokyo', '', '')").bind(other),
+      db
+        .prepare(
+          "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, 'b@example.com', X'02', 'Asia/Tokyo', '', '')",
+        )
+        .bind(other),
     ]);
     const now = new Date().toISOString();
-    for (const [userId, name, token] of [[OWNER_ID, "Mine", "aa"], [other, "Theirs", "bb"]] as const) {
+    for (const [userId, name, token] of [
+      [OWNER_ID, "Mine", "aa"],
+      [other, "Theirs", "bb"],
+    ] as const) {
       await setRestEnabled(db, userId, true);
-      const { today: _t, ...input } = bagCreate.parse({ name, roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10) });
+      const { today: _t, ...input } = bagCreate.parse({
+        name,
+        roast_level: "light",
+        rest_days: 10,
+        roast_date: addDays(TODAY, -10),
+      });
       await createBag(db, userId, input, TODAY);
       const session = await createBearerSession(db, userId, "passkey", null);
       await db
-        .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+        .prepare(
+          "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+        )
         .bind(token.repeat(32), await sha256(session.token), now, now)
         .run();
     }
@@ -269,18 +376,31 @@ describe("sending rest reminders", () => {
     await d1.reset();
     await db.prepare("DELETE FROM devices").run();
     await setRestEnabled(db, OWNER_ID, true);
-    await db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'coffee_name_enabled', '0')").bind(OWNER_ID).run();
+    await db
+      .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'coffee_name_enabled', '0')")
+      .bind(OWNER_ID)
+      .run();
 
     const mk = (overrides: Record<string, unknown>) => {
-      const { today: _t, ...input } = bagCreate.parse({ roast_level: "light", rest_days: 10, roast_date: addDays(TODAY, -10), ...overrides });
+      const { today: _t, ...input } = bagCreate.parse({
+        roast_level: "light",
+        rest_days: 10,
+        roast_date: addDays(TODAY, -10),
+        ...overrides,
+      });
       return input;
     };
     const sealed = await createBag(db, OWNER_ID, mk({ name: "Sealed Lot", origin: "Kenya", state: "sealed" }), TODAY);
     const open = await createBag(db, OWNER_ID, mk({ name: "Open Lot", origin: "Ethiopia", state: "open" }), TODAY);
-    const frozen = await createBag(db, OWNER_ID, mk({ name: "Frozen Lot", origin: "Colombia", state: "sealed" }), TODAY);
+    const frozen = await createBag(
+      db,
+      OWNER_ID,
+      mk({ name: "Frozen Lot", origin: "Colombia", state: "sealed" }),
+      TODAY,
+    );
     await freezeBag(db, OWNER_ID, frozen.id, TODAY);
     const empty = await createBag(db, OWNER_ID, mk({ name: "Empty Lot", origin: "Peru", state: "open" }), TODAY);
-    await updateBag(db, OWNER_ID, { id: empty.id, state: "empty" }, TODAY);
+    await updateBagForAction(db, OWNER_ID, { id: empty.id, state: "empty" }, TODAY);
 
     const active = await loadCollection(db, OWNER_ID, TODAY, "active");
     expect(active.bags.map((b) => b.id).sort((a, b) => a - b)).toEqual([sealed.id, open.id].sort((a, b) => a - b));
@@ -289,7 +409,9 @@ describe("sending rest reminders", () => {
     const session = await createBearerSession(db, OWNER_ID, "passkey", null);
     const now = new Date().toISOString();
     await db
-      .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+      .prepare(
+        "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+      )
       .bind("aa".repeat(32), await sha256(session.token), now, now)
       .run();
 
@@ -307,15 +429,10 @@ describe("sending rest reminders", () => {
       },
     });
     const titles: string[] = [];
-    const res = await sendRestReminders(
-      trackedDb,
-      config,
-      NINE_AM,
-      (async (_url: string, init: RequestInit) => {
-        titles.push(JSON.parse(init.body as string).aps.alert.title);
-        return new Response(null);
-      }) as unknown as typeof fetch,
-    );
+    const res = await sendRestReminders(trackedDb, config, NINE_AM, (async (_url: string, init: RequestInit) => {
+      titles.push(JSON.parse(init.body as string).aps.alert.title);
+      return new Response(null);
+    }) as unknown as typeof fetch);
     expect(res).toEqual({ devices: 1, reminders: 1, delivered: 1 });
     // coffee_name_enabled = false came from loadCollection settings, so title uses origin ("Kenya") instead of "Sealed Lot".
     expect(titles).toEqual(["Ready: Kenya"]);
@@ -333,20 +450,30 @@ describe("sending rest reminders", () => {
     const userIds = [OWNER_ID, 2, 3, 4, 5, 6];
     const now = new Date().toISOString();
     await db.batch(
-      userIds.slice(1).map((id) =>
-        db
-          .prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, ?, ?, 'America/New_York', '', '')")
-          .bind(id, `u${id}@example.com`, new Uint8Array([id])),
-      ),
+      userIds
+        .slice(1)
+        .map((id) =>
+          db
+            .prepare(
+              "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, ?, ?, 'America/New_York', '', '')",
+            )
+            .bind(id, `u${id}@example.com`, new Uint8Array([id])),
+        ),
     );
     const roastDate = addDays(TODAY, -10);
     const setupStmts: D1PreparedStatement[] = [];
     for (const userId of userIds) {
-      setupStmts.push(db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')").bind(userId));
+      setupStmts.push(
+        db
+          .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')")
+          .bind(userId),
+      );
       for (const n of [1, 2]) {
         setupStmts.push(
           db
-            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)")
+            .prepare(
+              "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)",
+            )
             .bind(userId, `U${userId} Bag ${n}`, roastDate),
         );
       }
@@ -355,7 +482,9 @@ describe("sending rest reminders", () => {
       for (const d of ["a", "b"]) {
         setupStmts.push(
           db
-            .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+            .prepare(
+              "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+            )
             .bind(`${d}${userId}`.padEnd(64, "0"), hash, now, now),
         );
       }
@@ -423,11 +552,15 @@ describe("sending rest reminders", () => {
       expect(deleteSqls.length).toBeGreaterThan(0);
       expect(deleteSqls.length).toBeLessThanOrEqual(deadTokens.size);
       for (const sql of deleteSqls) expect(sql.startsWith("DELETE FROM devices WHERE token IN (")).toBe(true);
-      const remaining = (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token);
+      const remaining = (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map(
+        (r) => r.token,
+      );
       for (const tok of deadTokens) expect(remaining).not.toContain(tok);
       expect(remaining).toHaveLength(9);
       // User 1's other healthy device (b1) delivered both reminders even though a1 stalled.
-      const sentRows = await db.prepare("SELECT user_id, bag_id FROM notifications_sent").all<{ user_id: number; bag_id: number }>();
+      const sentRows = await db
+        .prepare("SELECT user_id, bag_id FROM notifications_sent")
+        .all<{ user_id: number; bag_id: number }>();
       expect(sentRows.results).toHaveLength(12);
     } finally {
       errSpy.mockRestore();
@@ -443,21 +576,31 @@ describe("sending rest reminders", () => {
     const now = new Date().toISOString();
     const roastDate = addDays(TODAY, -10);
     await db.batch([
-      db.prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'u2@example.com', X'02', 'America/New_York', '', '')"),
-      db.prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (3, 'u3@example.com', X'03', 'America/New_York', '', '')"),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'u2@example.com', X'02', 'America/New_York', '', '')",
+      ),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (3, 'u3@example.com', X'03', 'America/New_York', '', '')",
+      ),
     ]);
     const setup: D1PreparedStatement[] = [];
     for (const userId of [OWNER_ID, 2, 3]) {
       setup.push(
-        db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')").bind(userId),
         db
-          .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)")
+          .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')")
+          .bind(userId),
+        db
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)",
+          )
           .bind(userId, `Lot ${userId}`, roastDate),
       );
       const session = await createBearerSession(db, userId, "passkey", null);
       setup.push(
         db
-          .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+          .prepare(
+            "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+          )
           .bind(`d${userId}`.padEnd(64, "a"), await sha256(session.token), now, now),
       );
     }
@@ -510,10 +653,14 @@ describe("sending rest reminders", () => {
         return new Response(null, { status: 200 });
       });
 
-      const res = await sendRestReminders(failingDb, config, NINE_AM, fetcher as unknown as typeof fetch, { timeoutMs: 30 });
+      const res = await sendRestReminders(failingDb, config, NINE_AM, fetcher as unknown as typeof fetch, {
+        timeoutMs: 30,
+      });
       expect(res).toEqual({ devices: 3, reminders: 2, delivered: 1 });
       // Only user 3's reminder was recorded; user 1's stalled reminder stays unsent for retry.
-      const sent = (await db.prepare("SELECT user_id FROM notifications_sent").all<{ user_id: number }>()).results.map((r) => r.user_id);
+      const sent = (await db.prepare("SELECT user_id FROM notifications_sent").all<{ user_id: number }>()).results.map(
+        (r) => r.user_id,
+      );
       expect(sent).toEqual([3]);
     } finally {
       errSpy.mockRestore();
@@ -534,32 +681,46 @@ describe("sending rest reminders", () => {
     const roastFrozen = addDays(TODAY, -20);
 
     await db.batch(
-      userIds.slice(1).map((id) =>
-        db
-          .prepare("INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, ?, ?, 'America/New_York', '', '')")
-          .bind(id, `bench${id}@example.com`, new Uint8Array([id])),
-      ),
+      userIds
+        .slice(1)
+        .map((id) =>
+          db
+            .prepare(
+              "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (?, ?, ?, 'America/New_York', '', '')",
+            )
+            .bind(id, `bench${id}@example.com`, new Uint8Array([id])),
+        ),
     );
     const setupStmts: D1PreparedStatement[] = [];
     for (const userId of userIds) {
-      setupStmts.push(db.prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')").bind(userId));
+      setupStmts.push(
+        db
+          .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')")
+          .bind(userId),
+      );
       // 1 active ready bag + 4 empty + 2 frozen historical bags per user
       setupStmts.push(
         db
-          .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)")
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)",
+          )
           .bind(userId, `Ready ${userId}`, roastReady),
       );
       for (let i = 0; i < 4; i++) {
         setupStmts.push(
           db
-            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days, opened_on, emptied_on) VALUES (?, ?, 'empty', 250, ?, 'light', 10, ?, ?)")
+            .prepare(
+              "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days, opened_on, emptied_on) VALUES (?, ?, 'empty', 250, ?, 'light', 10, ?, ?)",
+            )
             .bind(userId, `Empty ${userId}-${i}`, roastOld, roastOld, TODAY),
         );
       }
       for (let i = 0; i < 2; i++) {
         setupStmts.push(
           db
-            .prepare("INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'frozen', 250, ?, 'light', 10)")
+            .prepare(
+              "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'frozen', 250, ?, 'light', 10)",
+            )
             .bind(userId, `Frozen ${userId}-${i}`, roastFrozen),
         );
       }
@@ -568,7 +729,9 @@ describe("sending rest reminders", () => {
       for (const d of ["a", "b"]) {
         setupStmts.push(
           db
-            .prepare("INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)")
+            .prepare(
+              "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+            )
             .bind(`${d}${userId}`.padEnd(64, "f"), hash, now, now),
         );
       }
@@ -641,24 +804,37 @@ describe("sending rest reminders", () => {
     // Serial baseline: mirrors the previous serial user + device loops, listBags({}, today), and separate getSettings().
     const serial = await measure(async (tdb, fetcher) => {
       const { results } = await tdb
-        .prepare("SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?")
+        .prepare(
+          "SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?",
+        )
         .bind(new Date(NINE_AM).toISOString())
         .all<{ user_id: number; time_zone: string; token: string; environment: "sandbox" | "production" }>();
       for (const [userId, own] of Map.groupBy(results, (d) => d.user_id)) {
         const [bags, sentRows, settings] = await Promise.all([
           listBags(tdb, userId, {}, TODAY),
-          tdb.prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?").bind(userId).all<{ bag_id: number; kind: "ready" | "freeze" | "fading" }>(),
+          tdb
+            .prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?")
+            .bind(userId)
+            .all<{ bag_id: number; kind: "ready" | "freeze" | "fading" }>(),
           getSettings(tdb, userId),
         ]);
-        const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
+        const reminders = planReminders(
+          bags,
+          new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)),
+          settings.coffee_name_enabled,
+        );
         for (const device of own) {
-          for (const alert of alertsFor(reminders)) {
+          for (const { alert } of plannedAlerts(reminders)) {
             await sendAlert(config, device, alert, fetcher);
           }
         }
         await tdb.batch(
           reminders.map((r) =>
-            tdb.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, TODAY, userId, r.bag_id),
+            tdb
+              .prepare(
+                "INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?",
+              )
+              .bind(r.kind, TODAY, userId, r.bag_id),
           ),
         );
       }

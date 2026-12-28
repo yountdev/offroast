@@ -12,12 +12,18 @@ let d1: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => {
   d1 = await localD1();
   env.DB = d1.db;
-  await d1.db.prepare("INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (2, 'b@example.com', X'0102', '', '')").run();
+  await d1.db
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (2, 'b@example.com', X'0102', '', '')",
+    )
+    .run();
 }, 60_000);
 afterAll(() => d1?.dispose());
 
 test("the rename details are always the signed-in account's", async () => {
-  const { handler } = server.auth.passkeyAccount as unknown as { handler: (input: unknown, ctx: unknown) => Promise<{ rpId: string; userId: string; name: string }> };
+  const { handler } = server.auth.passkeyAccount as unknown as {
+    handler: (input: unknown, ctx: unknown) => Promise<{ rpId: string; userId: string; name: string }>;
+  };
   const as = (userId: number, input?: unknown) => handler(input, { locals: { session: { userId } } });
   const [owner, other] = [await as(OWNER_ID), await as(2)];
   expect(owner).toMatchObject({ rpId: "coffee.example.com", userId: Buffer.from("owner").toString("base64url") });

@@ -1,93 +1,18 @@
 ---
-import { env } from "cloudflare:workers";
+import EmailLink from "../../components/EmailLink.svelte";
 import AuthShell from "../../layouts/AuthShell.astro";
-import { LOGIN_COOKIE, checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink, issueLoginCode } from "../../lib/auth/email-link";
-import { readForm } from "../../lib/body";
-import { createSession } from "../../lib/auth/sessions";
-import { recordEvent } from "../../lib/auth/events";
-import { deviceName } from "../../lib/device-name";
-import { userForEmail } from "../../lib/auth/users";
+import { handleEmailLinkPage } from "../../lib/auth/email-link-page";
 
-let token = Astro.url.searchParams.get("t") ?? "";
-const browser = Astro.cookies.get(LOGIN_COOKIE)?.value;
-let view: "sign-in" | "code" | "expired" | "missing" | "refused" = "expired";
-let code = "";
-const preview = __DEMO_PREVIEW__ && Astro.locals.preview;
-
-if (Astro.request.method === "POST") {
-  const form = await readForm(Astro.request, 16 * 1024);
-  if (!form) return new Response("That request is too big.", { status: 413 });
-  token = String(form.get("t") ?? "");
-  const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
-  if (verified) view = "refused";
-  const userId = verified && (await userForEmail(env.DB, verified, String(form.get("tz") ?? "")));
-  if (userId) {
-    const device = deviceName(Astro.request.headers.get("user-agent"));
-    clearLoginBrowser(Astro.cookies);
-    await createSession(env.DB, Astro.cookies, userId, "email", device);
-    await recordEvent(env.DB, userId, "signin_email", device);
-    return Astro.redirect(verified.purpose === "signup" ? "/welcome" : "/settings/account?from=email", 303);
-  }
-} else if (preview) {
-  view = preview.emailLink;
-  if (view === "code") code = "ABCD2345";
-} else if (token) {
-  const check = await checkLoginToken(env.DB, token, browser);
-  if (check === "same-browser") view = "sign-in";
-  else if (check === "other-browser") {
-    code = (await issueLoginCode(env.DB, token)) ?? "";
-    if (code) view = "code";
-  }
-}
-if (!token && !preview) view = "missing";
-const signup = view === "refused" || (preview ? preview.newAccount : !!token && (await isSignupLink(env.DB, token)));
-Astro.response.headers.set("Cache-Control", "no-store");
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const result = await handleEmailLinkPage(Astro, false);
+if ("response" in result) return result.response;
+const { view, token, signup, preview } = result;
 ---
 
 <AuthShell title={signup ? "Create an account" : "Sign in"} hills={signup}>
-  <div class="card">
-    {
-      view === "sign-in" ? (
-        <form method="post">
-          <h1 class="page-title mb-4">{signup ? "Finish creating your account" : "Confirm sign-in"}</h1>
-          <input type="hidden" name="t" value={token} />
-          <input type="hidden" name="tz" data-time-zone />
-          <button class="btn" type="submit">{signup ? "Create account" : "Sign in"}</button>
-        </form>
-      ) : view === "code" ? (
-        <>
-          <h1 class="page-title mb-3">{signup ? "Your sign-up code" : "Your sign-in code"}</h1>
-          <p class="muted mb-4">Enter this code in the browser where you requested the link.</p>
-          <p data-login-code class="mb-4 rounded-md bg-sunken py-3 text-center font-ui text-hero font-semibold tracking-[0.18em] tabular-nums select-all">
-            {code.slice(0, 4)} {code.slice(4)}
-          </p>
-          <p class="muted text-ui">It works once and expires in 10 minutes. Never give it to anyone else.</p>
-        </>
-      ) : view === "missing" ? (
-        <>
-          <h1 class="page-title mb-4">Open the link from your email</h1>
-          <p class="muted mb-5">This page needs the sign-in link from your email. If you don’t have one, request a new link.</p>
-          <a class="btn btn-quiet" href="/login">Get a sign-in link</a>
-        </>
-      ) : view === "refused" ? (
-        <>
-          <h1 class="page-title mb-4">We couldn’t create your account</h1>
-          <p class="muted mb-5">Your invite may have expired or been used up, or sign-ups may have closed.</p>
-          <a class="btn btn-quiet" href="/signup">Back to sign-up</a>
-        </>
-      ) : (
-        <>
-          <h1 class="page-title mb-4">Link expired</h1>
-          <p class="muted mb-5">This link has expired, was already used or had too many incorrect code attempts.</p>
-          <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>Get a new link</a>
-        </>
-      )
-    }
-  </div>
+  <noscript>
+    <h1 class="page-title mb-3">Use the code from your email</h1>
+    <p class="mb-4">Links need JavaScript. Turn it on and open the link again, or type the code from your email in the browser where you asked.</p>
+    <p><a href="/login">Back to sign-in</a></p>
+  </noscript>
+  <EmailLink client:load initialView={view} initialToken={token} initialSignup={signup} {preview} />
 </AuthShell>
-
-<script>
-  const zone = document.querySelector<HTMLInputElement>("[data-time-zone]");
-  if (zone) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
-</script>

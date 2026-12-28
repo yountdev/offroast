@@ -3,11 +3,16 @@ name: Deploy
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
+    inputs:
+      force:
+        description: Overwrite Worker changes made outside CI, such as in the dashboard
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: deploy-production
+  # A deploy is never cut off midway.
   cancel-in-progress: false
 
 permissions:
@@ -19,38 +24,18 @@ env:
   CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Check commit messages
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          if [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            BASE="$HEAD~1"
-          fi
-          node scripts/check-commits.mjs "$BASE..$HEAD"
-      - run: npm ci
-      - run: npm ci --prefix workers/backup
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
-      - run: node scripts/check-live-build.mjs
+  ci:
+    uses: ./.github/workflows/ci.yml
 
   deploy:
-    needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: ci
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: production
+    permissions:
+      contents: read
+      actions: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
       # The production D1 database. `cf d1` commands take an ID and act on the remote database, so every one below names this.
@@ -63,6 +48,19 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # A run approved after newer commits landed on main leaves the deploy to the newest run.
+      - name: Stop if main has moved on
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "main is at ${latest:0:7}, so this run won't deploy ${GITHUB_SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
+            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+            sleep 60
+            exit 1
+          fi
       - run: npm ci
       - run: npm ci --prefix workers/backup
       - name: Configure production domain and email
@@ -90,18 +88,43 @@ jobs:
           # Public: it appears in the page source.
           ANALYTICS_TOKEN: 4273976cd04d49a4be32766dbf278e99
         run: npm run build
+      - name: Verify live build
+        run: |
+          node scripts/check-live-build.mjs
+          echo "Verified live build: \`offroast\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build backup worker
+        run: npm run build --prefix workers/backup
       - name: Check the D1 database
         run: |
           npx cf d1 get "$D1_DATABASE_ID" > database.json
           node -e '
             const fs = require("node:fs");
+            const path = require("node:path");
             const id = process.env.D1_DATABASE_ID;
             const db = JSON.parse(fs.readFileSync("database.json", "utf8"));
-            const app = JSON.parse(fs.readFileSync(".cloudflare/output/v1/workers/default/worker.config.json", "utf8"));
-            if (app.env.DB?.id !== id) throw new Error(`The build binds DB to ${app.env.DB?.id}, not ${id}`);
-            if (db.uuid !== id || !db.name || db.name !== app.env.DB.name) throw new Error(`Expected ${app.env.DB.name} (${id}), got ${db.name} (${db.uuid})`);
-            const { buildContext } = JSON.parse(fs.readFileSync(".cloudflare/output/v1/config.json", "utf8"));
-            if (buildContext.isPreview !== false) throw new Error("Expected a production build");
+            const workers = [
+              { expectedName: "offroast", dir: ".cloudflare/output/v1" },
+              { expectedName: "offroast-backup", dir: "workers/backup/.cloudflare/output/v1" },
+            ];
+            for (const { expectedName, dir } of workers) {
+              const worker = JSON.parse(fs.readFileSync(path.join(dir, "workers/default/worker.config.json"), "utf8"));
+              if (worker.name !== expectedName) throw new Error(`Expected worker ${expectedName}, got ${worker.name}`);
+              if (worker.env.DB?.id !== id) throw new Error(`${worker.name} binds DB to ${worker.env.DB?.id}, not ${id}`);
+              if (expectedName === "offroast-backup" && worker.env.DATABASE_ID?.value !== id) {
+                throw new Error(`${worker.name} sets DATABASE_ID to ${worker.env.DATABASE_ID?.value}, not ${id}`);
+              }
+              if (db.uuid !== id || !db.name || db.name !== worker.env.DB.name) {
+                throw new Error(`Expected ${worker.env.DB.name} (${id}), got ${db.name} (${db.uuid})`);
+              }
+              const { buildContext } = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+              if (buildContext.isPreview !== false) throw new Error(`${worker.name} expected a production build`);
+              const mainModule = worker.manifest?.mainModule;
+              const bundlePath = mainModule ? path.join(dir, "workers/default/bundle", mainModule) : "";
+              if (!bundlePath || !fs.existsSync(bundlePath) || fs.statSync(bundlePath).size === 0) {
+                throw new Error(`${worker.name} missing prebuilt bundle at ${bundlePath || "(none)"}`);
+              }
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified prebuilt Worker: ${worker.name} -> D1 ${db.name} (\`${id}\`)\n`);
+            }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
           '
       - name: Record a D1 restore point
@@ -126,58 +149,6 @@ jobs:
             fs.writeFileSync(file, sql.replaceAll("owner@example.com", () => email.replaceAll("\x27", "\x27\x27")));
           '
       - run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
-      - run: npx cf deploy --prebuilt
-      - run: npx cf deploy
+      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
+      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
         working-directory: workers/backup
-
-  preview:
-    needs: check
-    # Dependabot's pull requests don't get the preview token.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    environment: preview
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      PR: ${{ github.event.pull_request.number }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      # Builds with the preview config, which has no data bindings.
-      - name: Build and upload the preview
-        run: PREVIEW_PR="$PR" PREVIEW_SHA="$(git rev-parse --short ${{ github.event.pull_request.head.sha }})" npx cf previews deploy --preview-name "pr-$PR" > preview.json
-      - name: Comment the preview links
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          url=$(node -e 'const { preview_urls: urls = [] } = JSON.parse(require("node:fs").readFileSync("preview.json", "utf8")); console.log(urls.find((u) => u.startsWith(`https://pr-${process.env.PR}.`)) ?? "")')
-          if [ -z "$url" ]; then echo "No preview URL in the cf output"; exit 1; fi
-          body="<!-- pr-preview -->
-          Preview of this pull request.
-
-          **[Open the app as a sample member]($url/?member)**: [a bag]($url/bags/1), [board]($url/board), [all bags]($url/all), [add a bag]($url/add), [stats]($url/stats), [settings]($url/settings), [account]($url/settings/account). It's made-up data, and changes reset on their own.
-
-          Public pages, where forms don't send or save anything:
-
-          - Homepage: [open]($url/?signups=open), [closed]($url/?signups=closed), [invite]($url/?signups=invite)
-          - [Sign in]($url/login)
-          - Create an account: [open]($url/signup), [invite]($url/signup?signups=invite), [closed]($url/signup?signups=closed), [at capacity]($url/signup?signups=paused)
-          - Email link: [no link]($url/login/email), [confirm]($url/login/email?link=sign-in), [new account]($url/login/email?link=sign-in&new), [code]($url/login/email?link=code), [expired]($url/login/email?link=expired), [refused]($url/login/email?link=refused)
-          - [Help]($url/help), [changelog]($url/changelog), [privacy]($url/privacy), [terms]($url/terms), [page not found]($url/nothing-here)
-          - [Demo]($url/demo)
-
-          Updated for $(git rev-parse --short "${{ github.event.pull_request.head.sha }}")."
-          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- pr-preview -->"))][0].id // empty')
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
-          else
-            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
-          fi

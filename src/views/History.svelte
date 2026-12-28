@@ -4,84 +4,56 @@
   import BagList from "../components/bags/BagList.svelte";
   import RestLegend from "../components/bags/RestLegend.svelte";
   import SearchField from "../components/SearchField.svelte";
-  import { sortByRoastDate, type Bag } from "../lib/db/bags";
-  import { composedBagTitle } from "../shared/bag-title";
   import { CAFFEINE_LABEL, FAMILY_LABEL, formatWeight, plural, STATE_LABEL } from "../lib/ui";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS } from "../shared/rest-window";
   import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, readFamily } from "../shared/enums";
   import { compareBaseText, sameText } from "../shared/text-values";
   import type { loadHistory } from "./History";
-  export let data: Awaited<ReturnType<typeof loadHistory>>;
-  const { all, options, settings, inNotes } = data;
-  export let search: string;
-  const params = new URLSearchParams(search);
+  let { data, search }: { data: Awaited<ReturnType<typeof loadHistory>>; search: string } = $props();
+  const { bags, totalCount, filteredCount, totalGrams, gramsOnHand, page, totalPages, options, settings } = $derived(data);
+  const params = $derived(new URLSearchParams(search));
   const num = (key: string) => {
     const n = Number(params.get(key));
     return Number.isInteger(n) && n > 0 ? n : null;
   };
-  const q = (params.get("q") ?? "").trim();
-  const qLower = q.toLocaleLowerCase();
-  const state = BAG_STATES.find((s) => s === params.get("state")) ?? null;
-  const caffeine = CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null;
-  const level = settings.show_roast_level ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null;
-  const family = readFamily(params.get("family"));
-  const roaster = num("roaster");
-  const origin = num("origin");
+  const q = $derived((params.get("q") ?? "").trim());
+  const state = $derived(BAG_STATES.find((s) => s === params.get("state")) ?? null);
+  const caffeine = $derived(CAFFEINE_LEVELS.find((c) => c === params.get("caffeine")) ?? null);
+  const level = $derived(settings.show_roast_level ? (ROAST_LEVELS.find((l) => l === params.get("level")) ?? null) : null);
+  const family = $derived(readFamily(params.get("family")));
+  const roaster = $derived(num("roaster"));
+  const origin = $derived(num("origin"));
   const text = (key: string) => (params.get(key) ?? "").trim() || null;
-  const region = text("region");
-  const producer = text("producer");
+  const region = $derived(text("region"));
+  const producer = $derived(text("producer"));
   const tagFilters = [
-    { key: "processing", label: "Process", kind: "processing", pick: (b: Bag) => b.processing },
-    { key: "varietal", label: "Variety", kind: "varietal", pick: (b: Bag) => b.varietals },
-    { key: "note", label: "Tasting note", kind: "tasting_note", pick: (b: Bag) => b.tasting_notes },
+    { key: "processing", label: "Process", kind: "processing" },
+    { key: "varietal", label: "Variety", kind: "varietal" },
+    { key: "note", label: "Tasting note", kind: "tasting_note" },
   ] as const;
-  const tagIds = Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)]));
+  const tagIds = $derived(Object.fromEntries(tagFilters.map((f) => [f.key, num(f.key)])));
 
-  const matchesQuery = (b: Bag) =>
-    !qLower ||
-    b.name.toLocaleLowerCase().includes(qLower) ||
-    composedBagTitle(b).toLocaleLowerCase().includes(qLower) ||
-    (b.roaster?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
-    (b.origin?.name.toLocaleLowerCase().includes(qLower) ?? false) ||
-    [b.region, b.producer, b.farm].some((v) => v?.toLocaleLowerCase().includes(qLower)) ||
-    b.processing.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
-    b.varietals.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
-    b.tasting_notes.some((t) => t.name.toLocaleLowerCase().includes(qLower)) ||
-    inNotes.has(b.id);
-
-  const bags = sortByRoastDate(
-    all.filter(
-      (b) =>
-        matchesQuery(b) &&
-        (!state || b.state === state) &&
-        (!caffeine || b.caffeine === caffeine) &&
-        (!level || b.roast_level === level) &&
-        (!family || b.tasting_notes.some((t) => t.family === family)) &&
-        (!roaster || b.roaster?.id === roaster) &&
-        (!origin || b.origin?.id === origin) &&
-        (!region || sameText(b.region, region)) &&
-        (!producer || sameText(b.producer, producer)) &&
-        tagFilters.every((f) => !tagIds[f.key] || f.pick(b).some((t) => t.id === tagIds[f.key])),
-    ),
-    settings.coffee_name_enabled,
-  );
-  const secondaryCount = [caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length;
+  const secondaryCount = $derived([caffeine, level, region, producer, ...Object.values(tagIds)].filter(Boolean).length);
   const textChoices = (values: { name: string }[], current: string | null) => {
     const names = [...new Map(values.map((v) => [v.name.toLocaleLowerCase(), v.name])).values()];
     if (current && !names.some((n) => sameText(n, current))) names.push(current);
     return names.sort(compareBaseText);
   };
-  const filtered = Boolean(q || state || family || roaster || origin || secondaryCount > 0);
-  const grams = bags.reduce((sum, b) => sum + b.amount_g, 0);
-  const gramsOnHand = bags.filter((b) => b.state !== "empty").reduce((sum, b) => sum + b.amount_g, 0);
-  const used = <T extends { bags: number }>(list: T[]) => list.filter((o) => o.bags > 0);
+  const filtered = $derived(Boolean(q || state || family || roaster || origin || secondaryCount > 0));
   const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`;
+  const pageHref = (targetPage: number) => {
+    const next = new URLSearchParams(params);
+    if (targetPage <= 1) next.delete("page");
+    else next.set("page", String(targetPage));
+    const qs = next.toString();
+    return route("/all" + (qs ? "?" + qs : ""));
+  };
 </script>
 
 <div class="page-head">
   <h1 class="page-title">History</h1>
   <div class="flex flex-wrap items-center gap-3">
-    <span class="muted">{filtered ? `${bags.length} of ${all.length} bags` : plural(all.length, "bag")}</span>
+    <span class="muted">{filtered ? `${filteredCount} of ${totalCount} bags` : plural(totalCount, "bag")}</span>
     <RestLegend class="max-sm:order-last max-sm:w-full" />
   </div>
 </div>
@@ -95,11 +67,11 @@
     </select>
     <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster">
       <option value="">Roaster</option>
-      {#each used(options.roasters) as o}<option value={o.id} selected={o.id === roaster}>{o.name}</option>{/each}
+      {#each options.roasters as o}<option value={o.id} selected={o.id === roaster}>{o.name}</option>{/each}
     </select>
     <select class={sel(Boolean(origin))} name="origin" aria-label="Origin">
       <option value="">Origin</option>
-      {#each used(options.origins) as o}<option value={o.id} selected={o.id === origin}>{o.name}</option>{/each}
+      {#each options.origins as o}<option value={o.id} selected={o.id === origin}>{o.name}</option>{/each}
     </select>
     <select class={sel(Boolean(family))} name="family" aria-label="Flavor family">
       <option value="">Flavor family</option>
@@ -132,7 +104,7 @@
       </select>
       {#each tagFilters as f}<select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label}>
           <option value="">{f.label}</option>
-          {#each used(options.tags.filter((t) => t.kind === f.kind)) as t}<option value={t.id} selected={t.id === tagIds[f.key]}>
+          {#each options.tags.filter((t) => t.kind === f.kind) as t}<option value={t.id} selected={t.id === tagIds[f.key]}>
               {t.name}
             </option>{/each}
         </select>{/each}
@@ -144,10 +116,26 @@
 <div>
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} />{:else}<p class="muted my-4">
-    {#if all.length}No bags match these filters.{:else}Every bag you add shows up here, including empty ones. <a href={route("/add")}>Add a bag</a>.{/if}
+    {#if totalCount}No bags match these filters.{:else}Every bag you add shows up here, including empty ones. <a href={route("/add")}>Add a bag</a>.{/if}
   </p>{/if}
 
+{#if totalPages > 1}
+  <nav class="mt-4 flex items-center justify-between gap-2" aria-label="Pagination">
+    {#if page > 1}
+      <a class="btn btn-small btn-quiet" href={pageHref(page - 1)} rel="prev">Previous</a>
+    {:else}
+      <button type="button" class="btn btn-small btn-quiet disabled:hover:bg-transparent" disabled>Previous</button>
+    {/if}
+    <span class="muted font-ui text-label tabular-nums">Page {page} of {totalPages}</span>
+    {#if page < totalPages}
+      <a class="btn btn-small btn-quiet" href={pageHref(page + 1)} rel="next">Next</a>
+    {:else}
+      <button type="button" class="btn btn-small btn-quiet disabled:hover:bg-transparent" disabled>Next</button>
+    {/if}
+  </nav>
+{/if}
+
 <footer class="muted mt-4 text-right">
-  {plural(bags.length, "bag")} / {formatWeight(grams)} total / {formatWeight(gramsOnHand)} on hand
+  {plural(filteredCount, "bag")} / {formatWeight(totalGrams)} total / {formatWeight(gramsOnHand)} on hand
 </footer>
 </div>

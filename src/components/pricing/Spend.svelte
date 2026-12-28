@@ -3,6 +3,7 @@
   import { plural } from "../../lib/ui";
   import { formatMoney } from "../../shared/cost";
   import type { SpendView } from "../../lib/db/pricing";
+  import Icon from "../Icon.svelte";
   let { spend }: { spend: SpendView } = $props();
   const activeMonths = $derived(spend.months.filter((m) => m.cents > 0).length);
   const maxMonth = $derived(Math.max(1, ...spend.months.map((m) => m.cents)));
@@ -10,6 +11,8 @@
   const maxRoaster = $derived(Math.max(1, ...spend.roasters.map((r) => r.per100)));
   const pct = (share: number) => `${Math.round(share * 100)}%`;
   const row = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] py-[0.3rem] text-ui";
+  const linkRow =
+    "group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11 pointer-coarse:content-center";
   const bar = "col-span-2 h-1.5 min-w-[4px] rounded-r-[3px] bg-accent";
   const whole = (cents: number) => formatMoney(Math.round(cents / 100) * 100, { whole: true });
 </script>
@@ -71,12 +74,27 @@
     </div>
     {#if spend.roasters.length > 0}<div>
       <h3 class="mt-0 mb-2 text-ui font-semibold">Cost per 100g by roaster</h3>
-      <div class="grid gap-[0.15rem]">
-        {#each spend.roasters.slice(0, 8) as r}<div class={row} title={plural(r.bags, "bag")}>
+      <div class="-mx-1.5 grid gap-[0.15rem]">
+        {#each spend.roasters.slice(0, 8) as r}{#if r.roaster_id !== null}<a
+            href={route(`/all?roaster=${r.roaster_id}`)}
+            class={linkRow}
+            title={plural(r.bags, "bag")}
+          >
+            <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{r.name}</span>
+            <span class="inline-flex items-center gap-1 text-label text-muted">
+              <span>{formatMoney(r.per100)}</span>
+              <span
+                aria-hidden="true"
+                class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100"
+                ><Icon name="caret-right" size={12} /></span
+              >
+            </span>
+            <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
+          </a>{:else}<div class={`${row} px-1.5`} title={plural(r.bags, "bag")}>
             <span class="break-words">{r.name}</span>
             <span class="text-label text-muted">{formatMoney(r.per100)}</span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
-          </div>{/each}
+          </div>{/if}{/each}
       </div>
     </div>{/if}
   </div>

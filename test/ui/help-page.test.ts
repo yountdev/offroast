@@ -1,25 +1,61 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import SearchBox from "../../src/components/help/SearchBox.svelte";
+import { initHelpSearch } from "../../src/scripts/help-search";
 
-afterEach(cleanup);
+const HELP_SEARCH_HTML = `
+  <div class="relative font-ui" role="search" data-help-search>
+    <label for="help-search" class="sr-only">Search help</label>
+    <span class="relative flex max-w-none! min-w-[min(12rem,100%)] flex-[1_1_14rem] items-center">
+      <span class="pointer-events-none absolute left-3 inline-flex text-muted">
+        <span aria-hidden="true" class="icon-[ph--magnifying-glass-bold] shrink-0" style="font-size:16px"></span>
+      </span>
+      <input
+        id="help-search"
+        class="field field-small w-full pl-9"
+        type="search"
+        placeholder="Search help"
+        autocomplete="off"
+        data-search-input
+      />
+    </span>
+    <span role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-search-status></span>
+  </div>
+`;
 
-describe("SearchBox", () => {
+let dispose: (() => void) | null = null;
+
+function mountHelpSearch() {
+  document.body.innerHTML = HELP_SEARCH_HTML;
+  dispose = initHelpSearch();
+}
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.innerHTML = "";
+  vi.useRealTimers();
+});
+
+describe("help-search", () => {
   it("dismisses search results on Escape from a focused result link and returns focus to #help-search", async () => {
-    render(SearchBox);
+    mountHelpSearch();
     const input = screen.getByLabelText<HTMLInputElement>("Search help");
     expect(input.id).toBe("help-search");
 
     await fireEvent.focus(input);
     await fireEvent.input(input, { target: { value: "freeze" } });
 
-    const liveRegion = await waitFor(() => {
+    const resultsRegion = await waitFor(() => {
       const region = document.querySelector<HTMLElement>('[role="search"] [data-search-results]');
       expect(region?.querySelector("ul a")).not.toBeNull();
       return region!;
     });
 
-    const firstResult = liveRegion.querySelector<HTMLAnchorElement>("ul a")!;
+    const links = resultsRegion.querySelectorAll<HTMLAnchorElement>("ul a");
+    expect(links.length).toBeLessThanOrEqual(5);
+    expect(links[0]!.getAttribute("href")).toMatch(/^\/help\//);
+
+    const firstResult = links[0]!;
     firstResult.focus();
     expect(document.activeElement).toBe(firstResult);
 
@@ -31,7 +67,7 @@ describe("SearchBox", () => {
   });
 
   it("dismisses the empty search state on Escape from the focused GitHub link and returns focus to #help-search", async () => {
-    render(SearchBox);
+    mountHelpSearch();
     const input = screen.getByLabelText<HTMLInputElement>("Search help");
 
     await fireEvent.focus(input);
@@ -54,7 +90,7 @@ describe("SearchBox", () => {
   });
 
   it("ignores Escape when not searching and still dismisses on outside pointerdown", async () => {
-    render(SearchBox);
+    mountHelpSearch();
     const input = screen.getByLabelText<HTMLInputElement>("Search help");
     const focusSpy = vi.spyOn(input, "focus");
 
@@ -70,5 +106,89 @@ describe("SearchBox", () => {
     await fireEvent.pointerDown(document.body);
     expect(document.querySelector('[role="search"] [data-search-results]')).toBeNull();
     expect(input.value).toBe("");
+  });
+
+  it("escapes HTML-like queries safely using DOM text nodes", async () => {
+    mountHelpSearch();
+    const input = screen.getByLabelText<HTMLInputElement>("Search help");
+
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: "<img src=x onerror=alert(1)>" } });
+
+    await waitFor(() => {
+      const region = document.querySelector('[role="search"] [data-search-results]');
+      expect(region?.textContent).toContain("<img src=x onerror=alert(1)>");
+      expect(region?.querySelector("img")).toBeNull();
+    });
+  });
+
+  it("cleans up document listeners and pending debounce timers when disposed", async () => {
+    mountHelpSearch();
+    const input = screen.getByLabelText<HTMLInputElement>("Search help");
+    const status = screen.getByRole("status");
+
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: "freeze" } });
+    await waitFor(() => {
+      expect(document.querySelector('[role="search"] [data-search-results]')).not.toBeNull();
+    });
+
+    vi.useFakeTimers();
+    await fireEvent.input(input, { target: { value: "zzzqqqnotopic" } });
+    expect(status.textContent).toBe("");
+
+    dispose!();
+    dispose = null;
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(status.textContent).toBe("");
+
+    await fireEvent.pointerDown(document.body);
+    expect(input.value).toBe("zzzqqqnotopic");
+  });
+
+  it("shows an error instead of staying stuck on Searching… when the search index fails to load, then retries", async () => {
+    vi.resetModules();
+    let shouldFail = true;
+    vi.doMock("../../src/components/help/search", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/components/help/search")>();
+      return {
+        ...actual,
+        createHelpIndex: () => {
+          if (shouldFail) throw new Error("network error");
+          return actual.createHelpIndex();
+        },
+      };
+    });
+
+    try {
+      const { initHelpSearch: freshInit } = await import("../../src/scripts/help-search");
+      document.body.innerHTML = HELP_SEARCH_HTML;
+      dispose = freshInit();
+
+      const input = screen.getByLabelText<HTMLInputElement>("Search help");
+      const status = screen.getByRole("status");
+
+      await fireEvent.input(input, { target: { value: "freeze" } });
+
+      await waitFor(() => {
+        const region = document.querySelector('[role="search"] [data-search-results]');
+        expect(region?.textContent).toBe("Couldn’t load help search. Try again.");
+      });
+      await waitFor(() => {
+        expect(status.textContent).toBe("Couldn’t load help search. Try again.");
+      });
+
+      shouldFail = false;
+      await fireEvent.input(input, { target: { value: "freezing" } });
+
+      await waitFor(() => {
+        const region = document.querySelector('[role="search"] [data-search-results]');
+        expect(region?.querySelector("ul a")).not.toBeNull();
+      });
+    } finally {
+      vi.doUnmock("../../src/components/help/search");
+      vi.resetModules();
+    }
   });
 });

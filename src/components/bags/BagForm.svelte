@@ -3,6 +3,8 @@
   import { demo, navigate, route } from "../../lib/client";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
+  import { firstFocusable, focusAfterTick } from "../../lib/focus";
   import { formatShortDate } from "../../lib/ui";
   import { hasBagIdentity } from "../../shared/bag-title";
   import { isIsoDate } from "../../shared/dates";
@@ -52,6 +54,8 @@
     draftKey?: string | null;
     /** Renders section cards with a sticky section navigation rail. */
     sectionNav?: boolean;
+    /** Docks the mobile sticky action bar flush to the viewport bottom when TabBar is hidden. */
+    dockBottom?: boolean;
     /** More section cards after the form's own, listed in the section navigation. */
     extraSections?: ExtraSection[];
     footerRight?: Snippet;
@@ -73,6 +77,7 @@
     onDirtyChange,
     draftKey = null,
     sectionNav = false,
+    dockBottom = false,
     extraSections = [],
     footerRight,
     pricing = null,
@@ -115,6 +120,7 @@
   let pendingAddAnother = false;
   let draftRestored = $state(false);
   let draftReady = $state(false);
+  let draftCleared = $state(false);
 
   let formEl: HTMLFormElement;
   let nameInput = $state<HTMLInputElement>();
@@ -152,7 +158,8 @@
   let orderShipping = $state("");
   let orderTax = $state("");
   let orderDiscount = $state("");
-  let itemPrice = $state(untrack(() => moneyInput(initialOrder.item_cents)));
+  const initialItemPrice = untrack(() => moneyInput(initialOrder.item_cents));
+  let itemPrice = $state(initialItemPrice);
   const sellerOptions = $derived((pricing?.sellers ?? []).map((name) => ({ name })));
   const pickedSubscription = $derived(
     orderKey.startsWith("sub:") ? pricing?.subscriptions.find((s) => `sub:${s.id}` === orderKey) : undefined,
@@ -174,16 +181,6 @@
       orderDate = today;
     }
   }
-
-  const pricingSnapshot = () =>
-    pricing
-      ? JSON.stringify(
-          creatingOrder
-            ? [orderKey, itemPrice, orderSeller, orderDate, orderTotal, orderShipping, orderTax, orderDiscount]
-            : [orderKey, itemPrice],
-        )
-      : "";
-  const initialPricing = untrack(() => (pricing ? JSON.stringify([initialOrderKey, moneyInput(initialOrder.item_cents)]) : ""));
 
   const states = [
     { value: "sealed", label: "Sealed", tone: "blue" },
@@ -301,6 +298,8 @@
     return list;
   });
 
+  const sectionKeys = $derived(sections.map((s) => s.key).join(","));
+
   let activeSection = $state<SectionKey>(untrack(() => (coffeeName ? "bag" : "coffee")));
 
   let navLockUntil = 0;
@@ -317,7 +316,7 @@
 
   $effect(() => {
     if (!sectionNav || !formEl || typeof IntersectionObserver === "undefined") return;
-    void sections.map((s) => s.key).join();
+    void sectionKeys;
     const nodes = [...formEl.querySelectorAll<HTMLElement>("[data-form-section]")];
     if (!nodes.length) return;
     const ratios = new Map<SectionKey, number>();
@@ -432,35 +431,94 @@
     return Number.isInteger(n) && n >= 0 && n <= max ? n : undefined;
   }
 
-  const initialSnapshot = untrack(() =>
-    JSON.stringify({
-      ...initial,
-      amount_g: String(initial.amount_g),
-      roast_date: initial.roast_date ?? "",
-      decaf_method: initial.decaf_method ?? "",
-      low_caf_reason: initial.low_caf_reason ?? "",
-      product_url: initial.product_url ?? "",
-      agtron: initial.agtron == null ? "" : String(initial.agtron),
-      rest_days: initial.rest_days == null ? "" : String(initial.rest_days),
-    }),
-  );
+  function sameStringList(a: string[], b: string[]) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  const initialAmount = untrack(() => String(initial.amount_g));
+  const initialRoastDate = untrack(() => initial.roast_date ?? "");
+  const initialDecafMethod = untrack(() => initial.decaf_method ?? "");
+  const initialLowCafReason = untrack(() => initial.low_caf_reason ?? "");
+  const initialProductUrl = untrack(() => initial.product_url ?? "");
+  const initialAgtron = untrack(() => (initial.agtron == null ? "" : String(initial.agtron)));
+  const initialRestDays = untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days)));
 
   const dirty = $derived(
-    JSON.stringify({
-      ...values,
-      amount_g: amount,
-      roast_date: values.roast_date || "",
-      decaf_method: decafMethod,
-      low_caf_reason: lowCafReason,
-      product_url: productUrl,
-      agtron,
-      rest_days: restDays,
-    }) !== initialSnapshot ||
-      pricingSnapshot() !== initialPricing ||
+    values.name !== initial.name ||
+      values.state !== initial.state ||
+      values.caffeine !== initial.caffeine ||
+      decafMethod !== initialDecafMethod ||
+      lowCafReason !== initialLowCafReason ||
+      productUrl !== initialProductUrl ||
+      values.roaster !== initial.roaster ||
+      values.origin !== initial.origin ||
+      values.region !== initial.region ||
+      values.producer !== initial.producer ||
+      values.farm !== initial.farm ||
+      amount !== initialAmount ||
+      (values.roast_date || "") !== initialRoastDate ||
+      values.roast_level !== initial.roast_level ||
+      agtron !== initialAgtron ||
+      restDays !== initialRestDays ||
+      !sameStringList(values.processing, initial.processing) ||
+      !sameStringList(values.varietals, initial.varietals) ||
+      !sameStringList(values.tasting_notes, initial.tasting_notes) ||
+      (Boolean(pricing) && (creatingOrder || orderKey !== initialOrderKey || itemPrice !== initialItemPrice)) ||
       freezeOnArrival,
   );
 
+  const DRAFT_WRITE_DELAY_MS = 300;
+  let draftTimer: ReturnType<typeof setTimeout> | null = null;
+  let hasPendingDraft = false;
+
+  function writeDraft() {
+    if (!draftKey) return;
+    const payload = {
+      values: $state.snapshot(values),
+      amount,
+      decafMethod,
+      lowCafReason,
+      productUrl,
+      agtron,
+      restDays,
+      freezeOnArrival,
+      ...(pricing && {
+        orderKey,
+        orderSeller,
+        orderDate,
+        orderTotal,
+        orderShipping,
+        orderTax,
+        orderDiscount,
+        itemPrice,
+      }),
+    };
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(payload));
+    } catch {}
+  }
+
+  function cancelPendingDraft() {
+    if (draftTimer !== null) {
+      clearTimeout(draftTimer);
+      draftTimer = null;
+    }
+    hasPendingDraft = false;
+  }
+
+  function flushPendingDraft() {
+    if (!hasPendingDraft) return;
+    cancelPendingDraft();
+    if (!draftReady || !draftKey || !dirty) return;
+    writeDraft();
+  }
+
   function clearStoredDraft() {
+    cancelPendingDraft();
     if (!draftKey) return;
     try {
       sessionStorage.removeItem(draftKey);
@@ -493,10 +551,13 @@
     fieldErrors = {};
     badExtras = [];
     draftRestored = false;
+    draftCleared = true;
     clearStoredDraft();
+    void focusAfterTick(() => nameInput ?? firstFocusable(identityBox) ?? firstFocusable(formEl));
   }
 
   onMount(() => {
+    window.addEventListener("pagehide", flushPendingDraft);
     let restored = false;
     if (draftKey) {
       try {
@@ -553,6 +614,10 @@
       }
     }
     draftReady = true;
+    return () => {
+      window.removeEventListener("pagehide", flushPendingDraft);
+      flushPendingDraft();
+    };
   });
 
   $effect(() => {
@@ -561,29 +626,46 @@
       clearStoredDraft();
       return;
     }
-    const payload = {
-      values: $state.snapshot(values),
-      amount,
-      decafMethod,
-      lowCafReason,
-      productUrl,
-      agtron,
-      restDays,
-      freezeOnArrival,
-      ...(pricing && {
-        orderKey,
-        orderSeller,
-        orderDate,
-        orderTotal,
-        orderShipping,
-        orderTax,
-        orderDiscount,
-        itemPrice,
-      }),
-    };
-    try {
-      sessionStorage.setItem(draftKey, JSON.stringify(payload));
-    } catch {}
+    void values.name;
+    void values.state;
+    void values.caffeine;
+    void values.roaster;
+    void values.origin;
+    void values.region;
+    void values.producer;
+    void values.farm;
+    void values.roast_date;
+    void values.roast_level;
+    void values.processing.length;
+    for (const item of values.processing) void item;
+    void values.varietals.length;
+    for (const item of values.varietals) void item;
+    void values.tasting_notes.length;
+    for (const item of values.tasting_notes) void item;
+    void amount;
+    void decafMethod;
+    void lowCafReason;
+    void productUrl;
+    void agtron;
+    void restDays;
+    void freezeOnArrival;
+    if (pricing) {
+      void orderKey;
+      void orderSeller;
+      void orderDate;
+      void orderTotal;
+      void orderShipping;
+      void orderTax;
+      void orderDiscount;
+      void itemPrice;
+    }
+    cancelPendingDraft();
+    hasPendingDraft = true;
+    draftTimer = setTimeout(() => {
+      draftTimer = null;
+      hasPendingDraft = false;
+      writeDraft();
+    }, DRAFT_WRITE_DELAY_MS);
   });
 
   $effect(() => {
@@ -596,6 +678,8 @@
       confirmDiscard = false;
       confirmClearDraft = false;
       draftRestored = false;
+    } else {
+      draftCleared = false;
     }
   });
 
@@ -643,6 +727,7 @@
 
   async function onsubmit(event: SubmitEvent) {
     event.preventDefault();
+    flushPendingDraft();
     const submitter = event.submitter as HTMLButtonElement | null;
     const addAnother = Boolean(submitAndAddAnother && (submitter?.value === "another" || (skipRoastDate && pendingAddAnother)));
     const nextErrors: Partial<Record<FieldKey, string>> = {};
@@ -875,7 +960,7 @@
               <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
               <span class="sr-only">has an error</span>
             {:else if s.missing}
-              <span class="size-2 shrink-0 rounded-full border-[1.5px] border-current" aria-hidden="true"></span>
+              <span class="text-label font-normal text-muted" aria-hidden="true">Required</span>
               <span class="sr-only">needs a required field</span>
             {:else if s.required}
               <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>
@@ -888,10 +973,10 @@
   {/if}
 
   <div class={sectionNav ? "grid min-w-0 gap-5" : "contents"}>
+  <LiveStatus message={draftRestored ? "Unfinished bag restored." : draftCleared ? "Draft cleared." : ""} />
   {#if draftRestored}
     <div
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-label text-muted"
-      role="status"
     >
       {#if confirmClearDraft}
         <span>Clear restored draft?</span>
@@ -969,7 +1054,7 @@
               Today
             </button>
             {#if recentRoastDate}
-              {@const recentLabel = formatShortDate(recentRoastDate, today)}
+              {const recentLabel = $derived(formatShortDate(recentRoastDate, today))}
               <button
                 type="button"
                 aria-pressed={values.roast_date === recentRoastDate}
@@ -1565,8 +1650,8 @@
   <div
     data-form-actions
     class={sectionNav
-      ? "sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
-      : "grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
+      ? `sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`
+      : `grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">

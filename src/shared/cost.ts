@@ -54,10 +54,26 @@ export function parseMoney(text: string): number | null | undefined {
   return Math.round(Number(t) * 100);
 }
 
-export const moneyInput = (cents: number | null | undefined) => (cents == null ? "" : (cents / 100).toFixed(2).replace(/\.00$/, ""));
+export const moneyInput = (cents: number | null | undefined) =>
+  cents == null ? "" : (cents / 100).toFixed(2).replace(/\.00$/, "");
 
 /** Why an order's parts can't fit its total, or null when they can. */
 export function orderPartsError(total: number, shipping: number, tax: number, discount: number): string | null {
   if (shipping + tax > total + discount) return "Shipping and tax come to more than the total charged.";
   return null;
+}
+
+/** Validates a return path for an order page, allowing only relative /bags/ or /settings/ routes. */
+export function safeOrderReturnPath(raw: string | null | undefined): string {
+  if (!raw || !/^\/(?:bags|settings)\/[^\s\\]*$/.test(raw) || raw.startsWith("//") || raw.includes("..")) {
+    return "/settings/prices";
+  }
+  try {
+    const url = new URL(raw, "https://offroast.local");
+    if (url.origin !== "https://offroast.local") return "/settings/prices";
+    if (!url.pathname.startsWith("/bags/") && !url.pathname.startsWith("/settings/")) return "/settings/prices";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/settings/prices";
+  }
 }

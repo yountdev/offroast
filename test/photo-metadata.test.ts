@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { stripPhotoMetadata } from "../src/lib/photo-metadata";
 
 const SECRET = "GPS-51.5007N";
-const photo = () => sharp({ create: { width: 40, height: 20, channels: 3, background: "#a63" } }).withExif({ IFD0: { Copyright: SECRET, Make: SECRET }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "51/1 30/1 0/1" } });
+const photo = () =>
+  sharp({ create: { width: 40, height: 20, channels: 3, background: "#a63" } }).withExif({
+    IFD0: { Copyright: SECRET, Make: SECRET },
+    IFD3: { GPSLatitudeRef: "N", GPSLatitude: "51/1 30/1 0/1" },
+  });
 const buffer = (b: Buffer) => new Uint8Array(b).buffer;
 const strip = async (b: Buffer, type: string) => Buffer.from(stripPhotoMetadata(buffer(b), type));
 
@@ -26,7 +30,10 @@ describe("photo metadata", () => {
   });
 
   it("keeps the color profile and drops pictures added after the end", async () => {
-    const plain = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#a63" } }).withIccProfile("p3").jpeg().toBuffer();
+    const plain = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#a63" } })
+      .withIccProfile("p3")
+      .jpeg()
+      .toBuffer();
     const after = await strip(Buffer.concat([plain, Buffer.from(SECRET)]), "image/jpeg");
     expect(after.includes(SECRET)).toBe(false);
     expect((await sharp(after).metadata()).icc).toBeDefined();
@@ -34,7 +41,12 @@ describe("photo metadata", () => {
 
   it("leaves other types and damaged files alone", async () => {
     const jpeg = await photo().jpeg().toBuffer();
-    for (const [bytes, type] of [[Buffer.from("GIF89a..."), "image/gif"], [Buffer.alloc(10, 7), "image/jpeg"], [jpeg.subarray(0, 30), "image/jpeg"], [Buffer.from("RIFF"), "image/webp"]] as const) {
+    for (const [bytes, type] of [
+      [Buffer.from("GIF89a..."), "image/gif"],
+      [Buffer.alloc(10, 7), "image/jpeg"],
+      [jpeg.subarray(0, 30), "image/jpeg"],
+      [Buffer.from("RIFF"), "image/webp"],
+    ] as const) {
       expect(await strip(Buffer.from(bytes), type)).toEqual(Buffer.from(bytes));
     }
   });

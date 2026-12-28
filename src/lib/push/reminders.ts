@@ -1,5 +1,6 @@
 import { bagTitle, type BagTitleFields } from "../../shared/bag-title";
 import { iso } from "../auth/time";
+import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
 import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 import { todayIn } from "../../shared/dates";
@@ -20,12 +21,16 @@ type ReminderBag = Pick<Bag, "id" | "state" | "rest" | "days_rested"> & BagTitle
 
 const label = (bag: ReminderBag, coffeeNameEnabled = true) => {
   const title = bagTitle(bag, coffeeNameEnabled);
-  const roaster = typeof bag.roaster === "string" ? bag.roaster.trim() : bag.roaster?.name.trim() ?? "";
+  const roaster = typeof bag.roaster === "string" ? bag.roaster.trim() : (bag.roaster?.name.trim() ?? "");
   return roaster && title !== roaster ? `${roaster} ${title}` : title;
 };
 
 /** Picks each bag's reminder for today, skipping any it already got. Rest settings that are off give no status, so nothing. */
-export function planReminders(bags: readonly ReminderBag[], alreadySent: ReadonlySet<string>, coffeeNameEnabled = true): Reminder[] {
+export function planReminders(
+  bags: readonly ReminderBag[],
+  alreadySent: ReadonlySet<string>,
+  coffeeNameEnabled = true,
+): Reminder[] {
   const out: Reminder[] = [];
   for (const bag of bags) {
     const rest = bag.rest;
@@ -33,25 +38,37 @@ export function planReminders(bags: readonly ReminderBag[], alreadySent: Readonl
     const days = bag.days_rested ?? 0;
     let reminder: Omit<Reminder, "bag_id"> | null = null;
     if (rest.alert === "fading") {
-      reminder = { kind: "fading", title: `Past peak window: ${label(bag, coffeeNameEnabled)}`, body: `Day ${days}. The estimated window ended at day ${rest.window.peak_end}.` };
+      reminder = {
+        kind: "fading",
+        title: `Past peak window: ${label(bag, coffeeNameEnabled)}`,
+        body: `Day ${days}. The estimated window ended at day ${rest.window.peak_end}.`,
+      };
     } else if (rest.alert === "freeze") {
-      reminder = { kind: "freeze", title: `In peak window: ${label(bag, coffeeNameEnabled)}`, body: `Estimated to run until about day ${rest.window.peak_end}.` };
+      reminder = {
+        kind: "freeze",
+        title: `In peak window: ${label(bag, coffeeNameEnabled)}`,
+        body: `Estimated to run until about day ${rest.window.peak_end}.`,
+      };
     } else if (rest.stage === "ready" && bag.state === "sealed") {
-      reminder = { kind: "ready", title: `Ready: ${label(bag, coffeeNameEnabled)}`, body: `Rested ${days} days. The estimated peak window starts around day ${rest.window.peak_start}.` };
+      reminder = {
+        kind: "ready",
+        title: `Ready: ${label(bag, coffeeNameEnabled)}`,
+        body: `Rested ${days} days. The estimated peak window starts around day ${rest.window.peak_start}.`,
+      };
     }
     if (reminder && !alreadySent.has(`${bag.id}:${reminder.kind}`)) out.push({ bag_id: bag.id, ...reminder });
   }
   return out;
 }
 
-export function alertsFor(reminders: readonly Reminder[]): ApnsAlert[] {
-  return plannedAlerts(reminders).map((p) => p.alert);
-}
-
 /** Each alert with the reminders it carries, so only delivered ones are recorded. */
-function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; covers: readonly Reminder[] }[] {
+export function plannedAlerts(reminders: readonly Reminder[]): { alert: ApnsAlert; covers: readonly Reminder[] }[] {
   if (reminders.length > SUMMARY_AFTER) {
-    const alert = { title: `Rest updates for ${reminders.length} bags`, body: reminders.map((r) => r.title).join("\n"), collapseId: "rest-summary" };
+    const alert = {
+      title: `Rest updates for ${reminders.length} bags`,
+      body: reminders.map((r) => r.title).join("\n"),
+      collapseId: "rest-summary",
+    };
     return [{ alert, covers: reminders }];
   }
   return reminders.map((r) => ({
@@ -68,7 +85,8 @@ interface DeviceRow {
 }
 
 const REMIND_AT = 9;
-const localHour = (timeZone: string, now: number) => Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
+const localHour = (timeZone: string, now: number) =>
+  Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
 
 export interface SendRestRemindersOptions {
   /** Max users processed concurrently. Defaults to 4. */
@@ -81,20 +99,6 @@ export interface SendRestRemindersOptions {
 
 const DEFAULT_USER_CONCURRENCY = 4;
 const DEFAULT_APNS_CONCURRENCY = 5;
-
-async function runWithConcurrency<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
-  if (!items.length) return;
-  const cap = Math.max(1, Math.min(limit, items.length));
-  let index = 0;
-  await Promise.all(
-    Array.from({ length: cap }, async () => {
-      while (index < items.length) {
-        const current = items[index++];
-        await worker(current);
-      }
-    }),
-  );
-}
 
 function createLimiter(limit: number) {
   const cap = Math.max(1, limit);
@@ -127,7 +131,9 @@ export async function sendRestReminders(
   const timeoutMs = options.timeoutMs ?? DEFAULT_APNS_TIMEOUT_MS;
 
   const { results } = await db
-    .prepare("SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?")
+    .prepare(
+      "SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?",
+    )
     .bind(iso(now))
     .all<DeviceRow>();
   const devices = results.filter((d) => localHour(d.time_zone, now) === REMIND_AT);
@@ -138,7 +144,11 @@ export async function sendRestReminders(
   await runWithConcurrency(users, userConcurrency, async ([userId, own]) => {
     // One user's failure shouldn't cost the others their reminders.
     const today = todayIn(own[0].time_zone, new Date(now));
-    const outcome = await remindUser(db, userId, own, config, today, fetcher, { apnsConcurrency, limitApns, timeoutMs }).catch((err: unknown) => {
+    const outcome = await remindUser(db, userId, own, config, today, fetcher, {
+      apnsConcurrency,
+      limitApns,
+      timeoutMs,
+    }).catch((err: unknown) => {
       console.error("Rest reminders failed for a user", err instanceof Error ? err.message : err);
       return null;
     });
@@ -161,9 +171,16 @@ async function remindUser(
 ) {
   const [{ bags, settings }, sentRows] = await Promise.all([
     loadCollection(db, userId, today, "active"),
-    db.prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?").bind(userId).all<{ bag_id: number; kind: ReminderKind }>(),
+    db
+      .prepare("SELECT bag_id, kind FROM notifications_sent WHERE user_id = ?")
+      .bind(userId)
+      .all<{ bag_id: number; kind: ReminderKind }>(),
   ]);
-  const reminders = planReminders(bags, new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)), settings.coffee_name_enabled);
+  const reminders = planReminders(
+    bags,
+    new Set(sentRows.results.map((r) => `${r.bag_id}:${r.kind}`)),
+    settings.coffee_name_enabled,
+  );
   if (!reminders.length) return { reminders: 0, delivered: 0 };
 
   let delivered = 0;
@@ -172,10 +189,12 @@ async function remindUser(
   const planned = plannedAlerts(reminders);
   await runWithConcurrency(devices, delivery.apnsConcurrency, async (device) => {
     for (const { alert, covers } of planned) {
-      const res = await delivery.limitApns(() => sendAlert(config, device, alert, fetcher, delivery.timeoutMs)).catch((err: unknown) => {
-        console.error("APNs send failed", err instanceof Error ? err.message : err);
-        return null;
-      });
+      const res = await delivery
+        .limitApns(() => sendAlert(config, device, alert, fetcher, delivery.timeoutMs))
+        .catch((err: unknown) => {
+          console.error("APNs send failed", err instanceof Error ? err.message : err);
+          return null;
+        });
       if (res?.ok) {
         delivered++;
         for (const r of covers) sent.add(r);
@@ -188,9 +207,14 @@ async function remindUser(
 
   // Saved per user, so one user's failed write doesn't cost the others their records.
   const writes = [...sent].map((r) =>
-    db.prepare("INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?").bind(r.kind, today, userId, r.bag_id),
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO notifications_sent (user_id, bag_id, kind, sent_on) SELECT user_id, id, ?, ? FROM bags WHERE user_id = ? AND id = ?",
+      )
+      .bind(r.kind, today, userId, r.bag_id),
   );
-  if (gone.length) writes.unshift(db.prepare(`DELETE FROM devices WHERE token IN (${gone.map(() => "?").join(", ")})`).bind(...gone));
+  if (gone.length)
+    writes.unshift(db.prepare(`DELETE FROM devices WHERE token IN (${gone.map(() => "?").join(", ")})`).bind(...gone));
   if (writes.length) await db.batch(writes);
   return { reminders: reminders.length, delivered };
 }

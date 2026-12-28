@@ -1,5 +1,6 @@
 <script lang="ts">
   import FieldStatus from "../FieldStatus.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import Icon from "../Icon.svelte";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
@@ -229,7 +230,7 @@
       <div class="settings-row"><p class="note note-error" role="alert">{toggleError}</p></div>
     {/if}
     {#if enabled}
-      <div class="settings-row settings-row-wrap">
+      <div class="settings-row">
         <label class="settings-row-text" for="decaf-start">
           <span class="settings-row-title">Decaf rests sooner</span>
           <span class="settings-row-hint">Decaf reaches Ready and Peak this much sooner.</span>
@@ -293,7 +294,7 @@
           <div class="grid grid-cols-3 items-center gap-x-2 gap-y-1 border-t border-line pt-2 pb-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)] sm:gap-y-2 sm:py-1.5">
             <span class="col-span-full truncate text-base sm:col-span-1">{ROAST_LEVEL_LABEL[level]}</span>
             {#each columns as c (c.key)}
-              {@const name = `${level}-${c.key}`}
+              {const name = $derived(`${level}-${c.key}`)}
               <input
                 class="field field-small w-full min-w-0 px-2 text-right text-base tabular-nums"
                 type="text"
@@ -321,8 +322,8 @@
           <button class="btn btn-quiet" type="button" disabled={busy} onclick={discard}>Discard changes</button>
         {/if}
         <span class="ml-auto flex items-center gap-3">
-          {#if beforeReset}<small class="text-muted" role="status">Defaults loaded. Save to apply.</small>{/if}
-          <button class="btn btn-small btn-quiet" type="button" disabled={busy || isDefault} onclick={reset}>Reset to defaults</button>
+          <LiveStatus visibility="visible" class="text-micro text-muted" message={beforeReset ? "Defaults loaded. Save to apply." : ""} />
+          <button class="btn btn-quiet" type="button" disabled={busy || isDefault} onclick={reset}>Reset to defaults</button>
         </span>
       </div>
       {#if error && !invalid.includes("-")}<p id="rest-error" class="note note-error px-5 pb-3" role="alert">{error}</p>{/if}

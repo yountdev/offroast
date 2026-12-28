@@ -21,5 +21,7 @@ export async function readCapped(source: Request | Response, max: number): Promi
 /** A submitted form, or null once it passes `max` bytes. */
 export async function readForm(request: Request, max: number): Promise<FormData | null> {
   const body = await readCapped(request, max);
-  return body && new Response(body, { headers: { "Content-Type": request.headers.get("content-type") ?? "" } }).formData();
+  return (
+    body && new Response(body, { headers: { "Content-Type": request.headers.get("content-type") ?? "" } }).formData()
+  );
 }

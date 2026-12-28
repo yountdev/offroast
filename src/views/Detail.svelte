@@ -14,66 +14,69 @@
   import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
+  import type { Attachment } from "svelte/attachments";
   import type { DetailData } from "./Detail";
-  export let data: DetailData;
-  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = data;
-  const title = bag ? bagTitle(bag, coffeeName) : "";
-  const showOriginRow = Boolean(bag?.origin && !usesExplicitName(bag, coffeeName));
-  const since = bag ? dosesSince(bag) : null;
-  const otherFrozenDays = bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0;
-  const restedDays = bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null;
-  const cafInfo = bag ? caffeineSummary(bag) : null;
+  let { data }: { data: DetailData } = $props();
+  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = $derived(data);
+  const title = $derived(bag ? bagTitle(bag, coffeeName) : "");
+  const showOriginRow = $derived(Boolean(bag?.origin && !usesExplicitName(bag, coffeeName)));
+  const since = $derived(bag ? dosesSince(bag) : null);
+  const otherFrozenDays = $derived(bag ? bag.days_frozen - (since ? daysBetween(since, today) : 0) : 0);
+  const restedDays = $derived(bag ? (bag.state === "empty" ? restAtEmpty(bag, today) : bag.days_rested) : null);
+  const cafInfo = $derived(bag ? caffeineSummary(bag) : null);
 
-  const needsRoastLevelHint = Boolean(
-    bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level,
+  const needsRoastLevelHint = $derived(
+    Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level),
   );
-  const hasProfile = Boolean(
-    bag &&
-    (price ||
-      showOriginRow ||
-      bag.region ||
-      bag.producer ||
-      bag.farm ||
-      (roastLevel && bag.roast_level) ||
-      (agtron && bag.agtron !== null) ||
-      (restConfig?.enabled && bag.rest_days !== null) ||
-      bag.processing.length ||
-      bag.varietals.length ||
-      bag.tasting_notes.length ||
-      cafInfo ||
-      bag.product_url),
+  const hasProfile = $derived(
+    Boolean(
+      bag &&
+        (price ||
+          showOriginRow ||
+          bag.region ||
+          bag.producer ||
+          bag.farm ||
+          (roastLevel && bag.roast_level) ||
+          (agtron && bag.agtron !== null) ||
+          (restConfig?.enabled && bag.rest_days !== null) ||
+          bag.processing.length ||
+          bag.varietals.length ||
+          bag.tasting_notes.length ||
+          cafInfo ||
+          bag.product_url),
+    ),
   );
-  const provenance = bag
-    ? [
-        showOriginRow && bag.origin && { label: "Origin", value: bag.origin.name },
-        bag.region && { label: "Region", value: bag.region },
-        bag.producer && { label: "Producer", value: bag.producer },
-        bag.farm && { label: "Farm or station", value: bag.farm },
-      ].filter((row): row is { label: string; value: string } => Boolean(row))
-    : [];
+  const provenance = $derived(
+    bag
+      ? [
+          showOriginRow && bag.origin && { label: "Origin", value: bag.origin.name },
+          bag.region && { label: "Region", value: bag.region },
+          bag.producer && { label: "Producer", value: bag.producer },
+          bag.farm && { label: "Farm or station", value: bag.farm },
+        ].filter((row): row is { label: string; value: string } => Boolean(row))
+      : [],
+  );
 
-  let imgStatus: "loading" | "loaded" | "failed" = "loading";
-  function watchImage(img: HTMLImageElement) {
+  let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
+  const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
       if (img.complete) imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
     };
     img.addEventListener("load", sync);
     img.addEventListener("error", sync);
     sync();
-    return {
-      destroy() {
-        img.removeEventListener("load", sync);
-        img.removeEventListener("error", sync);
-      },
+    return () => {
+      img.removeEventListener("load", sync);
+      img.removeEventListener("error", sync);
     };
-  }
+  };
 </script>
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <div class="grid min-w-0 gap-5">
-        <section class="overflow-hidden rounded-md border border-line bg-surface">
+      {#snippet children(history)}<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <div class="max-lg:contents lg:grid lg:min-w-0 lg:gap-5">
+        <section class="max-lg:order-1 min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
           <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
@@ -127,20 +130,20 @@
         </section>
 
         {#if imgSrc && imgStatus !== "failed"}<figure
-            class={`m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
+            class={`max-lg:order-4 m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "bag-photo-frame border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" use:watchImage />
+            <img src={imgSrc} alt={title} class="bag-photo block h-auto max-h-[32rem] w-auto max-w-full" {@attach watchImage} />
           </figure>{/if}
         </div>
 
-        <div class="grid min-w-0 gap-5">
-          {#if hasProfile}<section class="rounded-md border border-line bg-surface px-5 py-4">
+        <div class="max-lg:contents lg:grid lg:min-w-0 lg:gap-5">
+          {#if hasProfile}<section class="max-lg:order-2 min-w-0 rounded-md border border-line bg-surface px-5 py-4">
             <h2 class="panel-heading mb-3">Details</h2>
             <dl class="m-0 grid gap-3.5 font-ui">
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
                   <dt class="text-label text-muted">Order</dt>
                   <dd class="m-0 text-ui text-ink">
-                    <a href={route(`/orders/${price.order.id}`)} class="text-ink pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">{price.order.label}</a>
+                    <a href={route(`/orders/${price.order.id}?from=${encodeURIComponent(`/bags/${bag.id}`)}`)} class="text-ink pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">{price.order.label}</a>
                     <p class="m-0 text-label text-muted">{price.order.summary}</p>
                   </dd>
                 </div>{/if}
@@ -197,8 +200,12 @@
                 </div>{/if}
             </dl>
           </section>{/if}
-          <BagNotes {bag} {notes} {timeZone} />
-          {@render history()}
+          <div class="max-lg:order-3 min-w-0">
+            <BagNotes {bag} {notes} {timeZone} />
+          </div>
+          <div class="hidden has-[>*]:block max-lg:order-5 min-w-0">
+            {@render history()}
+          </div>
         </div>
       </div>{/snippet}
     </BagEditor>
