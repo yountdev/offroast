@@ -20,7 +20,7 @@ extension Rewind.Family {
 
     var barColor: Color {
         let hex = barHex
-        return Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? hex.dark : hex.light) })
+        return Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? hex.dark : hex.light) })
     }
 }
 

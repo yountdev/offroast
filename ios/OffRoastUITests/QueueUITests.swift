@@ -20,7 +20,7 @@ final class QueueUITests: XCTestCase {
         app.showFilter("Sealed")
         let card = app.buttons["up-next"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        let title = try XCTUnwrap(card.staticTexts.allElementsBoundByIndex.first?.label)
+        let title = try XCTUnwrap(card.staticTexts.matching(identifier: "bag-title").allElementsBoundByIndex.first?.label)
 
         card.tap()
         app.buttons["primary-action"].firstMatch.tap()
@@ -33,7 +33,7 @@ final class QueueUITests: XCTestCase {
         app.showFilter("Frozen")
         let card = app.buttons["up-next"].firstMatch
         guard card.waitForExistence(timeout: 5) else { throw XCTSkip("No frozen bag") }
-        let title = try XCTUnwrap(card.staticTexts.allElementsBoundByIndex.first?.label)
+        let title = try XCTUnwrap(card.staticTexts.matching(identifier: "bag-title").allElementsBoundByIndex.first?.label)
 
         card.tap()
         app.buttons["primary-action"].firstMatch.tap()

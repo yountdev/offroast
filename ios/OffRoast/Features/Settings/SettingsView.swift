@@ -204,6 +204,10 @@ private struct CoffeeSettingsView: View {
                     Text("Agtron")
                     Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
                 }
+                Toggle(isOn: binding(\.showsRewind, step: \.rewindEnabled)) {
+                    Text("Yearly Rewind")
+                    Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
+                }
                 Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
                     Text("Coffee Name")
                     Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)

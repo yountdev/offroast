@@ -19,6 +19,11 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
         set { agtronEnabled = newValue }
     }
 
+    var showsRewind: Bool {
+        get { rewindEnabled ?? true }
+        set { rewindEnabled = newValue }
+    }
+
     static let weeklyGramsRange = 1...10_000
 }
 
@@ -27,6 +32,7 @@ nonisolated struct AccountSettingsChange: Encodable, Sendable {
     var weeklyGrams: Int?
     var upNextEnabled: Bool?
     var showRoastLevel: Bool?
+    var rewindEnabled: Bool?
     var coffeeNameEnabled: Bool?
     var priceTracking: Bool?
     var agtronEnabled: Bool?

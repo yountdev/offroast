@@ -111,6 +111,8 @@ final class AddBagUITests: XCTestCase {
         // Rows below the fold aren't built until they scroll into view.
         for _ in 0..<12 where !row.waitForExistence(timeout: 2) { app.swipeUp() }
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        // A row under the tab bar can't be swiped.
+        if row.frame.maxY > app.tabBars.firstMatch.frame.minY { app.swipeUp() }
         row.swipeLeft()
         let delete = app.buttons["action-delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 5))

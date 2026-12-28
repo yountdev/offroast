@@ -49,12 +49,11 @@ This builds Release, which uses the production server. With a free Apple team th
 
 ## Open work
 
-Parity with the website comes first.
+Parity with the website comes first. Account management, export, the full Stats page, Rewind, price tracking and the Lists extras are built but not yet checked by hand.
 
-- Settings: account actions, price tracking (optional).
-- Lists: group tasting notes by family, per-roaster published rest times.
-- Data export screen. `GET /api/v1/export` is on `main` but needs a deploy.
-- Name the roaster with the bag in messages that don't show it separately, such as undo banners.
+- Price tracking: New Order and Stats spending need [PR #332](https://github.com/yountdev/offroast/pull/332) merged and deployed.
+- Account: a second review before it ships. Sign Out Everywhere revokes devices one at a time.
 - Note editor: live formatting and list continuation.
-- Explain the Up Next pick, clearer Put Back wording, show why a note failed to save, search across tabs.
+- Why a bag is Up Next is not shown, matching the website.
+- Search across tabs.
 - Tests for `SessionStore` and `BagStore`.

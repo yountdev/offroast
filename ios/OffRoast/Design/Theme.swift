@@ -25,8 +25,9 @@ struct Tone {
 }
 
 extension Color {
-    fileprivate init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { traits in
+    fileprivate nonisolated init(light: UInt32, dark: UInt32) {
+        // UIKit resolves dynamic colors off the main thread too.
+        self.init(uiColor: UIColor { @Sendable traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(
                 red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
