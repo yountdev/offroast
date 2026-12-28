@@ -2,6 +2,7 @@
   import { route } from "../../lib/client";
   import { bagFullTitle, bagSubtitle, bagTitle } from "../../shared/bag-title";
   import type { Bag } from "../../lib/db/bags";
+  import { bagImageSrc } from "../../lib/ui";
   import { restDaysTitle, upNextReason } from "../../lib/rest-ui";
   import Icon, { type IconName } from "../Icon.svelte";
   import CaffeineChip from "./CaffeineChip.svelte";
@@ -69,6 +70,7 @@
     <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 sm:col-span-2 md:col-span-1 md:col-start-3 md:row-start-1">
       <a
         href={bagHref}
+        data-bag-image={demoPreview ? undefined : (bagImageSrc(bag) ?? undefined)}
         title={title}
         class="line-clamp-2 min-w-0 text-panel leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
       >{title}</a>

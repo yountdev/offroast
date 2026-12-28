@@ -1,4 +1,7 @@
 import { pageMotion } from "../lib/motion";
+import { installBagImagePreload, preloadBagImage } from "../lib/preload-bag-image";
+
+installBagImagePreload();
 
 const table = () => document.querySelector("[data-bag-table]")?.parentElement;
 const positions = new Map<number, { href?: string; left: number; field?: string }>();
@@ -74,6 +77,8 @@ document.addEventListener("astro:before-preparation", (event) => {
     }
     const motion = pageMotion(event.from, event.to);
     const next = event.newDocument;
+    const preloadHref = next.querySelector<HTMLLinkElement>('link[rel="preload"][as="image"]')?.getAttribute("href");
+    if (preloadHref) preloadBagImage(preloadHref);
     const nav =
       canGlide(next, '[data-site-header] [aria-current="page"] > [data-nav-marker]') ||
       canGlide(next, '[data-tabbar] [aria-current="page"] > [data-nav-marker]');
