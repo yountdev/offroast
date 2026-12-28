@@ -16,7 +16,6 @@ struct BagFormSections: View {
     var showsRequirement = true
 
     @State private var isCustomWeight = false
-    @Environment(\.accent) private var accent
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let weightPresets = [100, 200, 250, 300]
@@ -129,26 +128,18 @@ struct BagFormSections: View {
         if isAdding, !isCustomWeight, Self.weightPresets.contains(edit.amountG) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Weight (g)")
-                FlowLayout(spacing: 6) {
-                    ForEach(Self.weightPresets, id: \.self) { grams in
-                        let isOn = edit.amountG == grams
-                        Button { edit.amountG = grams } label: {
-                            Text(grams, format: .number)
-                                .foregroundStyle(isOn ? accent.tint : .primary)
-                        }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .tint(isOn ? accent.tint : .secondary)
-                            .accessibilityLabel("\(grams) g")
-                            .accessibilityAddTraits(isOn ? .isSelected : [])
-                            .accessibilityIdentifier("weight-\(grams)")
+                // Zero stands for Other, which swaps in the stepper.
+                Picker("Weight", selection: Binding(
+                    get: { edit.amountG },
+                    set: { grams in
+                        if grams == 0 { withAnimation { isCustomWeight = true } } else { edit.amountG = grams }
                     }
-                    Button { withAnimation { isCustomWeight = true } } label: { Text("Other").foregroundStyle(.primary) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .tint(.secondary)
+                )) {
+                    ForEach(Self.weightPresets, id: \.self) { Text($0, format: .number).tag($0) }
+                    Text("Other").tag(0)
                 }
-                .monospacedDigit()
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("weight")
             }
         } else {
             stepper

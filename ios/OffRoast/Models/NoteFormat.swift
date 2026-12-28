@@ -17,6 +17,17 @@ nonisolated enum NoteFormat {
         var text: AttributedString
     }
 
+    /// What a folded note shows: whole lines up to about `budget` rows of text, so the cut falls between lines.
+    /// A note only a little over shows whole. `rows` limits a first line that's too long on its own.
+    static func fold(_ lines: [Line], budget: Int = 7, width: Int = 38) -> (lines: [Line], rows: Int?)? {
+        func rows(_ line: Line) -> Int { max(1, (line.text.characters.count + width - 1) / width) }
+        guard lines.reduce(0, { $0 + rows($1) }) > budget + 3 else { return nil }
+        var used = 0
+        var shown = Array(lines.prefix { used += rows($0); return used <= budget })
+        while shown.last?.text.characters.isEmpty == true { shown.removeLast() }
+        return shown.isEmpty ? (Array(lines.prefix(1)), budget) : (shown, nil)
+    }
+
     private static let maxDepth = 6
 
     static func lines(_ body: String) -> [Line] {

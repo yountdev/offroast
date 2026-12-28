@@ -25,7 +25,7 @@ final class AddBagUITests: XCTestCase {
         field.tap()
         field.typeText(name)
         app.segmentedControls["add-state"].buttons["Frozen"].tap()
-        app.buttons["weight-300"].tap()
+        app.segmentedControls["weight"].buttons["300"].tap()
         app.buttons["add-save"].tap()
         XCTAssertTrue(app.navigationBars["Add Bag"].waitForNonExistence(timeout: 5))
 

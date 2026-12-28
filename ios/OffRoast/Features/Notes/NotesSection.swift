@@ -10,42 +10,71 @@ struct NotesSection: View {
     @State private var pendingDelete: BagNote?
     @State private var error: String?
 
+    private var canAdd: Bool { notes.count < BagNote.maxPerBag }
+
+    // A card for each note, under one heading.
     var body: some View {
         Section {
-            ForEach(notes) { note in
-                NoteRow(note: note, edit: { editing = .edit(note) }, delete: { pendingDelete = note })
-                    .swipeActions {
-                        // No destructive role: it would remove the row before Delete is confirmed (see BagActionButton).
-                        Button("Delete", systemImage: "trash") { pendingDelete = note }
-                            .tint(.red)
-                    }
-            }
-            if notes.count < BagNote.maxPerBag {
+            if let newest = notes.first {
+                row(newest)
+            } else {
                 Button("Add Note", systemImage: "square.and.pencil") { editing = .new }
                     .accessibilityIdentifier("add-note")
             }
         } header: {
-            SectionTitle(title: "Notes")
-                // On the header, not the Section: a Section hands its modifiers to every row.
-                .sheet(item: $editing) { target in
-                    NoteEditor(target: target) { body in try await save(body, for: target) }
+            HStack {
+                SectionTitle(title: "Notes")
+                Spacer()
+                if !notes.isEmpty, canAdd {
+                    Button("Add Note") { editing = .new }
+                        .brandFont(.subheadline)
+                        .textCase(nil)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(.rect)
+                        .accessibilityIdentifier("add-note")
                 }
-                .alert(
-                    "Delete this note?",
-                    isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                    presenting: pendingDelete
-                ) { note in
-                    Button("Cancel", role: .cancel) {}
-                    Button("Delete", role: .destructive) { delete(note) }
-                } message: { _ in
-                    Text("This can't be undone.")
-                }
-        } footer: {
-            if let error {
-                SectionNote(error: error)
-            } else if notes.count >= BagNote.maxPerBag {
-                SectionNote("A bag holds up to \(BagNote.maxPerBag) notes.")
             }
+            // On the header, not the Section: a Section hands its modifiers to every row.
+            .sheet(item: $editing) { target in
+                NoteEditor(target: target) { body in try await save(body, for: target) }
+            }
+            .alert(
+                "Delete this note?",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                presenting: pendingDelete
+            ) { note in
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) { delete(note) }
+            } message: { _ in
+                Text("This can't be undone.")
+            }
+        } footer: {
+            if notes.count < 2 { footer }
+        }
+
+        ForEach(notes.dropFirst()) { note in
+            Section {
+                row(note)
+            } footer: {
+                if note.id == notes.last?.id { footer }
+            }
+        }
+    }
+
+    private func row(_ note: BagNote) -> some View {
+        NoteRow(note: note, edit: { editing = .edit(note) }, delete: { pendingDelete = note })
+            .swipeActions {
+                // No destructive role: it would remove the row before Delete is confirmed (see BagActionButton).
+                Button("Delete", systemImage: "trash") { pendingDelete = note }
+                    .tint(.red)
+            }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if let error {
+            SectionNote(error: error)
+        } else if !canAdd {
+            SectionNote("A bag holds up to \(BagNote.maxPerBag) notes.")
         }
     }
 
@@ -106,67 +135,52 @@ private struct NoteRow: View {
                 } label: {
                     Label("Note Actions", systemImage: "ellipsis")
                         .labelStyle(.iconOnly)
+                        .foregroundStyle(Color.inkMuted)
                         .frame(width: 44, height: 28, alignment: .trailing)
                         .contentShape(.rect)
                 }
                 .accessibilityIdentifier("note-actions")
             }
-            FoldingText {
-                NoteText(body: note.body)
-            }
+            FoldingText(body: note.body)
         }
         .padding(.vertical, 2)
     }
 }
 
-/// Cuts a tall note off, fading it out above a button that says there's more.
-private struct FoldingText<Content: View>: View {
-    @ViewBuilder let content: Content
-    @ScaledMetric(relativeTo: .body) private var limit = 168.0
-    @State private var height = 0.0
+/// A long note shows its first lines and a button for the rest.
+private struct FoldingText: View {
+    private let lines: [NoteFormat.Line]
+    private let fold: (lines: [NoteFormat.Line], rows: Int?)?
     @State private var isOpen = false
 
-    /// A note only a little over the limit shows whole, so the button never hides just a line or two.
-    private var folds: Bool { height > limit * 1.3 }
-    private var isFolded: Bool { folds && !isOpen }
+    init(body: String) {
+        lines = NoteFormat.lines(body)
+        fold = NoteFormat.fold(lines)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            content
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
-                .frame(maxHeight: isFolded ? limit : nil, alignment: .top)
-                .clipped()
-                .mask {
-                    LinearGradient(
-                        stops: [.init(color: .black, location: 0.65), .init(color: isFolded ? .clear : .black, location: 1)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                // Clipping leaves the hidden part tappable.
-                .contentShape(.rect)
-            if folds {
-                Button {
-                    withAnimation { isOpen.toggle() }
-                } label: {
-                    Label(isOpen ? "Show Less" : "Show More", systemImage: isOpen ? "chevron.up" : "chevron.down")
-                        .brandFont(.subheadline, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("note-show-more")
+        VStack(alignment: .leading, spacing: 4) {
+            if let fold, !isOpen {
+                NoteText(lines: fold.lines)
+                    .lineLimit(fold.rows)
+                    .contentShape(.rect)
+                    .onTapGesture { withAnimation { isOpen = true } }
+            } else {
+                NoteText(lines: lines)
+            }
+            if fold != nil {
+                Button(isOpen ? "Show Less" : "Show More") { withAnimation { isOpen.toggle() } }
+                    .brandFont(.subheadline, weight: .semibold)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 32, alignment: .leading)
+                    .accessibilityIdentifier("note-show-more")
             }
         }
     }
 }
 
 private struct NoteText: View {
-    private let lines: [NoteFormat.Line]
-
-    init(body: String) {
-        lines = NoteFormat.lines(body)
-    }
+    let lines: [NoteFormat.Line]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
