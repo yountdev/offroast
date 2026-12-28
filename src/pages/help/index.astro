@@ -2,15 +2,19 @@
 import HelpLayout from "../../layouts/HelpLayout.astro";
 import SearchBox from "../../components/help/SearchBox.astro";
 import { helpQuestions, slugify } from "../../components/help/sections";
-import { HELP_GROUPS, HELP_POPULAR } from "../../components/help/topics";
+import { HELP_GROUPS, HELP_POPULAR, HELP_TOPICS } from "../../components/help/topics";
 import { feedbackUrl } from "../../lib/feedback";
+import { buildHelpIndexStructuredData } from "../../lib/structured-data";
 
+const description =
+  "How Off Roast counts rest days, handles frozen coffee, picks the next bag and works out prices and stats.";
 const questions = helpQuestions();
 const popular = HELP_POPULAR.flatMap(([slug, id]) => questions.filter((q) => q.slug === slug && q.id === id));
 const columns = HELP_GROUPS.map((g) => [g]);
+const structuredData = buildHelpIndexStructuredData(Astro.site ?? Astro.url, HELP_TOPICS, description);
 ---
 
-<HelpLayout title="Help" description="How Off Roast counts rest days, handles frozen coffee, picks the next bag and works out prices and stats." markdown="/llms-full.txt">
+<HelpLayout title="Help" {description} markdown="/llms-full.txt" {structuredData}>
   <div class="page-head flex-wrap items-center gap-y-3">
     <h1 class="page-title">Help</h1>
     <div class="w-full sm:w-80"><SearchBox /></div>
