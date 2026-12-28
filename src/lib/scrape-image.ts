@@ -342,6 +342,7 @@ export async function storeBagImageFromUrl(
   imageUrl: string,
   oldKey?: string | null,
   guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   if (!isSafePublicUrl(imageUrl)) return { ok: false, reason: "Invalid or private image URL." };
   let imgRes: Response;
@@ -354,7 +355,17 @@ export async function storeBagImageFromUrl(
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
   }
   if (!bytes) return { ok: false, reason: "Image must be under 5 MB." };
-  return storeBagImageBytes(bucket, db, userId, bagId, bytes, imgRes.headers.get("content-type") ?? "", oldKey, guard);
+  return storeBagImageBytes(
+    bucket,
+    db,
+    userId,
+    bagId,
+    bytes,
+    imgRes.headers.get("content-type") ?? "",
+    oldKey,
+    guard,
+    options,
+  );
 }
 
 export async function scrapeAndStoreBagImage(
@@ -365,10 +376,11 @@ export async function scrapeAndStoreBagImage(
   productUrl: string,
   oldKey?: string | null,
   guard?: BagImageGuard,
+  options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   const found = await listProductImageUrls(productUrl);
   if (!found.ok) return found;
-  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey, guard);
+  return storeBagImageFromUrl(bucket, db, userId, bagId, found.urls[0], oldKey, guard, options);
 }
 
 export async function removeBagImage(

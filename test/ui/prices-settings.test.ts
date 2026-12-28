@@ -1,9 +1,10 @@
 import { cleanup, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { OrderListItem, SubscriptionView } from "../../src/lib/db/pricing";
+import type { CompactSubscriptionView, OrderListItem, SubscriptionView } from "../../src/lib/db/pricing";
 
 const pricing = vi.hoisted(() => ({
+  ordersPage: vi.fn(),
   createOrder: vi.fn(),
   createSubscription: vi.fn(),
   updateSubscription: vi.fn(),
@@ -11,12 +12,14 @@ const pricing = vi.hoisted(() => ({
 }));
 const actions = vi.hoisted(() => ({}));
 const navigate = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
 const queueToast = vi.hoisted(() => vi.fn());
 const reloadWithToast = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/lib/client", () => ({
   actions: Object.assign(actions, { pricing }),
   navigate,
+  refresh,
   route: (path: string) => path,
 }));
 vi.mock("../../src/lib/toast", () => ({
@@ -59,11 +62,13 @@ const subscriptions: SubscriptionView[] = [
 ];
 
 beforeEach(() => {
+  pricing.ordersPage.mockResolvedValue({ data: { orders: [], hasMore: false, nextCursor: null } });
   pricing.createOrder.mockResolvedValue({ data: { id: 55 } });
   pricing.createSubscription.mockResolvedValue({ data: { id: 99 } });
   pricing.updateSubscription.mockResolvedValue({ data: { ok: true } });
   pricing.deleteSubscription.mockResolvedValue({ data: { ok: true } });
   navigate.mockReset();
+  refresh.mockReset();
   queueToast.mockReset();
   reloadWithToast.mockReset();
 });
@@ -389,5 +394,187 @@ describe("PricesSettings unsaved drafts", () => {
     await editShoebox(user);
     await user.click(screen.getByRole("switch", { name: "Track prices" }));
     await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+  });
+});
+
+describe("PricesSettings lazy hydration, deduplicated boxes, and paginated orders", () => {
+  const makeOrderItem = (
+    id: number,
+    seller: string,
+    date: string,
+    overrides: Partial<OrderListItem> = {},
+  ): OrderListItem => ({
+    id,
+    seller,
+    subscription_id: null,
+    ordered_on: date,
+    box: false,
+    label: `${seller} order, ${date}`,
+    summary: "2 bags, $42",
+    bags: 2,
+    open: false,
+    ...overrides,
+  });
+
+  it("triggers refresh() when toggling Track prices on from an unhydrated tracking: false state", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { ok: true } });
+    Object.assign(actions, { settings: { update } });
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      subscriptionBoxes: [],
+      sellers: [],
+      tracking: false,
+      today: "2026-12-20",
+    });
+
+    await user.click(screen.getByRole("switch", { name: "Track prices" }));
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("resolves subscription box links older than the first 12 orders and hides Remove with spacer", () => {
+    const recentOrders = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(200 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    const olderBox: OrderListItem = {
+      id: 10,
+      seller: "SEY",
+      subscription_id: 3,
+      ordered_on: "2026-01-15",
+      box: true,
+      label: "SEY box, Jan 2026",
+      summary: "2 bags, $36",
+      bags: 2,
+      open: false,
+    };
+    const compactSubs: CompactSubscriptionView[] = [
+      {
+        id: 1,
+        seller: "Shoebox",
+        name: "Decaf",
+        bags_per_box: 2,
+        price_cents: 3600,
+        shipping_cents: 0,
+        tax_cents: 0,
+        active: true,
+        ended: false,
+        box_cents: 3600,
+        boxIds: [],
+      },
+      {
+        id: 3,
+        seller: "SEY",
+        name: null,
+        bags_per_box: 2,
+        price_cents: 3600,
+        shipping_cents: 0,
+        tax_cents: 0,
+        active: true,
+        ended: false,
+        box_cents: 3600,
+        boxIds: [olderBox.id],
+      },
+    ];
+
+    render(PricesSettings, {
+      subscriptions: compactSubs,
+      orders: recentOrders,
+      subscriptionBoxes: [olderBox],
+      sellers: ["La Cabra", "SEY", "Shoebox"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const seyRow = screen.getByText("SEY", { selector: ".settings-row-title" }).closest("li")!;
+    const boxLink = within(seyRow).getByRole("link", { name: "Jan 2026" });
+    expect(boxLink.getAttribute("href")).toBe("/orders/10");
+    expect(within(seyRow).queryByRole("button", { name: /^Remove\b/ })).toBeNull();
+    expect(seyRow.querySelector('span.row-action.invisible[aria-hidden="true"]')?.textContent).toBe("Remove");
+  });
+
+  it("fetches and appends additional orders on expand, guards duplicate clicks, and surfaces errors", async () => {
+    const user = userEvent.setup();
+    const firstPage = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    const secondPage = [
+      makeOrderItem(8, "Tim Wendelboe", "2026-12-08"),
+      makeOrderItem(7, "Tim Wendelboe", "2026-12-07"),
+    ];
+
+    let resolvePage: ((value: unknown) => void) | undefined;
+    pricing.ordersPage.mockResolvedValueOnce({ error: { message: "Temporary failure" } }).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePage = resolve;
+        }),
+    );
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const expandBtn = screen.getByRole("button", { name: "Show more orders" });
+    await user.click(expandBtn);
+    expect(screen.getByRole("alert").textContent).toContain("Temporary failure");
+
+    // Retry and click twice rapidly while in-flight -> only one extra request is issued.
+    await user.click(expandBtn);
+    await user.click(screen.getByRole("button", { name: "Loading…" }));
+    expect(pricing.ordersPage).toHaveBeenCalledTimes(2);
+    expect(pricing.ordersPage).toHaveBeenLastCalledWith({
+      limit: 24,
+      cursor: { ordered_on: "2026-12-09", id: 9 },
+    });
+
+    resolvePage?.({ data: { orders: secondPage, hasMore: false, nextCursor: null } });
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2026-12-08/ })).toBeTruthy();
+      expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2026-12-07/ })).toBeTruthy();
+    });
+    expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
+  });
+
+  it("includes older sellers in the filter dropdown and loads remaining pages when searching or filtering", async () => {
+    const user = userEvent.setup();
+    const firstPage = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    const olderPage = [makeOrderItem(2, "Tim Wendelboe", "2025-11-10")];
+    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
+    expect(within(sellerSelect).getByRole("option", { name: "Tim Wendelboe" })).toBeTruthy();
+
+    await user.type(screen.getByRole("searchbox", { name: "Search orders" }), "Wendelboe");
+
+    await vi.waitFor(() => {
+      expect(pricing.ordersPage).toHaveBeenCalledWith({
+        limit: 100,
+        cursor: { ordered_on: "2026-12-09", id: 9 },
+      });
+      expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2025-11-10/ })).toBeTruthy();
+    });
+    expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
 });

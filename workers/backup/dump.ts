@@ -1,3 +1,5 @@
+import { fetchOk } from "../../src/lib/fetch-timeout";
+
 export interface ExportConfig {
   accountId: string;
   databaseId: string;
@@ -8,6 +10,8 @@ export interface ExportConfig {
 
 // Workers Free allows 50 subrequests per invocation.
 const MAX_POLLS = 30;
+const EXPORT_POLL_TIMEOUT_MS = 15_000;
+const DUMP_DOWNLOAD_TIMEOUT_MS = 180_000;
 // R2 multipart uploads require uniform non-final parts of at least 5 MiB.
 const PART_BYTES = 5 * 1024 * 1024;
 const SQL_PREFIX = new TextEncoder().encode("PRAGMA");
@@ -23,15 +27,17 @@ interface ExportState {
 }
 
 async function callExport(config: ExportConfig, body: object, request: typeof fetch): Promise<ExportState> {
-  const res = await request(
+  const res = await fetchOk(
     `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/d1/database/${config.databaseId}/export`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.token}` },
       body: JSON.stringify({ output_format: "polling", ...body }),
+      timeoutMs: EXPORT_POLL_TIMEOUT_MS,
+      request,
     },
+    (status) => `D1 export returned HTTP ${status}`,
   );
-  if (!res.ok) throw new Error(`D1 export returned HTTP ${res.status}`);
   const { result } = (await res.json()) as { result?: ExportState };
   if (!result || result.status === "error") throw new Error(`D1 export failed: ${result?.error ?? "no result"}`);
   return result;
@@ -87,8 +93,11 @@ export async function saveDump(
   const missing = keys.filter((_, i) => !existing[i]);
   if (missing.length === 0 || config.paused?.()) return [];
 
-  const res = await request(await exportUrl(config, request, pollMs));
-  if (!res.ok) throw new Error(`Dump download returned HTTP ${res.status}`);
+  const res = await fetchOk(
+    await exportUrl(config, request, pollMs),
+    { timeoutMs: DUMP_DOWNLOAD_TIMEOUT_MS, request },
+    (status) => `Dump download returned HTTP ${status}`,
+  );
   if (!res.body) throw new Error("The dump isn't SQL");
 
   const compressed = res.body.pipeThrough(validateSqlStream()).pipeThrough(new CompressionStream("gzip"));

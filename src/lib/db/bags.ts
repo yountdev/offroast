@@ -1181,9 +1181,9 @@ export async function updateBagForAction(
     statements.push(
       db
         .prepare(
-          "DELETE FROM bag_tags WHERE user_id = ? AND bag_id = ? AND tag_id IN (SELECT id FROM tags WHERE kind = ?)",
+          "DELETE FROM bag_tags WHERE user_id = ? AND bag_id = ? AND EXISTS (SELECT 1 FROM tags t WHERE t.id = bag_tags.tag_id AND t.user_id = ? AND t.kind = ?)",
         )
-        .bind(userId, input.id, kind),
+        .bind(userId, input.id, userId, kind),
       ...linkTags(db, userId, "?", [input.id], kind, names),
     );
   }

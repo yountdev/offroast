@@ -1,0 +1,32 @@
+---
+---
+
+<div class="relative font-ui" role="search" data-help-search>
+  <label for="help-search" class="sr-only">Search help</label>
+  <span class="relative flex max-w-none! min-w-[min(12rem,100%)] flex-[1_1_14rem] items-center">
+    <span class="pointer-events-none absolute left-3 inline-flex text-muted">
+      <span aria-hidden="true" class="icon-[ph--magnifying-glass-bold] shrink-0" style="font-size:16px"></span>
+    </span>
+    <input
+      id="help-search"
+      class="field field-small w-full pl-9"
+      type="search"
+      placeholder="Search help"
+      autocomplete="off"
+      data-search-input
+    />
+  </span>
+  <span role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-search-status></span>
+</div>
+
+<script>
+  import { initHelpSearch } from "../../scripts/help-search";
+
+  let cleanup: (() => void) | null = null;
+  const init = () => {
+    cleanup?.();
+    cleanup = initHelpSearch();
+  };
+  init();
+  document.addEventListener("astro:page-load", init);
+</script>

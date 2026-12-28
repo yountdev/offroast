@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { actions, navigate, route } from "../../lib/client";
+  import { actions, navigate, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
-  import type { OrderListItem, SubscriptionView } from "../../lib/db/pricing";
+  import type { CompactSubscriptionView, OrderListItem, SubscriptionView } from "../../lib/db/pricing";
+  import type { OrdersCursor } from "../../shared/schemas";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
   import FormError from "../FormError.svelte";
@@ -19,19 +20,28 @@
   const errorId = "sub-error";
   const orderErrorId = "new-order-error";
 
+  type PricesSubscription = CompactSubscriptionView | SubscriptionView;
+
   let {
     subscriptions,
     orders,
+    subscriptionBoxes = [],
+    hasMoreOrders = false,
+    nextOrdersCursor = null,
     sellers,
     tracking: trackingInitial,
     today = localToday(),
   }: {
-    subscriptions: SubscriptionView[];
+    subscriptions: PricesSubscription[];
     orders: OrderListItem[];
+    subscriptionBoxes?: OrderListItem[];
+    hasMoreOrders?: boolean;
+    nextOrdersCursor?: OrdersCursor | null;
     sellers: string[];
     tracking: boolean;
     today?: string;
   } = $props();
+  const hydrated = untrack(() => trackingInitial);
   let tracking = $state(untrack(() => trackingInitial));
 
   type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
@@ -65,17 +75,38 @@
   let orderFormEl = $state<HTMLFormElement>();
   let newOrderBtn = $state<HTMLButtonElement>();
 
+  let loadedOrders = $state<OrderListItem[]>(untrack(() => orders));
+  let hasMore = $state(untrack(() => hasMoreOrders));
+  let ordersCursor = $state<OrdersCursor | null>(untrack(() => nextOrdersCursor));
+  let loadingMoreOrders = $state(false);
+  let ordersLoadError = $state("");
+
   let orderQuery = $state("");
   let orderSeller = $state("");
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
+  const ordersById = $derived(new Map([...subscriptionBoxes, ...loadedOrders].map((o) => [o.id, o])));
+  const subBoxes = (sub: PricesSubscription): OrderListItem[] =>
+    "boxIds" in sub
+      ? sub.boxIds.slice(0, 6).flatMap((id) => {
+          const box = ordersById.get(id);
+          return box ? [box] : [];
+        })
+      : sub.boxes.slice(0, 6);
+  const hasBoxes = (sub: PricesSubscription) => ("boxIds" in sub ? sub.boxIds.length > 0 : sub.boxes.length > 0);
   const orderFilterSellers = $derived(
-    [...new Set(orders.map((o) => o.seller).filter((s): s is string => Boolean(s)))].sort((a, b) => a.localeCompare(b)),
+    [
+      ...new Set([
+        ...(hasMore ? sellers : []),
+        ...(orderSeller ? [orderSeller] : []),
+        ...loadedOrders.map((o) => o.seller).filter((s): s is string => Boolean(s)),
+      ]),
+    ].sort((a, b) => a.localeCompare(b)),
   );
   const orderFilterActive = $derived(Boolean(orderQuery.trim() || orderSeller));
   const filteredOrders = $derived.by(() => {
     const q = orderQuery.trim().toLowerCase();
-    return orders.filter((o) => {
+    return loadedOrders.filter((o) => {
       if (orderSeller && o.seller !== orderSeller) return false;
       if (!q) return true;
       const haystack = `${o.label} ${o.summary} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
@@ -87,6 +118,49 @@
   const ended = $derived(subscriptions.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
+
+  function handleTrackingChange(_: unknown, on: boolean) {
+    if (on && !hydrated) {
+      refresh();
+      return;
+    }
+    tracking = on;
+  }
+
+  async function fetchOrdersPage(limit: number) {
+    if (loadingMoreOrders || !hasMore || !ordersCursor) return false;
+    loadingMoreOrders = true;
+    ordersLoadError = "";
+    const res = await actions.pricing.ordersPage({ limit, cursor: ordersCursor });
+    loadingMoreOrders = false;
+    if (res.error) {
+      ordersLoadError = res.error.message;
+      return false;
+    }
+    const seen = new Set(loadedOrders.map((o) => o.id));
+    const appended = res.data.orders.filter((o) => !seen.has(o.id));
+    loadedOrders = [...loadedOrders, ...appended];
+    hasMore = res.data.hasMore;
+    ordersCursor = res.data.nextCursor;
+    return true;
+  }
+
+  async function loadMoreOrders() {
+    if (await fetchOrdersPage(24)) showAllOrders = true;
+  }
+
+  async function loadRemainingOrders() {
+    while (hasMore && ordersCursor && !ordersLoadError) {
+      const ok = await fetchOrdersPage(100);
+      if (!ok) break;
+    }
+  }
+
+  $effect(() => {
+    if (orderFilterActive && hasMore && ordersCursor && !loadingMoreOrders && !ordersLoadError) {
+      void loadRemainingOrders();
+    }
+  });
 
   function openNewOrder() {
     orderError = "";
@@ -198,9 +272,9 @@
     act();
   }
 
-  const title = (sub: SubscriptionView) => (sub.name ? `${sub.seller} ${sub.name}` : sub.seller);
+  const title = (sub: PricesSubscription) => (sub.name ? `${sub.seller} ${sub.name}` : sub.seller);
 
-  function billing(sub: SubscriptionView) {
+  function billing(sub: PricesSubscription) {
     const extras = [
       sub.shipping_cents && `${formatMoney(sub.shipping_cents, { whole: true })} shipping`,
       sub.tax_cents && `${formatMoney(sub.tax_cents, { whole: true })} tax`,
@@ -208,7 +282,7 @@
     return `${sub.bags_per_box} ${sub.bags_per_box === 1 ? "bag" : "bags"} per box, ${formatMoney(sub.price_cents, { whole: true })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
   }
 
-  function openEdit(sub: SubscriptionView | null) {
+  function openEdit(sub: PricesSubscription | null) {
     error = "";
     invalid = null;
     confirmDelete = null;
@@ -230,7 +304,7 @@
     void focusFirstAfterTick(() => formEl);
   }
 
-  function edit(sub: SubscriptionView | null) {
+  function edit(sub: PricesSubscription | null) {
     const target = sub ? sub.id : "new";
     if (subDirty && editing !== target) {
       return ask("sub", () => openEdit(sub), () => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn));
@@ -362,7 +436,7 @@
         on: tracking,
       },
     ]}
-    onchange={(_, on) => (tracking = on)}
+    onchange={handleTrackingChange}
   />
 </section>
 
@@ -370,15 +444,15 @@
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
   <ul bind:this={subsListEl} class="settings-panel">
-    {#each shownSubs as sub (sub.id)}<li class="settings-row settings-row-wrap">
+    {#each shownSubs as sub (sub.id)}{const boxes = $derived(subBoxes(sub))}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
             <span class="settings-row-title">
               {title(sub)}{#if !sub.active}<span class="muted font-normal">, {sub.ended ? "ended" : "paused"}</span>{/if}
             </span>
             <span class="settings-row-hint">{billing(sub)}</span>
-            {#if sub.boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
-                {#each sub.boxes.slice(0, 6) as box (box.id)}<a
+            {#if boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
+                {#each boxes as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
                     title={box.summary}
                     class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
@@ -431,9 +505,9 @@
                   disabled={busy}
                   onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
                 />{/if}
-              {#if sub.boxes.length === 0}
+              {#if !hasBoxes(sub)}
                 <RowActionButton label="Remove" context={title(sub)} disabled={busy} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
-              {:else if shownSubs.some((s) => s.boxes.length === 0 && s.id !== editing)}
+              {:else if shownSubs.some((s) => !hasBoxes(s) && s.id !== editing)}
                 <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
             {/if}
@@ -586,9 +660,13 @@
         </a>
       </li>{/each}
     {#if shownOrders.length === 0 && !creatingOrder}
-      {#if orders.length === 0}
+      {#if loadedOrders.length === 0}
         <li class="settings-row">
           <span class="settings-row-hint">No orders yet.</span>
+        </li>
+      {:else if loadingMoreOrders}
+        <li class="settings-row">
+          <span class="settings-row-hint">Searching older orders…</span>
         </li>
       {:else}
         <li class="settings-row settings-row-wrap">
@@ -609,9 +687,12 @@
       {/if}
     {/if}
   </ul>
-  {#if !orderFilterActive && filteredOrders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
+  {#if hasMore}<button type="button" class="row-action mt-2" disabled={loadingMoreOrders} onclick={() => void loadMoreOrders()}>
+      {loadingMoreOrders ? "Loading…" : "Show more orders"}
+    </button>{:else if !orderFilterActive && filteredOrders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
       {showAllOrders ? "Show fewer" : `Show all ${filteredOrders.length}`}
     </button>{/if}
+  {#if ordersLoadError}<p class="note note-error mt-2" role="alert">{ordersLoadError}</p>{/if}
 </section>{/if}
 
 {#snippet form()}

@@ -8,13 +8,13 @@ import RewindDeck from "../../src/components/RewindDeck.svelte";
 import RoasterChart from "../../src/components/RoasterChart.svelte";
 import TagManager from "../../src/components/TagManager.svelte";
 import UpNext from "../../src/components/bags/UpNext.svelte";
-import SearchBox from "../../src/components/help/SearchBox.svelte";
 import RestWindowSettings from "../../src/components/rest/RestWindowSettings.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import { announceInRegion } from "../../src/lib/live-region";
 import { buildRewind } from "../../src/lib/rewind";
 import { initChart } from "../../src/scripts/chart";
+import { initHelpSearch } from "../../src/scripts/help-search";
 import { DEFAULT_REST_CONFIG } from "../../src/shared/rest-window";
 import { actions } from "../helpers/astro-actions";
 
@@ -128,32 +128,48 @@ describe("announceInRegion", () => {
 describe("SearchBox live region", () => {
   it("keeps role=status permanently mounted outside the dropdown and announces counts and zero-match without wrapping results", async () => {
     const user = userEvent.setup();
-    const { container } = render(SearchBox);
+    const container = document.createElement("div");
+    container.innerHTML = `
+      <div class="relative font-ui" role="search" data-help-search>
+        <label for="help-search" class="sr-only">Search help</label>
+        <span class="relative flex max-w-none! min-w-[min(12rem,100%)] flex-[1_1_14rem] items-center">
+          <input id="help-search" class="field field-small w-full pl-9" type="search" placeholder="Search help" autocomplete="off" data-search-input />
+        </span>
+        <span role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-search-status></span>
+      </div>
+    `;
+    document.body.appendChild(container);
+    const dispose = initHelpSearch(container);
 
-    const status = screen.getByRole("status");
-    expect(status.getAttribute("aria-live")).toBe("polite");
-    expect(status.textContent).toBe("");
+    try {
+      const status = screen.getByRole("status");
+      expect(status.getAttribute("aria-live")).toBe("polite");
+      expect(status.textContent).toBe("");
 
-    const input = screen.getByRole("searchbox", { name: "Search help" });
-    await user.type(input, "rest");
+      const input = screen.getByRole("searchbox", { name: "Search help" });
+      await user.type(input, "rest");
 
-    await waitFor(() => {
-      expect(status.textContent).toMatch(/^\d+ results?$/);
-    });
+      await waitFor(() => {
+        expect(status.textContent).toMatch(/^\d+ results?$/);
+      });
 
-    // The results list must stay outside the live region.
-    const list = container.querySelector("ul");
-    expect(list).not.toBeNull();
-    expect(status.contains(list)).toBe(false);
-    expect(list!.closest("[aria-live]")).toBeNull();
+      // The results list must stay outside the live region.
+      const list = container.querySelector("ul");
+      expect(list).not.toBeNull();
+      expect(status.contains(list)).toBe(false);
+      expect(list!.closest("[aria-live]")).toBeNull();
 
-    // Same persistent DOM node updates for zero-match state.
-    await user.clear(input);
-    await user.type(input, "zzzzunlikelyqueryzzzz");
-    await waitFor(() => {
-      expect(status.textContent).toContain("No help matches");
-    });
-    expect(screen.getByRole("status")).toBe(status);
+      // Same persistent DOM node updates for zero-match state.
+      await user.clear(input);
+      await user.type(input, "zzzzunlikelyqueryzzzz");
+      await waitFor(() => {
+        expect(status.textContent).toContain("No help matches");
+      });
+      expect(screen.getByRole("status")).toBe(status);
+    } finally {
+      dispose();
+      container.remove();
+    }
   });
 });
 

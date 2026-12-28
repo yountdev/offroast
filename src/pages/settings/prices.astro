@@ -2,12 +2,13 @@
 import { env } from "cloudflare:workers";
 import PricesSettings from "../../components/pricing/PricesSettings.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { loadPrices } from "../../views/Prices";
+import { emptyPrices, loadPrices } from "../../views/Prices";
 import { getSettings } from "../../lib/db/stats";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [settings, data] = await Promise.all([getSettings(env.DB, userId), loadPrices(env.DB, userId)]);
+const settings = await getSettings(env.DB, userId);
+const data = settings.price_tracking ? await loadPrices(env.DB, userId) : emptyPrices();
 ---
 
 <SettingsShell page="prices" title="Prices" {settings}>

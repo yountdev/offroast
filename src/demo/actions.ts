@@ -5,7 +5,7 @@ import { localToday } from "../shared/dates";
 import { StaleDemoError, type open } from "./database";
 
 const GROUPS = ["bags", "notes", "options", "stats", "settings", "pricing"] as const;
-const READ_ACTIONS = new Set(["get", "list", "rest", "orders", "getOrder", "subscriptions"]);
+const READ_ACTIONS = new Set(["get", "list", "rest", "orders", "ordersPage", "getOrder", "subscriptions"]);
 
 type Definitions = typeof import("../actions/definitions").definitions;
 type DefinitionEntry = {

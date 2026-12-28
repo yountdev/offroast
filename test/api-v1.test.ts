@@ -5,9 +5,8 @@ import { handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
 import { dataContext } from "../src/lib/data-context";
-import { hashInvite } from "../src/lib/auth/users";
+import { hashInvite, OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
 import { localD1 } from "./helpers/d1";
-import { OWNER_ID } from "../src/lib/auth/users";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
@@ -469,6 +468,177 @@ describe("api v1 bags", () => {
     } finally {
       env.BACKUPS = origBucket;
     }
+  });
+
+  it("batches PUT /bags/:id/image preflight D1 queries and defers old R2 deletion", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Batched upload bag" } })).json()) as {
+      id: number;
+    };
+    const firstUpload = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: JPEG,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    expect(firstUpload.status).toBe(200);
+    const { image_key: oldKey } = (await firstUpload.json()) as { image_key: string };
+    await settle();
+
+    const origDb = env.DB;
+    const origBucket = env.BACKUPS;
+    const batchSizes: number[] = [];
+    const firstSqls: string[] = [];
+
+    env.DB = new Proxy(origDb, {
+      get(target, prop, receiver) {
+        if (prop === "batch") {
+          return (stmts: D1PreparedStatement[]) => {
+            batchSizes.push(stmts.length);
+            return target.batch(stmts);
+          };
+        }
+        if (prop === "prepare") {
+          return (sql: string) => {
+            const wrapStmt = (stmt: D1PreparedStatement): D1PreparedStatement =>
+              new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === "bind") {
+                    return (...args: unknown[]) => wrapStmt(sTarget.bind(...args));
+                  }
+                  if (sProp === "first") {
+                    return (...args: unknown[]) => {
+                      firstSqls.push(sql);
+                      return (sTarget.first as (...a: unknown[]) => Promise<unknown>)(...args);
+                    };
+                  }
+                  const val = Reflect.get(sTarget, sProp, sReceiver);
+                  return typeof val === "function" ? val.bind(sTarget) : val;
+                },
+              });
+            return wrapStmt(target.prepare(sql));
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    let resolveDelete!: () => void;
+    let deleteDone = false;
+    const deleteSpy = vi.fn(
+      (key: string) =>
+        new Promise<void>((resolve) => {
+          resolveDelete = () => {
+            void origBucket.delete(key).then(() => {
+              deleteDone = true;
+              resolve();
+            });
+          };
+        }),
+    );
+    env.BACKUPS = new Proxy(origBucket, {
+      get(target, prop, receiver) {
+        if (prop === "delete") return deleteSpy;
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    try {
+      const res = await api(`/bags/${bag.id}/image`, {
+        method: "PUT",
+        body: JPEG,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+      expect(res.status).toBe(200);
+      const { image_key: newKey } = (await res.json()) as { image_key: string };
+      expect(newKey).not.toBe(oldKey);
+
+      expect(batchSizes).toEqual([4]);
+      expect(firstSqls.some((sql) => sql.includes("SELECT image_key FROM bags"))).toBe(false);
+      expect(firstSqls.some((sql) => sql.includes("sum(image_bytes)"))).toBe(false);
+
+      expect(deleteSpy).toHaveBeenCalledWith(oldKey);
+      expect(deleteDone).toBe(false);
+      expect(deferred).toHaveLength(1);
+
+      resolveDelete();
+      await settle();
+      expect(deleteDone).toBe(true);
+      expect(await origBucket.get(oldKey)).toBeNull();
+    } finally {
+      env.DB = origDb;
+      env.BACKUPS = origBucket;
+    }
+  });
+
+  it("preserves 404 -> 503/429 -> 413/415 error precedence on PUT /bags/:id/image", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Precedence bag" } })).json()) as {
+      id: number;
+    };
+    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+
+    // 404 takes precedence over 503, 413, and 415.
+    await d1.db
+      .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only')")
+      .bind(SYSTEM_ID)
+      .run();
+    const missing = await api("/bags/999999/image", {
+      method: "PUT",
+      body: big,
+      headers: { "Content-Type": "image/heic" },
+    });
+    expect(missing.status).toBe(404);
+
+    // 503 takes precedence over 413 and 415.
+    const readOnlyBig = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: big,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    expect(readOnlyBig.status).toBe(503);
+    const readOnlyHeic = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: HEIC,
+      headers: { "Content-Type": "image/heic" },
+    });
+    expect(readOnlyHeic.status).toBe(503);
+
+    await d1.db.prepare("DELETE FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID).run();
+
+    // 429 takes precedence over 413 and 415.
+    const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
+    await d1.db
+      .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
+      .bind(hourKey, LIMITS.writesPerHour)
+      .run();
+    const rateLimitedBig = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: big,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    expect(rateLimitedBig.status).toBe(429);
+    const rateLimitedHeic = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: HEIC,
+      headers: { "Content-Type": "image/heic" },
+    });
+    expect(rateLimitedHeic.status).toBe(429);
+
+    await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
+
+    // 413 takes precedence over 415, and 415 rejects HEIC under the size limit.
+    const tooBigHeic = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: big,
+      headers: { "Content-Type": "image/heic" },
+    });
+    expect(tooBigHeic.status).toBe(413);
+    const heic = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: HEIC,
+      headers: { "Content-Type": "image/heic" },
+    });
+    expect(heic.status).toBe(415);
   });
 
   it("serves settings and stats", async () => {

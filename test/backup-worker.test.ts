@@ -108,7 +108,8 @@ it("follows the newest bookmark and saves a gzipped dump under every key", async
   const bookmarks = request.mock.calls.slice(0, 3).map((call) => JSON.parse(call[1].body).current_bookmark);
   expect(bookmarks).toEqual([undefined, "b1", "b2"]);
   // The API token must never go to the download host.
-  expect(request.mock.calls[3]![1]).toBeUndefined();
+  expect(request.mock.calls[3]![1]?.headers).toBeUndefined();
+  expect(request.mock.calls[3]![1]?.signal).toBeInstanceOf(AbortSignal);
 });
 
 it("starts a new export when retried after a failure", async () => {
@@ -127,6 +128,42 @@ it("saves nothing when the export fails, stalls or isn't SQL", async () => {
   await expect(save(bucket, ["daily/x"], api([{ at_bookmark: "b1" }]))).rejects.toThrow("too long");
   await expect(save(bucket, ["daily/x"], api([READY], "<html>"))).rejects.toThrow("isn't SQL");
   expect(objects.size).toBe(0);
+});
+
+it("passes AbortSignal to export polling and dump download and cancels non-2xx response bodies", async () => {
+  const { bucket } = fakeBucket();
+  const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+  try {
+    const okRequest = api([{ at_bookmark: "b1" }, READY]);
+    await save(bucket, ["daily/sig"], okRequest);
+    for (const call of okRequest.mock.calls) {
+      expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    const timeouts = timeoutSpy.mock.calls.map(([ms]) => ms);
+    expect(timeouts).toEqual([15_000, 15_000, 180_000]);
+
+    const exportCancel = vi.fn(async () => {});
+    const exportErrRes = new Response("denied", { status: 403 });
+    vi.spyOn(exportErrRes.body!, "cancel").mockImplementation(exportCancel);
+    await expect(save(bucket, ["daily/export-err"], vi.fn(async () => exportErrRes) as typeof fetch)).rejects.toThrow(
+      "D1 export returned HTTP 403",
+    );
+    expect(exportCancel).toHaveBeenCalledOnce();
+
+    const downloadCancel = vi.fn(async () => {});
+    const downloadErrRes = new Response("missing", { status: 502 });
+    vi.spyOn(downloadErrRes.body!, "cancel").mockImplementation(downloadCancel);
+    await expect(
+      save(
+        bucket,
+        ["daily/dl-err"],
+        apiWithResponse(() => downloadErrRes),
+      ),
+    ).rejects.toThrow("Dump download returned HTTP 502");
+    expect(downloadCancel).toHaveBeenCalledOnce();
+  } finally {
+    timeoutSpy.mockRestore();
+  }
 });
 
 it("skips dumps that are already saved, since the bucket is locked", async () => {

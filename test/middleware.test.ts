@@ -42,6 +42,7 @@ describe("public landing route", () => {
 
     expect((await response).headers.get("Cache-Control")).toBe("private, no-store");
     expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith();
     expect(context.locals.session).toBeNull();
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -71,6 +72,26 @@ describe("public landing route", () => {
     expect(context.locals.session?.method).toBe("passkey");
     expect(context.url.searchParams.get("view")).toBe("frozen");
     expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith(new URL("https://offroast.example/queue?view=frozen"));
+  });
+
+  it("rewrites signed-in / to /queue without a query string", async () => {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+    const { next, response } = request("/", {
+      headers: { Cookie: SESSION_COOKIE + "=session-token" },
+    });
+
+    expect((await response).status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith(new URL("https://offroast.example/queue"));
   });
 
   it("keeps a route's own Cache-Control for signed-in requests", async () => {
@@ -186,6 +207,22 @@ describe("unknown URLs", () => {
       expect(prepare).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["/queue", undefined],
+    ["/queue/", undefined],
+    ["/queue", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
+    ["/queue?view=frozen", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
+    ["/queue", { method: "POST" }],
+  ])("blocks direct external requests to %s (%j) with 404", async (path, init) => {
+    const { next, response } = request(path, init, "/queue");
+    const result = await response;
+
+    expect(result.status).toBe(404);
+    expect(next).not.toHaveBeenCalled();
+    expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(prepare).not.toHaveBeenCalled();
+  });
 });
 
 describe("referral links", () => {

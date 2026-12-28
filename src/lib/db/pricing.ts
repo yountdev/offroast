@@ -4,6 +4,7 @@ import { formatMoney, splitOrder, type BagCost } from "../../shared/cost";
 import type {
   OrderChoice,
   OrderCreate,
+  OrdersCursor,
   OrderUpdate,
   SubscriptionFields,
   SubscriptionUpdate,
@@ -298,8 +299,8 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
       .prepare(
         `SELECT bt.bag_id, t.kind, t.name
            FROM bags b
-           CROSS JOIN tags t ON t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
-           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
           WHERE b.user_id = ? AND b.order_id = ?
           ORDER BY t.name COLLATE NOCASE`,
       )
@@ -358,6 +359,31 @@ export async function listOrders(db: D1Database, userId: number) {
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
+export async function listOrdersPage(
+  db: D1Database,
+  userId: number,
+  options: { limit?: number; cursor?: OrdersCursor | null } = {},
+) {
+  const limit = Math.max(1, Math.min(100, options.limit ?? 12));
+  const cursor = options.cursor ?? null;
+  const stmt = cursor
+    ? db
+        .prepare(
+          `${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on, o.id) < (?, ?) ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`,
+        )
+        .bind(userId, cursor.ordered_on, cursor.id, limit + 1)
+    : db
+        .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`)
+        .bind(userId, limit + 1);
+  const { results } = await stmt.all<OrderSummaryRow>();
+  const hasMore = results.length > limit;
+  const pageRows = hasMore ? results.slice(0, limit) : results;
+  const orders = pageRows.map(toOrderListItem);
+  const last = pageRows.at(-1);
+  const nextCursor: OrdersCursor | null = hasMore && last ? { ordered_on: last.ordered_on, id: last.id } : null;
+  return { orders, hasMore, nextCursor };
+}
+
 export async function createOrder(db: D1Database, userId: number, input: OrderCreate) {
   const statements: D1PreparedStatement[] = [];
   let sellerSql = "NULL";
@@ -410,8 +436,8 @@ export async function listUnlinkedBags(db: D1Database, userId: number) {
       .prepare(
         `SELECT bt.bag_id, t.kind, t.name
            FROM bags b
-           CROSS JOIN tags t ON t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
-           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
           WHERE b.user_id = ? AND b.order_id IS NULL
           ORDER BY t.name COLLATE NOCASE`,
       )
@@ -509,31 +535,30 @@ export async function deleteOrder(db: D1Database, userId: number, id: number) {
   if (deleted.meta.changes === 0) throw notFound("Order");
 }
 
+const SUBSCRIPTION_LIST_SQL = `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active, sub.ended
+  FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
+ WHERE sub.user_id = ?
+ ORDER BY sub.active DESC, s.name COLLATE NOCASE, sub.name COLLATE NOCASE`;
+
+interface SubscriptionRow {
+  id: number;
+  seller: string;
+  name: string | null;
+  bags_per_box: number;
+  price_cents: number;
+  shipping_cents: number;
+  tax_cents: number;
+  active: number;
+  ended: number;
+}
+
 export async function listSubscriptions(
   db: D1Database,
   userId: number,
   ordersPromise: Promise<OrderListItem[]> = listOrders(db, userId),
 ) {
   const [{ results }, orders] = await Promise.all([
-    db
-      .prepare(
-        `SELECT sub.id, s.name AS seller, sub.name, sub.bags_per_box, sub.price_cents, sub.shipping_cents, sub.tax_cents, sub.active, sub.ended
-           FROM subscriptions sub JOIN sellers s ON s.id = sub.seller_id
-          WHERE sub.user_id = ?
-          ORDER BY sub.active DESC, s.name COLLATE NOCASE, sub.name COLLATE NOCASE`,
-      )
-      .bind(userId)
-      .all<{
-        id: number;
-        seller: string;
-        name: string | null;
-        bags_per_box: number;
-        price_cents: number;
-        shipping_cents: number;
-        tax_cents: number;
-        active: number;
-        ended: number;
-      }>(),
+    db.prepare(SUBSCRIPTION_LIST_SQL).bind(userId).all<SubscriptionRow>(),
     ordersPromise,
   ]);
   const boxesBySubscription = Map.groupBy(orders, (o) => o.subscription_id);
@@ -546,6 +571,51 @@ export async function listSubscriptions(
   }));
 }
 export type SubscriptionView = Awaited<ReturnType<typeof listSubscriptions>>[number];
+
+export async function listSubscriptionsWithRecentBoxes(db: D1Database, userId: number, maxBoxes = 6) {
+  const [subRes, boxRes] = await db.batch([
+    db.prepare(SUBSCRIPTION_LIST_SQL).bind(userId),
+    db
+      .prepare(
+        `WITH ranked AS (
+           SELECT o.id, o.user_id, o.seller_id, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name,
+                  o.ordered_on, o.items_cents, o.shipping_cents, o.tax_cents, o.discount_cents, o.total_cents, o.note,
+                  ROW_NUMBER() OVER (PARTITION BY o.subscription_id ORDER BY o.ordered_on DESC, o.id DESC) AS rn
+             FROM subscriptions sub
+             CROSS JOIN orders o ON o.subscription_id = sub.id AND o.user_id = sub.user_id
+            WHERE sub.user_id = ?
+         )
+         SELECT r.id, s.name AS seller, r.subscription_id, r.bags_per_box, r.subscription_name,
+                r.ordered_on, r.items_cents, r.shipping_cents, r.tax_cents, r.discount_cents, r.total_cents, r.note,
+                (SELECT COUNT(*) FROM bags b WHERE b.user_id = r.user_id AND b.order_id = r.id) AS bag_count
+           FROM ranked r
+           LEFT JOIN sellers s ON s.id = r.seller_id
+          WHERE r.rn <= ?
+          ORDER BY r.ordered_on DESC, r.id DESC`,
+      )
+      .bind(userId, maxBoxes),
+  ]);
+  const subs = subRes.results as unknown as SubscriptionRow[];
+  const boxes = (boxRes.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
+  const boxIdsBySub = new Map<number, number[]>();
+  for (const box of boxes) {
+    if (box.subscription_id === null) continue;
+    const list = boxIdsBySub.get(box.subscription_id) ?? [];
+    list.push(box.id);
+    boxIdsBySub.set(box.subscription_id, list);
+  }
+  const subscriptions = subs.map((sub) => ({
+    ...sub,
+    active: sub.active === 1,
+    ended: sub.ended === 1,
+    box_cents: sub.price_cents + sub.shipping_cents + sub.tax_cents,
+    boxIds: boxIdsBySub.get(sub.id) ?? [],
+  }));
+  return { subscriptions, boxes };
+}
+export type CompactSubscriptionView = Awaited<
+  ReturnType<typeof listSubscriptionsWithRecentBoxes>
+>["subscriptions"][number];
 
 export async function createSubscription(db: D1Database, userId: number, input: SubscriptionFields) {
   const [, inserted] = await db.batch([
@@ -723,8 +793,8 @@ export function spendStatements(
         `SELECT b.id AS bag_id, t.kind, t.name
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
-           CROSS JOIN tags t ON t.user_id = ord.user_id AND t.kind IN ('processing', 'varietal')
-           JOIN bag_tags bt ON bt.bag_id = b.id AND bt.tag_id = t.id
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = ord.user_id AND t.kind IN ('processing', 'varietal')
           WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
           ORDER BY t.name COLLATE NOCASE`,
       )
