@@ -257,6 +257,28 @@ describe("price tracking", () => {
     expect(list.some((b) => b.id === linked.id)).toBe(false);
   });
 
+  it("includes roast_date on bags returned by getOrder", async () => {
+    const dated = await add({
+      name: "Dated Bag",
+      roaster: "Sey",
+      amount_g: 250,
+      roast_date: "2026-12-04",
+      order: newOrder({ seller: "Sey", total_cents: 4400 }),
+    });
+    const undated = await add({
+      name: "Undated Bag",
+      roaster: "Sey",
+      amount_g: 250,
+      roast_date: null,
+      order: { kind: "existing", id: dated.order_id },
+    });
+    const order = (await getOrder(db(), OWNER_ID, dated.order_id!))!;
+    expect(order.bags).toEqual([
+      expect.objectContaining({ id: dated.id, roast_date: "2026-12-04" }),
+      expect.objectContaining({ id: undated.id, roast_date: null }),
+    ]);
+  });
+
   it("lists every unlinked bag, however old", async () => {
     await db().batch(
       Array.from({ length: 101 }, (_, i) =>

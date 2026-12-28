@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, navigate, refresh, route } from "../../lib/client";
+  import { actions, NETWORK_ERROR, navigate, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
@@ -118,6 +118,9 @@
   const ended = $derived(subscriptions.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
+  const showEmptyOrdersError = $derived(
+    shownOrders.length === 0 && !creatingOrder && loadedOrders.length > 0 && !loadingMoreOrders && Boolean(ordersLoadError),
+  );
 
   function handleTrackingChange(_: unknown, on: boolean) {
     if (on && !hydrated) {
@@ -149,6 +152,9 @@
       hasMore = res.data.hasMore;
       ordersCursor = res.data.nextCursor;
       return true;
+    } catch {
+      if (!destroyed) ordersLoadError = NETWORK_ERROR;
+      return false;
     } finally {
       loadingMoreOrders = false;
     }
@@ -163,6 +169,12 @@
       const ok = await fetchOrdersPage(100);
       if (!ok) break;
     }
+  }
+
+  function retryOrdersSearch() {
+    ordersLoadError = "";
+    if (orderFilterActive) void loadRemainingOrders();
+    else void loadMoreOrders();
   }
 
   $effect(() => {
@@ -685,6 +697,25 @@
         <li class="settings-row">
           <span class="settings-row-hint">Searching older orders…</span>
         </li>
+      {:else if ordersLoadError}
+        <li class="settings-row settings-row-wrap">
+          <p class="note note-error flex-[1_1_16rem] text-ui" role="alert">Couldn’t search older orders: {ordersLoadError}</p>
+          <div class="settings-row-control">
+            <button type="button" class="btn btn-small btn-quiet" disabled={loadingMoreOrders} onclick={retryOrdersSearch}>
+              Retry search
+            </button>
+            <button
+              type="button"
+              class="btn btn-small btn-quiet"
+              onclick={() => {
+                orderQuery = "";
+                orderSeller = "";
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        </li>
       {:else}
         <li class="settings-row settings-row-wrap">
           <span class="settings-row-hint">No orders match.</span>
@@ -704,12 +735,21 @@
       {/if}
     {/if}
   </ul>
-  {#if hasMore}<button type="button" class="row-action mt-2" disabled={loadingMoreOrders} onclick={() => void loadMoreOrders()}>
+  {#if hasMore && !showEmptyOrdersError}<button type="button" class="row-action mt-2" disabled={loadingMoreOrders} onclick={() => void loadMoreOrders()}>
       {loadingMoreOrders ? "Loading…" : "Show more orders"}
     </button>{:else if !orderFilterActive && filteredOrders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
       {showAllOrders ? "Show fewer" : `Show all ${filteredOrders.length}`}
     </button>{/if}
-  {#if ordersLoadError}<p class="note note-error mt-2" role="alert">{ordersLoadError}</p>{/if}
+  {#if ordersLoadError && !showEmptyOrdersError}
+    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p class="note note-error text-ui" role="alert">
+        {orderFilterActive ? `Couldn’t search older orders: ${ordersLoadError}` : `Couldn’t load older orders: ${ordersLoadError}`}
+      </p>
+      <button type="button" class="row-action" disabled={loadingMoreOrders} onclick={retryOrdersSearch}>
+        {orderFilterActive ? "Retry search" : "Retry"}
+      </button>
+    </div>
+  {/if}
 </section>{/if}
 
 {#snippet form()}
