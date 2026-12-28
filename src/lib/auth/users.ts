@@ -79,6 +79,17 @@ export function validTimeZone(timeZone: string | undefined) {
   }
 }
 
+/** Remembers the highest user id in settings so deleting the newest account never reuses its id. */
+export const recordLastUserIdStatement = (db: D1Database) =>
+  db.prepare(
+    `INSERT INTO settings (user_id, key, value)
+     SELECT ${SYSTEM_ID}, 'last_user_id', CAST(MAX(id) AS TEXT) FROM users WHERE 1
+     ON CONFLICT (user_id, key) DO UPDATE SET value = CASE
+       WHEN CAST(excluded.value AS INTEGER) > CAST(settings.value AS INTEGER) THEN excluded.value
+       ELSE settings.value
+     END`,
+  );
+
 /**
  * The account behind a verified address, created on first use, plus whether this call created it.
  * Null when signup closed or ran out of invites after the email went out.
@@ -103,15 +114,7 @@ export async function resolveUserForEmail(
          ON CONFLICT (email) DO NOTHING`,
       )
       .bind(verified.email, webauthnId, iso(now), iso(now), zone, verified.inviteHash, iso(now)),
-    // Remember the highest id ever assigned so purging the newest account never reuses its id.
-    db.prepare(
-      `INSERT INTO settings (user_id, key, value)
-       SELECT ${SYSTEM_ID}, 'last_user_id', CAST(MAX(id) AS TEXT) FROM users WHERE 1
-       ON CONFLICT (user_id, key) DO UPDATE SET value = CASE
-         WHEN CAST(excluded.value AS INTEGER) > CAST(settings.value AS INTEGER) THEN excluded.value
-         ELSE settings.value
-       END`,
-    ),
+    recordLastUserIdStatement(db),
     // Only spends the invite if the insert above happened.
     db
       .prepare(

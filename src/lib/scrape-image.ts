@@ -209,7 +209,8 @@ export function matchesImageType(bytes: ArrayBuffer, contentType: string): boole
       if (AVIF_BRANDS.has(major)) return true;
       if (!CONTAINER_BRANDS.has(major)) return false;
       const boxSize = new DataView(bytes).getUint32(0);
-      const end = Math.min(b.length, boxSize >= 16 ? boxSize : b.length);
+      if (boxSize < 16) return false;
+      const end = Math.min(b.length, boxSize, 256);
       for (let i = 16; i + 4 <= end; i += 4) {
         if (AVIF_BRANDS.has(ascii(i, i + 4))) return true;
       }

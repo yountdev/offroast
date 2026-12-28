@@ -19,7 +19,15 @@ import { isNewAccount, mailShare, type MailAccount } from "./mail-share";
 import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "./purged";
 import { endOtherSessions, sessionLastUsed, type Session, type SessionKind } from "./sessions";
 import { DAY, iso, MINUTE } from "./time";
-import { findUserByEmail, isEmail, normalizeEmail, OWNER_ID, SYSTEM_ID, validTimeZone } from "./users";
+import {
+  findUserByEmail,
+  isEmail,
+  normalizeEmail,
+  OWNER_ID,
+  recordLastUserIdStatement,
+  SYSTEM_ID,
+  validTimeZone,
+} from "./users";
 
 const CODE_TTL = 10 * MINUTE;
 /** Codes for a new address can go to anyone, so an account only gets a few a day. */
@@ -306,6 +314,7 @@ async function purgeAccount(db: D1Database, bucket: R2Bucket, id: number, email:
     ...OWNED.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),
     db.prepare("DELETE FROM login_tokens WHERE email = ?").bind(email),
     db.prepare("DELETE FROM login_tokens WHERE user_id = ?").bind(id),
+    recordLastUserIdStatement(db),
     // Passkeys, sessions, challenges and activity go with the user.
     db.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);

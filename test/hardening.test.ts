@@ -1,6 +1,7 @@
 import { createContext } from "astro/middleware";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
+import { purgeAccounts } from "../src/lib/auth/account";
 import { SUPPORTED_PASSKEY_ALGORITHMS, registrationOptions } from "../src/lib/auth/passkeys";
 import { createBearerSession, SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { OWNER_ID, resolveUserForEmail } from "../src/lib/auth/users";
@@ -47,6 +48,8 @@ describe("photo magic bytes (2.3)", () => {
     expect(matchesImageType(html, "image/png")).toBe(false);
     expect(matchesImageType(bytes(0xff, 0xd8, 0xff), "image/png")).toBe(false);
     expect(matchesImageType(ascii("\x00\x00\x00\x10ftypisom"), "image/avif")).toBe(false);
+    expect(matchesImageType(ascii("\x00\x00\x00\x00ftypmif1\x00\x00\x00\x00avif"), "image/avif")).toBe(false);
+    expect(matchesImageType(ascii(`\x00\x00\x04\x00ftypmif1${"\x00".repeat(256)}avif`), "image/avif")).toBe(false);
 
     const res = await storeBagImageBytes(d1.bucket, d1.db, OWNER_ID, 1, html, "image/jpeg");
     expect(res).toEqual({ ok: false, reason: "Image contents don't match its declared type." });
@@ -107,6 +110,31 @@ describe("user id non-reuse (3.6)", () => {
     });
     expect(second?.created).toBe(true);
     expect(second!.id).toBeGreaterThan(first!.id);
+  });
+
+  it("never reuses a pre-existing highest user id after purgeAccounts deletes it", async () => {
+    await d1.db
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open') ON CONFLICT (user_id, key) DO UPDATE SET value = 'open'",
+      )
+      .run();
+    const now = "2026-12-28T00:00:00.000Z";
+    await d1.db
+      .prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (5, 'legacy@example.com', randomblob(32), ?, ?, ?)",
+      )
+      .bind(now, now, now)
+      .run();
+
+    expect(await purgeAccounts(d1.db, d1.bucket, Date.parse("2026-12-28T01:00:00.000Z"))).toBe(1);
+
+    const next = await resolveUserForEmail(d1.db, {
+      email: "after-purge@example.com",
+      purpose: "signup",
+      inviteHash: null,
+    });
+    expect(next?.created).toBe(true);
+    expect(next!.id).toBeGreaterThan(5);
   });
 });
 

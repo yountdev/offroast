@@ -14,7 +14,7 @@ Maintenance mode shows a plain maintenance page and stops scheduled jobs (includ
 If session tokens, cookies, or a Worker secret may have been exposed, clear all active sessions, push devices, pending sign-in links/codes, and passkey challenges in D1:
 
 ```sh
-cf d1 query <DATABASE_ID> --command "DELETE FROM devices; DELETE FROM sessions; DELETE FROM login_tokens; DELETE FROM auth_challenges;"
+cf d1 query <DATABASE_ID> --sql "DELETE FROM devices; DELETE FROM sessions; DELETE FROM login_tokens; DELETE FROM auth_challenges;"
 ```
 
 Passkeys remain intact unless a passkey table row was tampered with.
@@ -54,7 +54,7 @@ Check these read-only logs before they roll off:
 - **Cloudflare Workers Logs & Analytics:** requests, status codes, paths, and Worker errors (7 to 31 days).
 - **Cloudflare Email Sending Logs:** recent sign-in links, codes, and security notices (30 days).
 - **Cloudflare Audit Log:** token use, secret changes, DNS changes, and dashboard logins.
-- **D1 `account_events`:** sign-ins, email changes, passkey additions/removals, exports, and deletion requests (90 days).
+- **D1 `security_events`:** sign-ins, email changes, passkey additions/removals, exports, and deletion requests (90 days).
 - **Backblaze B2:** bucket file list, lock dates, and application keys.
 - **GitHub Audit / Actions:** recent workflow runs, deploys, and ruleset changes.
 
