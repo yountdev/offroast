@@ -17,7 +17,20 @@ const preview = __DEMO_PREVIEW__;
   <DemoBanner {preview} />
   <div id="demo-root">
     <div inert><AppHeader path="/" /></div>
-    <main id="main-content" tabindex="-1" class={MAIN_CLASS}><p role="status">Opening the demo…</p></main>
+    <main id="main-content" tabindex="-1" class={MAIN_CLASS}>
+      <section class="max-w-[36rem]">
+        <h1 class="page-title">Off Roast demo</h1>
+        <p class="mt-3 text-body text-muted">
+          Try Off Roast with sample coffees. Compare rest days, pause the count in the freezer, and plan what to brew next. Everything stays in your browser.
+        </p>
+        <p role="status" class="mt-4 font-ui text-ui text-muted">Opening the demo…</p>
+        <noscript>
+          <p class="mt-4 text-body">
+            Enable JavaScript to use the interactive demo, or visit the <a href="/" class="underline">home page</a> and <a href="/help" class="underline">help guides</a>.
+          </p>
+        </noscript>
+      </section>
+    </main>
     <div inert><TabBar path="/" /></div>
   </div>
 </Base>

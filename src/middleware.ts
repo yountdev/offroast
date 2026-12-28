@@ -112,7 +112,23 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const devBypass =
       isLocalHost && env.RP_ID === "localhost" && "DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1";
 
-    const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET", "HEAD"].includes(context.request.method);
+    const method = context.request.method;
+    const isReadMethod = method === "GET" || method === "HEAD";
+    const isDemo = path === "/demo" && isReadMethod;
+    const isPublicPage = PUBLIC_PAGES.has(path);
+    const isHelpPath = isHelpRoute(path);
+    const isOpenPath = OPEN_PAGES.has(path) || /^\/r\/[^/]+$/.test(path);
+
+    if (
+      isReadMethod &&
+      path !== "/" &&
+      !path.startsWith("//") &&
+      context.url.pathname !== path &&
+      (isDemo || isPublicPage || isHelpPath || isOpenPath)
+    ) {
+      return secure(context.redirect(path + context.url.search, 301));
+    }
+
     const session = isDemo
       ? null
       : ((await readSession(env.DB, context.cookies, isActionPath || isApiPath)) ??
@@ -129,19 +145,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.session = session;
 
     const { action } = getActionContext(context);
-    const method = context.request.method;
     const actionName = action?.name.replace(/\/+$/, "");
     const isActionRequest = !!action || isActionPath || (method === "POST" && context.url.searchParams.has("_action"));
     const isLandingPath = context.url.pathname === "/";
-    const isPublicPage = PUBLIC_PAGES.has(path);
-    const isHelpPath = isHelpRoute(path);
-    const isOpenPath = OPEN_PAGES.has(path) || /^\/r\/[^/]+$/.test(path);
     // Form actions continue to render the target route after the action runs.
     const isPublic = isActionRequest
       ? PUBLIC_ACTIONS.has(actionName ?? "") && (isActionPath || isPublicPage || isLandingPath)
-      : isDemo ||
-        isPublicPage ||
-        ((isLandingPath || isHelpPath || isOpenPath) && (method === "GET" || method === "HEAD"));
+      : isDemo || isPublicPage || ((isLandingPath || isHelpPath || isOpenPath) && isReadMethod);
 
     const ref = !session && isLandingPath && !isActionRequest && referralCode(context.url.searchParams.get("ref"));
     if (ref) return secure(context.redirect(`/r/${ref}`, 302));
