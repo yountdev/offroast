@@ -18,15 +18,13 @@
 </script>
 
 <section data-chart-view={id} data-view="donut" class="@container flex flex-col rounded-md border border-line bg-surface px-5 py-4 font-ui">
-  <div class="mb-3 flex items-start justify-between gap-3">
-    <div>
-      <h2 class="panel-heading">{title}</h2>
-      {#if note}<p class="muted m-0 mt-0.5 text-label">{note}</p>{/if}
-    </div>
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <h2 class="panel-heading">{title}</h2>
     {#if shown.length > 0}<ViewToggle {title} />{/if}
   </div>
   {#if shown.length === 0}<p class="muted m-0 text-ui">{empty}</p>{:else}
-    <div data-view-pane="donut" class="flex flex-1 flex-col"><DonutChart {title} {slices} {unit} /></div>
+    <div aria-hidden="true" class="flex-1"></div>
+    <div data-view-pane="donut"><DonutChart {title} {slices} {unit} /></div>
     <div data-view-pane="bars" class="-mx-1.5 grid content-center">
       {#each shown as s (s.key)}{#if s.href}<a
           href={s.href}
@@ -49,4 +47,7 @@
         </div>{/if}{/each}
     </div>
   {/if}
+  {#if note || shown.length > 0}<div class="flex flex-1 flex-col justify-end">
+      {#if note}<p class="muted m-0 pt-2 text-label">{note}</p>{/if}
+    </div>{/if}
 </section>
