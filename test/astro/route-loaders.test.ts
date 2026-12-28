@@ -285,4 +285,17 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(onSqls.some((sql) => /\bFROM sellers\b/i.test(sql))).toBe(true);
     expect(settingsQueries()).toHaveLength(1);
   });
+
+  test("/stats forwards ?year= query parameter and /settings/prices forwards ?seller= query parameter", async () => {
+    state.settings = [{ key: "price_tracking", value: "1" }];
+    const statsRes = await renderPage("../../src/pages/stats.astro", "/stats?year=2024");
+    expect(statsRes.status).toBe(200);
+    expect(await statsRes.text()).toContain("Spending in 2024");
+
+    log = { stages: [] };
+    const pricesRes = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices?seller=Sey%20Coffee");
+    expect(pricesRes.status).toBe(200);
+    const pricesHtml = await pricesRes.text();
+    expect(pricesHtml).toContain("Sey Coffee");
+  });
 });

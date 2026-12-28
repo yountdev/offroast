@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import RoasterChart from "../../src/components/RoasterChart.svelte";
-import { initChart } from "../../src/scripts/chart";
+import { initChart, initSpendYear } from "../../src/scripts/chart";
 import { initChartViews, initDonuts } from "../../src/scripts/chart-view";
 import type { loadStats } from "../../src/views/Stats";
 import Stats from "../../src/views/Stats.svelte";
@@ -87,7 +87,11 @@ function sampleStats(): StatsData {
       per100: 1450,
       extrasShare: 0.1,
       months: [],
-      sellers: [{ name: "Dayglow", cents: 6000 }],
+      sellers: [
+        { name: "Dayglow", cents: 6000 },
+        { name: "Black & White", cents: 4000 },
+        { name: "No seller", cents: 2000 },
+      ],
       roasterSpend: [{ roaster_id: 7, name: "Hydrangea", cents: 6000, per100: 1500, bags: 2 }],
       roasters: [
         { roaster_id: 7, name: "Hydrangea", cents: 6000, per100: 1500, bags: 2 },
@@ -122,6 +126,7 @@ function sampleStats(): StatsData {
         box: false,
       },
     },
+    spendYears: ["2026"],
   };
 }
 
@@ -155,13 +160,77 @@ describe("Stats drill-down links", () => {
     expect(hrefs).toContain("/all?note=40");
     expect(hrefs).toContain("/all?note=41");
 
-    // Spend: named roaster links, By seller and No roaster stay static
+    // Spend: named roaster and seller rows link, No seller and No roaster stay static
     const spendSection = container.querySelector("#spending")!;
     const spendLinks = [...spendSection.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
     expect(spendLinks).toContain("/all?roaster=7");
-    expect(spendSection.textContent).toContain("Dayglow");
-    expect(spendLinks.some((h) => h?.includes("Dayglow"))).toBe(false);
+    expect(spendLinks).toContain("/settings/prices?seller=Dayglow");
+    expect(spendLinks).toContain("/settings/prices?seller=Black%20%26%20White");
+    expect(spendSection.textContent).toContain("No seller");
+    expect(spendLinks.some((h) => h?.includes("No%20seller"))).toBe(false);
     expect(spendSection.querySelector('a[href*="roaster=null"]')).toBeNull();
+    // Single-year data hides the year switcher
+    expect(spendSection.querySelector("[data-spend-years]")).toBeNull();
+    expect(spendSection.querySelector("[data-spend-year]")).toBeNull();
+  });
+
+  it("renders segmented year switcher for 2 to 4 years and compact select dropdown for 5 or more years", async () => {
+    const data = sampleStats();
+    data.spend!.year = "2025";
+    data.spendYears = ["2026", "2025", "2024"];
+
+    const { container, unmount } = render(Stats, { props: { data } });
+    const nav = container.querySelector("[data-spend-years]")!;
+    expect(nav).not.toBeNull();
+    const links = [...nav.querySelectorAll("a[href]")];
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
+      ["2026", "/stats?year=2026#spending", null],
+      ["2025", "/stats?year=2025#spending", "page"],
+      ["2024", "/stats?year=2024#spending", null],
+    ]);
+    unmount();
+
+    const fiveYears = sampleStats();
+    fiveYears.spend!.year = "2024";
+    fiveYears.spendYears = ["2026", "2025", "2024", "2023", "2022"];
+    const { container: selectContainer } = render(Stats, { props: { data: fiveYears } });
+    expect(selectContainer.querySelector("[data-spend-years]")).toBeNull();
+    const select = selectContainer.querySelector("select[data-spend-year]") as unknown as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.className).toContain("field-small");
+    expect(select.value).toBe("2024");
+    expect([...select.options].map((o) => o.value)).toEqual(["2026", "2025", "2024", "2023", "2022"]);
+
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    try {
+      initSpendYear();
+      select.value = "2022";
+      fireEvent.change(select);
+      expect(assign).toHaveBeenCalledWith("/stats?year=2022#spending");
+    } finally {
+      assign.mockRestore();
+    }
+  });
+
+  it("renders updated zero-order empty state linking to /settings/prices without a redundant switcher", () => {
+    const data = sampleStats();
+    data.spend!.orders = 0;
+    data.spend!.pricedBags = 0;
+    data.spend!.total = 0;
+    data.spend!.sellers = [];
+    data.spend!.roasters = [];
+    data.spendYears = [];
+
+    const { container } = render(Stats, { props: { data } });
+    const spendSection = container.querySelector("#spending")!;
+    expect(spendSection.querySelector("[data-spend-years]")).toBeNull();
+    expect(spendSection.querySelector("[data-spend-year]")).toBeNull();
+    expect(spendSection.textContent).toContain("No orders in 2026 yet.");
+    expect(spendSection.textContent).toContain("one-off order");
+    expect(spendSection.textContent).toContain("subscription");
+    expect(spendSection.textContent).toContain("add a bag");
+    const settingsLink = spendSection.querySelector('a[href="/settings/prices"]');
+    expect(settingsLink).not.toBeNull();
   });
 
   it("keeps the N other donut slice as a button that switches to bars view without navigating", async () => {

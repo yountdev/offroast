@@ -31,6 +31,7 @@
     sellers,
     tracking: trackingInitial,
     today = localToday(),
+    initialSeller = "",
   }: {
     subscriptions: PricesSubscription[];
     orders: OrderListItem[];
@@ -40,6 +41,7 @@
     sellers: string[];
     tracking: boolean;
     today?: string;
+    initialSeller?: string;
   } = $props();
   const hydrated = untrack(() => trackingInitial);
   let tracking = $state(untrack(() => trackingInitial));
@@ -82,7 +84,7 @@
   let ordersLoadError = $state("");
 
   let orderQuery = $state("");
-  let orderSeller = $state("");
+  let orderSeller = $state(untrack(() => initialSeller.trim()));
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   const ordersById = $derived(new Map([...subscriptionBoxes, ...loadedOrders].map((o) => [o.id, o])));

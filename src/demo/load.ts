@@ -59,7 +59,10 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     }
     if (path === "/stats") {
       const { loadStats } = await import("../views/Stats");
-      return { view: "Stats", data: await loadStats(db, OWNER_ID, today) } as const;
+      return {
+        view: "Stats",
+        data: await loadStats(db, OWNER_ID, today, url?.searchParams.get("year") ?? null),
+      } as const;
     }
     const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);
     if (editing) {
@@ -99,6 +102,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         view: "Settings",
         list,
         prices,
+        initialSeller: path === "/settings/prices" ? (url?.searchParams.get("seller")?.trim() ?? "") : "",
         rest: await getRestConfig(db, OWNER_ID),
         options: await listOptions(db, OWNER_ID),
       } as const;
@@ -136,5 +140,5 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       rewindOn = await rewindAvailable(db, OWNER_ID, settings, today, bags);
     }
   }
-  return { path, search, today, settings, rewindOn, page: screen };
+  return { path, search, hash: url?.hash ?? "", today, settings, rewindOn, page: screen };
 }
