@@ -102,6 +102,34 @@ export function findProblems(files: StoredFile[], now: number): string[] {
 
 type Notify = (to: string, subject: string, text: string) => Promise<unknown>;
 
+interface OffsiteWatchdogState {
+  failures: number;
+  alertedAt: number;
+}
+
+const isNonNegativeFinite = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function parseState(saved: string | null): OffsiteWatchdogState {
+  if (!saved) return { failures: 0, alertedAt: 0 };
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      const { failures, alertedAt } = parsed as Record<string, unknown>;
+      if (Number.isInteger(failures) && (failures as number) >= 0 && isNonNegativeFinite(alertedAt)) {
+        return { failures: failures as number, alertedAt };
+      }
+    }
+    console.error("Invalid offsite_watchdog state in settings, resetting to default");
+  } catch (error) {
+    console.error(
+      "Corrupt offsite_watchdog state in settings, resetting to default",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  return { failures: 0, alertedAt: 0 };
+}
+
 /** Emails the owner about a problem once, then weekly until it's fixed. */
 export async function checkOffsite(
   env: OffsiteCheckEnv,
@@ -113,7 +141,7 @@ export async function checkOffsite(
   const saved = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
     .bind(STATE_KEY)
     .first<string>("value");
-  const state: { failures: number; alertedAt: number } = saved ? JSON.parse(saved) : { failures: 0, alertedAt: 0 };
+  const state = parseState(saved);
 
   let problems: string[];
   try {

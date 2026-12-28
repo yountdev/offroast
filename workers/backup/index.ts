@@ -29,6 +29,7 @@ interface BackupEnv extends OffsiteEnv {
 const BACKUP_STREAM = "offroast-backup";
 const QUOTA_STREAM = "offroast-email-quota";
 const QUOTA_ACTIVE_KEY = `live_activity:${QUOTA_STREAM}`;
+const EMAIL_LIMITS_STATE_KEY = "email_limits_watchdog";
 const NO_RETRY = { retries: { limit: 0, delay: "1 second" } } as const;
 
 const emailOwner = async (
@@ -57,51 +58,83 @@ const emailOwner = async (
   if (mailed.status === "rejected") throw mailed.reason;
 };
 
-async function checkEmailLimits(env: BackupEnv) {
-  if (!env.EMAIL_LIMITS_TOKEN) return console.log("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");
+function parseEmailLimitsFailures(value: string | null): number {
+  if (!value) return 0;
   try {
-    const limits = await readEmailLimits({ accountId: env.ACCOUNT_ID, token: env.EMAIL_LIMITS_TOKEN });
-    await saveEmailLimits(env.DB, limits);
-    console.log("Email limits", JSON.stringify(limits));
-    const quota = limits.quota?.value ?? 0;
-    const sent = limits.usage?.sent ?? 0;
-    if (quota > 0) {
-      const pct = Math.min(100, Math.round((sent / quota) * 100));
-      if (pct >= 75 || limits.usage?.over_quota) {
-        const started = await updateLiveActivity(
-          env,
-          QUOTA_STREAM,
-          {
-            title: "Off Roast Email Quota",
-            subtitle: limits.usage?.over_quota ? "Limit reached" : "Sign-ups paused at 75% reserve",
-            type: "metrics",
-            metrics: [
-              { label: "Used", value: pct, unit: "%" },
-              { label: "Sent", value: sent },
-            ],
-          },
-          { sent, quota, over_quota: Boolean(limits.usage?.over_quota) },
-        );
-        if (started) {
-          await env.DB.prepare(
-            "INSERT INTO settings (user_id, key, value) VALUES (0, ?, '1') ON CONFLICT (user_id, key) DO UPDATE SET value = '1'",
-          )
-            .bind(QUOTA_ACTIVE_KEY)
-            .run();
-        }
-      } else {
-        const active = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+    const parsed: unknown = JSON.parse(value);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      Number.isInteger((parsed as Record<string, unknown>).failures) &&
+      ((parsed as Record<string, unknown>).failures as number) >= 0
+    ) {
+      return (parsed as Record<string, number>).failures!;
+    }
+    console.error("Invalid email_limits_watchdog state in settings, resetting to default");
+  } catch (error) {
+    console.error(
+      "Corrupt email_limits_watchdog state in settings, resetting to default",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  return 0;
+}
+
+const saveEmailLimitsFailures = (db: D1Database, failures: number) =>
+  db
+    .prepare(
+      "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(EMAIL_LIMITS_STATE_KEY, JSON.stringify({ failures }))
+    .run();
+
+/** @internal */
+export async function checkEmailLimits(env: BackupEnv): Promise<boolean> {
+  if (!env.EMAIL_LIMITS_TOKEN) {
+    console.log("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");
+    return false;
+  }
+  const limits = await readEmailLimits({ accountId: env.ACCOUNT_ID, token: env.EMAIL_LIMITS_TOKEN });
+  await saveEmailLimits(env.DB, limits);
+  console.log("Email limits", JSON.stringify(limits));
+  const quota = limits.quota?.value ?? 0;
+  const sent = limits.usage?.sent ?? 0;
+  if (quota > 0) {
+    const pct = Math.min(100, Math.round((sent / quota) * 100));
+    if (pct >= 75 || limits.usage?.over_quota) {
+      const started = await updateLiveActivity(
+        env,
+        QUOTA_STREAM,
+        {
+          title: "Off Roast Email Quota",
+          subtitle: limits.usage?.over_quota ? "Limit reached" : "Sign-ups paused at 75% reserve",
+          type: "metrics",
+          metrics: [
+            { label: "Used", value: pct, unit: "%" },
+            { label: "Sent", value: sent },
+          ],
+        },
+        { sent, quota, over_quota: Boolean(limits.usage?.over_quota) },
+      );
+      if (started) {
+        await env.DB.prepare(
+          "INSERT INTO settings (user_id, key, value) VALUES (0, ?, '1') ON CONFLICT (user_id, key) DO UPDATE SET value = '1'",
+        )
           .bind(QUOTA_ACTIVE_KEY)
-          .first<{ value: string }>();
-        if (active) {
-          await endLiveActivity(env, QUOTA_STREAM);
-          await env.DB.prepare("DELETE FROM settings WHERE user_id = 0 AND key = ?").bind(QUOTA_ACTIVE_KEY).run();
-        }
+          .run();
+      }
+    } else {
+      const active = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+        .bind(QUOTA_ACTIVE_KEY)
+        .first<{ value: string }>();
+      if (active) {
+        await endLiveActivity(env, QUOTA_STREAM);
+        await env.DB.prepare("DELETE FROM settings WHERE user_id = 0 AND key = ?").bind(QUOTA_ACTIVE_KEY).run();
       }
     }
-  } catch (error) {
-    console.error("Email limits check failed", error instanceof Error ? error.message : "unknown error");
   }
+  return true;
 }
 
 const USAGE_CRON = "15 * * * *";
@@ -239,7 +272,39 @@ export default {
       ),
     ]);
     if (emailResult.status === "rejected") {
-      console.error("Email limits check failed", emailResult.reason);
+      const reason = emailResult.reason instanceof Error ? emailResult.reason.message : String(emailResult.reason);
+      console.error("Email limits check failed", reason);
+      try {
+        const saved = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+          .bind(EMAIL_LIMITS_STATE_KEY)
+          .first<string>("value");
+        const failures = parseEmailLimitsFailures(saved) + 1;
+        await saveEmailLimitsFailures(env.DB, failures);
+        // Three hours in, then once a day.
+        if (failures % 24 === 3) {
+          await emailOwner(
+            env,
+            "Off Roast can't check its email quota",
+            `The email quota check has failed ${failures} times in a row, so sign-up throttling may rely on stale data.\n\nLast error: ${reason}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
+            "usage",
+            { check: "email_limits", failures },
+          );
+        }
+      } catch (alertError) {
+        console.error(
+          "Email limits failure tracking failed",
+          alertError instanceof Error ? alertError.message : String(alertError),
+        );
+      }
+    } else if (emailResult.value) {
+      try {
+        await saveEmailLimitsFailures(env.DB, 0);
+      } catch (resetError) {
+        console.error(
+          "Email limits failure reset failed",
+          resetError instanceof Error ? resetError.message : String(resetError),
+        );
+      }
     }
     if (usageResult.status === "rejected") throw usageResult.reason;
     console.log("Usage", JSON.stringify(usageResult.value));

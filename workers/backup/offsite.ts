@@ -259,59 +259,94 @@ export async function copyOffsite(
   const plan = await step.do("Check the dump and photos", RETRIES, () =>
     planCopy(env, dumpKey, Date.now(), PIECE_BYTES, day),
   );
-  const database = await step.do("Copy the database off-site", RETRIES, async () => {
-    const dump = await freshDump(env, dumpKey, Date.now());
-    return upload(env, `${day}/db.sql.gz.age`, new Uint8Array(await dump.arrayBuffer()), request);
-  });
+  let manifest: {
+    version: number;
+    dump: string;
+    saved: string;
+    tables: number;
+    photos: number;
+    missing: number;
+    purged: number;
+    files: { name: string; bytes: number; sha256: string }[];
+  };
+  let uploadFailed = false;
+  let cleanupFailure: { error: unknown } | undefined;
+  try {
+    const database = await step.do("Copy the database off-site", RETRIES, async () => {
+      const dump = await freshDump(env, dumpKey, Date.now());
+      return upload(env, `${day}/db.sql.gz.age`, new Uint8Array(await dump.arrayBuffer()), request);
+    });
 
-  const photos: Uploaded[] = new Array(plan.pieces.length);
-  for (let start = 0; start < plan.pieces.length; start += PIECE_CONCURRENCY) {
-    const batch = plan.pieces.slice(start, start + PIECE_CONCURRENCY);
-    const uploaded = await Promise.all(
-      batch.map((piece, offset) => {
-        const i = start + offset;
-        const name = `photos-${String(i + 1).padStart(3, "0")}.tar.age`;
-        return step.do(`Copy ${name} off-site`, RETRIES, async () => {
-          const manifestKey = `${plan.manifestPrefix}${i}.json`;
-          const list = await env.DUMPS.get(manifestKey);
-          if (!list) throw new Error(`${manifestKey} isn't in the bucket`);
-          const wanted = await list.json<string[]>();
-          const { archive, names } = await packPiece(env.PHOTOS, piece);
-          const copied = new Set(names);
-          const purged = names.filter((photo) => photo.startsWith(PURGED_PREFIX)).length;
-          return {
-            ...(await upload(env, `${day}/${name}`, archive, request)),
-            photos: names.length - purged,
-            purged,
-            missing: wanted.filter((photo) => !copied.has(photo)).length,
-          };
-        });
-      }),
-    );
-    for (let offset = 0; offset < uploaded.length; offset++) {
-      photos[start + offset] = uploaded[offset]!;
+    const photos: Uploaded[] = new Array(plan.pieces.length);
+    for (let start = 0; start < plan.pieces.length; start += PIECE_CONCURRENCY) {
+      const batch = plan.pieces.slice(start, start + PIECE_CONCURRENCY);
+      const uploaded = await Promise.all(
+        batch.map((piece, offset) => {
+          const i = start + offset;
+          const name = `photos-${String(i + 1).padStart(3, "0")}.tar.age`;
+          return step.do(`Copy ${name} off-site`, RETRIES, async () => {
+            const manifestKey = `${plan.manifestPrefix}${i}.json`;
+            const list = await env.DUMPS.get(manifestKey);
+            if (!list) throw new Error(`${manifestKey} isn't in the bucket`);
+            const wanted = await list.json<string[]>();
+            const { archive, names } = await packPiece(env.PHOTOS, piece);
+            const copied = new Set(names);
+            const purged = names.filter((photo) => photo.startsWith(PURGED_PREFIX)).length;
+            return {
+              ...(await upload(env, `${day}/${name}`, archive, request)),
+              photos: names.length - purged,
+              purged,
+              missing: wanted.filter((photo) => !copied.has(photo)).length,
+            };
+          });
+        }),
+      );
+      for (let offset = 0; offset < uploaded.length; offset++) {
+        photos[start + offset] = uploaded[offset]!;
+      }
+    }
+
+    const total = (key: "photos" | "purged" | "missing") => photos.reduce((sum, file) => sum + file[key], 0);
+    manifest = {
+      version: 1,
+      dump: dumpKey,
+      /** When the dump was saved. The restore refuses a removal list older than this. */
+      saved: plan.saved,
+      tables: plan.tables,
+      photos: total("photos"),
+      missing: plan.outside + total("missing"),
+      purged: total("purged"),
+      files: [database, ...photos].map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })),
+    };
+    // Last, so a folder without one is an unfinished copy.
+    await step.do("Finish the off-site copy", RETRIES, async () => {
+      await upload(
+        env,
+        `${day}/manifest.json.age`,
+        new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+        request,
+      );
+    });
+  } catch (error) {
+    uploadFailed = true;
+    throw error;
+  } finally {
+    try {
+      await step.do("Clean up temporary off-site manifest", RETRIES, async () => {
+        await deletePieceManifests(env.DUMPS, plan.manifestPrefix, plan.pieces.length);
+      });
+    } catch (cleanupError) {
+      if (uploadFailed) {
+        console.error(
+          "Failed to clean up temporary off-site manifest",
+          cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+        );
+      } else {
+        cleanupFailure = { error: cleanupError };
+      }
     }
   }
-
-  const total = (key: "photos" | "purged" | "missing") => photos.reduce((sum, file) => sum + file[key], 0);
-  const manifest = {
-    version: 1,
-    dump: dumpKey,
-    /** When the dump was saved. The restore refuses a removal list older than this. */
-    saved: plan.saved,
-    tables: plan.tables,
-    photos: total("photos"),
-    missing: plan.outside + total("missing"),
-    purged: total("purged"),
-    files: [database, ...photos].map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })),
-  };
-  // Last, so a folder without one is an unfinished copy.
-  await step.do("Finish the off-site copy", RETRIES, async () => {
-    await upload(env, `${day}/manifest.json.age`, new TextEncoder().encode(JSON.stringify(manifest, null, 2)), request);
-  });
-  await step.do("Clean up temporary off-site manifest", RETRIES, async () => {
-    await deletePieceManifests(env.DUMPS, plan.manifestPrefix, plan.pieces.length);
-  });
+  if (cleanupFailure) throw cleanupFailure.error;
   await step.do("Remember the off-site copy", RETRIES, async () => {
     await env.DB.prepare(
       "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",

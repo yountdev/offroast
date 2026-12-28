@@ -583,6 +583,52 @@ test("deletes temporary piece manifest objects from DUMPS after a successful cop
   expect((await DUMPS.list({ prefix: "offsite-manifests/" })).objects).toEqual([]);
 });
 
+test.each([
+  ["database upload", "db.sql.gz.age"],
+  ["photo piece upload", "photos-002"],
+  ["manifest upload", "manifest.json.age"],
+])("deletes temporary piece manifests and propagates original error when %s fails", async (_, broken) => {
+  const base = dumps();
+  const putKeys: string[] = [];
+  const deletedKeys: string[] = [];
+  const DUMPS = {
+    ...base,
+    put: vi.fn(async (key: string, value: string | Uint8Array) => {
+      putKeys.push(key);
+      return base.put(key, value);
+    }),
+    delete: vi.fn(async (keys: string | string[]) => {
+      deletedKeys.push(...(Array.isArray(keys) ? keys : [keys]));
+      return base.delete(keys);
+    }),
+  } as unknown as R2Bucket;
+
+  const { request } = backblaze({ broken });
+  await expect(copy(env({ DUMPS }), request)).rejects.toThrow("HTTP 503");
+  expect(putKeys.length).toBe(3);
+  expect(putKeys.every((key) => key.startsWith(`offsite-manifests/${DAY}/`))).toBe(true);
+  expect(deletedKeys).toEqual(putKeys);
+  expect((await DUMPS.list({ prefix: "offsite-manifests/" })).objects).toEqual([]);
+});
+
+test("preserves original upload error if manifest cleanup also throws", async () => {
+  const base = dumps();
+  const DUMPS = {
+    ...base,
+    delete: vi.fn(async () => {
+      throw new Error("R2 delete failed");
+    }),
+  } as unknown as R2Bucket;
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(copy(env({ DUMPS }), backblaze({ broken: "photos-001" }).request)).rejects.toThrow("HTTP 503");
+    expect(DUMPS.delete).toHaveBeenCalledOnce();
+    expect(errSpy).toHaveBeenCalledWith("Failed to clean up temporary off-site manifest", "R2 delete failed");
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
 test("bounds piece step concurrency to 2 and preserves manifest.files order", async () => {
   const { files, request } = backblaze();
   let active = 0;
