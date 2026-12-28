@@ -164,18 +164,20 @@ private struct FoldingText: View {
                 NoteText(lines: fold.lines)
                     .lineLimit(fold.rows)
                     .contentShape(.rect)
-                    .onTapGesture { withAnimation { isOpen = true } }
+                    .onTapGesture { isOpen = true }
             } else {
                 NoteText(lines: lines)
             }
             if fold != nil {
-                Button(isOpen ? "Show Less" : "Show More") { withAnimation { isOpen.toggle() } }
+                // No animation: the row would slide its date and menu back in as it resized.
+                Button(isOpen ? "Show Less" : "Show More") { isOpen.toggle() }
                     .brandFont(.subheadline, weight: .semibold)
                     .buttonStyle(.borderless)
                     .frame(minHeight: 32, alignment: .leading)
                     .accessibilityIdentifier("note-show-more")
             }
         }
+        .transaction(value: isOpen) { $0.disablesAnimations = true }
     }
 }
 
