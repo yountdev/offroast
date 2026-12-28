@@ -98,7 +98,8 @@ struct QueueView: View {
                     case .state(let state, let bags):
                         Section(titled: Text(state.title), count: bags.count) {
                             ForEach(bags) { bag in
-                                NavigationLink(value: bag) { BagRow(bag: bag, isUpNext: bag.id == upNext?.id) }
+                                NavigationLink(value: bag) { BagRow(bag: bag, isUpNext: bag.id == upNext?.id, hasOwnChevron: true) }
+                                    .navigationLinkIndicatorVisibility(.hidden)
                                     .accessibilityIdentifier("bag-row")
                                     .bagActions(for: bag)
                             }
@@ -357,6 +358,8 @@ struct BagRow: View {
     let bag: Bag
     /// Marks the Up Next pick where it also appears in its state's list, as the website does.
     var isUpNext = false
+    /// Draws the chevron beside the days, as Mail does beside its dates, in place of the row's centered one.
+    var hasOwnChevron = false
     @Environment(\.accent) private var accent
     @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -394,7 +397,15 @@ struct BagRow: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
+                        if hasOwnChevron {
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
                 if !bag.tastingNotes.isEmpty {
                     FlowLayout(spacing: 4) {

@@ -18,12 +18,14 @@ struct BagPhoto: View {
     }
 
     private var filled: some View {
-        Color.clear
+        // Every photo gets the same tile and shows whole, so label art isn't cropped and cut-out bags don't float.
+        Rectangle()
+            .fill(Color(.tertiarySystemFill))
             .overlay {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
-                        .scaledToFill()
+                        .scaledToFit()
                         .transition(.opacity)
                 } else {
                     placeholder
@@ -35,7 +37,6 @@ struct BagPhoto: View {
     /// The roaster's initial on a quiet tile, so photo-less rows still tell bags apart.
     private var placeholder: some View {
         ZStack {
-            Rectangle().fill(Color.hairline.opacity(0.6))
             if let initial = (bag.roaster?.name ?? bag.title).first {
                 Text(String(initial).uppercased())
                     .brandFont(.title3, weight: .semibold)
