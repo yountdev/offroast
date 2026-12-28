@@ -15,10 +15,9 @@ import {
 } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
+import { isHelpPath as isHelpRoute, OPEN_PAGES } from "./shared/public-routes";
 
 const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup", "/signup/email"]);
-/** Readable by anyone, signed in or not. */
-const OPEN_PAGES = new Set(["/changelog", "/privacy", "/terms"]);
 const PUBLIC_ACTIONS = new Set([
   "auth.signInOptions",
   "auth.signIn",
@@ -141,7 +140,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isActionRequest = !!action || isActionPath || (method === "POST" && context.url.searchParams.has("_action"));
   const isLandingPath = context.url.pathname === "/";
   const isPublicPage = PUBLIC_PAGES.has(path);
-  const isHelpPath = path === "/help" || path.startsWith("/help/");
+  const isHelpPath = isHelpRoute(path);
   const isOpenPath = OPEN_PAGES.has(path) || /^\/r\/[^/]+$/.test(path);
   // Form actions continue to render the target route after the action runs.
   const isPublic = isActionRequest

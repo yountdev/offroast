@@ -435,4 +435,121 @@ describe("browser demo", () => {
     const actionsStatic = staticImports(actionsSource);
     expect(actionsStatic).not.toContain("../actions/definitions");
   });
+
+  it("bypasses /demo# rewriting for public routes in route() and navigate() while keeping demo routes hashed", async () => {
+    const assign = vi.fn();
+    const replace = vi.fn();
+    vi.stubGlobal("location", {
+      pathname: "/demo",
+      hash: "#/",
+      origin: "https://example.org",
+      assign,
+      replace,
+    });
+    try {
+      vi.resetModules();
+      vi.doMock("astro:actions", () => ({ actions: {} }));
+      const { demo, navigate, route } = await import("../src/lib/client");
+      expect(demo).toBe(true);
+
+      for (const publicPath of [
+        "/help",
+        "/help/",
+        "/help/getting-started",
+        "/help/getting-started#rest",
+        "/help?q=roast",
+        "/changelog",
+        "/changelog/",
+        "/changelog#release-2026-04-01",
+        "/changelog?from=toast#release-2026-04-01",
+        "/privacy",
+        "/terms",
+      ]) {
+        expect(route(publicPath)).toBe(publicPath);
+      }
+
+      for (const appPath of [
+        "/",
+        "/all",
+        "/board",
+        "/stats",
+        "/bags/1",
+        "/add",
+        "/orders/1?from=%2Fbags%2F1",
+        "/settings/general",
+        "/rewind",
+        "/helper",
+        "/changelog/extra",
+        "/help/../../bags/1",
+      ]) {
+        expect(route(appPath)).toBe(`/demo#${appPath}`);
+      }
+
+      expect(route("/demo#/all")).toBe("/demo#/all");
+      expect(route("https://example.org/help")).toBe("https://example.org/help");
+
+      navigate("/help");
+      expect(assign).toHaveBeenLastCalledWith("/help");
+      navigate("/changelog#release-2026-04-01");
+      expect(assign).toHaveBeenLastCalledWith("/changelog#release-2026-04-01");
+      navigate("/changelog", { history: "replace" });
+      expect(replace).toHaveBeenLastCalledWith("/changelog");
+      navigate("/all");
+      expect(assign).toHaveBeenLastCalledWith("/demo#/all");
+    } finally {
+      vi.doUnmock("astro:actions");
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("redirects public documentation hashes and normalizes unknown hashes to /demo#/ in load()", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const replaceState = vi.fn();
+    vi.stubGlobal("history", { state: null, replaceState });
+    try {
+      const store = await open();
+      for (const [hash, expected] of [
+        ["#/help", "/help"],
+        ["#/help/", "/help"],
+        ["#/help/getting-started", "/help/getting-started"],
+        ["#/help/getting-started#rest", "/help/getting-started#rest"],
+        ["#/changelog", "/changelog"],
+        ["#/changelog#release-2026-04-01", "/changelog#release-2026-04-01"],
+        ["#/privacy", "/privacy"],
+        ["#/terms", "/terms"],
+      ] as const) {
+        const replace = vi.fn();
+        vi.stubGlobal("location", {
+          origin: "https://example.org",
+          pathname: "/demo",
+          hash,
+          replace,
+        });
+        const screen = await load(store);
+        expect(screen.page.view).toBe("Redirect");
+        expect(replace).toHaveBeenCalledWith(expected);
+        expect(replaceState).not.toHaveBeenCalled();
+      }
+
+      for (const unknownHash of ["#/does-not-exist", "#/does-not-exist?foo=bar", "#//evil.com/help"]) {
+        replaceState.mockClear();
+        const replace = vi.fn();
+        vi.stubGlobal("location", {
+          origin: "https://example.org",
+          pathname: "/demo",
+          hash: unknownHash,
+          replace,
+        });
+        const screen = await load(store);
+        expect(replace).not.toHaveBeenCalled();
+        expect(replaceState).toHaveBeenCalledWith(null, "", "/demo#/");
+        expect(screen.path).toBe("/");
+        expect(screen.search).toBe("");
+        expect(screen.page.view).toBe("Queue");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
