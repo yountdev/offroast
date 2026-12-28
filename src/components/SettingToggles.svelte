@@ -55,7 +55,7 @@
   {#each items as item (item.key)}
     {const on = $derived(!!values[item.key])}
     {const s = $derived(status[item.key] ?? "idle")}
-    <div class="settings-row settings-row-wrap">
+    <div class="settings-row">
       <div class="settings-row-text">
         <span id={`${item.key}-label`} class="settings-row-title">{item.title}</span>
         <span id={`${item.key}-hint`} class="settings-row-hint">{item.hint}</span>

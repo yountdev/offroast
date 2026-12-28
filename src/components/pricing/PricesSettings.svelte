@@ -673,7 +673,7 @@
             <span class="settings-row-title underline decoration-[1px] underline-offset-[0.18em] group-hover:decoration-2">{o.label}</span>
             <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
           </span>
-          <span class="shrink-0 text-muted" aria-hidden="true"><Icon name="caret-right" size={16} /></span>
+          <span class="settings-row-control text-muted" aria-hidden="true"><Icon name="caret-right" size={16} /></span>
         </a>
       </li>{/each}
     {#if shownOrders.length === 0 && !creatingOrder}

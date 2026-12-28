@@ -230,7 +230,7 @@
       <div class="settings-row"><p class="note note-error" role="alert">{toggleError}</p></div>
     {/if}
     {#if enabled}
-      <div class="settings-row settings-row-wrap">
+      <div class="settings-row">
         <label class="settings-row-text" for="decaf-start">
           <span class="settings-row-title">Decaf rests sooner</span>
           <span class="settings-row-hint">Decaf reaches Ready and Peak this much sooner.</span>
