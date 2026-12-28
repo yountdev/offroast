@@ -1,7 +1,7 @@
 import type { BagLifecycleAction } from "../shared/bag-menu";
 import type { BagState } from "../shared/rest";
 import { actions } from "./client";
-import { type ToastSpec, type ToastTone, type UndoSpec } from "./toast";
+import type { ToastSpec, ToastTone, UndoSpec } from "./toast";
 import { upperFirst } from "./ui";
 
 const ACTION_VERB: Record<string, string> = {

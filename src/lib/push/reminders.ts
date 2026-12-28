@@ -198,7 +198,7 @@ async function remindUser(
       if (res?.ok) {
         delivered++;
         for (const r of covers) sent.add(r);
-      } else if (res && res.unregistered) {
+      } else if (res?.unregistered) {
         gone.push(device.token);
         break;
       } else if (res) console.error("APNs rejected a reminder", res.status, res.reason);

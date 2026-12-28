@@ -809,7 +809,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
         );
       }
     } else {
-      if (slotEl && slotEl.parentElement) {
+      if (slotEl?.parentElement) {
         slotEl.replaceWith(draggedCard);
       } else {
         let targetList = tgtCol.querySelector<HTMLElement>("[data-column-list]");

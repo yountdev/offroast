@@ -507,6 +507,7 @@
   /* Icons are masks over a background, which forced colors would erase. */
   @media (forced-colors: active) {
     [class*="icon-["] {
+      /* biome-ignore lint/complexity/noImportantStyles: beats each icon's own color */
       background-color: CanvasText !important;
     }
   }
@@ -794,6 +795,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
 .board-is-dragging,
 .board-is-dragging * {
+  /* biome-ignore lint/complexity/noImportantStyles: beats the cursor of whatever is under the pointer */
   cursor: grabbing !important;
   user-select: none;
   -webkit-user-select: none;
@@ -1033,7 +1035,9 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   .board-drop-cue,
   [data-board-card][data-landed],
   [data-count][data-bumped="true"] {
+    /* biome-ignore lint/complexity/noImportantStyles: beats inline styles set while dragging */
     transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: beats inline styles set while dragging */
     animation: none !important;
   }
 }
@@ -1346,6 +1350,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   color: var(--color-ink);
 }
 [data-toast].offroast-toast [data-toast-close].offroast-toast-close:focus-visible,
+/* biome-ignore lint/style/noDescendingSpecificity: the release toast's own focus style above should win */
 [data-toast].offroast-toast [data-toast-action].offroast-toast-action:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
@@ -1420,6 +1425,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 }
 @media (max-width: 39.99rem) {
   .bag-menu {
+    /* biome-ignore lint/complexity/noImportantStyles: beats the inline position */
     inset: auto 0 0 0 !important;
     width: 100%;
     min-width: 0;

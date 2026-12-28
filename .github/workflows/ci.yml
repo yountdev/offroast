@@ -2,10 +2,12 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_call:
 
 concurrency:
-  # A new push to a pull request replaces its running checks. Deploy calls this for each commit on main, which is never cut off.
+  # A new push to a pull request replaces its running checks. Runs on main, including the ones Deploy calls, are never cut off.
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

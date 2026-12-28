@@ -10,7 +10,7 @@ const run = promisify(execFile);
 const workflow = await readFile(".github/workflows/deploy.yml", "utf8");
 
 function extractD1CheckScript(): string {
-  const match = workflow.match(/- name: Check the D1 database[\s\S]*?node -e '\n([\s\S]*?)\n          '/);
+  const match = workflow.match(/- name: Check the D1 database[\s\S]*?node -e '\n([\s\S]*?)\n {10}'/);
   if (!match) throw new Error("Could not find inline node script in Check the D1 database step");
   return match[1];
 }
@@ -70,19 +70,34 @@ async function writeFixture(
 }
 
 describe("deploy workflow", () => {
+  it("only starts by hand, waits for approval and leaves checks on main to CI", async () => {
+    const triggers = workflow.match(/^on:\n([\s\S]*?)^\S/m)?.[1] ?? "";
+    expect(triggers.match(/^ {2}\w+(?=:)/gm)).toEqual(["  workflow_dispatch"]);
+    const deploy = workflow.slice(workflow.indexOf("\n  deploy:\n"));
+    for (const line of ["needs: ci", "if: github.ref == 'refs/heads/main'", "environment: production"])
+      expect(deploy.split("\n")).toContain(`    ${line}`);
+    const ci = await readFile(".github/workflows/ci.yml", "utf8");
+    expect(ci).toContain("  push:\n    branches: [main]\n");
+  });
+
   it("pre-builds and verifies both workers before D1 checks, migrations, and deploys", () => {
     const orderedMarkers = [
-      "name: Stop if main has moved on",
       "name: Configure production domain and email",
       "run: npm run build",
       "node scripts/check-live-build.mjs",
       "run: npm run build --prefix workers/backup",
       "name: Check the D1 database",
+      "name: Check that one version of each Worker is live",
+      "name: Upload both Workers",
+      "npx cf workers versions create --prebuilt",
+      "cd workers/backup && npx cf workers versions create --prebuilt",
       "name: Record a D1 restore point",
       "name: Fill in the owner's address",
       'npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions syntax
       "run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}",
       "working-directory: workers/backup",
+      "run: node scripts/check-live-site.mjs",
     ];
 
     let previousIndex = -1;
@@ -97,6 +112,28 @@ describe("deploy workflow", () => {
     expect(prebuiltDeploys).toHaveLength(2);
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).not.toContain("continue-on-error: true");
+  });
+
+  it("stops on conflicts before migrations unless forced", () => {
+    const step = (name: string) => workflow.split(/^ {6}(?=- |# )/m).find((s) => s.startsWith(`- name: ${name}\n`));
+    const unlessForced = "\n        if: ${" + "{ !inputs.force }}\n";
+    expect(step("Check that one version of each Worker is live")).toContain(unlessForced);
+    const upload = step("Upload both Workers");
+    expect(upload).toContain(unlessForced);
+    expect(upload?.split("        run: |\n")[1]).toBe(
+      "          npx cf workers versions create --prebuilt\n          cd workers/backup && npx cf workers versions create --prebuilt\n",
+    );
+  });
+
+  it("gives Cloudflare tokens only to the steps that call Cloudflare", async () => {
+    for (const name of ["deploy", "preview", "preview-cleanup"]) {
+      const source = await readFile(`.github/workflows/${name}.yml`, "utf8");
+      const [setup, ...steps] = source.split(/^ {6}- /m);
+      expect(setup).not.toContain("secrets.");
+      const withToken = steps.filter((step) => step.includes("CLOUDFLARE_API_TOKEN: "));
+      expect(withToken).toEqual(steps.filter((step) => /npx cf (?!build)/.test(step)));
+      expect(withToken).not.toEqual([]);
+    }
   });
 
   it("verifies both prebuilt workers and writes both results to GITHUB_STEP_SUMMARY", async () => {

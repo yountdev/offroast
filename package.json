@@ -12,14 +12,13 @@
     "preview": "cf build && astro preview",
     "types": "cf workers types",
     "check": "cf workers types && astro check && tsc --noEmit",
-    "lint": "biome lint .",
+    "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint:unused": "knip --strict",
     "test": "vitest run --passWithNoTests",
     "changelog:draft": "node scripts/changelog-draft.mjs",
-    "prepare": "node -e \"if (!process.env.CI && !process.env.npm_config_omit?.split(' ').includes('dev')) require('node:child_process').execFileSync(process.execPath, [require.resolve('lefthook'), 'install'], { stdio: 'inherit' })\"",
-    "deploy": "cf deploy"
+    "prepare": "node -e \"if (!process.env.CI && !process.env.npm_config_omit?.split(' ').includes('dev')) require('node:child_process').execFileSync(process.execPath, [require.resolve('lefthook'), 'install'], { stdio: 'inherit' })\""
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",
