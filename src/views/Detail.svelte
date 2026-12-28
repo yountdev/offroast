@@ -77,7 +77,7 @@
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class="grid grid-cols-1 items-start gap-4 lg:gap-5" class:columns={hasDetails}>
+      {#snippet children(history)}<div class="grid grid-cols-1 items-start gap-4 lg:gap-5" class:columns={hasDetails} class:solo={!hasDetails}>
         <section class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
@@ -88,7 +88,8 @@
             >
               {#if !bag.roast_date}<span class="text-card text-muted">
                   No roast date
-                </span>{:else}{#if restedDays === null}<span class="text-card text-muted">Finished</span>{:else}
+                </span>
+                <a class="text-ui text-muted hover:text-ink" href={route(`/bags/${bag.id}/edit`)}>Add one</a>{:else}{#if restedDays === null}<span class="text-card text-muted">Finished</span>{:else}
                   <strong class="text-hero leading-none font-bold tabular-nums text-ink">{restedDays}</strong>
                   <span class="text-ui text-muted">
                     {(restedDays === 1 ? "day rested" : "days rested") +
@@ -98,10 +99,10 @@
             </div>
 
             <dl class="m-0 flex flex-wrap gap-x-4 gap-y-2 font-ui text-ui">
-              <div>
-                <dt class="text-label text-muted">Roasted</dt>
-                <dd class="m-0 font-medium text-ink">{formatDate(bag.roast_date)}</dd>
-              </div>
+              {#if bag.roast_date}<div>
+                  <dt class="text-label text-muted">Roasted</dt>
+                  <dd class="m-0 font-medium text-ink">{formatDate(bag.roast_date)}</dd>
+                </div>{/if}
               <div>
                 <dt class="text-label text-muted">Weight</dt>
                 <dd class="m-0 font-medium tabular-nums text-ink">{formatGrams(bag.amount_g)}</dd>
@@ -318,6 +319,10 @@
     .columns:not(:has(figure)):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1 / 3; }
     .columns:not(:has(figure)):has(.history > :global(*)) .history { grid-column: 1; grid-row: 2 / 4; }
     .columns:not(:has(figure)):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 3; }
+    .solo { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; }
+    .solo .summary { grid-column: 1; grid-row: 1; }
+    .solo .history { grid-column: 1; grid-row: 2; }
+    .solo .notes { grid-column: 2; grid-row: 1 / 3; }
     figure { height: 23rem; border-top-width: 1px; }
     figure:not(.matched) button { padding: 1rem; }
   }
