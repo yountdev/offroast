@@ -1,8 +1,9 @@
 import { demo, route } from "../lib/client";
+import { initBagRowTags } from "./bag-row-tags";
 
 export const SEARCH_DELAY = 300;
 const FOCUS_KEY = "history:search-focus";
-type Focus = { sent: string; value: string; start: number | null; end: number | null };
+type Focus = { sent: string; value: string; start: number | null; end: number | null; scrollY: number };
 
 type Go = (href: string, options: { history: "push" | "replace" }) => unknown;
 const reload: Go = (href, { history }) => (history === "replace" ? location.replace(href) : location.assign(href));
@@ -13,11 +14,51 @@ export function initHistoryPage(go: Go) {
 }
 
 export function initHistory(go: Go = reload) {
-  const currentSearch = demo ? (location.hash.split("?")[1] ?? "") : location.search.slice(1);
+  let currentSearch = demo ? (location.hash.split("?")[1] ?? "") : location.search.slice(1);
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  const events = new AbortController();
+  const { signal } = events;
+  let inFlight: AbortController | undefined;
+  let stopRowTags: (() => void) | undefined;
 
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
     const search = form.querySelector<HTMLInputElement>("input[type='search']");
+    const sheet = form.querySelector<HTMLElement>("[data-filter-sheet]");
+    const closeSheet = () => {
+      if (sheet?.matches(":popover-open")) sheet.hidePopover();
+    };
+    const desktop = typeof matchMedia === "function" ? matchMedia("(min-width: 40rem)") : null;
+    if (desktop && sheet) {
+      desktop.addEventListener(
+        "change",
+        (event) => {
+          if (event.matches) closeSheet();
+        },
+        { signal },
+      );
+    }
+    sheet?.addEventListener(
+      "click",
+      (event) => {
+        if ((event.target as Element | null)?.closest("a")) closeSheet();
+      },
+      { signal },
+    );
+
+    const moreToggle = form.querySelector<HTMLButtonElement>("[data-more-filters]");
+    const morePanel = form.querySelector<HTMLElement>("[data-more-panel]");
+    if (moreToggle && morePanel) {
+      moreToggle.addEventListener(
+        "click",
+        () => {
+          const open = moreToggle.getAttribute("aria-expanded") === "true";
+          moreToggle.setAttribute("aria-expanded", String(!open));
+          morePanel.classList.toggle("sm:hidden", open);
+        },
+        { signal },
+      );
+    }
+
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = () => {
       if (timer === undefined) return;
@@ -37,8 +78,55 @@ export function initHistory(go: Go = reload) {
     };
     const remember = (sent: string) => {
       if (!search || document.activeElement !== search) return;
-      const focus: Focus = { sent, value: search.value, start: search.selectionStart, end: search.selectionEnd };
+      const focus: Focus = {
+        sent,
+        value: search.value,
+        start: search.selectionStart,
+        end: search.selectionEnd,
+        scrollY: window.scrollY,
+      };
       sessionStorage.setItem(FOCUS_KEY, JSON.stringify(focus));
+    };
+    const liveSwap = async (target: string, next: string) => {
+      inFlight?.abort();
+      const controller = new AbortController();
+      inFlight = controller;
+      try {
+        const res = await fetch(target, { headers: { Accept: "text/html" }, signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (!res.ok || res.redirected) {
+          remember(new URLSearchParams(next).get("q") ?? "");
+          go(target, { history: "replace" });
+          return;
+        }
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        if (controller.signal.aborted) return;
+        const nextResults = doc.querySelector("[data-history-results]");
+        const curResults = document.querySelector("[data-history-results]");
+        if (!nextResults || !curResults) {
+          remember(new URLSearchParams(next).get("q") ?? "");
+          go(target, { history: "replace" });
+          return;
+        }
+        stopRowTags?.();
+        curResults.replaceWith(nextResults);
+        const nextCount = doc.querySelector("[data-history-count]");
+        const curCount = document.querySelector("[data-history-count]");
+        if (nextCount && curCount) curCount.replaceWith(nextCount);
+        const nextClear = doc.querySelector("[data-clear-all-slot]");
+        const curClear = form.querySelector("[data-clear-all-slot]");
+        if (nextClear && curClear) curClear.replaceWith(nextClear);
+        const nextHref = doc.querySelector<HTMLAnchorElement>("[data-clear-filters]")?.getAttribute("href");
+        const curSheetClear = form.querySelector<HTMLAnchorElement>("[data-clear-filters]");
+        if (nextHref && curSheetClear) curSheetClear.setAttribute("href", nextHref);
+        stopRowTags = document.querySelector("[data-bag-table]") ? initBagRowTags() : undefined;
+        currentSearch = next;
+        history.replaceState(history.state, "", target);
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        remember(new URLSearchParams(next).get("q") ?? "");
+        go(target, { history: "replace" });
+      }
     };
     const submit = (typed = false) => {
       cancel();
@@ -50,37 +138,63 @@ export function initHistory(go: Go = reload) {
       params.delete("page");
       const next = params.toString();
       if (next === currentSearch) return;
-      if (typed) remember(params.get("q") ?? "");
-      else sessionStorage.removeItem(FOCUS_KEY);
       const target = route("/all" + (next ? "?" + next : ""));
+      if (typed && !demo && document.querySelector("[data-history-results]")) {
+        void liveSwap(target, next);
+        return;
+      }
+      if (typed) remember(params.get("q") ?? "");
+      else {
+        sessionStorage.removeItem(FOCUS_KEY);
+        closeSheet();
+      }
       // Typing replaces the entry so Back skips each partial query
       go(target, { history: typed ? "replace" : "push" });
     };
-    form.addEventListener("change", (event) => {
-      if ((event.target as HTMLElement).tagName === "SELECT") submit();
-    });
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      submit();
-    });
+    form.addEventListener(
+      "change",
+      (event) => {
+        if ((event.target as HTMLElement).tagName === "SELECT") submit();
+      },
+      { signal },
+    );
+    form.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+        submit();
+      },
+      { signal },
+    );
     if (!search) return;
-    search.addEventListener("input", () => {
-      cancel();
-      const pending = sessionStorage.getItem(FOCUS_KEY);
-      if (pending) remember((JSON.parse(pending) as Focus).sent);
-      schedule();
-    });
-    search.addEventListener("search", () => {
-      if (!search.value.trim()) submit(document.activeElement === search);
-    });
+    search.addEventListener(
+      "input",
+      () => {
+        cancel();
+        const pending = sessionStorage.getItem(FOCUS_KEY);
+        if (pending) remember((JSON.parse(pending) as Focus).sent);
+        schedule();
+      },
+      { signal },
+    );
+    search.addEventListener(
+      "search",
+      () => {
+        if (!search.value.trim()) submit(document.activeElement === search);
+      },
+      { signal },
+    );
 
     const saved = sessionStorage.getItem(FOCUS_KEY);
     sessionStorage.removeItem(FOCUS_KEY);
     if (!saved) return;
     try {
-      const { sent, value, start, end } = JSON.parse(saved) as Focus;
+      const { sent, value, start, end, scrollY } = JSON.parse(saved) as Focus;
       if (sent !== (new URLSearchParams(currentSearch).get("q") ?? "")) return;
       const typedAhead = value !== search.value;
+      if (typeof scrollY === "number" && window.scrollY !== scrollY) {
+        window.scrollTo({ top: scrollY, behavior: "instant" });
+      }
       search.value = value;
       search.focus({ preventScroll: true });
       if (start !== null && end !== null) search.setSelectionRange(start, end);
@@ -89,6 +203,9 @@ export function initHistory(go: Go = reload) {
   });
 
   return () => {
+    events.abort();
+    inFlight?.abort();
+    stopRowTags?.();
     for (const id of timers) clearTimeout(id);
     timers.clear();
   };
