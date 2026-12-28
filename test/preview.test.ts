@@ -160,7 +160,7 @@ const LEFT_OFF = ["account", "auth"];
 test("every group of actions works for the sample member, or is left off on purpose", async () => {
   setUp(true, { PREVIEW: "1" });
   const source = readFileSync("src/actions/index.ts", "utf8").split("export const server = {")[1]!;
-  const groups = [...source.matchAll(/^  (\w+)[,:]/gm)].map(([, name]) => name!);
+  const groups = [...source.matchAll(/^ {2}(\w+)[,:]/gm)].map(([, name]) => name!);
   expect(groups.filter((name) => !LEFT_OFF.includes(name)).sort()).toEqual(Object.keys(definitions).sort());
   for (const [group, actions] of Object.entries(definitions)) {
     for (const name of Object.keys(actions)) {
@@ -401,7 +401,7 @@ test("only the preview workflow builds a preview", () => {
 
 test("preview jobs only run for pull requests with the preview label", () => {
   for (const name of ["preview", "preview-cleanup"]) {
-    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^    if: .*/gm) ?? [];
+    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^ {4}if: .*/gm) ?? [];
     expect(conditions).toHaveLength(1);
     expect(conditions[0]).toContain("'preview'");
   }

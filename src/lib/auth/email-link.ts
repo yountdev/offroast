@@ -240,9 +240,10 @@ export async function sendMail(
   now = Date.now(),
 ) {
   // Members get their email even if it can't be counted.
-  const window = await countMemberEmail(env.DB, share, now).catch(
-    (err: Error) => (console.error("Email not counted", err.message), undefined),
-  );
+  const window = await countMemberEmail(env.DB, share, now).catch((err: Error) => {
+    console.error("Email not counted", err.message);
+    return undefined;
+  });
   if (window === null) throw new MailLimitError("The rest of the quota is for other members");
   try {
     await beforeEmail(env.DB, share, now);

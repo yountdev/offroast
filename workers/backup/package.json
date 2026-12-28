@@ -6,8 +6,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "build": "cf build",
-    "deploy": "cf deploy"
+    "build": "cf build"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",

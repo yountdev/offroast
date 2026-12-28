@@ -8,7 +8,7 @@ export type ContainerTarget = FocusContainer | null | undefined | (() => FocusCo
 
 function resolveElement(target: FocusTarget): HTMLElement | null {
   const el = typeof target === "function" ? target() : target;
-  return el && el.isConnected ? el : null;
+  return el?.isConnected ? el : null;
 }
 
 function resolveContainer(container: ContainerTarget): FocusContainer | null {

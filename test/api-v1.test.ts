@@ -11,7 +11,7 @@ import { localD1 } from "./helpers/d1";
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
 let token: string;
-let deferred: Promise<unknown>[] = [];
+const deferred: Promise<unknown>[] = [];
 const settle = () => Promise.all(deferred.splice(0));
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
