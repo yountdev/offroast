@@ -120,12 +120,12 @@
           {#if imgSrc && imgStatus !== "failed"}
             <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={edge !== null} style:background-color={edge}>
               <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
-                <img src={imgSrc} alt={title} class="bag-photo" {@attach watchImage} />
+                <img src={imgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
               </button>
             </figure>
             <dialog bind:this={viewer} aria-label={title} class="m-auto max-h-[94dvh] max-w-[94vw] rounded-md bg-transparent backdrop:bg-black/70">
               <button type="button" aria-label="Close photo" class="block cursor-zoom-out" onclick={() => viewer.close()}>
-                <img src={imgSrc} alt={title} class="max-h-[94dvh] max-w-[94vw] rounded-md" />
+                <img src={imgSrc} alt={title} loading="lazy" decoding="async" class="max-h-[94dvh] max-w-[94vw] rounded-md" />
               </button>
             </dialog>
           {/if}

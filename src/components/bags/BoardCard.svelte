@@ -4,7 +4,7 @@
   import Icon from "../Icon.svelte";
   import { dosesSince } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
-  import { CAFFEINE_LABEL, caffeineSummary, formatDate } from "../../lib/ui";
+  import { bagImageSrc, CAFFEINE_LABEL, caffeineSummary, formatDate } from "../../lib/ui";
   import BagMenuButton from "./BagMenuButton.svelte";
   import BagMenu from "./BagMenu.svelte";
   import RestRuler from "./RestRuler.svelte";
@@ -52,6 +52,7 @@
       draggable="false"
       class="min-w-0 text-ui leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-md"
       href={route(`/bags/${bag.id}`)}
+      data-bag-image={bagImageSrc(bag) ?? undefined}
     >
       {title}
     </a>

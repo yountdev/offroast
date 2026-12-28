@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { env, waitUntil } from "cloudflare:workers";
+import { etagMatches } from "../../../../lib/bag-image-cache";
 import { readForm } from "../../../../lib/body";
 import { DbError } from "../../../../lib/db/errors";
 import { beforeBagWriteStatements, checkBeforeWrite, type WritePreflightResult } from "../../../../lib/limits";
@@ -9,20 +10,23 @@ import { imageBytesUsedQuery, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes 
 const FORM_BYTES = 16 * 1024;
 const tooBig = () => new Response("Image must be under 5 MB.", { status: 413 });
 
-export const GET: APIRoute = async ({ params, locals }) => {
+export const GET: APIRoute = async ({ params, request, locals }) => {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) return new Response("Not found", { status: 404 });
 
   const obj = await readBagImage(env.BACKUPS, env.DB, locals.session!.userId, id);
   if (!obj) return new Response("Not found", { status: 404 });
 
-  return new Response(obj.body, {
-    headers: {
-      "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg",
-      "Cache-Control": "private, max-age=31536000, immutable",
-      ETag: obj.httpEtag,
-    },
-  });
+  const headers = {
+    "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg",
+    "Cache-Control": "private, max-age=31536000, immutable",
+    ETag: obj.httpEtag,
+  };
+  if (etagMatches(request.headers.get("If-None-Match"), obj.httpEtag)) {
+    await obj.body?.cancel?.().catch(() => {});
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(obj.body, { headers });
 };
 
 export const POST: APIRoute = async ({ params, request, locals }) => {

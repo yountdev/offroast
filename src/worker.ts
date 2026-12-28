@@ -13,6 +13,7 @@ import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
 import { notifyOperator } from "./lib/notify";
 import { checkOffsite } from "./lib/offsite-check";
+import { serveBagImageFast } from "./lib/bag-image-cache";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
@@ -77,6 +78,8 @@ export default {
         return appleAppSiteAssociation(env.APPLE_APP_IDS);
       }
       if (inMaintenance(env)) return maintenanceResponse(request);
+      const fastImage = await serveBagImageFast(request, env, ctx);
+      if (fastImage) return fastImage;
       return await withPageCache(request, env, ctx, async () =>
         withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
       );
