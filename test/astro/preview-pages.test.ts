@@ -5,7 +5,10 @@ import type { PreviewState } from "../../src/lib/preview";
 
 // A database that says sign-ups are closed, so a page that uses the preview's answer looks different.
 vi.mock("cloudflare:workers", () => ({
-  env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } },
+  env: {
+    DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) },
+    VERIFY_LIMITER: { limit: async () => ({ success: true }) },
+  },
 }));
 
 const preview: PreviewState = { signups: "open", paused: false, emailLink: "code", newAccount: false };
