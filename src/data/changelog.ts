@@ -36,6 +36,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       { lead: "Undo a deletion", body: "If you delete a bag by mistake, select Undo to bring it back." },
       { lead: "Search from any Help topic", body: "On your phone, use the topic menu to jump to another guide." },
     ],
+    improvements: [
+      "Off Roast shows an offline screen with a retry link when your connection drops, and the demo keeps working offline after your first visit.",
+    ],
   },
   {
     id: "2026-12-27",
