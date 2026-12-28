@@ -11,6 +11,9 @@ struct OptionListView: View {
     @State private var query = ""
     @State private var errorMessage: String?
     @State private var undo: MergeUndo?
+    @AppStorage("notesByFamily") private var groupsByFamily = true
+    /// Groups opened or closed by hand. Cleared by each new search, so its matches show.
+    @State private var expanded: [String: Bool] = [:]
 
     private var matches: [ListOption] {
         let all = options ?? []
@@ -33,27 +36,15 @@ struct OptionListView: View {
                             Text("Nothing here yet. Names are added from a bag.")
                                 .foregroundStyle(Color.inkMuted)
                         }
-                        ForEach(matches) { option in
-                            NavigationLink {
-                                OptionEditView(list: list, option: option, others: options.filter { $0.id != option.id }, restEnabled: restEnabled) { merged in
-                                    if let merged { undo = merged }
-                                    await load()
-                                }
-                            } label: {
-                                LabeledContent {
-                                    if option.bags == 0 {
-                                        Text("Unused")
-                                    } else {
-                                        Text("^[\(option.bags) bag](inflect: true)")
-                                    }
-                                } label: {
-                                    if list == .tastingNotes {
-                                        NoteChip(tag: Tag(id: option.id, name: option.name, family: option.family))
-                                    } else {
-                                        Text(option.name)
-                                    }
-                                }
+                        if list == .tastingNotes, !options.isEmpty {
+                            Toggle("Group by Family", isOn: $groupsByFamily)
+                        }
+                        if list == .tastingNotes, groupsByFamily {
+                            ForEach(families, id: \.family) { group in
+                                familyGroup(group.family, group.options)
                             }
+                        } else {
+                            ForEach(matches) { row($0) }
                         }
                     } else if errorMessage == nil {
                         ProgressView().frame(maxWidth: .infinity)
@@ -72,6 +63,62 @@ struct OptionListView: View {
         .navigationTitle(Text(list.title))
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .onChange(of: query) { expanded = [:] }
+    }
+
+    private func row(_ option: ListOption) -> some View {
+        NavigationLink {
+            OptionEditView(list: list, option: option, others: (options ?? []).filter { $0.id != option.id }, restEnabled: restEnabled) { merged in
+                if let merged { undo = merged }
+                await load()
+            }
+        } label: {
+            LabeledContent {
+                if option.bags == 0 {
+                    Text("Unused")
+                } else {
+                    Text("^[\(option.bags) bag](inflect: true)")
+                }
+            } label: {
+                if list == .tastingNotes {
+                    NoteChip(tag: Tag(id: option.id, name: option.name, family: option.family))
+                } else {
+                    Text(option.name)
+                }
+            }
+        }
+    }
+
+    /// The matches under their families in the website's order, with those in no family last.
+    private var families: [(family: NoteFamily?, options: [ListOption])] {
+        let groups = Dictionary(grouping: matches) { $0.family.flatMap(NoteFamily.init) }
+        return (NoteFamily.allCases.map(Optional.some) + [nil]).compactMap { family in
+            groups[family].map { (family, $0) }
+        }
+    }
+
+    private func familyGroup(_ family: NoteFamily?, _ options: [ListOption]) -> some View {
+        let key = family?.rawValue ?? "none"
+        let isExpanded = Binding(
+            get: { expanded[key] ?? (family == nil || !query.isEmpty) },
+            set: { expanded[key] = $0 }
+        )
+        return DisclosureGroup(isExpanded: isExpanded) {
+            ForEach(options) { row($0) }
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Tag(id: 0, name: "", family: family?.rawValue).tone?.foreground ?? Color.inkMuted)
+                    .frame(width: 10, height: 10)
+                    .accessibilityHidden(true)
+                Text(family?.title ?? "No Family")
+                    .brandFont(.body, weight: .semibold)
+                Text(options.count, format: .number)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.inkMuted)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private func load() async {
