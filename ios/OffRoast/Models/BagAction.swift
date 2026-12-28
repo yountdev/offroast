@@ -43,12 +43,12 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
     /// Said after the action, with an undo when it can be reversed cleanly.
     func confirmation(for bag: Bag) -> String {
         switch self {
-        case .open: String(localized: "Opened \(bag.title)")
-        case .freeze: String(localized: "Froze \(bag.title)")
-        case .thaw: String(localized: "Thawed \(bag.title)")
-        case .finish: String(localized: "Finished \(bag.title)")
-        case .putBack: String(localized: "Reopened \(bag.title)")
-        case .delete: String(localized: "Deleted \(bag.title)")
+        case .open: String(localized: "Opened \(bag.fullTitle)")
+        case .freeze: String(localized: "Froze \(bag.fullTitle)")
+        case .thaw: String(localized: "Thawed \(bag.fullTitle)")
+        case .finish: String(localized: "Finished \(bag.fullTitle)")
+        case .putBack: String(localized: "Reopened \(bag.fullTitle)")
+        case .delete: String(localized: "Deleted \(bag.fullTitle)")
         }
     }
 

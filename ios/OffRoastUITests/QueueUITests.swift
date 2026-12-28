@@ -24,7 +24,7 @@ final class QueueUITests: XCTestCase {
 
         card.tap()
         app.buttons["primary-action"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Opened \(title)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.message("Opened", title).waitForExistence(timeout: 5))
         app.buttons["Undo"].tap()
     }
 
@@ -37,7 +37,7 @@ final class QueueUITests: XCTestCase {
 
         card.tap()
         app.buttons["primary-action"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Thawed \(title)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.message("Thawed", title).waitForExistence(timeout: 5))
         app.buttons["Undo"].tap()
         app.navigationBars.buttons.firstMatch.tap()
         let refrozen = app.buttons.matching(NSPredicate(format: "identifier == 'up-next' AND label CONTAINS %@", title)).firstMatch

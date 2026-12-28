@@ -25,7 +25,7 @@ final class BagActionsUITests: XCTestCase {
 
         row.swipeRight()
         app.buttons["action-open"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Opened \(title)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.message("Opened", title).waitForExistence(timeout: 5))
         attach("after open")
 
         app.buttons["Undo"].tap()
@@ -46,11 +46,11 @@ final class BagActionsUITests: XCTestCase {
         attach("open detail")
         finish.tap()
         XCTAssertTrue(app.buttons["Reopen"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Finished \(title)"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.message("Finished", title).waitForExistence(timeout: 3))
         attach("finished detail")
 
         app.buttons["Reopen"].tap()
-        XCTAssertTrue(app.staticTexts["Reopened \(title)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.message("Reopened", title).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[title].exists)
     }

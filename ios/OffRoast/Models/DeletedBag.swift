@@ -15,6 +15,11 @@ nonisolated struct DeletedBag: Codable, Identifiable, Hashable, Sendable {
         return details.isEmpty ? String(localized: "Untitled Bag") : details
     }
 
+    var fullTitle: String {
+        if let name, !name.isEmpty { return Bag.prefixing(name, roaster: roaster) }
+        return title
+    }
+
     var details: String {
         [roaster, origin].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
     }

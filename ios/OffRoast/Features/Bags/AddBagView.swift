@@ -164,7 +164,7 @@ struct AddBagView: View {
                 // Later bags join the order this one started or joined.
                 order = OrderDraft(orderID: bag.orderId)
                 blankOrder = order
-                added.append(bag.title)
+                added.append(bag.fullTitle)
                 await loadNames()
             } catch {
                 self.error = error.localizedDescription

@@ -87,7 +87,7 @@ struct RecentlyDeletedView: View {
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .disabled(restoring.contains(bag.id))
-            .accessibilityLabel("Restore \(bag.title)")
+            .accessibilityLabel("Restore \(bag.fullTitle)")
         }
         .accessibilityElement(children: .contain)
         .swipeActions(edge: .trailing) {
@@ -114,7 +114,7 @@ struct RecentlyDeletedView: View {
             do throws(APIError) {
                 try await session.client.restoreBag(bag.id)
                 bags.removeAll { $0.id == bag.id }
-                AccessibilityNotification.Announcement(String(localized: "Restored \(bag.title)")).post()
+                AccessibilityNotification.Announcement(String(localized: "Restored \(bag.fullTitle)")).post()
                 try? await store.sync(using: session.client)
             } catch {
                 self.error = error.localizedDescription

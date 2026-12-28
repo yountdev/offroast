@@ -18,3 +18,10 @@ extension XCUIApplication {
         if tab.waitForExistence(timeout: 10) { tab.tap() }
     }
 }
+
+extension XCUIApplication {
+    /// An undo banner's text, which may name the roaster between the verb and the bag.
+    func message(_ verb: String, _ title: String) -> XCUIElement {
+        staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "\(verb) ", title)).firstMatch
+    }
+}

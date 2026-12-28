@@ -82,6 +82,18 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
         return roaster?.name ?? String(localized: "Untitled bag")
     }
 
+    /// The title with its roaster, for messages that don't show the roaster separately.
+    var fullTitle: String { Self.prefixing(title, roaster: roaster?.name) }
+
+    /// The website's `bagFullTitle`.
+    static func prefixing(_ title: String, roaster: String?) -> String {
+        guard let roaster = roaster?.trimmingCharacters(in: .whitespacesAndNewlines), !roaster.isEmpty else { return title }
+        let lowerTitle = title.localizedLowercase
+        let lowerRoaster = roaster.localizedLowercase
+        if lowerTitle == lowerRoaster || lowerTitle.hasPrefix(lowerRoaster + " ") { return title }
+        return "\(roaster) \(title)"
+    }
+
     var isOnHand: Bool { state != .empty }
 }
 

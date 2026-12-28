@@ -60,7 +60,7 @@ private struct BagActionHandling: ViewModifier {
             ))
             // An alert, not an action sheet: a swipe or menu leaves nothing on screen for a sheet to point at.
             .alert(
-                "Delete \(pendingDelete?.title ?? "")?",
+                "Delete \(pendingDelete?.fullTitle ?? "")?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 presenting: pendingDelete
             ) { bag in
