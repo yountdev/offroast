@@ -79,13 +79,15 @@ test("a deleted bag comes back exactly as it was, even after its roaster and tag
   });
   const before = await getBag(db(), OWNER_ID, id, TODAY);
 
-  await deleteBag(db(), OWNER_ID, id);
+  const deletedId = await deleteBag(db(), OWNER_ID, id);
   await expect(getBag(db(), OWNER_ID, id, TODAY)).rejects.toThrow("not found");
-  expect(await listDeletedBags(db(), OWNER_ID)).toMatchObject([{ name: "Lot 1", roaster: "Sey", origin: "Peru" }]);
+  const deletedList = await listDeletedBags(db(), OWNER_ID);
+  expect(deletedList).toMatchObject([{ id: deletedId, name: "Lot 1", roaster: "Sey", origin: "Peru" }]);
+  expect(deletedId).toBeGreaterThan(0);
   await deleteOption(db(), OWNER_ID, { table: "roasters", id: before.roaster!.id });
   await deleteOption(db(), OWNER_ID, { table: "tags", id: before.tasting_notes[0].id });
 
-  const [trashed] = await listDeletedBags(db(), OWNER_ID);
+  const [trashed] = deletedList;
   await restoreBag(db(), OWNER_ID, trashed.id);
   expect(plain(await getBag(db(), OWNER_ID, id, TODAY))).toEqual(plain(before));
   expect(await listDeletedBags(db(), OWNER_ID)).toEqual([]);
@@ -95,6 +97,13 @@ test("a deleted bag comes back exactly as it was, even after its roaster and tag
     ),
   ).toEqual([]);
   await expect(restoreBag(db(), OWNER_ID, trashed.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+  // Action definition returns { ok: true, deletedId } and restore by deletedId recovers the bag.
+  const delRes = await definitions.bags.delete.handler({ id }, ctx());
+  expect(delRes).toEqual({ ok: true, deletedId: expect.any(Number) });
+  expect(delRes.deletedId).toBeGreaterThan(0);
+  await definitions.bags.restore.handler({ id: delRes.deletedId }, ctx());
+  expect(plain(await getBag(db(), OWNER_ID, id, TODAY))).toEqual(plain(before));
 });
 
 test("restoring works when a newer bag took the old id", async () => {

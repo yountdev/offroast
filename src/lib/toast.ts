@@ -13,9 +13,11 @@ type UndoState = { state: "sealed" | "open" | "empty" } & UndoDates;
 export type UndoSpec =
   | ({ type: "state"; id: number; doses?: boolean } & UndoState)
   | { type: "thaw"; id: number }
-  | { type: "freeze"; id: number; doses?: boolean; restore?: UndoState };
+  | { type: "freeze"; id: number; doses?: boolean; restore?: UndoState }
+  | { type: "restore"; id: number };
 
 async function runUndo(undo: UndoSpec, today: string): Promise<{ error?: { message: string } }> {
+  if (undo.type === "restore") return actions.bags.restore({ id: undo.id });
   if (undo.type === "thaw") return actions.bags.thaw({ id: undo.id, today });
   if (undo.type === "state") {
     const { type: _, doses, ...patch } = undo;
@@ -177,7 +179,13 @@ export function showToast(
     opts.duration ?? (opts.error ? 6500 : opts.undo ? Number.POSITIVE_INFINITY : opts.link ? 6000 : 4500);
   const persistent = duration === Number.POSITIVE_INFINITY;
 
-  const id = opts.id ?? (opts.undo ? `bag-${opts.undo.id}` : parsed.dedupeId);
+  const id =
+    opts.id ??
+    (opts.undo
+      ? opts.undo.type === "restore"
+        ? `deleted-bag-${opts.undo.id}`
+        : `bag-${opts.undo.id}`
+      : parsed.dedupeId);
 
   let className: string | undefined;
   let finalDescription = description;
