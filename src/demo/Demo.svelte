@@ -230,6 +230,8 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
+          // Preload the Queue loader so reloading /demo offline works after a single online visit.
+          void import("../views/Queue").catch(() => {});
           return;
         }
         return render();
