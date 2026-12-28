@@ -68,3 +68,24 @@ Check these read-only logs before they roll off:
   3. What you have already done (signed everyone out, rotated keys, patched the cause).
   4. What they should do (review passkeys and recent sign-in activity in Settings > Account, watch for phishing).
   5. How to reach you (`privacy@offroast.app`).
+
+## Roll back a bad deploy
+
+Use this when a deploy breaks the site but no data was exposed. It brings back the previous code only. Migrations stay applied, so first check that the old code works with any the bad deploy ran (its summary has the D1 bookmark from before them).
+
+1. Find the version that was live before. The newest deployment is first:
+
+   ```sh
+   cf workers deployments list --worker offroast
+   ```
+
+2. Send all traffic to it. Try it with `--dry-run` first:
+
+   ```sh
+   cf workers deployments create --worker offroast --strategy percentage --versions '[{"version_id":"<VERSION_ID>","percentage":100}]'
+   ```
+
+3. Do the same for `offroast-backup` if its code changed too.
+4. Revert the bad pull request, merge, then run the Deploy workflow. If it stops because the Worker was changed outside CI, check that the rollback is the only difference and run it again with `-f force=true`.
+
+If a migration damaged data, turn on maintenance mode and follow [docs/restore.md](restore.md) instead.

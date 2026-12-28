@@ -32,7 +32,6 @@ jobs:
     timeout-minutes: 15
     environment: production
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
       # The production D1 database. `cf d1` commands take an ID and act on the remote database, so every one below names this.
       D1_DATABASE_ID: d4af1d30-737e-4cf4-a1a3-01da4fb19bf8
     steps:
@@ -77,6 +76,8 @@ jobs:
       - name: Build backup worker
         run: npm run build --prefix workers/backup
       - name: Check the D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
         run: |
           npx cf d1 get "$D1_DATABASE_ID" > database.json
           node -e '
@@ -109,7 +110,17 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
           '
+      # Uploads without going live. It stops here if a Worker was changed outside CI, before any migration runs.
+      - name: Upload both Workers
+        if: ${{ !inputs.force }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx cf workers versions create --prebuilt
+          cd workers/backup && npx cf workers versions create --prebuilt
       - name: Record a D1 restore point
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
         run: |
           npx cf d1 time-travel get-bookmark "$D1_DATABASE_ID" > bookmark.json
           node -e '
@@ -130,7 +141,20 @@ jobs:
             if (!email || !sql.includes("owner@example.com")) throw new Error("Could not fill in the owner address");
             fs.writeFileSync(file, sql.replaceAll("owner@example.com", () => email.replaceAll("\x27", "\x27\x27")));
           '
-      - run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
-      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
-      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
+      - name: Apply migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
+      - name: Deploy the site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
+      - name: Deploy the backup worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
         working-directory: workers/backup
+      - name: Check the live site
+        env:
+          SITE_URL: https://${{ secrets.APP_DOMAIN }}
+        run: node scripts/check-live-site.mjs

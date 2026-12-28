@@ -34,8 +34,8 @@ Leave public access off on both. Check them with `cf r2 buckets lifecycle get NA
 prefixes exactly as they are:** the bag photos share `offroast-backups`, and a rule without one would delete them. Put the new account's
 ID in `accountId` in both Worker configs, in `ACCOUNT_ID` in `workers/backup/cloudflare.config.ts` and in the deploy workflow.
 
-Then merge `MAINTENANCE` as `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`. Merging doesn't deploy, and the first
-deploy will start the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
+Then merge `MAINTENANCE` as `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`. Merging doesn't deploy. Run the
+first deploy with `gh workflow run deploy.yml --ref main -f force=true`, since there are no Workers to compare with yet. It starts the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
 "From a dump", along with "From the off-site copy".
 
 ## Restore the whole database

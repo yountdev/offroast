@@ -10,7 +10,7 @@ const run = promisify(execFile);
 const workflow = await readFile(".github/workflows/deploy.yml", "utf8");
 
 function extractD1CheckScript(): string {
-  const match = workflow.match(/- name: Check the D1 database[\s\S]*?node -e '\n([\s\S]*?)\n          '/);
+  const match = workflow.match(/- name: Check the D1 database[\s\S]*?node -e '\n([\s\S]*?)\n {10}'/);
   if (!match) throw new Error("Could not find inline node script in Check the D1 database step");
   return match[1];
 }
@@ -85,11 +85,16 @@ describe("deploy workflow", () => {
       "node scripts/check-live-build.mjs",
       "run: npm run build --prefix workers/backup",
       "name: Check the D1 database",
+      "name: Upload both Workers",
+      "npx cf workers versions create --prebuilt",
+      "cd workers/backup && npx cf workers versions create --prebuilt",
       "name: Record a D1 restore point",
       "name: Fill in the owner's address",
       'npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions syntax
       "run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}",
       "working-directory: workers/backup",
+      "run: node scripts/check-live-site.mjs",
     ];
 
     let previousIndex = -1;
@@ -104,6 +109,17 @@ describe("deploy workflow", () => {
     expect(prebuiltDeploys).toHaveLength(2);
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).not.toContain("continue-on-error: true");
+  });
+
+  it("gives Cloudflare tokens only to the steps that call Cloudflare", async () => {
+    for (const name of ["deploy", "preview", "preview-cleanup"]) {
+      const source = await readFile(`.github/workflows/${name}.yml`, "utf8");
+      const [setup, ...steps] = source.split(/^ {6}- /m);
+      expect(setup).not.toContain("secrets.");
+      const withToken = steps.filter((step) => step.includes("CLOUDFLARE_API_TOKEN: "));
+      expect(withToken).toEqual(steps.filter((step) => /npx cf (?!build)/.test(step)));
+      expect(withToken).not.toEqual([]);
+    }
   });
 
   it("verifies both prebuilt workers and writes both results to GITHUB_STEP_SUMMARY", async () => {
