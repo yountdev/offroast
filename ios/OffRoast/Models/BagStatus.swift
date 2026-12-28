@@ -25,18 +25,18 @@ nonisolated enum BagStatus {
         }
     }
 
-    /// The line under a bag in a list. An open bag past or near the end of its peak says so, since that's the one to finish.
+    /// The line under a bag in a list, only when it says more than the bag's section and days do. An open bag past
+    /// or near the end of its peak is the one to finish.
     static func listLine(for bag: Bag) -> String? {
         switch bag.state {
         case .open:
-            let summary = summary(for: bag)
             return switch RestQueue.upNextReason(for: bag)?.urgency {
-            case .fading: summary.map { String(localized: "\($0), past peak") } ?? String(localized: "Past peak")
-            case .peak: summary.map { String(localized: "\($0), late in peak") } ?? String(localized: "Late in peak")
-            case nil: summary
+            case .fading: String(localized: "Past peak")
+            case .peak: String(localized: "Late in peak")
+            case nil: nil
             }
         case .frozen:
-            return summary(for: bag)
+            return nil
         case .sealed:
             return RestQueue.upNextReason(for: bag)?.text
         case .empty:
