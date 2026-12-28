@@ -355,7 +355,7 @@ describe("UpNext live alert", () => {
     expect(alert.textContent).toBe("");
 
     const user = userEvent.setup();
-    const button = screen.getByRole("button", { name: "Open bag (Bukeye)" });
+    const button = screen.getByRole("button", { name: "Open bag (Sey Bukeye)" });
 
     // First failure
     await user.click(button);

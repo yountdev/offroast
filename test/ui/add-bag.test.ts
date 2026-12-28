@@ -365,6 +365,6 @@ describe("AddBag Save & add another refresh", () => {
     expect((screen.getByRole("combobox", { name: "Roaster" }) as HTMLInputElement).value).toBe("Existing Roaster");
     expect(screen.getByLabelText("Order")).toHaveProperty("value", "order:10");
     expect(canLeaveDemo()).toBe(true);
-    expect(screen.getByText("Resilient Bag. Ready for the next one")).toBeTruthy();
+    expect(screen.getByText("Existing Roaster Resilient Bag. Ready for the next one")).toBeTruthy();
   });
 });
