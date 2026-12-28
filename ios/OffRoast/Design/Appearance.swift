@@ -78,8 +78,7 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     /// Text, links, controls and the tab bar.
     var tint: Color {
         switch self {
-        // The website's rust accent.
-        case .brand: Color(light: 0x9A4A1F, dark: 0xE08A55)
+        case .brand: .brown
         case .red: .red
         case .orange: .orange
         case .yellow: .yellow
@@ -101,7 +100,6 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     /// Text on the fill. White is unreadable on the three palest system colors.
     var onFill: Color {
         switch self {
-        case .brand: Color(light: 0xFFFFFF, dark: 0x181715)
         case .yellow, .mint, .cyan: .black
         default: .white
         }

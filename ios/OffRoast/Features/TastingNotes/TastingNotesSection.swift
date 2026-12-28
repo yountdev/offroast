@@ -76,8 +76,8 @@ struct NoteChip: View {
 
     var body: some View {
         Text(tag.name)
-            .brandFont(isCompact ? .caption : .subheadline)
-            .padding(.horizontal, isCompact ? 6 : 10)
+            .brandFont(isCompact ? .footnote : .subheadline)
+            .padding(.horizontal, isCompact ? 8 : 10)
             .padding(.vertical, isCompact ? 2 : 5)
             // DESIGN.md chips are small rounded rectangles, not pills.
             .foregroundStyle(tag.tone?.foreground ?? Color.primary)

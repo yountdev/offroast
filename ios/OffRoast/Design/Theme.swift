@@ -25,7 +25,7 @@ struct Tone {
 }
 
 extension Color {
-    nonisolated init(light: UInt32, dark: UInt32) {
+    fileprivate init(light: UInt32, dark: UInt32) {
         self.init(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(

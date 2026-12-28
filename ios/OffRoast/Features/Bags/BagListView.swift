@@ -473,11 +473,11 @@ private struct NoteLine: View {
     }
 
     private func line(showing count: Int) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             ForEach(tags.prefix(count)) { NoteChip(tag: $0, isCompact: true).lineLimit(1) }
             if count < tags.count {
                 Text(verbatim: "+\(tags.count - count)")
-                    .brandFont(.caption, monospacedDigits: true)
+                    .brandFont(.footnote)
                     .foregroundStyle(Color.inkMuted)
                     .fixedSize()
             }
