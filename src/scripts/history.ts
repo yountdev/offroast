@@ -1,4 +1,5 @@
 import { demo, route } from "../lib/client";
+import { safeGetJson, safeRemoveItem, safeSetItem } from "../lib/storage";
 import { initBagRowTags } from "./bag-row-tags";
 
 export const SEARCH_DELAY = 300;
@@ -85,7 +86,7 @@ export function initHistory(go: Go = reload) {
         end: search.selectionEnd,
         scrollY: window.scrollY,
       };
-      sessionStorage.setItem(FOCUS_KEY, JSON.stringify(focus));
+      safeSetItem(FOCUS_KEY, JSON.stringify(focus));
     };
     const liveSwap = async (target: string, next: string) => {
       inFlight?.abort();
@@ -146,7 +147,7 @@ export function initHistory(go: Go = reload) {
       }
       if (typed) remember(params.get("q") ?? "");
       else {
-        sessionStorage.removeItem(FOCUS_KEY);
+        safeRemoveItem(FOCUS_KEY);
         closeSheet();
       }
       // Typing replaces the entry so Back skips each partial query
@@ -172,8 +173,8 @@ export function initHistory(go: Go = reload) {
       "input",
       () => {
         cancel();
-        const pending = sessionStorage.getItem(FOCUS_KEY);
-        if (pending) remember((JSON.parse(pending) as Focus).sent);
+        const pending = safeGetJson<Partial<Focus>>(FOCUS_KEY);
+        if (pending && typeof pending === "object" && typeof pending.sent === "string") remember(pending.sent);
         schedule();
       },
       { signal },
@@ -186,24 +187,23 @@ export function initHistory(go: Go = reload) {
       { signal },
     );
 
-    const saved = sessionStorage.getItem(FOCUS_KEY);
-    sessionStorage.removeItem(FOCUS_KEY);
-    if (!saved) {
+    const saved = safeGetJson<Partial<Focus>>(FOCUS_KEY);
+    safeRemoveItem(FOCUS_KEY);
+    if (!saved || typeof saved !== "object") {
       if (document.activeElement !== search) search.value = new URLSearchParams(currentSearch).get("q") ?? "";
       return;
     }
-    try {
-      const { sent, value, start, end, scrollY } = JSON.parse(saved) as Focus;
-      if (sent !== (new URLSearchParams(currentSearch).get("q") ?? "")) return;
-      const typedAhead = value !== search.value;
-      if (typeof scrollY === "number" && window.scrollY !== scrollY) {
-        window.scrollTo({ top: scrollY, behavior: "instant" });
-      }
-      search.value = value;
-      search.focus({ preventScroll: true });
-      if (start !== null && end !== null) search.setSelectionRange(start, end);
-      if (typedAhead) schedule();
-    } catch {}
+    const { sent, value, start, end, scrollY } = saved;
+    if (typeof sent !== "string" || typeof value !== "string") return;
+    if (sent !== (new URLSearchParams(currentSearch).get("q") ?? "")) return;
+    const typedAhead = value !== search.value;
+    if (typeof scrollY === "number" && window.scrollY !== scrollY) {
+      window.scrollTo({ top: scrollY, behavior: "instant" });
+    }
+    search.value = value;
+    search.focus({ preventScroll: true });
+    if (typeof start === "number" && typeof end === "number") search.setSelectionRange(start, end);
+    if (typedAhead) schedule();
   });
 
   return () => {

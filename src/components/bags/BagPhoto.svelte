@@ -109,6 +109,17 @@
     }
   }
 
+  const MAX_UPLOAD_ERROR_LENGTH = 200;
+  const UPLOAD_FAILED = "Upload failed.";
+
+  async function readUploadError(res: Response): Promise<string> {
+    const contentType = res.headers?.get?.("content-type")?.trim().toLowerCase() ?? "";
+    if (contentType && !contentType.startsWith("text/plain")) return UPLOAD_FAILED;
+    const text = (await res.text()).trim();
+    if (!text || /<[a-z!/][\s\S]*>/i.test(text) || text.length > MAX_UPLOAD_ERROR_LENGTH) return UPLOAD_FAILED;
+    return text;
+  }
+
   async function uploadPhoto(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const picked = input.files?.[0];
@@ -121,7 +132,7 @@
       form.set("file", file);
       const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
       if (!res.ok) {
-        error = (await res.text()) || "Upload failed.";
+        error = await readUploadError(res);
         return;
       }
       let nextKey: string | null = `upload-${bag.id}`;

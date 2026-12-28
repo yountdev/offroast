@@ -202,6 +202,79 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
     expect(screen.getByText("Upload photo")).toBeTruthy();
   });
 
+  it("BagPhoto falls back to a plain error message when upload returns HTTP 502 with HTML", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>", {
+        status: 502,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }),
+    );
+    const { container } = render(BagPhoto, { props: { bag: makeBag() } });
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2, 3])], "bag.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+
+    await fireEvent.change(input);
+
+    const alert = await screen.findByText("Upload failed.", { selector: '[role="alert"]:not([data-toast-live])' });
+    expect(alert.textContent).toBe("Upload failed.");
+    expect(alert.textContent).not.toContain("<html");
+  });
+
+  it("BagPhoto preserves short text/plain error messages like HTTP 413 size limit", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Image must be under 5 MB.", {
+        status: 413,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      }),
+    );
+    const { container } = render(BagPhoto, { props: { bag: makeBag() } });
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2, 3])], "bag.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+
+    await fireEvent.change(input);
+
+    const alert = await screen.findByText("Image must be under 5 MB.", {
+      selector: '[role="alert"]:not([data-toast-live])',
+    });
+    expect(alert.textContent).toBe("Image must be under 5 MB.");
+  });
+
+  it("BagPhoto rejects HTML markup even when Content-Type is text/plain and caps overly long messages", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response("x".repeat(250), {
+          status: 500,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      );
+    const { container } = render(BagPhoto, { props: { bag: makeBag() } });
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2, 3])], "bag.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+
+    await fireEvent.change(input);
+    expect(
+      (await screen.findByText("Upload failed.", { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe("Upload failed.");
+
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await fireEvent.change(input);
+    expect(
+      (await screen.findByText("Upload failed.", { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe("Upload failed.");
+  });
+
   it("BagPhoto resets pick and remove controls when actions reject", async () => {
     rawActions.bags.listImages = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     rawActions.bags.removeImage = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
