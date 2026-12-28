@@ -186,7 +186,7 @@ export async function pruneSessions(db: D1Database, now = Date.now()) {
   ]);
 }
 
-/** Signs the user out everywhere except the session they're using. */
+/** @internal Signs the user out everywhere except the session they're using. */
 export async function endOtherSessions(db: D1Database, userId: number, keep: string) {
   await db.batch([
     db

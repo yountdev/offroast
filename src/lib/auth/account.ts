@@ -18,7 +18,7 @@ import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit
 import { recordEvent, type SecurityEvent } from "./events";
 import { isNewAccount, mailShare, type MailAccount } from "./mail-share";
 import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "./purged";
-import { endOtherSessions, sessionLastUsed, type Session, type SessionKind } from "./sessions";
+import { sessionLastUsed, type Session, type SessionKind } from "./sessions";
 import { DAY, iso, MINUTE } from "./time";
 import {
   findUserByEmail,
@@ -195,19 +195,41 @@ export async function confirmEmailChange(env: MailEnv, session: Session, input: 
   if ((await sha256(normalizeCode(input))) !== row.code_hash)
     throw new DbError("BAD_REQUEST", "That code didn't match. Check it and try again.");
   const account = (await accountOf(db, session.userId))!;
-  const used = await db
-    .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL")
-    .bind(iso(now), row.token_hash)
-    .run();
-  if (used.meta.changes === 0) throw expired();
-  const moved = await db
-    .prepare(
-      "UPDATE users SET email = ?1, verified_at = ?2 WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM users WHERE email = ?1 AND id != ?3)",
-    )
-    .bind(row.email, iso(now), session.userId)
-    .run();
-  if (moved.meta.changes === 0) throw expired();
-  await endOtherSessions(db, session.userId, session.idHash);
+  const changedAt = iso(now);
+  const [moved, , , used] = await db.batch([
+    db
+      .prepare(
+        `UPDATE users SET email = ?1, verified_at = ?2
+          WHERE id = ?3
+            AND EXISTS (SELECT 1 FROM login_tokens WHERE token_hash = ?4 AND used_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM users WHERE email = ?1 AND id != ?3)`,
+      )
+      .bind(row.email, changedAt, session.userId, row.token_hash),
+    db
+      .prepare(
+        `DELETE FROM devices
+          WHERE session_hash IN (SELECT id_hash FROM sessions WHERE user_id = ?1 AND id_hash != ?2)
+            AND EXISTS (SELECT 1 FROM login_tokens WHERE token_hash = ?3 AND used_at IS NULL)
+            AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND email = ?4)`,
+      )
+      .bind(session.userId, session.idHash, row.token_hash, row.email),
+    db
+      .prepare(
+        `DELETE FROM sessions
+          WHERE user_id = ?1 AND id_hash != ?2
+            AND EXISTS (SELECT 1 FROM login_tokens WHERE token_hash = ?3 AND used_at IS NULL)
+            AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND email = ?4)`,
+      )
+      .bind(session.userId, session.idHash, row.token_hash, row.email),
+    db
+      .prepare(
+        `UPDATE login_tokens SET used_at = ?1
+          WHERE token_hash = ?2 AND used_at IS NULL
+            AND EXISTS (SELECT 1 FROM users WHERE id = ?3 AND email = ?4)`,
+      )
+      .bind(changedAt, row.token_hash, session.userId, row.email),
+  ]);
+  if (moved.meta.changes === 0 || used.meta.changes === 0) throw expired();
   await recordEvent(db, session.userId, "email_changed", null, now);
   return {
     email: row.email,

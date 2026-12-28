@@ -229,12 +229,132 @@ test("a failed send gives the same answer as a sent one", async () => {
   await expect((await requestEmailChange(failing, session, "new@example.com", T0))()).resolves.toBeUndefined();
 });
 
-test("an address taken after the code was sent can't be claimed twice", async () => {
+test("an address taken after the code was sent can't be claimed twice and leaves other sessions intact", async () => {
   const { session } = await signIn(OWNER_ID);
+  const other = await signIn(OWNER_ID, "iPad");
+  await db()
+    .prepare(
+      "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, '', '')",
+    )
+    .bind("dev-other", other.session.idHash)
+    .run();
   await (await requestEmailChange(env, session, "new@example.com", T0))();
   await db().prepare("UPDATE users SET email = 'new@example.com' WHERE id = ?").bind(OTHER).run();
-  await expect(confirmEmailChange(env, session, codeIn(sent[0]), T0)).rejects.toThrow();
+  await expect(confirmEmailChange(env, session, codeIn(sent[0]), T0)).rejects.toThrow("expired");
   expect((await findUserByEmail(db(), OWNER_EMAIL))?.id).toBe(OWNER_ID);
+  expect(await count("SELECT count(*) AS n FROM sessions WHERE id_hash = ?", other.session.idHash)).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM devices WHERE token = 'dev-other'")).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM security_events WHERE kind = 'email_changed'")).toBe(0);
+});
+
+test("confirmEmailChange rolls back users, login_tokens, devices, and sessions if db.batch fails", async () => {
+  const { session } = await signIn(OWNER_ID);
+  const other = await signIn(OWNER_ID, "iPad");
+  await db()
+    .prepare(
+      "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, '', '')",
+    )
+    .bind("dev-other", other.session.idHash)
+    .run();
+  await (await requestEmailChange(env, session, "new@example.com", T0))();
+  const code = codeIn(sent[0]);
+
+  await db()
+    .prepare(
+      `CREATE TRIGGER fail_email_change_batch
+         BEFORE UPDATE OF used_at ON login_tokens
+         BEGIN SELECT RAISE(ABORT, 'simulated batch failure'); END`,
+    )
+    .run();
+  try {
+    await expect(confirmEmailChange(env, session, code, T0)).rejects.toThrow("simulated batch failure");
+  } finally {
+    await db().prepare("DROP TRIGGER IF EXISTS fail_email_change_batch").run();
+  }
+
+  expect((await findUserByEmail(db(), OWNER_EMAIL))?.id).toBe(OWNER_ID);
+  expect(await findUserByEmail(db(), "new@example.com")).toBeNull();
+  expect(await count("SELECT count(*) AS n FROM login_tokens WHERE purpose = 'change_email' AND used_at IS NULL")).toBe(
+    1,
+  );
+  expect(await count("SELECT count(*) AS n FROM sessions WHERE id_hash = ?", other.session.idHash)).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM devices WHERE token = 'dev-other'")).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM security_events WHERE kind = 'email_changed'")).toBe(0);
+});
+
+test("a replayed or concurrently used email change code leaves other sessions and devices intact", async () => {
+  const { session } = await signIn(OWNER_ID);
+  const other = await signIn(OWNER_ID, "iPad");
+  await db()
+    .prepare(
+      "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, '', '')",
+    )
+    .bind("dev-other", other.session.idHash)
+    .run();
+  await (await requestEmailChange(env, session, "new@example.com", T0))();
+  const code = codeIn(sent[0]);
+
+  // Simulate another request marking the token used right before db.batch() executes.
+  const racingDb = new Proxy(db(), {
+    get(target, prop) {
+      if (prop === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          await target
+            .prepare("UPDATE login_tokens SET used_at = ? WHERE purpose = 'change_email'")
+            .bind(new Date(T0).toISOString())
+            .run();
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  await expect(confirmEmailChange({ ...env, DB: racingDb }, session, code, T0)).rejects.toThrow("expired");
+  expect((await findUserByEmail(db(), OWNER_EMAIL))?.id).toBe(OWNER_ID);
+  expect(await findUserByEmail(db(), "new@example.com")).toBeNull();
+  expect(await count("SELECT count(*) AS n FROM sessions WHERE id_hash = ?", other.session.idHash)).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM devices WHERE token = 'dev-other'")).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM security_events WHERE kind = 'email_changed'")).toBe(0);
+
+  // A subsequent replay also fails without touching sessions or devices.
+  await expect(confirmEmailChange(env, session, code, T0)).rejects.toThrow("expired");
+  expect(await count("SELECT count(*) AS n FROM sessions WHERE id_hash = ?", other.session.idHash)).toBe(1);
+  expect(await count("SELECT count(*) AS n FROM devices WHERE token = 'dev-other'")).toBe(1);
+});
+
+test("confirmEmailChange still returns email and notices when recordEvent fails", async () => {
+  const { session } = await signIn(OWNER_ID);
+  const other = await signIn(OWNER_ID, "iPad");
+  await (await requestEmailChange(env, session, "new@example.com", T0))();
+  const code = codeIn(sent[0]);
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  await db()
+    .prepare(
+      `CREATE TRIGGER fail_security_event
+         BEFORE INSERT ON security_events
+         BEGIN SELECT RAISE(ABORT, 'event log unavailable'); END`,
+    )
+    .run();
+  try {
+    const { email, notices } = await confirmEmailChange(env, session, code, T0);
+    expect(email).toBe("new@example.com");
+    await notices();
+  } finally {
+    await db().prepare("DROP TRIGGER IF EXISTS fail_security_event").run();
+    quiet.mockRestore();
+  }
+
+  expect((await findUserByEmail(db(), "new@example.com"))?.id).toBe(OWNER_ID);
+  expect(await count("SELECT count(*) AS n FROM sessions WHERE id_hash = ?", other.session.idHash)).toBe(0);
+  expect(
+    sent
+      .slice(1)
+      .map((m) => m.to)
+      .sort(),
+  ).toEqual(["new@example.com", OWNER_EMAIL].sort());
 });
 
 test("a link sent to the old address stops working after a change", async () => {
