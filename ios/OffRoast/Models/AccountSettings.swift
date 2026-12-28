@@ -19,6 +19,12 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
         set { agtronEnabled = newValue }
     }
 
+    /// The website's default is 2.
+    var roasterCutoff: Int {
+        get { otherThreshold ?? 2 }
+        set { otherThreshold = newValue }
+    }
+
     var showsRewind: Bool {
         get { rewindEnabled ?? true }
         set { rewindEnabled = newValue }
@@ -33,6 +39,7 @@ nonisolated struct AccountSettingsChange: Encodable, Sendable {
     var upNextEnabled: Bool?
     var showRoastLevel: Bool?
     var rewindEnabled: Bool?
+    var otherThreshold: Int?
     var coffeeNameEnabled: Bool?
     var priceTracking: Bool?
     var agtronEnabled: Bool?

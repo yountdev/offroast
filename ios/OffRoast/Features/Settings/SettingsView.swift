@@ -60,6 +60,19 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Link(destination: Self.issue("feature")) {
+                        SettingsLabel("Suggest a Feature", systemImage: "lightbulb")
+                    }
+                    .tint(.primary)
+                    Link(destination: Self.issue("bug")) {
+                        SettingsLabel("Report an Issue", systemImage: "ladybug")
+                    }
+                    .tint(.primary)
+                } footer: {
+                    SectionNote("Both open GitHub, where you'll need an account. Issues are public.")
+                }
+
+                Section {
                     Link(destination: APIClient.configuredBaseURL.appending(path: "help")) {
                         SettingsLabel("Help", systemImage: "questionmark.circle")
                     }
@@ -90,6 +103,14 @@ struct SettingsView: View {
         .warmBackground()
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.large)
+    }
+
+    /// The website's feedback links, with this app's version filled in on bug reports.
+    private static func issue(_ kind: String) -> URL {
+        var url = URLComponents(string: "https://github.com/yountdev/offroast/issues/new")!
+        url.queryItems = [URLQueryItem(name: "template", value: "\(kind).yml")]
+        if kind == "bug" { url.queryItems?.append(URLQueryItem(name: "version", value: "iOS \(version)")) }
+        return url.url!
     }
 
     private static var version: String {
@@ -191,6 +212,11 @@ private struct CoffeeSettingsView: View {
                     }
                 } else {
                     Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
+                }
+                let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
+                Stepper(value: cutoff, in: 0...100) {
+                    Text("Roasters Chart Cutoff: \(settings.roasterCutoff)")
+                    Text("Roasters with this many bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
                 }
                 Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
                     Text("Up Next")
