@@ -952,7 +952,7 @@
           <button
             type="button"
             aria-current={activeSection === s.key ? "location" : undefined}
-            class={`flex shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:gap-2 lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
+            class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
             onclick={() => jumpToSection(s.key)}
           >
             <span>{s.label}</span>
@@ -960,7 +960,7 @@
               <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
               <span class="sr-only">has an error</span>
             {:else if s.missing}
-              <span class="text-label font-normal text-muted" aria-hidden="true"><span class="mr-1 lg:hidden">·</span>Required</span>
+              <span class="text-label font-normal text-muted" aria-hidden="true">Required</span>
               <span class="sr-only">needs a required field</span>
             {:else if s.required}
               <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>

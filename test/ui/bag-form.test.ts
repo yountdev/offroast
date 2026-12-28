@@ -667,6 +667,7 @@ it("renders section navigation with jump links, required-field markers, and erro
   expect(navLabels).toEqual(["Bag", "Origin", "Coffee", "Roast & rest", "Order & price"]);
   const navButton = (name: string) => within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
   expect(navButton("Bag").textContent).toContain("Required");
+  expect(navButton("Bag").textContent).not.toContain("·");
   expect(navButton("Bag").textContent).toContain("needs a required field");
   expect(navButton("Bag").querySelector('[class*="border-[1.5px]"]')).toBeNull();
   expect(navButton("Origin").textContent?.trim()).toBe("Origin");
