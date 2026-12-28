@@ -61,6 +61,21 @@
       border-bottom: 1px solid var(--color-line);
     }
 
+    .demo-banner .made-up,
+    .demo-banner .privacy,
+    .demo-banner .about {
+      color: var(--color-muted);
+    }
+
+    .demo-banner .about:hover {
+      color: var(--color-ink);
+    }
+
+    .demo-banner .demo-actions button::before,
+    .demo-banner .about::before {
+      background: color-mix(in srgb, var(--color-ink) 30%, transparent);
+    }
+
     .demo-banner::selection,
     .demo-banner :global(*)::selection {
       background: color-mix(in srgb, var(--color-accent) 32%, var(--color-sunken));
@@ -106,7 +121,7 @@
     gap: 1rem;
     max-width: 76rem;
     margin-inline: auto;
-    padding-inline: 1rem;
+    padding-inline: 1.25rem;
     font-size: var(--text-ui);
     line-height: 1.4;
   }
@@ -200,6 +215,19 @@
     }
   }
 
+  .demo-bar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    margin-inline-start: auto;
+    padding-inline: 0.25rem;
+    cursor: pointer;
+    font-weight: 600;
+    text-underline-offset: 0.2em;
+  }
+
   .demo-actions button,
   .about {
     position: relative;
@@ -217,19 +245,6 @@
     height: 1rem;
     background: color-mix(in srgb, currentColor 30%, transparent);
     pointer-events: none;
-  }
-
-  .demo-bar button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
-    min-height: 2.75rem;
-    margin-inline-start: auto;
-    padding-inline: 0.25rem;
-    cursor: pointer;
-    font-weight: 600;
-    text-underline-offset: 0.2em;
   }
 
   .demo-actions button {
@@ -309,6 +324,20 @@
     .demo-actions button,
     .about {
       padding-inline-start: 0.65rem;
+    }
+
+    .demo-banner[data-has-added] .demo-actions {
+      gap: 0.5rem;
+      margin-inline-start: 0;
+    }
+
+    .demo-banner[data-has-added] .signup-action {
+      padding-inline: 0.625rem;
+    }
+
+    .demo-banner[data-has-added] .demo-actions button,
+    .demo-banner[data-has-added] .about {
+      padding-inline-start: 0.5rem;
     }
 
     .long {

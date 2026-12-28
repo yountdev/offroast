@@ -41,25 +41,10 @@ function parseToneBars(name: string): { light: string; dark: string } {
   return { light: lightBar.toLowerCase(), dark: darkBar.toLowerCase() };
 }
 
-function mixHex(fg: string, bg: string, fgWeight: number): string {
-  const parse = (hex: string) => {
-    const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
-    if (!m) throw new Error(`Invalid hex color: ${hex}`);
-    return m.slice(1).map((v) => parseInt(v, 16));
-  };
-  const [fr, fgC, fb] = parse(fg);
-  const [br, bgC, bb] = parse(bg);
-  const ch = (f: number, b: number) =>
-    Math.round(f * fgWeight + b * (1 - fgWeight))
-      .toString(16)
-      .padStart(2, "0");
-  return `#${ch(fr, br)}${ch(fgC, bgC)}${ch(fb, bb)}`;
-}
-
 describe("text contrast (WCAG 1.4.3)", () => {
   it("meets >= 4.5:1 contrast for dark-mode ink and muted banner copy on dark sunken surfaces", () => {
     expect(contrastRatio(dark.ink, dark.sunken)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(mixHex(dark.ink, dark.sunken, 0.8), dark.sunken)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark.muted, dark.sunken)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
