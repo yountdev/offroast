@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// When a bag was opened, frozen, thawed and finished, like the website's History. Tap an entry to correct it.
+/// When a bag was roasted, opened, frozen, thawed and finished, like the website's History. Tap an entry to correct it.
 struct BagHistorySection: View {
     let bag: Bag
     @State private var editing: HistoryEntry?
@@ -10,7 +10,10 @@ struct BagHistorySection: View {
         var entries = (bag.freezes ?? []).map(HistoryEntry.freeze)
         if bag.openedOn != nil || bag.state == .open || bag.state == .empty || frozenFromOpen { entries.append(.opened) }
         if bag.state == .empty { entries.append(.finished) }
-        return entries.sorted { sortKey($0) < sortKey($1) }
+        entries.sort { sortKey($0) < sortKey($1) }
+        // A roast date alone isn't a history: the top of the page already shows it.
+        if bag.roastDate != nil, !entries.isEmpty { entries.insert(.roasted, at: 0) }
+        return entries
     }
 
     var body: some View {
@@ -28,7 +31,13 @@ struct BagHistorySection: View {
             } header: {
                 SectionTitle(title: "History")
                     // On the header, not the Section: a Section hands its modifiers to every row.
-                    .sheet(item: $editing) { HistoryEditor(bag: bag, entry: $0) }
+                    .sheet(item: $editing) { entry in
+                        if entry == .roasted {
+                            EditBagView(bag: bag)
+                        } else {
+                            HistoryEditor(bag: bag, entry: entry)
+                        }
+                    }
             }
         }
     }
@@ -37,6 +46,8 @@ struct BagHistorySection: View {
         LabeledContent {
             VStack(alignment: .trailing, spacing: 2) {
                 switch entry {
+                case .roasted:
+                    Text(day(bag.roastDate) ?? "")
                 case .opened:
                     Text(day(bag.openedOn) ?? String(localized: "Add Date"))
                     if let rest = bag.restAtOpen { detail(String(localized: "\(BagStatus.days(rest)) rested")) }
@@ -76,6 +87,7 @@ struct BagHistorySection: View {
 
     private func sortKey(_ entry: HistoryEntry) -> String {
         switch entry {
+        case .roasted: bag.roastDate ?? ""
         case .opened: "\(bag.openedOn ?? "")0"
         case .freeze(let freeze): "\(freeze.startedOn)1"
         case .finished: "\(bag.emptiedOn ?? "9999-12-31")2"
@@ -84,12 +96,14 @@ struct BagHistorySection: View {
 }
 
 nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
+    case roasted
     case opened
     case freeze(Freeze)
     case finished
 
     var id: String {
         switch self {
+        case .roasted: "roasted"
         case .opened: "opened"
         case .freeze(let freeze): "freeze-\(freeze.id)"
         case .finished: "finished"
@@ -98,6 +112,7 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
 
     func title(for bag: Bag) -> String {
         switch self {
+        case .roasted: String(localized: "Roasted")
         case .opened: String(localized: "Opened")
         case .freeze(let freeze): freeze.mode == "doses" ? String(localized: "Froze Doses") : String(localized: "Froze")
         case .finished: String(localized: "Finished")
@@ -106,6 +121,7 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
 
     @MainActor var tone: Tone {
         switch self {
+        case .roasted: BagState.sealed.tone
         case .opened: BagState.open.tone
         case .freeze: BagState.frozen.tone
         case .finished: BagState.empty.tone
@@ -130,6 +146,7 @@ private struct HistoryEditor: View {
         self.bag = bag
         self.entry = entry
         let (from, to): (String?, String?) = switch entry {
+        case .roasted: (bag.roastDate, nil)
         case .opened: (bag.openedOn, nil)
         case .freeze(let freeze): (freeze.startedOn, freeze.endedOn)
         case .finished: (bag.emptiedOn, nil)
@@ -146,6 +163,8 @@ private struct HistoryEditor: View {
                 Group {
                     Section {
                         switch entry {
+                        case .roasted:
+                            EmptyView()
                         case .opened:
                             picker("Opened", $start, from: roasted, to: bag.emptiedOn.flatMap(LocalDate.parse) ?? .now)
                         case .freeze(let freeze):
@@ -198,6 +217,7 @@ private struct HistoryEditor: View {
 
     private func save() {
         switch entry {
+        case .roasted: break
         case .opened: patch(.openedOn, .string(LocalDate.string(from: start)))
         case .finished: patch(.emptiedOn, .string(LocalDate.string(from: start)))
         case .freeze(let freeze):
