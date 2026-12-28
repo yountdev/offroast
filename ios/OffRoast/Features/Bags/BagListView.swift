@@ -512,6 +512,8 @@ private extension View {
             .toolbar {
                 ToolbarItem(placement: .largeSubtitle) {
                     text.brandFont(.subheadline).foregroundStyle(Color.inkMuted)
+                        // The bar centers a custom view unless it fills the width.
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ToolbarItem(placement: .subtitle) {
                     text.brandFont(.caption).foregroundStyle(Color.inkMuted)
