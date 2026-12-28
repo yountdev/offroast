@@ -260,6 +260,59 @@ describe("referral links", () => {
   });
 });
 
+describe("trailing-slash redirects", () => {
+  it.each([
+    ["GET", "/demo/", "/demo"],
+    ["HEAD", "/demo/", "/demo"],
+    ["GET", "/demo//", "/demo"],
+    ["GET", "/help/", "/help"],
+    ["HEAD", "/help/", "/help"],
+    ["GET", "/help/freezing/", "/help/freezing"],
+    ["GET", "/help/?q=rest", "/help?q=rest"],
+    ["GET", "/changelog/", "/changelog"],
+    ["GET", "/privacy/", "/privacy"],
+    ["GET", "/terms/", "/terms"],
+    ["GET", "/login/", "/login"],
+    ["GET", "/signup/", "/signup"],
+    ["GET", "/r/reddit/", "/r/reddit"],
+  ])("redirects %s %s to %s with 301", async (method, path, expectedLocation) => {
+    const { next, response } = request(path, { method });
+    const res = await response;
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get("Location")).toBe(expectedLocation);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(next).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["GET", "/"],
+    ["HEAD", "/"],
+    ["POST", "/login/"],
+    ["POST", "/help/"],
+    ["GET", "/api/export/"],
+    ["GET", "/_actions/unknown/"],
+    ["GET", "/settings/"],
+  ])("does not 301-redirect %s %s", async (method, path) => {
+    const { response } = request(path, { method });
+    expect((await response).status).not.toBe(301);
+  });
+
+  it("does not redirect protocol-relative paths off-site", async () => {
+    const context = createContext({
+      request: new Request("https://offroast.example//evil.example/"),
+      defaultLocale: "",
+    });
+    const next = vi.fn(async () => new Response("Rendered"));
+    const res = (await onRequest(context, next))!;
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe("/login");
+    expect(next).not.toHaveBeenCalled();
+  });
+});
+
 describe("native API", () => {
   it("leaves /api/v1 to its own bearer check without reading the cookie", async () => {
     const { context, next, response } = request("/api/v1/bags", {

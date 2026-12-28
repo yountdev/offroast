@@ -1,6 +1,7 @@
 ---
 import PublicFooter from "../components/nav/PublicFooter.astro";
 import PublicHeader from "../components/nav/PublicHeader.astro";
+import type { StructuredDataGraph } from "../lib/structured-data";
 import AppRouter from "./AppRouter.astro";
 import Base from "./Base.astro";
 
@@ -10,12 +11,13 @@ interface Props {
   markdown?: string;
   counted?: boolean;
   open?: boolean;
+  structuredData?: StructuredDataGraph;
 }
 
-const { title, description, markdown, counted = true, open } = Astro.props;
+const { title, description, markdown, counted = true, open, structuredData } = Astro.props;
 ---
 
-<Base {title} {description} {markdown} page="public" {counted}>
+<Base {title} {description} {markdown} {structuredData} page="public" {counted}>
   <AppRouter slot="head" />
   <div class="flex min-h-dvh flex-col bg-bg font-ui">
     <PublicHeader {open} />

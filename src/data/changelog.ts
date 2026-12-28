@@ -39,6 +39,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     improvements: [
       "Select a bag photo to see it full size.",
       "The weight buttons on a bag now include the sizes you buy most.",
+      "Off Roast shows an offline screen with a retry link when your connection drops, and the demo keeps working offline after your first visit.",
     ],
   },
   {
