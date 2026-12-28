@@ -144,7 +144,7 @@ describe("composite user-bag indexes (0035_user_bag_indexes.sql)", () => {
   let d1: Awaited<ReturnType<typeof localD1>>;
 
   beforeAll(async () => {
-    d1 = await localD1();
+    d1 = await localD1({ isolated: true });
   }, 60_000);
 
   afterAll(() => d1?.dispose());

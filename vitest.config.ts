@@ -44,7 +44,14 @@ export default defineConfig({
   define,
   test: {
     projects: [
-      { test: { name: "server", include: ["test/*.test.ts"], environment: "node" } },
+      {
+        test: {
+          name: "server",
+          include: ["test/*.test.ts"],
+          environment: "node",
+          globalSetup: ["./test/helpers/d1-global-setup.ts"],
+        },
+      },
       {
         plugins: [svelte()],
         resolve: {

@@ -15,11 +15,7 @@ beforeAll(async () => {
   d1 = await localD1();
 }, 60_000);
 afterAll(() => d1?.dispose());
-beforeEach(async () => {
-  await d1.reset();
-  const existing = await d1.bucket.list();
-  if (existing.objects.length) await d1.bucket.delete(existing.objects.map((o) => o.key));
-});
+beforeEach(() => d1.reset());
 afterEach(() => {
   vi.unstubAllGlobals();
 });

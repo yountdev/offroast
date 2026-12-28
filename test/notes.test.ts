@@ -28,15 +28,17 @@ const ctx = () => ({ ...dataContext({ DB: d1.db, BACKUPS: d1.bucket }, OWNER_ID)
 
 beforeAll(async () => {
   d1 = await localD1();
+}, 60_000);
+afterAll(() => d1?.dispose());
+beforeEach(async () => {
+  await d1.reset();
   await db()
     .prepare(
       "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'new@example.com', X'07', '', '')",
     )
     .bind(NEW)
     .run();
-}, 60_000);
-afterAll(() => d1?.dispose());
-beforeEach(() => d1.reset());
+});
 
 const { bags, notes } = definitions;
 const make = (name = "Grinch 267") => bags.create.handler(bags.create.input.parse({ name, roaster: "H&S" }), ctx());

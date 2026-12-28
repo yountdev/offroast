@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, onTestFailed, test } from "vitest";
 import { definitions, type DataContext } from "../src/actions/definitions";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { deletePasskey, listPasskeys, renamePasskey } from "../src/lib/auth/passkeys";
@@ -55,12 +55,6 @@ beforeAll(async () => {
     ORIGIN: "https://coffee.example.com",
     RP_ID: "coffee.example.com",
   } as unknown as ApiEnv;
-  await d1.db
-    .prepare(
-      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
-    )
-    .bind(B)
-    .run();
 });
 afterAll(() => d1.dispose());
 
@@ -202,19 +196,61 @@ const ownedByA = async () =>
     ),
   );
 
+const MUTATING_ACTIONS = new Set(["pricing.createOrder", "pricing.createSubscription"]);
+const B_SETTINGS_ACTIONS = new Set([
+  "settings.update",
+  "settings.updateRest",
+  "settings.resetRest",
+  "settings.setRestEnabled",
+]);
+
 let a: Ids;
 let b: Ids;
 let before: Awaited<ReturnType<typeof ownedByA>>;
-beforeEach(async () => {
+let dirty: "full" | "b-settings" | "b-auth" | false = "full";
+
+async function resetAndSeed() {
   await d1.reset();
-  await d1.db.batch([
-    d1.db.prepare("DELETE FROM settings"),
-    d1.db.prepare("DELETE FROM passkeys"),
-    d1.db.prepare("DELETE FROM tombstones"),
-  ]);
+  await d1.db
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
+    )
+    .bind(B)
+    .run();
   a = await seed(OWNER_ID, SECRET);
   b = await seed(B, "Mine");
   before = await ownedByA();
+  dirty = false;
+}
+
+async function resetBSettings() {
+  await d1.db.batch([
+    d1.db.prepare("DELETE FROM settings WHERE user_id = ?").bind(B),
+    d1.db
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (?, 'price_tracking', '1'), (?, 'weekly_grams', '150')",
+      )
+      .bind(B, B),
+    d1.db.prepare("DELETE FROM tombstones WHERE user_id = ?").bind(B),
+  ]);
+  dirty = false;
+}
+
+async function resetBAuth() {
+  await d1.db.batch([
+    d1.db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(B),
+    d1.db.prepare("DELETE FROM auth_challenges WHERE user_id = ?").bind(B),
+  ]);
+  dirty = false;
+}
+
+beforeEach(async () => {
+  onTestFailed(() => {
+    dirty = "full";
+  });
+  if (dirty === "full") await resetAndSeed();
+  else if (dirty === "b-settings") await resetBSettings();
+  else if (dirty === "b-auth") await resetBAuth();
 });
 
 const MISSING = "NOT_FOUND";
@@ -348,6 +384,8 @@ describe("one user can't reach another's data", () => {
   });
 
   test.each(every)("%s", async (name) => {
+    if (MUTATING_ACTIONS.has(name)) dirty = "full";
+    else if (B_SETTINGS_ACTIONS.has(name)) dirty = "b-settings";
     const attempt = attempts[name]();
     if (Array.isArray(attempt))
       for (const input of attempt)
@@ -398,6 +436,7 @@ describe("one user can't reach another's data", () => {
   });
 
   test("the native API", async () => {
+    dirty = "b-auth";
     const { token } = await createBearerSession(d1.db, B, "email", null);
     const call = (method: string, path: string, body?: unknown) =>
       handleApi(
@@ -433,6 +472,7 @@ describe("one user can't reach another's data", () => {
   });
 
   test("a deleted row's tombstone only reaches its owner", async () => {
+    dirty = "full";
     await run(OWNER_ID, "bags.delete", { id: a.bag });
     await run(OWNER_ID, "settings.resetRest");
     expect((await changesSince(d1.db, OWNER_ID, null)).full).toBe(true);
@@ -464,6 +504,7 @@ describe("one user can't reach another's data", () => {
   });
 
   test("adding a passkey through the API needs a recent sign-in", async () => {
+    dirty = "b-auth";
     const env = {
       DB: d1.db,
       BACKUPS: d1.bucket,
@@ -498,6 +539,7 @@ describe("one user can't reach another's data", () => {
   });
 
   test("rewind availableYears and year-scoped bags stay isolated per user", async () => {
+    dirty = "full";
     await run(OWNER_ID, "bags.create", {
       name: `${SECRET} 2024`,
       roast_date: "2024-06-15",
