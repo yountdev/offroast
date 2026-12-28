@@ -532,6 +532,7 @@ function sampleSpend(overrides: Partial<SpendView> = {}): SpendView {
     box: false,
     id: 1,
     name: "Benti Nenka",
+    roast_date: null,
     amount_g: 250,
     item_cents: 2400,
     order_id: 1,

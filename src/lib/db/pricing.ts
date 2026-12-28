@@ -30,6 +30,7 @@ interface OrderBag {
   id: number;
   name: string;
   amount_g: number;
+  roast_date: string | null;
   item_cents: number | null;
   order_id: number;
   roaster_id: number | null;
@@ -137,6 +138,7 @@ function resolveOrderBags(rawBags: RawOrderBag[], tagRows: BagTagRow[], coffeeNa
         coffeeNameEnabled,
       ),
       amount_g: b.amount_g,
+      roast_date: b.roast_date ?? null,
       item_cents: b.item_cents,
       order_id: b.order_id,
       roaster_id: b.roaster_id ?? null,
@@ -286,7 +288,7 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
     db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, id),
     db
       .prepare(
-        `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+        `SELECT b.id, b.name, b.amount_g, b.roast_date, b.item_cents, b.order_id, b.region, b.producer, b.farm,
                 b.roaster_id, r.name AS roaster, o.name AS origin
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -778,7 +780,7 @@ export function spendStatements(
       .bind(userId, yearStart, nextYearStart),
     db
       .prepare(
-        `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+        `SELECT b.id, b.name, b.amount_g, b.roast_date, b.item_cents, b.order_id, b.region, b.producer, b.farm,
                 b.roaster_id, r.name AS roaster, orig.name AS origin
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
