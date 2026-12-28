@@ -1,5 +1,6 @@
 import { actions as live } from "astro:actions";
 import { isPublicRoute } from "../shared/public-routes";
+import { safeSetItem } from "./storage";
 
 export const demo = typeof location !== "undefined" && location.pathname.replace(/\/+$/, "") === "/demo";
 export const route = (path: string) =>
@@ -29,7 +30,7 @@ export function markInAppNav(replace = false) {
   if (demo) return;
   const depth = history.state?.navDepth;
   const current = typeof depth === "number" ? depth : 0;
-  sessionStorage.setItem(NAV_FROM_KEY, String(replace ? current - 1 : current));
+  safeSetItem(NAV_FROM_KEY, String(replace ? current - 1 : current));
 }
 export function navigate(path: string, options?: { history: "replace" }) {
   const target = route(path);

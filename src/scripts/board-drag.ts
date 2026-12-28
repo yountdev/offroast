@@ -5,6 +5,8 @@ import type { ToastAction, ToastSpec, ToastTone, UndoSpec } from "../lib/toast";
 type ActionResult<T = unknown> = Promise<{ data?: T; error?: { message: string } }>;
 type Dates = { doses?: boolean; opened_on: string | null; emptied_on: string | null };
 
+export type SyncResult = "synced" | "aborted" | "failed";
+
 export interface BoardDragDeps {
   freeze: (input: { id: number; today: string }) => ActionResult;
   thaw: (input: {
@@ -23,7 +25,7 @@ export interface BoardDragDeps {
     opts?: { error?: boolean; tone?: ToastTone; undo?: UndoSpec; action?: ToastAction },
   ) => void;
   reloadWithToast: (toast?: ToastSpec) => void;
-  syncBoard?: (shouldAbort?: () => boolean) => Promise<boolean>;
+  syncBoard?: (shouldAbort?: () => boolean) => Promise<boolean | SyncResult>;
 }
 
 const MOUSE_DRAG_PX = 5;
@@ -242,24 +244,27 @@ function captureFocusKey(board: HTMLElement): string | null {
   return null;
 }
 
-export async function fetchAndSyncBoard(board: HTMLElement, shouldAbort?: () => boolean): Promise<boolean> {
+export async function fetchAndSyncBoard(board: HTMLElement, shouldAbort?: () => boolean): Promise<SyncResult> {
+  if (shouldAbort?.()) return "aborted";
   try {
     const res = await fetch(location.href, { headers: { Accept: "text/html" } });
-    if (!res.ok || shouldAbort?.()) return false;
+    if (shouldAbort?.()) return "aborted";
+    if (!res.ok) return "failed";
     const html = await res.text();
-    if (shouldAbort?.()) return false;
+    if (shouldAbort?.()) return "aborted";
     const doc = new DOMParser().parseFromString(html, "text/html");
     const freshBoard = doc.querySelector<HTMLElement>("[data-board]");
-    if (!freshBoard || shouldAbort?.()) return false;
+    if (shouldAbort?.()) return "aborted";
+    if (!freshBoard) return "failed";
 
     const focusKey = captureFocusKey(board);
     board.replaceChildren(...freshBoard.children);
     if (focusKey) {
       board.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
     }
-    return true;
+    return "synced";
   } catch {
-    return false;
+    return shouldAbort?.() ? "aborted" : "failed";
   }
 }
 
@@ -757,13 +762,31 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     return syncGeneration !== myGen || active || Boolean(board.querySelector("[data-bag-menu]:popover-open"));
   }
 
+  function handleSyncFailure(myGen: number, allowReloadFallback: boolean) {
+    if (shouldAbortSync(myGen)) return;
+    if (allowReloadFallback) {
+      location.reload();
+    } else {
+      deps.showToast("Couldn’t refresh the board.", {
+        error: true,
+        action: {
+          label: "Reload",
+          onClick: () => location.reload(),
+        },
+      });
+    }
+  }
+
   function runSync(myGen: number, allowReloadFallback = false) {
     const doSync = deps.syncBoard ?? ((abort?: () => boolean) => fetchAndSyncBoard(board, abort));
-    void doSync(() => shouldAbortSync(myGen)).then((synced) => {
-      if (!synced && allowReloadFallback && !shouldAbortSync(myGen)) {
-        location.reload();
-      }
-    });
+    void doSync(() => shouldAbortSync(myGen))
+      .then((rawResult) => {
+        const result: SyncResult = rawResult === true ? "synced" : rawResult === false ? "failed" : rawResult;
+        if (result === "failed") handleSyncFailure(myGen, allowReloadFallback);
+      })
+      .catch(() => {
+        handleSyncFailure(myGen, allowReloadFallback);
+      });
   }
 
   async function commitDrop(
