@@ -18,6 +18,7 @@
     fromOrder = null,
     roaster = null,
     agtron = false,
+    weightPresets,
     coffeeName = true,
     rest = false,
   }: {
@@ -28,6 +29,7 @@
     fromOrder?: number | null;
     roaster?: string | null;
     agtron?: boolean;
+    weightPresets?: number[];
     coffeeName?: boolean;
     rest?: boolean;
   } = $props();
@@ -127,6 +129,7 @@
       initialOrder={{ order_id: currentOrder, item_cents: null }}
       pricing={currentPricing}
       {agtron}
+      {weightPresets}
       {coffeeName}
       {rest}
       lists={currentLists}

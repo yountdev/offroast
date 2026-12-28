@@ -1,5 +1,5 @@
 import { pickerLists } from "../components/bags/types";
-import { loadCollection, type Bag } from "../lib/db/bags";
+import { loadCollection, weightPresets, type Bag } from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
 import { listNotes } from "../lib/db/notes";
 import { listOptions } from "../lib/db/options";
@@ -67,9 +67,10 @@ export async function loadEditBag(
   image: (bag: Bag) => string | null = bagImageSrc,
 ) {
   const id = parseBagId(idParam);
-  const [{ bag, settings, restConfig }, lists] = await Promise.all([
+  const [{ bag, settings, restConfig }, lists, presets] = await Promise.all([
     loadBag(db, userId, today, id),
     id !== null ? listOptions(db, userId).then(pickerLists) : Promise.resolve(null),
+    weightPresets(db, userId),
   ]);
   const pricing = bag && settings?.price_tracking ? await orderChoices(db, userId, today, bag.order_id) : null;
   const imgSrc = bag ? image(bag) : null;
@@ -77,6 +78,7 @@ export async function loadEditBag(
     bag,
     lists: bag ? lists : null,
     pricing,
+    weightPresets: presets,
     settings,
     today,
     imgSrc,
