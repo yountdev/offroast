@@ -9,6 +9,7 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
     /// Roasters with this many bags or fewer are folded away on the Stats tab.
     var otherThreshold: Int? = nil
     var rewindEnabled: Bool? = nil
+    /// Optional so settings cached before the app read it still decode.
     var priceTracking: Bool? = nil
 
     static let weeklyGramsRange = 1...10_000
@@ -20,6 +21,7 @@ nonisolated struct AccountSettingsChange: Encodable, Sendable {
     var upNextEnabled: Bool?
     var showRoastLevel: Bool?
     var coffeeNameEnabled: Bool?
+    var priceTracking: Bool?
 }
 
 nonisolated struct Account: Decodable, Sendable {

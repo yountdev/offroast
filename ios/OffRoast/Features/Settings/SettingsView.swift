@@ -25,6 +25,11 @@ struct SettingsView: View {
                         SettingsLabel("Rest Windows", systemImage: "hourglass")
                     }
                     NavigationLink {
+                        PricesView()
+                    } label: {
+                        SettingsLabel("Prices", systemImage: "dollarsign.circle")
+                    }
+                    NavigationLink {
                         RecentlyDeletedView()
                     } label: {
                         SettingsLabel("Recently Deleted", systemImage: "trash")

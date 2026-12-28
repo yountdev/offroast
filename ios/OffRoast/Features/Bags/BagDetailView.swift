@@ -54,6 +54,8 @@ struct BagDetailView: View {
 
                 details
 
+                BagPriceSection(bag: bag)
+
                 BagHistorySection(bag: bag)
 
                 NotesSection(bag: bag, notes: $notes)

@@ -117,6 +117,8 @@ nonisolated struct NewBag: Encodable, Sendable {
     var processing: [String] = []
     var varietals: [String] = []
     var tastingNotes: [String] = []
+    var order: OrderChoice?
+    var itemCents: Int?
     var today: String = LocalDate.today
 
     /// The server refuses a bag with nothing to identify it.

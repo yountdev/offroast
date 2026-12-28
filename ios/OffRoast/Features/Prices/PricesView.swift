@@ -1,0 +1,202 @@
+import SwiftUI
+
+/// Settings, Prices: the price tracking switch, then subscriptions and orders when it's on.
+struct PricesView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    @State private var tracking: Bool?
+    @State private var orders: [OrderSummary] = []
+    @State private var subscriptions: [Subscription] = []
+    @State private var hasLoaded = false
+    @State private var error: String?
+    @State private var query = ""
+    @State private var seller = ""
+    @State private var showsAllOrders = false
+    @State private var showsEnded = false
+    @State private var isAddingSubscription = false
+    @State private var isAddingOrder = false
+    @State private var newOrder: Int?
+
+    private static let firstOrders = 12
+
+    var body: some View {
+        List {
+            Group {
+                toggleSection
+                if tracking == true {
+                    subscriptionSection
+                    orderSection
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .inlineTitleSpacing()
+        .navigationTitle("Prices")
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(OrderSearch(isOn: tracking == true, query: $query))
+        .task { await load() }
+        .refreshable { await load() }
+        .sheet(isPresented: $isAddingSubscription, onDismiss: reload) {
+            SubscriptionEditor(subscription: nil, sellers: sellers)
+        }
+        .sheet(isPresented: $isAddingOrder, onDismiss: reload) {
+            OrderEditor(order: nil, sellers: sellers) { newOrder = $0 }
+        }
+        .navigationDestination(item: $newOrder) { OrderView(id: $0) }
+    }
+
+    private var sellers: [String] {
+        OrderChoices(orders: orders, subscriptions: subscriptions, current: nil).sellers
+    }
+
+    private var toggleSection: some View {
+        Section {
+            if let tracking {
+                Toggle("Track Prices", isOn: Binding(get: { tracking }, set: setTracking))
+            } else if error == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            } else {
+                Button("Try Again") { reload() }
+            }
+        } footer: {
+            if let error {
+                SectionNote(error: error)
+            } else if tracking == false {
+                SectionNote("Price tracking is optional and off by default. Turn it on for cost per 100 g on each bag and spending in Stats. Turning it off hides them but keeps every price and order you entered.")
+            } else {
+                SectionNote("Cost per 100 g on each bag, plus spending in Stats. Shared with the website.")
+            }
+        }
+    }
+
+    private var subscriptionSection: some View {
+        Section {
+            ForEach(subscriptions.filter { showsEnded || !$0.ended }) { sub in
+                NavigationLink {
+                    SubscriptionDetailView(id: sub.id, initial: sub)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sub.title).brandFont(.body, weight: .semibold)
+                        Text(sub.billing)
+                            .brandFont(.footnote)
+                            .foregroundStyle(Color.inkMuted)
+                        if !sub.active {
+                            Text(sub.ended ? "Ended" : "Paused")
+                                .brandFont(.footnote)
+                                .foregroundStyle(Color.inkMuted)
+                        }
+                    }
+                }
+            }
+            Button("Add Subscription", systemImage: "plus") { isAddingSubscription = true }
+            let ended = subscriptions.count(where: \.ended)
+            if ended > 0 {
+                Button(showsEnded ? "Hide Ended" : "Show Ended (\(ended))") { withAnimation { showsEnded.toggle() } }
+            }
+        } header: {
+            SectionTitle(title: "Subscriptions")
+        } footer: {
+            SectionNote("Fills in a box's price when you add a bag from it. Price changes only affect future boxes.")
+        }
+    }
+
+    private var filtered: [OrderSummary] {
+        let query = query.trimmed
+        return orders.filter { order in
+            (seller.isEmpty || order.seller == seller)
+                && (query.isEmpty || [order.label, order.summary, order.orderedOn, order.seller ?? ""].contains { $0.localizedStandardContains(query) })
+        }
+    }
+
+    private var orderSection: some View {
+        let isFiltered = !query.trimmed.isEmpty || !seller.isEmpty
+        let matches = filtered
+        let shown = isFiltered || showsAllOrders ? matches : Array(matches.prefix(Self.firstOrders))
+        return Section {
+            let names = Set(orders.compactMap(\.seller)).sorted()
+            if !names.isEmpty {
+                Picker("Seller", selection: $seller) {
+                    Text("All Sellers").tag("")
+                    ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+                }
+            }
+            Button("New Order", systemImage: "plus") { isAddingOrder = true }
+            ForEach(shown) { order in
+                NavigationLink {
+                    OrderView(id: order.id)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(order.label).brandFont(.body, weight: .semibold)
+                        Text(order.bags == 0 ? String(localized: "\(order.summary), still counts as spending") : order.open ? String(localized: "\(order.summary), open") : order.summary)
+                            .brandFont(.footnote)
+                            .foregroundStyle(Color.inkMuted)
+                    }
+                }
+            }
+            if shown.isEmpty, hasLoaded {
+                Text(orders.isEmpty ? "No orders yet." : "No orders match.")
+                    .foregroundStyle(Color.inkMuted)
+            }
+            if !isFiltered, matches.count > Self.firstOrders {
+                Button(showsAllOrders ? "Show Fewer" : "Show All (\(matches.count))") { withAnimation { showsAllOrders.toggle() } }
+            }
+        } header: {
+            SectionTitle(title: "Orders")
+        } footer: {
+            SectionNote("Create one-off orders here or link them when adding a bag.")
+        }
+    }
+
+    private func reload() {
+        Task { await load() }
+    }
+
+    private func load() async {
+        do throws(APIError) {
+            let settings = try await session.client.settings()
+            store.settingsChanged(settings)
+            tracking = settings.priceTracking == true
+            if tracking == true {
+                orders = try await session.client.orders()
+                subscriptions = try await session.client.subscriptions()
+                hasLoaded = true
+            }
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+            session.handle(error)
+        }
+    }
+
+    private func setTracking(_ on: Bool) {
+        tracking = on
+        error = nil
+        Task {
+            do throws(APIError) {
+                var change = AccountSettingsChange()
+                change.priceTracking = on
+                store.settingsChanged(try await session.client.updateSettings(change))
+                await load()
+            } catch {
+                tracking = !on
+                self.error = error.localizedDescription
+                session.handle(error)
+            }
+        }
+    }
+}
+
+/// Search appears only once there are orders to search.
+private struct OrderSearch: ViewModifier {
+    let isOn: Bool
+    @Binding var query: String
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.searchable(text: $query, prompt: "Search Orders")
+        } else {
+            content
+        }
+    }
+}

@@ -122,6 +122,8 @@ struct StatsView: View {
             } footer: {
                 SectionNote(store.bags.count == 1 ? "Everything below covers your 1 bag, all time." : "Everything below covers all \(store.bags.count) bags, all time.")
             }
+
+            SpendSections()
         }
         .warmRows()
     }

@@ -11,6 +11,9 @@ struct AddBagView: View {
     @State private var blank: BagEdit
     @State private var state = AddBagState.sealed
     @State private var saved = SavedNames.empty
+    @State private var order: OrderDraft
+    @State private var blankOrder: OrderDraft
+    private let orderID: Int?
     @State private var isSaving = false
     @State private var isConfirmingDiscard = false
     @State private var error: String?
@@ -22,14 +25,17 @@ struct AddBagView: View {
         store.bags.max { $0.id < $1.id }?.roastDate.flatMap(LocalDate.parse)
     }
 
-    init() {
+    init(orderID: Int? = nil) {
+        self.orderID = orderID
+        _order = State(initialValue: OrderDraft(orderID: orderID))
+        _blankOrder = State(initialValue: OrderDraft(orderID: orderID))
         let blank = BagEdit()
         _edit = State(initialValue: blank)
         _blank = State(initialValue: blank)
     }
 
-    private var hasEdits: Bool { edit != blank || (added.isEmpty && state != .sealed) }
-    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil }
+    private var hasEdits: Bool { edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) }
+    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem == nil) }
     private var canSave: Bool { isComplete && !isSaving }
     /// Stays up while saving, so the bar doesn't drop out from under the tap.
     private var showsAddAnother: Bool { isComplete && !typeSize.isAccessibilitySize }
@@ -51,6 +57,10 @@ struct AddBagView: View {
                     }
 
                     BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate), showsRequirement: hasEdits)
+
+                    if store.tracksPrices {
+                        BagOrderSection(draft: $order, current: orderID, reload: added.count)
+                    }
 
                     // At accessibility sizes a pinned bar would cover half the form, so the button ends it instead.
                     if typeSize.isAccessibilitySize {
@@ -113,6 +123,12 @@ struct AddBagView: View {
             .interactiveDismissDisabled(isSaving || hasEdits)
             .sensoryFeedback(.success, trigger: added.count)
             .task { await loadNames() }
+            // A bag from the same order was usually roasted with the others.
+            .onAppear {
+                guard let orderID, edit == blank, let last = store.bags.filter({ $0.orderId == orderID }).max(by: { $0.id < $1.id }) else { return }
+                edit.roastDate = last.roastDate.flatMap(LocalDate.parse)
+                blank = edit
+            }
         }
     }
 
@@ -130,7 +146,12 @@ struct AddBagView: View {
         Task {
             defer { isSaving = false }
             do throws(APIError) {
-                let bag = try await session.client.create(edit.newBag(state: state))
+                var new = edit.newBag(state: state)
+                if store.tracksPrices, order.selection != .none {
+                    new.order = order.choice
+                    new.itemCents = order.itemCents
+                }
+                let bag = try await session.client.create(new)
                 store.insert(bag)
                 guard addAnother else { return dismiss() }
                 // The next bag is often from the same order: keep the roaster, roast date, weight and state.
@@ -140,6 +161,9 @@ struct AddBagView: View {
                 next.amountG = edit.amountG
                 edit = next
                 blank = next
+                // Later bags join the order this one started or joined.
+                order = OrderDraft(orderID: bag.orderId)
+                blankOrder = order
                 added.append(bag.title)
                 await loadNames()
             } catch {
