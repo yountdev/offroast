@@ -28,6 +28,55 @@ nonisolated enum NoteFormat {
         return shown.isEmpty ? (Array(lines.prefix(1)), budget) : (shown, nil)
     }
 
+    /// The website's `continueList`: what Return does in a list. Nil means a plain new line.
+    /// Offsets are UTF-16, as text views count them.
+    static func continueList(_ body: String, caret: Int) -> (range: NSRange, insert: String)? {
+        let text = body as NSString
+        var start = 0, end = 0
+        text.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: caret, length: 0))
+        let line = text.substring(with: NSRange(location: start, length: end - start))
+        if line.wholeMatch(of: /[ \t]*(?:[-*]|[0-9]{1,9}[.)])[ \t]+/) != nil {
+            return (NSRange(location: start, length: end - start), "")
+        }
+        guard line.wholeMatch(of: /(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}/) == nil,
+              let match = line.prefixMatch(of: /([ \t]*)([-*]|[0-9]{1,9}[.)])([ \t]+)(?=\S)/),
+              caret >= start + String(match.0).utf16.count else { return nil }
+        let sign = String(match.2)
+        let next = sign.count > 1 ? "\((Int(sign.dropLast()) ?? 0) + 1)\(sign.suffix(1))" : sign
+        return (NSRange(location: caret, length: 0), "\n\(match.1)\(next)\(match.3)")
+    }
+
+    struct Style: Equatable {
+        enum Kind { case mark, bold, italic }
+        let range: NSRange
+        let kind: Kind
+    }
+
+    /// Where the editor dims formatting marks and shows bold and italic as they're typed.
+    static func styles(_ body: String) -> [Style] {
+        let all = NSRange(location: 0, length: (body as NSString).length)
+        var styles: [Style] = []
+        func each(_ pattern: String, _ add: (NSTextCheckingResult) -> Void) {
+            let regex = try? NSRegularExpression(pattern: pattern, options: .anchorsMatchLines)
+            regex?.enumerateMatches(in: body, range: all) { match, _, _ in if let match { add(match) } }
+        }
+        each(#"^[ \t]*(?:[-*]|\d{1,9}[.)])[ \t]+"#) { styles.append(Style(range: $0.range, kind: .mark)) }
+        each(#"^ {0,3}(#{1,6}[ \t]+)(\S.*)$"#) {
+            styles.append(Style(range: $0.range(at: 1), kind: .mark))
+            styles.append(Style(range: $0.range(at: 2), kind: .bold))
+        }
+        for (pattern, kind) in [(#"(?<![\p{L}\p{N}*])(\*\*)(?=\S)(.+?)(?<=\S)(\*\*)(?![\p{L}\p{N}*])"#, Style.Kind.bold),
+                                (#"(?<![\p{L}\p{N}*])(\*)(?=[^\s*])([^*\n]+?)(?<=[^\s*])(\*)(?![\p{L}\p{N}*])"#, .italic),
+                                (#"(?<![\p{L}\p{N}_/])(_)(?=[^\s_])([^_\n]+?)(?<=[^\s_])(_)(?![\p{L}\p{N}_/])"#, .italic)] {
+            each(pattern) {
+                styles.append(Style(range: $0.range(at: 1), kind: .mark))
+                styles.append(Style(range: $0.range(at: 2), kind: kind))
+                styles.append(Style(range: $0.range(at: 3), kind: .mark))
+            }
+        }
+        return styles
+    }
+
     private static let maxDepth = 6
 
     static func lines(_ body: String) -> [Line] {

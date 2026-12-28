@@ -22,7 +22,7 @@ struct NoteEditor: View {
     @State private var isSaving = false
     @State private var isConfirmingDiscard = false
     @State private var saveError: String?
-    @FocusState private var isFocused: Bool
+    @Environment(\.typeface) private var typeface
 
     init(target: Target, onSave: @escaping (String) async throws -> Void) {
         self.target = target
@@ -45,16 +45,15 @@ struct NoteEditor: View {
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $text)
-                .focused($isFocused)
+            NoteTextView(text: $text, typeface: typeface)
                 .padding(.horizontal)
-                .scrollContentBackground(.hidden)
                 .accessibilityLabel("Note")
                 .accessibilityIdentifier("note-text")
                 .overlay(alignment: .topLeading) {
                     // TextEditor has no placeholder of its own.
                     if text.isEmpty {
                         Text("How it brewed, how it tasted, what to try next")
+                            .brandFont(.body)
                             .foregroundStyle(Color.inkMuted)
                             .padding(.horizontal, 21)
                             .padding(.top, 8)
@@ -85,7 +84,6 @@ struct NoteEditor: View {
                     }
                 }
                 .interactiveDismissDisabled(hasEdits || isSaving)
-                .onAppear { isFocused = true }
                 .presentationBackground(Color.surface)
         }
     }
