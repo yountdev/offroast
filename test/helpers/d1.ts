@@ -106,7 +106,7 @@ async function clearBucket(bucket: R2Bucket) {
   }
 }
 
-async function resetBindings(db: D1Database, bucket: R2Bucket) {
+export async function resetBindings(db: D1Database, bucket: R2Bucket) {
   await Promise.all([
     db.batch([
       ...RESET_DELETE_TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)),

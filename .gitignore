@@ -22,3 +22,5 @@ sitespeed-result/
 
 .cloudflare/
 .wrangler/
+test-results/
+playwright-report/
