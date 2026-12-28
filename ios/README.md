@@ -51,9 +51,8 @@ This builds Release, which uses the production server. With a free Apple team th
 
 Parity with the website comes first.
 
-- Run the full unit and UI tests; several UI tests changed since the last full pass.
 - Settings: account actions, rest window lengths, lists and tasting note families, price tracking (optional), data export.
-- Data export needs a `/api/v1` endpoint, in its own PR.
+- Data export screen. It needs `GET /api/v1/export` (PR #319) merged and deployed first.
 - Note editor: live formatting and list continuation.
 - Explain the Up Next pick, clearer Put Back wording, show why a note failed to save, search across tabs.
 - Tests for `SessionStore` and `BagStore`.
