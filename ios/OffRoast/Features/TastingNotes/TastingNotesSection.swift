@@ -84,7 +84,8 @@ struct NoteChip: View {
             .padding(.horizontal, isCompact ? 6 : 10)
             .padding(.vertical, isCompact ? 2 : 5)
             // DESIGN.md chips are small rounded rectangles, not pills.
-            .background(tag.familyColor.opacity(0.18), in: .rect(cornerRadius: 4))
+            .foregroundStyle(tag.tone?.foreground ?? Color.primary)
+            .background(tag.tone?.background ?? Color.hairline.opacity(0.6), in: .rect(cornerRadius: 4))
             .contentShape(.rect(cornerRadius: 4))
             .accessibilityIdentifier("note-chip")
     }

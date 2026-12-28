@@ -7,6 +7,7 @@ struct BagDetailView: View {
     @Environment(\.bagAction) private var bagAction
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var photoError: String?
     let initial: Bag
     @State private var notes: [BagNote] = []
     @State private var isEditing = false
@@ -14,25 +15,17 @@ struct BagDetailView: View {
     /// The store's copy, so actions taken here or in the list show up right away.
     private var bag: Bag { store.bags.first { $0.id == initial.id } ?? initial }
     private var isDeleted: Bool { store.lastChange?.action == .delete && store.lastChange?.before.id == initial.id }
-    /// The navigation bar cuts off long names, so those also start the page.
-    private var showsFullTitle: Bool { bag.title.count > (typeSize.isAccessibilitySize ? 12 : 24) }
     private var actions: [BagAction] { BagAction.available(for: bag.state) }
 
     var body: some View {
         List {
             Group {
-                // The bag's state and its next step come first, so they're on screen without scrolling.
+                // What the bag is, then its next step, so both are on screen without scrolling.
                 Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if showsFullTitle {
-                            Text(bag.title)
-                                .brandFont(.title2, weight: .bold)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
-                    }
-                    .listRowSeparator(.hidden, edges: .bottom)
+                    header
+                        .listRowSeparator(.hidden)
+                    RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
+                        .listRowSeparator(.hidden)
                     if let primary = actions.first, !primary.isDestructive {
                         Button {
                             bagAction(primary, bag)
@@ -49,93 +42,28 @@ struct BagDetailView: View {
                         .listRowSeparator(.hidden, edges: .top)
                         .accessibilityIdentifier("primary-action")
                     }
-                }
-
-                if bag.imageKey != nil {
-                    PhotoSection(bag: bag)
-                }
-
-                Section(titled: "Details") {
-                    if let roaster = bag.roaster {
-                        LabeledContent("Roaster", value: roaster.name)
-                    }
-                    if let roastDate = bag.roastDate.flatMap(Self.parseDate) {
-                        LabeledContent("Roasted", value: roastDate, format: .dateTime.month().day().year())
-                    }
-                    if store.stats?.settings.showRoastLevel ?? true, let level = bag.roastLevel.flatMap(RoastLevel.init(rawValue:)) {
-                        LabeledContent("Roast Level", value: level.title)
-                    }
-                    if let openedOn = bag.openedOn.flatMap(Self.parseDate) {
-                        LabeledContent("Opened", value: openedOn, format: .dateTime.month().day().year())
-                    }
-                    if let emptiedOn = bag.emptiedOn.flatMap(Self.parseDate) {
-                        LabeledContent("Finished", value: emptiedOn, format: .dateTime.month().day().year())
-                    }
-                    LabeledContent("Weight", value: Measurement(value: Double(bag.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
-                    if bag.caffeine != .regular {
-                        LabeledContent("Caffeine", value: [bag.caffeine.title, bag.decafMethod].compactMap(\.self).formatted(.list(type: .and, width: .narrow)))
-                    }
-                }
-
-                let place = [bag.origin?.name, bag.region, bag.producer, bag.farm].compactMap(\.self)
-                if !place.isEmpty || !bag.processing.isEmpty || !bag.varietals.isEmpty {
-                    Section(titled: "Coffee") {
-                        if !place.isEmpty {
-                            LabeledContent("Origin", value: place.formatted(.list(type: .and, width: .narrow)))
-                        }
-                        if !bag.processing.isEmpty {
-                            LabeledContent("Process", value: bag.processing.map(\.name).formatted(.list(type: .and, width: .narrow)))
-                        }
-                        if !bag.varietals.isEmpty {
-                            LabeledContent("Variety", value: bag.varietals.map(\.name).formatted(.list(type: .and, width: .narrow)))
-                        }
-                    }
-                }
-
-                if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
-                    Section {
-                        Link(destination: link) {
-                            HStack(spacing: 8) {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Product Page")
-                                        Text(host.replacingOccurrences(of: "www.", with: ""))
-                                            .brandFont(.footnote)
-                                            .foregroundStyle(Color.inkMuted)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.7)
-                                    }
-                                } icon: {
-                                    Image(systemName: "safari")
-                                }
-                                .labelStyle(RoomyLabelStyle())
-                                Spacer(minLength: 0)
-                                Image(systemName: "arrow.up.forward")
-                                    .brandFont(.footnote, weight: .semibold)
-                                    .foregroundStyle(Color.inkMuted)
-                                    .accessibilityHidden(true)
-                            }
-                        }
+                } footer: {
+                    if let photoError {
+                        SectionNote(error: photoError)
                     }
                 }
 
                 TastingNotesSection(bag: bag)
 
-                NotesSection(bag: bag, notes: $notes)
+                details
 
-                // Without a photo, adding one is a small row at the end instead of an empty box at the top.
-                if bag.imageKey == nil {
-                    PhotoSection(bag: bag)
-                }
+                NotesSection(bag: bag, notes: $notes)
             }
             .warmRows()
         }
-        .listSectionSpacing(24)
+        .listSectionSpacing(.compact)
         .inlineTitleSpacing()
         .warmBackground()
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
         .navigationBarTitleDisplayMode(.inline)
+        // The page starts with the name, so the bar doesn't repeat it.
+        .toolbar(removing: .title)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit") { isEditing = true }
@@ -158,6 +86,90 @@ struct BagDetailView: View {
         }
         .task(id: initial.id) { await load() }
         .onChange(of: notes) { _, notes in store.cacheNotes(notes, for: initial.id) }
+    }
+
+    private var header: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
+            PhotoButton(bag: bag, error: $photoError)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(bag.title)
+                    .brandFont(.title2, weight: .bold)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let roaster = bag.roaster {
+                    Text(roaster.name)
+                        .brandFont(.body)
+                        .foregroundStyle(Color.inkMuted)
+                }
+                HStack(spacing: 8) {
+                    StateChip(state: bag.state)
+                    // Sealed bags say the same thing as the days rested, so only the other states get a line.
+                    if bag.state != .sealed, let summary = BagStatus.summary(for: bag) {
+                        Text(summary)
+                            .brandFont(.subheadline)
+                            .foregroundStyle(Color.inkMuted)
+                    }
+                }
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// One list of facts, a row each, as the website's Details panel has them.
+    private var details: some View {
+        Section(titled: "Details") {
+            row("Origin", bag.origin?.name)
+            row("Region", bag.region)
+            row("Producer", bag.producer)
+            row("Farm or Station", bag.farm)
+            row("Process", names(bag.processing))
+            row("Variety", names(bag.varietals))
+            if store.stats?.settings.showRoastLevel ?? true {
+                row("Roast Level", bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title))
+            }
+            row("Roasted", date(bag.roastDate))
+            row("Opened", date(bag.openedOn))
+            row("Finished", date(bag.emptiedOn))
+            row("Weight", Measurement(value: Double(bag.amountG), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided)))
+            if bag.caffeine != .regular {
+                row("Caffeine", [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", "))
+            }
+            if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
+                Link(destination: link) {
+                    LabeledContent {
+                        HStack(spacing: 4) {
+                            Text(host.replacingOccurrences(of: "www.", with: ""))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Image(systemName: "arrow.up.forward")
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(.tint)
+                    } label: {
+                        Text("Product Page").foregroundStyle(Color.primary)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ title: LocalizedStringKey, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            LabeledContent(title, value: value)
+        }
+    }
+
+    private func names(_ tags: [Tag]) -> String {
+        tags.map(\.name).joined(separator: ", ")
+    }
+
+    private func date(_ value: String?) -> String? {
+        value.flatMap(Self.parseDate)?.formatted(.dateTime.month().day().year())
     }
 
     private func load() async {
@@ -219,11 +231,10 @@ struct FlowLayout: Layout {
 private struct RestSummary: View {
     let bag: Bag
     var showLevel = true
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isExplaining = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
             summary
             if let ruler = RestRuler(bag: bag, showLevel: showLevel) {
                 RestRulerView(ruler: ruler)
@@ -241,33 +252,19 @@ private struct RestSummary: View {
         .padding(.vertical, 4)
     }
 
-    private var summary: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        return layout {
-            VStack(alignment: .leading, spacing: 6) {
-                StateChip(state: bag.state)
-                // Sealed bags say the same thing as the numeral, so only the other states get a line.
-                if bag.state != .sealed, let summary = BagStatus.summary(for: bag) {
-                    Text(summary)
-                        .brandFont(.subheadline)
-                        .foregroundStyle(Color.inkMuted)
-                }
+    @ViewBuilder private var summary: some View {
+        if let days = bag.daysRested {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(days, format: .number)
+                    .brandFont(.largeTitle, weight: .bold)
+                    .monospacedDigit()
+                Text(days == 1 ? "day rested" : "days rested")
+                    .brandFont(.subheadline)
+                    .foregroundStyle(Color.inkMuted)
             }
-            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            if let days = bag.daysRested {
-                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
-                    Text(days, format: .number)
-                        .brandFont(.largeTitle, weight: .bold)
-                        .monospacedDigit()
-                    Text(days == 1 ? "day rested" : "days rested")
-                        .brandFont(.subheadline)
-                        .foregroundStyle(Color.inkMuted)
-                }
-            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
     }
 }
+
 

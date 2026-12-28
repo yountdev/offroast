@@ -1,11 +1,13 @@
 import PhotosUI
 import SwiftUI
 
-/// The photo at the top of a bag's page, with a menu to add, change or remove it.
-struct PhotoSection: View {
+/// The bag's photo as a small thumbnail that opens a menu to add, change or remove it.
+struct PhotoButton: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     let bag: Bag
+    @Binding var error: String?
+    @ScaledMetric(relativeTo: .headline) private var width = 72.0
 
     @State private var isPicking = false
     @State private var pickedItem: PhotosPickerItem?
@@ -13,22 +15,10 @@ struct PhotoSection: View {
     @State private var isShowingCamera = false
     @State private var isConfirmingRemoval = false
     @State private var isWorking = false
-    @State private var error: String?
 
     private var hasPhoto: Bool { bag.imageKey != nil }
 
     var body: some View {
-        Section {
-            if hasPhoto {
-                // Filled and cropped to a fixed height, so tall bag photos don't push the page down or show bars.
-                BagPhoto(bag: bag, cornerRadius: 0)
-                    .frame(height: 220)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-            }
-
             Menu {
                 if CameraPicker.isAvailable {
                     Button("Take Photo", systemImage: "camera") { isShowingCamera = true }
@@ -42,18 +32,26 @@ struct PhotoSection: View {
                     Button("Remove Photo", systemImage: "trash", role: .destructive) { isConfirmingRemoval = true }
                 }
             } label: {
-                HStack {
-                    Label(hasPhoto ? "Change Photo" : "Add Photo", systemImage: hasPhoto ? "photo" : "photo.badge.plus")
-                        .labelStyle(RoomyLabelStyle())
-                    Spacer(minLength: 0)
-                    if isWorking {
-                        ProgressView()
-                            .accessibilityLabel("Saving Photo")
+                Group {
+                    if hasPhoto {
+                        BagPhoto(bag: bag, cornerRadius: 8)
+                            .accessibilityHidden(true)
+                    } else {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.hairline.opacity(0.6))
+                            .overlay { Image(systemName: "photo.badge.plus").foregroundStyle(.tint) }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: min(width, 120), height: min(width, 120) * 4 / 3)
+                .overlay {
+                    if isWorking {
+                        ProgressView().accessibilityLabel("Saving Photo")
+                    }
+                }
                 .contentShape(.rect)
             }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(hasPhoto ? "Change Photo" : "Add Photo")
             .disabled(isWorking)
             .accessibilityIdentifier("photo-menu")
             .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
@@ -71,11 +69,6 @@ struct PhotoSection: View {
                     Task { await run { () async throws(APIError) in try await store.removePhoto(for: bag.id, using: session.client) } }
                 }
             }
-        } footer: {
-            if let error {
-                SectionNote(error: error)
-            }
-        }
         .onChange(of: pickedItem) { _, item in
             guard let item else { return }
             pickedItem = nil

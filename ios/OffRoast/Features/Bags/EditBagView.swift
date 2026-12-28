@@ -94,12 +94,13 @@ struct EditBagView: View {
     }
 }
 
-/// A date that can be left unset: one row with a compact picker and a clear button, or "Add Date" when it's empty.
+/// A date that can be left unset: a row showing the date, which opens a calendar under it.
 struct OptionalDateRow: View {
     let title: LocalizedStringResource
     @Binding var date: Date?
     let range: PartialRangeThrough<Date>?
     let closed: ClosedRange<Date>?
+    @State private var isOpen = false
 
     init(title: LocalizedStringResource, date: Binding<Date?>, range: PartialRangeThrough<Date>) {
         self.title = title
@@ -116,38 +117,44 @@ struct OptionalDateRow: View {
     }
 
     var body: some View {
-        LabeledContent {
-            if let value = date {
-                HStack(spacing: 8) {
-                    let binding = Binding(get: { value }, set: { date = $0 })
-                    Group {
-                        if let closed {
-                            DatePicker(selection: binding, in: closed, displayedComponents: .date) { Text(title) }
-                        } else if let range {
-                            DatePicker(selection: binding, in: range, displayedComponents: .date) { Text(title) }
-                        }
-                    }
-                    .datePickerStyle(.compact)
-                    .foregroundStyle(Color.primary)
-                    .labelsHidden()
-                    Button("Clear \(Text(title))", systemImage: "xmark.circle.fill") {
-                        withAnimation { date = nil }
-                    }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.tertiary)
-                    .buttonStyle(.plain)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(.rect)
-                }
-            } else {
-                Button("Add Date") {
-                    withAnimation { date = .now }
-                }
-                .foregroundStyle(.tint)
-                .accessibilityLabel(Text("Add \(Text(title))"))
+        Button {
+            withAnimation {
+                if date == nil { date = closed?.upperBound ?? .now }
+                isOpen.toggle()
             }
         } label: {
-            Text(title)
+            LabeledContent {
+                if let date {
+                    Text(date, format: .dateTime.month().day().year())
+                        .foregroundStyle(isOpen ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.inkMuted))
+                } else {
+                    Text("Add Date").foregroundStyle(.tint)
+                }
+            } label: {
+                Text(title).foregroundStyle(Color.primary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+
+        if isOpen, let value = date {
+            let binding = Binding(get: { value }, set: { date = $0 })
+            Group {
+                if let closed {
+                    DatePicker(selection: binding, in: closed, displayedComponents: .date) { Text(title) }
+                } else if let range {
+                    DatePicker(selection: binding, in: range, displayedComponents: .date) { Text(title) }
+                }
+            }
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            Button("Clear Date", role: .destructive) {
+                withAnimation {
+                    date = nil
+                    isOpen = false
+                }
+            }
+            .foregroundStyle(Color.danger)
         }
     }
 }

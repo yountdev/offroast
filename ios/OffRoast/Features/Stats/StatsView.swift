@@ -16,7 +16,7 @@ struct StatsView: View {
             // Zeros before the first load would read as an empty pantry.
             if store.hasLoaded, !store.bags.isEmpty { sections }
         }
-        .listSectionSpacing(24)
+        .listSectionSpacing(.compact)
         .warmBackground()
         .overlay {
             if !store.hasLoaded {
@@ -38,6 +38,7 @@ struct StatsView: View {
             }
         }
         .navigationTitle("Stats")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .refreshable {
             do throws(APIError) {
                 try await store.sync(using: session.client)

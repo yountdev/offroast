@@ -103,13 +103,16 @@ struct QueueView: View {
             }
             .warmRows()
         }
-        .listSectionSpacing(24)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 4, for: .scrollContent)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
-        .searchable(text: $query, prompt: Text("Search Queue"))
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .searchable(text: $query, placement: .toolbar, prompt: Text("Search Queue"))
+        .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -273,7 +276,8 @@ struct HistoryView: View {
             }
             .warmRows()
         }
-        .listSectionSpacing(24)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 4, for: .scrollContent)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
@@ -297,7 +301,9 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .searchable(text: $query, prompt: Text("Search History"))
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .searchable(text: $query, placement: .toolbar, prompt: Text("Search History"))
+        .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
@@ -422,15 +428,6 @@ struct BagRow: View {
         layout {
             BagPhoto(bag: bag, cornerRadius: 8)
                 .frame(width: thumbnail, height: thumbnail)
-                .overlay(alignment: .bottomTrailing) {
-                    // Every bag in History is finished, so a mark there would say nothing.
-                    if bag.state != .empty {
-                        StateDot(state: bag.state)
-                            .padding(2)
-                            .background(Color.surface, in: .circle)
-                            .offset(x: 4, y: 4)
-                    }
-                }
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -555,7 +552,6 @@ extension View {
 
 /// A line under a large title that summarizes the list. It lines up with the title, which a navigation subtitle can't be styled to do.
 private struct ListSummary: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
     let text: Text
 
     var body: some View {
@@ -564,8 +560,6 @@ private struct ListSummary: View {
             .foregroundStyle(Color.inkMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-            // Pulls the line up to the title. Large text fills the row, so there it would be cut off.
-            .padding(.top, typeSize.isAccessibilitySize ? 0 : -12)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .accessibilityIdentifier("list-summary")

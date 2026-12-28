@@ -12,38 +12,55 @@ extension BagState {
     }
 }
 
+/// A chip's background and ink, matching the website's `tone-*` utilities.
+struct Tone {
+    let name: String
+    var background: Color { Color("Tone\(name)Bg") }
+    var foreground: Color { Color("Tone\(name)Fg") }
+}
+
 extension Tag {
-    /// Tints for tasting-note families. A family the app doesn't know gets none.
-    var familyColor: Color {
-        switch family {
-        case "pink": .familyPink
-        case "red": .familyRed
-        case "yellow": .familyYellow
-        case "stone": .familyStone
-        case "tropical": .familyTropical
-        case "green_fruit": .familyGreenFruit
-        case "green": .familyGreen
-        case "purple": .familyPurple
-        case "brown": .familyBrown
-        case "sweet": .familySweet
-        default: .secondary
+    /// The website's color for a tasting-note family. A family the app doesn't know gets none.
+    var tone: Tone? {
+        let name: String? = switch family {
+        case "pink": "Pink"
+        case "red": "Red"
+        case "yellow": "Orange"
+        case "stone": "Apricot"
+        case "tropical": "Yellow"
+        case "green_fruit": "Olive"
+        case "green": "Green"
+        case "purple": "Purple"
+        case "brown": "Brown"
+        case "sweet": "Slate"
+        default: nil
+        }
+        return name.map(Tone.init)
+    }
+}
+
+extension BagState {
+    var tone: Tone {
+        switch self {
+        case .sealed: Tone(name: "Blue")
+        case .open: Tone(name: "Green")
+        case .frozen: Tone(name: "Purple")
+        case .empty: Tone(name: "Gray")
         }
     }
 }
 
-/// A toned label for a bag's state: the state's tint behind ink text, like the web's state chips.
+/// A bag's state in words, in the state's colors, like the website's state chips.
 struct StateChip: View {
     let state: BagState
 
     var body: some View {
-        HStack(spacing: 6) {
-            StateDot(state: state)
-            Text(state.title)
-        }
-        .brandFont(.subheadline)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(state.color.opacity(0.16), in: .rect(cornerRadius: 4))
+        Text(state.title)
+            .brandFont(.subheadline, weight: .semibold)
+            .foregroundStyle(state.tone.foreground)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(state.tone.background, in: .rect(cornerRadius: 4))
     }
 }
 

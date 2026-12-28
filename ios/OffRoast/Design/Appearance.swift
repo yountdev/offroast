@@ -78,11 +78,10 @@ extension View {
     }
 }
 
-/// The accent color, stored on the device. Off Roast brown is the default. The rest are hues
-/// that can't be mistaken for a bag's state (blue, purple, green) or a destructive action (red),
-/// deep enough that white text on them and accent text on a light canvas both read well.
+/// The accent color, stored on the device. Off Roast brown is the default. Each light value is deep
+/// enough that white text on it and accent text on a light canvas both read well.
 nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
-    case brand, pink, graphite
+    case brand, red, orange, green, teal, blue, indigo, purple, pink, graphite
 
     static let storageKey = "accent"
     var id: Self { self }
@@ -90,31 +89,51 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var title: LocalizedStringResource {
         switch self {
         case .brand: "Off Roast Brown"
+        case .red: "Red"
+        case .orange: "Orange"
+        case .green: "Green"
+        case .teal: "Teal"
+        case .blue: "Blue"
+        case .indigo: "Indigo"
+        case .purple: "Purple"
         case .pink: "Pink"
         case .graphite: "Graphite"
         }
     }
 
+    /// Light and dark hues. The brand's come from the asset catalog.
+    private var hues: (light: UInt32, dark: UInt32)? {
+        switch self {
+        case .brand: nil
+        case .red: (0xB3261E, 0xFF6961)
+        case .orange: (0xA84B00, 0xFF9F0A)
+        case .green: (0x1F7A47, 0x4FD08A)
+        case .teal: (0x00707A, 0x40C8D0)
+        case .blue: (0x1D5FB0, 0x64A8FF)
+        case .indigo: (0x4B45C6, 0x8F8BFF)
+        case .purple: (0x7A3DB8, 0xC08BF0)
+        case .pink: (0xD1124A, 0xFF5C8A)
+        case .graphite: (0x636368, 0x98989D)
+        }
+    }
+
     /// Text, links and controls.
     var tint: Color {
-        switch self {
-        case .brand: .accentColor
-        case .pink: .adaptive(light: Self.deepPink, dark: .systemPink)
-        case .graphite: .adaptive(light: Self.deepGraphite, dark: .systemGray)
-        }
+        guard let hues else { return .accentColor }
+        return .adaptive(light: UIColor(hex: hues.light), dark: UIColor(hex: hues.dark))
     }
 
-    /// Filled buttons and selection marks.
+    /// Filled buttons and selection marks, which carry white text in both themes.
     var fill: Color {
-        switch self {
-        case .brand: Color("BrandFill")
-        case .pink: Color(uiColor: Self.deepPink)
-        case .graphite: Color(uiColor: Self.deepGraphite)
-        }
+        guard let hues else { return Color("BrandFill") }
+        return Color(uiColor: UIColor(hex: hues.light))
     }
+}
 
-    private static let deepPink = UIColor(red: 0.82, green: 0.07, blue: 0.29, alpha: 1)
-    private static let deepGraphite = UIColor(red: 0.39, green: 0.39, blue: 0.41, alpha: 1)
+private nonisolated extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
 }
 
 private nonisolated struct AccentKey: EnvironmentKey {

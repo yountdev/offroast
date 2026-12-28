@@ -68,6 +68,7 @@ struct SettingsView: View {
         }
         .warmBackground()
         .navigationTitle("Settings")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .task { account = try? await session.client.account() }
     }
 
@@ -130,7 +131,7 @@ private struct AppearanceSettingsView: View {
             }
             .warmRows()
         }
-        .listSectionSpacing(24)
+        .listSectionSpacing(.compact)
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Appearance")

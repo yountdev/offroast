@@ -55,7 +55,8 @@ final class QueueUITests: XCTestCase {
 
     @MainActor
     func testSearchWithNoMatches() {
-        app.swipeDown()
+        let button = app.buttons["Search"].firstMatch
+        if button.waitForExistence(timeout: 5) { button.tap() }
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()

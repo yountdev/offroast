@@ -83,7 +83,7 @@ struct TastingNotesEditor: View {
                                         Text(tag.name).foregroundStyle(Color.primary)
                                     } icon: {
                                         Image(systemName: "plus.circle.fill")
-                                            .foregroundStyle(tag.familyColor)
+                                            .foregroundStyle(tag.tone?.foreground ?? Color.inkMuted)
                                     }
                                 }
                                 .accessibilityLabel("Add \(tag.name)")
