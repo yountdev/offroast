@@ -31,12 +31,16 @@ async function cachedSignupMode(
         const parsed = parseSignupMode(await cached.text());
         if (parsed) return parsed;
       }
-    } catch {
+    } catch (err) {
       // Fall back to D1 if the edge cache is unavailable.
+      console.error("Page cache mode lookup failed", err);
     }
   }
 
-  const mode = await signupMode(db).catch(() => null);
+  const mode = await signupMode(db).catch((err) => {
+    console.error("Page cache signupMode lookup failed", err);
+    return null;
+  });
   if (!mode) return null;
 
   if (cache) {
@@ -47,9 +51,14 @@ async function cachedSignupMode(
       },
     });
     try {
-      ctx.waitUntil(Promise.resolve(cache.put(key, entry)).catch(() => {}));
-    } catch {
+      ctx.waitUntil(
+        Promise.resolve(cache.put(key, entry)).catch((err) => {
+          console.error("Page cache mode write failed", err);
+        }),
+      );
+    } catch (err) {
       // Ignore cache write failures.
+      console.error("Page cache mode write failed", err);
     }
   }
   return mode;
@@ -84,7 +93,10 @@ export async function withPageCache(
   const saved = cache
     ? await Promise.resolve()
         .then(() => cache.match(key))
-        .catch(() => undefined)
+        .catch((err) => {
+          console.error("Page cache lookup failed", err);
+          return undefined;
+        })
     : undefined;
   if (saved) {
     const response = new Response(head ? null : saved.body, saved);
@@ -99,9 +111,14 @@ export async function withPageCache(
     const copy = new Response(response.clone().body, response);
     copy.headers.set("Cache-Control", "public, max-age=86400");
     try {
-      ctx.waitUntil(Promise.resolve(cache.put(key, copy)).catch(() => {}));
-    } catch {
+      ctx.waitUntil(
+        Promise.resolve(cache.put(key, copy)).catch((err) => {
+          console.error("Page cache write failed", err);
+        }),
+      );
+    } catch (err) {
       // Ignore cache write failures.
+      console.error("Page cache write failed", err);
     }
   }
   return response;

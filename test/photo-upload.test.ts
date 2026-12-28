@@ -56,7 +56,8 @@ beforeEach(() => {
 
 function photo(size: number) {
   const bytes = new Uint8Array(size);
-  bytes.set([0xff, 0xd8, 0xff, 0xda]);
+  bytes.set([0xff, 0xd8, 0xff, 0xda, 0, 2]);
+  bytes.set([0xff, 0xd9], size - 2);
   const form = new FormData();
   form.set("file", new File([bytes], "a rather long photo name from a phone.jpg", { type: "image/jpeg" }));
   return new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body: form });
@@ -218,7 +219,7 @@ test("falls back to awaiting oldKey R2 deletion when defer is omitted", async ()
     }),
   } as unknown as D1Database;
 
-  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3, 4]).buffer;
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]).buffer;
   const res = await storeBagImageBytes(bucket, db, 1, 1, bytes, "image/jpeg", "users/1/images/bags/1-old.jpg");
   expect(res.ok).toBe(true);
   expect(deleteDone).toBe(true);
@@ -263,7 +264,7 @@ test("bounded 4-way concurrency uploads 20 photos with 1 preflight batch each", 
   expect(put).toHaveBeenCalledTimes(20);
 });
 
-const SAMPLE_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3, 4]);
+const SAMPLE_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
 
 function mockStorageDb() {
   return {
@@ -687,5 +688,49 @@ test("POST /api/bags/:id/image returns 503 on R2 write outage and keeps 400 and 
     expect(badRes.status).toBe(400);
   } finally {
     errSpy.mockRestore();
+  }
+});
+
+test("rejects malformed JPEG, PNG, and WebP photos without writing to R2", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const cases = [
+      ["malformed.jpg", "image/jpeg", new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 50, 0x45, 0x78, 0x69, 0x66])],
+      ["malformed.png", "image/png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 99])],
+      [
+        "malformed.webp",
+        "image/webp",
+        new Uint8Array([
+          0x52, 0x49, 0x46, 0x46, 0x20, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x45, 0x58, 0x49, 0x46, 99, 0, 0, 0,
+        ]),
+      ],
+    ] as const;
+
+    for (const [name, type, bytes] of cases) {
+      const direct = await storeBagImageBytes(
+        { put, delete: del } as unknown as R2Bucket,
+        mockStorageDb(),
+        1,
+        1,
+        bytes.buffer,
+        type,
+      );
+      expect(direct).toEqual({
+        ok: false,
+        reason: "Couldn't read that photo's metadata. Upload a valid JPEG, PNG, or WebP photo.",
+      });
+
+      const form = new FormData();
+      form.set("file", new File([bytes], name, { type }));
+      const res = await send(
+        new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body: form }),
+      );
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain("valid JPEG, PNG, or WebP");
+    }
+    expect(put).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
+  } finally {
+    error.mockRestore();
   }
 });

@@ -14,6 +14,7 @@ import {
   emailConfirmCode,
   emailSignIn,
   isSignupLink,
+  redactEmail,
   redeemLoginCode,
   setLoginBrowser,
 } from "../lib/auth/email-link";
@@ -110,6 +111,9 @@ export const server = {
               code: "TOO_MANY_REQUESTS",
               message: "Off Roast can't send you another code right now. Use a passkey, or try again in a few hours.",
             });
+          const { code, message } = (err ?? {}) as { code?: string; message?: string };
+          const detail = typeof message === "string" ? message : typeof err === "string" ? err : undefined;
+          console.error("Confirm code email failed", code, detail ? redactEmail(detail) : undefined);
           return null;
         });
         if (sent === null)

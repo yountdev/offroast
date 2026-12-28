@@ -1,18 +1,29 @@
-/** Removes location, camera details and comments from a photo. Anything it can't read is returned unchanged. */
-export function stripPhotoMetadata(input: ArrayBuffer, type: string): ArrayBuffer {
+/**
+ * Removes location, camera details and comments from a photo.
+ * Returns null for supported JPEG, PNG, or WebP inputs that cannot be parsed and stripped.
+ * Other types are returned unchanged.
+ */
+export function stripPhotoMetadata(input: ArrayBuffer, type: string): ArrayBuffer | null {
+  const parser =
+    type === "image/jpeg" || type === "image/jpg"
+      ? jpeg
+      : type === "image/png"
+        ? png
+        : type === "image/webp"
+          ? webp
+          : null;
+  if (!parser) return input;
   const bytes = new Uint8Array(input);
   try {
-    const parts =
-      type === "image/jpeg" || type === "image/jpg"
-        ? jpeg(bytes)
-        : type === "image/png"
-          ? png(bytes)
-          : type === "image/webp"
-            ? webp(bytes)
-            : null;
-    return parts ? join(parts) : input;
-  } catch {
-    return input;
+    const parts = parser(bytes);
+    if (!parts) {
+      console.error("Failed to strip photo metadata: malformed image", { type, byteLength: input.byteLength });
+      return null;
+    }
+    return join(parts);
+  } catch (err) {
+    console.error("Failed to strip photo metadata", { type, byteLength: input.byteLength }, err);
+    return null;
   }
 }
 
