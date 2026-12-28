@@ -26,6 +26,7 @@ import {
   listOrders,
   listOrdersPage,
   listSubscriptions,
+  orderChoices,
   updateOrder,
   updateSubscription,
 } from "../lib/db/pricing";
@@ -283,6 +284,10 @@ export const settings = {
 export const pricing = {
   orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
   ordersPage: read(ordersPageInput, (input, ctx) => listOrdersPage(ctx.db, ctx.userId, input)),
+  orderChoices: read(
+    z.object({ today: isoDate.optional(), current: id.nullable().optional() }).default({}),
+    ({ today, current }, ctx) => orderChoices(ctx.db, ctx.userId, today ?? ctx.today(), current ?? null),
+  ),
   getOrder: read(byId, async ({ id }, ctx) => {
     const order = await getOrder(ctx.db, ctx.userId, id);
     if (!order) throw notFound("Order");

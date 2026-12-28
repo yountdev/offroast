@@ -461,7 +461,7 @@
       values.farm !== initial.farm ||
       amount !== initialAmount ||
       (values.roast_date || "") !== initialRoastDate ||
-      values.roast_level !== initial.roast_level ||
+      (!levelFromRoaster && values.roast_level !== initial.roast_level) ||
       agtron !== initialAgtron ||
       restDays !== initialRestDays ||
       !sameStringList(values.processing, initial.processing) ||

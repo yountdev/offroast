@@ -346,6 +346,18 @@ describe("browser demo", () => {
       expect(created.data).toMatchObject({ name: "Lazy proxy roast", state: "sealed" });
       expect(loadDefinitions).toHaveBeenCalledTimes(2);
 
+      // pricing.orderChoices runs as a read action (without calling store.write).
+      const writeSpy = vi.spyOn(store, "write");
+      const choicesRes = await client.actions.pricing.orderChoices({ today: "2026-12-13", current: null });
+      expect(choicesRes.error).toBeUndefined();
+      expect(choicesRes.data).toMatchObject({
+        orders: expect.any(Array),
+        subscriptions: expect.any(Array),
+        sellers: expect.any(Array),
+      });
+      expect(writeSpy).not.toHaveBeenCalled();
+      writeSpy.mockRestore();
+
       // Zod validation error is surfaced in the standard error shape.
       const invalid = await client.actions.notes.add({ bag_id: -1, body: "" });
       expect(invalid.data).toBeUndefined();

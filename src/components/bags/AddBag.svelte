@@ -2,13 +2,13 @@
   import { actions, demo, navigate } from "../../lib/client";
   import { queueToast, showToast } from "../../lib/toast";
   import { tick, untrack } from "svelte";
-  import { formatMoney } from "../../shared/cost";
   import { bagTitle } from "../../shared/bag-title";
+  import { formatMoney } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
   import type { OrderChoices } from "../../lib/db/pricing";
   import BagForm from "./BagForm.svelte";
-  import { NEW_BAG, type BagSubmit, type PickerLists } from "./types";
+  import { NEW_BAG, pickerLists, type BagSubmit, type PickerLists } from "./types";
 
   let {
     lists,
@@ -34,6 +34,7 @@
   const day = deviceToday(untrack(() => serverToday));
 
   let formVersion = $state(0);
+  let currentLists = $state<PickerLists>(untrack(() => $state.snapshot(lists)));
   let currentOrder = $state<number | null>(untrack(() => fromOrder));
   let currentRoaster = $state<string | null>(untrack(() => roaster));
   let currentLastRoastDate = $state<string | null>(untrack(() => lastRoastDate));
@@ -63,8 +64,19 @@
   }
 
   async function submitAndAddAnother(values: BagSubmit) {
-    const { data, error } = await actions.bags.create({ ...values, today: localToday() });
+    const today = localToday();
+    const { data, error } = await actions.bags.create({ ...values, today });
     if (error) return error.message;
+    const [optionsResult, pricingResult] = await Promise.all([
+      Promise.resolve()
+        .then(() => actions.options.list())
+        .catch(() => null),
+      currentPricing
+        ? Promise.resolve()
+            .then(() => actions.pricing.orderChoices({ today, current: data.order_id }))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
     // Clear the saved draft here: changing currentOrder below switches draftKey and remounts
     // BagForm, so BagForm's own clear after success would miss this key.
     try {
@@ -72,7 +84,13 @@
     } catch {}
     if (data.roast_date) currentLastRoastDate = data.roast_date;
     currentOrder = data.order_id ?? null;
-    currentRoaster = data.order_id && data.roaster ? data.roaster.name : null;
+    currentRoaster = data.roaster?.name ?? null;
+    if (optionsResult && !optionsResult.error && optionsResult.data) {
+      currentLists = pickerLists(optionsResult.data);
+    }
+    if (pricingResult && !pricingResult.error && pricingResult.data) {
+      currentPricing = pricingResult.data;
+    }
     if (currentPricing && data.order_id && !currentPricing.orders.some((o) => o.id === data.order_id)) {
       const pickedSub =
         values.order?.kind === "new" && values.order.subscription_id
@@ -111,7 +129,7 @@
       {agtron}
       {coffeeName}
       {rest}
-      {lists}
+      lists={currentLists}
       today={day.value}
       lastRoastDate={currentLastRoastDate}
       {draftKey}

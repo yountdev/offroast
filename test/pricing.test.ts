@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { definitions, type DataContext } from "../src/actions/definitions";
 import { createBag, getBag, updateBagForAction } from "../src/lib/db/bags";
 import { DbError } from "../src/lib/db/errors";
 import {
@@ -1206,4 +1207,26 @@ describe("price tracking", () => {
     expect(rows500).toBe(rows50);
     expect(bytes500).toBe(bytes50);
   }, 60_000);
+
+  it("exposes pricing.orderChoices as a read-only action matching orderChoices", async () => {
+    expect(definitions.pricing.orderChoices.writes).toBe(false);
+    const bag = await add({
+      name: "Action bag",
+      order: newOrder({ seller: "Sey", total_cents: 5400, shipping_cents: 900 }),
+    });
+    const ctx: DataContext = {
+      db: db(),
+      userId: OWNER_ID,
+      today: () => TODAY,
+      images: {
+        scrape: async () => ({ ok: false, reason: "unused" }),
+        listUrls: async () => ({ ok: false, reason: "unused" }),
+        storeFromUrl: async () => ({ ok: false, reason: "unused" }),
+        remove: async () => {},
+      },
+    };
+    const parsed = definitions.pricing.orderChoices.input.parse({ today: TODAY, current: bag.order_id });
+    const result = await definitions.pricing.orderChoices.handler(parsed, ctx);
+    expect(result).toEqual(await orderChoices(db(), OWNER_ID, TODAY, bag.order_id));
+  });
 });
