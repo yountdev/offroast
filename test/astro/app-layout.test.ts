@@ -186,3 +186,24 @@ test("App.astro hides TabBar, removes excess mobile main padding, and renders Ba
   const queueMain = /<main id="main-content"[^>]*>/.exec(queueHtml)![0];
   expect(queueMain).toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
 });
+
+test("App.astro activates Board in TabBar on /board and header Settings on /settings/*", async () => {
+  const boardHtml = await renderApp(
+    "2026-12-23T10:00:00.000Z",
+    { title: "Board" },
+    new Request("https://offroast.example/board"),
+  );
+  const tabBarMatch = /<nav[^>]+data-tabbar[^>]*>([\s\S]*?)<\/nav>/.exec(boardHtml);
+  expect(tabBarMatch).not.toBeNull();
+  expect(tabBarMatch![1]).toMatch(/<a[^>]+href="\/board"[^>]+aria-current="page"[^>]*>/);
+  expect(tabBarMatch![1]).not.toContain("/settings");
+
+  const settingsHtml = await renderApp(
+    "2026-12-23T10:00:00.000Z",
+    { title: "Settings" },
+    new Request("https://offroast.example/settings/account"),
+  );
+  expect(settingsHtml).toMatch(/<a[^>]+data-settings-link[^>]+aria-label="Settings"[^>]+aria-current="page"[^>]*>/);
+  const settingsTabBar = /<nav[^>]+data-tabbar[^>]*>([\s\S]*?)<\/nav>/.exec(settingsHtml)!;
+  expect(settingsTabBar[1]).not.toContain('aria-current="page"');
+});

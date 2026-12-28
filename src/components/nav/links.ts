@@ -13,9 +13,9 @@ export const TOP_LINKS = [
 
 export const TABS = [
   { href: "/", label: "Queue", icon: "coffee-bean" },
-  { href: "/stats", label: "Stats", icon: "chart-bar" },
+  { href: "/board", label: "Board", icon: "kanban" },
   { href: "/all", label: "History", icon: "clock-counter-clockwise" },
-  { href: "/settings", label: "Settings", icon: "gear" },
+  { href: "/stats", label: "Stats", icon: "chart-bar" },
 ] as const;
 
 export const MAIN_CLASS =

@@ -17,7 +17,7 @@
 </script>
 
 <header data-site-header class="border-b border-line bg-bg">
-  <div class="mx-auto flex max-w-[76rem] items-center gap-3 px-4 py-2 md:gap-2 md:py-0 lg:gap-6 lg:px-5">
+  <div class="mx-auto flex max-w-[76rem] items-center gap-2 px-4 py-2 md:py-0 lg:gap-6 lg:px-5">
     {#if back}
       <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href={route("/")} data-back>
         <Icon name="caret-left" size={22} />
@@ -70,14 +70,14 @@
         </div>
       {/if}
     </nav>
-    <div class="ml-auto flex shrink-0 items-center gap-1.5 self-stretch lg:gap-2">
+    <div class="ml-auto flex shrink-0 items-center gap-1 self-stretch md:gap-1.5 lg:gap-2">
       {#if rewindYear && rewindOnPhones}
         <a
           href={route("/rewind")}
           aria-current={current("/rewind")}
           data-rewind-nav
           style:display={rewindHidden ? "none" : undefined}
-          class="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 font-ui text-ui whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
+          class="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 font-ui text-ui whitespace-nowrap text-ink no-underline hover:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-accent md:hidden"
         >
           <span class="inline-flex text-accent">
             <Icon name="gift" size={16} />
@@ -86,13 +86,19 @@
         </a>
       {/if}
       <a
-        class="relative hidden min-h-11 items-center self-stretch px-1.5 font-ui whitespace-nowrap text-muted no-underline hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:flex md:text-ui lg:px-3 lg:text-base"
+        class="relative -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted no-underline hover:bg-sunken hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink md:mr-0 md:flex md:min-w-0 md:self-stretch md:rounded-none md:px-1.5 md:font-ui md:text-ui md:whitespace-nowrap md:hover:bg-transparent lg:px-3 lg:text-base"
         href={navRoute("/settings")}
         data-settings-link
+        aria-label="Settings"
         aria-current={current("/settings")}
       >
-        <span class="bold-reserve" data-label="Settings">Settings</span>
-        <span data-nav-marker></span>
+        <span class="inline-flex md:hidden">
+          <Icon name="gear" size={22} />
+        </span>
+        <span class="hidden md:inline-flex">
+          <span class="bold-reserve" data-label="Settings">Settings</span>
+        </span>
+        <span data-nav-marker class="hidden md:block"></span>
       </a>
       <a
         class="btn btn-small hidden shrink-0 whitespace-nowrap aria-[current=page]:border-accent/50 aria-[current=page]:bg-sunken aria-[current=page]:text-accent aria-[current=page]:hover:bg-sunken md:inline-flex"
