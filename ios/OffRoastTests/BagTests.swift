@@ -36,11 +36,11 @@ struct BagTests {
 
     @Test(arguments: [
         (BagState.open, 0, "Opened today"),
-        (.open, 1, "Open 1 day"),
-        (.open, 9, "Open 9 days"),
+        (.open, 1, "Opened 1 day ago"),
+        (.open, 9, "Opened 9 days ago"),
         (.sealed, 0, "Roasted today"),
         (.sealed, 15, "15 days rested"),
-        (.frozen, 3, "Frozen 3 days"),
+        (.frozen, 3, "3 days in the freezer"),
     ])
     func summarizesStatus(state: BagState, days: Int, expected: String) throws {
         let bag = try fixture().with(state: state, days: days)

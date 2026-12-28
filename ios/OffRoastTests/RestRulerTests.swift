@@ -83,7 +83,7 @@ struct RestRulerTests {
         let late = try bag("open", days: 16, rest: rest("peak", daysToNext: 5))
         #expect(BagStatus.listLine(for: late) == "Late in peak")
         let dated = try bag("open", days: 30, rest: rest("fading"), daysOpen: 3)
-        #expect(BagStatus.listLine(for: dated) == "Open 3 days, past peak")
+        #expect(BagStatus.listLine(for: dated) == "Opened 3 days ago, past peak")
         let fine = try bag("open", days: 12, rest: rest("peak", daysToNext: 9))
         #expect(BagStatus.listLine(for: fine) == BagStatus.summary(for: fine))
     }

@@ -106,9 +106,8 @@ struct BagDetailView: View {
                 }
                 HStack(spacing: 8) {
                     StateChip(state: bag.state)
-                    // Sealed bags say the same thing as the days rested, so only the other states get a line.
-                    if bag.state != .sealed, let summary = BagStatus.summary(for: bag) {
-                        Text(summary)
+                    if let detail = BagStatus.chipDetail(for: bag) {
+                        Text(detail)
                             .brandFont(.subheadline)
                             .foregroundStyle(Color.inkMuted)
                     }
