@@ -853,3 +853,32 @@ it("rejects an upload if another bag used the remaining space after preflight", 
   expect(result.ok).toBe(false);
   expect((await d1.bucket.list({ prefix })).objects).toEqual(before.objects);
 });
+
+describe("api v1 orders", () => {
+  it("creates an order with no bags and reports the year's spending", async () => {
+    const made = await api("/orders", {
+      method: "POST",
+      json: { seller: "Shoebox", ordered_on: "2025-03-04", total_cents: 4200, shipping_cents: 500 },
+    });
+    expect(made.status).toBe(201);
+    const { id } = (await made.json()) as { id: number };
+    expect(await (await api(`/orders/${id}`)).json()).toMatchObject({ seller: "Shoebox", total_cents: 4200 });
+
+    const res = await api("/spend", { headers: { "X-Client-Date": "2026-01-02" } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      years: ["2026", "2025"],
+      spend: { year: "2025", total: 4200, orders: 1 },
+    });
+    expect(await (await api("/spend?year=2024")).json()).toMatchObject({ spend: { year: "2024", orders: 0 } });
+  });
+
+  it("refuses an order whose parts exceed its total, and a signed-out caller", async () => {
+    const bad = await api("/orders", {
+      method: "POST",
+      json: { ordered_on: "2025-03-04", total_cents: 100, shipping_cents: 500 },
+    });
+    expect(bad.status).toBe(400);
+    expect((await api("/spend", { auth: null })).status).toBe(401);
+  });
+});

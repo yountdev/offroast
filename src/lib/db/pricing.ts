@@ -923,3 +923,12 @@ export async function loadSpend(db: D1Database, userId: number, today: string, y
   return buildSpend([orderRows, bagRows, tagRows], today, year, coffeeNameEnabled);
 }
 export type SpendView = Awaited<ReturnType<typeof loadSpend>>;
+
+/** Spending for one year, and the years that have orders. Without a year: this one, else the latest with orders. */
+export async function loadSpendYear(db: D1Database, userId: number, today: string, year?: string) {
+  const current = today.slice(0, 4);
+  const recorded = parseOrderYears(await orderYearsStatement(db, userId).all());
+  const selected = year ?? (recorded.includes(current) ? current : (recorded[0] ?? current));
+  const years = recorded.length ? [...new Set([current, ...recorded])].sort((a, b) => b.localeCompare(a)) : [];
+  return { years, spend: await loadSpend(db, userId, today, selected) };
+}

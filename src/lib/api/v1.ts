@@ -548,6 +548,8 @@ on("PUT", "roasters/:id/rest", async (call) => {
 });
 
 on("GET", "orders", (call) => query(pricing.orders, call));
+on("POST", "orders", async (call) => new Created(await run(pricing.createOrder, call)));
+on("GET", "spend", (call) => run(pricing.spend, call));
 on("GET", "orders/:id", (call) => run(pricing.getOrder, call, { id: idParam(call) }));
 on("PATCH", "orders/:id", async (call) => {
   await run(pricing.updateOrder, call, { id: idParam(call) });

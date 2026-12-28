@@ -27,6 +27,7 @@ import {
   listOrders,
   listOrdersPage,
   listSubscriptions,
+  loadSpendYear,
   orderChoices,
   updateOrder,
   updateSubscription,
@@ -291,6 +292,10 @@ export const pricing = {
   orderChoices: read(
     z.object({ today: isoDate.optional(), current: id.nullable().optional() }).default({}),
     ({ today, current }, ctx) => orderChoices(ctx.db, ctx.userId, today ?? ctx.today(), current ?? null),
+  ),
+  spend: read(
+    z.object({ today: isoDate.optional(), year: z.number().int().min(1970).max(9999).optional() }).default({}),
+    ({ today, year }, ctx) => loadSpendYear(ctx.db, ctx.userId, today ?? ctx.today(), year?.toString()),
   ),
   getOrder: read(byId, async ({ id }, ctx) => {
     const order = await getOrder(ctx.db, ctx.userId, id);
