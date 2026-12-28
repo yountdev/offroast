@@ -70,9 +70,16 @@ async function writeFixture(
 }
 
 describe("deploy workflow", () => {
+  it("only starts by hand, waits for approval and leaves checks on main to CI", async () => {
+    const triggers = workflow.match(/^on:\n([\s\S]*?)^\S/m)?.[1] ?? "";
+    expect(triggers.match(/^ {2}\w+(?=:)/gm)).toEqual(["  workflow_dispatch"]);
+    expect(workflow).toContain("environment: production");
+    const ci = await readFile(".github/workflows/ci.yml", "utf8");
+    expect(ci).toContain("  push:\n    branches: [main]\n");
+  });
+
   it("pre-builds and verifies both workers before D1 checks, migrations, and deploys", () => {
     const orderedMarkers = [
-      "name: Stop if main has moved on",
       "name: Configure production domain and email",
       "run: npm run build",
       "node scripts/check-live-build.mjs",

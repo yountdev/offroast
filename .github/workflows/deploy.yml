@@ -1,8 +1,6 @@
 name: Deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       force:
@@ -33,9 +31,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
-    permissions:
-      contents: read
-      actions: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
       # The production D1 database. `cf d1` commands take an ID and act on the remote database, so every one below names this.
@@ -48,19 +43,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # A run approved after newer commits landed on main leaves the deploy to the newest run.
-      - name: Stop if main has moved on
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          latest=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$latest" != "$GITHUB_SHA" ]; then
-            echo "main is at ${latest:0:7}, so this run won't deploy ${GITHUB_SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
-            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
-            sleep 60
-            exit 1
-          fi
       - run: npm ci
       - run: npm ci --prefix workers/backup
       - name: Configure production domain and email
