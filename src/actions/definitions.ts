@@ -207,8 +207,8 @@ export const bags = {
     return { ok: true };
   }),
   delete: action(byId, async ({ id }, ctx) => {
-    await deleteBag(ctx.db, ctx.userId, id);
-    return { ok: true };
+    const deletedId = await deleteBag(ctx.db, ctx.userId, id);
+    return { ok: true, deletedId };
   }),
   deleted: query((ctx) => listDeletedBags(ctx.db, ctx.userId)),
   restore: action(byId, async ({ id }, ctx) => {

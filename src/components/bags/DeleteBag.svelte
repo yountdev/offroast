@@ -23,7 +23,11 @@
       }
       succeeded = true;
       onDeleted?.();
-      queueToast({ message: `Deleted ${title}.` });
+      const deletedId = res.data?.deletedId;
+      queueToast({
+        message: `Deleted ${title}.`,
+        ...(typeof deletedId === "number" && { undo: { type: "restore", id: deletedId } }),
+      });
       navigate("/all");
     } catch {
       error = NETWORK_ERROR;
@@ -48,7 +52,7 @@
       <button bind:this={keepBtn} type="button" class="btn btn-quiet" onclick={keep}>Keep</button>
     </div>
   {:else}
-    <p class="m-0 font-ui text-ui text-muted">{demo ? "Removes this bag and its history." : "Removes this bag and its history. You can restore it for 30 days in Settings, under Account."}</p>
+    <p class="m-0 font-ui text-ui text-muted">{demo ? "Removes this bag and its history. You can undo it right after." : "Removes this bag and its history. You can undo it right after, or restore it for 30 days in Settings, under Account."}</p>
     <div>
       <button
         bind:this={trigger}

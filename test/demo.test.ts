@@ -552,4 +552,67 @@ describe("browser demo", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("returns deletedId from demo bags.delete and restores the bag, tags, freezes, and notes", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const store = await open();
+      const { definitions } = await import("../src/actions/definitions");
+      const { addNote, listNotes } = await import("../src/lib/db/notes");
+      const { getBag, freezeBag } = await import("../src/lib/db/bags");
+      const { restoreBag } = await import("../src/lib/db/trash");
+
+      const created = await store.write(async (db) => {
+        const bag = await createBag(
+          db,
+          OWNER_ID,
+          bagCreate.parse({
+            name: "Colombia Pink Bourbon",
+            roaster: "Sey",
+            origin: "Colombia",
+            state: "open",
+            tasting_notes: ["Jasmine", "Peach"],
+          }),
+          "2026-12-13",
+        );
+        await freezeBag(db, OWNER_ID, bag.id, "2026-12-13");
+        await addNote(db, OWNER_ID, bag.id, "Sweet and floral");
+        return bag;
+      });
+
+      const ctx = {
+        db: store.db,
+        userId: OWNER_ID,
+        today: () => "2026-12-13",
+        images: {
+          scrape: async () => ({ ok: false as const, reason: "n/a" }),
+          listUrls: async () => ({ ok: false as const, reason: "n/a" }),
+          storeFromUrl: async () => ({ ok: false as const, reason: "n/a" }),
+          remove: async () => {},
+        },
+      };
+
+      const res = await store.write((db) => definitions.bags.delete.handler({ id: created.id }, { ...ctx, db }));
+      expect(res).toEqual({ ok: true, deletedId: expect.any(Number) });
+      expect(res.deletedId).toBeGreaterThan(0);
+      await expect(getBag(store.db, OWNER_ID, created.id, "2026-12-13")).rejects.toThrow("not found");
+
+      await store.write((db) => definitions.bags.restore.handler({ id: res.deletedId }, { ...ctx, db }));
+
+      const restored = await getBag(store.db, OWNER_ID, created.id, "2026-12-13");
+      expect(restored.name).toBe("Colombia Pink Bourbon");
+      expect(restored.tasting_notes.map((t) => t.name)).toEqual(["Jasmine", "Peach"]);
+      expect(restored.freezes).toHaveLength(1);
+      expect((await listNotes(store.db, OWNER_ID, created.id)).map((n) => n.body)).toEqual(["Sweet and floral"]);
+
+      // Second restore is idempotent and fails with NOT_FOUND without duplicating rows.
+      await expect(restoreBag(store.db, OWNER_ID, res.deletedId)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const matching = (await listBags(store.db, OWNER_ID, {}, "2026-12-13")).filter(
+        (b) => b.name === "Colombia Pink Bourbon",
+      );
+      expect(matching).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
