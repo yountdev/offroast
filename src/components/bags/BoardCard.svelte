@@ -1,6 +1,6 @@
 <script lang="ts">
   import { route } from "../../lib/client";
-  import { bagSubtitle, bagTitle } from "../../shared/bag-title";
+  import { bagFullTitle, bagSubtitle, bagTitle } from "../../shared/bag-title";
   import Icon from "../Icon.svelte";
   import { dosesSince } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
@@ -20,6 +20,7 @@
 
   let { bag, roastLevel = false, agtron = false, coffeeName = true }: Props = $props();
   const title = $derived(bagTitle(bag, coffeeName));
+  const fullTitle = $derived(bagFullTitle(bag, coffeeName));
   const place = $derived(bagSubtitle(bag, coffeeName));
   const active = $derived(bag.state !== "empty");
   const notes = $derived(active ? bag.tasting_notes.slice(0, 3) : []);
@@ -41,7 +42,7 @@
   data-board-card
   data-id={bag.id}
   data-state={bag.state}
-  data-bag-name={title}
+  data-bag-name={fullTitle}
   data-days-rested={bag.days_rested ?? ""}
   data-roast-date={bag.roast_date ?? ""}
   class="group/card relative grid gap-1 rounded-md border border-line bg-surface px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none hover:border-muted/60"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bagFullTitle,
   bagSubtitle,
   bagTablePrimary,
   bagTitle,
@@ -100,6 +101,15 @@ describe("bag-title", () => {
       text: "Kenya",
       usedRoaster: false,
     });
+  });
+
+  it("prefaces standalone bag titles with the roaster without duplicating it", () => {
+    expect(bagFullTitle({ name: "Finca La Soledad Bourbon", roaster: { name: "Shoebox" } })).toBe(
+      "Shoebox Finca La Soledad Bourbon",
+    );
+    expect(bagFullTitle({ name: "Shoebox Reserve", roaster: { name: "Shoebox" } })).toBe("Shoebox Reserve");
+    expect(bagFullTitle({ name: "", roaster: { name: "Airworks" } }, false)).toBe("Airworks");
+    expect(bagFullTitle({ name: "Kamwangi AA", roaster: null })).toBe("Kamwangi AA");
   });
 
   it("validates bagCreate identity when name is omitted", () => {

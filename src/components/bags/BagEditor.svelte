@@ -9,7 +9,7 @@
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
   import { type BagLifecycleAction, bagMenuItems } from "../../shared/bag-menu";
   import { daysBetween } from "../../shared/dates";
-  import { bagTitle, usesExplicitName } from "../../shared/bag-title";
+  import { bagFullTitle, bagTitle, usesExplicitName } from "../../shared/bag-title";
   import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import RowActionButton from "../RowActionButton.svelte";
@@ -41,6 +41,7 @@
 
   const doses = $derived(hasFrozenDoses(bag));
   const title = $derived(bagTitle(bag, coffeeName));
+  const fullTitle = $derived(bagFullTitle(bag, coffeeName));
   const primaryAction = $derived<{ action: BagLifecycleAction; label: string; icon: IconName } | null>(
     bag.state === "sealed"
       ? { action: "open", label: "Open bag", icon: "scissors" }
@@ -92,7 +93,7 @@
         action,
         today,
         prevState: bag.state,
-        bagName: title,
+        bagName: fullTitle,
         doses,
         opened_on: bag.opened_on,
         emptied_on: bag.emptied_on,
@@ -310,7 +311,7 @@
           popovertarget={menuId}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          aria-label={`Actions for ${title}`}
+          aria-label={`Actions for ${fullTitle}`}
           disabled={busy}
         >
           <Icon name="dots-three" size={20} />
@@ -330,7 +331,7 @@
       ontoggle={onMenuToggle}
       onkeydown={onMenuKeydown}
     >
-      <p id={`${menuId}-title`} class="bag-menu-title">{title}</p>
+      <p id={`${menuId}-title`} class="bag-menu-title">{fullTitle}</p>
       {#each menuItems as item (item.action)}
         <button
           type="button"

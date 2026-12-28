@@ -45,10 +45,10 @@
   const tableColumns = $derived((coffeeName ? 8 : 7) + (menu ? 1 : 0));
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-normal whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
-  const td = "border-b border-line px-2.5 py-1.5 align-middle group-last:border-b-0";
+  const td = "border-b border-line px-2.5 py-2 align-middle group-last:border-b-0";
 </script>
 
-{#snippet stateBadges(bag: Bag)}<div class="flex flex-wrap items-center gap-1">
+{#snippet stateBadges(bag: Bag)}<div class="flex flex-nowrap items-center gap-1">
     <StateChip state={bag.state} />
     {#if dosesSince(bag)}
       <FrozenDoses since={dosesSince(bag)} />{/if}
@@ -68,7 +68,7 @@
       {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
     </div>
     {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
-        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
+        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
         href={route(`/all?roaster=${bag.roaster.id}`)}
         aria-label={`Filter History by ${bag.roaster.name}`}
         title={`Filter History by ${bag.roaster.name}`}
@@ -88,7 +88,7 @@
       {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
     </div>
     {#if bag.roaster && !primary.usedRoaster}<a
-        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-6 text-muted no-underline hover:text-ink hover:underline"
+        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
         href={route(`/all?roaster=${bag.roaster.id}`)}
         aria-label={`Filter History by ${bag.roaster.name}`}
         title={`Filter History by ${bag.roaster.name}`}
@@ -176,7 +176,7 @@
         <TagChips tags={bag.tasting_notes} colored />
       </div>{/if}
     <div class="mt-0.5 flex items-center justify-between gap-3 text-muted">
-      <div class="flex flex-wrap items-baseline gap-x-2 leading-snug">
+      <div class="flex flex-wrap items-baseline gap-x-1.5 leading-snug">
         {#if bag.roast_date}<span class="sr-only">Roasted: </span>{/if}
         {@render roastMeta(bag)}
       </div>

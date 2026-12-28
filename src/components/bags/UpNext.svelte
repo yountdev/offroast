@@ -1,6 +1,6 @@
 <script lang="ts">
   import { route } from "../../lib/client";
-  import { bagSubtitle, bagTitle } from "../../shared/bag-title";
+  import { bagFullTitle, bagSubtitle, bagTitle } from "../../shared/bag-title";
   import type { Bag } from "../../lib/db/bags";
   import { restDaysTitle, upNextReason } from "../../lib/rest-ui";
   import Icon, { type IconName } from "../Icon.svelte";
@@ -16,6 +16,7 @@
   let { bag, coffeeName = true, demoPreview = false }: Props = $props();
 
   const title = $derived(bagTitle(bag, coffeeName));
+  const fullTitle = $derived(bagFullTitle(bag, coffeeName));
   const bagHref = $derived(demoPreview ? `/demo#/bags/${bag.id}` : route(`/bags/${bag.id}`));
   const frozen = $derived(bag.state === "frozen");
   const reasonInfo = $derived(upNextReason(bag));
@@ -101,12 +102,12 @@
           data-up-next-action=""
           data-id={bag.id}
           data-prev-state={bag.state}
-          data-bag-name={title}
+          data-bag-name={fullTitle}
         >
           <span class="grid place-items-center">
             <span data-action-label class="col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap">
               <Icon name={actionIcon} size={15} />
-              <span>{actionLabel}<span class="sr-only">{" "}({title})</span></span>
+              <span>{actionLabel}<span class="sr-only">{" "}({fullTitle})</span></span>
             </span>
             <span data-action-busy aria-hidden="true" class="invisible col-start-1 row-start-1 whitespace-nowrap">Saving…</span>
           </span>

@@ -5,7 +5,7 @@
   import type { Bag } from "../../lib/db/bags";
   import type { OrderChoices } from "../../lib/db/pricing";
   import { queueToast } from "../../lib/toast";
-  import { bagTitle } from "../../shared/bag-title";
+  import { bagFullTitle } from "../../shared/bag-title";
   import BagForm from "./BagForm.svelte";
   import BagPhoto from "./BagPhoto.svelte";
   import DeleteBag from "./DeleteBag.svelte";
@@ -34,7 +34,7 @@
 
   let suppressUnload = $state(false);
   const frozen = $derived(bag.state === "frozen");
-  const title = $derived(bagTitle(bag, coffeeName));
+  const title = $derived(bagFullTitle(bag, coffeeName));
 
   async function save(values: BagSubmit) {
     const { state, ...fields } = values;

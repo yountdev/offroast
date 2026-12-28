@@ -21,7 +21,7 @@ import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import type { Settings } from "../../src/lib/db/stats";
 import { FAMILY_LABEL } from "../../src/lib/ui";
-import { bagTitle } from "../../src/shared/bag-title";
+import { bagFullTitle } from "../../src/shared/bag-title";
 import { FAMILIES } from "../../src/shared/enums";
 
 afterEach(cleanup);
@@ -305,7 +305,7 @@ describe("TagManager.svelte ARIA relationships", () => {
 });
 
 describe("BagMenu.svelte ARIA relationships", () => {
-  it("names role=menu popovers via bagTitle in BoardCard.svelte", () => {
+  it("names role=menu popovers via bagFullTitle in BoardCard.svelte", () => {
     const bag = sampleBag({ id: 7, name: "Kamwangi AA" });
     render(BoardCard, {
       props: {
@@ -314,7 +314,7 @@ describe("BagMenu.svelte ARIA relationships", () => {
       },
     });
 
-    const expectedTitle = bagTitle(bag, false);
+    const expectedTitle = bagFullTitle(bag, false);
     const menu = screen.getByRole("menu", { name: expectedTitle });
     expect(menu.id).toBe("bag-menu-7");
     expect(menu.getAttribute("aria-labelledby")).toBe("bag-menu-title-7");

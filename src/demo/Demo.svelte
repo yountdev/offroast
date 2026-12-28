@@ -185,7 +185,7 @@
       dispose();
       dispose = () => {};
       previewing = false;
-      error = "Couldn’t open the demo. Check that browser storage is enabled.";
+      error = "Couldn’t open the demo. Try refreshing the page. If it keeps happening, check that browser storage is enabled.";
     }
   }
   const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
@@ -246,7 +246,7 @@
         dispose();
         dispose = () => {};
         previewing = false;
-        error = "Couldn’t load the sample collection. Check browser storage or reset the demo.";
+        error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
       if (store && canLeaveDemo(event)) void render(true);
@@ -280,14 +280,18 @@
         await render(true);
       }
     } catch {
-      error = "Couldn’t reset the demo. Check your browser’s storage settings.";
+      error = "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.";
     }
   }
 </script>
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
-  {#if error}<p role="alert">{error}</p>
+  {#if error}
+    <div role="alert" class="my-6 max-w-md space-y-3">
+      <p class="m-0 text-body text-ink">{error}</p>
+      <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
+    </div>
   {:else if screenData}
     {#key screenData.page.view === "History" ? "History" : screenData.page}
       {const page = $derived(screenData.page)}

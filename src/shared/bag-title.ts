@@ -65,10 +65,21 @@ export function composedBagTitle(bag: BagTitleFields): string {
   return composeTitle(bag).text;
 }
 
-/** Display title for a bag across cards, headers, menus, toasts, Rewind, and page titles. */
+/** Display title for a bag when the roaster is shown separately (cards, table rows, page headings). */
 export function bagTitle(bag: BagTitleFields, coffeeNameEnabled = true): string {
   if (usesExplicitName(bag, coffeeNameEnabled)) return textOf(bag.name);
   return composedBagTitle(bag);
+}
+
+/** Standalone bag label: prefaces the title with the roaster whenever the roaster isn't shown separately. */
+export function bagFullTitle(bag: BagTitleFields, coffeeNameEnabled = true): string {
+  const title = bagTitle(bag, coffeeNameEnabled);
+  const roaster = textOf(bag.roaster);
+  if (!roaster) return title;
+  const lowerTitle = title.toLocaleLowerCase();
+  const lowerRoaster = roaster.toLocaleLowerCase();
+  if (lowerTitle === lowerRoaster || lowerTitle.startsWith(`${lowerRoaster} `)) return title;
+  return `${roaster} ${title}`;
 }
 
 /** Secondary metadata line under the bag title ("Roaster / Origin" when named; omits Origin when composed). */
