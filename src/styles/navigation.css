@@ -56,6 +56,10 @@ html:has([data-form-actions]) {
 }
 
 @media (width < 48rem) {
+  html:has([data-form-actions]) {
+    --scroll-pad-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
   html:has([data-tabbar]) {
     --scroll-pad-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
@@ -67,6 +71,10 @@ html:has([data-form-actions]) {
 
 /* Allow for a second row of actions with increased text spacing. */
 @media (width < 26rem) {
+  html:has([data-form-actions]) {
+    --scroll-pad-bottom: calc(8.75rem + env(safe-area-inset-bottom));
+  }
+
   html:has([data-tabbar]):has([data-form-actions]) {
     --scroll-pad-bottom: calc(12.5rem + env(safe-area-inset-bottom));
   }

@@ -666,7 +666,10 @@ it("renders section navigation with jump links, required-field markers, and erro
     .map((b) => b.querySelector("span")?.textContent);
   expect(navLabels).toEqual(["Bag", "Origin", "Coffee", "Roast & rest", "Order & price"]);
   const navButton = (name: string) => within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
+  expect(navButton("Bag").textContent).toContain("Required");
+  expect(navButton("Bag").textContent).not.toContain("·");
   expect(navButton("Bag").textContent).toContain("needs a required field");
+  expect(navButton("Bag").querySelector('[class*="border-[1.5px]"]')).toBeNull();
   expect(navButton("Origin").textContent?.trim()).toBe("Origin");
 
   const originBtn = within(nav).getByRole("button", { name: "Origin" });
@@ -679,9 +682,12 @@ it("renders section navigation with jump links, required-field markers, and erro
 
   await user.type(screen.getByRole("textbox", { name: /Name/ }), "Kamwangi");
   expect(navButton("Bag").textContent).toContain("required fields filled");
+  expect(navButton("Bag").textContent).not.toContain("Required");
+  expect(navButton("Bag").querySelector('[class*="icon-[ph--check-bold]"]')).toBeTruthy();
 
   // A new order adds required fields to its section
   await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "new");
+  expect(navButton("Order & price").textContent).toContain("Required");
   expect(navButton("Order & price").textContent).toContain("needs a required field");
 
   // Nameless mode orders Coffee and Sourcing first
@@ -946,4 +952,38 @@ it("tracks dirty state across scalar, array, freeze-on-arrival, and pricing edit
   expect(lastDirty()).toBe(true);
   await user.selectOptions(orderSelect, "none");
   expect(lastDirty()).toBe(false);
+});
+
+it("docks [data-form-actions] to bottom: 0 with safe-area padding when dockBottom is enabled, and above TabBar otherwise", () => {
+  const { container: docked } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      sectionNav: true,
+      dockBottom: true,
+      submitLabel: "Add bag",
+      submit: vi.fn(async () => null),
+    },
+  });
+  const dockedBar = docked.querySelector("[data-form-actions]")!;
+  expect(dockedBar.className).toContain("max-md:bottom-0");
+  expect(dockedBar.className).toContain("max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]");
+  expect(dockedBar.className).not.toContain("max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]");
+
+  cleanup();
+  const { container: aboveTabBar } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      sectionNav: true,
+      submitLabel: "Save changes",
+      submit: vi.fn(async () => null),
+    },
+  });
+  const editBar = aboveTabBar.querySelector("[data-form-actions]")!;
+  expect(editBar.className).toContain("max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]");
+  expect(editBar.className).not.toContain("max-md:bottom-0");
 });

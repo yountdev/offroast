@@ -71,11 +71,6 @@
       color: var(--color-ink);
     }
 
-    .demo-banner .demo-actions button::before,
-    .demo-banner .about::before {
-      background: color-mix(in srgb, var(--color-ink) 30%, transparent);
-    }
-
     .demo-banner::selection,
     .demo-banner :global(*)::selection {
       background: color-mix(in srgb, var(--color-accent) 32%, var(--color-sunken));
@@ -121,6 +116,7 @@
     gap: 1rem;
     max-width: 76rem;
     margin-inline: auto;
+    min-height: 2.75rem;
     padding-inline: 1.25rem;
     font-size: var(--text-ui);
     line-height: 1.4;
@@ -143,7 +139,7 @@
   .made-up,
   .privacy,
   .about {
-    color: color-mix(in srgb, currentColor 80%, transparent);
+    color: color-mix(in srgb, currentColor 78%, transparent);
   }
 
   .privacy[hidden],
@@ -154,7 +150,7 @@
   .demo-actions {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    gap: 1.15rem;
     margin-inline-start: auto;
   }
 
@@ -167,27 +163,28 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 2.75rem;
+    min-height: 2.1rem;
+    padding-inline: 0.75rem;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: 6px;
     font-weight: 600;
     color: inherit;
     text-decoration: none;
-    text-underline-offset: 0.2em;
   }
 
   .signup-action:hover {
-    text-decoration: underline;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    border-color: color-mix(in srgb, currentColor 48%, transparent);
+    text-decoration: none;
   }
 
   .signup-action:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: -3px;
-    border-radius: 6px;
+    outline: 2px solid var(--color-bg);
+    outline-offset: 2px;
   }
 
   .demo-banner[data-has-added] .signup-action {
-    min-height: 2.1rem;
-    padding-inline: 0.75rem;
-    border-radius: 6px;
+    border-color: transparent;
     background: var(--color-accent);
     color: var(--color-surface);
     text-decoration: none;
@@ -195,6 +192,7 @@
 
   .demo-banner[data-has-added] .signup-action:hover {
     background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink));
+    border-color: transparent;
     text-decoration: none;
   }
 
@@ -204,14 +202,9 @@
   }
 
   @media (prefers-color-scheme: dark) {
+    .demo-banner .signup-action:focus-visible,
     .demo-banner[data-has-added] .signup-action:focus-visible {
       outline-color: var(--color-ink);
-    }
-  }
-
-  @media (pointer: coarse) {
-    .demo-banner[data-has-added] .signup-action {
-      min-height: 2.75rem;
     }
   }
 
@@ -220,56 +213,53 @@
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
-    min-height: 2.75rem;
+    min-height: 2.1rem;
     margin-inline-start: auto;
     padding-inline: 0.25rem;
     cursor: pointer;
     font-weight: 600;
+    color: color-mix(in srgb, currentColor 88%, transparent);
     text-underline-offset: 0.2em;
-  }
-
-  .demo-actions button,
-  .about {
-    position: relative;
-    padding-inline-start: 0.85rem;
-  }
-
-  .demo-actions button::before,
-  .about::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 1px;
-    height: 1rem;
-    background: color-mix(in srgb, currentColor 30%, transparent);
-    pointer-events: none;
   }
 
   .demo-actions button {
     margin-inline-start: 0;
-    padding-inline-end: 0;
+    padding-inline: 0;
   }
 
   .about {
     display: inline-flex;
     align-items: center;
-    min-height: 2.75rem;
+    min-height: 2.1rem;
+    font-weight: 400;
     text-decoration: none;
     text-underline-offset: 0.2em;
   }
 
   .demo-bar button:hover,
   .about:hover {
+    color: inherit;
     text-decoration: underline;
   }
 
   .demo-bar button:focus-visible,
   .about:focus-visible {
     outline: 2px solid currentColor;
-    outline-offset: -3px;
-    border-radius: 6px;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  @media (pointer: coarse) {
+    .signup-action,
+    .demo-bar button,
+    .about {
+      min-height: 2.75rem;
+    }
+
+    .demo-bar button:focus-visible,
+    .about:focus-visible {
+      outline-offset: -3px;
+    }
   }
 
   .short {
@@ -290,54 +280,54 @@
   @media (max-width: 56rem) {
     .demo-bar {
       flex-wrap: wrap;
-      row-gap: 0;
+      row-gap: 0.25rem;
+      padding-block: 0.45rem 0.6rem;
     }
 
     .made-up {
       order: 1;
       flex-basis: 100%;
-      padding-bottom: 0.625rem;
       line-height: 1.35;
     }
   }
 
   @media (max-width: 44rem) {
     .demo-bar {
-      column-gap: 0.75rem;
+      column-gap: 0.65rem;
+      row-gap: 0.35rem;
+      padding-block: 0.5rem 0.55rem;
       font-size: var(--text-label);
     }
 
-    .demo-banner[data-has-added] .demo-bar {
-      padding-top: 0.45rem;
-    }
-
     .demo-actions {
-      gap: 0.65rem;
+      gap: 0.45rem 0.75rem;
       flex-wrap: wrap;
     }
 
-    .made-up {
-      padding-bottom: 0.5rem;
-      font-size: var(--text-micro);
+    .signup-action {
+      padding-inline: 0.55rem;
     }
 
-    .demo-actions button,
-    .about {
-      padding-inline-start: 0.65rem;
+    .demo-banner[data-has-added] .demo-bar {
+      row-gap: 0.45rem;
+      padding-block: 0.55rem 0.6rem;
     }
 
     .demo-banner[data-has-added] .demo-actions {
-      gap: 0.5rem;
+      flex-basis: 100%;
       margin-inline-start: 0;
     }
 
-    .demo-banner[data-has-added] .signup-action {
-      padding-inline: 0.625rem;
+    .demo-banner[data-has-added] .demo-actions button {
+      margin-inline-start: auto;
     }
 
-    .demo-banner[data-has-added] .demo-actions button,
-    .demo-banner[data-has-added] .about {
-      padding-inline-start: 0.5rem;
+    .demo-banner[data-has-added] .signup-action {
+      padding-inline: 0.7rem;
+    }
+
+    .made-up {
+      font-size: var(--text-micro);
     }
 
     .long {

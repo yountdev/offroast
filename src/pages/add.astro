@@ -9,7 +9,7 @@ const { userId, timeZone } = Astro.locals.session!;
 const { settings, ...data } = await loadAddBag(env.DB, userId, todayIn(timeZone), Astro.url.searchParams);
 ---
 
-<App settings={settings} title="Add bag">
+<App settings={settings} title="Add bag" back>
   <div class="page-head">
     <h1 class="page-title">Add a bag</h1>
   </div>
