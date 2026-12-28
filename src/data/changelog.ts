@@ -36,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { lead: "Undo a deletion", body: "If you delete a bag by mistake, select Undo to bring it back." },
       { lead: "Search from any Help topic", body: "On your phone, use the topic menu to jump to another guide." },
     ],
+    improvements: ["Select a bag photo to see it full size."],
   },
   {
     id: "2026-12-27",
