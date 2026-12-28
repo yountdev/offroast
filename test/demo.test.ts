@@ -346,6 +346,18 @@ describe("browser demo", () => {
       expect(created.data).toMatchObject({ name: "Lazy proxy roast", state: "sealed" });
       expect(loadDefinitions).toHaveBeenCalledTimes(2);
 
+      // pricing.orderChoices runs as a read action (without calling store.write).
+      const writeSpy = vi.spyOn(store, "write");
+      const choicesRes = await client.actions.pricing.orderChoices({ today: "2026-12-13", current: null });
+      expect(choicesRes.error).toBeUndefined();
+      expect(choicesRes.data).toMatchObject({
+        orders: expect.any(Array),
+        subscriptions: expect.any(Array),
+        sellers: expect.any(Array),
+      });
+      expect(writeSpy).not.toHaveBeenCalled();
+      writeSpy.mockRestore();
+
       // Zod validation error is surfaced in the standard error shape.
       const invalid = await client.actions.notes.add({ bag_id: -1, body: "" });
       expect(invalid.data).toBeUndefined();
@@ -434,5 +446,213 @@ describe("browser demo", () => {
 
     const actionsStatic = staticImports(actionsSource);
     expect(actionsStatic).not.toContain("../actions/definitions");
+  });
+
+  it("bypasses /demo# rewriting for public routes in route() and navigate() while keeping demo routes hashed", async () => {
+    const assign = vi.fn();
+    const replace = vi.fn();
+    vi.stubGlobal("location", {
+      pathname: "/demo",
+      hash: "#/",
+      origin: "https://example.org",
+      assign,
+      replace,
+    });
+    try {
+      vi.resetModules();
+      vi.doMock("astro:actions", () => ({ actions: {} }));
+      const { demo, navigate, route } = await import("../src/lib/client");
+      expect(demo).toBe(true);
+
+      for (const publicPath of [
+        "/help",
+        "/help/",
+        "/help/getting-started",
+        "/help/getting-started#rest",
+        "/help?q=roast",
+        "/changelog",
+        "/changelog/",
+        "/changelog#release-2026-04-01",
+        "/changelog?from=toast#release-2026-04-01",
+        "/privacy",
+        "/terms",
+      ]) {
+        expect(route(publicPath)).toBe(publicPath);
+      }
+
+      for (const appPath of [
+        "/",
+        "/all",
+        "/board",
+        "/stats",
+        "/bags/1",
+        "/add",
+        "/orders/1?from=%2Fbags%2F1",
+        "/settings/general",
+        "/rewind",
+        "/helper",
+        "/changelog/extra",
+        "/help/../../bags/1",
+      ]) {
+        expect(route(appPath)).toBe(`/demo#${appPath}`);
+      }
+
+      expect(route("/demo#/all")).toBe("/demo#/all");
+      expect(route("https://example.org/help")).toBe("https://example.org/help");
+
+      navigate("/help");
+      expect(assign).toHaveBeenLastCalledWith("/help");
+      navigate("/changelog#release-2026-04-01");
+      expect(assign).toHaveBeenLastCalledWith("/changelog#release-2026-04-01");
+      navigate("/changelog", { history: "replace" });
+      expect(replace).toHaveBeenLastCalledWith("/changelog");
+      navigate("/all");
+      expect(assign).toHaveBeenLastCalledWith("/demo#/all");
+    } finally {
+      vi.doUnmock("astro:actions");
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("redirects public documentation hashes and normalizes unknown hashes to /demo#/ in load()", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const replaceState = vi.fn();
+    vi.stubGlobal("history", { state: null, replaceState });
+    try {
+      const store = await open();
+      for (const [hash, expected] of [
+        ["#/help", "/help"],
+        ["#/help/", "/help"],
+        ["#/help/getting-started", "/help/getting-started"],
+        ["#/help/getting-started#rest", "/help/getting-started#rest"],
+        ["#/changelog", "/changelog"],
+        ["#/changelog#release-2026-04-01", "/changelog#release-2026-04-01"],
+        ["#/privacy", "/privacy"],
+        ["#/terms", "/terms"],
+      ] as const) {
+        const replace = vi.fn();
+        vi.stubGlobal("location", {
+          origin: "https://example.org",
+          pathname: "/demo",
+          hash,
+          replace,
+        });
+        const screen = await load(store);
+        expect(screen.page.view).toBe("Redirect");
+        expect(replace).toHaveBeenCalledWith(expected);
+        expect(replaceState).not.toHaveBeenCalled();
+      }
+
+      for (const unknownHash of ["#/does-not-exist", "#/does-not-exist?foo=bar", "#//evil.com/help"]) {
+        replaceState.mockClear();
+        const replace = vi.fn();
+        vi.stubGlobal("location", {
+          origin: "https://example.org",
+          pathname: "/demo",
+          hash: unknownHash,
+          replace,
+        });
+        const screen = await load(store);
+        expect(replace).not.toHaveBeenCalled();
+        expect(replaceState).toHaveBeenCalledWith(null, "", "/demo#/");
+        expect(screen.path).toBe("/");
+        expect(screen.search).toBe("");
+        expect(screen.page.view).toBe("Queue");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns deletedId from demo bags.delete and restores the bag, tags, freezes, and notes", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const store = await open();
+      const { definitions } = await import("../src/actions/definitions");
+      const { addNote, listNotes } = await import("../src/lib/db/notes");
+      const { getBag, freezeBag } = await import("../src/lib/db/bags");
+      const { restoreBag } = await import("../src/lib/db/trash");
+
+      const created = await store.write(async (db) => {
+        const bag = await createBag(
+          db,
+          OWNER_ID,
+          bagCreate.parse({
+            name: "Colombia Pink Bourbon",
+            roaster: "Sey",
+            origin: "Colombia",
+            state: "open",
+            tasting_notes: ["Jasmine", "Peach"],
+          }),
+          "2026-12-13",
+        );
+        await freezeBag(db, OWNER_ID, bag.id, "2026-12-13");
+        await addNote(db, OWNER_ID, bag.id, "Sweet and floral");
+        return bag;
+      });
+
+      const ctx = {
+        db: store.db,
+        userId: OWNER_ID,
+        today: () => "2026-12-13",
+        images: {
+          scrape: async () => ({ ok: false as const, reason: "n/a" }),
+          listUrls: async () => ({ ok: false as const, reason: "n/a" }),
+          storeFromUrl: async () => ({ ok: false as const, reason: "n/a" }),
+          remove: async () => {},
+        },
+      };
+
+      const res = await store.write((db) => definitions.bags.delete.handler({ id: created.id }, { ...ctx, db }));
+      expect(res).toEqual({ ok: true, deletedId: expect.any(Number) });
+      expect(res.deletedId).toBeGreaterThan(0);
+      await expect(getBag(store.db, OWNER_ID, created.id, "2026-12-13")).rejects.toThrow("not found");
+
+      await store.write((db) => definitions.bags.restore.handler({ id: res.deletedId }, { ...ctx, db }));
+
+      const restored = await getBag(store.db, OWNER_ID, created.id, "2026-12-13");
+      expect(restored.name).toBe("Colombia Pink Bourbon");
+      expect(restored.tasting_notes.map((t) => t.name)).toEqual(["Jasmine", "Peach"]);
+      expect(restored.freezes).toHaveLength(1);
+      expect((await listNotes(store.db, OWNER_ID, created.id)).map((n) => n.body)).toEqual(["Sweet and floral"]);
+
+      // Second restore is idempotent and fails with NOT_FOUND without duplicating rows.
+      await expect(restoreBag(store.db, OWNER_ID, res.deletedId)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const matching = (await listBags(store.db, OWNER_ID, {}, "2026-12-13")).filter(
+        (b) => b.name === "Colombia Pink Bourbon",
+      );
+      expect(matching).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("forwards ?year= and #spending on /stats and ?seller= on /settings/prices in demo hash routing", async () => {
+    await init();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const store = await open();
+      vi.stubGlobal("history", { state: null, replaceState: vi.fn() });
+
+      vi.stubGlobal("location", { hash: "#/stats?year=2024#spending", origin: "https://offroast.app" });
+      const statsScreen = await load(store);
+      expect(statsScreen.path).toBe("/stats");
+      expect(statsScreen.hash).toBe("#spending");
+      expect(statsScreen.page.view).toBe("Stats");
+      if (statsScreen.page.view === "Stats") {
+        expect(statsScreen.page.data.spend?.year).toBe("2024");
+      }
+
+      vi.stubGlobal("location", { hash: "#/settings/prices?seller=Sey%20Coffee", origin: "https://offroast.app" });
+      const pricesScreen = await load(store);
+      expect(pricesScreen.path).toBe("/settings/prices");
+      expect(pricesScreen.page.view).toBe("Settings");
+      if (pricesScreen.page.view === "Settings") {
+        expect(pricesScreen.page.initialSeller).toBe("Sey Coffee");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

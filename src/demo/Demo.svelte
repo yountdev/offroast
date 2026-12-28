@@ -60,7 +60,7 @@
     const loaded = await Promise.all(missing.map((k) => lazy[k]()));
     mods = { ...mods, ...Object.fromEntries(missing.map((k, i) => [k, loaded[i]])) };
   }
-  function modulesFor({ page, path }: Awaited<ReturnType<typeof load>>): LazyKey[] {
+  function modulesFor({ page, path }: Screen): LazyKey[] {
     switch (page.view) {
       case "Board": return ["Board", "board"];
       case "History": return ["History", "history"];
@@ -80,7 +80,7 @@
   let {
     preview = null,
   }: { preview?: { pr: string; sha: string } | null } = $props();
-  type Screen = Awaited<ReturnType<typeof load>>;
+  type Screen = Exclude<Awaited<ReturnType<typeof load>>, { page: { view: "Redirect" } }>;
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
   let previewing = $state(false);
@@ -106,6 +106,7 @@
     if (view === "Stats") {
       mods.chartView!.initChartViews();
       mods.chart!.initSectionJumps();
+      mods.chart!.initSpendYear();
     }
     return () => {
       cleanup?.();
@@ -143,6 +144,7 @@
     const request = ++version;
     try {
       const next = await load(store);
+      if (next.page.view === "Redirect") return;
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();
@@ -154,13 +156,22 @@
         updateTitle(next.page.view);
         await tick();
         dispose = attach(next.page.view);
-        if (scroll) window.scrollTo(0, 0);
+        const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
+        if (hashTarget) hashTarget.scrollIntoView({ behavior: "auto" });
+        else if (scroll) window.scrollTo(0, 0);
       };
       const motion = scroll && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
       if (motion === "none" || !document.startViewTransition) await swap();
       else await transition(motion === "sidebar", swap);
       restoreScroll();
-      if (scroll) focusElement(mainEl);
+      if (scroll) {
+        const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
+        const spendControl =
+          next.hash === "#spending" && hashTarget
+            ? hashTarget.querySelector<HTMLElement>("[data-spend-years] [aria-current], [data-spend-year]")
+            : null;
+        focusElement(spendControl ?? hashTarget ?? mainEl);
+      }
       flushQueuedToast();
     } catch (e) {
       console.error(e);
@@ -298,7 +309,7 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} />
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>

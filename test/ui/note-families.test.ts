@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TagManager from "../../src/components/TagManager.svelte";
 import type { Options } from "../../src/lib/db/options";
+import { dismissToasts, initToastHost } from "../../src/lib/toast";
 import { FAMILY_LABEL } from "../../src/lib/ui";
 import { FAMILIES, type Family } from "../../src/shared/enums";
 import { actions } from "../helpers/astro-actions";
@@ -16,10 +17,16 @@ interface Note {
   bags: number;
 }
 let notes: Note[];
+let toastHost: HTMLDivElement | undefined;
+let disposeToastHost: (() => void) | undefined;
 const options = () => ({ roasters: [], origins: [], tags: notes.map((n) => ({ ...n })) }) as unknown as Options;
 
 beforeEach(() => {
   localStorage.clear();
+  toastHost = document.createElement("div");
+  toastHost.setAttribute("data-toast-host", "");
+  document.body.appendChild(toastHost);
+  disposeToastHost = initToastHost();
   notes = [
     { id: 1, kind: "tasting_note", name: "Alpha", family: first, bags: 1 },
     { id: 2, kind: "tasting_note", name: "Apricot", family: second, bags: 1 },
@@ -41,6 +48,11 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  dismissToasts();
+  disposeToastHost?.();
+  disposeToastHost = undefined;
+  toastHost?.remove();
+  toastHost = undefined;
   cleanup();
   delete actions.options;
 });
@@ -102,15 +114,89 @@ it("keeps the note being edited in view when a search is cleared", async () => {
   expect(note("Alpha")).toBeTruthy();
 });
 
-it("follows a note into its new family", async () => {
+it("anchors focus in No family, keeps the destination family collapsed, and supports toast undo", async () => {
+  notes = [
+    { id: 1, kind: "tasting_note", name: "Alpha", family: first, bags: 1 },
+    { id: 2, kind: "tasting_note", name: "Apricot", family: second, bags: 1 },
+    { id: 3, kind: "tasting_note", name: "Mystery", family: null, bags: 1 },
+    { id: 4, kind: "tasting_note", name: "Zesty", family: null, bags: 1 },
+  ];
   const user = setup();
   await user.click(note("Mystery")!);
   await user.selectOptions(screen.getByRole("combobox", { name: "Flavor family" }), first);
-  await waitFor(() => expect(isOpen(first)).toBe(true));
-  const select = screen.getByRole("combobox", { name: "Flavor family" });
-  await waitFor(() => expect(document.activeElement).toBe(select));
+
+  await waitFor(() => expect(note("Mystery")).toBeNull());
+  expect(isOpen(first)).toBe(false);
+  expect(isOpen(null)).toBe(true);
+  expect(family(first).textContent).toContain("2 tasting notes");
+  expect(screen.queryByRole("combobox", { name: "Flavor family" })).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(note("Zesty")));
+
+  expect(document.body.textContent).toContain(`Family: ${FAMILY_LABEL[first]}`);
+  const undoBtn = screen.getByRole("button", { name: "Undo" });
+  await user.click(undoBtn);
+
+  await waitFor(() => expect(note("Mystery")).toBeTruthy());
+  expect(isOpen(first)).toBe(false);
+  expect(family(first).textContent).toContain("1 tasting note");
+});
+
+it("keeps destination families collapsed across repeated assignments and falls back cleanly when No family empties", async () => {
+  notes = [
+    { id: 1, kind: "tasting_note", name: "Alpha", family: first, bags: 1 },
+    { id: 2, kind: "tasting_note", name: "Apricot", family: second, bags: 1 },
+    { id: 3, kind: "tasting_note", name: "Mystery", family: null, bags: 1 },
+    { id: 4, kind: "tasting_note", name: "Zesty", family: null, bags: 1 },
+  ];
+  const user = setup();
+
   await user.click(note("Mystery")!);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Flavor family" }), first);
+  await waitFor(() => expect(note("Mystery")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(note("Zesty")));
+  expect([isOpen(first), isOpen(second), isOpen(null)]).toEqual([false, false, true]);
+
+  await user.click(note("Zesty")!);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Flavor family" }), second);
+  await waitFor(() => expect(note("Zesty")).toBeNull());
+  expect(screen.queryByRole("heading", { name: /^No family/ })).toBeNull();
+  expect([isOpen(first), isOpen(second)]).toEqual([false, false]);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox")));
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+it("keeps an already-open destination family open while collapsing the moved note and anchoring focus in No family", async () => {
+  notes = [
+    { id: 1, kind: "tasting_note", name: "Alpha", family: first, bags: 1 },
+    { id: 2, kind: "tasting_note", name: "Mystery", family: null, bags: 1 },
+    { id: 3, kind: "tasting_note", name: "Zesty", family: null, bags: 1 },
+  ];
+  const user = setup();
+
+  await user.click(family(first));
+  expect(isOpen(first)).toBe(true);
+
+  await user.click(note("Mystery")!);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Flavor family" }), first);
+
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Flavor family" })).toBeNull());
+  expect(isOpen(first)).toBe(true);
   expect(note("Mystery")).toBeTruthy();
+  expect(note("Mystery")?.getAttribute("aria-expanded")).toBe("false");
+  await waitFor(() => expect(document.activeElement).toBe(note("Zesty")));
+});
+
+it("keeps the editor open and focused on the Flavor family select when grouping is off", async () => {
+  const user = setup();
+  await user.click(screen.getByRole("switch", { name: "Group by family" }));
+  await user.click(note("Mystery")!);
+  const select = screen.getByRole("combobox", { name: "Flavor family" });
+  await user.selectOptions(select, first);
+
+  await waitFor(() => expect(actions.options?.update).toHaveBeenCalledWith({ table: "tags", id: 3, family: first }));
+  const currentSelect = screen.getByRole("combobox", { name: "Flavor family" });
+  expect(currentSelect).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(currentSelect));
 });
 
 it("keeps a renamed note in view", async () => {
@@ -241,4 +327,21 @@ it("updates merge confirmation copy across targets and notes", async () => {
   await waitFor(() => expect(note("Unused")).toBeNull());
   expect(actions.options?.merge).toHaveBeenCalledWith({ table: "tags", id: 4, into: 1 });
   expect(note("Alpha")).toBeTruthy();
+});
+
+it("leaves focus where the user moved it while the family was saving", async () => {
+  const user = setup();
+  const pending = Promise.withResolvers<void>();
+  actions.options!.update = vi.fn(async () => {
+    await pending.promise;
+    notes[2]!.family = first;
+    return { data: {} };
+  });
+  await user.click(note("Mystery")!);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Flavor family" }), first);
+  const toggle = screen.getByRole("switch", { name: "Group by family" });
+  toggle.focus();
+  pending.resolve();
+  await waitFor(() => expect(note("Mystery")).toBeNull());
+  expect(document.activeElement).toBe(toggle);
 });

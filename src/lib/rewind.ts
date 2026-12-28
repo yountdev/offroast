@@ -87,6 +87,7 @@ export interface BusiestRoastDay {
 
 export interface RewindReport {
   year: number;
+  currentYear: number;
   availableYears: number[];
   totalBags: number;
   totalGrams: number;
@@ -152,7 +153,7 @@ const MONTH_FULL = [
   "November",
   "December",
 ];
-const GRAMS_PER_CUP = 15;
+export const GRAMS_PER_CUP = 15;
 const ISO_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/;
 
 /** Rewind stays hidden until the earliest roast date is more than this many days ago. */
@@ -585,6 +586,7 @@ export function buildRewind(
 
   return {
     year,
+    currentYear,
     availableYears,
     totalBags,
     totalGrams,
@@ -815,11 +817,14 @@ export function buildRewindReceipt(report: RewindReport, spendCents: number | nu
   };
 }
 
-export function formatRewindText(report: RewindReport): string {
+export function formatRewindText(report: RewindReport, spendCents: number | null = null): string {
   const lines = [
     `Off Roast Rewind ${report.year}: ${report.persona.title}`,
     `${plural(report.totalBags, "bag")} / ${formatWeight(report.totalGrams)} / ~${report.estimatedCups.toLocaleString("en-US")} cups`,
   ];
+  if (spendCents && spendCents > 0) {
+    lines.push(`Spent: ${formatMoney(Math.round(spendCents / 100) * 100, { whole: true })}`);
+  }
   if (report.topRoasters[0]) {
     lines.push(`Top roaster: ${report.topRoasters[0].name} (${plural(report.topRoasters[0].bags, "bag")})`);
   }

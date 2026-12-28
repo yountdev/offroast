@@ -1,3 +1,4 @@
+import { formatDeletionDate } from "../account-deleted";
 import { runWithConcurrency } from "../concurrency";
 import { conflict, DbError } from "../db/errors";
 import type { Message } from "../email/layout";
@@ -237,10 +238,13 @@ export async function scheduleDeletion(env: MailEnv, session: Session, typedEmai
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.userId),
   ]);
   await recordEvent(db, session.userId, "deletion_started", null, now);
+  const timeZone = validTimeZone(session.timeZone) ?? "UTC";
+  const deletionDate = formatDeletionDate(at, "en-US", timeZone);
   return {
+    timeZone,
     deletingAt: at,
     notice: () =>
-      notify(env, account.email, deletionEmail(siteOrigin(env), GRACE_DAYS), () =>
+      notify(env, account.email, deletionEmail(siteOrigin(env), deletionDate), () =>
         dailyShare(env, account, "deletion"),
       ),
   };

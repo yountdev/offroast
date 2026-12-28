@@ -110,7 +110,16 @@ document.addEventListener("astro:before-swap", (event) => {
       currentIndex = history.state?.index ?? 0;
       const scroller = table();
       if (scroller && restore) scroller.scrollLeft = restore.left;
-      if (event.to.hash) return;
+      if (event.to.hash) {
+        if (samePath && event.to.hash === "#spending") {
+          const hashTarget = document.getElementById("spending");
+          const spendControl = hashTarget?.querySelector<HTMLElement>(
+            "[data-spend-years] [aria-current], [data-spend-year]",
+          );
+          (spendControl ?? hashTarget)?.focus({ preventScroll: true });
+        }
+        return;
+      }
       const filter =
         restore?.field &&
         document.querySelector<HTMLElement>(`[data-autosubmit] [name="${CSS.escape(restore.field)}"]`);

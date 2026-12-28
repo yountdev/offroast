@@ -3,37 +3,44 @@ import { env } from "cloudflare:workers";
 import HelpLayout from "../../layouts/HelpLayout.astro";
 import HelpEmbed from "../../components/help/HelpEmbed.svelte";
 import HelpNav from "../../components/help/HelpNav.svelte";
+import SearchBox from "../../components/help/SearchBox.astro";
 import { helpSample, NO_SAMPLE } from "../../components/help/example";
 import { helpParts, renderHelp } from "../../components/help/render";
 import { helpSections } from "../../components/help/sections";
 import { HELP_TOPICS, helpTopic } from "../../components/help/topics";
 import { loadCollection } from "../../lib/db/bags";
 import { helpFeedbackUrl } from "../../lib/feedback";
+import NotFoundPage from "../../components/NotFoundPage.astro";
 import { todayIn } from "../../shared/dates";
 
 const topic = helpTopic(Astro.params.topic);
-if (!topic) return new Response(null, { status: 404 });
+if (!topic) Astro.response.status = 404;
 
 // Public readers see the rules only; signed-in readers also see one of their own bags.
 let sample = NO_SAMPLE;
-if (topic.slug === "rest-windows" && Astro.locals.session) {
+if (topic?.slug === "rest-windows" && Astro.locals.session) {
   const { bags, restConfig, settings } = await loadCollection(env.DB, Astro.locals.session.userId, todayIn(Astro.locals.session.timeZone), "onHand");
   sample = helpSample(bags, restConfig, settings.coffee_name_enabled);
 }
 
-const index = HELP_TOPICS.indexOf(topic);
+const index = topic ? HELP_TOPICS.indexOf(topic) : -1;
 const prev = index > 0 ? HELP_TOPICS[index - 1] : null;
 const next = index >= 0 && index < HELP_TOPICS.length - 1 ? HELP_TOPICS[index + 1] : null;
-const parts = helpParts(renderHelp(topic.slug));
-const contents = helpSections().filter((s) => s.slug === topic.slug && s.id);
+const parts = topic ? helpParts(renderHelp(topic.slug)) : [];
+const contents = topic ? helpSections().filter((s) => s.slug === topic.slug && s.id) : [];
 ---
 
+{!topic ? (
+  <NotFoundPage />
+) : (
 <HelpLayout title={`${topic.title} help`} description={topic.summary} markdown={`/help/${topic.slug}.md`}>
   <div class="lg:grid lg:grid-cols-[12rem_minmax(0,42rem)] lg:items-start lg:gap-14 xl:grid-cols-[12rem_minmax(0,42rem)_12rem]">
     <HelpNav current={topic.slug} />
     <article class="min-w-0">
-      <a href="/help" class="mt-2 inline-flex items-center font-ui text-ui pointer-coarse:min-h-11 lg:hidden"><span>All help topics</span></a>
-      <div class="page-head lg:mt-2"><h1 class="page-title">{topic.title}</h1></div>
+      <div class="mb-4 lg:mt-2 lg:max-w-sm">
+        <SearchBox align="left" />
+      </div>
+      <div class="page-head"><h1 class="page-title">{topic.title}</h1></div>
       {contents.length > 1 && (
         <nav aria-label="On this page" data-help-toc class="mt-1 mb-8 font-ui xl:hidden">
           <p class="m-0 mb-1.5 text-label text-muted">On this page</p>
@@ -169,3 +176,4 @@ const contents = helpSections().filter((s) => s.slug === topic.slug && s.id);
     document.addEventListener("astro:page-load", init);
   </script>
 </HelpLayout>
+)}

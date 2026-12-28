@@ -136,12 +136,12 @@ export const oldAddressEmail = (origin: string): Message => ({
   notYou: `If this wasn't you, sign in with a passkey and change the email back. If you don't have one, email ${CONTACT} for help.`,
 });
 
-export const deletionEmail = (origin: string, days: number): Message => ({
+export const deletionEmail = (origin: string, date: string): Message => ({
   subject: "Your Off Roast account will be deleted",
   heading: "Your account will be deleted",
   body: [
-    `Your account and everything in it will be deleted in ${days} days.`,
-    "To keep it, sign in before then and choose Keep my account.",
+    `Your account and everything in it will be deleted on ${date}.`,
+    "To keep it, sign in before that date and choose Keep my account.",
   ],
   action: { label: "Sign in", url: `${origin}/login` },
   notYou: NOT_YOU,

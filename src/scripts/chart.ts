@@ -1,3 +1,4 @@
+import { navigate } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 
 export function initChart() {
@@ -64,6 +65,24 @@ export function initSectionJumps() {
       event.preventDefault();
       target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       target.focus({ preventScroll: true });
+    });
+  });
+}
+
+/** Navigates when the Spending year dropdown (shown for 5+ years) changes. */
+export function initSpendYear() {
+  document.querySelectorAll<HTMLFormElement>("form[data-spend-year-form]").forEach((form) => {
+    const select = form.querySelector("select[data-spend-year]");
+    if (!(select instanceof HTMLSelectElement)) return;
+    const go = () => {
+      const year = select.value.trim();
+      if (!/^\d{4}$/.test(year)) return;
+      navigate(`/stats?year=${encodeURIComponent(year)}#spending`);
+    };
+    select.addEventListener("change", go);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      go();
     });
   });
 }

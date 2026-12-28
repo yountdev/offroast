@@ -32,7 +32,7 @@ export interface DeletedBag {
 }
 
 /** Moves a bag, its tags, freezes and notes to Recently deleted. */
-export async function deleteBag(db: D1Database, userId: number, id: number, now = Date.now()): Promise<void> {
+export async function deleteBag(db: D1Database, userId: number, id: number, now = Date.now()): Promise<number> {
   const [moved] = await db.batch([
     db
       .prepare(
@@ -40,8 +40,8 @@ export async function deleteBag(db: D1Database, userId: number, id: number, now 
          SELECT b.id, b.user_id, b.image_key, b.image_bytes, ?, json_object(
            ${COLUMNS.map((c) => `'${c}', b.${c}`).join(", ")}, 'order_id', b.order_id,
            'roaster', (SELECT name FROM roasters WHERE id = b.roaster_id), 'roaster_rest', (SELECT rest_min_days FROM roasters WHERE id = b.roaster_id), 'origin', (SELECT name FROM origins WHERE id = b.origin_id),
-           'tags', (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name, 'family', t.family, 'position', bt.position)) FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = b.id),
-           'freezes', (SELECT json_group_array(json_object('started_on', f.started_on, 'ended_on', f.ended_on, 'state_before', f.state_before, 'mode', f.mode)) FROM freezes f WHERE f.bag_id = b.id))
+           'tags', json((SELECT json_group_array(json_object('kind', t.kind, 'name', t.name, 'family', t.family, 'position', bt.position)) FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.bag_id = b.id)),
+           'freezes', json((SELECT json_group_array(json_object('started_on', f.started_on, 'ended_on', f.ended_on, 'state_before', f.state_before, 'mode', f.mode)) FROM freezes f WHERE f.bag_id = b.id)))
          FROM bags b WHERE b.user_id = ? AND b.id = ?`,
       )
       .bind(new Date(now).toISOString(), userId, id),
@@ -59,6 +59,7 @@ export async function deleteBag(db: D1Database, userId: number, id: number, now 
     db.prepare("DELETE FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
   ]);
   if (moved.meta.changes === 0) throw notFound("Bag");
+  return moved.meta.last_row_id;
 }
 
 export async function listDeletedBags(db: D1Database, userId: number): Promise<DeletedBag[]> {

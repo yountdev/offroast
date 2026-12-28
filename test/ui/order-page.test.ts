@@ -53,6 +53,7 @@ function makeOrder(overrides: Partial<OrderView> = {}): OrderView {
         roaster: "La Cabra",
         roaster_id: 1,
         amount_g: 250,
+        roast_date: "2026-12-08",
         item_cents: null,
         order_id: 10,
         cost_cents: 2100,
@@ -64,6 +65,7 @@ function makeOrder(overrides: Partial<OrderView> = {}): OrderView {
         roaster: "La Cabra",
         roaster_id: 1,
         amount_g: 250,
+        roast_date: "2026-12-09",
         item_cents: null,
         order_id: 10,
         cost_cents: 2100,
@@ -109,6 +111,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
           roaster: "La Cabra",
           roaster_id: 1,
           amount_g: 250,
+          roast_date: "2026-12-08",
           item_cents: null,
           order_id: 10,
           cost_cents: 4200,
@@ -130,6 +133,43 @@ describe("OrderPage inline bag linking and delete return path", () => {
     expect(within(table).queryByText("El Paraiso")).toBeNull();
     expect(within(table).getByText("$42.00")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Unlink Kamwangi" }));
+
+    const select = screen.getByRole("combobox", { name: "Attach existing bag" });
+    const optionTexts = within(select)
+      .getAllByRole("option")
+      .map((opt) => opt.textContent?.trim());
+    expect(optionTexts).toContain("El Paraiso — La Cabra (250g, Dec 9, 2026)");
+  });
+
+  it("displays formatted roast dates with fallback and sorts unlinked bags by proximity to the order date", () => {
+    const bagsToPick: UnlinkedBag[] = [
+      { id: 11, name: "Repeat Coffee", roaster: "Sey", amount_g: 250, roast_date: "2026-08-01" },
+      { id: 12, name: "Undated Coffee", roaster: "Sey", amount_g: 250, roast_date: null },
+      { id: 13, name: "Repeat Coffee", roaster: "Sey", amount_g: 250, roast_date: "2026-12-14" },
+      { id: 14, name: "Repeat Coffee", roaster: "Sey", amount_g: 250, roast_date: "2026-12-10" },
+    ];
+
+    render(OrderPage, {
+      props: {
+        order: makeOrder({ ordered_on: "2026-12-12" }),
+        sellers: ["La Cabra"],
+        unlinkedBags: bagsToPick,
+        today: "2026-12-20",
+      },
+    });
+
+    const select = screen.getByRole("combobox", { name: "Attach existing bag" });
+    const optionTexts = within(select)
+      .getAllByRole("option")
+      .map((opt) => opt.textContent?.trim());
+
+    expect(optionTexts).toEqual([
+      "Attach existing bag…",
+      "Repeat Coffee — Sey (250g, Dec 14, 2026)",
+      "Repeat Coffee — Sey (250g, Dec 10, 2026)",
+      "Repeat Coffee — Sey (250g, Aug 1, 2026)",
+      "Undated Coffee — Sey (250g, No roast date)",
+    ]);
   });
 
   it("attaches an existing unlinked bag inline and updates the Bags table in place", async () => {
@@ -143,6 +183,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
           roaster: "La Cabra",
           roaster_id: 1,
           amount_g: 250,
+          roast_date: "2026-12-08",
           item_cents: null,
           order_id: 10,
           cost_cents: 4200,
@@ -159,6 +200,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
           roaster: "La Cabra",
           roaster_id: 1,
           amount_g: 250,
+          roast_date: "2026-12-08",
           item_cents: null,
           order_id: 10,
           cost_cents: 2100,
@@ -170,6 +212,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
           roaster: "Sey",
           roaster_id: 2,
           amount_g: 250,
+          roast_date: "2026-12-10",
           item_cents: null,
           order_id: 10,
           cost_cents: 2100,

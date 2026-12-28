@@ -23,6 +23,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-28",
+    date: "2026-12-28",
+    title: "Spending by year and quicker undo",
+    highlights: [
+      {
+        lead: "Switch years in Spending",
+        body: "If you track prices, pick a year in Stats to see what you spent. Select a seller to see their orders.",
+        href: "/stats#spending",
+        linkLabel: "Open Stats",
+      },
+      { lead: "Undo a deletion", body: "If you delete a bag by mistake, select Undo to bring it back." },
+      { lead: "Search from any Help topic", body: "On your phone, use the topic menu to jump to another guide." },
+    ],
+  },
+  {
     id: "2026-12-27",
     date: "2026-12-27",
     title: "Off Roast is open to everyone",

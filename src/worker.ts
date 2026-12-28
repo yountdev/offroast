@@ -16,6 +16,7 @@ import { checkOffsite } from "./lib/offsite-check";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
+import { serverErrorResponse } from "./lib/server-error";
 
 /** Hourly, so everyone gets theirs at 9 AM local time. */
 const REMINDER_CRON = "0 * * * *";
@@ -70,14 +71,18 @@ async function reminders(env: Env, time: Date) {
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
-      return appleAppSiteAssociation(env.APPLE_APP_IDS);
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
+        return appleAppSiteAssociation(env.APPLE_APP_IDS);
+      }
+      if (inMaintenance(env)) return maintenanceResponse(request);
+      return await withPageCache(request, env, ctx, async () =>
+        withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
+      );
+    } catch (error) {
+      return serverErrorResponse(request, error);
     }
-    if (inMaintenance(env)) return maintenanceResponse(request);
-    return withPageCache(request, env, ctx, async () =>
-      withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
-    );
   },
   async scheduled(controller, env, ctx) {
     if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);

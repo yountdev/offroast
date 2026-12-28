@@ -10,6 +10,16 @@ vi.mock("cloudflare:workers", () => ({
 }));
 vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
 
+async function renderAstroResponse(
+  modulePath: string,
+  options: Parameters<AstroContainer["renderToResponse"]>[1] = {},
+) {
+  const { default: Component } = await import(/* @vite-ignore */ modulePath);
+  const container = await AstroContainer.create();
+  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
+  return container.renderToResponse(Component, options);
+}
+
 async function renderAstro(modulePath: string, options: Parameters<AstroContainer["renderToString"]>[1] = {}) {
   const { default: Component } = await import(/* @vite-ignore */ modulePath);
   const container = await AstroContainer.create();
@@ -71,7 +81,7 @@ describe("static Astro help pages", () => {
     expect(status!.textContent).toBe("");
   });
 
-  test("help topic renders server-side Markdown, HelpNav, TOC, and prev/next without Svelte hydration islands", async () => {
+  test("help topic renders server-side Markdown, HelpNav switcher, SearchBox, TOC, and prev/next without Svelte hydration islands", async () => {
     const html = await renderAstro("../../src/pages/help/[topic].astro", {
       params: { topic: "rest-windows" },
       locals: { session: null } as never,
@@ -83,9 +93,23 @@ describe("static Astro help pages", () => {
     const doc = window.document;
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Rest windows");
-    expect(doc.querySelector('nav[aria-label="Help topics"] a[aria-current="page"]')?.getAttribute("href")).toBe(
-      "/help/rest-windows",
-    );
+
+    const toggle = doc.querySelector('nav[aria-label="Help topics"] button[data-side-toggle]');
+    expect(toggle).not.toBeNull();
+    expect(toggle!.getAttribute("popovertarget")).toBe("help-menu");
+    expect(toggle!.textContent?.replace(/\s+/g, " ").trim()).toContain("Bags and rest / Rest windows");
+
+    const menu = doc.querySelector("#help-menu[popover][data-side-nav]");
+    expect(menu).not.toBeNull();
+    expect(menu!.querySelector('a[href="/help"]')?.textContent?.trim()).toBe("All help topics");
+    expect(menu!.querySelector('a[aria-current="page"]')?.getAttribute("href")).toBe("/help/rest-windows");
+
+    const search = doc.querySelector('[role="search"][data-help-search]');
+    expect(search).not.toBeNull();
+    expect(search!.getAttribute("data-search-align")).toBe("left");
+    expect(search!.querySelector("#help-search[data-search-input]")).not.toBeNull();
+    expect(search!.querySelector('[role="status"][data-search-status]')).not.toBeNull();
+
     expect(doc.querySelectorAll('nav[aria-label="On this page"]')).toHaveLength(2);
     expect(
       doc.querySelector('[data-help-doc] h2[id="how-is-a-rest-window-worked-out"]')?.getAttribute("tabindex"),
@@ -93,5 +117,47 @@ describe("static Astro help pages", () => {
     expect(doc.querySelector('nav[aria-label="More help"] a[href="/help/bags"]')).not.toBeNull();
     expect(doc.querySelector('nav[aria-label="More help"] a[href="/help/freezing"]')).not.toBeNull();
     expect(doc.querySelectorAll("astro-island")).toHaveLength(0);
+  });
+
+  test("unknown help topic returns the shared HTML 404 page with recovery links", async () => {
+    const response = await renderAstroResponse("../../src/pages/help/[topic].astro", {
+      params: { topic: "does-not-exist" },
+      locals: { session: null } as never,
+      request: new Request("https://offroast.example/help/does-not-exist"),
+    });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+
+    const window = new Window();
+    window.document.write(await response.text());
+    const doc = window.document;
+
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Page not found");
+    expect(doc.querySelector("header[data-site-header]")).not.toBeNull();
+    expect(doc.querySelector('footer nav[aria-label="Footer"]')).not.toBeNull();
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/help"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
+  });
+  test("every help topic page renders SearchBox and the mobile topic switcher", async () => {
+    for (const group of HELP_GROUPS) {
+      for (const topic of group.topics) {
+        const html = await renderAstro("../../src/pages/help/[topic].astro", {
+          params: { topic: topic.slug },
+          locals: { session: null } as never,
+          request: new Request(`https://offroast.example/help/${topic.slug}`),
+        });
+
+        const window = new Window();
+        window.document.body.innerHTML = html;
+        const doc = window.document;
+
+        expect(doc.querySelector('[role="search"][data-help-search] #help-search[data-search-input]')).not.toBeNull();
+        const toggle = doc.querySelector('button[popovertarget="help-menu"][data-side-toggle]');
+        expect(toggle?.textContent?.replace(/\s+/g, " ").trim()).toContain(`${group.label} / ${topic.title}`);
+      }
+    }
   });
 });

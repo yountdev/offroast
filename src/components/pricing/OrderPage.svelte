@@ -63,6 +63,21 @@
   let attachSelect = $state<HTMLSelectElement>();
   let addBagLink = $state<HTMLAnchorElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
+  const sortedAvailableBags = $derived.by(() => {
+    const orderTime = currentOrder?.ordered_on ? Date.parse(`${currentOrder.ordered_on}T00:00:00Z`) : Number.NaN;
+    const distance = (iso: string | null) => {
+      if (!iso || Number.isNaN(orderTime)) return Number.POSITIVE_INFINITY;
+      const t = Date.parse(`${iso}T00:00:00Z`);
+      return Number.isNaN(t) ? Number.POSITIVE_INFINITY : Math.abs(t - orderTime);
+    };
+    return [...availableBags].sort((a, b) => {
+      const diff = distance(a.roast_date) - distance(b.roast_date);
+      if (diff) return diff;
+      const dateCmp = (b.roast_date ?? "").localeCompare(a.roast_date ?? "");
+      if (dateCmp !== 0) return dateCmp;
+      return b.id - a.id;
+    });
+  });
 
   const dirty = $derived(
     editing &&
@@ -204,7 +219,7 @@
       currentOrder = refreshed.data;
       if (!availableBags.some((b) => b.id === bag.id)) {
         availableBags = [
-          { id: bag.id, name: bag.name, roaster: bag.roaster, amount_g: bag.amount_g, roast_date: null },
+          { id: bag.id, name: bag.name, roaster: bag.roaster, amount_g: bag.amount_g, roast_date: bag.roast_date },
           ...availableBags,
         ];
       }
@@ -321,15 +336,15 @@
             <div class="flex max-w-full flex-wrap items-center gap-2">
               <select
                 bind:this={attachSelect}
-                class="field field-small w-auto max-w-full text-muted sm:max-w-[18rem]"
+                class="field field-small w-auto max-w-full text-muted sm:max-w-[24rem]"
                 aria-label="Attach existing bag"
                 disabled={busy || bagBusy}
                 bind:value={selectedBagId}
               >
                 <option value="">Attach existing bag…</option>
-                {#each availableBags as bag (bag.id)}
+                {#each sortedAvailableBags as bag (bag.id)}
                   <option value={String(bag.id)}>
-                    {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)})
+                    {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)}, {formatDate(bag.roast_date)})
                   </option>
                 {/each}
               </select>

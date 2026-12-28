@@ -1,5 +1,7 @@
-import { fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import HelpNav from "../../src/components/help/HelpNav.svelte";
+import { HELP_GROUPS, HELP_TOPICS } from "../../src/components/help/topics";
 import { initHelpSearch } from "../../src/scripts/help-search";
 
 const HELP_SEARCH_HTML = `
@@ -147,7 +149,7 @@ describe("help-search", () => {
     expect(input.value).toBe("zzzqqqnotopic");
   });
 
-  it("shows an error instead of staying stuck on Searching… when the search index fails to load, then retries", async () => {
+  it("shows an error with a Try again button when the search index fails to load, then recovers on button click", async () => {
     vi.resetModules();
     let shouldFail = true;
     vi.doMock("../../src/components/help/search", async (importOriginal) => {
@@ -171,12 +173,58 @@ describe("help-search", () => {
 
       await fireEvent.input(input, { target: { value: "freeze" } });
 
-      await waitFor(() => {
+      const retryButton = await waitFor(() => {
         const region = document.querySelector('[role="search"] [data-search-results]');
-        expect(region?.textContent).toBe("Couldn’t load help search. Try again.");
+        expect(region?.textContent).toContain("Couldn’t load help search.");
+        expect(region?.textContent).not.toContain("Searching…");
+        return screen.getByRole<HTMLButtonElement>("button", { name: "Try again" });
       });
       await waitFor(() => {
-        expect(status.textContent).toBe("Couldn’t load help search. Try again.");
+        expect(status.textContent).toBe("Couldn’t load help search.");
+      });
+
+      shouldFail = false;
+      await fireEvent.click(retryButton);
+
+      await waitFor(() => {
+        const region = document.querySelector('[role="search"] [data-search-results]');
+        expect(region?.querySelector("ul a")).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(input);
+      await waitFor(() => {
+        expect(status.textContent).toMatch(/^\d+ results?$/);
+      });
+    } finally {
+      vi.doUnmock("../../src/components/help/search");
+      vi.resetModules();
+    }
+  });
+
+  it("retries loading the search index when the user edits the query after a load failure", async () => {
+    vi.resetModules();
+    let shouldFail = true;
+    vi.doMock("../../src/components/help/search", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/components/help/search")>();
+      return {
+        ...actual,
+        createHelpIndex: () => {
+          if (shouldFail) throw new Error("network error");
+          return actual.createHelpIndex();
+        },
+      };
+    });
+
+    try {
+      const { initHelpSearch: freshInit } = await import("../../src/scripts/help-search");
+      document.body.innerHTML = HELP_SEARCH_HTML;
+      dispose = freshInit();
+
+      const input = screen.getByLabelText<HTMLInputElement>("Search help");
+
+      await fireEvent.input(input, { target: { value: "freeze" } });
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
       });
 
       shouldFail = false;
@@ -190,5 +238,31 @@ describe("help-search", () => {
       vi.doUnmock("../../src/components/help/search");
       vi.resetModules();
     }
+  });
+});
+
+describe("HelpNav", () => {
+  it("renders a mobile switcher button with the current group/topic and a shared popover menu with all topics", () => {
+    render(HelpNav, { props: { current: "rest-windows" } });
+
+    const nav = screen.getByRole("navigation", { name: "Help topics" });
+    const toggle = nav.querySelector<HTMLButtonElement>('button[popovertarget="help-menu"][data-side-toggle]');
+    expect(toggle).not.toBeNull();
+    expect(toggle!.textContent?.replace(/\s+/g, " ").trim()).toContain("Bags and rest / Rest windows");
+
+    const menu = nav.querySelector<HTMLElement>("#help-menu[popover][data-side-nav]");
+    expect(menu).not.toBeNull();
+
+    const allTopicsLink = menu!.querySelector<HTMLAnchorElement>('a[href="/help"]');
+    expect(allTopicsLink?.textContent?.trim()).toBe("All help topics");
+
+    const groups = menu!.querySelectorAll('[role="group"]');
+    expect(groups).toHaveLength(HELP_GROUPS.length);
+
+    const topicLinks = menu!.querySelectorAll<HTMLAnchorElement>('a[href^="/help/"]');
+    expect(topicLinks).toHaveLength(HELP_TOPICS.length);
+
+    const currentLink = menu!.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
+    expect(currentLink?.getAttribute("href")).toBe("/help/rest-windows");
   });
 });
