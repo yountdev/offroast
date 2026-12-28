@@ -435,4 +435,32 @@ describe("browser demo", () => {
     const actionsStatic = staticImports(actionsSource);
     expect(actionsStatic).not.toContain("../actions/definitions");
   });
+
+  it("forwards ?year= and #spending on /stats and ?seller= on /settings/prices in demo hash routing", async () => {
+    await init();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    try {
+      const store = await open();
+      vi.stubGlobal("history", { state: null, replaceState: vi.fn() });
+
+      vi.stubGlobal("location", { hash: "#/stats?year=2024#spending", origin: "https://offroast.app" });
+      const statsScreen = await load(store);
+      expect(statsScreen.path).toBe("/stats");
+      expect(statsScreen.hash).toBe("#spending");
+      expect(statsScreen.page.view).toBe("Stats");
+      if (statsScreen.page.view === "Stats") {
+        expect(statsScreen.page.data.spend?.year).toBe("2024");
+      }
+
+      vi.stubGlobal("location", { hash: "#/settings/prices?seller=Sey%20Coffee", origin: "https://offroast.app" });
+      const pricesScreen = await load(store);
+      expect(pricesScreen.path).toBe("/settings/prices");
+      expect(pricesScreen.page.view).toBe("Settings");
+      if (pricesScreen.page.view === "Settings") {
+        expect(pricesScreen.page.initialSeller).toBe("Sey Coffee");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

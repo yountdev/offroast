@@ -763,6 +763,21 @@ export type OrderChoices = Awaited<ReturnType<typeof orderChoices>>;
 
 const per100 = (cents: number, grams: number) => (grams > 0 ? Math.round((cents * 100) / grams) : 0);
 
+const FOUR_DIGIT_YEAR = /^\d{4}$/;
+
+export function orderYearsStatement(db: D1Database, userId: number): D1PreparedStatement {
+  return db
+    .prepare("SELECT DISTINCT substr(ordered_on, 1, 4) AS year FROM orders WHERE user_id = ? ORDER BY year DESC")
+    .bind(userId);
+}
+
+export function parseOrderYears(result: D1Result): string[] {
+  const rows = result.results as unknown as { year?: unknown }[];
+  return [
+    ...new Set(rows.map((r) => (typeof r.year === "string" ? r.year : "")).filter((y) => FOUR_DIGIT_YEAR.test(y))),
+  ].sort((a, b) => b.localeCompare(a));
+}
+
 export function spendStatements(
   db: D1Database,
   userId: number,

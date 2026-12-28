@@ -671,4 +671,33 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
+
+  it("initializes orderSeller from initialSeller and loads remaining pages for matching orders", async () => {
+    const firstPage = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    const olderPage = [makeOrderItem(2, "Sey Coffee", "2025-11-10")];
+    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      sellers: ["La Cabra", "Sey Coffee"],
+      tracking: true,
+      today: "2026-12-20",
+      initialSeller: "Sey Coffee",
+    });
+
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" }) as unknown as HTMLSelectElement;
+    expect(sellerSelect.value).toBe("Sey Coffee");
+
+    await vi.waitFor(() => {
+      expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("link", { name: /Sey Coffee order, 2025-11-10/ })).toBeTruthy();
+    });
+    expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
+  });
 });

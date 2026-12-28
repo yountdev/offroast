@@ -293,4 +293,125 @@ describe("loadStats SQL aggregates", () => {
       { name: "Apricot", bags: 1 },
     ]);
   });
+
+  it("defaults to the latest active order year when the current year has zero orders and supports explicit ?year= selection", async () => {
+    await updateSettings(db(), OWNER_ID, { price_tracking: true });
+
+    // No orders at all: defaults to current year with empty spendYears (no redundant switcher)
+    const emptySpend = await loadStats(db(), OWNER_ID, "2026-01-10");
+    expect(emptySpend.spend?.year).toBe("2026");
+    expect(emptySpend.spend?.orders).toBe(0);
+    expect(emptySpend.spendYears).toEqual([]);
+
+    // Seed sellers, subscriptions, orders, and bags in 2024 and 2025 (zero orders in 2026)
+    await db().batch([
+      db().prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'Sey Coffee')").bind(OWNER_ID),
+      db().prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'La Cabra')").bind(OWNER_ID),
+    ]);
+    const seySeller = (await db()
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'Sey Coffee'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const laCabraSeller = (await db()
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'La Cabra'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+
+    const subRes = await db()
+      .prepare(
+        "INSERT INTO subscriptions (user_id, seller_id, bags_per_box, price_cents, shipping_cents, tax_cents, active) VALUES (?, ?, 2, 3600, 0, 0, 1)",
+      )
+      .bind(OWNER_ID, seySeller)
+      .run();
+    const subId = subRes.meta.last_row_id;
+
+    const o2024OneOff = (
+      await db()
+        .prepare(
+          "INSERT INTO orders (user_id, seller_id, ordered_on, items_cents, shipping_cents, total_cents) VALUES (?, ?, '2024-03-10', 2400, 600, 3000)",
+        )
+        .bind(OWNER_ID, laCabraSeller)
+        .run()
+    ).meta.last_row_id;
+    const o2024Box = (
+      await db()
+        .prepare(
+          "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, total_cents) VALUES (?, ?, ?, '2024-06-15', 3600)",
+        )
+        .bind(OWNER_ID, seySeller, subId)
+        .run()
+    ).meta.last_row_id;
+    const o2025 = (
+      await db()
+        .prepare(
+          "INSERT INTO orders (user_id, seller_id, ordered_on, items_cents, total_cents) VALUES (?, ?, '2025-11-05', 4200, 4200)",
+        )
+        .bind(OWNER_ID, seySeller)
+        .run()
+    ).meta.last_row_id;
+
+    // Seed another user's order in 2023 to verify user isolation
+    await db()
+      .prepare(
+        "INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (2, 'other2@example.com', X'03', '', '')",
+      )
+      .run();
+    await db().prepare("INSERT INTO orders (user_id, ordered_on, total_cents) VALUES (2, '2023-05-01', 5000)").run();
+
+    const b2024a = await add(
+      { name: "Huila", roaster: "La Cabra", amount_g: 250, roast_date: "2024-03-10" },
+      "2026-01-10",
+    );
+    const b2024b = await add({ name: "Worka", roaster: "Sey", amount_g: 250, roast_date: "2024-06-15" }, "2026-01-10");
+    const b2025 = await add(
+      { name: "Pink Bourbon", roaster: "Sey", amount_g: 250, roast_date: "2025-11-05" },
+      "2026-01-10",
+    );
+    await db().batch([
+      db().prepare("UPDATE bags SET order_id = ?, item_cents = 2400 WHERE id = ?").bind(o2024OneOff, b2024a.id),
+      db().prepare("UPDATE bags SET order_id = ? WHERE id = ?").bind(o2024Box, b2024b.id),
+      db().prepare("UPDATE bags SET order_id = ?, item_cents = 4200 WHERE id = ?").bind(o2025, b2025.id),
+    ]);
+
+    // Default visit in 2026 with zero 2026 orders falls back to 2025 and offers 2026, 2025, 2024
+    const fallback = await loadStats(db(), OWNER_ID, "2026-01-10");
+    expect(fallback.spend?.year).toBe("2025");
+    expect(fallback.spend?.orders).toBe(1);
+    expect(fallback.spend?.total).toBe(4200);
+    expect(fallback.spend?.months).toHaveLength(12);
+    expect(fallback.spendYears).toEqual(["2026", "2025", "2024"]);
+
+    // Explicit ?year=2024 returns 2024 breakdown with 12 months, sellers, roasters, and box vs one-off
+    const explicit2024 = await loadStats(db(), OWNER_ID, "2026-01-10", "2024");
+    expect(explicit2024.spend?.year).toBe("2024");
+    expect(explicit2024.spend?.orders).toBe(2);
+    expect(explicit2024.spend?.total).toBe(6600);
+    expect(explicit2024.spend?.months).toHaveLength(12);
+    expect(explicit2024.spend?.box.orders).toBe(1);
+    expect(explicit2024.spend?.oneOff.orders).toBe(1);
+    expect(explicit2024.spend?.sellers.map((s) => s.name)).toEqual(["Sey Coffee", "La Cabra"]);
+    expect(explicit2024.spendYears).toEqual(["2026", "2025", "2024"]);
+
+    // Explicit ?year=2026 returns empty 2026 spend while keeping the year switcher options
+    const explicit2026 = await loadStats(db(), OWNER_ID, "2026-01-10", "2026");
+    expect(explicit2026.spend?.year).toBe("2026");
+    expect(explicit2026.spend?.orders).toBe(0);
+    expect(explicit2026.spendYears).toEqual(["2026", "2025", "2024"]);
+
+    // Invalid ?year= values fall back cleanly to default year (2025)
+    for (const bad of ["abcd", "99999", "1900", "2099", ""]) {
+      const res = await loadStats(db(), OWNER_ID, "2026-01-10", bad);
+      expect(res.spend?.year).toBe("2025");
+      expect(res.spendYears).toEqual(["2026", "2025", "2024"]);
+    }
+
+    // Verify orderYearsStatement uses the covering index orders_user_ordered_on
+    const plan = await db()
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT DISTINCT substr(ordered_on, 1, 4) AS year FROM orders WHERE user_id = ? ORDER BY year DESC",
+      )
+      .bind(OWNER_ID)
+      .all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join("\n")).toMatch(/USING COVERING INDEX orders_user_ordered_on/);
+  });
 });
