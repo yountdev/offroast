@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { serviceModeQuery } from "../src/lib/limits";
-import worker from "../workers/backup/index";
+import worker, { checkEmailLimits } from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
 import { backupConfig, crons } from "./helpers/config";
@@ -235,5 +235,151 @@ it("runs checkEmailLimits and watchUsage concurrently on USAGE_CRON and rethrows
     expect(emailFinished).toBe(true);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it("rejects from checkEmailLimits on API or D1 errors", async () => {
+  const baseEnv = {
+    DB: local.db,
+    ACCOUNT_ID: "acc",
+    D1_EXPORT_TOKEN: "secret",
+    EMAIL_LIMITS_TOKEN: "limits-secret",
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("upstream error", { status: 503 })),
+  );
+  try {
+    await expect(checkEmailLimits(baseEnv as never)).rejects.toThrow("The email limits API returned HTTP 503");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          result: {
+            quota: { unit: "day", value: 200 },
+            usage: { sent: 10, over_quota: false, resets_at: "2027-04-01T00:00:00Z" },
+          },
+        }),
+      ),
+    );
+    const brokenDb = {
+      prepare: () => {
+        throw new Error("D1 write failed");
+      },
+    } as unknown as D1Database;
+    await expect(checkEmailLimits({ ...baseEnv, DB: brokenDb } as never)).rejects.toThrow("D1 write failed");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and daily, resets on success, and never blocks watchUsage", async () => {
+  const send = vi.fn(async (_msg: { subject: string; text: string }) => ({}));
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  let emailStatus = 503;
+
+  const fetchMock = vi.fn(async (url: string | URL | Request) => {
+    if (String(url).includes("/email/sending/limits")) {
+      if (emailStatus !== 200) return new Response("unavailable", { status: emailStatus });
+      return Response.json({
+        result: {
+          quota: { unit: "day", value: 200 },
+          usage: { sent: 5, over_quota: false, resets_at: "2027-04-01T00:00:00Z" },
+        },
+      });
+    }
+    return Response.json({ data: { viewer: { accounts: [account()] } }, errors: null });
+  });
+
+  const baseEnv = {
+    DB: local.db,
+    ACCOUNT_ID: "acc",
+    D1_EXPORT_TOKEN: "secret",
+    EMAIL_LIMITS_TOKEN: "limits-secret",
+    EMAIL: { send },
+    OWNER_EMAIL: "owner@example.com",
+    MAIL_FROM: "coffee@example.com",
+    ORIGIN: "https://coffee.example.com",
+  };
+  const readFailures = async () => {
+    const raw = await local.db
+      .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_limits_watchdog'")
+      .first<string>("value");
+    return raw ? (JSON.parse(raw) as { failures: number }).failures : null;
+  };
+
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    // 1st and 2nd failures increment counter, still log Usage, and do not alert yet.
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith("Usage", expect.stringContaining('"Emails sent":7'));
+
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(2);
+    expect(send).not.toHaveBeenCalled();
+
+    // 3rd consecutive failure fires emailOwner.
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(3);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![0].subject).toBe("Off Roast can't check its email quota");
+    expect(send.mock.calls[0]![0].text).toContain("failed 3 times in a row");
+
+    // 4th through 26th failures do not re-alert; 27th (24 hours later) alerts again.
+    for (let i = 4; i <= 26; i++) {
+      await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    }
+    expect(await readFailures()).toBe(26);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(27);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]![0].text).toContain("failed 27 times in a row");
+
+    // A successful check resets the failure counter to 0.
+    emailStatus = 200;
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+  }
+});
+
+it("recovers cleanly from malformed JSON or wrong-typed state in usage_watchdog", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (const bad of [
+      "{not valid json",
+      "null",
+      "[]",
+      JSON.stringify({ levels: [], failures: 0 }),
+      JSON.stringify({ levels: {}, failures: "three" }),
+      JSON.stringify({ levels: { "Emails sent": "high" }, failures: 0 }),
+    ]) {
+      errSpy.mockClear();
+      await local.db
+        .prepare(
+          "INSERT INTO settings (user_id, key, value) VALUES (0, 'usage_watchdog', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(bad)
+        .run();
+      const notify = vi.fn(async () => {});
+      await expect(watchUsage(local.db, async () => emails(0.8), notify)).resolves.toEqual(emails(0.8));
+      expect(errSpy).toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledOnce();
+      const saved = await local.db
+        .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'usage_watchdog'")
+        .first<string>("value");
+      expect(JSON.parse(saved!)).toEqual({ levels: { "Emails sent": 1 }, failures: 0 });
+    }
+  } finally {
+    errSpy.mockRestore();
   }
 });

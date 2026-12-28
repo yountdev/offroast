@@ -4,6 +4,7 @@ import { prunePurgeList, purgeAccounts } from "./lib/auth/account";
 import { pruneLoginTokens, sendMail } from "./lib/auth/email-link";
 import { pruneEvents } from "./lib/auth/events";
 import { pruneSessions } from "./lib/auth/sessions";
+import { OWNER_ID } from "./lib/auth/users";
 import { writeBackup } from "./lib/backup";
 import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
@@ -22,10 +23,15 @@ import { serverErrorResponse } from "./lib/server-error";
 const REMINDER_CRON = "0 * * * *";
 
 async function nightly(env: Env, time: Date) {
-  const key = await writeBackup(env.DB, env.BACKUPS, time);
-  console.log(`Backup written: ${key}`);
   const now = time.getTime();
   const tasks: readonly [string, () => Promise<unknown>][] = [
+    [
+      "writeBackup",
+      async () => {
+        const key = await writeBackup(env.DB, env.BACKUPS, time);
+        console.log(`Backup written: ${key}`);
+      },
+    ],
     ["pruneTombstones", () => pruneTombstones(env.DB, now)],
     ["pruneSessions", () => pruneSessions(env.DB, now)],
     ["pruneEvents", () => pruneEvents(env.DB, now)],
@@ -48,16 +54,58 @@ async function nightly(env: Env, time: Date) {
     ],
   ];
   const settled = await Promise.allSettled(tasks.map(async ([, run]) => run()));
+  const failedNames: string[] = [];
   const failed: string[] = [];
   settled.forEach((result, i) => {
     if (result.status === "rejected") {
-      const name = tasks[i][0];
+      const name = tasks[i]![0];
       const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
       console.error("Nightly maintenance task failed", name, message);
+      failedNames.push(name);
       failed.push(`${name}: ${message}`);
     }
   });
   if (failed.length) {
+    const subject = "Off Roast nightly maintenance failed";
+    const summary = `${failedNames.length} of ${tasks.length} nightly maintenance ${failedNames.length === 1 ? "task" : "tasks"} failed: ${failedNames.join(", ")}.`;
+    const alerts: Promise<unknown>[] = [
+      notifyOperator(env, {
+        title: subject,
+        body: summary,
+        sound: "bell",
+        actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+        metadata: {
+          category: "maintenance",
+          failed_count: failedNames.length,
+          total_count: tasks.length,
+          failed_tasks: failedNames.join(","),
+        },
+      }),
+    ];
+    if (env.EMAIL && env.MAIL_FROM) {
+      alerts.push(
+        env.DB.prepare("SELECT email FROM users WHERE id = ?")
+          .bind(OWNER_ID)
+          .first<string>("email")
+          .then((to) => {
+            if (!to) return;
+            return sendMail(
+              env,
+              to,
+              operatorEmail(subject, `${summary}\n\nCheck the offroast Worker's logs in Cloudflare.`),
+            );
+          }),
+      );
+    }
+    const alertResults = await Promise.allSettled(alerts);
+    for (const res of alertResults) {
+      if (res.status === "rejected") {
+        console.error(
+          "Nightly maintenance alert failed",
+          res.reason instanceof Error ? res.reason.message : String(res.reason),
+        );
+      }
+    }
     throw new Error(`Nightly maintenance failed (${failed.length}/${tasks.length}): ${failed.join("; ")}`);
   }
 }

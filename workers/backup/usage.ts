@@ -129,12 +129,52 @@ interface State {
 
 const STATE_KEY = "usage_watchdog";
 
+const DEFAULT_STATE = (): State => ({ levels: {}, failures: 0 });
+
+function parseState(value: string | null): State {
+  if (!value) return DEFAULT_STATE();
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      console.error("Invalid usage_watchdog state in settings, resetting to default");
+      return DEFAULT_STATE();
+    }
+    const { levels, failures } = parsed as Record<string, unknown>;
+    if (
+      !Number.isInteger(failures) ||
+      (failures as number) < 0 ||
+      typeof levels !== "object" ||
+      levels === null ||
+      Array.isArray(levels)
+    ) {
+      console.error("Invalid usage_watchdog state in settings, resetting to default");
+      return DEFAULT_STATE();
+    }
+    const validLevels: State["levels"] = {};
+    for (const [key, level] of Object.entries(levels as Record<string, unknown>)) {
+      if (!(key in INCLUDED)) continue;
+      if (level !== 0 && level !== 1 && level !== 2) {
+        console.error("Invalid usage_watchdog state in settings, resetting to default");
+        return DEFAULT_STATE();
+      }
+      validLevels[key as Metric] = level;
+    }
+    return { levels: validLevels, failures: failures as number };
+  } catch (error) {
+    console.error(
+      "Corrupt usage_watchdog state in settings, resetting to default",
+      error instanceof Error ? error.message : String(error),
+    );
+    return DEFAULT_STATE();
+  }
+}
+
 async function loadState(db: D1Database): Promise<State> {
   const value = await db
     .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
     .bind(STATE_KEY)
     .first<string>("value");
-  return value ? (JSON.parse(value) as State) : { levels: {}, failures: 0 };
+  return parseState(value);
 }
 
 const setting = (db: D1Database, key: string, value: string) =>
