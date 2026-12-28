@@ -363,7 +363,7 @@
         {#each history as entry (entry.key)}
           <li class="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
             {#if entry.kind === "roasted"}
-              <span class="chip tone-{STATE_TONE.sealed} justify-self-start">Roasted</span>
+              <span class="chip tone-brown justify-self-start">Roasted</span>
               <p class="m-0 text-ink">{formatDate(entry.value)}</p>
               <span class={rowActions}>
                 <a class="{linkButton} no-underline" href={route(`/bags/${bag.id}/edit`)}>Edit<span class="sr-only"> roast date</span></a>
