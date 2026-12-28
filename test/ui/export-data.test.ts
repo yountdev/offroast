@@ -19,6 +19,7 @@ vi.mock("../../src/lib/confirm-identity", () => ({
 }));
 
 import ExportData from "../../src/components/ExportData.svelte";
+import { NETWORK_ERROR } from "../../src/lib/client";
 
 const SAMPLE_SUMMARY: ExportSummary = {
   bags: [
@@ -176,7 +177,7 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Choose" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Couldn't load export counts.");
+    expect(alert.textContent).toContain(NETWORK_ERROR);
     expect(screen.getByRole("button", { name: /Export/i })).toHaveProperty("disabled", true);
 
     await fireEvent.click(screen.getByRole("button", { name: "Try again" }));

@@ -40,7 +40,8 @@ const make = (extra = {}) =>
   );
 const jpeg = (n = 10) => {
   const bytes = new Uint8Array(n).fill(7);
-  bytes.set([0xff, 0xd8, 0xff]);
+  bytes.set([0xff, 0xd8, 0xff, 0xda, 0, 2]);
+  bytes.set([0xff, 0xd9], n - 2);
   return bytes.buffer;
 };
 const store = (id: number, bytes = jpeg(), old: string | null = null) =>

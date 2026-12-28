@@ -162,6 +162,81 @@ describe("APNs", () => {
       ),
     ).rejects.toThrow();
   });
+
+  it("cancels res.body on 200 OK responses before returning", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("ok"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const cancelSpy = vi.spyOn(stream, "cancel");
+    const fetcher = vi.fn(async () => new Response(stream, { status: 200 }));
+    const res = await sendAlert(
+      config,
+      { token: "aa", environment: "production" },
+      { title: "T", body: "B" },
+      fetcher as unknown as typeof fetch,
+    );
+    expect(res).toEqual({ ok: true });
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(cancelled).toBe(true);
+  });
+
+  it("invalidates cached JWT and retries once on 403 ExpiredProviderToken or InvalidProviderToken", async () => {
+    for (const reason of ["ExpiredProviderToken", "InvalidProviderToken"] as const) {
+      resetProviderTokenCache();
+      const stale = await providerToken(config);
+      const authHeaders: string[] = [];
+      let calls = 0;
+      const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+        calls++;
+        authHeaders.push((init?.headers as Record<string, string> | undefined)?.authorization ?? "");
+        if (calls === 1) return Response.json({ reason }, { status: 403 });
+        return new Response(null, { status: 200 });
+      });
+
+      const res = await sendAlert(
+        config,
+        { token: "aa", environment: "production" },
+        { title: "T", body: "B" },
+        fetcher as unknown as typeof fetch,
+      );
+      expect(res).toEqual({ ok: true });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(authHeaders[0]).toBe(`bearer ${stale}`);
+      expect(authHeaders[1]).not.toBe(`bearer ${stale}`);
+      // Fresh token is now cached for subsequent requests.
+      expect(`bearer ${await providerToken(config)}`).toBe(authHeaders[1]);
+    }
+
+    // Caps retries at 1 when the retry also returns 403 ExpiredProviderToken.
+    resetProviderTokenCache();
+    const alwaysExpired = vi.fn(async () => Response.json({ reason: "ExpiredProviderToken" }, { status: 403 }));
+    const failed = await sendAlert(
+      config,
+      { token: "aa", environment: "production" },
+      { title: "T", body: "B" },
+      alwaysExpired as unknown as typeof fetch,
+    );
+    expect(failed).toEqual({ ok: false, status: 403, reason: "ExpiredProviderToken", unregistered: false });
+    expect(alwaysExpired).toHaveBeenCalledTimes(2);
+
+    // Non-token-refresh 403 reasons do not retry.
+    resetProviderTokenCache();
+    const other403 = vi.fn(async () => Response.json({ reason: "BadCertificate" }, { status: 403 }));
+    const rejected = await sendAlert(
+      config,
+      { token: "aa", environment: "production" },
+      { title: "T", body: "B" },
+      other403 as unknown as typeof fetch,
+    );
+    expect(rejected).toEqual({ ok: false, status: 403, reason: "BadCertificate", unregistered: false });
+    expect(other403).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("planning rest reminders", () => {
@@ -270,7 +345,16 @@ describe("sending rest reminders", () => {
       url.includes("bbbb") ? Response.json({ reason: "BadDeviceToken" }, { status: 400 }) : new Response(null),
     );
     const first = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
-    expect(first).toEqual({ devices: 2, reminders: 1, delivered: 1 });
+    expect(first).toEqual({
+      devices: 2,
+      reminders: 1,
+      delivered: 1,
+      invalidTimeZones: 0,
+      failedUsers: 0,
+      failedDeliveries: 0,
+      unregisteredDevices: 1,
+      persistFailures: 0,
+    });
     expect(
       (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token),
     ).toEqual(["aa".repeat(32)]);
@@ -415,10 +499,32 @@ describe("sending rest reminders", () => {
         return new Response(null);
       }) as unknown as typeof fetch);
 
-      expect(totals).toEqual({ devices: 1, reminders: 1, delivered: 1 });
+      expect(totals).toEqual({
+        devices: 1,
+        reminders: 1,
+        delivered: 1,
+        invalidTimeZones: 2,
+        failedUsers: 0,
+        failedDeliveries: 0,
+        unregisteredDevices: 0,
+        persistFailures: 0,
+      });
       expect(sentTitles).toEqual(["Ready: Valid Lot"]);
-      expect(errSpy).toHaveBeenCalledWith("Invalid time zone for rest reminders", "Mars/Olympus_Mons");
-      expect(errSpy).toHaveBeenCalledWith("Invalid time zone for rest reminders", "");
+      const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "error",
+            event: "invalid_time_zone_for_rest_reminders",
+            timeZone: "Mars/Olympus_Mons",
+          }),
+          expect.objectContaining({
+            level: "error",
+            event: "invalid_time_zone_for_rest_reminders",
+            timeZone: "",
+          }),
+        ]),
+      );
     } finally {
       errSpy.mockRestore();
     }
@@ -486,7 +592,16 @@ describe("sending rest reminders", () => {
       titles.push(JSON.parse(init.body as string).aps.alert.title);
       return new Response(null);
     }) as unknown as typeof fetch);
-    expect(res).toEqual({ devices: 1, reminders: 1, delivered: 1 });
+    expect(res).toEqual({
+      devices: 1,
+      reminders: 1,
+      delivered: 1,
+      invalidTimeZones: 0,
+      failedUsers: 0,
+      failedDeliveries: 0,
+      unregisteredDevices: 0,
+      persistFailures: 0,
+    });
     // coffee_name_enabled = false came from loadCollection settings, so title uses origin ("Kenya") instead of "Sealed Lot".
     expect(titles).toEqual(["Ready: Kenya"]);
     // Active-only SQL filter is applied and settings is queried only once (inside loadCollection, no duplicate getSettings).
@@ -709,12 +824,240 @@ describe("sending rest reminders", () => {
       const res = await sendRestReminders(failingDb, config, NINE_AM, fetcher as unknown as typeof fetch, {
         timeoutMs: 30,
       });
-      expect(res).toEqual({ devices: 3, reminders: 2, delivered: 1 });
+      expect(res).toEqual({
+        devices: 3,
+        reminders: 2,
+        delivered: 1,
+        invalidTimeZones: 0,
+        failedUsers: 1,
+        failedDeliveries: 1,
+        unregisteredDevices: 0,
+        persistFailures: 0,
+      });
       // Only user 3's reminder was recorded; user 1's stalled reminder stays unsent for retry.
       const sent = (await db.prepare("SELECT user_id FROM notifications_sent").all<{ user_id: number }>()).results.map(
         (r) => r.user_id,
       );
       expect(sent).toEqual([3]);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("skips invalid time zones without blocking other users and counts invalidTimeZones", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID).run();
+
+    const now = new Date().toISOString();
+    const roastDate = addDays(TODAY, -10);
+    const badToken = "bad0".repeat(16);
+    const goodToken = "good".repeat(16);
+    await db
+      .prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'bad-tz@example.com', X'02', 'Mars/Olympus_Mons', '', '')",
+      )
+      .run();
+    const setup: D1PreparedStatement[] = [];
+    for (const [userId, name, tok] of [
+      [OWNER_ID, "Valid Lot", goodToken],
+      [2, "Bad TZ Lot", badToken],
+    ] as const) {
+      setup.push(
+        db
+          .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')")
+          .bind(userId),
+        db
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)",
+          )
+          .bind(userId, name, roastDate),
+      );
+      const session = await createBearerSession(db, userId, "passkey", null);
+      setup.push(
+        db
+          .prepare(
+            "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+          )
+          .bind(tok, await sha256(session.token), now, now),
+      );
+    }
+    await db.batch(setup);
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const sentUrls: string[] = [];
+      const fetcher = vi.fn(async (url: string) => {
+        sentUrls.push(url);
+        return new Response(null, { status: 200 });
+      });
+
+      const res = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
+      expect(res).toEqual({
+        devices: 1,
+        reminders: 1,
+        delivered: 1,
+        invalidTimeZones: 1,
+        failedUsers: 0,
+        failedDeliveries: 0,
+        unregisteredDevices: 0,
+        persistFailures: 0,
+      });
+      expect(sentUrls).toEqual([`https://api.push.apple.com/3/device/${goodToken}`]);
+      const logged = JSON.stringify(errSpy.mock.calls);
+      expect(logged).toContain("Mars/Olympus_Mons");
+      expect(logged).not.toContain(badToken);
+      expect(logged).not.toContain("bad-tz@example.com");
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("retries transient db.batch failures and persists notifications_sent and dead device deletes", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await setRestEnabled(db, OWNER_ID, true);
+    const { today: _t, ...input } = bagCreate.parse({
+      name: "Retry Lot",
+      roast_level: "light",
+      rest_days: 10,
+      roast_date: addDays(TODAY, -10),
+    });
+    const bag = await createBag(db, OWNER_ID, input, TODAY);
+
+    const { token } = await createBearerSession(db, OWNER_ID, "passkey", null);
+    const now = new Date().toISOString();
+    const hash = await sha256(token);
+    const liveTok = "11".repeat(32);
+    const deadTok = "22".repeat(32);
+    await db.batch(
+      [liveTok, deadTok].map((t) =>
+        db
+          .prepare(
+            "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+          )
+          .bind(t, hash, now, now),
+      ),
+    );
+
+    let batchCalls = 0;
+    const flakyDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            batchCalls++;
+            // Fail the first write batch (after loadCollection's read batch).
+            if (batchCalls === 2) throw new Error("transient D1 overload");
+            return target.batch(stmts);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith(`/${deadTok}`) ? Response.json({ reason: "Unregistered" }, { status: 410 }) : new Response(null),
+    );
+    const res = await sendRestReminders(flakyDb, config, NINE_AM, fetcher as unknown as typeof fetch, {
+      persistAttempts: 3,
+      persistRetryDelayMs: 5,
+    });
+    expect(res).toEqual({
+      devices: 2,
+      reminders: 1,
+      delivered: 1,
+      invalidTimeZones: 0,
+      failedUsers: 0,
+      failedDeliveries: 0,
+      unregisteredDevices: 1,
+      persistFailures: 0,
+    });
+    expect(batchCalls).toBe(3);
+    const sent = (
+      await db.prepare("SELECT bag_id, kind FROM notifications_sent").all<{ bag_id: number; kind: string }>()
+    ).results;
+    expect(sent).toEqual([{ bag_id: bag.id, kind: "ready" }]);
+    const remaining = (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map(
+      (r) => r.token,
+    );
+    expect(remaining).toEqual([liveTok]);
+  });
+
+  it("logs unpersisted reminder keys and preserves delivered counts on permanent db.batch failure", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await setRestEnabled(db, OWNER_ID, true);
+    const { today: _t, ...input } = bagCreate.parse({
+      name: "Permanent Fail Lot",
+      roast_level: "light",
+      rest_days: 10,
+      roast_date: addDays(TODAY, -10),
+    });
+    const bag = await createBag(db, OWNER_ID, input, TODAY);
+
+    const { token } = await createBearerSession(db, OWNER_ID, "passkey", null);
+    const now = new Date().toISOString();
+    const hash = await sha256(token);
+    const liveTok = "33".repeat(32);
+    const deadTok = "44".repeat(32);
+    await db.batch(
+      [liveTok, deadTok].map((t) =>
+        db
+          .prepare(
+            "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+          )
+          .bind(t, hash, now, now),
+      ),
+    );
+
+    let writeBatchAttempts = 0;
+    let totalBatchCalls = 0;
+    const brokenWriteDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            totalBatchCalls++;
+            // First batch is loadCollection read; subsequent batches are post-delivery writes.
+            if (totalBatchCalls >= 2) {
+              writeBatchAttempts++;
+              throw new Error("D1 unavailable");
+            }
+            return target.batch(stmts);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const fetcher = vi.fn(async (url: string) =>
+        url.endsWith(`/${deadTok}`) ? Response.json({ reason: "Unregistered" }, { status: 410 }) : new Response(null),
+      );
+      const res = await sendRestReminders(brokenWriteDb, config, NINE_AM, fetcher as unknown as typeof fetch, {
+        persistAttempts: 3,
+        persistRetryDelayMs: 5,
+      });
+      expect(res).toEqual({
+        devices: 2,
+        reminders: 1,
+        delivered: 1,
+        invalidTimeZones: 0,
+        failedUsers: 0,
+        failedDeliveries: 0,
+        unregisteredDevices: 1,
+        persistFailures: 1,
+      });
+      expect(writeBatchAttempts).toBe(3);
+      const logged = JSON.stringify(errSpy.mock.calls);
+      expect(logged).toContain(`${bag.id}:ready`);
+      expect(logged).not.toContain(liveTok);
+      expect(logged).not.toContain(deadTok);
     } finally {
       errSpy.mockRestore();
     }

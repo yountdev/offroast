@@ -1,3 +1,4 @@
+import { log } from "../lib/log";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
@@ -14,6 +15,7 @@ import {
   emailConfirmCode,
   emailSignIn,
   isSignupLink,
+  redactEmail,
   redeemLoginCode,
   setLoginBrowser,
 } from "../lib/auth/email-link";
@@ -38,6 +40,7 @@ import {
   type SessionMethod,
 } from "../lib/auth/sessions";
 import { findUserByEmail, resolveUserForEmail } from "../lib/auth/users";
+import { DbError } from "../lib/db/errors";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
 import { notifyNewMember } from "../lib/notify";
 import { deviceName } from "../lib/device-name";
@@ -110,6 +113,9 @@ export const server = {
               code: "TOO_MANY_REQUESTS",
               message: "Off Roast can't send you another code right now. Use a passkey, or try again in a few hours.",
             });
+          const { code, message } = (err ?? {}) as { code?: string; message?: string };
+          const detail = typeof message === "string" ? message : typeof err === "string" ? err : undefined;
+          log.error("confirm_code_email_failed", { code, detail: detail ? redactEmail(detail) : undefined });
           return null;
         });
         if (sent === null)
@@ -168,8 +174,9 @@ export const server = {
         // Decided by the form, never the address, so it can't show who has an account.
         const pause = input.signup || input.invite ? await openSignupPause(env.DB) : null;
         if (pause) return { sent: false as const, until: pause.until };
-        await whenEmailWorks(env.DB).catch((err: Error) => {
-          throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: err.message });
+        await whenEmailWorks(env.DB).catch((err: unknown) => {
+          if (err instanceof DbError) throw new ActionError({ code: err.code, message: err.message });
+          throw err;
         });
         const browser = setLoginBrowser(ctx.cookies);
         waitUntil(

@@ -70,6 +70,8 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | PUT | `/settings/rest/enabled` | `{ enabled }` |
 | PUT | `/roasters/:id/rest` | `{ rest_min_days }` |
 | GET | `/orders`, `/subscriptions` | |
+| POST | `/orders` | `201` with `{ id }`. For an order with no bags yet; `POST /bags` can also create one |
+| GET | `/spend?year=` | `{ years, spend }`, the website's spending summary. Without `year`: this one, else the latest with orders |
 | GET, PATCH, DELETE | `/orders/:id` | |
 | POST | `/subscriptions` | |
 | PATCH, DELETE | `/subscriptions/:id` | |

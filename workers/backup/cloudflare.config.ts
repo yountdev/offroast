@@ -7,11 +7,13 @@ export default defineConfig({
   worker: {
     name: "offroast-backup",
     compatibilityDate: "2026-12-01",
+    compatibilityFlags: ["nodejs_als"],
     entrypoint: "./index.ts",
     workersDev: false,
     previewUrls: false,
     observability: {
       enabled: true,
+      redactQueryString: true,
     },
     // Workflow schedules need Workers Paid, so a Cron Trigger starts it.
     triggers: [

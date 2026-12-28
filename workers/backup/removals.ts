@@ -1,5 +1,6 @@
 import type { WorkflowStep } from "cloudflare:workers";
 import { PURGED_DAYS, PURGED_PREFIX, purgedKey } from "../../src/lib/auth/purged";
+import { log } from "../../src/lib/log";
 import { listed, upload, type OffsiteEnv } from "./offsite";
 
 const DAY = 86_400_000;
@@ -43,7 +44,7 @@ export async function listRemovals(env: Pick<OffsiteEnv, "DB" | "PHOTOS">, now: 
     else if (uploaded.getTime() >= now - PURGED_DAYS * DAY)
       removed.push({ id, date: uploaded.toISOString().slice(0, 10) });
   }
-  if (skipped) console.error(`Files on the purge list that aren't scrambled ids: ${skipped}`);
+  if (skipped) log.error("backup.removals_invalid_keys", { skipped });
   return { version: 1, made: new Date(now).toISOString(), accounts, removed, waiting };
 }
 

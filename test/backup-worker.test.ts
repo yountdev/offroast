@@ -520,7 +520,16 @@ describe("backup worker cron and workflow", () => {
         } as never,
       );
       expect(urls).toEqual(["https://api.cloudflare.com/client/v4/graphql"]);
-      expect(logSpy).toHaveBeenCalledWith("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");
+      const entries = logSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "info",
+            event: "backup.email_limits_skipped",
+            worker: "offroast-backup",
+          }),
+        ]),
+      );
     } finally {
       vi.unstubAllGlobals();
       logSpy.mockRestore();
@@ -675,7 +684,17 @@ describe("backup worker cron and workflow", () => {
     try {
       // 1. Failing email-limits API is caught and logged without aborting the usage cron.
       await runUsageCron(vi.fn(async () => ({})));
-      expect(errSpy).toHaveBeenCalledWith("Email limits check failed", "The email limits API returned HTTP 500");
+      const errEntries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      expect(errEntries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "error",
+            event: "email_limits_check_failed",
+            worker: "offroast-backup",
+            reason: "The email limits API returned HTTP 500",
+          }),
+        ]),
+      );
 
       // 2. Usage over plan triggers emailOwner: notifyOperator errors are ignored when EMAIL.send succeeds.
       limitsStatus = 500;

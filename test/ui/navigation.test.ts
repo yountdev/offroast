@@ -94,3 +94,40 @@ it("clears data-navigating and motion attributes when loader calls preventDefaul
   expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
   expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
 });
+
+it("clears motion attributes with no unhandled rejection when viewTransition.finished rejects", async () => {
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  try {
+    document.documentElement.setAttribute("data-skip-nav-motion", "");
+    document.documentElement.setAttribute("data-side-motion", "");
+
+    let rejectFinished!: (err: unknown) => void;
+    const finished = new Promise<void>((_resolve, reject) => {
+      rejectFinished = reject;
+    });
+
+    const event = Object.assign(new Event("astro:before-swap"), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/board", "https://offroast.app"),
+      navigationType: "push",
+      sourceElement: undefined,
+      viewTransition: {
+        skipTransition: vi.fn(),
+        finished,
+      },
+    });
+
+    document.dispatchEvent(event);
+    rejectFinished(new DOMException("Transition was skipped", "AbortError"));
+
+    await vi.waitFor(() => {
+      expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
+      expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    process.off("unhandledRejection", unhandled);
+  }
+});

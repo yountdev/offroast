@@ -1,4 +1,5 @@
 import { writable } from "svelte/store";
+import { NETWORK_ERROR } from "./client";
 import { type FocusTarget, restoreFocus } from "./focus";
 
 type Result<T> = { data?: T; error?: { code: string; message: string } };
@@ -34,18 +35,26 @@ export function registerConfirm(open: () => Promise<boolean>) {
   };
 }
 
+async function runSafe<R extends Result<unknown>>(run: () => Promise<R>): Promise<R> {
+  try {
+    return await run();
+  } catch {
+    return { error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } } as R;
+  }
+}
+
 /** Runs an action. If the server wants a recent sign-in, asks for one and runs it again. Null means the person backed out. */
 export async function withRecentSignIn<R extends Result<unknown>>(
   run: () => Promise<R>,
   fallback?: FocusTarget,
 ): Promise<R | null> {
   const opener = activeOpener();
-  const first = await run();
+  const first = await runSafe(run);
   if (first.error?.code !== "FORBIDDEN" || !ask) return first;
   const returnTo = activeOpener() ?? opener;
   if (!(await ask())) {
     scheduleRestoreFocus(returnTo, fallback);
     return null;
   }
-  return run();
+  return runSafe(run);
 }

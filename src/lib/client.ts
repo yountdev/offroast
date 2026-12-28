@@ -1,5 +1,6 @@
 import { actions as live } from "astro:actions";
 import { isPublicRoute } from "../shared/public-routes";
+import { safeSetItem } from "./storage";
 
 export const demo = typeof location !== "undefined" && location.pathname.replace(/\/+$/, "") === "/demo";
 export const route = (path: string) =>
@@ -29,7 +30,7 @@ export function markInAppNav(replace = false) {
   if (demo) return;
   const depth = history.state?.navDepth;
   const current = typeof depth === "number" ? depth : 0;
-  sessionStorage.setItem(NAV_FROM_KEY, String(replace ? current - 1 : current));
+  safeSetItem(NAV_FROM_KEY, String(replace ? current - 1 : current));
 }
 export function navigate(path: string, options?: { history: "replace" }) {
   const target = route(path);
@@ -48,7 +49,8 @@ export function navigate(path: string, options?: { history: "replace" }) {
 
 export const NETWORK_ERROR = "Couldn't reach Off Roast. Check your connection and try again.";
 
-type Actions = Pick<typeof live, "bags" | "notes" | "settings" | "options" | "stats" | "pricing">;
+type DemoActions = Pick<typeof live, "bags" | "notes" | "settings" | "options" | "stats" | "pricing">;
+type Actions = DemoActions & Pick<typeof live, "auth" | "account">;
 
 function wrapLiveActions(source: Actions): Actions {
   const groupProxy = <K extends keyof Actions>(name: K): Actions[K] =>
@@ -62,7 +64,7 @@ function wrapLiveActions(source: Actions): Actions {
           try {
             return await (fn as (...a: unknown[]) => Promise<unknown>)(...args);
           } catch {
-            return { error: { message: NETWORK_ERROR } };
+            return { error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } };
           }
         };
       },
@@ -77,8 +79,8 @@ function wrapLiveActions(source: Actions): Actions {
 
 export let actions: Actions = demo ? ({} as Actions) : wrapLiveActions(live);
 export let upload: (id: number, file: File) => Promise<Response>;
-export function installDemo(local: Actions, savePhoto: typeof upload) {
+export function installDemo(local: DemoActions, savePhoto: typeof upload) {
   if (!demo) throw new Error("Demo unavailable");
-  actions = local;
+  actions = local as Actions;
   upload = savePhoto;
 }

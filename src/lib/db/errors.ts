@@ -13,6 +13,7 @@ export class DbError extends Error {
 export const notFound = (what: string) => new DbError("NOT_FOUND", `${what} not found.`);
 export const conflict = (message: string) => new DbError("CONFLICT", message);
 export const badRequest = (message: string) => new DbError("BAD_REQUEST", message);
+export const serviceUnavailable = (message: string) => new DbError("SERVICE_UNAVAILABLE", message);
 
 /** Turns a limit the database enforces (migrations/0022) into a message people can read. */
 export function asDbError(err: unknown): unknown {
