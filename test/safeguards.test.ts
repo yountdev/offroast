@@ -18,17 +18,25 @@ it("pins every action to a full commit hash", async () => {
   for (const line of uses) expect(line).toMatch(/^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });
 
-it("requires verification and every Vitest project before the check passes", async () => {
+it("requires verification, every Vitest project, and coverage before the check passes", async () => {
   const { jobs } = parse(await readFile(".github/workflows/ci.yml", "utf8"));
   expect(jobs.test.strategy.matrix.project).toEqual(["server", "ui", "astro"]);
-  expect(jobs.check.needs).toEqual(["verify", "test"]);
+  expect(jobs.coverage.needs).toEqual(["test"]);
+  expect(jobs.check.needs).toEqual(["verify", "test", "coverage"]);
   expect(jobs.check.if).toBe("always()");
   const gate = jobs.check.steps[0];
   for (const verify of ["success", "failure", "skipped", "cancelled"]) {
     for (const test of ["success", "failure", "skipped", "cancelled"]) {
-      const result = run("bash", ["-e", "-c", gate.run], { env: { VERIFY_RESULT: verify, TEST_RESULT: test } });
-      if (verify === "success" && test === "success") await expect(result).resolves.toBeDefined();
-      else await expect(result).rejects.toThrow();
+      for (const coverage of ["success", "failure", "skipped", "cancelled"]) {
+        const result = run("bash", ["-e", "-c", gate.run], {
+          env: { VERIFY_RESULT: verify, TEST_RESULT: test, COVERAGE_RESULT: coverage },
+        });
+        if (verify === "success" && test === "success" && coverage === "success") {
+          await expect(result).resolves.toBeDefined();
+        } else {
+          await expect(result).rejects.toThrow();
+        }
+      }
     }
   }
 });
