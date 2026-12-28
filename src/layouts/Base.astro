@@ -19,15 +19,20 @@ interface Props {
   markdown?: string;
 }
 
-const { title, page = "app", counted = false, description: summary, markdown } = Astro.props;
+const { title, demo = false, page = "app", counted = false, description: summary, markdown } = Astro.props;
 const landing = page === "landing";
 const publicBrand = page !== "app";
 const brand = "Off Roast";
 const pageTitle = landing ? "Off Roast: coffee bag and rest tracker" : title ? `${title} / ${brand}` : brand;
 const description = "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.";
+const demoDescription = "Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser.";
 const site = Astro.site ?? Astro.url;
-const listed = !!summary && !__DEMO_PREVIEW__;
 const path = Astro.url.pathname.replace(/\/+$/, "");
+const canonicalPath = landing ? "/" : demo ? "/demo" : path || "/";
+const metaDescription = landing ? description : demo ? demoDescription : (summary ?? "");
+const indexable = !__DEMO_PREVIEW__ && (landing || demo || Boolean(summary));
+const canonicalUrl = new URL(canonicalPath, site).href;
+const previewImage = new URL("/brand/preview.png?v=2", site).href;
 ---
 
 <!doctype html>
@@ -35,31 +40,27 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    {landing ? (
+    {indexable && (
       <>
-        <link rel="canonical" href={new URL("/", site)} />
-        <meta name="description" content={description} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta name="description" content={metaDescription} />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content={brand} />
-        <meta property="og:url" content={new URL("/", site).href} />
+        <meta property="og:url" content={canonicalUrl} />
         <meta property="og:title" content={pageTitle} />
-        <meta property="og:description" content={description} />
-        <meta property="og:image" content={new URL("/brand/preview.png?v=2", site).href} />
+        <meta property="og:description" content={metaDescription} />
+        <meta property="og:image" content={previewImage} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta property="og:image:alt" content="Which bag should you open next? Nyeri from Kenya and Guji from Ethiopia sit behind green hills." />
         <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={pageTitle} />
+        <meta name="twitter:description" content={metaDescription} />
+        <meta name="twitter:image" content={previewImage} />
       </>
-    ) : Astro.props.demo ? (
-      <meta name="description" content="Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser." />
-    ) : listed ? (
-      <>
-        <link rel="canonical" href={new URL(path, site)} />
-        <meta name="description" content={summary} />
-      </>
-    ) : null}
+    )}
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
-    {(__DEMO_PREVIEW__ || (!landing && !listed && !Astro.props.demo)) && <meta name="robots" content="noindex, nofollow" />}
+    {!indexable && <meta name="robots" content="noindex, nofollow" />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
     <link rel="icon" href={FAVICON} type="image/svg+xml" />
