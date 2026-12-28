@@ -169,3 +169,20 @@ test("App.astro uses originPathname so Queue stays active when / is internally r
   const activeQueueLinks = queueLinks.filter((tag) => tag.includes('aria-current="page"'));
   expect(activeQueueLinks.length).toBeGreaterThanOrEqual(2);
 });
+
+test("App.astro hides TabBar, removes excess mobile main padding, and renders Back link on /add", async () => {
+  const addReq = new Request("https://offroast.example/add");
+  const addHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Add bag", back: true }, addReq);
+  expect(addHtml).not.toContain("data-tabbar");
+  expect(addHtml).toContain("data-back");
+  const addMain = /<main id="main-content"[^>]*>/.exec(addHtml)![0];
+  expect(addMain).toContain("pb-0");
+  expect(addMain).not.toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
+
+  const queueReq = new Request("https://offroast.example/");
+  const queueHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Queue" }, queueReq);
+  expect(queueHtml).toContain("data-tabbar");
+  expect(queueHtml).not.toContain("data-back");
+  const queueMain = /<main id="main-content"[^>]*>/.exec(queueHtml)![0];
+  expect(queueMain).toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
+});

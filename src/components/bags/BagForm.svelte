@@ -54,6 +54,8 @@
     draftKey?: string | null;
     /** Renders section cards with a sticky section navigation rail. */
     sectionNav?: boolean;
+    /** Docks the mobile sticky action bar flush to the viewport bottom when TabBar is hidden. */
+    dockBottom?: boolean;
     /** More section cards after the form's own, listed in the section navigation. */
     extraSections?: ExtraSection[];
     footerRight?: Snippet;
@@ -75,6 +77,7 @@
     onDirtyChange,
     draftKey = null,
     sectionNav = false,
+    dockBottom = false,
     extraSections = [],
     footerRight,
     pricing = null,
@@ -949,7 +952,7 @@
           <button
             type="button"
             aria-current={activeSection === s.key ? "location" : undefined}
-            class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
+            class={`flex shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:gap-2 lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
             onclick={() => jumpToSection(s.key)}
           >
             <span>{s.label}</span>
@@ -957,7 +960,7 @@
               <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
               <span class="sr-only">has an error</span>
             {:else if s.missing}
-              <span class="size-2 shrink-0 rounded-full border-[1.5px] border-current" aria-hidden="true"></span>
+              <span class="text-label font-normal text-muted" aria-hidden="true"><span class="mr-1 lg:hidden">·</span>Required</span>
               <span class="sr-only">needs a required field</span>
             {:else if s.required}
               <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>
@@ -1647,8 +1650,8 @@
   <div
     data-form-actions
     class={sectionNav
-      ? "sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
-      : "grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
+      ? `sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`
+      : `grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">

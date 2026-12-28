@@ -21,6 +21,14 @@ export const TABS = [
 export const MAIN_CLASS =
   "mx-auto max-w-[76rem] px-5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none md:pb-12";
 
+export function hidesTabBar(path: string) {
+  return isOn(path, "/add");
+}
+
+export function mainClass(path: string) {
+  return hidesTabBar(path) ? "mx-auto max-w-[76rem] px-5 pt-5 pb-0 outline-none md:pb-12" : MAIN_CLASS;
+}
+
 export function normalizePath(path: string) {
   return path.replace(/\/+$/, "") || "/";
 }

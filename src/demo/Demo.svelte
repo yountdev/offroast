@@ -25,7 +25,7 @@
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
-  import { MAIN_CLASS } from "../components/nav/links";
+  import { hidesTabBar, mainClass } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
@@ -89,6 +89,7 @@
     !screenData?.settings.rewind_enabled || screenData.settings.rewind_dismissed === rewindYear,
   );
   const navPath = $derived(screenData?.path ?? currentPath());
+  const hideTabBar = $derived(hidesTabBar(navPath));
   $effect(() => {
     if (screenData) setKeyboardShortcutsEnabled(screenData.settings.keyboard_shortcuts_enabled);
   });
@@ -266,8 +267,8 @@
   }
 </script>
 
-<AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
-<main bind:this={mainEl} id="main-content" tabindex="-1" class={MAIN_CLASS} inert={previewing} aria-busy={previewing}>
+<AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
+<main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
     {#key screenData.page}
@@ -307,7 +308,7 @@
   {:else}<p role="status">Opening the demo…</p>{/if}
 </main>
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
-<TabBar path={navPath} />
+{#if !hideTabBar}<TabBar path={navPath} />{/if}
 <section aria-label="Notifications" data-toast-host>
   <div data-toast-live="polite" role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
   <div data-toast-live="assertive" role="alert" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
