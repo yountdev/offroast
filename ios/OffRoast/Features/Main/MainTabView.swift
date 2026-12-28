@@ -26,7 +26,6 @@ struct MainTabView: View {
                 NavigationStack { SettingsView() }
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
         .id(barStyle)
         .onChange(of: typeface) { _, face in
             face.styleSystemControls()
