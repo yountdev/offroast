@@ -52,7 +52,10 @@ This builds Release, which uses the production server. With a free Apple team th
 Parity with the website comes first.
 
 - Settings: account actions, rest window lengths, lists and tasting note families, price tracking (optional), data export.
-- Data export screen. It needs `GET /api/v1/export` (PR #319) merged and deployed first.
+- Data export screen. `GET /api/v1/export` is on `main` but needs a deploy.
+- Weight presets: use `weight_presets` from `GET /options` in Add Bag, as the website does.
+- View a bag photo full size.
+- Name the roaster with the bag in messages that don't show it separately, such as undo banners.
 - Note editor: live formatting and list continuation.
 - Explain the Up Next pick, clearer Put Back wording, show why a note failed to save, search across tabs.
 - Tests for `SessionStore` and `BagStore`.
