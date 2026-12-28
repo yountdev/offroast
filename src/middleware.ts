@@ -16,7 +16,7 @@ import {
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
-const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup", "/signup/email"]);
+const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup", "/signup/email", "/account-deleted"]);
 /** Readable by anyone, signed in or not. */
 const OPEN_PAGES = new Set(["/changelog", "/privacy", "/terms"]);
 const PUBLIC_ACTIONS = new Set([

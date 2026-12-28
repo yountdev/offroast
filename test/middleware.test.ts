@@ -149,12 +149,15 @@ describe("anonymous route and action guards", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["/login", "/login/email", "/signup", "/signup/email"])("continues to serve %s", async (path) => {
-    const { next, response } = request(path);
+  it.each(["/login", "/login/email", "/signup", "/signup/email", "/account-deleted"])(
+    "continues to serve %s",
+    async (path) => {
+      const { next, response } = request(path);
 
-    expect((await response).status).toBe(200);
-    expect(next).toHaveBeenCalledOnce();
-  });
+      expect((await response).status).toBe(200);
+      expect(next).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each(["/api/export", "/api/bags/1/image", "/_actions/unknown"])(
     "blocks anonymous access to %s before dispatch",

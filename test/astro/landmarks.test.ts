@@ -139,3 +139,16 @@ test("PublicHeader omits Help and Changelog links and hides the mobile menu when
   expect(html).toContain('href="/login"');
   expect(html).toContain('href="/demo"');
 });
+
+test("account-deleted page renders inside AuthShell with no toast host", async () => {
+  const html = await renderAstro("../../src/pages/account-deleted.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/account-deleted"),
+  });
+  expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+  expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+  expect(html).toContain("Account set to be deleted");
+  expect(html).toContain("Back to Off Roast");
+  expect(html).toContain("Sign in to keep your account");
+  expect(html).not.toContain("data-toast-host");
+});

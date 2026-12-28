@@ -349,6 +349,8 @@ test("a deleted account is purged after the grace period, and nobody else's data
   const { notice } = await scheduleDeletion(env, session, "B@example.com", T0);
   await notice();
   expect(sent).toMatchObject([{ to: "b@example.com" }]);
+  expect(sent[0]!.text).toContain("deleted on December 17, 2026.");
+  expect(sent[0]!.text).toContain("https://coffee.example.com/login");
   expect(await count("SELECT count(*) AS n FROM sessions WHERE user_id = ?", OTHER)).toBe(0);
 
   expect(await purgeAccounts(db(), d1.bucket, T0 + GRACE_DAYS * DAY - 1)).toBe(0);
@@ -369,6 +371,16 @@ test("signing in during the grace period can keep the account, but not after", a
   expect(await keepAccount(db(), OTHER, T0 + DAY)).toBe(true);
   expect((await signIn(OTHER)).session.deletingAt).toBeNull();
   expect(await purgeAccounts(db(), d1.bucket, T0 + 30 * DAY)).toBe(0);
+});
+
+test("deletion email formats the removal date in the user's time zone", async () => {
+  await setTimeZone(db(), OTHER, "Asia/Tokyo");
+  const { session } = await signIn(OTHER);
+  const lateUtc = Date.parse("2026-12-10T23:00:00Z");
+  const { notice } = await scheduleDeletion(env, session, "b@example.com", lateUtc);
+  await notice();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.text).toContain("deleted on December 18, 2026.");
 });
 
 test("the API needs a recent sign-in to delete, and locks a closing account", async () => {

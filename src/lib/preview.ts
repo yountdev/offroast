@@ -16,7 +16,8 @@ export const PREVIEW_NOTE = __DEMO_PREVIEW__
   ? `<p style="margin:0;padding:.75rem 1.25rem;background:light-dark(#9a4a1f,#e08a55);color:light-dark(#fff,#121110);font-weight:600">Preview of PR #${__DEMO_PREVIEW__.pr}, not the live site</p>`
   : "";
 
-const PAGES = /^\/(?:login|login\/email|signup|signup\/email|changelog|privacy|terms|help(?:\/[^/]+)?|r\/[^/]+)?$/;
+const PAGES =
+  /^\/(?:login|login\/email|signup|signup\/email|account-deleted|changelog|privacy|terms|help(?:\/[^/]+)?|r\/[^/]+)?$/;
 const MESSAGE = "This is a preview, so nothing was sent or saved.";
 
 /** Opens the app as the sample member, and says whose copy of the bags to use. It isn't a session, and the live site never reads it. */
