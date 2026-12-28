@@ -81,8 +81,14 @@ interface DeviceRow {
 }
 
 const REMIND_AT = 9;
-const localHour = (timeZone: string, now: number) =>
-  Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
+const localHour = (timeZone: string, now: number): number | null => {
+  try {
+    return Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
+  } catch {
+    console.error("Invalid time zone for rest reminders", timeZone);
+    return null;
+  }
+};
 
 export interface SendRestRemindersOptions {
   /** Max users processed concurrently. Defaults to 4. */

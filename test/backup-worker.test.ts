@@ -1,9 +1,13 @@
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { reorderDump, splitStatements } from "../scripts/restore/reorder-dump.mjs";
 import { dumpKeys, saveDump } from "../workers/backup/dump";
+import backupWorker, { BackupWorkflow } from "../workers/backup/index";
 import { appConfig, backupConfig, text } from "./helpers/config";
+import { localD1 } from "./helpers/d1";
+
+vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
 const config = { accountId: "acc", databaseId: "db", token: "secret" };
 const DUMP = "PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE a (id INTEGER);\n";
@@ -447,4 +451,517 @@ it("reorders a dump so parent rows load first", () => {
 
 it("refuses a truncated dump", () => {
   expect(() => reorderDump(EXPORT.slice(0, -10))).toThrow();
+});
+
+describe("backup worker cron and workflow", () => {
+  let d1: Awaited<ReturnType<typeof localD1>>;
+  beforeAll(async () => {
+    d1 = await localD1();
+  }, 60_000);
+  afterAll(() => d1?.dispose());
+
+  const usageGraphql = (emailsSent = 10) => {
+    const account: Record<string, unknown> = {
+      d1Storage: [{ max: { databaseSizeBytes: 1024 } }],
+      r2Storage: [{ max: { payloadSize: 1024, metadataSize: 128 } }],
+    };
+    for (let i = 0; i < 5; i++) {
+      account[`d1_${i}`] = [{ sum: { rowsRead: 100, rowsWritten: 10 } }];
+      account[`r2_${i}`] = [{ sum: { requests: 10 }, dimensions: { actionType: "GetObject" } }];
+      account[`email_${i}`] = [{ count: i === 0 ? emailsSent : 0 }];
+    }
+    return Response.json({ data: { viewer: { accounts: [account] } } });
+  };
+
+  it("fetch returns 404 and scheduled() starts the backup workflow for non-usage crons", async () => {
+    const res = backupWorker.fetch();
+    expect(res.status).toBe(404);
+
+    const create = vi.fn(async () => ({ id: "run-1" }));
+    const fetchMock = vi.fn(async () => {
+      throw new Error("should not fetch");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await backupWorker.scheduled(
+        { cron: "30 7 * * *", scheduledTime: Date.parse("2027-02-01T07:30:00Z") } as never,
+        { BACKUP: { create } } as never,
+      );
+      expect(create).toHaveBeenCalledOnce();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("usage cron stays silent about email limits when EMAIL_LIMITS_TOKEN is unset", async () => {
+    await d1.reset();
+    const urls: string[] = [];
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const href = String(url);
+      urls.push(href);
+      if (href === "https://api.cloudflare.com/client/v4/graphql") return usageGraphql();
+      throw new Error(`Unexpected fetch: ${href}`);
+    });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await backupWorker.scheduled(
+        { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
+        {
+          DB: d1.db,
+          ACCOUNT_ID: "acc",
+          D1_EXPORT_TOKEN: "tok",
+          EMAIL: { send: vi.fn() },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          ACTIVITYSMITH_API_KEY: "test-key",
+        } as never,
+      );
+      expect(urls).toEqual(["https://api.cloudflare.com/client/v4/graphql"]);
+      expect(logSpy).toHaveBeenCalledWith("Email limits skipped: EMAIL_LIMITS_TOKEN isn't set");
+    } finally {
+      vi.unstubAllGlobals();
+      logSpy.mockRestore();
+    }
+  });
+
+  it("checkEmailLimits() starts, updates, and ends the quota Live Activity across alert and recovery", async () => {
+    await d1.reset();
+    const liveCalls: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+    let currentLimits = {
+      quota: { value: 100, unit: "day" },
+      usage: { sent: 80, over_quota: false, resets_at: "2027-02-02T00:00:00Z" },
+    };
+
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const href = String(url);
+      if (href === "https://api.cloudflare.com/client/v4/graphql") return usageGraphql();
+      if (href === "https://api.cloudflare.com/client/v4/accounts/acc/email/sending/limits") {
+        return Response.json({ result: currentLimits });
+      }
+      if (href.startsWith("https://activitysmith.com/api/live-activity/stream/")) {
+        liveCalls.push({
+          method: init?.method ?? "GET",
+          url: href,
+          body: init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : undefined,
+        });
+        return new Response(null, { status: 200 });
+      }
+      throw new Error(`Unexpected fetch: ${href}`);
+    });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetchMock);
+    const runUsageCron = () =>
+      backupWorker.scheduled(
+        { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
+        {
+          DB: d1.db,
+          ACCOUNT_ID: "acc",
+          D1_EXPORT_TOKEN: "tok",
+          EMAIL_LIMITS_TOKEN: "limits-tok",
+          EMAIL: { send: vi.fn() },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          ACTIVITYSMITH_API_KEY: "test-key",
+        } as never,
+      );
+    const activeSetting = () =>
+      d1.db
+        .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'live_activity:offroast-email-quota'")
+        .first<string>("value");
+
+    try {
+      // 1. At >= 75% reserve threshold: starts Live Activity and marks it active in D1.
+      await runUsageCron();
+      expect(liveCalls).toHaveLength(1);
+      expect(liveCalls[0]).toMatchObject({
+        method: "PUT",
+        url: "https://activitysmith.com/api/live-activity/stream/offroast-email-quota",
+        body: {
+          content_state: {
+            title: "Off Roast Email Quota",
+            subtitle: "Sign-ups paused at 75% reserve",
+            type: "metrics",
+            metrics: [
+              { label: "Used", value: 80, unit: "%" },
+              { label: "Sent", value: 80 },
+            ],
+          },
+          metadata: { sent: 80, quota: 100, over_quota: false },
+        },
+      });
+      expect(await activeSetting()).toBe("1");
+
+      // 2. Over quota: updates Live Activity with limit reached subtitle.
+      currentLimits = {
+        quota: { value: 100, unit: "day" },
+        usage: { sent: 100, over_quota: true, resets_at: "2027-02-02T00:00:00Z" },
+      };
+      await runUsageCron();
+      expect(liveCalls).toHaveLength(2);
+      expect(liveCalls[1]).toMatchObject({
+        method: "PUT",
+        body: {
+          content_state: { subtitle: "Limit reached" },
+          metadata: { sent: 100, quota: 100, over_quota: true },
+        },
+      });
+      expect(await activeSetting()).toBe("1");
+
+      // 3. Recovery below 75%: ends Live Activity and removes active marker.
+      currentLimits = {
+        quota: { value: 100, unit: "day" },
+        usage: { sent: 20, over_quota: false, resets_at: "2027-02-02T00:00:00Z" },
+      };
+      await runUsageCron();
+      expect(liveCalls).toHaveLength(3);
+      expect(liveCalls[2]).toEqual({
+        method: "DELETE",
+        url: "https://activitysmith.com/api/live-activity/stream/offroast-email-quota",
+        body: undefined,
+      });
+      expect(await activeSetting()).toBeNull();
+
+      // 4. Staying below 75% when already inactive does not call DELETE again.
+      await runUsageCron();
+      expect(liveCalls).toHaveLength(3);
+    } finally {
+      vi.unstubAllGlobals();
+      logSpy.mockRestore();
+    }
+  });
+
+  it("usage cron isolates email-limits failures and emailOwner ignores notifyOperator errors while throwing on email failure", async () => {
+    await d1.reset();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    let limitsStatus = 500;
+    let notifyStatus = 200;
+    let emailsSent = 10;
+    const notifications: Record<string, unknown>[] = [];
+
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const href = String(url);
+      if (href === "https://api.cloudflare.com/client/v4/graphql") return usageGraphql(emailsSent);
+      if (href === "https://api.cloudflare.com/client/v4/accounts/acc/email/sending/limits") {
+        return new Response("upstream error", { status: limitsStatus });
+      }
+      if (href === "https://activitysmith.com/api/push-notification") {
+        if (init?.body) notifications.push(JSON.parse(init.body as string) as Record<string, unknown>);
+        return new Response(null, { status: notifyStatus });
+      }
+      throw new Error(`Unexpected fetch: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const runUsageCron = (send: ReturnType<typeof vi.fn>) =>
+      backupWorker.scheduled(
+        { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
+        {
+          DB: d1.db,
+          ACCOUNT_ID: "acc",
+          D1_EXPORT_TOKEN: "tok",
+          EMAIL_LIMITS_TOKEN: "limits-tok",
+          EMAIL: { send },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          ACTIVITYSMITH_API_KEY: "test-key",
+        } as never,
+      );
+
+    try {
+      // 1. Failing email-limits API is caught and logged without aborting the usage cron.
+      await runUsageCron(vi.fn(async () => ({})));
+      expect(errSpy).toHaveBeenCalledWith("Email limits check failed", "The email limits API returned HTTP 500");
+
+      // 2. Usage over plan triggers emailOwner: notifyOperator errors are ignored when EMAIL.send succeeds.
+      limitsStatus = 500;
+      notifyStatus = 500;
+      emailsSent = 3500;
+      const sendOk = vi.fn(async () => ({}));
+      await runUsageCron(sendOk);
+      expect(sendOk).toHaveBeenCalledOnce();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]).toMatchObject({
+        title: "Off Roast went over its Cloudflare plan",
+        metadata: { category: "usage" },
+      });
+
+      // 3. When EMAIL.send fails, emailOwner throws even if notifyOperator succeeds.
+      await d1.reset();
+      notifyStatus = 200;
+      const sendFail = vi.fn(async () => {
+        throw new Error("mail transport down");
+      });
+      await expect(runUsageCron(sendFail)).rejects.toThrow("mail transport down");
+    } finally {
+      vi.unstubAllGlobals();
+      errSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+  });
+
+  it("BackupWorkflow.run() reports Live Activity steps on success and skips them when ACTIVITYSMITH_API_KEY is unset", async () => {
+    const runWorkflow = async (apiKey?: string) => {
+      const { bucket, objects } = fakeBucket();
+      const steps: string[] = [];
+      const activityCalls: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+      const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const href = String(url);
+        if (href.startsWith("https://api.cloudflare.com/")) return Response.json({ result: READY });
+        if (href === "https://dump.test/x") return new Response(DUMP);
+        if (href.startsWith("https://activitysmith.com/api/")) {
+          activityCalls.push({
+            method: init?.method ?? "GET",
+            url: href,
+            body: init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : undefined,
+          });
+          return new Response(null, { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${href}`);
+      });
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const env = {
+          ACCOUNT_ID: "acc",
+          DATABASE_ID: "db",
+          D1_EXPORT_TOKEN: "tok",
+          DUMPS: bucket,
+          OFFSITE: "0",
+          EMAIL: { send: vi.fn() },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          ...(apiKey !== undefined ? { ACTIVITYSMITH_API_KEY: apiKey } : {}),
+        };
+        const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env });
+        const step = {
+          do: async (name: string, ...rest: unknown[]) => {
+            steps.push(name);
+            return (rest.at(-1) as () => unknown)();
+          },
+        };
+        await flow.run({ timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never);
+        return { steps, activityCalls, objects };
+      } finally {
+        vi.unstubAllGlobals();
+        logSpy.mockRestore();
+      }
+    };
+
+    const withAlerts = await runWorkflow("test-key");
+    expect(withAlerts.steps).toEqual([
+      "Notify backup step 1",
+      "Save the dump",
+      "Notify backup step 2",
+      "Notify backup step 3",
+      "Finish backup Live Activity",
+    ]);
+    expect(withAlerts.activityCalls.map((c) => [c.method, c.body?.content_state])).toEqual([
+      [
+        "PUT",
+        {
+          title: "Off Roast Backup",
+          subtitle: "Exporting D1 database",
+          type: "segmented_progress",
+          current_step: 1,
+          number_of_steps: 4,
+          color: "orange",
+        },
+      ],
+      [
+        "PUT",
+        {
+          title: "Off Roast Backup",
+          subtitle: "Saving removal list",
+          type: "segmented_progress",
+          current_step: 2,
+          number_of_steps: 4,
+          color: "orange",
+        },
+      ],
+      [
+        "PUT",
+        {
+          title: "Off Roast Backup",
+          subtitle: "Checking off-site copy",
+          type: "segmented_progress",
+          current_step: 3,
+          number_of_steps: 4,
+          color: "orange",
+        },
+      ],
+      [
+        "PUT",
+        {
+          title: "Off Roast Backup",
+          subtitle: "Backup complete",
+          type: "segmented_progress",
+          current_step: 4,
+          number_of_steps: 4,
+          color: "orange",
+        },
+      ],
+      ["DELETE", undefined],
+    ]);
+    expect([...withAlerts.objects.keys()]).toEqual(["daily/2027-02-01.sql.gz", "monthly/2027-02.sql.gz"]);
+
+    const withoutAlerts = await runWorkflow("   ");
+    expect(withoutAlerts.steps).toEqual(["Save the dump"]);
+    expect(withoutAlerts.activityCalls).toEqual([]);
+  });
+
+  it("BackupWorkflow.run() ends Live Activity and alerts the owner on dump failure and off-site copy failure", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      // 1. D1 dump failure ends Live Activity, sends failure email + push alert, and rethrows.
+      {
+        const { bucket } = fakeBucket();
+        const steps: string[] = [];
+        const activityCalls: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+        const send = vi.fn(async () => ({}));
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+            const href = String(url);
+            if (href.startsWith("https://api.cloudflare.com/")) return new Response("fail", { status: 500 });
+            if (href.startsWith("https://activitysmith.com/api/")) {
+              activityCalls.push({
+                method: init?.method ?? "GET",
+                url: href,
+                body: init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : undefined,
+              });
+              return new Response(null, { status: 200 });
+            }
+            throw new Error(`Unexpected fetch: ${href}`);
+          }),
+        );
+        const env = {
+          ACCOUNT_ID: "acc",
+          DATABASE_ID: "db",
+          D1_EXPORT_TOKEN: "tok",
+          DUMPS: bucket,
+          OFFSITE: "0",
+          EMAIL: { send },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          ACTIVITYSMITH_API_KEY: "test-key",
+        };
+        const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env });
+        const step = {
+          do: async (name: string, ...rest: unknown[]) => {
+            steps.push(name);
+            return (rest.at(-1) as () => unknown)();
+          },
+        };
+        await expect(flow.run({ timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never)).rejects.toThrow(
+          "D1 export returned HTTP 500",
+        );
+
+        expect(steps).toEqual([
+          "Notify backup step 1",
+          "Save the dump",
+          "Notify backup step 2",
+          "End backup Live Activity after dump failure",
+          "Email the owner",
+        ]);
+        expect(send).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ subject: "Off Roast backup failed" }));
+        expect(activityCalls.at(-2)).toEqual({
+          method: "DELETE",
+          url: "https://activitysmith.com/api/live-activity/stream/offroast-backup",
+          body: undefined,
+        });
+        expect(activityCalls.at(-1)).toMatchObject({
+          method: "POST",
+          url: "https://activitysmith.com/api/push-notification",
+          body: {
+            title: "Off Roast backup failed",
+            metadata: { category: "backups", dump_key: "daily/2027-02-01.sql.gz", stage: "d1_dump" },
+          },
+        });
+      }
+
+      // 2. Off-site failure (missing B2_UPLOAD_KEY) ends Live Activity, sends off-site alert, and rethrows.
+      {
+        const { bucket } = fakeBucket();
+        const steps: string[] = [];
+        const activityCalls: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+        const send = vi.fn(async () => ({}));
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+            const href = String(url);
+            if (href.startsWith("https://api.cloudflare.com/")) return Response.json({ result: READY });
+            if (href === "https://dump.test/x") return new Response(DUMP);
+            if (href.startsWith("https://activitysmith.com/api/")) {
+              activityCalls.push({
+                method: init?.method ?? "GET",
+                url: href,
+                body: init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : undefined,
+              });
+              return new Response(null, { status: 200 });
+            }
+            throw new Error(`Unexpected fetch: ${href}`);
+          }),
+        );
+        const env = {
+          ACCOUNT_ID: "acc",
+          DATABASE_ID: "db",
+          D1_EXPORT_TOKEN: "tok",
+          DUMPS: bucket,
+          OFFSITE: "1",
+          EMAIL: { send },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          ACTIVITYSMITH_API_KEY: "test-key",
+        };
+        const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env });
+        const step = {
+          do: async (name: string, ...rest: unknown[]) => {
+            steps.push(name);
+            return (rest.at(-1) as () => unknown)();
+          },
+        };
+        await expect(flow.run({ timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never)).rejects.toThrow(
+          "B2_UPLOAD_KEY isn't set",
+        );
+
+        expect(steps).toEqual([
+          "Notify backup step 1",
+          "Save the dump",
+          "Notify backup step 2",
+          "Notify backup step 3",
+          "End backup Live Activity after off-site failure",
+          "Email the owner about the off-site copy",
+        ]);
+        expect(send).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ subject: "Off Roast's off-site backup failed" }));
+        expect(activityCalls.at(-2)).toEqual({
+          method: "DELETE",
+          url: "https://activitysmith.com/api/live-activity/stream/offroast-backup",
+          body: undefined,
+        });
+        expect(activityCalls.at(-1)).toMatchObject({
+          method: "POST",
+          url: "https://activitysmith.com/api/push-notification",
+          body: {
+            title: "Off Roast's off-site backup failed",
+            metadata: { category: "backups", dump_key: "daily/2027-02-01.sql.gz", stage: "offsite_copy" },
+          },
+        });
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      errSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+  });
 });
