@@ -78,7 +78,7 @@ extension View {
     }
 }
 
-/// The accent color, stored on the device: Off Roast brown, the default, or one of Apple's system colors.
+/// The accent color, stored on the device: one of Apple's system colors, brown by default.
 nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     case brand, red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, graphite
 
@@ -87,7 +87,7 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
 
     var title: LocalizedStringResource {
         switch self {
-        case .brand: "Off Roast Brown"
+        case .brand: "Brown"
         case .red: "Red"
         case .orange: "Orange"
         case .yellow: "Yellow"
@@ -103,9 +103,10 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    private var systemColor: Color? {
+    /// Text, links, controls and the tab bar.
+    var tint: Color {
         switch self {
-        case .brand: nil
+        case .brand: .brown
         case .red: .red
         case .orange: .orange
         case .yellow: .yellow
@@ -121,11 +122,8 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Text, links and controls.
-    var tint: Color { systemColor ?? .accentColor }
-
     /// Filled buttons and selection marks.
-    var fill: Color { systemColor ?? Color("BrandFill") }
+    var fill: Color { tint }
 
     /// Text on the fill. White is unreadable on the three palest system colors.
     var onFill: Color {

@@ -1,53 +1,47 @@
 import SwiftUI
 
-/// Colors from DESIGN.md. State marks live in the asset catalog, so they adapt to dark mode.
+/// The system color for each state.
 extension BagState {
     var color: Color {
         switch self {
-        case .sealed: .markSealed
-        case .open: .markOpen
-        case .frozen: .markFrozen
-        case .empty: .markEmpty
+        case .sealed: .blue
+        case .open: .green
+        case .frozen: .purple
+        case .empty: .gray
         }
     }
 }
 
-/// A chip's background and ink, matching the website's `tone-*` utilities.
+/// A chip's background and ink from one system color. The ink leans toward the label color so
+/// pale hues such as yellow stay readable.
 struct Tone {
-    let name: String
-    var background: Color { Color("Tone\(name)Bg") }
-    var foreground: Color { Color("Tone\(name)Fg") }
+    let color: Color
+    var background: Color { color.opacity(0.2) }
+    var foreground: Color { color.mix(with: .primary, by: 0.35) }
 }
 
 extension Tag {
-    /// The website's color for a tasting-note family. A family the app doesn't know gets none.
+    /// The color for a tasting-note family, following the website's hues. A family the app doesn't know gets none.
     var tone: Tone? {
-        let name: String? = switch family {
-        case "pink": "Pink"
-        case "red": "Red"
-        case "yellow": "Orange"
-        case "stone": "Apricot"
-        case "tropical": "Yellow"
-        case "green_fruit": "Olive"
-        case "green": "Green"
-        case "purple": "Purple"
-        case "brown": "Brown"
-        case "sweet": "Slate"
+        let color: Color? = switch family {
+        case "pink": .pink
+        case "red": .red
+        case "yellow": .orange
+        case "stone": .orange.mix(with: .yellow, by: 0.5)
+        case "tropical": .yellow
+        case "green_fruit": .green.mix(with: .yellow, by: 0.5)
+        case "green": .green
+        case "purple": .purple
+        case "brown": .brown
+        case "sweet": .gray
         default: nil
         }
-        return name.map(Tone.init)
+        return color.map(Tone.init)
     }
 }
 
 extension BagState {
-    var tone: Tone {
-        switch self {
-        case .sealed: Tone(name: "Blue")
-        case .open: Tone(name: "Green")
-        case .frozen: Tone(name: "Purple")
-        case .empty: Tone(name: "Gray")
-        }
-    }
+    var tone: Tone { Tone(color: color) }
 }
 
 /// A bag's state in words, in the state's colors, like the website's state chips.
