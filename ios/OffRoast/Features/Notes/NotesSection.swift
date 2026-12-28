@@ -128,10 +128,10 @@ private struct NoteRow: View {
                 }
                 Spacer()
                 Menu {
-                    Button("Edit", systemImage: "pencil", action: edit)
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.body }
+                    Button("Edit", systemImage: "pencil", action: edit).menuItemTint()
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.body }.menuItemTint()
                     Divider()
-                    Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+                    Button("Delete", systemImage: "trash", role: .destructive, action: delete).menuItemTint(destructive: true)
                 } label: {
                     Label("Note Actions", systemImage: "ellipsis")
                         .labelStyle(.iconOnly)

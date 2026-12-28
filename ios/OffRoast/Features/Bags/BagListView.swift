@@ -499,7 +499,7 @@ extension View {
             }
         }
         .contextMenu {
-            ForEach(actions) { BagActionButton(action: $0, bag: bag) }
+            ForEach(actions) { BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive) }
         }
     }
 }

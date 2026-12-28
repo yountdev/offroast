@@ -1,6 +1,13 @@
 import SwiftUI
 
 /// A list section's heading in ink, so it reads as a heading and not as another muted label.
+extension View {
+    /// Menu icons match their text, as in the system's menus, instead of taking the accent color.
+    func menuItemTint(destructive: Bool = false) -> some View {
+        tint(destructive ? Color.red : Color.primary)
+    }
+}
+
 struct SectionTitle: View {
     let title: Text
     var count: Int?

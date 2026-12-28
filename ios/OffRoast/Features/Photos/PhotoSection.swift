@@ -20,17 +20,21 @@ struct PhotoButton: View {
 
     var body: some View {
             Menu {
-                if CameraPicker.isAvailable {
-                    Button("Take Photo", systemImage: "camera") { isShowingCamera = true }
+                Group {
+                    if CameraPicker.isAvailable {
+                        Button("Take Photo", systemImage: "camera") { isShowingCamera = true }
+                    }
+                    Button("Photo Library", systemImage: "photo.on.rectangle") { isPicking = true }
+                    if bag.productUrl != nil {
+                        Button("Product Page", systemImage: "globe") { isShowingProductPhotos = true }
+                    }
+                    if hasPhoto {
+                        Divider()
+                        Button("Remove Photo", systemImage: "trash", role: .destructive) { isConfirmingRemoval = true }
+                            .menuItemTint(destructive: true)
+                    }
                 }
-                Button("Photo Library", systemImage: "photo.on.rectangle") { isPicking = true }
-                if bag.productUrl != nil {
-                    Button("Product Page", systemImage: "globe") { isShowingProductPhotos = true }
-                }
-                if hasPhoto {
-                    Divider()
-                    Button("Remove Photo", systemImage: "trash", role: .destructive) { isConfirmingRemoval = true }
-                }
+                .menuItemTint()
             } label: {
                 Group {
                     if hasPhoto {

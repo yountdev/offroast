@@ -71,7 +71,7 @@ struct BagDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("Actions", systemImage: "ellipsis") {
-                    ForEach(actions.dropFirst()) { BagActionButton(action: $0, bag: bag) }
+                    ForEach(actions.dropFirst()) { BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive) }
                 }
             }
         }

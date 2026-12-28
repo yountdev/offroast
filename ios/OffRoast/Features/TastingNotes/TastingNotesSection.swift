@@ -25,6 +25,7 @@ struct TastingNotesSection: View {
                                 Button("Remove", systemImage: "minus.circle", role: .destructive) {
                                     save(tags.filter { $0.id != tag.id })
                                 }
+                                .menuItemTint(destructive: true)
                             }
                     }
                 }
