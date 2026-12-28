@@ -1,8 +1,14 @@
+import { DatabaseSync } from "node:sqlite";
 import type { APIContext } from "astro";
 import { beforeEach, expect, test, vi } from "vitest";
 import { dataContext } from "../src/lib/data-context";
 import { LIMITS } from "../src/lib/limits";
-import { scrapeAndStoreBagImage, storeBagImageBytes, storeBagImageFromUrl } from "../src/lib/scrape-image";
+import {
+  removeBagImage,
+  scrapeAndStoreBagImage,
+  storeBagImageBytes,
+  storeBagImageFromUrl,
+} from "../src/lib/scrape-image";
 
 const { put, del, batch, first, run, prepare, waitUntil } = vi.hoisted(() => ({
   put: vi.fn(),
@@ -50,7 +56,8 @@ beforeEach(() => {
 
 function photo(size: number) {
   const bytes = new Uint8Array(size);
-  bytes.set([0xff, 0xd8, 0xff, 0xda]);
+  bytes.set([0xff, 0xd8, 0xff, 0xda, 0, 2]);
+  bytes.set([0xff, 0xd9], size - 2);
   const form = new FormData();
   form.set("file", new File([bytes], "a rather long photo name from a phone.jpg", { type: "image/jpeg" }));
   return new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body: form });
@@ -104,6 +111,17 @@ test("stops reading an endless upload", async () => {
   } as RequestInit);
   expect((await send(request)).status).toBe(413);
   expect(sent).toBeLessThan(10 * MB);
+});
+
+test("returns 400 for a malformed multipart payload", async () => {
+  const request = new Request("https://coffee.example.com/api/bags/1/image", {
+    method: "POST",
+    body: "not valid multipart data",
+    headers: { "Content-Type": "multipart/form-data; boundary=missing-boundary" },
+  });
+  const res = await send(request);
+  expect(res.status).toBe(400);
+  expect(put).not.toHaveBeenCalled();
 });
 
 test("batches preflight D1 queries into one 4-statement batch and skips duplicate quota query", async () => {
@@ -212,7 +230,7 @@ test("falls back to awaiting oldKey R2 deletion when defer is omitted", async ()
     }),
   } as unknown as D1Database;
 
-  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3, 4]).buffer;
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]).buffer;
   const res = await storeBagImageBytes(bucket, db, 1, 1, bytes, "image/jpeg", "users/1/images/bags/1-old.jpg");
   expect(res.ok).toBe(true);
   expect(deleteDone).toBe(true);
@@ -257,7 +275,7 @@ test("bounded 4-way concurrency uploads 20 photos with 1 preflight batch each", 
   expect(put).toHaveBeenCalledTimes(20);
 });
 
-const SAMPLE_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3, 4]);
+const SAMPLE_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
 
 function mockStorageDb() {
   return {
@@ -463,5 +481,267 @@ test("dataContext forwards defer to images.storeFromUrl and images.scrape withou
     expect(deleted).toEqual(["users/1/images/bags/1-old-a.jpg", "users/1/images/bags/1-old-b.jpg"]);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+test.each(["live", "trash", "unreadable"])("keeps a photo after a lost D1 acknowledgement (%s)", async (state) => {
+  const sql = new DatabaseSync(":memory:");
+  try {
+    sql.exec(`CREATE TABLE bags (id INTEGER, user_id INTEGER, image_key TEXT, image_bytes INTEGER, updated_at TEXT);
+      CREATE TABLE deleted_bags (user_id INTEGER, image_key TEXT, image_bytes INTEGER);
+      INSERT INTO bags VALUES (1, 7, NULL, 0, NULL);`);
+    const lost = new Error("lost acknowledgement");
+    let checked = false;
+    const db = {
+      prepare: (query: string) => ({
+        bind: (...args: (string | number | null)[]) => ({
+          first: async () => {
+            if (state === "unreadable") throw new Error("read failed");
+            const row = sql.prepare(query).get({ "?1": args[0], "?2": args[1] });
+            checked = row?.n === 1;
+            return row;
+          },
+          run: async () => {
+            expect(
+              sql.prepare(query).run(Object.fromEntries(args.map((value, i) => ["?" + (i + 1), value]))).changes,
+            ).toBe(1);
+            if (state === "trash")
+              sql.exec("INSERT INTO deleted_bags SELECT user_id, image_key, image_bytes FROM bags; DELETE FROM bags;");
+            throw lost;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    const bucket = { put, delete: del } as unknown as R2Bucket;
+    await expect(
+      storeBagImageBytes(bucket, db, 7, 1, SAMPLE_JPEG.buffer, "image/jpeg", null, undefined, { usedBytes: 0 }),
+    ).rejects.toBe(lost);
+    if (state !== "unreadable") expect(checked).toBe(true);
+    expect(del).not.toHaveBeenCalled();
+  } finally {
+    sql.close();
+  }
+});
+
+test("storeBagImageBytes deletes the uploaded R2 object and rethrows when D1 UPDATE throws", async () => {
+  const uploadedKeys: string[] = [];
+  const deletedKeys: string[] = [];
+  const bucket = {
+    put: vi.fn(async (key: string) => {
+      uploadedKeys.push(key);
+    }),
+    delete: vi.fn(async (key: string) => {
+      deletedKeys.push(key);
+    }),
+  } as unknown as R2Bucket;
+  const d1Error = new Error("D1 write timeout");
+  const db = {
+    prepare: () => ({
+      bind: () => ({
+        first: async () => ({ n: 0 }),
+        run: async () => {
+          throw d1Error;
+        },
+      }),
+    }),
+  } as unknown as D1Database;
+
+  await expect(storeBagImageBytes(bucket, db, 1, 1, SAMPLE_JPEG.buffer, "image/jpeg", null)).rejects.toThrow(d1Error);
+  expect(uploadedKeys).toHaveLength(1);
+  expect(deletedKeys).toEqual(uploadedKeys);
+});
+
+test("storeBagImageBytes logs rollback delete failure via console.error without masking D1 error", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const uploadedKeys: string[] = [];
+    const bucket = {
+      put: vi.fn(async (key: string) => {
+        uploadedKeys.push(key);
+      }),
+      delete: vi.fn(async () => {
+        throw new Error("R2 delete outage");
+      }),
+    } as unknown as R2Bucket;
+    const d1Error = new Error("D1 constraint failure");
+    const db = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => ({ n: 0 }),
+          run: async () => {
+            throw d1Error;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+
+    await expect(storeBagImageBytes(bucket, db, 1, 1, SAMPLE_JPEG.buffer, "image/jpeg", null)).rejects.toThrow(d1Error);
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_delete_failed", context: "rollback", errorMessage: "R2 delete outage" }),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("storeBagImageBytes logs bucket.put errors via console.error and returns typed storage_unavailable failure", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const bucket = {
+      put: vi.fn(async () => {
+        throw new Error("R2 unavailable");
+      }),
+      delete: vi.fn(async () => {}),
+    } as unknown as R2Bucket;
+
+    const res = await storeBagImageBytes(bucket, mockStorageDb(), 1, 1, SAMPLE_JPEG.buffer, "image/jpeg", null);
+    expect(res).toEqual({
+      ok: false,
+      kind: "storage_unavailable",
+      reason: "Photo storage is temporarily unavailable. Try again.",
+    });
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_store_failed", errorMessage: "R2 unavailable" }),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("bucket.delete failures during concurrency rollback, replacement cleanup, and removeBagImage log via console.error", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const uploadedKeys: string[] = [];
+    const rollbackBucket = {
+      put: vi.fn(async (key: string) => {
+        uploadedKeys.push(key);
+      }),
+      delete: vi.fn(async () => {
+        throw new Error("rollback delete failed");
+      }),
+    } as unknown as R2Bucket;
+    const staleDb = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => ({ n: 0 }),
+          run: async () => ({ meta: { changes: 0 } }),
+        }),
+      }),
+    } as unknown as D1Database;
+
+    const staleRes = await storeBagImageBytes(rollbackBucket, staleDb, 1, 1, SAMPLE_JPEG.buffer, "image/jpeg", null);
+    expect(staleRes.ok).toBe(false);
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "r2_delete_failed",
+        context: "rollback",
+        errorMessage: "rollback delete failed",
+      }),
+    );
+
+    errSpy.mockClear();
+    const replaceBucket = {
+      put: vi.fn(async () => {}),
+      delete: vi.fn(async () => {
+        throw new Error("replace delete failed");
+      }),
+    } as unknown as R2Bucket;
+    const replaceRes = await storeBagImageBytes(
+      replaceBucket,
+      mockStorageDb(),
+      1,
+      1,
+      SAMPLE_JPEG.buffer,
+      "image/jpeg",
+      "users/1/images/bags/1-old.jpg",
+    );
+    expect(replaceRes.ok).toBe(true);
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_delete_failed", context: "replace", errorMessage: "replace delete failed" }),
+    );
+
+    errSpy.mockClear();
+    const removeBucket = {
+      delete: vi.fn(async () => {
+        throw new Error("remove delete failed");
+      }),
+    } as unknown as R2Bucket;
+    await removeBagImage(removeBucket, mockStorageDb(), 1, 1, "users/1/images/bags/1-removed.jpg");
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_delete_failed", context: "remove", errorMessage: "remove delete failed" }),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("POST /api/bags/:id/image returns 503 on R2 write outage and keeps 400 and 415 for client errors", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    put.mockRejectedValueOnce(new Error("R2 down"));
+    const outage = await send(photo(1024));
+    expect(outage.status).toBe(503);
+    expect(await outage.text()).toContain("temporarily unavailable");
+
+    const heicBytes = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypheic"), 0, 0, 0, 0]);
+    const heicForm = new FormData();
+    heicForm.set("file", new File([heicBytes], "phone.heic", { type: "image/heic" }));
+    const heicRes = await send(
+      new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body: heicForm }),
+    );
+    expect(heicRes.status).toBe(415);
+
+    const badForm = new FormData();
+    badForm.set("file", new File([new TextEncoder().encode("not a jpeg")], "bad.jpg", { type: "image/jpeg" }));
+    const badRes = await send(
+      new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body: badForm }),
+    );
+    expect(badRes.status).toBe(400);
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("rejects malformed JPEG, PNG, and WebP photos without writing to R2", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const cases = [
+      ["malformed.jpg", "image/jpeg", new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 50, 0x45, 0x78, 0x69, 0x66])],
+      ["malformed.png", "image/png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 99])],
+      [
+        "malformed.webp",
+        "image/webp",
+        new Uint8Array([
+          0x52, 0x49, 0x46, 0x46, 0x20, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x45, 0x58, 0x49, 0x46, 99, 0, 0, 0,
+        ]),
+      ],
+    ] as const;
+
+    for (const [name, type, bytes] of cases) {
+      const direct = await storeBagImageBytes(
+        { put, delete: del } as unknown as R2Bucket,
+        mockStorageDb(),
+        1,
+        1,
+        bytes.buffer,
+        type,
+      );
+      expect(direct).toEqual({
+        ok: false,
+        reason: "Couldn't read that photo's metadata. Upload a valid JPEG, PNG, or WebP photo.",
+      });
+
+      const form = new FormData();
+      form.set("file", new File([bytes], name, { type }));
+      const res = await send(
+        new Request("https://coffee.example.com/api/bags/1/image", { method: "POST", body: form }),
+      );
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain("valid JPEG, PNG, or WebP");
+    }
+    expect(put).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
+  } finally {
+    error.mockRestore();
   }
 });

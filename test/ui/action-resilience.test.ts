@@ -1,10 +1,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ExportData from "../../src/components/ExportData.svelte";
+import Login from "../../src/components/Login.svelte";
+import Passkeys from "../../src/components/Passkeys.svelte";
+import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
+import Devices from "../../src/components/account/Devices.svelte";
 import BagEditor from "../../src/components/bags/BagEditor.svelte";
 import BagPhoto from "../../src/components/bags/BagPhoto.svelte";
 import DeleteBag from "../../src/components/bags/DeleteBag.svelte";
 import DosesBand from "../../src/components/bags/DosesBand.svelte";
 import { NETWORK_ERROR, actions as clientActions } from "../../src/lib/client";
+import { registerConfirm, withRecentSignIn } from "../../src/lib/confirm-identity";
 import type { Bag } from "../../src/lib/db/bags";
 import { dismissToasts, initToastHost, showToast } from "../../src/lib/toast";
 import { actions as rawActions } from "../helpers/astro-actions";
@@ -71,7 +78,18 @@ describe("live action proxy in src/lib/client.ts", () => {
   it("catches rejected promises from astro:actions and returns calm error copy", async () => {
     rawActions.bags.update = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     const res = await clientActions.bags.update({ id: 42, state: "open", today: "2026-12-10" });
-    expect(res).toEqual({ error: { message: NETWORK_ERROR } });
+    expect(res).toEqual({ error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } });
+  });
+
+  it("wraps auth and account action groups with normalized NETWORK_ERROR results", async () => {
+    rawActions.auth = { requestEmailLink: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")) };
+    rawActions.account = { endSession: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")) };
+
+    const authRes = await clientActions.auth.requestEmailLink(new FormData());
+    const accountRes = await clientActions.account.endSession({ id: "sess-1" });
+
+    expect(authRes).toEqual({ error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } });
+    expect(accountRes).toEqual({ error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } });
   });
 
   it("passes through resolved action results unchanged", async () => {
@@ -79,6 +97,28 @@ describe("live action proxy in src/lib/client.ts", () => {
     rawActions.bags.update = vi.fn().mockResolvedValue(payload);
     const res = await clientActions.bags.update({ id: 42, state: "open", today: "2026-12-10" });
     expect(res).toBe(payload);
+  });
+});
+
+describe("withRecentSignIn error resilience", () => {
+  it("resolves to a structured NETWORK_ERROR when the initial run() rejects", async () => {
+    const res = await withRecentSignIn(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(res).toEqual({ error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } });
+  });
+
+  it("resolves to a structured NETWORK_ERROR when the post-confirmation run() rejects", async () => {
+    const unregister = registerConfirm(async () => true);
+    try {
+      const run = vi
+        .fn()
+        .mockResolvedValueOnce({ error: { code: "FORBIDDEN", message: "Recent sign-in required." } })
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const res = await withRecentSignIn(run);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(res).toEqual({ error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } });
+    } finally {
+      unregister();
+    }
   });
 });
 
@@ -202,6 +242,79 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
     expect(screen.getByText("Upload photo")).toBeTruthy();
   });
 
+  it("BagPhoto falls back to a plain error message when upload returns HTTP 502 with HTML", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>", {
+        status: 502,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }),
+    );
+    const { container } = render(BagPhoto, { props: { bag: makeBag() } });
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2, 3])], "bag.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+
+    await fireEvent.change(input);
+
+    const alert = await screen.findByText("Upload failed.", { selector: '[role="alert"]:not([data-toast-live])' });
+    expect(alert.textContent).toBe("Upload failed.");
+    expect(alert.textContent).not.toContain("<html");
+  });
+
+  it("BagPhoto preserves short text/plain error messages like HTTP 413 size limit", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Image must be under 5 MB.", {
+        status: 413,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      }),
+    );
+    const { container } = render(BagPhoto, { props: { bag: makeBag() } });
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2, 3])], "bag.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+
+    await fireEvent.change(input);
+
+    const alert = await screen.findByText("Image must be under 5 MB.", {
+      selector: '[role="alert"]:not([data-toast-live])',
+    });
+    expect(alert.textContent).toBe("Image must be under 5 MB.");
+  });
+
+  it("BagPhoto rejects HTML markup even when Content-Type is text/plain and caps overly long messages", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response("x".repeat(250), {
+          status: 500,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      );
+    const { container } = render(BagPhoto, { props: { bag: makeBag() } });
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2, 3])], "bag.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+
+    await fireEvent.change(input);
+    expect(
+      (await screen.findByText("Upload failed.", { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe("Upload failed.");
+
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await fireEvent.change(input);
+    expect(
+      (await screen.findByText("Upload failed.", { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe("Upload failed.");
+  });
+
   it("BagPhoto resets pick and remove controls when actions reject", async () => {
     rawActions.bags.listImages = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     rawActions.bags.removeImage = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
@@ -222,6 +335,175 @@ describe("Svelte component busy-state recovery on rejected requests", () => {
       (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
     ).toBe(NETWORK_ERROR);
     expect(confirmRemove.disabled).toBe(false);
+  });
+});
+
+describe("auth and account component error recovery on rejected requests", () => {
+  it("Login.svelte sendLink clears busy, resets Turnstile, restores focus, and shows NETWORK_ERROR", async () => {
+    const user = userEvent.setup();
+    const reset = vi.fn();
+    let capturedCallback: (() => void) | undefined;
+    (window as unknown as { turnstile?: unknown }).turnstile = {
+      render: (_el: HTMLElement, options: { callback?: () => void }) => {
+        capturedCallback = options.callback;
+        return "widget-1";
+      },
+      reset,
+    };
+    rawActions.auth = {
+      requestEmailLink: vi.fn().mockImplementation(async () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        throw new TypeError("Failed to fetch");
+      }),
+    };
+
+    try {
+      render(Login, { props: { sender: "coffee@example.com", siteKey: "test-site-key" } });
+      const script = document.head.querySelector('script[src*="turnstile"]') as HTMLScriptElement;
+      script.onload?.(new Event("load"));
+      capturedCallback?.();
+
+      await user.type(screen.getByLabelText("Email"), "member@example.com");
+      const submitBtn = screen.getByRole("button", { name: "Continue with email" }) as HTMLButtonElement;
+      await user.click(submitBtn);
+
+      expect(
+        (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+      ).toBe(NETWORK_ERROR);
+      expect(submitBtn.disabled).toBe(false);
+      expect(reset).toHaveBeenCalledWith("widget-1");
+      await vi.waitFor(() => expect(document.activeElement).toBe(submitBtn));
+    } finally {
+      delete (window as unknown as { turnstile?: unknown }).turnstile;
+      document.head.querySelector('script[src*="turnstile"]')?.remove();
+    }
+  });
+
+  it("Login.svelte useCode clears busy, restores focus, and shows NETWORK_ERROR", async () => {
+    const user = userEvent.setup();
+    rawActions.auth = {
+      requestEmailLink: vi.fn().mockResolvedValue({ data: { sent: true } }),
+      redeemEmailCode: vi.fn().mockImplementation(async () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        throw new TypeError("Failed to fetch");
+      }),
+    };
+
+    render(Login, { props: { sender: "coffee@example.com" } });
+    await user.type(screen.getByLabelText("Email"), "member@example.com");
+    await user.click(screen.getByRole("button", { name: "Continue with email" }));
+
+    const codeInput = await screen.findByLabelText("Or enter the code from your email.");
+    await user.type(codeInput, "ABCD1234");
+    const submitBtn = screen.getByRole("button", { name: "Sign in with code" }) as HTMLButtonElement;
+    await user.click(submitBtn);
+
+    const codeError = await screen.findByText(NETWORK_ERROR, { selector: '#code-error[role="alert"]' });
+    expect(codeError.textContent).toBe(NETWORK_ERROR);
+    expect(submitBtn.disabled).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(submitBtn));
+  });
+
+  it("Passkeys.svelte rename and remove clear busy state, keep controls clickable, and render NETWORK_ERROR", async () => {
+    const user = userEvent.setup();
+    rawActions.auth = {
+      renamePasskey: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+      deletePasskey: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    };
+
+    render(Passkeys, {
+      props: {
+        initial: [{ id: "k1", name: "Mac", createdAt: "2026-12-20T10:00:00.000Z", lastUsedAt: null }],
+        accountName: "Off Roast 7KQ2",
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename Mac" }));
+    const saveBtn = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    await user.click(saveBtn);
+
+    const renameAlert = await screen.findByText(NETWORK_ERROR, { selector: '#rename-error[role="alert"]' });
+    expect(renameAlert.textContent).toBe(NETWORK_ERROR);
+    expect(saveBtn.disabled).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Remove Mac" }));
+    const confirmRemove = screen.getByRole("button", { name: "Yes, remove" }) as HTMLButtonElement;
+    await user.click(confirmRemove);
+
+    const removeAlert = await screen.findByText(NETWORK_ERROR, { selector: '#passkeys-error[role="alert"]' });
+    expect(removeAlert.textContent).toBe(NETWORK_ERROR);
+    expect(confirmRemove.disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Keep" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("DeleteAccount.svelte remove clears busy and displays NETWORK_ERROR on rejection", async () => {
+    const user = userEvent.setup();
+    rawActions.account = {
+      delete: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    };
+
+    render(DeleteAccount, { props: { email: "a@example.com" } });
+    await user.click(screen.getByRole("button", { name: "Delete account" }));
+    await user.type(screen.getByRole("textbox"), "a@example.com");
+    const submitBtn = screen.getByRole("button", { name: "Delete my account" }) as HTMLButtonElement;
+    await user.click(submitBtn);
+
+    const alert = await screen.findByText(NETWORK_ERROR, { selector: '#delete-account-error[role="alert"]' });
+    expect(alert.textContent).toBe(NETWORK_ERROR);
+    expect(submitBtn.disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Keep account" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("Devices.svelte signOut clears busy, restores focus, and displays NETWORK_ERROR on rejection", async () => {
+    const user = userEvent.setup();
+    rawActions.account = {
+      endSession: vi.fn().mockImplementation(async () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        throw new TypeError("Failed to fetch");
+      }),
+    };
+
+    render(Devices, {
+      props: {
+        initial: [
+          { id: "dev-current", label: "MacBook Pro", current: true, active: "just now" },
+          { id: "dev-1", label: "iPhone", current: false, active: "today" },
+          { id: "dev-2", label: "iPad", current: false, active: "yesterday" },
+        ],
+      },
+    });
+
+    const iphoneBtn = screen.getByRole("button", { name: "Sign out iPhone" }) as HTMLButtonElement;
+    const ipadBtn = screen.getByRole("button", { name: "Sign out iPad" }) as HTMLButtonElement;
+    await user.click(iphoneBtn);
+
+    expect(
+      (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+    ).toBe(NETWORK_ERROR);
+    expect(iphoneBtn.disabled).toBe(false);
+    expect(ipadBtn.disabled).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(iphoneBtn));
+  });
+
+  it("ExportData.svelte download displays NETWORK_ERROR on rejection without navigating", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    rawActions.account = {
+      checkRecent: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    };
+
+    try {
+      render(ExportData, { props: { today: "2026-12-10" } });
+      await fireEvent.click(screen.getByRole("link", { name: /Export everything/i }));
+
+      expect(
+        (await screen.findByText(NETWORK_ERROR, { selector: '[role="alert"]:not([data-toast-live])' })).textContent,
+      ).toBe(NETWORK_ERROR);
+      expect(assign).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -3,6 +3,8 @@
  * Shared with the backup Worker, so keep it free of app imports.
  * Never include member emails, bag names, or other personal data in payloads or metadata.
  */
+import { errorFields, log } from "./log";
+
 export interface NotifyEnv {
   ACTIVITYSMITH_API_KEY?: string;
   ORIGIN?: string;
@@ -106,12 +108,12 @@ async function callApi(
     });
     await response.body?.cancel().catch(() => {});
     if (!response.ok) {
-      console.error("Operator alert failed", response.status);
+      log.error("notify.request_failed", { method, path, status: response.status });
       return false;
     }
     return true;
   } catch (err) {
-    console.error("Operator alert failed", err instanceof Error ? err.name : "error");
+    log.error("notify.request_error", { method, path, ...errorFields(err, [key]) });
     return false;
   }
 }
@@ -220,15 +222,29 @@ export async function notifyOperatorOnce(
   const settingKey = `operator_alert:${key}`;
   const cutoff = new Date(now - ALERT_COOLDOWN_MS).toISOString();
   const stamp = new Date(now).toISOString();
-  const row = await env.DB.prepare(
-    `INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?)
-       ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value
-       WHERE settings.value < ?
-       RETURNING key`,
-  )
-    .bind(settingKey, stamp, cutoff)
-    .first<{ key: string }>()
-    .catch(() => null);
-  if (!row) return false;
-  return notifyOperator(env, alert, fetcher);
+  try {
+    const row = await env.DB.prepare(
+      `INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?)
+         ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value
+         WHERE settings.value < ?
+         RETURNING key`,
+    )
+      .bind(settingKey, stamp, cutoff)
+      .first<{ key: string }>();
+    if (!row) return false;
+  } catch (err) {
+    log.error("operator_alert_cooldown_failed", errorFields(err));
+    return false;
+  }
+  const sent = await notifyOperator(env, alert, fetcher);
+  if (!sent) {
+    try {
+      await env.DB.prepare("DELETE FROM settings WHERE user_id = 0 AND key = ? AND value = ?")
+        .bind(settingKey, stamp)
+        .run();
+    } catch (err) {
+      log.error("operator_alert_cooldown_cleanup_failed", errorFields(err));
+    }
+  }
+  return sent;
 }

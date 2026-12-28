@@ -11,7 +11,7 @@ import {
 import { clearSessionCookie, endUserSession } from "../lib/auth/sessions";
 import { signedInRecently } from "../lib/auth/step-up";
 import { importDemoBags } from "../lib/db/demo-import";
-import { DbError } from "../lib/db/errors";
+import { asDbError, DbError } from "../lib/db/errors";
 import { exportSummary } from "../lib/db/export";
 import { beforeWrite } from "../lib/limits";
 import { notifyOperator } from "../lib/notify";
@@ -30,7 +30,8 @@ export function needsRecentSignIn(ctx: ActionAPIContext) {
 async function run<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
-  } catch (err) {
+  } catch (thrown) {
+    const err = asDbError(thrown);
     if (err instanceof DbError) throw new ActionError({ code: err.code, message: err.message });
     throw err;
   }

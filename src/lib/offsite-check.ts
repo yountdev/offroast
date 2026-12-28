@@ -1,5 +1,6 @@
 import { OWNER_ID } from "./auth/users";
 import { call, signIn } from "./b2";
+import { errorFields, log } from "./log";
 
 /**
  * Checks from outside the backup Worker that a recent, locked copy and removal list exist at Backblaze,
@@ -102,6 +103,31 @@ export function findProblems(files: StoredFile[], now: number): string[] {
 
 type Notify = (to: string, subject: string, text: string) => Promise<unknown>;
 
+interface OffsiteWatchdogState {
+  failures: number;
+  alertedAt: number;
+}
+
+const isNonNegativeFinite = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function parseState(saved: string | null): OffsiteWatchdogState {
+  if (!saved) return { failures: 0, alertedAt: 0 };
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      const { failures, alertedAt } = parsed as Record<string, unknown>;
+      if (Number.isInteger(failures) && (failures as number) >= 0 && isNonNegativeFinite(alertedAt)) {
+        return { failures: failures as number, alertedAt };
+      }
+    }
+    log.error("invalid_offsite_watchdog_state");
+  } catch (error) {
+    log.error("corrupt_offsite_watchdog_state", errorFields(error));
+  }
+  return { failures: 0, alertedAt: 0 };
+}
+
 /** Emails the owner about a problem once, then weekly until it's fixed. */
 export async function checkOffsite(
   env: OffsiteCheckEnv,
@@ -113,7 +139,7 @@ export async function checkOffsite(
   const saved = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
     .bind(STATE_KEY)
     .first<string>("value");
-  const state: { failures: number; alertedAt: number } = saved ? JSON.parse(saved) : { failures: 0, alertedAt: 0 };
+  const state = parseState(saved);
 
   let problems: string[];
   try {
@@ -121,7 +147,7 @@ export async function checkOffsite(
     state.failures = 0;
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown error";
-    console.error("Off-site check failed", reason);
+    log.error("offsite.check_failed", errorFields(error));
     state.failures++;
     // One bad night is usually Backblaze being briefly unavailable.
     problems =
@@ -149,5 +175,5 @@ export async function checkOffsite(
   )
     .bind(STATE_KEY, JSON.stringify(state))
     .run();
-  console.log("Off-site check", JSON.stringify(problems));
+  log.info("offsite.check_completed", { problemCount: problems.length, problems });
 }

@@ -1,3 +1,4 @@
+import { errorFields, log } from "../log";
 import { z } from "astro/zod";
 import { HOME_TIME_ZONE } from "../../shared/dates";
 import { randomBytes, sha256 } from "./crypto";
@@ -47,7 +48,11 @@ export const setPageMode = (request: Request, mode: SignupMode) => void pageMode
 
 /** Public pages should load even when the database doesn't. */
 export const pageMode = async (request: Request, db: D1Database): Promise<SignupMode> =>
-  pageModes.get(request) ?? (await signupMode(db).catch(() => "closed" as const));
+  pageModes.get(request) ??
+  (await signupMode(db).catch((err) => {
+    log.error("signup_mode_lookup_failed", errorFields(err));
+    return "closed" as const;
+  }));
 
 export const findUserByEmail = (db: D1Database, email: string) =>
   db

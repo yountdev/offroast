@@ -75,7 +75,7 @@ export async function beforeEmail(db: D1Database, share: number | null, now = Da
     )
     .bind(`email:${SYSTEM_ID}:${hour(now)}`, Math.floor(LIMITS.emailsPerHour * (share ?? 1)))
     .first();
-  if (!counted) throw new Error("Hourly email limit reached");
+  if (!counted) throw new DbError("TOO_MANY_REQUESTS", "Hourly email limit reached");
 }
 
 /** Counts a notice to an account and returns how many of that kind it's had today. */

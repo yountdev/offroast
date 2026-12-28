@@ -1,3 +1,4 @@
+import { errorFields, log } from "./log";
 import { SESSION_COOKIE } from "./auth/sessions";
 import { setPageMode, signupMode, type SignupMode } from "./auth/users";
 import { referralCode } from "./referral";
@@ -31,12 +32,16 @@ async function cachedSignupMode(
         const parsed = parseSignupMode(await cached.text());
         if (parsed) return parsed;
       }
-    } catch {
+    } catch (err) {
       // Fall back to D1 if the edge cache is unavailable.
+      log.error("page_cache_mode_lookup_failed", errorFields(err));
     }
   }
 
-  const mode = await signupMode(db).catch(() => null);
+  const mode = await signupMode(db).catch((err) => {
+    log.error("page_cache_signupmode_lookup_failed", errorFields(err));
+    return null;
+  });
   if (!mode) return null;
 
   if (cache) {
@@ -47,9 +52,14 @@ async function cachedSignupMode(
       },
     });
     try {
-      ctx.waitUntil(Promise.resolve(cache.put(key, entry)).catch(() => {}));
-    } catch {
+      ctx.waitUntil(
+        Promise.resolve(cache.put(key, entry)).catch((err) => {
+          log.error("page_cache_mode_write_failed", errorFields(err));
+        }),
+      );
+    } catch (err) {
       // Ignore cache write failures.
+      log.error("page_cache_mode_write_failed", errorFields(err));
     }
   }
   return mode;
@@ -84,7 +94,10 @@ export async function withPageCache(
   const saved = cache
     ? await Promise.resolve()
         .then(() => cache.match(key))
-        .catch(() => undefined)
+        .catch((err) => {
+          log.error("page_cache_lookup_failed", errorFields(err));
+          return undefined;
+        })
     : undefined;
   if (saved) {
     const response = new Response(head ? null : saved.body, saved);
@@ -99,9 +112,14 @@ export async function withPageCache(
     const copy = new Response(response.clone().body, response);
     copy.headers.set("Cache-Control", "public, max-age=86400");
     try {
-      ctx.waitUntil(Promise.resolve(cache.put(key, copy)).catch(() => {}));
-    } catch {
+      ctx.waitUntil(
+        Promise.resolve(cache.put(key, copy)).catch((err) => {
+          log.error("page_cache_write_failed", errorFields(err));
+        }),
+      );
+    } catch (err) {
       // Ignore cache write failures.
+      log.error("page_cache_write_failed", errorFields(err));
     }
   }
   return response;
