@@ -455,6 +455,81 @@ describe("sending rest reminders", () => {
     expect(await sent("2026-12-14T09:00:00-05:00")).toEqual(["aa Ready: Mine"]);
   });
 
+  it("skips rows with invalid or empty time zones without aborting reminders for valid users", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.batch([
+      db.prepare("DELETE FROM devices"),
+      db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'bad@example.com', X'02', 'Mars/Olympus_Mons', '', '')",
+      ),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (3, 'empty@example.com', X'03', '', '', '')",
+      ),
+    ]);
+    const now = new Date().toISOString();
+    for (const [userId, name, token] of [
+      [OWNER_ID, "Valid Lot", "aa"],
+      [2, "Bad Zone Lot", "bb"],
+      [3, "Empty Zone Lot", "cc"],
+    ] as const) {
+      await setRestEnabled(db, userId, true);
+      const { today: _t, ...input } = bagCreate.parse({
+        name,
+        roast_level: "light",
+        rest_days: 10,
+        roast_date: addDays(TODAY, -10),
+      });
+      await createBag(db, userId, input, TODAY);
+      const session = await createBearerSession(db, userId, "passkey", null);
+      await db
+        .prepare(
+          "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+        )
+        .bind(token.repeat(32), await sha256(session.token), now, now)
+        .run();
+    }
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sentTitles: string[] = [];
+    try {
+      const totals = await sendRestReminders(db, config, NINE_AM, (async (_url: string, init: RequestInit) => {
+        sentTitles.push(JSON.parse(init.body as string).aps.alert.title);
+        return new Response(null);
+      }) as unknown as typeof fetch);
+
+      expect(totals).toEqual({
+        devices: 1,
+        reminders: 1,
+        delivered: 1,
+        invalidTimeZones: 2,
+        failedUsers: 0,
+        failedDeliveries: 0,
+        unregisteredDevices: 0,
+        persistFailures: 0,
+      });
+      expect(sentTitles).toEqual(["Ready: Valid Lot"]);
+      const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "error",
+            event: "invalid_time_zone_for_rest_reminders",
+            timeZone: "Mars/Olympus_Mons",
+          }),
+          expect.objectContaining({
+            level: "error",
+            event: "invalid_time_zone_for_rest_reminders",
+            timeZone: "",
+          }),
+        ]),
+      );
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
   it("filters loadCollection('active') to sealed and open bags and skips duplicate getSettings in reminders", async () => {
     const db = d1.db;
     await d1.reset();

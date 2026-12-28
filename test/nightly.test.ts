@@ -1,9 +1,19 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { AASA_PATH } from "../src/lib/apple-app-site-association";
+import { sha256 } from "../src/lib/auth/crypto";
 import { PURGED_PREFIX, purgedKey } from "../src/lib/auth/purged";
+import { createBearerSession } from "../src/lib/auth/sessions";
+import { OWNER_ID } from "../src/lib/auth/users";
+import { createBag } from "../src/lib/db/bags";
+import { setRestEnabled } from "../src/lib/db/rest";
+import { resetProviderTokenCache } from "../src/lib/push/apns";
+import { addDays } from "../src/shared/dates";
+import { bagCreate } from "../src/shared/schemas";
 import worker from "../src/worker";
 import { localD1 } from "./helpers/d1";
 
-vi.mock("@astrojs/cloudflare/handler", () => ({ handle: vi.fn() }));
+const { handle } = vi.hoisted(() => ({ handle: vi.fn(async () => new Response("app")) }));
+vi.mock("@astrojs/cloudflare/handler", () => ({ handle }));
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => {
@@ -288,6 +298,271 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
     expect(await d1.db.prepare("SELECT id FROM users WHERE id = 2").first()).toBeNull();
     expect(await d1.db.prepare("SELECT count(*) AS n FROM tombstones").first<number>("n")).toBe(0);
   } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("worker.fetch serves AASA on GET and HEAD without calling Astro, and forwards other methods", async () => {
+  handle.mockClear();
+  const ctx = { waitUntil: vi.fn() } as never;
+  const env = { APPLE_APP_IDS: "ABCDE12345.dev.offroast.app" } as never;
+
+  const getRes = (await worker.fetch(new Request(`https://a.example${AASA_PATH}`) as never, env, ctx)) as Response;
+  expect(getRes.status).toBe(200);
+  expect(getRes.headers.get("Cache-Control")).toBe("public, max-age=3600");
+  expect(await getRes.json()).toEqual({ webcredentials: { apps: ["ABCDE12345.dev.offroast.app"] } });
+
+  const headRes = (await worker.fetch(
+    new Request(`https://a.example${AASA_PATH}`, { method: "HEAD" }) as never,
+    env,
+    ctx,
+  )) as Response;
+  expect(headRes.status).toBe(200);
+  expect(handle).not.toHaveBeenCalled();
+
+  const postRes = (await worker.fetch(
+    new Request(`https://a.example${AASA_PATH}`, { method: "POST" }) as never,
+    env,
+    ctx,
+  )) as Response;
+  expect(await postRes.text()).toBe("app");
+  expect(handle).toHaveBeenCalledOnce();
+});
+
+test("the hourly cron dispatches sendRestReminders when APNs is configured and skips when unconfigured", async () => {
+  await d1.reset();
+  await d1.db.prepare("DELETE FROM devices").run();
+  await d1.db.prepare("DELETE FROM users WHERE id > 1").run();
+
+  const today = "2026-12-14";
+  const nineAm = Date.parse("2026-12-14T09:00:00-05:00");
+  await setRestEnabled(d1.db, OWNER_ID, true);
+  const { today: _t, ...input } = bagCreate.parse({
+    name: "Hourly Lot",
+    roast_level: "light",
+    rest_days: 10,
+    roast_date: addDays(today, -10),
+  });
+  await createBag(d1.db, OWNER_ID, input, today);
+  const session = await createBearerSession(d1.db, OWNER_ID, "passkey", null);
+  const nowIso = new Date().toISOString();
+  await d1.db
+    .prepare(
+      "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+    )
+    .bind("dd".repeat(32), await sha256(session.token), nowIso, nowIso)
+    .run();
+
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----`;
+
+  resetProviderTokenCache();
+  const apnsCalls: { url: string; title: string }[] = [];
+  const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const href = String(url);
+    if (href.startsWith("https://api.push.apple.com/")) {
+      apnsCalls.push({ url: href, title: JSON.parse(init?.body as string).aps.alert.title });
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${href}`);
+  });
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const waits: Promise<unknown>[] = [];
+    await worker.scheduled(
+      { cron: "0 * * * *", scheduledTime: nineAm } as never,
+      {
+        DB: d1.db,
+        BACKUPS: d1.bucket,
+        APNS_KEY: pem,
+        APNS_KEY_ID: "ABC123DEFG",
+        APNS_TEAM_ID: "TEAM123456",
+        APNS_TOPIC: "dev.offroast.app",
+      } as never,
+      { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+    );
+    await Promise.all(waits);
+
+    expect(apnsCalls).toEqual([
+      { url: `https://api.push.apple.com/3/device/${"dd".repeat(32)}`, title: "Ready: Hourly Lot" },
+    ]);
+    const completedLogs = logSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(completedLogs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "info",
+          event: "reminders.completed",
+          worker: "offroast",
+          devices: 1,
+          reminders: 1,
+          delivered: 1,
+        }),
+      ]),
+    );
+
+    // Without APNs credentials, the hourly cron logs a skip and makes no outbound request.
+    apnsCalls.length = 0;
+    logSpy.mockClear();
+    const skippedWaits: Promise<unknown>[] = [];
+    await worker.scheduled(
+      { cron: "0 * * * *", scheduledTime: nineAm } as never,
+      { DB: d1.db, BACKUPS: d1.bucket } as never,
+      { waitUntil: (p: Promise<unknown>) => void skippedWaits.push(p) } as never,
+    );
+    await Promise.all(skippedWaits);
+    expect(apnsCalls).toEqual([]);
+    const skippedLogs = logSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(skippedLogs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "info",
+          event: "reminders.skipped",
+          worker: "offroast",
+          reason: "apns_unconfigured",
+        }),
+      ]),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    logSpy.mockRestore();
+  }
+});
+
+test("nightly notifies the operator when expired accounts are purged", async () => {
+  await d1.reset();
+  for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
+  await d1.db.prepare("DELETE FROM users WHERE id > 1").run();
+
+  const notifications: Record<string, unknown>[] = [];
+  const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url) === "https://activitysmith.com/api/push-notification") {
+      notifications.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${String(url)}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const runNightly = async () => {
+      const waits: Promise<unknown>[] = [];
+      const scheduledTime = Date.now() + 101 * 86_400_000;
+      await worker.scheduled(
+        { cron: "0 8 * * *", scheduledTime } as never,
+        { DB: d1.db, BACKUPS: d1.bucket, ACTIVITYSMITH_API_KEY: "test-key", ORIGIN: "https://a.example" } as never,
+        { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+      );
+      await Promise.all(waits);
+    };
+
+    // Single purged account uses singular wording.
+    await d1.db
+      .prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'one@example.com', X'02', '', '', '2026-12-20')",
+      )
+      .run();
+    await runNightly();
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      title: "Accounts purged",
+      message: "Removed 1 expired account after the 7-day grace period.",
+      metadata: { event: "accounts_purged", accounts_purged: 1 },
+    });
+
+    // Multiple purged accounts use plural wording.
+    await d1.db.batch([
+      d1.db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (3, 'two@example.com', X'03', '', '', '2026-12-20')",
+      ),
+      d1.db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (4, 'three@example.com', X'04', '', '', '2026-12-20')",
+      ),
+    ]);
+    await runNightly();
+    expect(notifications).toHaveLength(2);
+    expect(notifications[1]).toMatchObject({
+      title: "Accounts purged",
+      message: "Removed 2 expired accounts after the 7-day grace period.",
+      metadata: { event: "accounts_purged", accounts_purged: 2 },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("checkOffsite alerts both email and notifyOperator, ignores notifyOperator errors, and throws on email failure", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const runTwoNights = async (send: ReturnType<typeof vi.fn>) => {
+    await d1.reset();
+    const env = {
+      DB: d1.db,
+      BACKUPS: d1.bucket,
+      EMAIL: { send },
+      MAIL_FROM: "a@example.com",
+      ORIGIN: "https://a.example",
+      OFFSITE: "1",
+      ACTIVITYSMITH_API_KEY: "test-key",
+    };
+    const base = Date.now() + 200 * 86_400_000;
+    for (const night of [0, 1]) {
+      const waits: Promise<unknown>[] = [];
+      await worker.scheduled(
+        { cron: "0 8 * * *", scheduledTime: base + night * 86_400_000 } as never,
+        env as never,
+        { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+      );
+      await Promise.all(waits);
+    }
+  };
+
+  try {
+    // 1. Both email and ActivitySmith succeed.
+    const alerts: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        if (String(url) === "https://activitysmith.com/api/push-notification") {
+          alerts.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+          return new Response(null, { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${String(url)}`);
+      }),
+    );
+    const sendOk = vi.fn(async () => ({}));
+    await runTwoNights(sendOk);
+    expect(sendOk).toHaveBeenCalledOnce();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      title: "Off Roast's off-site backup needs attention",
+      sound: "bell",
+      actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+      metadata: { category: "backups", check: "offsite" },
+    });
+
+    // 2. notifyOperator failure is ignored when email succeeds.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("unavailable", { status: 500 })),
+    );
+    const sendStillOk = vi.fn(async () => ({}));
+    await runTwoNights(sendStillOk);
+    expect(sendStillOk).toHaveBeenCalledOnce();
+
+    // 3. Email failure still throws even when notifyOperator succeeds.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 200 })),
+    );
+    const sendFail = vi.fn(async () => {
+      throw new Error("smtp down");
+    });
+    await expect(runTwoNights(sendFail)).rejects.toThrow("smtp down");
+  } finally {
+    vi.unstubAllGlobals();
     errSpy.mockRestore();
   }
 });

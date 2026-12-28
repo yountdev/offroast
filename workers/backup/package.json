@@ -6,7 +6,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "build": "cf build"
+    "build": "cf build",
+    "test": "npm --prefix ../.. test -- --project server test/backup-worker.test.ts test/backup-worker-build.test.ts"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",
