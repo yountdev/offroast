@@ -1,7 +1,12 @@
 ---
+interface Props {
+  align?: "left" | "right";
+}
+
+const { align = "right" } = Astro.props;
 ---
 
-<div class="relative font-ui" role="search" data-help-search>
+<div class="relative font-ui" role="search" data-help-search data-search-align={align}>
   <label for="help-search" class="sr-only">Search help</label>
   <span class="relative flex max-w-none! min-w-[min(12rem,100%)] flex-[1_1_14rem] items-center">
     <span class="pointer-events-none absolute left-3 inline-flex text-muted">

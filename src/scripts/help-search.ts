@@ -10,9 +10,9 @@ interface HelpSearchHit {
 }
 
 const STATUS_DEBOUNCE_MS = 250;
-const LOAD_ERROR_MESSAGE = "Couldn’t load help search. Try again.";
-const RESULTS_CLASSES =
-  "absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float";
+const LOAD_ERROR_MESSAGE = "Couldn’t load help search.";
+const RESULTS_BASE_CLASSES =
+  "absolute top-full z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float";
 
 const snippet = (text: string) => (text.length > 120 ? `${text.slice(0, 117).trimEnd()}...` : text);
 
@@ -40,11 +40,23 @@ function buildSearchingState(): HTMLParagraphElement {
   return p;
 }
 
-function buildErrorState(): HTMLParagraphElement {
+function buildErrorState(onRetry: () => void): HTMLDivElement {
+  const wrap = document.createElement("div");
+  wrap.className = "flex flex-wrap items-center justify-between gap-3 px-2 py-1.5";
+
   const p = document.createElement("p");
-  p.className = "m-0 text-ui text-muted";
+  p.className = "m-0 text-ui text-danger";
   p.textContent = LOAD_ERROR_MESSAGE;
-  return p;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-quiet btn-small cursor-pointer";
+  button.textContent = "Try again";
+  button.addEventListener("click", onRetry);
+
+  wrap.appendChild(p);
+  wrap.appendChild(button);
+  return wrap;
 }
 
 function buildEmptyState(query: string): HTMLParagraphElement {
@@ -112,6 +124,7 @@ export function initHelpSearch(scope: HTMLElement | Document | DocumentFragment 
   if (!(input instanceof HTMLInputElement)) return () => {};
 
   const status = root.querySelector("[data-search-status]");
+  const resultsClasses = `${root.dataset.searchAlign === "left" ? "left-0" : "right-0"} ${RESULTS_BASE_CLASSES}`;
   const controller = new AbortController();
   const { signal } = controller;
 
@@ -153,12 +166,17 @@ export function initHelpSearch(scope: HTMLElement | Document | DocumentFragment 
     if (!resultsEl) {
       resultsEl = document.createElement("div");
       resultsEl.setAttribute("data-search-results", "");
-      resultsEl.className = RESULTS_CLASSES;
+      resultsEl.className = resultsClasses;
       root.appendChild(resultsEl);
     }
 
     if (loadFailed) {
-      resultsEl.replaceChildren(buildErrorState());
+      resultsEl.replaceChildren(
+        buildErrorState(() => {
+          input.focus();
+          ensureIndex();
+        }),
+      );
       updateStatus(LOAD_ERROR_MESSAGE);
       return;
     }
@@ -185,7 +203,10 @@ export function initHelpSearch(scope: HTMLElement | Document | DocumentFragment 
     const retrying = loadFailed;
     loading = true;
     loadFailed = false;
-    if (retrying && input.value.trim()) render();
+    if (retrying) {
+      announced = "";
+      if (input.value.trim()) render();
+    }
     void loadIndex().then(
       (loaded) => {
         loading = false;
