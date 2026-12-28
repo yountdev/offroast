@@ -169,6 +169,7 @@ export async function registerPasskey(
     expectedOrigin: rp.origins,
     expectedRPID: rp.rpID,
     requireUserVerification: true,
+    supportedAlgorithmIDs: [...SUPPORTED_PASSKEY_ALGORITHMS],
   }).catch(() => null);
   if (!verification?.verified || !challengeOk) return null;
 

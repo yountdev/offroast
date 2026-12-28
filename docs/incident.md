@@ -30,8 +30,9 @@ Replace every secret that could have been exposed. Rotate in the provider first,
 | `D1_EXPORT_TOKEN` | `offroast-backup` Worker secret | Create a new Account API token (D1 Edit + Account Analytics Read), update the Worker secret, then revoke the old token |
 | `EMAIL_LIMITS_TOKEN` | `offroast-backup` Worker secret | Create a new Account API token (Email Sending Read), update the Worker secret, then revoke the old token |
 | `TURNSTILE_SECRET_KEY` | `offroast` Worker secret | Rotate the Turnstile widget secret in Cloudflare and update the Worker secret |
-| `B2_UPLOAD_KEY` | `offroast-backup` Worker secret | Create a new `writeFiles`-only Backblaze key for the backup bucket, update the Worker secret, then delete the old key |
-| `B2_CHECK_KEY` | `offroast` Worker secret | Create a new read/list-only Backblaze key for the backup bucket, update the Worker secret, then delete the old key |
+| `B2_UPLOAD_KEY` | `offroast-backup` Worker secret | Create a new `writeFiles`-only Backblaze key for the backup bucket, update `B2_UPLOAD_KEY` and `B2_UPLOAD_KEY_ID` (`workers/backup/cloudflare.config.ts`), then delete the old key |
+| `B2_CHECK_KEY` | `offroast` Worker secret | Create a new read/list-only Backblaze key for the backup bucket, update `B2_CHECK_KEY` and `B2_CHECK_KEY_ID` (`cloudflare.config.ts`), then delete the old key |
+| `APNS_KEY` | `offroast` Worker secret | Create a new APNs `.p8` key in Apple Developer, update `APNS_KEY` and `APNS_KEY_ID` on the Worker, then revoke the old key |
 | `ACTIVITYSMITH_API_KEY` | `offroast` and `offroast-backup` Worker secrets | Rotate in ActivitySmith and update both Workers |
 | Backup encryption key (`age`) | Private password manager and offline copy | Generate a new `age-keygen -pq` key pair, update the public key in `workers/backup/`, keep the old private key only until older locked backups expire (up to 90 days) |
 | GitHub PAT / SSH keys | Developer machines and GitHub Settings | Revoke compromised tokens or authentication keys in GitHub Settings |
@@ -42,7 +43,7 @@ If the `offroast` domain or DNS may have been tampered with, check Cloudflare DN
 
 Follow [docs/restore.md](restore.md) while `MAINTENANCE=1` is still active:
 
-1. Export the current D1 database before restoring (if readable) so `scripts/restore/scrub.mjs` can preserve recent email changes, removed passkeys, and pending deletions.
+1. Export the current D1 database before restoring (if readable and untampered) so `scripts/restore/scrub.mjs` can preserve recent email changes, removed passkeys, and pending deletions. If an attacker may have modified accounts, emails, or passkeys in D1, skip `before.sql` and run `scrub.mjs --no-before` so attacker changes are not copied onto the clean backup.
 2. Restore from D1 Time Travel, a Cloudflare `offroast-dumps` copy, or the encrypted Backblaze off-site backup.
 3. Run `scripts/restore/scrub.mjs` and review its output before applying.
 4. Verify row counts and app behavior, then set `MAINTENANCE=0` in both Workers.
@@ -54,7 +55,7 @@ Check these read-only logs before they roll off:
 - **Cloudflare Workers Logs & Analytics:** requests, status codes, paths, and Worker errors (7 to 31 days).
 - **Cloudflare Email Sending Logs:** recent sign-in links, codes, and security notices (30 days).
 - **Cloudflare Audit Log:** token use, secret changes, DNS changes, and dashboard logins.
-- **D1 `security_events`:** sign-ins, email changes, passkey additions/removals, exports, and deletion requests (90 days).
+- **D1 `security_events`:** sign-ins, email changes, passkey additions/removals, and deletion requests/cancellations (90 days).
 - **Backblaze B2:** bucket file list, lock dates, and application keys.
 - **GitHub Audit / Actions:** recent workflow runs, deploys, and ruleset changes.
 

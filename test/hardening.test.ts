@@ -73,6 +73,21 @@ describe("middleware security headers and cookie handling (2.5, #112)", () => {
     expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
   });
 
+  it("clones immutable redirect responses so security headers are still sent", async () => {
+    const context = createContext({
+      request: new Request("https://offroast.example/"),
+      defaultLocale: "",
+    });
+    const res = (await onRequest(
+      context,
+      vi.fn(async () => Response.redirect("https://offroast.example/login", 302)),
+    ))!;
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://offroast.example/login");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+  });
+
   it("leaves the session cookie alone on refused /api/ requests", async () => {
     prepare.mockReturnValue({ bind: () => ({ first: async () => null }) });
     const context = createContext({

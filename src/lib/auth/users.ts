@@ -83,7 +83,7 @@ export function validTimeZone(timeZone: string | undefined) {
 export const recordLastUserIdStatement = (db: D1Database) =>
   db.prepare(
     `INSERT INTO settings (user_id, key, value)
-     SELECT ${SYSTEM_ID}, 'last_user_id', CAST(MAX(id) AS TEXT) FROM users WHERE 1
+     SELECT ${SYSTEM_ID}, 'last_user_id', CAST(COALESCE(MAX(id), 0) AS TEXT) FROM users WHERE 1
      ON CONFLICT (user_id, key) DO UPDATE SET value = CASE
        WHEN CAST(excluded.value AS INTEGER) > CAST(settings.value AS INTEGER) THEN excluded.value
        ELSE settings.value
