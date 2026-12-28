@@ -60,7 +60,7 @@
     const loaded = await Promise.all(missing.map((k) => lazy[k]()));
     mods = { ...mods, ...Object.fromEntries(missing.map((k, i) => [k, loaded[i]])) };
   }
-  function modulesFor({ page, path }: Awaited<ReturnType<typeof load>>): LazyKey[] {
+  function modulesFor({ page, path }: Screen): LazyKey[] {
     switch (page.view) {
       case "Board": return ["Board", "board"];
       case "History": return ["History", "history"];
@@ -80,7 +80,7 @@
   let {
     preview = null,
   }: { preview?: { pr: string; sha: string } | null } = $props();
-  type Screen = Awaited<ReturnType<typeof load>>;
+  type Screen = Exclude<Awaited<ReturnType<typeof load>>, { page: { view: "Redirect" } }>;
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
   let previewing = $state(false);
@@ -143,6 +143,7 @@
     const request = ++version;
     try {
       const next = await load(store);
+      if (next.page.view === "Redirect") return;
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();

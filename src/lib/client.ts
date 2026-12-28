@@ -1,8 +1,9 @@
 import { actions as live } from "astro:actions";
+import { isPublicRoute } from "../shared/public-routes";
 
 export const demo = typeof location !== "undefined" && location.pathname.replace(/\/+$/, "") === "/demo";
 export const route = (path: string) =>
-  demo && path.startsWith("/") && !path.startsWith("/demo#") ? "/demo#" + path : path;
+  demo && path.startsWith("/") && !path.startsWith("/demo#") && !isPublicRoute(path) ? "/demo#" + path : path;
 let routeTo: ((href: string, options?: { history: "replace" }) => Promise<void>) | undefined;
 
 export function installNavigation(navigate: NonNullable<typeof routeTo>) {
