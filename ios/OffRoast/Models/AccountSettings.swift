@@ -6,7 +6,6 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
     var upNextEnabled: Bool
     var showRoastLevel: Bool
     var coffeeNameEnabled: Bool
-
     static let weeklyGramsRange = 1...10_000
 }
 
@@ -33,7 +32,8 @@ nonisolated struct QueueStats: Codable, Equatable, Sendable {
     let settings: AccountSettings
 
     nonisolated struct RoasterCount: Codable, Equatable, Identifiable, Sendable {
-        let id: Int
+        /// Nil for bags without a roaster.
+        let id: Int?
         let name: String
         let counts: [String: Int]
         let total: Int
