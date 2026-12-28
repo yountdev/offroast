@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { onMount, tick, untrack } from "svelte";
   import FieldStatus from "../FieldStatus.svelte";
-  import { refresh } from "../../lib/client";
+  import { actions, refresh } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
