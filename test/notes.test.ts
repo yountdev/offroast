@@ -212,12 +212,13 @@ test("the demo's sample notes move with its dates", async () => {
   const sql = new SQL.Database();
   populate(sql, "2027-12-13");
   const days = (query: string) => sql.exec(query)[0].values.flat();
-  expect(days("SELECT date(created_at) FROM bag_notes ORDER BY created_at")).toEqual([
+  expect(days("SELECT date(created_at) FROM bag_notes WHERE bag_id = 67 ORDER BY created_at")).toEqual([
     "2027-11-20",
     "2027-12-01",
     "2027-12-08",
   ]);
   expect(days("SELECT opened_on FROM bags WHERE id = 67")).toEqual(["2027-12-01"]);
+  expect(days("SELECT DISTINCT bag_id FROM bag_notes ORDER BY bag_id")).toEqual([15, 36, 67]);
   sql.close();
 });
 

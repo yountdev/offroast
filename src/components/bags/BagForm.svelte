@@ -11,6 +11,7 @@
   import { AGTRON_RANGE, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
   import { findRoaster } from "../../shared/roaster-catalog";
   import { foldText, sameText } from "../../shared/text-values";
+  import { DEFAULT_WEIGHT_PRESETS } from "../../shared/weights";
   import Picker from "./Picker.svelte";
   import Icon from "../Icon.svelte";
   import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
@@ -44,6 +45,8 @@
     agtron?: boolean;
     /** Shows the Name field; when false, bags are identified by origin, process, variety, or roaster. */
     coffeeName?: boolean;
+    /** The quick weight buttons, in grams. */
+    weightPresets?: number[];
     /** Rest windows are on in Settings. */
     rest?: boolean;
     onCancel?: () => void;
@@ -85,6 +88,7 @@
     agtron: showAgtron = false,
     coffeeName = true,
     rest: restOn = false,
+    weightPresets = DEFAULT_WEIGHT_PRESETS,
   }: Props = $props();
 
   type FieldKey =
@@ -1119,7 +1123,7 @@
           {/if}
         </div>
         <div class="grid grid-cols-4 gap-1 font-ui" role="group" aria-label="Weight presets">
-          {#each [100, 200, 250, 300] as preset (preset)}
+          {#each weightPresets as preset (preset)}
             <button
               type="button"
               aria-pressed={amount === String(preset)}

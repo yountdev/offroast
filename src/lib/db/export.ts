@@ -1,6 +1,7 @@
 import { getRestConfig } from "./rest";
 import { getSettings, type Settings } from "./stats";
 import type { RestConfig } from "../../shared/rest-window";
+import { isIsoDate, todayIn } from "../../shared/dates";
 import { BAG_STATES } from "../../shared/schemas";
 
 export const EXPORT_SECTIONS = ["bags", "places", "tags", "settings", "prices"] as const;
@@ -189,4 +190,40 @@ export async function exportSummary(db: D1Database, userId: number): Promise<Exp
     bags: bags.results as unknown as ExportBagBucket[],
     counts: row ?? { roasters: 0, origins: 0, tags: 0, orders: 0 },
   };
+}
+
+const pick = <T extends string>(params: URLSearchParams, key: string, allowed: readonly T[]) =>
+  params.getAll(key).filter((v): v is T => (allowed as readonly string[]).includes(v));
+
+export function exportOptionsFrom(params: URLSearchParams): ExportOptions | string {
+  // `scoped` marks a submitted form, so an empty checkbox group means "none", not "all"
+  const scoped = params.has("scoped");
+  const opts: ExportOptions = {};
+  if (scoped || params.has("include")) opts.sections = pick<ExportSection>(params, "include", EXPORT_SECTIONS);
+  if (scoped || params.has("state")) opts.states = pick<BagState>(params, "state", BAG_STATES);
+  for (const [key, field] of [
+    ["from", "roastedFrom"],
+    ["to", "roastedTo"],
+  ] as const) {
+    const value = params.get(key)?.trim();
+    if (!value) continue;
+    if (!isIsoDate(value)) return `Use a YYYY-MM-DD date for "${key}".`;
+    opts[field] = value;
+  }
+  if (opts.sections && !opts.sections.length) return "Pick at least one thing to export.";
+  const withBags = !opts.sections || opts.sections.includes("bags");
+  if (withBags && opts.roastedFrom && opts.roastedTo && opts.roastedFrom > opts.roastedTo)
+    return "The start date is after the end date.";
+  return opts;
+}
+
+/** The download the website and the app's API both answer with. */
+export async function exportResponse(db: D1Database, userId: number, timeZone: string, opts: ExportOptions) {
+  const file = await buildExport(db, userId, new Date(), opts);
+  return new Response(JSON.stringify(file, null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${exportFileName(todayIn(timeZone), isPartialExport(opts))}"`,
+    },
+  });
 }

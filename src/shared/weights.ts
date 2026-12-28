@@ -1,0 +1,1 @@
+export const DEFAULT_WEIGHT_PRESETS = [100, 200, 250, 300];

@@ -817,6 +817,52 @@ INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (8
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (82, '2026-11-05', NULL, 'sealed', 'bag');
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (92, '2026-09-14', NULL, 'sealed', 'bag');
 INSERT INTO freezes (bag_id, started_on, ended_on, state_before, mode) VALUES (95, '2026-11-10', NULL, 'sealed', 'bag');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (15, 'First brew at 23 days off roast
+
+Cracked the bag this morning and the dry fragrance is all dried redcurrant and crisp black tea. Started with my usual Sey baseline on the V60:
+- 15g coffee to 255g water (1:17)
+- Water at 98°C, Lotus light & bright recipe
+- 45g bloom for 45 seconds, then two slow center pours to 150g and 255g
+- Total drawdown finished right at 3:10
+
+Hot out of the carafe it tastes a little tight and tea-like, with a dry finish that makes me think it still has some gas to let go. Once it cooled below 55°C the redcurrant acidity opened up nicely and a gentle dark plum sweetness came in behind it. Going to give it two more days before touching the grind.', '2026-12-02T14:18:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (15, 'Day 26, pushed extraction a little harder
+
+Went two clicks finer on the ZP6 (4.3 down from 4.5) and kept the same 1:17 ratio at boiling off the kettle. Drawdown stretched to 3:35 with a light swirl after the final pour, and the cup completely woke up.
+
+**What changed:**
+1. The dry astringency from the first cup is gone.
+2. Plum sweetness carries all the way through the finish instead of showing up only when cold.
+3. Aroma while sipping reminds me of Earl Grey and red currant jam.
+
+Easily my favorite Sey Burundi from this year so far. Worth trying a flat-bottom brewer next to see if it rounds out the acidity without muting the florals.', '2026-12-05T13:40:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (15, 'Orea V3 comparison
+
+Brewed side by side with yesterday''s V60 recipe using negotiated Kalita 185 filters, 15g to 250g, 97°C, four equal pours after a 50g bloom. Finished in 2:45. Much rounder body and heavier cooked plum, almost syrupy when lukewarm, though it loses a bit of that sparkling redcurrant lift on the front.
+
+I still prefer the V60 for morning cups when I want clarity, but the Orea makes a great afternoon cup when I want something softer. About 90g left in the bag, so I will probably finish it on V60 before it starts fading.', '2026-12-09T15:05:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (15, 'Tried a 1:18 ratio at 4.1 clicks just to see where the ceiling is. Super clean, long black tea finish, zero bitterness even when pushed to 3:45. Keeping this recipe bookmarked for future washed Kayanza lots.', '2026-12-11T14:12:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (36, 'Opening day dial-in (26 days rested)
+
+Huge strawberry jam aroma as soon as the valve opened. Because naturals from Hambela can get muddy fast if you push them too hard, I started cooler and shorter than usual:
+- 16g in, 250g out (1:15.6)
+- 92°C water
+- 50g bloom for 40s, then steady laminar pour to 150g and 250g
+- Drawdown: 2:35
+
+Really juicy right away. Bright ripe strawberry up front, soft yellow peach in the middle, and a light milk chocolate finish that lingers without any boozy ferment. Slightly hollow at the very end, so I can probably bump the temperature to 93°C or tighten the grind by one click next time.', '2026-11-28T16:10:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (36, 'Switch hybrid experiment
+
+Wanted to see how this holds up with a short steep at the end:
+1. Open valve, 50g bloom at 93°C for 45 seconds.
+2. Open valve pour to 150g by 1:15.
+3. Close valve, drop water to 88°C, pour to 250g and steep for 45 seconds.
+4. Release at 2:00, finished draining at 2:55.
+
+That fixed the slightly hollow finish completely. The peach note turned into ripe white peach syrup and the chocolate undertone feels much more integrated. Still super clean for a natural Ethiopian, with none of the heavy winey funk you sometimes get from Guji.', '2026-12-03T14:25:00.000Z');
+INSERT INTO bag_notes (bag_id, body, created_at) VALUES (36, 'Froze the rest of the bag in single doses
+
+Weighed out six 16g centrifuge tubes and stuck them in the deep freezer since I have too many bags open at once and this is right at its peak. Left one dose out for tomorrow morning so I can compare a fresh grind against the first frozen tube next week.', '2026-12-08T20:45:00.000Z');
 INSERT INTO bag_notes (bag_id, body, created_at) VALUES (67, 'Gift from Dana. Says the roaster only had 40 bags of it.', '2026-11-20T18:42:00.000Z');
 INSERT INTO bag_notes (bag_id, body, created_at) VALUES (67, '15g in, 250g out, 94°C, 2:50.
 Big cinnamon smell, but a little sharp. Try coarser.', '2026-12-01T13:15:00.000Z');

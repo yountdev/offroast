@@ -140,6 +140,28 @@ describe("api v1 auth", () => {
   });
 });
 
+describe("api v1 export", () => {
+  it("downloads the member's data as the website does, and takes the same choices", async () => {
+    const added = await api("/bags", { method: "POST", json: { name: "Lot 7" } });
+    expect(added.status).toBe(201);
+    const res = await api("/export");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toMatch(/^attachment; filename=".+\.json"$/);
+    expect(await res.text()).toContain("Lot 7");
+
+    const bad = await api("/export?from=yesterday");
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: { code: "BAD_REQUEST", message: 'Use a YYYY-MM-DD date for "from".' } });
+  });
+
+  it("needs a recent sign-in", async () => {
+    await d1.db.prepare("UPDATE sessions SET created_at = '2026-01-01T00:00:00.000Z'").run();
+    const res = await api("/export");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+  });
+});
+
 describe("api v1 accounts", () => {
   it("never creates one, even with an invite while sign-ups are open", async () => {
     await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
