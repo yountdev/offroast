@@ -8,7 +8,7 @@
   import { focusElement, restoreFocus } from "../lib/focus";
   import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
-  import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
+  import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
   import type { Family } from "../shared/schemas";
   import type { SpendView } from "../lib/db/pricing";
@@ -853,13 +853,12 @@
 
           {:else if slide.id === "flavors"}
             <div>
-              <div
-                class={`mb-6 rounded-md border border-line bg-surface px-5 py-4 ${
-                  report.persona.dominantFamily
-                    ? `tone-${FAMILY_TONE[report.persona.dominantFamily]} border-l-[3px] border-l-tone-bar`
-                    : ""
-                }`}
-              >
+              <div class="mb-6 border-b border-line pb-5">
+                {#if report.persona.dominantFamily}
+                  <span class={`chip tone-${FAMILY_TONE[report.persona.dominantFamily]} mb-2`}>
+                    {FAMILY_LABEL[report.persona.dominantFamily]}
+                  </span>
+                {/if}
                 <h2 tabindex="-1" class="m-0 rewind-heading text-ink outline-none">
                   {report.persona.title}
                 </h2>
@@ -926,11 +925,13 @@
                     >
                       <span class="chip justify-self-start">{fam.label}</span>
                       <span class="flex min-w-0 items-center gap-2.5">
-                        <span
-                          class="rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px] transition-opacity duration-150 motion-reduce:transition-none"
-                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
-                        ></span>
-                        <span class="text-label tabular-nums text-muted">{fam.bags}</span>
+                        <span class="block min-w-0 flex-1">
+                          <span
+                            class="rewind-bar-x block h-2.5 min-w-[4px] rounded-r-[4px] transition-opacity duration-150 motion-reduce:transition-none"
+                            style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
+                          ></span>
+                        </span>
+                        <span class="min-w-[2ch] shrink-0 text-right text-label tabular-nums text-muted">{fam.bags}</span>
                       </span>
                     </button>
                   {/each}
