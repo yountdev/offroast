@@ -38,7 +38,7 @@ struct StatsView: View {
             }
         }
         .navigationTitle("Stats")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbarTitleDisplayMode(.large)
         .refreshable {
             do throws(APIError) {
                 try await store.sync(using: session.client)

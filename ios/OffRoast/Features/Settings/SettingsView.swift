@@ -68,7 +68,7 @@ struct SettingsView: View {
         }
         .warmBackground()
         .navigationTitle("Settings")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbarTitleDisplayMode(.large)
         .task { account = try? await session.client.account() }
     }
 

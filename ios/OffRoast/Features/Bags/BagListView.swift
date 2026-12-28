@@ -80,7 +80,6 @@ struct QueueView: View {
 
     var body: some View {
         List {
-            if !isSearching, !visible.isEmpty { ListSummary(text: subtitle) }
             Group {
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
@@ -110,7 +109,8 @@ struct QueueView: View {
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageSubtitle(isSearching || visible.isEmpty ? Text(verbatim: "") : subtitle)
+        .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search Queue"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
@@ -203,7 +203,8 @@ struct QueueView: View {
         }
     }
 
-    /// Like the website's Queue header: "4 bags / 1.14 kg / about 6 weeks of coffee". Offline, how old the list is.
+    /// How much coffee is on hand, "1.14 kg, about 6 weeks of coffee"; the section headers count the bags.
+    /// Offline, how old the list is.
     private var subtitle: Text {
         if store.isOffline, !store.bags.isEmpty {
             if let synced = store.lastSynced {
@@ -220,12 +221,12 @@ struct QueueView: View {
         let kilograms = grams >= 1000
             ? Measurement(value: Double(grams) / 1000, unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...2))))
             : weight
-        var parts = [bags, kilograms]
+        var parts = [kilograms]
         if let weekly = store.stats?.settings.weeklyGrams, weekly > 0, grams > 0 {
             let weeks = max(1, Int((Double(grams) / Double(weekly)).rounded()))
             parts.append(weeks == 1 ? String(localized: "about 1 week of coffee") : String(localized: "about \(weeks) weeks of coffee"))
         }
-        return Text(parts.joined(separator: " / "))
+        return Text(parts.joined(separator: ", "))
     }
 
     private func sync() async {
@@ -262,9 +263,6 @@ struct HistoryView: View {
 
     var body: some View {
         List {
-            if !finished.isEmpty, query.isEmpty {
-                ListSummary(text: Text(finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
-            }
             ForEach(months, id: \.title) { month in
                 Section(titled: Text(month.title), count: month.bags.count) {
                     ForEach(month.bags) { bag in
@@ -301,7 +299,8 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageSubtitle(Text(finished.isEmpty || !query.isEmpty ? "" : finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
+        .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
@@ -505,17 +504,18 @@ extension View {
 }
 
 /// A line under a large title that summarizes the list. It lines up with the title, which a navigation subtitle can't be styled to do.
-private struct ListSummary: View {
-    let text: Text
 
-    var body: some View {
-        text
-            .brandFont(.subheadline)
-            .foregroundStyle(Color.inkMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .accessibilityIdentifier("list-summary")
+private extension View {
+    /// The native title subtitle. The toolbar items draw the same text in the app's typeface.
+    func pageSubtitle(_ text: Text) -> some View {
+        navigationSubtitle(text)
+            .toolbar {
+                ToolbarItem(placement: .largeSubtitle) {
+                    text.brandFont(.subheadline).foregroundStyle(Color.inkMuted)
+                }
+                ToolbarItem(placement: .subtitle) {
+                    text.brandFont(.caption).foregroundStyle(Color.inkMuted)
+                }
+            }
     }
 }
