@@ -3,6 +3,8 @@
  * Shared with the backup Worker, so keep it free of app imports.
  * Never include member emails, bag names, or other personal data in payloads or metadata.
  */
+import { errorFields, log } from "./log";
+
 export interface NotifyEnv {
   ACTIVITYSMITH_API_KEY?: string;
   ORIGIN?: string;
@@ -106,12 +108,12 @@ async function callApi(
     });
     await response.body?.cancel().catch(() => {});
     if (!response.ok) {
-      console.error("Operator alert failed", response.status);
+      log.error("notify.request_failed", { method, path, status: response.status });
       return false;
     }
     return true;
   } catch (err) {
-    console.error("Operator alert failed", err instanceof Error ? err.name : "error");
+    log.error("notify.request_error", { method, path, ...errorFields(err, [key]) });
     return false;
   }
 }
@@ -231,7 +233,7 @@ export async function notifyOperatorOnce(
       .first<{ key: string }>();
     if (!row) return false;
   } catch (err) {
-    console.error("Operator alert cooldown failed", err instanceof Error ? err.message : "error");
+    log.error("operator_alert_cooldown_failed", errorFields(err));
     return false;
   }
   const sent = await notifyOperator(env, alert, fetcher);
@@ -241,7 +243,7 @@ export async function notifyOperatorOnce(
         .bind(settingKey, stamp)
         .run();
     } catch (err) {
-      console.error("Operator alert cooldown cleanup failed", err instanceof Error ? err.message : "error");
+      log.error("operator_alert_cooldown_cleanup_failed", errorFields(err));
     }
   }
   return sent;

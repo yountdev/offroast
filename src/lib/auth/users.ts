@@ -1,3 +1,4 @@
+import { errorFields, log } from "../log";
 import { z } from "astro/zod";
 import { HOME_TIME_ZONE } from "../../shared/dates";
 import { randomBytes, sha256 } from "./crypto";
@@ -49,7 +50,7 @@ export const setPageMode = (request: Request, mode: SignupMode) => void pageMode
 export const pageMode = async (request: Request, db: D1Database): Promise<SignupMode> =>
   pageModes.get(request) ??
   (await signupMode(db).catch((err) => {
-    console.error("Signup mode lookup failed, falling back to closed", err);
+    log.error("signup_mode_lookup_failed", errorFields(err));
     return "closed" as const;
   }));
 

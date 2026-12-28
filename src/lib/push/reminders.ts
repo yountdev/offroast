@@ -1,7 +1,9 @@
 import { bagFullTitle, type BagTitleFields } from "../../shared/bag-title";
+import { sha256 } from "../auth/crypto";
 import { iso } from "../auth/time";
 import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
+import { errorFields, log } from "../log";
 import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 import { todayIn } from "../../shared/dates";
 
@@ -143,7 +145,7 @@ async function batchWithRetry(
       return true;
     } catch (err: unknown) {
       if (attempt === maxAttempts) {
-        console.error("Failed to persist rest reminder writes", err instanceof Error ? err.message : err);
+        log.error("failed_to_persist_rest_reminder_writes", errorFields(err));
         return false;
       }
       if (retryDelayMs > 0) {
@@ -180,7 +182,7 @@ export async function sendRestReminders(
     const hour = safeLocalHour(d.time_zone, now);
     if (hour === null) {
       invalidTimeZones++;
-      console.error("Invalid time zone for rest reminders", { userId: d.user_id, timeZone: d.time_zone });
+      log.error("invalid_time_zone_for_rest_reminders", { timeZone: d.time_zone });
       continue;
     }
     if (hour === REMIND_AT) devices.push(d);
@@ -200,10 +202,11 @@ export async function sendRestReminders(
 
   await runWithConcurrency(users, userConcurrency, async ([userId, own]) => {
     // One user's failure shouldn't cost the others their reminders.
+    const userHash = (await sha256(String(userId))).slice(0, 12);
     let outcome: Awaited<ReturnType<typeof remindUser>>;
     try {
       const today = todayIn(own[0].time_zone, new Date(now));
-      outcome = await remindUser(db, userId, own, config, today, fetcher, {
+      outcome = await remindUser(db, userId, userHash, own, config, today, fetcher, {
         apnsConcurrency,
         limitApns,
         timeoutMs,
@@ -212,7 +215,7 @@ export async function sendRestReminders(
       });
     } catch (err: unknown) {
       totals.failedUsers++;
-      console.error("Rest reminders failed for a user", err instanceof Error ? err.message : err);
+      log.error("reminders.user_failed", { userHash, ...errorFields(err) });
       return;
     }
     totals.reminders += outcome.reminders;
@@ -228,6 +231,7 @@ export async function sendRestReminders(
 async function remindUser(
   db: D1Database,
   userId: number,
+  userHash: string,
   devices: DeviceRow[],
   config: ApnsConfig,
   today: string,
@@ -266,7 +270,11 @@ async function remindUser(
       const res = await delivery
         .limitApns(() => sendAlert(config, device, alert, fetcher, delivery.timeoutMs))
         .catch((err: unknown) => {
-          console.error("APNs send failed", err instanceof Error ? err.message : err);
+          log.error("reminders.apns_send_failed", {
+            userHash,
+            environment: device.environment,
+            ...errorFields(err),
+          });
           return null;
         });
       if (res?.ok) {
@@ -277,7 +285,13 @@ async function remindUser(
         break;
       } else {
         failedDeliveries++;
-        if (res) console.error("APNs rejected a reminder", res.status, res.reason);
+        if (!res) continue;
+        log.error("reminders.apns_rejected", {
+          userHash,
+          environment: device.environment,
+          status: res.status,
+          reason: res.reason,
+        });
       }
     }
   });
@@ -297,8 +311,8 @@ async function remindUser(
     const persisted = await batchWithRetry(db, writes, delivery.persistAttempts, delivery.persistRetryDelayMs);
     if (!persisted) {
       persistFailures++;
-      console.error("Unpersisted rest reminder writes", {
-        userId,
+      log.error("unpersisted_rest_reminder_writes", {
+        userHash,
         reminders: [...sent].map((r) => `${r.bag_id}:${r.kind}`),
         unregisteredDevices: gone.length,
       });

@@ -1,3 +1,4 @@
+import { log } from "../log";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -173,7 +174,9 @@ export async function registerPasskey(
     requireUserVerification: true,
     supportedAlgorithmIDs: [...SUPPORTED_PASSKEY_ALGORITHMS],
   }).catch((err) => {
-    console.warn("Passkey registration verification failed", err instanceof Error ? err.message : err);
+    log.warn("passkey_registration_verification_failed", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
     return null;
   });
   if (!verification?.verified) return null;
@@ -233,7 +236,9 @@ export async function verifyPasskey(
       transports: parseTransports(row.transports),
     },
   }).catch((err) => {
-    console.warn("Passkey authentication verification failed", err instanceof Error ? err.message : err);
+    log.warn("passkey_authentication_verification_failed", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
     return null;
   });
   if (!verification?.verified) return null;

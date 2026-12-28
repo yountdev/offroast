@@ -623,7 +623,12 @@ test("preserves original upload error if manifest cleanup also throws", async ()
   try {
     await expect(copy(env({ DUMPS }), backblaze({ broken: "photos-001" }).request)).rejects.toThrow("HTTP 503");
     expect(DUMPS.delete).toHaveBeenCalledOnce();
-    expect(errSpy).toHaveBeenCalledWith("Failed to clean up temporary off-site manifest", "R2 delete failed");
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_clean_up_temporary_off_site_manifest",
+        errorMessage: "R2 delete failed",
+      }),
+    );
   } finally {
     errSpy.mockRestore();
   }

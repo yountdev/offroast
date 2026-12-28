@@ -12,6 +12,7 @@ import {
 } from "../email/messages";
 import { OPEN_SHARE, signupPause } from "../email-quota";
 import { beforeNotice } from "../limits";
+import { errorFields, log } from "../log";
 import { siteOrigin } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
@@ -114,9 +115,8 @@ async function notify(env: MailEnv, to: string, message: Message, share: () => P
   try {
     await sendMail(env, to, message, await share());
   } catch (err) {
-    const { code, message: reason } = (err ?? {}) as { code?: string; message?: string };
-    // Cloudflare's own errors can include the address.
-    console.error("Account notice failed", code ?? reason?.replace(/[^\s<>]+@[^\s<>]+/g, "[address]"));
+    // Centralized logger redaction masks any email addresses in Cloudflare's own errors.
+    log.error("account.notice_failed", errorFields(err));
   }
 }
 
@@ -170,7 +170,7 @@ export async function requestEmailChange(env: MailEnv, session: Session, input: 
       if (await findUserByEmail(env.DB, email)) return;
       await sendMail(env, email, newAddressCodeEmail(email, code), share, now);
     } catch (err) {
-      console.error("Email change code failed", (err as { code?: string })?.code);
+      log.error("account.email_change_code_failed", errorFields(err));
     }
   };
 }
@@ -310,7 +310,8 @@ export async function purgeAccounts(
       await purgeAccount(db, bucket, user.id, user.email);
     } catch (err) {
       failed += 1;
-      console.error("Account not purged, will retry", user.id, err instanceof Error ? err.message : "unknown error");
+      const userHash = (await sha256(String(user.id))).slice(0, 12);
+      log.error("account.purge_failed", { userHash, ...errorFields(err) });
     }
   });
   if (failed) throw new Error(`${failed} of ${results.length} accounts could not be purged`);

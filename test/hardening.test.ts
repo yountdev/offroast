@@ -206,13 +206,17 @@ describe("API verify rate limit and scrubbed error logs (2.4, 3.8)", () => {
       },
     );
     expect(res.status).toBe(500);
-    expect(spy).toHaveBeenCalledWith(
-      "API error",
-      "GET",
-      "/api/v1/bags",
-      "TypeError",
-      expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
-    );
+    expect(spy).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(spy.mock.calls[0]?.[0]))).toMatchObject({
+      level: "error",
+      event: "api.error",
+      worker: "offroast",
+      requestId: expect.any(String),
+      method: "GET",
+      path: "/api/v1/bags",
+      errorName: "TypeError",
+      userHash: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
+    });
     expect(JSON.stringify(spy.mock.calls)).not.toContain("secret@example.com");
     spy.mockRestore();
   });

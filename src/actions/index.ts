@@ -1,3 +1,4 @@
+import { log } from "../lib/log";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
@@ -113,7 +114,7 @@ export const server = {
             });
           const { code, message } = (err ?? {}) as { code?: string; message?: string };
           const detail = typeof message === "string" ? message : typeof err === "string" ? err : undefined;
-          console.error("Confirm code email failed", code, detail ? redactEmail(detail) : undefined);
+          log.error("confirm_code_email_failed", { code, detail: detail ? redactEmail(detail) : undefined });
           return null;
         });
         if (sent === null)

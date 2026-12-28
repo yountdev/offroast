@@ -1,3 +1,4 @@
+import { errorFields, log } from "./log";
 /**
  * Removes location, camera details and comments from a photo.
  * Returns null for supported JPEG, PNG, or WebP inputs that cannot be parsed and stripped.
@@ -17,12 +18,12 @@ export function stripPhotoMetadata(input: ArrayBuffer, type: string): ArrayBuffe
   try {
     const parts = parser(bytes);
     if (!parts) {
-      console.error("Failed to strip photo metadata: malformed image", { type, byteLength: input.byteLength });
+      log.error("failed_to_strip_photo_metadata_malformed_image", { type, byteLength: input.byteLength });
       return null;
     }
     return join(parts);
   } catch (err) {
-    console.error("Failed to strip photo metadata", { type, byteLength: input.byteLength }, err);
+    log.error("failed_to_strip_photo_metadata", { type, byteLength: input.byteLength, ...errorFields(err) });
     return null;
   }
 }

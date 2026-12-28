@@ -153,7 +153,9 @@ test("when the database is down, pages use the closed copy, log the error, and n
     mode = "down";
     expect((await visits("/help")).renders).toBe(2);
     expect(store.size).toBe(0);
-    expect(error).toHaveBeenCalledWith("Page cache signupMode lookup failed", expect.any(Error));
+    expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "page_cache_signupmode_lookup_failed", errorName: expect.any(String) }),
+    );
     mode = "closed";
     await visits("/help");
     mode = "down";
@@ -190,10 +192,18 @@ test("falls back to D1 and logs when caches.default throws on match or put", asy
     await Promise.all(waits);
     expect(await res.text()).toBe("open");
     expect(prepare).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledWith("Page cache mode lookup failed", expect.any(Error));
-    expect(error).toHaveBeenCalledWith("Page cache mode write failed", expect.any(Error));
-    expect(error).toHaveBeenCalledWith("Page cache lookup failed", expect.any(Error));
-    expect(error).toHaveBeenCalledWith("Page cache write failed", expect.any(Error));
+    expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "page_cache_mode_lookup_failed", errorName: expect.any(String) }),
+    );
+    expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "page_cache_mode_write_failed", errorName: expect.any(String) }),
+    );
+    expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "page_cache_lookup_failed", errorName: expect.any(String) }),
+    );
+    expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "page_cache_write_failed", errorName: expect.any(String) }),
+    );
   } finally {
     error.mockRestore();
   }
@@ -205,7 +215,9 @@ test("pageMode falls back to closed and logs when signupMode fails", async () =>
     mode = "down";
     const request = new Request("https://a.example/help");
     expect(await pageMode(request, env().DB)).toBe("closed");
-    expect(error).toHaveBeenCalledWith("Signup mode lookup failed, falling back to closed", expect.any(Error));
+    expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "signup_mode_lookup_failed", errorName: expect.any(String) }),
+    );
   } finally {
     error.mockRestore();
   }

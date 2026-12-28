@@ -1,3 +1,4 @@
+import { errorFields, log } from "./log";
 import { SESSION_COOKIE } from "./auth/sessions";
 import { setPageMode, signupMode, type SignupMode } from "./auth/users";
 import { referralCode } from "./referral";
@@ -33,12 +34,12 @@ async function cachedSignupMode(
       }
     } catch (err) {
       // Fall back to D1 if the edge cache is unavailable.
-      console.error("Page cache mode lookup failed", err);
+      log.error("page_cache_mode_lookup_failed", errorFields(err));
     }
   }
 
   const mode = await signupMode(db).catch((err) => {
-    console.error("Page cache signupMode lookup failed", err);
+    log.error("page_cache_signupmode_lookup_failed", errorFields(err));
     return null;
   });
   if (!mode) return null;
@@ -53,12 +54,12 @@ async function cachedSignupMode(
     try {
       ctx.waitUntil(
         Promise.resolve(cache.put(key, entry)).catch((err) => {
-          console.error("Page cache mode write failed", err);
+          log.error("page_cache_mode_write_failed", errorFields(err));
         }),
       );
     } catch (err) {
       // Ignore cache write failures.
-      console.error("Page cache mode write failed", err);
+      log.error("page_cache_mode_write_failed", errorFields(err));
     }
   }
   return mode;
@@ -94,7 +95,7 @@ export async function withPageCache(
     ? await Promise.resolve()
         .then(() => cache.match(key))
         .catch((err) => {
-          console.error("Page cache lookup failed", err);
+          log.error("page_cache_lookup_failed", errorFields(err));
           return undefined;
         })
     : undefined;
@@ -113,12 +114,12 @@ export async function withPageCache(
     try {
       ctx.waitUntil(
         Promise.resolve(cache.put(key, copy)).catch((err) => {
-          console.error("Page cache write failed", err);
+          log.error("page_cache_write_failed", errorFields(err));
         }),
       );
     } catch (err) {
       // Ignore cache write failures.
-      console.error("Page cache write failed", err);
+      log.error("page_cache_write_failed", errorFields(err));
     }
   }
   return response;

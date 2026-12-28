@@ -313,9 +313,14 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
   const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   let emailStatus = 503;
 
-  const fetchMock = vi.fn(async (url: string | URL | Request) => {
+  const pushes: string[] = [];
+  const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith("/push-notification")) {
+      pushes.push(String(init?.body));
+      return Response.json({});
+    }
     if (String(url).includes("/email/sending/limits")) {
-      if (emailStatus !== 200) return new Response("unavailable", { status: emailStatus });
+      if (emailStatus !== 200) throw new Error("private quota failure");
       return Response.json({
         result: {
           quota: { unit: "day", value: 200 },
@@ -328,6 +333,7 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
 
   const baseEnv = {
     DB: local.db,
+    ACTIVITYSMITH_API_KEY: "test-key",
     ACCOUNT_ID: "acc",
     D1_EXPORT_TOKEN: "secret",
     EMAIL_LIMITS_TOKEN: "limits-secret",
@@ -349,7 +355,9 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
     await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
     expect(await readFailures()).toBe(1);
     expect(send).not.toHaveBeenCalled();
-    expect(logSpy).toHaveBeenCalledWith("Usage", expect.stringContaining('"Emails sent":7'));
+    expect(vi.mocked(logSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "usage", usage: expect.objectContaining({ "Emails sent": 7 }) }),
+    );
 
     await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
     expect(await readFailures()).toBe(2);
@@ -361,6 +369,11 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0].subject).toBe("Off Roast can't check its email quota");
     expect(send.mock.calls[0]![0].text).toContain("failed 3 times in a row");
+
+    expect(send.mock.calls[0]![0].text).not.toContain("private quota failure");
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toContain("failed 3 times in a row");
+    expect(pushes[0]).not.toContain("private quota failure");
 
     // 4th through 26th failures do not re-alert; 27th (24 hours later) alerts again.
     for (let i = 4; i <= 26; i++) {

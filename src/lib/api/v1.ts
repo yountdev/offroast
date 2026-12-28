@@ -3,6 +3,7 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
+import { getLogContext, log, resolveRequestId } from "../log";
 import {
   accountOverview,
   confirmEmailChange,
@@ -666,8 +667,9 @@ export async function handleApi(
     if (err instanceof ZodError)
       return errorResponse("BAD_REQUEST", err.issues[0]?.message ?? "Invalid input.", err.issues);
     const userHash = userId !== null ? (await sha256(String(userId))).slice(0, 12) : "anon";
-    const errKind = err instanceof Error ? err.name : "UnknownError";
-    console.error("API error", request.method, url.pathname, errKind, userHash);
+    const errorName = err instanceof Error ? err.name : "UnknownError";
+    const requestId = getLogContext().requestId ?? resolveRequestId(request);
+    log.error("api.error", { requestId, method: request.method, path: url.pathname, errorName, userHash });
     return errorResponse("INTERNAL_SERVER_ERROR", "Something went wrong.");
   }
 }

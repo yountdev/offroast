@@ -1,3 +1,4 @@
+import { errorFields, log } from "../../src/lib/log";
 import { Encrypter } from "age-encryption";
 import type { WorkflowStep } from "cloudflare:workers";
 import { PURGED_PREFIX } from "../../src/lib/auth/purged";
@@ -337,10 +338,7 @@ export async function copyOffsite(
       });
     } catch (cleanupError) {
       if (uploadFailed) {
-        console.error(
-          "Failed to clean up temporary off-site manifest",
-          cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
-        );
+        log.error("failed_to_clean_up_temporary_off_site_manifest", errorFields(cleanupError));
       } else {
         cleanupFailure = { error: cleanupError };
       }

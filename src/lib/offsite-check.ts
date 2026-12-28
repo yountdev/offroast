@@ -1,5 +1,6 @@
 import { OWNER_ID } from "./auth/users";
 import { call, signIn } from "./b2";
+import { errorFields, log } from "./log";
 
 /**
  * Checks from outside the backup Worker that a recent, locked copy and removal list exist at Backblaze,
@@ -120,12 +121,9 @@ function parseState(saved: string | null): OffsiteWatchdogState {
         return { failures: failures as number, alertedAt };
       }
     }
-    console.error("Invalid offsite_watchdog state in settings, resetting to default");
+    log.error("invalid_offsite_watchdog_state");
   } catch (error) {
-    console.error(
-      "Corrupt offsite_watchdog state in settings, resetting to default",
-      error instanceof Error ? error.message : String(error),
-    );
+    log.error("corrupt_offsite_watchdog_state", errorFields(error));
   }
   return { failures: 0, alertedAt: 0 };
 }
@@ -149,7 +147,7 @@ export async function checkOffsite(
     state.failures = 0;
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown error";
-    console.error("Off-site check failed", reason);
+    log.error("offsite.check_failed", errorFields(error));
     state.failures++;
     // One bad night is usually Backblaze being briefly unavailable.
     problems =
@@ -177,5 +175,5 @@ export async function checkOffsite(
   )
     .bind(STATE_KEY, JSON.stringify(state))
     .run();
-  console.log("Off-site check", JSON.stringify(problems));
+  log.info("offsite.check_completed", { problemCount: problems.length, problems });
 }

@@ -1,3 +1,4 @@
+import { errorFields, log } from "./log";
 import { readCapped } from "./body";
 import { stripPhotoMetadata } from "./photo-metadata";
 import { LIMITS } from "./limits";
@@ -137,9 +138,7 @@ export function extractImageUrls(html: string, baseUrl: string): string[] {
       seen.add(key);
       out.push(resolved);
       if (out.length >= 12) break;
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return out;
 }
@@ -225,11 +224,9 @@ export type ScrapeResult =
   | { ok: true; key: string }
   | { ok: false; reason: string; kind?: "invalid" | "unsupported_media_type" | "storage_unavailable" };
 
-const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
 function deleteR2Object(bucket: R2Bucket, key: string, context: string): Promise<void> {
   return bucket.delete(key).catch((err) => {
-    console.error("R2 delete failed", context, key, errorMessage(err));
+    log.error("r2_delete_failed", { context, ...errorFields(err) });
   });
 }
 
@@ -291,7 +288,7 @@ export async function storeBagImageBytes(
   try {
     await bucket.put(key, bytes, { httpMetadata: { contentType: rawType } });
   } catch (err) {
-    console.error("R2 store failed", key, errorMessage(err));
+    log.error("r2_store_failed", errorFields(err));
     return {
       ok: false,
       kind: "storage_unavailable",
@@ -377,9 +374,7 @@ async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
         if (seen.has(key)) continue;
         seen.add(key);
         out.push(resolved);
-      } catch {
-        continue;
-      }
+      } catch {}
     }
     return out;
   } catch {

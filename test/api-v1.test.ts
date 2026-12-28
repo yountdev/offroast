@@ -89,7 +89,9 @@ describe("api v1 auth", () => {
     const asked = await api("/auth/email", { method: "POST", auth: null, json: { email: "Owner@Example.com" } });
     const { request } = (await asked.json()) as { request: string };
     await settle();
-    const code = String(log.mock.calls.at(-1)?.[0]).replace("Sign-in code: ", "");
+    const entry = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as { code: string; message: string };
+    expect(entry.message).toContain(`Sign-in code: ${entry.code}`);
+    const code = entry.code;
     log.mockRestore();
     expect(request.length).toBeGreaterThan(20);
     expect(code).toMatch(/^[0-9A-Z]{8}$/);

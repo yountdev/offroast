@@ -306,7 +306,9 @@ describe("ActivitySmith operator alerts", () => {
         ),
       ).toBe(false);
       expect(okFetcher).not.toHaveBeenCalled();
-      expect(error).toHaveBeenCalledWith("Operator alert cooldown failed", "D1 unavailable");
+      expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({ event: "operator_alert_cooldown_failed", errorMessage: "D1 unavailable" }),
+      );
 
       error.mockClear();
       const brokenCleanupDb = {
@@ -327,7 +329,9 @@ describe("ActivitySmith operator alerts", () => {
           failingFetcher,
         ),
       ).toBe(false);
-      expect(error).toHaveBeenCalledWith("Operator alert cooldown cleanup failed", "D1 delete failed");
+      expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({ event: "operator_alert_cooldown_cleanup_failed", errorMessage: "D1 delete failed" }),
+      );
     } finally {
       error.mockRestore();
     }

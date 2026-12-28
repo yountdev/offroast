@@ -1,3 +1,4 @@
+import { getLogContext, log } from "./log";
 import { plainPage } from "./plain-page";
 
 const MESSAGE = "Something went wrong. Try again in a moment.";
@@ -49,9 +50,12 @@ export function serverErrorResponse(request: Request, error: unknown, note = "")
   }
 
   const referenceId = generateErrorReference();
-  console.error("Server error", referenceId, request.method, error instanceof Error ? error.name : "Unknown error");
+  const errorName = error instanceof Error ? error.name : "UnknownError";
+  log.error("server.error", { referenceId, method: request.method, path: pathname, errorName });
 
-  const init = { status: 500, headers: HEADERS };
+  const requestId = getLogContext().requestId;
+  const headers = requestId ? { ...HEADERS, "X-Request-Id": requestId } : HEADERS;
+  const init = { status: 500, headers };
   if (pathname === "/_actions" || pathname.startsWith("/_actions/")) {
     return Response.json(
       { type: "AstroActionError", code: "INTERNAL_SERVER_ERROR", message: MESSAGE, status: 500 },
@@ -70,6 +74,6 @@ export function serverErrorResponse(request: Request, error: unknown, note = "")
 
   return new Response(plainPage("Something went wrong", body, note), {
     status: 500,
-    headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" },
+    headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
   });
 }

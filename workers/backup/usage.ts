@@ -1,3 +1,4 @@
+import { errorFields, log } from "../../src/lib/log";
 import { fetchOk } from "../../src/lib/fetch-timeout";
 
 const GB = 1e9;
@@ -136,7 +137,7 @@ function parseState(value: string | null): State {
   try {
     const parsed: unknown = JSON.parse(value);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      console.error("Invalid usage_watchdog state in settings, resetting to default");
+      log.error("invalid_usage_watchdog_state");
       return DEFAULT_STATE();
     }
     const { levels, failures } = parsed as Record<string, unknown>;
@@ -147,24 +148,21 @@ function parseState(value: string | null): State {
       levels === null ||
       Array.isArray(levels)
     ) {
-      console.error("Invalid usage_watchdog state in settings, resetting to default");
+      log.error("invalid_usage_watchdog_state");
       return DEFAULT_STATE();
     }
     const validLevels: State["levels"] = {};
     for (const [key, level] of Object.entries(levels as Record<string, unknown>)) {
       if (!(key in INCLUDED)) continue;
       if (level !== 0 && level !== 1 && level !== 2) {
-        console.error("Invalid usage_watchdog state in settings, resetting to default");
+        log.error("invalid_usage_watchdog_state");
         return DEFAULT_STATE();
       }
       validLevels[key as Metric] = level;
     }
     return { levels: validLevels, failures: failures as number };
   } catch (error) {
-    console.error(
-      "Corrupt usage_watchdog state in settings, resetting to default",
-      error instanceof Error ? error.message : String(error),
-    );
+    log.error("corrupt_usage_watchdog_state", errorFields(error));
     return DEFAULT_STATE();
   }
 }

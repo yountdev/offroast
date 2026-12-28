@@ -76,7 +76,16 @@ describe("serverErrorResponse", () => {
 
     const refMatch = /Reference: (OR-[A-Z0-9]{4})/.exec(html);
     expect(refMatch).not.toBeNull();
-    expect(errSpy).toHaveBeenCalledWith("Server error", refMatch![1], "GET", "Error");
+    expect(errSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+      level: "error",
+      event: "server.error",
+      worker: "offroast",
+      referenceId: refMatch![1],
+      method: "GET",
+      path: "/all",
+      errorName: "Error",
+    });
   });
 
   it("uses an empty same-document retry href when the request path is /500", async () => {
@@ -101,7 +110,16 @@ describe("serverErrorResponse", () => {
       status: 500,
     });
     expect(JSON.stringify(body)).not.toContain("SQLITE_BUSY");
-    expect(errSpy).toHaveBeenCalledWith("Server error", expect.stringMatching(/^OR-[A-Z0-9]{4}$/), "POST", "Error");
+    expect(errSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+      level: "error",
+      event: "server.error",
+      worker: "offroast",
+      referenceId: expect.stringMatching(/^OR-[A-Z0-9]{4}$/),
+      method: "POST",
+      path: "/_actions/bags.create/",
+      errorName: "Error",
+    });
   });
 
   it("returns structured error JSON for /api/* routes", async () => {

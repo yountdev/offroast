@@ -565,7 +565,9 @@ test("storeBagImageBytes logs rollback delete failure via console.error without 
     } as unknown as D1Database;
 
     await expect(storeBagImageBytes(bucket, db, 1, 1, SAMPLE_JPEG.buffer, "image/jpeg", null)).rejects.toThrow(d1Error);
-    expect(errSpy).toHaveBeenCalledWith("R2 delete failed", "rollback", uploadedKeys[0], "R2 delete outage");
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_delete_failed", context: "rollback", errorMessage: "R2 delete outage" }),
+    );
   } finally {
     errSpy.mockRestore();
   }
@@ -587,10 +589,8 @@ test("storeBagImageBytes logs bucket.put errors via console.error and returns ty
       kind: "storage_unavailable",
       reason: "Photo storage is temporarily unavailable. Try again.",
     });
-    expect(errSpy).toHaveBeenCalledWith(
-      "R2 store failed",
-      expect.stringMatching(/^users\/1\/images\/bags\/1-/),
-      "R2 unavailable",
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_store_failed", errorMessage: "R2 unavailable" }),
     );
   } finally {
     errSpy.mockRestore();
@@ -620,7 +620,13 @@ test("bucket.delete failures during concurrency rollback, replacement cleanup, a
 
     const staleRes = await storeBagImageBytes(rollbackBucket, staleDb, 1, 1, SAMPLE_JPEG.buffer, "image/jpeg", null);
     expect(staleRes.ok).toBe(false);
-    expect(errSpy).toHaveBeenCalledWith("R2 delete failed", "rollback", uploadedKeys[0], "rollback delete failed");
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "r2_delete_failed",
+        context: "rollback",
+        errorMessage: "rollback delete failed",
+      }),
+    );
 
     errSpy.mockClear();
     const replaceBucket = {
@@ -639,11 +645,8 @@ test("bucket.delete failures during concurrency rollback, replacement cleanup, a
       "users/1/images/bags/1-old.jpg",
     );
     expect(replaceRes.ok).toBe(true);
-    expect(errSpy).toHaveBeenCalledWith(
-      "R2 delete failed",
-      "replace",
-      "users/1/images/bags/1-old.jpg",
-      "replace delete failed",
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_delete_failed", context: "replace", errorMessage: "replace delete failed" }),
     );
 
     errSpy.mockClear();
@@ -653,11 +656,8 @@ test("bucket.delete failures during concurrency rollback, replacement cleanup, a
       }),
     } as unknown as R2Bucket;
     await removeBagImage(removeBucket, mockStorageDb(), 1, 1, "users/1/images/bags/1-removed.jpg");
-    expect(errSpy).toHaveBeenCalledWith(
-      "R2 delete failed",
-      "remove",
-      "users/1/images/bags/1-removed.jpg",
-      "remove delete failed",
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "r2_delete_failed", context: "remove", errorMessage: "remove delete failed" }),
     );
   } finally {
     errSpy.mockRestore();

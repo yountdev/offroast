@@ -122,7 +122,15 @@ describe("who gets an email", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     send.mockRejectedValueOnce(Object.assign(new Error("550 <someone@example.com> refused"), { code: "E_X" }));
     await expect(ask(OWNER)).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith("Sign-in email failed", "E_X", "550 <[address]> refused");
+    expect(error).toHaveBeenCalledOnce();
+    const entry = JSON.parse(String(error.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      level: "error",
+      event: "auth.signin_email_failed",
+      worker: "offroast",
+      errorCode: "E_X",
+      errorMessage: "550 <[address]> refused",
+    });
     error.mockRestore();
   });
 
@@ -401,7 +409,9 @@ describe("passkeys", () => {
       const wrongOriginKey = authenticator(rp.rpID, "https://wrong.example.com");
       const regChallenge = (await registrationOptions(db(), OWNER_ID, rp)).challenge;
       expect(await registerPasskey(db(), rp, wrongOriginKey.register(regChallenge), "Mac", OWNER_ID)).toBeNull();
-      expect(warn).toHaveBeenCalledWith("Passkey registration verification failed", expect.stringContaining("origin"));
+      expect(vi.mocked(warn).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({ event: "passkey_registration_verification_failed", errorName: expect.any(String) }),
+      );
 
       warn.mockClear();
       const goodKey = authenticator(rp.rpID, ORIGIN);
@@ -412,7 +422,9 @@ describe("passkeys", () => {
       const badAuth = goodKey.signIn(authChallenge);
       badAuth.response.signature = Buffer.from("invalid-signature").toString("base64url");
       expect(await verifyPasskey(db(), rp, badAuth)).toBeNull();
-      expect(warn).toHaveBeenCalledWith("Passkey authentication verification failed", expect.any(String));
+      expect(vi.mocked(warn).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({ event: "passkey_authentication_verification_failed", errorName: expect.any(String) }),
+      );
     } finally {
       warn.mockRestore();
     }
@@ -511,14 +523,18 @@ describe("Turnstile", () => {
     const fetcher = vi.fn(async () => ({ ok: false, status: 502, json })) as unknown as typeof fetch;
     expect(await passesTurnstile("s", "t", rp, fetcher)).toBe(false);
     expect(json).not.toHaveBeenCalled();
-    expect(console.error).toHaveBeenCalledWith("Turnstile check failed: HTTP", 502);
+    expect(vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "turnstile_check_failed_http", status: 502 }),
+    );
   });
 
   test("logs Turnstile error-codes with error for server/secret issues and warn for client token issues", async () => {
     expect(
       await passesTurnstile("s", "t", rp, answer({ success: false, "error-codes": ["invalid-input-secret"] })),
     ).toBe(false);
-    expect(console.error).toHaveBeenCalledWith("Turnstile check failed", ["invalid-input-secret"]);
+    expect(vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "turnstile_check_failed", codes: ["invalid-input-secret"] }),
+    );
 
     vi.mocked(console.error).mockClear();
     vi.mocked(console.warn).mockClear();
@@ -526,7 +542,9 @@ describe("Turnstile", () => {
     expect(
       await passesTurnstile("s", "t", rp, answer({ success: false, "error-codes": ["timeout-or-duplicate"] })),
     ).toBe(false);
-    expect(console.warn).toHaveBeenCalledWith("Turnstile token rejected", ["timeout-or-duplicate"]);
+    expect(vi.mocked(console.warn).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "turnstile_token_rejected", codes: ["timeout-or-duplicate"] }),
+    );
     expect(console.error).not.toHaveBeenCalled();
   });
 });

@@ -427,7 +427,9 @@ describe("one person can't use up everyone's email", () => {
     expect(thrown).toBe(d1Err);
     expect(thrown).not.toBeInstanceOf(MailLimitError);
     expect(send).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledWith("Failed to uncount email", rollbackErr);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "failed_to_uncount_email", errorMessage: rollbackErr.message }),
+    );
   });
 
   test("post-delivery owner lookup and clearRefused D1 failures are logged without failing sendMail", async () => {
@@ -454,7 +456,12 @@ describe("one person can't use up everyone's email", () => {
       sendMail({ ...env(), DB: ownerFailDb }, MEMBER, operatorEmail("Hi", "Hi"), null, T0),
     ).resolves.toBeUndefined();
     expect(send).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledWith("Failed to look up owner email after delivery", ownerErr);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_look_up_owner_email_after_delivery",
+        errorMessage: ownerErr.message,
+      }),
+    );
 
     error.mockClear();
     const clearErr = new Error("D1_ERROR: clearRefused failed");
@@ -475,7 +482,12 @@ describe("one person can't use up everyone's email", () => {
       sendMail({ ...env(), DB: clearFailDb }, MEMBER, operatorEmail("Hi", "Hi"), null, T0),
     ).resolves.toBeUndefined();
     expect(send).toHaveBeenCalledTimes(2);
-    expect(error).toHaveBeenCalledWith("Failed to clear refused email state after delivery", clearErr);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_clear_refused_email_state_after_delivery",
+        errorMessage: clearErr.message,
+      }),
+    );
   });
 });
 

@@ -255,15 +255,31 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
     expect(nightlyResult.status).toBe("rejected");
     const msg = nightlyResult.status === "rejected" ? String((nightlyResult.reason as Error).message) : "";
     expect(msg).toContain("pruneSessions");
-    expect(msg).toContain("sessions table unavailable");
+    expect(msg).not.toContain("sessions table unavailable");
     expect(msg).toContain("pruneEvents");
-    expect(msg).toContain("events table unavailable");
-    expect(errSpy).toHaveBeenCalledWith(
-      "Nightly maintenance task failed",
-      "pruneSessions",
-      "sessions table unavailable",
+    expect(msg).not.toContain("events table unavailable");
+    const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "error",
+          event: "nightly.task_failed",
+          worker: "offroast",
+          jobId: expect.any(String),
+          task: "pruneSessions",
+          errorMessage: "sessions table unavailable",
+        }),
+        expect.objectContaining({
+          level: "error",
+          event: "nightly.task_failed",
+          worker: "offroast",
+          jobId: expect.any(String),
+          task: "pruneEvents",
+          errorMessage: "events table unavailable",
+        }),
+      ]),
     );
-    expect(errSpy).toHaveBeenCalledWith("Nightly maintenance task failed", "pruneEvents", "events table unavailable");
+    expect(entries[0]?.jobId).toBe(entries[1]?.jobId);
 
     // checkOffsite ran in its own ctx.waitUntil and was not blocked by nightly's failure.
     expect(offsiteResult.status).toBe("fulfilled");
@@ -345,7 +361,7 @@ test("nightly runs all seven cleanup tasks and alerts the operator when writeBac
     expect(nightlyResult.status).toBe("rejected");
     const msg = nightlyResult.status === "rejected" ? String((nightlyResult.reason as Error).message) : "";
     expect(msg).toContain("writeBackup");
-    expect(msg).toContain("R2 backup write failed");
+    expect(msg).not.toContain("R2 backup write failed");
 
     // All 7 cleanup tasks still executed despite writeBackup failing.
     expect(await d1.db.prepare("SELECT count(*) AS n FROM tombstones").first<number>("n")).toBe(0);
