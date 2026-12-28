@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { env, waitUntil } from "cloudflare:workers";
 import { readForm } from "../../../../lib/body";
 import { DbError } from "../../../../lib/db/errors";
-import { beforeWriteStatements, checkBeforeWrite, type WritePreflightResult } from "../../../../lib/limits";
+import { beforeBagWriteStatements, checkBeforeWrite, type WritePreflightResult } from "../../../../lib/limits";
 import { imageBytesUsedQuery, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../../../../lib/scrape-image";
 
 /** Room for the form around the photo. */
@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const userId = locals.session!.userId;
   const [bagResult, modeResult, usesResult, usedResult] = await env.DB.batch([
     env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
-    ...beforeWriteStatements(env.DB, userId),
+    ...beforeBagWriteStatements(env.DB, userId, id),
     imageBytesUsedQuery(env.DB, userId, id),
   ]);
 

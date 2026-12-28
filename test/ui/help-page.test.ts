@@ -146,4 +146,49 @@ describe("help-search", () => {
     await fireEvent.pointerDown(document.body);
     expect(input.value).toBe("zzzqqqnotopic");
   });
+
+  it("shows an error instead of staying stuck on Searching… when the search index fails to load, then retries", async () => {
+    vi.resetModules();
+    let shouldFail = true;
+    vi.doMock("../../src/components/help/search", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/components/help/search")>();
+      return {
+        ...actual,
+        createHelpIndex: () => {
+          if (shouldFail) throw new Error("network error");
+          return actual.createHelpIndex();
+        },
+      };
+    });
+
+    try {
+      const { initHelpSearch: freshInit } = await import("../../src/scripts/help-search");
+      document.body.innerHTML = HELP_SEARCH_HTML;
+      dispose = freshInit();
+
+      const input = screen.getByLabelText<HTMLInputElement>("Search help");
+      const status = screen.getByRole("status");
+
+      await fireEvent.input(input, { target: { value: "freeze" } });
+
+      await waitFor(() => {
+        const region = document.querySelector('[role="search"] [data-search-results]');
+        expect(region?.textContent).toBe("Couldn’t load help search. Try again.");
+      });
+      await waitFor(() => {
+        expect(status.textContent).toBe("Couldn’t load help search. Try again.");
+      });
+
+      shouldFail = false;
+      await fireEvent.input(input, { target: { value: "freezing" } });
+
+      await waitFor(() => {
+        const region = document.querySelector('[role="search"] [data-search-results]');
+        expect(region?.querySelector("ul a")).not.toBeNull();
+      });
+    } finally {
+      vi.doUnmock("../../src/components/help/search");
+      vi.resetModules();
+    }
+  });
 });
