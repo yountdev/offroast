@@ -116,6 +116,7 @@
       lastRoastDate={currentLastRoastDate}
       {draftKey}
       sectionNav
+      dockBottom
       submitLabel="Add bag"
       adding
       cancelHref="/"

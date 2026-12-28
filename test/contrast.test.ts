@@ -41,6 +41,13 @@ function parseToneBars(name: string): { light: string; dark: string } {
   return { light: lightBar.toLowerCase(), dark: darkBar.toLowerCase() };
 }
 
+describe("text contrast (WCAG 1.4.3)", () => {
+  it("meets >= 4.5:1 contrast for dark-mode ink and muted banner copy on dark sunken surfaces", () => {
+    expect(contrastRatio(dark.ink, dark.sunken)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark.muted, dark.sunken)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("non-text contrast (WCAG 1.4.11)", () => {
   it("meets >= 3.2:1 contrast for form field outlines in light and dark modes", () => {
     expect(contrastRatio(light.field, light.surface)).toBeGreaterThanOrEqual(3.2);

@@ -69,6 +69,32 @@ describe("Detail image attachment", () => {
     expect(figure).not.toBeNull();
     expect(figure?.className).toContain("bg-sunken");
     expect(figure?.className).toContain("border-line");
+    expect(figure?.className).toContain("bag-photo-frame");
+    expect(figure?.querySelector("img")?.className).toContain("bag-photo");
+  });
+
+  it("orders rest summary, details, notes, photo, and history on mobile while keeping two-column desktop wrappers", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+
+    const { container } = render(Detail, { props: { data: detailData() } });
+    const grid = container.querySelector(".lg\\:grid-cols-\\[minmax\\(0\\,2fr\\)_minmax\\(0\\,3fr\\)\\]");
+    expect(grid).not.toBeNull();
+    const columns = grid?.querySelectorAll(":scope > div");
+    expect(columns?.length).toBe(2);
+    for (const col of columns ?? []) {
+      expect(col.className).toContain("max-lg:contents");
+    }
+    const restCard = container.querySelector("section.max-lg\\:order-1");
+    const detailsCard = container.querySelector("section.max-lg\\:order-2");
+    const notesWrap = container.querySelector("div.max-lg\\:order-3");
+    const photoFigure = container.querySelector("figure.max-lg\\:order-4");
+    const historyWrap = container.querySelector("div.max-lg\\:order-5");
+    expect(restCard).not.toBeNull();
+    expect(detailsCard?.querySelector("h2")?.textContent).toBe("Details");
+    expect(notesWrap?.querySelector("h2")?.textContent).toBe("Notes");
+    expect(photoFigure).not.toBeNull();
+    expect(historyWrap).not.toBeNull();
   });
 
   it("immediately hides already-cached broken images", () => {

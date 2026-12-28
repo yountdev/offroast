@@ -5,6 +5,7 @@ import OrderPage from "../../src/components/pricing/OrderPage.svelte";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 import RestWindowSettings from "../../src/components/rest/RestWindowSettings.svelte";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
+import SettingsForm from "../../src/components/SettingsForm.svelte";
 import SettingToggles from "../../src/components/SettingToggles.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import type { OrderView } from "../../src/lib/db/pricing";
@@ -239,5 +240,82 @@ describe("Uniform control heights and DESIGN.md tokens", () => {
     const mat = container.querySelector(".rewind-receipt-mat")!;
     expect(mat.classList.contains("rounded-md")).toBe(true);
     expect(mat.classList.contains("rounded-lg")).toBe(false);
+  });
+});
+
+describe("Settings row grid vs stacked layout classes", () => {
+  it("uses non-wrapping .settings-row for switches and numeric fields and renders inline errors as direct children", async () => {
+    const { container: togglesContainer } = render(SettingToggles, {
+      items: [{ key: "coffee_name_enabled", title: "Coffee name", hint: "Adds a Name field.", on: true }],
+    });
+    const toggleRow = togglesContainer.querySelector(".settings-row")!;
+    expect(toggleRow.classList.contains("settings-row-wrap")).toBe(false);
+    const toggleBtn = screen.getByRole<HTMLButtonElement>("switch", { name: "Coffee name" });
+    expect(toggleBtn.classList.contains("h-11")).toBe(true);
+    expect(toggleBtn.classList.contains("w-11")).toBe(true);
+
+    actions.settings = { update: vi.fn().mockResolvedValue({ error: { message: "Couldn’t save." } }) };
+    await fireEvent.click(toggleBtn);
+    const toggleError = await screen.findByText("Couldn’t save.", {
+      selector: '#coffee_name_enabled-error[role="alert"]',
+    });
+    expect(toggleError.parentElement).toBe(toggleRow);
+    expect(toggleError.classList.contains("note-error")).toBe(true);
+
+    const { container: formContainer } = render(SettingsForm, {
+      initial: { weekly_grams: 200, other_threshold: 1 },
+    });
+    const formRows = [...formContainer.querySelectorAll(".settings-row")];
+    expect(formRows).toHaveLength(2);
+    for (const row of formRows) {
+      expect(row.classList.contains("settings-row-wrap")).toBe(false);
+    }
+
+    const gramsInput = screen.getByLabelText(/Grams per week/) as unknown as HTMLInputElement;
+    await fireEvent.input(gramsInput, { target: { value: "0" } });
+    await fireEvent.change(gramsInput);
+    const gramsError = await screen.findByText("Enter a whole number above 0.", {
+      selector: '#weekly_grams-error[role="alert"]',
+    });
+    expect(gramsError.parentElement).toBe(formRows[0]);
+    expect(gramsError.classList.contains("note-error")).toBe(true);
+
+    const { container: restContainer } = render(RestWindowSettings, {
+      initial: { ...DEFAULT_REST_CONFIG, enabled: true },
+      defaults: DEFAULT_REST_CONFIG,
+    });
+    const decafRow = restContainer.querySelector("label[for='decaf-start']")!.closest(".settings-row")!;
+    expect(decafRow.classList.contains("settings-row-wrap")).toBe(false);
+  });
+
+  it("keeps .settings-row-wrap on wide-control rows like Profile time zone and PricesSettings subscriptions", () => {
+    const { container: profileContainer } = render(Profile, { email: "test@example.com", timeZone: "UTC" });
+    const tzRow = profileContainer.querySelector("label[for='time-zone']")!.closest(".settings-row")!;
+    expect(tzRow.classList.contains("settings-row-wrap")).toBe(true);
+
+    render(PricesSettings, {
+      props: {
+        subscriptions: [
+          {
+            id: 1,
+            seller: "SEY",
+            name: null,
+            bags_per_box: 2,
+            price_cents: 4400,
+            shipping_cents: 0,
+            tax_cents: 0,
+            active: true,
+            ended: false,
+            box_cents: 4400,
+            boxes: [],
+          },
+        ],
+        orders: [],
+        sellers: ["SEY"],
+        tracking: true,
+      },
+    });
+    const subRow = screen.getByText("SEY", { selector: ".settings-row-title" }).closest("li")!;
+    expect(subRow.classList.contains("settings-row-wrap")).toBe(true);
   });
 });

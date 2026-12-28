@@ -54,6 +54,8 @@
     draftKey?: string | null;
     /** Renders section cards with a sticky section navigation rail. */
     sectionNav?: boolean;
+    /** Docks the mobile sticky action bar flush to the viewport bottom when TabBar is hidden. */
+    dockBottom?: boolean;
     /** More section cards after the form's own, listed in the section navigation. */
     extraSections?: ExtraSection[];
     footerRight?: Snippet;
@@ -75,6 +77,7 @@
     onDirtyChange,
     draftKey = null,
     sectionNav = false,
+    dockBottom = false,
     extraSections = [],
     footerRight,
     pricing = null,
@@ -957,7 +960,7 @@
               <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
               <span class="sr-only">has an error</span>
             {:else if s.missing}
-              <span class="size-2 shrink-0 rounded-full border-[1.5px] border-current" aria-hidden="true"></span>
+              <span class="text-label font-normal text-muted" aria-hidden="true">Required</span>
               <span class="sr-only">needs a required field</span>
             {:else if s.required}
               <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>
@@ -1647,8 +1650,8 @@
   <div
     data-form-actions
     class={sectionNav
-      ? "sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:-mx-5 max-md:bg-surface/95 max-md:px-5"
-      : "grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur"}
+      ? `sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`
+      : `grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">

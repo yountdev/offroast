@@ -8,7 +8,7 @@
   import { focusElement, restoreFocus } from "../lib/focus";
   import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
-  import { compareFamilies, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
+  import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
   import type { Family } from "../shared/schemas";
   import type { SpendView } from "../lib/db/pricing";
@@ -853,17 +853,16 @@
 
           {:else if slide.id === "flavors"}
             <div>
-              <div
-                class={`mb-6 rounded-md px-5 py-4 ${
-                  report.persona.dominantFamily
-                    ? `tone-${FAMILY_TONE[report.persona.dominantFamily]} bg-tone-bg text-tone-fg`
-                    : "bg-sunken text-ink"
-                }`}
-              >
-                <h2 tabindex="-1" class="m-0 rewind-heading text-current outline-none">
+              <div class="mb-6 border-b border-line pb-5">
+                {#if report.persona.dominantFamily}
+                  <span class={`chip tone-${FAMILY_TONE[report.persona.dominantFamily]} mb-2`}>
+                    {FAMILY_LABEL[report.persona.dominantFamily]}
+                  </span>
+                {/if}
+                <h2 tabindex="-1" class="m-0 rewind-heading text-ink outline-none">
                   {report.persona.title}
                 </h2>
-                <p class="m-0 mt-1.5 font-ui text-base text-current">
+                <p class="m-0 mt-1.5 font-ui text-base text-muted">
                   {report.persona.summary}
                 </p>
               </div>
@@ -909,13 +908,13 @@
                 </div>
 
                 <p class="muted m-0 mt-3 mb-1 font-ui text-label">Bags with at least one note in each family</p>
-                <div role="group" aria-label="Flavor families" class="grid font-ui" onpointerleave={() => (hoveredFamily = null)}>
+                <div role="group" aria-label="Flavor families" class="grid grid-cols-[max-content_1fr] gap-x-3 font-ui" onpointerleave={() => (hoveredFamily = null)}>
                   {#each orderedFlavorFamilies as fam (fam.family)}
                     {const isActive = $derived(activeFamily === fam.family)}
                     {const dim = $derived(activeFamily !== null && !isActive)}
                     <button
                       type="button"
-                      class={`tone-${FAMILY_TONE[fam.family]} grid min-h-10 cursor-pointer grid-cols-[minmax(7rem,9.5rem)_1fr] items-center gap-3 rounded-md border-0 px-1.5 py-1.5 text-left font-ui text-ui text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : "bg-transparent"}`}
+                      class={`tone-${FAMILY_TONE[fam.family]} col-span-2 grid min-h-10 cursor-pointer grid-cols-subgrid items-center rounded-md border-0 px-1.5 py-1.5 text-left font-ui text-ui text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-sunken pointer-coarse:min-h-11 ${isActive ? "bg-sunken" : "bg-transparent"}`}
                       aria-pressed={pinnedFamily === fam.family}
                       onpointerenter={(e) => {
                         if (e.pointerType === "mouse") hoveredFamily = fam.family;
@@ -925,12 +924,14 @@
                       onclick={() => togglePinnedFamily(fam.family)}
                     >
                       <span class="chip justify-self-start">{fam.label}</span>
-                      <span class="flex items-center gap-2.5">
-                        <span
-                          class="rewind-bar-x h-2.5 min-w-[4px] rounded-r-[4px] transition-opacity duration-150 motion-reduce:transition-none"
-                          style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
-                        ></span>
-                        <span class="text-label tabular-nums text-muted">{fam.bags}</span>
+                      <span class="flex min-w-0 items-center gap-2.5">
+                        <span class="block min-w-0 flex-1">
+                          <span
+                            class="rewind-bar-x block h-2.5 min-w-[4px] rounded-r-[4px] transition-opacity duration-150 motion-reduce:transition-none"
+                            style={`width: ${(fam.bags / maxFamilyBags) * 100}%; background: var(--tone-bar); opacity: ${dim ? 0.35 : 1}`}
+                          ></span>
+                        </span>
+                        <span class="min-w-[2ch] shrink-0 text-right text-label tabular-nums text-muted">{fam.bags}</span>
                       </span>
                     </button>
                   {/each}
@@ -1186,8 +1187,7 @@
 
           {:else if slide.id === "keepsake"}
             <div class="font-ui">
-              <h2 tabindex="-1" class="m-0 rewind-heading outline-none">Your {report.year} in coffee</h2>
-              <p class="rewind-mono m-0 mt-1 text-rewind-stat font-bold text-ink">itemized</p>
+              <h2 tabindex="-1" class="m-0 rewind-heading outline-none">Your {report.year} in coffee, itemized</h2>
 
               <div class="mt-7 grid gap-8 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] sm:gap-9">
                 <div class="w-full max-w-[22rem] justify-self-center sm:justify-self-stretch">
@@ -1296,9 +1296,9 @@
                   {#if pace}
                     <dl class="m-0 grid border-t border-line">
                       {#each pace as stat (stat.label)}
-                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-line py-3">
+                        <div class="grid min-h-[4.75rem] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4 gap-y-0.5 border-b border-line py-3">
                           <dt class="col-start-1 row-start-1 text-label text-muted">{stat.label}</dt>
-                          <dd class="col-start-2 row-span-2 row-start-1 m-0 text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
+                          <dd class="col-start-2 row-span-2 row-start-1 m-0 self-center text-rewind-figure leading-none font-bold whitespace-nowrap tabular-nums text-ink">{stat.value}</dd>
                           <dd class="col-start-1 row-start-2 m-0 text-micro text-muted">{stat.note}</dd>
                         </div>
                       {/each}
@@ -1395,7 +1395,6 @@
   .rewind-receipt-muted {
     color: #56514a;
   }
-  .rewind-mono,
   .rewind-receipt-type {
     font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
     line-height: 1.5;

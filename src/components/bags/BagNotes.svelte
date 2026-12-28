@@ -162,7 +162,9 @@
       onkeydown={onEnter}
     />
     {#if error?.at === "new"}<p id="new-note-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
-    <button type="submit" class="btn btn-small btn-quiet justify-self-start" disabled={busy || !draft.trim()}>Save note</button>
+    {#if draft.trim() || error?.at === "new"}
+      <button type="submit" class="btn btn-small btn-quiet justify-self-start" disabled={busy || !draft.trim()}>Save note</button>
+    {/if}
   </form>
 
   {#if notes.length}
