@@ -17,9 +17,7 @@ nonisolated enum BagStatus {
         case .sealed:
             return RestQueue.upNextReason(for: bag)?.text
         case .empty:
-            guard let finished = bag.emptiedOn.flatMap(LocalDate.parse)?.formatted(.dateTime.month().day()) else { return nil }
-            guard let rest = bag.restAtOpen else { return String(localized: "Finished \(finished)") }
-            return String(localized: "Opened at \(days(rest)), finished \(finished)")
+            return nil
         }
     }
 
