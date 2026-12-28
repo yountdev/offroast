@@ -16,7 +16,7 @@ import { checkOffsite } from "./lib/offsite-check";
 import { withPageCache } from "./lib/page-cache";
 import { apnsConfig } from "./lib/push/apns";
 import { sendRestReminders } from "./lib/push/reminders";
-import { serverErrorResponse } from "./lib/server-error";
+import { getRequestId, serverErrorResponse } from "./lib/server-error";
 
 /** Hourly, so everyone gets theirs at 9 AM local time. */
 const REMINDER_CRON = "0 * * * *";
@@ -71,6 +71,7 @@ async function reminders(env: Env, time: Date) {
 
 export default {
   async fetch(request, env, ctx) {
+    const requestId = getRequestId(request);
     try {
       const url = new URL(request.url);
       if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
@@ -81,7 +82,7 @@ export default {
         withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
       );
     } catch (error) {
-      return serverErrorResponse(request, error);
+      return serverErrorResponse(request, error, "", { requestId });
     }
   },
   async scheduled(controller, env, ctx) {

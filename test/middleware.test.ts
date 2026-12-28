@@ -364,6 +364,7 @@ describe("server error boundary", () => {
     prepare.mockReturnValue({
       bind: () => ({
         first: async () => ({
+          user_id: 1,
           method: "passkey",
           created_at: new Date().toISOString(),
           expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
@@ -392,7 +393,12 @@ describe("server error boundary", () => {
       expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(res.headers.get("X-Frame-Options")).toBe("DENY");
       expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(res.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+      expect(res.headers.get("Permissions-Policy")).toBe(
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+      );
       expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      expect(res.headers.get("X-Request-Id")).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
 
       const html = await res.text();
       expect(html).toContain("Something went wrong");
@@ -403,7 +409,18 @@ describe("server error boundary", () => {
       expect(html).toContain('href="/demo">Try the demo</a>');
       expect(html).toMatch(/Reference: OR-[A-Z0-9]{4}/);
       expect(html).not.toContain("SQLITE_IOERR");
-      expect(errSpy).toHaveBeenCalledWith("Server error", expect.stringMatching(/^OR-[A-Z0-9]{4}$/), "GET", "Error");
+
+      const logged = JSON.parse(errSpy.mock.calls[0][0] as string) as Record<string, unknown>;
+      expect(logged).toMatchObject({
+        level: "error",
+        event: "server_error",
+        requestId: res.headers.get("X-Request-Id"),
+        referenceId: expect.stringMatching(/^OR-[A-Z0-9]{4}$/),
+        method: "GET",
+        pathname: "/all",
+        errName: "Error",
+        userHash: "anon",
+      });
     } finally {
       errSpy.mockRestore();
       vi.unstubAllEnvs();
@@ -417,7 +434,7 @@ describe("server error boundary", () => {
     try {
       const context = createContext({
         request: new Request("https://offroast.example/all", {
-          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+          headers: { Cookie: SESSION_COOKIE + "=session-token", "X-Request-Id": "mw-req-42" },
         }),
         defaultLocale: "",
       });
@@ -429,6 +446,16 @@ describe("server error boundary", () => {
       expect(res.status).toBe(500);
       expect(res.headers.get("Cache-Control")).toBe("no-store");
       expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      expect(res.headers.get("X-Request-Id")).toBe("mw-req-42");
+      const logged = JSON.parse(errSpy.mock.calls[0][0] as string) as Record<string, unknown>;
+      expect(logged).toMatchObject({
+        event: "server_error",
+        requestId: "mw-req-42",
+        method: "GET",
+        pathname: "/all",
+        errName: "Error",
+        userHash: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
+      });
       const html = await res.text();
       expect(html).toContain("Something went wrong");
       expect(html).not.toContain("secret column");

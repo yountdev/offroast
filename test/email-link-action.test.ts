@@ -265,3 +265,78 @@ test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async ()
     vi.unstubAllGlobals();
   }
 });
+
+test("handleEmailLinkPage returns 400 for malformed multipart payloads and 413 for oversized payloads", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  try {
+    const malformedAstro = {
+      ...makeCtx("browser-bad"),
+      url: new URL("https://coffee.example.com/login/email"),
+      request: new Request("https://coffee.example.com/login/email", {
+        method: "POST",
+        body: "broken multipart",
+        headers: { "Content-Type": "multipart/form-data; boundary=broken" },
+      }),
+      locals: {},
+      redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+    };
+    const malformedResult = await handleEmailLinkPage(malformedAstro as never, false);
+    expect("response" in malformedResult && malformedResult.response.status).toBe(400);
+
+    const oversizedAstro = {
+      ...makeCtx("browser-big"),
+      url: new URL("https://coffee.example.com/login/email"),
+      request: new Request("https://coffee.example.com/login/email", {
+        method: "POST",
+        body: "x".repeat(20 * 1024),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      }),
+      locals: {},
+      redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+    };
+    const oversizedResult = await handleEmailLinkPage(oversizedAstro as never, false);
+    expect("response" in oversizedResult && oversizedResult.response.status).toBe(413);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("requestEmailLink maps only DbError from whenEmailWorks to SERVICE_UNAVAILABLE and does not leak raw D1 errors", async () => {
+  const saved = { ...env };
+  const { handler } = server.auth.requestEmailLink as unknown as Handler<object, { sent: boolean }>;
+  Object.assign(env, {
+    ORIGIN: "http://localhost:4321",
+    RP_ID: "localhost",
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  try {
+    // When email is paused (DbError), it maps to SERVICE_UNAVAILABLE.
+    await d1.db
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (0, 'email_paused_until', '2099-01-01T00:00:00.000Z')",
+      )
+      .run();
+    const pausedErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
+    expect(pausedErr).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: expect.stringContaining("sent all the emails"),
+    });
+
+    // When D1 throws a raw error, it is NOT mapped to ActionError(SERVICE_UNAVAILABLE) leaking err.message.
+    const rawD1Error = new Error("D1_ERROR: SQLITE_CORRUPT internal table details");
+    env.DB = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw rawD1Error;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    const rawErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
+    expect(rawErr).toBe(rawD1Error);
+    expect(rawErr.code).toBeUndefined();
+  } finally {
+    Object.assign(env, saved);
+  }
+});

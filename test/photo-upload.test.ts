@@ -106,6 +106,17 @@ test("stops reading an endless upload", async () => {
   expect(sent).toBeLessThan(10 * MB);
 });
 
+test("returns 400 for a malformed multipart payload", async () => {
+  const request = new Request("https://coffee.example.com/api/bags/1/image", {
+    method: "POST",
+    body: "not valid multipart data",
+    headers: { "Content-Type": "multipart/form-data; boundary=missing-boundary" },
+  });
+  const res = await send(request);
+  expect(res.status).toBe(400);
+  expect(put).not.toHaveBeenCalled();
+});
+
 test("batches preflight D1 queries into one 4-statement batch and skips duplicate quota query", async () => {
   const res = await send(photo(1024));
   expect(res.status).toBe(200);

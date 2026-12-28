@@ -2,8 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateErrorReference, serverErrorResponse } from "../src/lib/server-error";
 import worker from "../src/worker";
 
-const { handle } = vi.hoisted(() => ({ handle: vi.fn() }));
+const { handle, withPageCacheSpy } = vi.hoisted(() => ({ handle: vi.fn(), withPageCacheSpy: vi.fn() }));
 vi.mock("@astrojs/cloudflare/handler", () => ({ handle }));
+vi.mock("../src/lib/page-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/page-cache")>();
+  return {
+    ...actual,
+    withPageCache: (...args: Parameters<typeof actual.withPageCache>) =>
+      withPageCacheSpy.getMockImplementation() ? withPageCacheSpy(...args) : actual.withPageCache(...args),
+  };
+});
 vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
 const STRICT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'";
@@ -26,7 +34,17 @@ function expectSecurityHeaders(res: Response) {
   expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(res.headers.get("X-Frame-Options")).toBe("DENY");
   expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(res.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+  expect(res.headers.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+  expect(res.headers.get("X-Request-Id")).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
+}
+
+function parseLoggedError(errSpy: ReturnType<typeof vi.spyOn>, index = 0) {
+  expect(errSpy).toHaveBeenCalled();
+  const raw = errSpy.mock.calls[index]?.[0];
+  expect(typeof raw).toBe("string");
+  return JSON.parse(raw as string) as Record<string, unknown>;
 }
 
 describe("serverErrorResponse", () => {
@@ -47,11 +65,12 @@ describe("serverErrorResponse", () => {
   });
 
   it("returns branded zero-dependency HTML for web routes without leaking internals", async () => {
-    const secret = new Error("D1_ERROR: no such table: bags_secret_sql");
+    const secret = new Error("D1_ERROR: no such table: bags_secret_sql for alice@example.com");
     const res = serverErrorResponse(new Request("https://offroast.example/all?view=open&q=<script>"), secret);
     expectSecurityHeaders(res);
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
 
+    const requestId = res.headers.get("X-Request-Id")!;
     const html = await res.text();
     expect(html).toContain("<title>Something went wrong / Off Roast</title>");
     expect(html).toContain("<h1>Something went wrong</h1>");
@@ -69,14 +88,48 @@ describe("serverErrorResponse", () => {
     expect(html).toContain('<a href="/privacy">Privacy</a>');
     expect(html).toContain('<a href="/terms">Terms</a>');
     expect(html).toContain("<svg viewBox=");
+    expect(html).toContain(`Request ID: ${requestId}`);
     expect(html).not.toContain("<script");
     expect(html).not.toContain('rel="stylesheet"');
     expect(html).not.toContain("D1_ERROR");
     expect(html).not.toContain("bags_secret_sql");
+    expect(html).not.toContain("alice@example.com");
 
     const refMatch = /Reference: (OR-[A-Z0-9]{4})/.exec(html);
     expect(refMatch).not.toBeNull();
-    expect(errSpy).toHaveBeenCalledWith("Server error", refMatch![1], "GET", "Error");
+
+    const logged = parseLoggedError(errSpy);
+    expect(logged).toMatchObject({
+      level: "error",
+      event: "server_error",
+      requestId,
+      referenceId: refMatch![1],
+      method: "GET",
+      pathname: "/all",
+      errName: "Error",
+      errMessage: "D1_ERROR: no such table: bags_secret_sql for [redacted-email]",
+      userHash: "anon",
+    });
+    expect(typeof logged.stack).toBe("string");
+    expect(logged.stack).not.toContain("alice@example.com");
+  });
+
+  it("reuses a valid incoming X-Request-Id and rejects unsafe header values", async () => {
+    const reused = serverErrorResponse(
+      new Request("https://offroast.example/all", { headers: { "X-Request-Id": "req-abc_123.4" } }),
+      new Error("boom"),
+    );
+    expect(reused.headers.get("X-Request-Id")).toBe("req-abc_123.4");
+    expect(parseLoggedError(errSpy, 0).requestId).toBe("req-abc_123.4");
+    expect(await reused.text()).toContain("Request ID: req-abc_123.4");
+
+    const sanitized = serverErrorResponse(
+      new Request("https://offroast.example/all", { headers: { "X-Request-Id": "<script>alert(1)</script>" } }),
+      new Error("boom"),
+    );
+    const generatedId = sanitized.headers.get("X-Request-Id")!;
+    expect(generatedId).not.toContain("<script>");
+    expect(generatedId).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
   });
 
   it("uses an empty same-document retry href when the request path is /500", async () => {
@@ -101,7 +154,15 @@ describe("serverErrorResponse", () => {
       status: 500,
     });
     expect(JSON.stringify(body)).not.toContain("SQLITE_BUSY");
-    expect(errSpy).toHaveBeenCalledWith("Server error", expect.stringMatching(/^OR-[A-Z0-9]{4}$/), "POST", "Error");
+    expect(parseLoggedError(errSpy)).toMatchObject({
+      level: "error",
+      event: "server_error",
+      requestId: res.headers.get("X-Request-Id"),
+      referenceId: expect.stringMatching(/^OR-[A-Z0-9]{4}$/),
+      method: "POST",
+      pathname: "/_actions/bags.create/",
+      errName: "Error",
+    });
   });
 
   it("returns structured error JSON for /api/* routes", async () => {
@@ -125,6 +186,7 @@ describe("worker fetch outer error boundary", () => {
 
   beforeEach(() => {
     handle.mockReset();
+    withPageCacheSpy.mockReset();
     errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -132,15 +194,47 @@ describe("worker fetch outer error boundary", () => {
     errSpy.mockRestore();
   });
 
-  it("returns branded 500 HTML when handle() throws on a web route without live bindings", async () => {
-    handle.mockRejectedValueOnce(new Error("Adapter crashed: D1 unavailable"));
+  it("returns branded 500 HTML with X-Request-Id and security headers when withPageCache() throws", async () => {
+    withPageCacheSpy.mockRejectedValueOnce(new Error("Cache API crashed"));
     const res = (await worker.fetch(
-      new Request("https://offroast.example/all") as never,
+      new Request("https://offroast.example/", { headers: { "X-Request-Id": "cache-req-7" } }) as never,
       untouched({ MAINTENANCE: "0" }),
       ctx,
     )) as Response;
 
     expectSecurityHeaders(res);
+    expect(res.headers.get("X-Request-Id")).toBe("cache-req-7");
+    expect(handle).not.toHaveBeenCalled();
+    expect(parseLoggedError(errSpy)).toMatchObject({
+      event: "server_error",
+      requestId: "cache-req-7",
+      method: "GET",
+      pathname: "/",
+      errName: "Error",
+      errMessage: "Cache API crashed",
+    });
+    const html = await res.text();
+    expect(html).toContain("Something went wrong");
+    expect(html).not.toContain("Cache API crashed");
+  });
+
+  it("returns branded 500 HTML when handle() throws on a web route without live bindings", async () => {
+    handle.mockRejectedValueOnce(new Error("Adapter crashed: D1 unavailable"));
+    const res = (await worker.fetch(
+      new Request("https://offroast.example/all", { headers: { "X-Request-Id": "worker-req-1" } }) as never,
+      untouched({ MAINTENANCE: "0" }),
+      ctx,
+    )) as Response;
+
+    expectSecurityHeaders(res);
+    expect(res.headers.get("X-Request-Id")).toBe("worker-req-1");
+    expect(parseLoggedError(errSpy)).toMatchObject({
+      event: "server_error",
+      requestId: "worker-req-1",
+      method: "GET",
+      pathname: "/all",
+      errName: "Error",
+    });
     const html = await res.text();
     expect(html).toContain("Something went wrong");
     expect(html).toContain("Your coffee log is safe");
