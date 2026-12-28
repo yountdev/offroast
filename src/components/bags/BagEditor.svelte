@@ -212,8 +212,8 @@
   const showEmptied = $derived(bag.state === "empty");
   const openedDetail = $derived(
     [
-      bag.rest_at_open !== null && `${plural(bag.rest_at_open, "day")} rested when opened`,
-      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")} so far`,
+      bag.rest_at_open !== null && `rested ${plural(bag.rest_at_open, "day")}`,
+      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")}`,
     ]
       .filter((part): part is string => Boolean(part))
       .map((part, i) => (i === 0 ? part[0].toUpperCase() + part.slice(1) : part)),
