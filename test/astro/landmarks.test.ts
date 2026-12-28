@@ -180,3 +180,15 @@ test("404 page renders PublicShell chrome with HTTP 404, recovery links, and zer
   expect(previewHtml).toContain("PR #294");
   prepareSpy.mockRestore();
 });
+test("account-deleted page renders inside AuthShell with no toast host", async () => {
+  const html = await renderAstro("../../src/pages/account-deleted.astro", {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/account-deleted"),
+  });
+  expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+  expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+  expect(html).toContain("Account deletion");
+  expect(html).toContain("Back to Off Roast");
+  expect(html).toContain("Sign in to keep your account");
+  expect(html).not.toContain("data-toast-host");
+});
