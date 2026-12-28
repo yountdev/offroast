@@ -63,6 +63,9 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     let restAtOpen: Int?
     /// Where the bag is in its rest window. Nil when rest windows are off or the roast date is unknown.
     let rest: RestStatus?
+    var createdAt: String? = nil
+    var orderId: Int? = nil
+    var itemCents: Int? = nil
 
     /// Mirrors the web app: the name, else what identifies the coffee.
     var title: String {

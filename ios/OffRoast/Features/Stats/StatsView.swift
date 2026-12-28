@@ -66,6 +66,7 @@ struct StatsView: View {
         .navigationDestination(for: StatsRoute.self) { destination($0) }
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
+        .offersRewind()
         .refreshable {
             do throws(APIError) {
                 try await store.sync(using: session.client)

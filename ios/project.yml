@@ -54,6 +54,7 @@ targets:
       properties:
         APIBaseURL: $(API_BASE_URL)
         NSCameraUsageDescription: Take a photo of a bag so you can recognize it in your list.
+        NSPhotoLibraryAddUsageDescription: Save your Rewind receipt to your photos.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [fetch]
