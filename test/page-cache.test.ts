@@ -147,41 +147,68 @@ test("warm public page hits make zero D1 queries across routes", async () => {
   expect(prepare).toHaveBeenCalledTimes(0);
 });
 
-test("when the database is down, pages use the closed copy and never save one", async () => {
-  mode = "down";
-  expect((await visits("/help")).renders).toBe(2);
-  expect(store.size).toBe(0);
-  mode = "closed";
-  await visits("/help");
-  mode = "down";
-  vi.advanceTimersByTime(60_000);
-  expect((await visits("/help")).renders).toBe(0);
-  expect([...store.keys()].some((url) => url.includes("/__page-cache/mode"))).toBe(false);
+test("when the database is down, pages use the closed copy, log the error, and never save one", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    mode = "down";
+    expect((await visits("/help")).renders).toBe(2);
+    expect(store.size).toBe(0);
+    expect(error).toHaveBeenCalledWith("Page cache signupMode lookup failed", expect.any(Error));
+    mode = "closed";
+    await visits("/help");
+    mode = "down";
+    vi.advanceTimersByTime(60_000);
+    expect((await visits("/help")).renders).toBe(0);
+    expect([...store.keys()].some((url) => url.includes("/__page-cache/mode"))).toBe(false);
+  } finally {
+    error.mockRestore();
+  }
 });
 
-test("falls back to D1 when caches.default throws on match or put", async () => {
-  vi.stubGlobal("caches", {
-    default: {
-      match: async () => {
-        throw new Error("match failed");
+test("falls back to D1 and logs when caches.default throws on match or put", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    vi.stubGlobal("caches", {
+      default: {
+        match: async () => {
+          throw new Error("match failed");
+        },
+        put: async () => {
+          throw new Error("put failed");
+        },
       },
-      put: async () => {
-        throw new Error("put failed");
-      },
-    },
-  });
-  mode = "open";
-  const request = new Request("https://a.example/help");
-  const waits: Promise<unknown>[] = [];
-  const res = await withPageCache(
-    request,
-    env(),
-    { waitUntil: (p) => void waits.push(p) },
-    async () => new Response(await pageMode(request, env().DB)),
-  );
-  await Promise.all(waits);
-  expect(await res.text()).toBe("open");
-  expect(prepare).toHaveBeenCalledTimes(1);
+    });
+    mode = "open";
+    const request = new Request("https://a.example/help");
+    const waits: Promise<unknown>[] = [];
+    const res = await withPageCache(
+      request,
+      env(),
+      { waitUntil: (p) => void waits.push(p) },
+      async () => new Response(await pageMode(request, env().DB)),
+    );
+    await Promise.all(waits);
+    expect(await res.text()).toBe("open");
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith("Page cache mode lookup failed", expect.any(Error));
+    expect(error).toHaveBeenCalledWith("Page cache mode write failed", expect.any(Error));
+    expect(error).toHaveBeenCalledWith("Page cache lookup failed", expect.any(Error));
+    expect(error).toHaveBeenCalledWith("Page cache write failed", expect.any(Error));
+  } finally {
+    error.mockRestore();
+  }
+});
+
+test("pageMode falls back to closed and logs when signupMode fails", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    mode = "down";
+    const request = new Request("https://a.example/help");
+    expect(await pageMode(request, env().DB)).toBe("closed");
+    expect(error).toHaveBeenCalledWith("Signup mode lookup failed, falling back to closed", expect.any(Error));
+  } finally {
+    error.mockRestore();
+  }
 });
 
 test("ignores an invalid cached mode value and refreshes from D1", async () => {

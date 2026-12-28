@@ -298,8 +298,7 @@ async function fill(userId: number) {
     );
   const [bag, gone] = [await make("Kept"), await make("Gone")];
   for (const { id } of [bag, gone]) {
-    const bytes = new Uint8Array(9).fill(id);
-    bytes.set([0xff, 0xd8, 0xff]);
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, id, 0xff, 0xd9]);
     expect(await storeBagImageBytes(d1.bucket, db(), userId, id, bytes.buffer, "image/jpeg", null)).toMatchObject({
       ok: true,
     });

@@ -2,6 +2,7 @@ import type { AstroCookies } from "astro";
 import { siteOrigin, type RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { DAY, HOUR, MINUTE, iso } from "./time";
+import { DbError } from "../db/errors";
 import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
 import { claimSignupEmail, clearRefused, countMemberEmail, stillRefused, uncountEmail } from "../email-quota";
@@ -228,6 +229,9 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
 /** One of the app's own limits held an email back. */
 export class MailLimitError extends Error {}
 
+/** Replaces email addresses in error messages before writing them to worker logs. */
+export const redactEmail = (value: string) => value.replace(/[^\s<>]+@[^\s<>]+/g, "[address]");
+
 /**
  * Counts every email to members, so a bug or abuse can't run through the quota.
  * `share` is how much of the limits can be used up before this email is refused, or null for all of them.
@@ -248,16 +252,28 @@ export async function sendMail(
   try {
     await beforeEmail(env.DB, share, now);
   } catch (err) {
-    if (window) await uncountEmail(env.DB, window);
-    throw new MailLimitError((err as Error).message);
+    if (window) {
+      await uncountEmail(env.DB, window).catch((rollbackErr) => {
+        console.error("Failed to uncount email", rollbackErr);
+      });
+    }
+    if (err instanceof DbError && err.code === "TOO_MANY_REQUESTS") throw new MailLimitError(err.message);
+    throw err;
   }
   await deliver(env, to, message, window ?? null, now);
   // The owner's address can be verified with Cloudflare, and emails to those don't use the quota.
   const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?")
     .bind(OWNER_ID)
     .first<string>("email")
-    .catch(() => to);
-  if (to !== owner) await clearRefused(env.DB).catch(() => {});
+    .catch((err) => {
+      console.error("Failed to look up owner email after delivery", err);
+      return to;
+    });
+  if (to !== owner) {
+    await clearRefused(env.DB).catch((err) => {
+      console.error("Failed to clear refused email state after delivery", err);
+    });
+  }
 }
 
 /** Run it after issuing the token, which is what counts the email. */
@@ -364,6 +380,6 @@ export async function emailSignIn(
     }
   } catch (err) {
     const { code, message } = (err ?? {}) as { code?: string; message?: string };
-    console.error("Sign-in email failed", code, message?.replace(/[^\s<>]+@[^\s<>]+/g, "[address]"));
+    console.error("Sign-in email failed", code, message ? redactEmail(message) : undefined);
   }
 }

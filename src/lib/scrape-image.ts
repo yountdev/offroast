@@ -261,6 +261,12 @@ export async function storeBagImageBytes(
     return { ok: false, reason: "Image contents don't match its declared type." };
   }
   const bytes = stripPhotoMetadata(original, rawType);
+  if (!bytes) {
+    return {
+      ok: false,
+      reason: "Couldn't read that photo's metadata. Upload a valid JPEG, PNG, or WebP photo.",
+    };
+  }
   const usedBytes = options?.usedBytes ?? (await imageBytesUsedQuery(db, userId, bagId).first<{ n: number }>())!.n;
   if (usedBytes + bytes.byteLength > LIMITS.imageBytes)
     return { ok: false, reason: "You've used all your photo storage. Remove a few photos first." };

@@ -47,7 +47,11 @@ export const setPageMode = (request: Request, mode: SignupMode) => void pageMode
 
 /** Public pages should load even when the database doesn't. */
 export const pageMode = async (request: Request, db: D1Database): Promise<SignupMode> =>
-  pageModes.get(request) ?? (await signupMode(db).catch(() => "closed" as const));
+  pageModes.get(request) ??
+  (await signupMode(db).catch((err) => {
+    console.error("Signup mode lookup failed, falling back to closed", err);
+    return "closed" as const;
+  }));
 
 export const findUserByEmail = (db: D1Database, email: string) =>
   db

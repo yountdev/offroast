@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { LOGIN_COOKIE, issueLoginToken } from "../src/lib/auth/email-link";
 import { handleEmailLinkPage } from "../src/lib/auth/email-link-page";
+import { LIMITS } from "../src/lib/limits";
 import { localD1 } from "./helpers/d1";
 
 const env = vi.hoisted(
@@ -263,5 +264,84 @@ test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async ()
   } finally {
     env.VERIFY_LIMITER = originalLimiter;
     vi.unstubAllGlobals();
+  }
+});
+
+test("sendConfirmCode returns TOO_MANY_REQUESTS when hourly email limit is hit", async () => {
+  const saved = { ...env };
+  const send = vi.fn(async () => ({}));
+  Object.assign(env, {
+    ORIGIN: "https://coffee.example.com",
+    RP_ID: "coffee.example.com",
+    MAIL_FROM: "coffee@example.com",
+    EMAIL: { send },
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  try {
+    const hourKey = `email:0:${new Date().toISOString().slice(0, 13)}`;
+    await d1.db
+      .prepare(
+        "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(hourKey, LIMITS.emailsPerHour)
+      .run();
+
+    const { handler } = server.auth.sendConfirmCode as unknown as Handler<undefined, { email: string }>;
+    const err = await handler(undefined, {
+      ...makeCtx("browser-confirm-limit"),
+      locals: { session: { userId: 1, idHash: "s1", method: "passkey", recent: true } },
+    }).catch((e) => e);
+
+    expect(err).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    await d1.db.prepare("DELETE FROM usage_counters").run();
+    Object.assign(env, saved);
+  }
+});
+
+test("sendConfirmCode logs redacted errors and returns SERVICE_UNAVAILABLE on non-limit failures", async () => {
+  const saved = { ...env };
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const realDb = d1.db;
+  const failingDb = {
+    prepare: (sql: string) => {
+      if (sql.includes("usage_counters")) {
+        return {
+          bind: () => ({
+            first: async () => {
+              throw Object.assign(new Error("D1 unavailable for owner@example.com"), { code: "D1_ERR" });
+            },
+          }),
+        };
+      }
+      return realDb.prepare(sql);
+    },
+    batch: (stmts: D1PreparedStatement[]) => realDb.batch(stmts),
+  } as unknown as D1Database;
+
+  Object.assign(env, {
+    DB: failingDb,
+    ORIGIN: "https://coffee.example.com",
+    RP_ID: "coffee.example.com",
+    MAIL_FROM: "coffee@example.com",
+    EMAIL: { send: vi.fn(async () => ({})) },
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  try {
+    const { handler } = server.auth.sendConfirmCode as unknown as Handler<undefined, { email: string }>;
+    const err = await handler(undefined, {
+      ...makeCtx("browser-confirm-d1"),
+      locals: { session: { userId: 1, idHash: "s1", method: "passkey", recent: true } },
+    }).catch((e) => e);
+
+    expect(err).toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(errorSpy).toHaveBeenCalledWith("Confirm code email failed", "D1_ERR", "D1 unavailable for [address]");
+    for (const call of errorSpy.mock.calls) {
+      expect(JSON.stringify(call)).not.toContain("owner@example.com");
+    }
+  } finally {
+    errorSpy.mockRestore();
+    Object.assign(env, saved);
   }
 });
