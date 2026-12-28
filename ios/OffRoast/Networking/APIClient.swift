@@ -189,6 +189,11 @@ extension APIClient {
         try await send(.delete, "freezes/\(id)", as: Bag.self)
     }
 
+    func editFreeze(_ id: Freeze.ID, startedOn: String, endedOn: String?) async throws(APIError) -> Bag {
+        nonisolated struct Body: Encodable, Sendable { let startedOn: String; let endedOn: String? }
+        return try await send(.patch, "freezes/\(id)", body: Body(startedOn: startedOn, endedOn: endedOn))
+    }
+
     func perform(_ action: BagAction, on id: Bag.ID) async throws(APIError) -> Bag? {
         nonisolated struct NoBody: Encodable, Sendable {}
         switch action {

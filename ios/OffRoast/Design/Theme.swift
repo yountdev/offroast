@@ -33,7 +33,7 @@ extension Tag {
         case "green": .green
         case "purple": .purple
         case "brown": .brown
-        case "sweet": .gray
+        case "sweet": .teal
         default: nil
         }
         return color.map(Tone.init)

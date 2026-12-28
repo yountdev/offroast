@@ -26,6 +26,9 @@ nonisolated struct Freeze: Codable, Hashable, Identifiable, Sendable {
     let id: Int
     let startedOn: String
     let endedOn: String?
+    /// Optional so bags cached before the app read these still decode.
+    var stateBefore: BagState? = nil
+    var mode: String? = nil
 }
 
 /// A bag as `/bags` returns it. New fields can appear at any time, so everything not always sent is optional.

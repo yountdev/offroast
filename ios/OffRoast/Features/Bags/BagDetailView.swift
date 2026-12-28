@@ -54,6 +54,8 @@ struct BagDetailView: View {
 
                 details
 
+                BagHistorySection(bag: bag)
+
                 NotesSection(bag: bag, notes: $notes)
             }
             .warmRows()
@@ -66,6 +68,8 @@ struct BagDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
+        // Back already leaves this page, and the minimized tab button covered the details.
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit") { isEditing = true }
@@ -93,7 +97,7 @@ struct BagDetailView: View {
     private var header: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         return layout {
             PhotoButton(bag: bag, error: $photoError)
             VStack(alignment: .leading, spacing: 4) {
