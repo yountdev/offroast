@@ -54,7 +54,7 @@ enum Typeface: String, CaseIterable, Identifiable {
             bar.titleTextAttributes = [.font: Self.uiFont(.headline, weight: .semibold)]
             for state in states {
                 buttons.setTitleTextAttributes([.font: Self.fixedFont(17, weight: .medium)], for: state)
-                tabs.setTitleTextAttributes([.font: Self.fixedFont(10, weight: .semibold)], for: state)
+                tabs.setTitleTextAttributes([.font: Self.fixedFont(10, weight: .medium)], for: state)
                 segments.setTitleTextAttributes([.font: Self.fixedFont(13, weight: .medium)], for: state)
             }
             search.font = Self.uiFont(.body, weight: .regular)
@@ -66,7 +66,7 @@ enum Typeface: String, CaseIterable, Identifiable {
     private func styleTabBar() {
         let appearance = UITabBarAppearance()
         if self == .brand {
-            let font = Self.fixedFont(10, weight: .semibold)
+            let font = Self.fixedFont(10, weight: .medium)
             for items in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
                 items.normal.titleTextAttributes = [.font: font]
                 items.selected.titleTextAttributes = [.font: font]

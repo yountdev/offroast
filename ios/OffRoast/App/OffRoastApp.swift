@@ -23,7 +23,6 @@ struct OffRoastApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .brandFont(.body)
                 .environment(session)
                 .environment(bags)
                 .environment(connectivity)
@@ -73,8 +72,9 @@ struct RootView: View {
         .preferredColorScheme(appearance.colorScheme)
         .environment(\.accent, accent)
         .tint(accent.tint)
-        .environment(\.typeface, typeface)
+        // The font goes inside the choice it reads.
         .brandFont(.body)
+        .environment(\.typeface, typeface)
         .task { await connectivity.monitor() }
         .onChange(of: connectivity.isConnected) { _, connected in
             if connected, bags.isOffline { sync() }
