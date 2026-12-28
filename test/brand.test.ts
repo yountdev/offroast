@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FAVICON } from "../src/shared/brand";
+import { FAVICON, TOUCH_ICON } from "../src/shared/brand";
 
 interface ManifestIcon {
   src: string;
@@ -54,12 +54,17 @@ describe("logo files", () => {
 
   it("uses one version for the logo URLs and the manifest", () => {
     const version = FAVICON.slice(FAVICON.indexOf("?"));
+    const versionPattern = new RegExp(`${version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
     const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8")) as WebManifest;
     const allIcons = [...(manifest.icons ?? []), ...(manifest.shortcuts ?? []).flatMap((s) => s.icons ?? [])];
 
+    expect(TOUCH_ICON).toMatch(versionPattern);
+    expect(existsSync(`public${TOUCH_ICON.split("?")[0]}`)).toBe(true);
+    expect(readPngDimensions(`public${TOUCH_ICON.split("?")[0]}`)).toEqual({ width: 180, height: 180 });
+
     expect(allIcons.length).toBeGreaterThan(0);
     for (const icon of allIcons) {
-      expect(icon.src).toMatch(new RegExp(`${version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+      expect(icon.src).toMatch(versionPattern);
     }
   });
 });

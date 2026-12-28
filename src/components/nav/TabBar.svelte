@@ -21,7 +21,7 @@
 <nav
   aria-label="Main"
   data-tabbar
-  class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] font-ui backdrop-blur md:hidden"
+  class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] font-ui backdrop-blur md:hidden"
 >
   <div class="mx-auto grid max-w-[32rem] grid-cols-5">
     {#each TABS.slice(0, 2) as t}{@render tabLink(t)}{/each}
