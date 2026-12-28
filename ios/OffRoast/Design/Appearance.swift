@@ -35,6 +35,8 @@ extension View {
     /// The system's grouped background behind a List or Form.
     func warmBackground() -> some View {
         scrollContentBackground(.hidden)
+            // Room for the last row to clear the floating tab bar.
+            .contentMargins(.bottom, 32, for: .scrollContent)
             .labeledContentStyle(WarmValueStyle())
             .background(Color.canvas)
     }
