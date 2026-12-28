@@ -54,7 +54,6 @@ Parity with the website comes first.
 - Settings: account actions, price tracking (optional).
 - Lists: group tasting notes by family, per-roaster published rest times.
 - Data export screen. `GET /api/v1/export` is on `main` but needs a deploy.
-- View a bag photo full size.
 - Name the roaster with the bag in messages that don't show it separately, such as undo banners.
 - Note editor: live formatting and list continuation.
 - Explain the Up Next pick, clearer Put Back wording, show why a note failed to save, search across tabs.
