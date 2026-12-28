@@ -93,7 +93,7 @@
         action,
         today,
         prevState: bag.state,
-        bagName: title,
+        bagName: fullTitle,
         doses,
         opened_on: bag.opened_on,
         emptied_on: bag.emptied_on,
@@ -311,7 +311,7 @@
           popovertarget={menuId}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          aria-label={`Actions for ${title}`}
+          aria-label={`Actions for ${fullTitle}`}
           disabled={busy}
         >
           <Icon name="dots-three" size={20} />
