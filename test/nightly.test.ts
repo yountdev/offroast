@@ -268,12 +268,28 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
     expect(msg).toContain("sessions table unavailable");
     expect(msg).toContain("pruneEvents");
     expect(msg).toContain("events table unavailable");
-    expect(errSpy).toHaveBeenCalledWith(
-      "Nightly maintenance task failed",
-      "pruneSessions",
-      "sessions table unavailable",
+    const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "error",
+          event: "nightly.task_failed",
+          worker: "offroast",
+          jobId: expect.any(String),
+          task: "pruneSessions",
+          errorMessage: "sessions table unavailable",
+        }),
+        expect.objectContaining({
+          level: "error",
+          event: "nightly.task_failed",
+          worker: "offroast",
+          jobId: expect.any(String),
+          task: "pruneEvents",
+          errorMessage: "events table unavailable",
+        }),
+      ]),
     );
-    expect(errSpy).toHaveBeenCalledWith("Nightly maintenance task failed", "pruneEvents", "events table unavailable");
+    expect(entries[0]?.jobId).toBe(entries[1]?.jobId);
 
     // checkOffsite ran in its own ctx.waitUntil and was not blocked by nightly's failure.
     expect(offsiteResult.status).toBe("fulfilled");

@@ -403,7 +403,19 @@ describe("server error boundary", () => {
       expect(html).toContain('href="/demo">Try the demo</a>');
       expect(html).toMatch(/Reference: OR-[A-Z0-9]{4}/);
       expect(html).not.toContain("SQLITE_IOERR");
-      expect(errSpy).toHaveBeenCalledWith("Server error", expect.stringMatching(/^OR-[A-Z0-9]{4}$/), "GET", "Error");
+      expect(errSpy).toHaveBeenCalledOnce();
+      const requestId = res.headers.get("X-Request-Id");
+      expect(requestId).toBeTruthy();
+      expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+        level: "error",
+        event: "server.error",
+        worker: "offroast",
+        requestId,
+        referenceId: expect.stringMatching(/^OR-[A-Z0-9]{4}$/),
+        method: "GET",
+        path: "/all",
+        errorName: "Error",
+      });
     } finally {
       errSpy.mockRestore();
       vi.unstubAllEnvs();

@@ -1,3 +1,4 @@
+import { errorFields, log } from "../log";
 import { TURNSTILE_ACTION } from "../turnstile";
 import type { RelyingParty } from "./config";
 import { sha256 } from "./crypto";
@@ -45,7 +46,7 @@ export async function passesTurnstile(
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
   if (!secret) {
-    if (!rp.local) console.error("Turnstile check failed: TURNSTILE_SECRET_KEY isn't set");
+    if (!rp.local) log.error("turnstile.missing_secret", { reason: "TURNSTILE_SECRET_KEY is not set" });
     return rp.local;
   }
   if (!token) return false;
@@ -63,10 +64,10 @@ export async function passesTurnstile(
     };
     if (success !== true) return false;
     const ours = action === TURNSTILE_ACTION && rp.origins.some((origin) => new URL(origin).hostname === hostname);
-    if (!ours) console.warn("Turnstile token refused: made for another site or form");
+    if (!ours) log.warn("turnstile.token_refused", { reason: "wrong_site_or_form" });
     return ours;
   } catch (err) {
-    console.error("Turnstile check failed", err instanceof Error ? err.message : err);
+    log.error("turnstile.verify_failed", errorFields(err));
     return false;
   }
 }

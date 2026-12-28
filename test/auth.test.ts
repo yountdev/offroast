@@ -122,7 +122,15 @@ describe("who gets an email", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     send.mockRejectedValueOnce(Object.assign(new Error("550 <someone@example.com> refused"), { code: "E_X" }));
     await expect(ask(OWNER)).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith("Sign-in email failed", "E_X", "550 <[address]> refused");
+    expect(error).toHaveBeenCalledOnce();
+    const entry = JSON.parse(String(error.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      level: "error",
+      event: "auth.signin_email_failed",
+      worker: "offroast",
+      errorCode: "E_X",
+      errorMessage: "550 <[address]> refused",
+    });
     error.mockRestore();
   });
 

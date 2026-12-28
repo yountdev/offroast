@@ -6,6 +6,7 @@ import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
 import { claimSignupEmail, clearRefused, countMemberEmail, stillRefused, uncountEmail } from "../email-quota";
 import { beforeEmail, pauseEmail } from "../limits";
+import { errorFields, log } from "../log";
 import { notifyOperatorOnce } from "../notify";
 import { mailShare, type MailAccount } from "./mail-share";
 import { emailPurpose, normalizeEmail, OWNER_ID, type LoginPurpose, type VerifiedEmail } from "./users";
@@ -240,8 +241,8 @@ export async function sendMail(
   now = Date.now(),
 ) {
   // Members get their email even if it can't be counted.
-  const window = await countMemberEmail(env.DB, share, now).catch((err: Error) => {
-    console.error("Email not counted", err.message);
+  const window = await countMemberEmail(env.DB, share, now).catch((err: unknown) => {
+    log.error("mail.count_failed", errorFields(err));
     return undefined;
   });
   if (window === null) throw new MailLimitError("The rest of the quota is for other members");
@@ -283,7 +284,7 @@ export async function emailConfirmCode(
   const to: VerifiedEmail = { email, purpose: "signin", inviteHash: null };
   const issued = await issueLoginToken(env.DB, to, browser, now, CODE_TTL);
   if (!issued) return false;
-  if (rp.local) console.log(`Sign-in code: ${issued.code}`);
+  if (rp.local) log.info("auth.local_signin_code", { code: issued.code, message: `Sign-in code: ${issued.code}` });
   else await sendMail(env, email, confirmCodeEmail(email, issued.code), await signInShare(env.DB, email, now), now);
   return true;
 }
@@ -324,7 +325,7 @@ export async function emailSignIn(
     const to = { email, ...allowed };
     // First, so repeated requests stop counting at the same point for a member and a new address.
     const issued = await issueLoginToken(env.DB, to, request.browser, now);
-    if (!issued) return console.warn("Sign-in email skipped: too many for one address");
+    if (!issued) return log.warn("auth.signin_email_skipped", { reason: "address_rate_limit" });
     const window = allowed.purpose === "signup" ? await claimSignupEmail(env.DB, now) : null;
     if (allowed.purpose === "signup" && !window) {
       // Keep the row for per-address counting, but disable the token and code since no email will go out.
@@ -346,7 +347,7 @@ export async function emailSignIn(
         },
         now,
       );
-      return console.warn("Sign-up email skipped: the rest of the quota is for members");
+      return log.warn("auth.signup_email_skipped", { reason: "quota_reserve" });
     }
     // Sign-up emails stay out of the members' hourly limit, so a rush of them can't stop members from signing in.
     const mail = async (message: Message) =>
@@ -356,14 +357,18 @@ export async function emailSignIn(
     if (request.via === "link") {
       const path = to.purpose === "signup" ? "/signup/email" : "/login/email";
       const link = `${rp.origin}${path}#t=${encodeURIComponent(issued.token)}`;
-      if (rp.local) console.log(`Sign-in link: ${link} (code: ${issued.code})`);
+      if (rp.local)
+        log.info("auth.local_signin_link", {
+          link,
+          code: issued.code,
+          message: `Sign-in link: ${link} (code: ${issued.code})`,
+        });
       else await mail(linkEmail(email, to.purpose, link, issued.code));
     } else {
-      if (rp.local) console.log(`Sign-in code: ${issued.code}`);
+      if (rp.local) log.info("auth.local_signin_code", { code: issued.code, message: `Sign-in code: ${issued.code}` });
       else await mail(signInCodeEmail(email, to.purpose, issued.code));
     }
   } catch (err) {
-    const { code, message } = (err ?? {}) as { code?: string; message?: string };
-    console.error("Sign-in email failed", code, message?.replace(/[^\s<>]+@[^\s<>]+/g, "[address]"));
+    log.error("auth.signin_email_failed", errorFields(err));
   }
 }

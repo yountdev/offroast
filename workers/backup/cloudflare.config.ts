@@ -12,6 +12,7 @@ export default defineConfig({
     previewUrls: false,
     observability: {
       enabled: true,
+      redactQueryString: true,
     },
     // Workflow schedules need Workers Paid, so a Cron Trigger starts it.
     triggers: [

@@ -1,7 +1,9 @@
 import { bagFullTitle, type BagTitleFields } from "../../shared/bag-title";
+import { sha256 } from "../auth/crypto";
 import { iso } from "../auth/time";
 import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
+import { errorFields, log } from "../log";
 import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 import { todayIn } from "../../shared/dates";
 
@@ -140,12 +142,14 @@ export async function sendRestReminders(
   await runWithConcurrency(users, userConcurrency, async ([userId, own]) => {
     // One user's failure shouldn't cost the others their reminders.
     const today = todayIn(own[0].time_zone, new Date(now));
-    const outcome = await remindUser(db, userId, own, config, today, fetcher, {
+    const userHash = (await sha256(String(userId))).slice(0, 12);
+    const environments = [...new Set(own.map((d) => d.environment))];
+    const outcome = await remindUser(db, userId, userHash, own, config, today, fetcher, {
       apnsConcurrency,
       limitApns,
       timeoutMs,
     }).catch((err: unknown) => {
-      console.error("Rest reminders failed for a user", err instanceof Error ? err.message : err);
+      log.error("reminders.user_failed", { userHash, environments, ...errorFields(err) });
       return null;
     });
     if (!outcome) return;
@@ -159,6 +163,7 @@ export async function sendRestReminders(
 async function remindUser(
   db: D1Database,
   userId: number,
+  userHash: string,
   devices: DeviceRow[],
   config: ApnsConfig,
   today: string,
@@ -188,7 +193,11 @@ async function remindUser(
       const res = await delivery
         .limitApns(() => sendAlert(config, device, alert, fetcher, delivery.timeoutMs))
         .catch((err: unknown) => {
-          console.error("APNs send failed", err instanceof Error ? err.message : err);
+          log.error("reminders.apns_send_failed", {
+            userHash,
+            environment: device.environment,
+            ...errorFields(err),
+          });
           return null;
         });
       if (res?.ok) {
@@ -197,7 +206,14 @@ async function remindUser(
       } else if (res?.unregistered) {
         gone.push(device.token);
         break;
-      } else if (res) console.error("APNs rejected a reminder", res.status, res.reason);
+      } else if (res) {
+        log.error("reminders.apns_rejected", {
+          userHash,
+          environment: device.environment,
+          status: res.status,
+          reason: res.reason,
+        });
+      }
     }
   });
 

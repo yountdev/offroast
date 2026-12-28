@@ -1,4 +1,5 @@
 import { handle } from "@astrojs/cloudflare/handler";
+import "./lib/log-context";
 import { AASA_PATH, appleAppSiteAssociation } from "./lib/apple-app-site-association";
 import { prunePurgeList, purgeAccounts } from "./lib/auth/account";
 import { pruneLoginTokens, sendMail } from "./lib/auth/email-link";
@@ -9,6 +10,7 @@ import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
 import { operatorEmail } from "./lib/email/messages";
 import { pruneCounters } from "./lib/limits";
+import { errorFields, log, resolveRequestId, withLogContext, withRequestIdHeader } from "./lib/log";
 import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
 import { notifyOperator } from "./lib/notify";
@@ -23,7 +25,7 @@ const REMINDER_CRON = "0 * * * *";
 
 async function nightly(env: Env, time: Date) {
   const key = await writeBackup(env.DB, env.BACKUPS, time);
-  console.log(`Backup written: ${key}`);
+  log.info("backup.written", { key });
   const now = time.getTime();
   const tasks: readonly [string, () => Promise<unknown>][] = [
     ["pruneTombstones", () => pruneTombstones(env.DB, now)],
@@ -53,7 +55,7 @@ async function nightly(env: Env, time: Date) {
     if (result.status === "rejected") {
       const name = tasks[i][0];
       const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
-      console.error("Nightly maintenance task failed", name, message);
+      log.error("nightly.task_failed", { task: name, ...errorFields(result.reason) });
       failed.push(`${name}: ${message}`);
     }
   });
@@ -64,50 +66,57 @@ async function nightly(env: Env, time: Date) {
 
 async function reminders(env: Env, time: Date) {
   const config = apnsConfig(env);
-  if (!config) return console.log("Rest reminders skipped: APNs isn't configured.");
+  if (!config) return log.info("reminders.skipped", { reason: "apns_unconfigured" });
   const result = await sendRestReminders(env.DB, config, time.getTime());
-  console.log("Rest reminders", JSON.stringify(result));
+  log.info("reminders.completed", result);
 }
 
 export default {
   async fetch(request, env, ctx) {
-    try {
-      const url = new URL(request.url);
-      if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
-        return appleAppSiteAssociation(env.APPLE_APP_IDS);
+    const requestId = resolveRequestId(request);
+    return withLogContext({ worker: "offroast", requestId }, async () => {
+      try {
+        const url = new URL(request.url);
+        if (url.pathname === AASA_PATH && (request.method === "GET" || request.method === "HEAD")) {
+          return withRequestIdHeader(appleAppSiteAssociation(env.APPLE_APP_IDS), requestId);
+        }
+        if (inMaintenance(env)) return withRequestIdHeader(maintenanceResponse(request), requestId);
+        const response = await withPageCache(request, env, ctx, async () =>
+          withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
+        );
+        return withRequestIdHeader(response, requestId);
+      } catch (error) {
+        return withRequestIdHeader(serverErrorResponse(request, error), requestId);
       }
-      if (inMaintenance(env)) return maintenanceResponse(request);
-      return await withPageCache(request, env, ctx, async () =>
-        withModulePreloads(await handle(request, env, ctx), env.ASSETS, url.origin),
-      );
-    } catch (error) {
-      return serverErrorResponse(request, error);
-    }
+    });
   },
   async scheduled(controller, env, ctx) {
-    if (inMaintenance(env)) return console.log("Skipped for maintenance", controller.cron);
-    const time = new Date(controller.scheduledTime);
-    if (controller.cron === REMINDER_CRON) return ctx.waitUntil(reminders(env, time));
-    ctx.waitUntil(nightly(env, time));
-    // Separate, so neither can stop the other.
-    ctx.waitUntil(
-      checkOffsite(
-        env,
-        async (to, subject, text) => {
-          const [mailed] = await Promise.allSettled([
-            sendMail(env, to, operatorEmail(subject, text)),
-            notifyOperator(env, {
-              title: subject,
-              body: text.split("\n\n")[0]!,
-              sound: "bell",
-              actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
-              metadata: { category: "backups", check: "offsite" },
-            }),
-          ]);
-          if (mailed.status === "rejected") throw mailed.reason;
-        },
-        time.getTime(),
-      ),
-    );
+    const jobId = crypto.randomUUID();
+    return withLogContext({ worker: "offroast", jobId }, () => {
+      if (inMaintenance(env)) return log.info("scheduled.skipped", { reason: "maintenance", cron: controller.cron });
+      const time = new Date(controller.scheduledTime);
+      if (controller.cron === REMINDER_CRON) return ctx.waitUntil(reminders(env, time));
+      ctx.waitUntil(nightly(env, time));
+      // Separate, so neither can stop the other.
+      ctx.waitUntil(
+        checkOffsite(
+          env,
+          async (to, subject, text) => {
+            const [mailed] = await Promise.allSettled([
+              sendMail(env, to, operatorEmail(subject, text)),
+              notifyOperator(env, {
+                title: subject,
+                body: text.split("\n\n")[0]!,
+                sound: "bell",
+                actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
+                metadata: { category: "backups", check: "offsite" },
+              }),
+            ]);
+            if (mailed.status === "rejected") throw mailed.reason;
+          },
+          time.getTime(),
+        ),
+      );
+    });
   },
 } satisfies ExportedHandler<Env>;
