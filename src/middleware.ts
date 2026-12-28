@@ -3,7 +3,6 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
-import { notFound } from "./lib/not-found";
 import { isPreview, isSampleMember, MEMBER_COOKIE, previewAnswer, previewState, previewVisitor } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
@@ -63,7 +62,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const path = context.url.pathname.replace(/\/+$/, "") || "/";
 
   // Mostly scanners looking for other software, plus the internal /queue route. Answering here saves a session lookup and a trip to /login.
-  if (context.routePattern === "/404" || path === "/queue") return secure(notFound());
+  if (context.routePattern === "/404") return secure(await next());
+  if (path === "/queue") return secure(await next(new URL("/404", context.url)));
 
   // Pull request previews show the public pages with fixed settings, and the app with sample data. They never look for a session.
   if (__DEMO_PREVIEW__ && isPreview(env)) {

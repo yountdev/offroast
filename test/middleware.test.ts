@@ -16,13 +16,13 @@ beforeEach(() => {
   getActionContext.mockReset().mockReturnValue({});
 });
 
-function request(path: string, init?: RequestInit, routePattern = "") {
+function request(path: string, init?: RequestInit, routePattern = "", nextResponse?: Response) {
   const context = createContext({
     request: new Request(new URL(path, "https://offroast.example"), init),
     defaultLocale: "",
   });
   Object.defineProperty(context, "routePattern", { value: routePattern });
-  const next = vi.fn(async () => new Response("Rendered"));
+  const next = vi.fn(async () => nextResponse ?? new Response("Rendered"));
   const response = Promise.resolve(onRequest(context, next)).then((result) => {
     if (!result) throw new Error("Expected a middleware response");
     return result;
@@ -196,14 +196,16 @@ describe("anonymous route and action guards", () => {
 
 describe("unknown URLs", () => {
   it.each([undefined, { headers: { Cookie: SESSION_COOKIE + "=session-token" } }, { method: "POST" }])(
-    "get a 404 without a session lookup (%j)",
+    "render the 404 route without a session lookup (%j)",
     async (init) => {
-      const { next, response } = request("/wp-login.php", init, "/404");
+      const { next, response } = request("/wp-login.php", init, "/404", new Response("Not found", { status: 404 }));
       const result = await response;
 
       expect(result.status).toBe(404);
-      expect(next).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledOnce();
+      expect(next).toHaveBeenCalledWith();
       expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(result.headers.get("Cache-Control")).toBe("private, no-store");
       expect(prepare).not.toHaveBeenCalled();
     },
   );
@@ -214,13 +216,15 @@ describe("unknown URLs", () => {
     ["/queue", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
     ["/queue?view=frozen", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
     ["/queue", { method: "POST" }],
-  ])("blocks direct external requests to %s (%j) with 404", async (path, init) => {
-    const { next, response } = request(path, init, "/queue");
+  ])("rewrites direct external requests to %s (%j) to /404", async (path, init) => {
+    const { next, response } = request(path, init, "/queue", new Response("Not found", { status: 404 }));
     const result = await response;
 
     expect(result.status).toBe(404);
-    expect(next).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith(new URL("https://offroast.example/404"));
     expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
     expect(prepare).not.toHaveBeenCalled();
   });
 });

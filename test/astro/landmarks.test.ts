@@ -139,3 +139,44 @@ test("PublicHeader omits Help and Changelog links and hides the mobile menu when
   expect(html).toContain('href="/login"');
   expect(html).toContain('href="/demo"');
 });
+
+test("404 page renders PublicShell chrome with HTTP 404, recovery links, and zero DB queries", async () => {
+  const { env } = await import("cloudflare:workers");
+  const prepareSpy = vi.spyOn(env.DB, "prepare");
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  const modulePath = "../../src/pages/404.astro";
+  const { default: Page } = await import(/* @vite-ignore */ modulePath);
+  const container = await AstroContainer.create();
+  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
+
+  const response = await container.renderToResponse(Page, {
+    locals: { session: null } as never,
+    request: new Request("https://offroast.example/does-not-exist"),
+  });
+
+  expect(response.status).toBe(404);
+  expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(prepareSpy).not.toHaveBeenCalled();
+
+  const html = await response.text();
+  expect(html).toContain("<title>Page not found / Off Roast</title>");
+  expect(html).toMatch(/<meta name="robots" content="noindex, nofollow"/);
+  expect(html).toMatch(/<a[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
+  expect(html).toContain("data-site-header");
+  expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
+  expect(html).toContain("<footer");
+  expect(html).toContain('aria-label="Page not found"');
+  expect(html).toContain('href="/"');
+  expect(html).toContain('href="/help"');
+  expect(html).toContain('href="/demo"');
+  expect(html).not.toContain('aria-label="Development preview"');
+
+  vi.stubGlobal("__DEMO_PREVIEW__", { pr: "294", sha: "abc1234" });
+  const previewHtml = await container.renderToString(Page, {
+    locals: { session: null } as never,
+    request: new Request("https://pr-294.beta.example/does-not-exist"),
+  });
+  expect(previewHtml).toContain('aria-label="Development preview"');
+  expect(previewHtml).toContain("PR #294");
+  prepareSpy.mockRestore();
+});

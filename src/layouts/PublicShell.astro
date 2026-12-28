@@ -8,15 +8,17 @@ interface Props {
   title?: string;
   description?: string;
   markdown?: string;
+  counted?: boolean;
+  open?: boolean;
 }
 
-const { title, description, markdown } = Astro.props;
+const { title, description, markdown, counted = true, open } = Astro.props;
 ---
 
-<Base {title} {description} {markdown} page="public" counted>
+<Base {title} {description} {markdown} page="public" {counted}>
   <AppRouter slot="head" />
   <div class="flex min-h-dvh flex-col bg-bg font-ui">
-    <PublicHeader />
+    <PublicHeader {open} />
     <div class="mx-auto flex w-full max-w-[76rem] flex-1 flex-col pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] pt-6 pb-24 sm:pb-36">
       <main id="main-content" tabindex="-1" class="focus:outline-none">
         <slot />

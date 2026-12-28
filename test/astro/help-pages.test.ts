@@ -120,6 +120,9 @@ describe("static Astro help pages", () => {
     const doc = window.document;
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Page not found");
+    expect(doc.querySelector("header[data-site-header]")).not.toBeNull();
+    expect(doc.querySelector('footer nav[aria-label="Footer"]')).not.toBeNull();
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
     expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/"]')).not.toBeNull();
     expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/help"]')).not.toBeNull();
     expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
