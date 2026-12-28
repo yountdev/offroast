@@ -54,6 +54,35 @@
     color: var(--color-bg);
   }
 
+  @media (prefers-color-scheme: dark) {
+    .demo-banner {
+      background: var(--color-sunken);
+      color: var(--color-ink);
+      border-bottom: 1px solid var(--color-line);
+    }
+
+    .demo-banner .made-up,
+    .demo-banner .privacy,
+    .demo-banner .about {
+      color: var(--color-muted);
+    }
+
+    .demo-banner .about:hover {
+      color: var(--color-ink);
+    }
+
+    .demo-banner .demo-actions button::before,
+    .demo-banner .about::before {
+      background: color-mix(in srgb, var(--color-ink) 30%, transparent);
+    }
+
+    .demo-banner::selection,
+    .demo-banner :global(*)::selection {
+      background: color-mix(in srgb, var(--color-accent) 32%, var(--color-sunken));
+      color: var(--color-ink);
+    }
+  }
+
   .preview-banner::selection,
   .preview-banner :global(*)::selection {
     background: var(--color-ink);
@@ -92,7 +121,7 @@
     gap: 1rem;
     max-width: 76rem;
     margin-inline: auto;
-    padding-inline: 1rem;
+    padding-inline: 1.25rem;
     font-size: var(--text-ui);
     line-height: 1.4;
   }
@@ -174,16 +203,16 @@
     outline-offset: 2px;
   }
 
+  @media (prefers-color-scheme: dark) {
+    .demo-banner[data-has-added] .signup-action:focus-visible {
+      outline-color: var(--color-ink);
+    }
+  }
+
   @media (pointer: coarse) {
     .demo-banner[data-has-added] .signup-action {
       min-height: 2.75rem;
     }
-  }
-
-  .demo-actions button,
-  .about {
-    border-inline-start: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    padding-inline-start: 0.85rem;
   }
 
   .demo-bar button {
@@ -197,6 +226,25 @@
     cursor: pointer;
     font-weight: 600;
     text-underline-offset: 0.2em;
+  }
+
+  .demo-actions button,
+  .about {
+    position: relative;
+    padding-inline-start: 0.85rem;
+  }
+
+  .demo-actions button::before,
+  .about::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 1rem;
+    background: color-mix(in srgb, currentColor 30%, transparent);
+    pointer-events: none;
   }
 
   .demo-actions button {
@@ -276,6 +324,20 @@
     .demo-actions button,
     .about {
       padding-inline-start: 0.65rem;
+    }
+
+    .demo-banner[data-has-added] .demo-actions {
+      gap: 0.5rem;
+      margin-inline-start: 0;
+    }
+
+    .demo-banner[data-has-added] .signup-action {
+      padding-inline: 0.625rem;
+    }
+
+    .demo-banner[data-has-added] .demo-actions button,
+    .demo-banner[data-has-added] .about {
+      padding-inline-start: 0.5rem;
     }
 
     .long {
