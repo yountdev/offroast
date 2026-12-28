@@ -5,12 +5,13 @@ import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
 import { listOptionsForList } from "../../lib/db/options";
 import { getSettingsAndRest } from "../../lib/db/rest";
+import { notFound } from "../../lib/not-found";
 
 const { userId } = Astro.locals.session!;
 const entry = (Object.entries(LIST_PAGES) as [ListKey, (typeof LIST_PAGES)[ListKey]][]).find(
   ([, p]) => p.href === `/settings/${Astro.params.list}`,
 );
-if (!entry) return new Response(null, { status: 404 });
+if (!entry) return notFound();
 const [list, meta] = entry;
 
 const [options, { settings, rest: parsedRest }] = await Promise.all([listOptionsForList(env.DB, userId, list), getSettingsAndRest(env.DB, userId)]);

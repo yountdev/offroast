@@ -3,16 +3,8 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
-import { plainPage } from "./lib/plain-page";
-import {
-  isPreview,
-  isSampleMember,
-  MEMBER_COOKIE,
-  previewAnswer,
-  previewState,
-  previewVisitor,
-  PREVIEW_NOTE,
-} from "./lib/preview";
+import { notFound } from "./lib/not-found";
+import { isPreview, isSampleMember, MEMBER_COOKIE, previewAnswer, previewState, previewVisitor } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { HOME_TIME_ZONE } from "./shared/dates";
 
@@ -58,18 +50,6 @@ function secure(response: Response, readsDemo = false) {
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 }
-
-const NOT_FOUND = plainPage(
-  "Page not found",
-  '<p>The link may be old or mistyped.</p><nav aria-label="Page not found"><a href="/">Go to Off Roast</a><a href="/help">Help</a><a href="/demo">Try the demo</a></nav>',
-  PREVIEW_NOTE,
-);
-
-const notFound = () =>
-  new Response(NOT_FOUND, {
-    status: 404,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
-  });
 
 const isNativeApi = (pathname: string) => pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 

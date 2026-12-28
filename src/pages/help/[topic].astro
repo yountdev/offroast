@@ -9,10 +9,11 @@ import { helpSections } from "../../components/help/sections";
 import { HELP_TOPICS, helpTopic } from "../../components/help/topics";
 import { loadCollection } from "../../lib/db/bags";
 import { helpFeedbackUrl } from "../../lib/feedback";
+import { notFound } from "../../lib/not-found";
 import { todayIn } from "../../shared/dates";
 
 const topic = helpTopic(Astro.params.topic);
-if (!topic) return new Response(null, { status: 404 });
+if (!topic) return notFound();
 
 // Public readers see the rules only; signed-in readers also see one of their own bags.
 let sample = NO_SAMPLE;

@@ -1,5 +1,6 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { Window } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 interface StageLog {
@@ -233,6 +234,25 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
     expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
     expect(settingsQueries()).toHaveLength(1);
+  });
+
+  test("/settings/[list] returns the shared HTML 404 page with recovery links and runs no DB queries on unknown slugs", async () => {
+    const res = await renderPage("../../src/pages/settings/[list].astro", "/settings/does-not-exist", {
+      list: "does-not-exist",
+    });
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(log.stages).toHaveLength(0);
+
+    const window = new Window();
+    window.document.write(await res.text());
+    const doc = window.document;
+
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Page not found");
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/help"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
   });
 
   test("/settings/account fetches settings in parallel and omits settingsQuery from loadAppLayout", async () => {
