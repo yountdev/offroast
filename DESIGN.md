@@ -422,7 +422,7 @@ Two sizes, and every control in a row uses the same one:
 The app follows Apple's conventions over the website's look. Use system colors for backgrounds, text, separators, state labels, tasting-note families and the accent (brown by default), in place of the palette above. Respect the member's typeface, accent and appearance choices.
 
 - Use a native tab bar for Queue, Stats, History and Settings. Keep it on every page and don't minimize it on scroll.
-- Use standard large titles, with the Queue and History summaries as their subtitles.
+- Use standard large titles, with no subtitles or custom title layouts.
 - Give section headings headline weight and primary ink, with counts alongside in muted tabular figures. Read the title and count as one heading.
 - In Queue, show the reason for Up Next and the days rested together. The bag page holds the action.
 - Color an action by the state it leads to: Open green, Freeze purple, Thaw and Put Back blue. Finish is a quiet gray and Delete red.

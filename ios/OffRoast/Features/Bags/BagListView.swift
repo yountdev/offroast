@@ -81,6 +81,12 @@ struct QueueView: View {
     var body: some View {
         List {
             Group {
+                if store.isOffline, !store.bags.isEmpty {
+                    Section {
+                        Label { offlineNotice } icon: { Image(systemName: "wifi.slash") }
+                            .foregroundStyle(Color.inkMuted)
+                    }
+                }
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
                     switch section {
@@ -103,13 +109,11 @@ struct QueueView: View {
             .warmRows()
         }
         .listSectionSpacing(.compact)
-        .contentMargins(.top, 4, for: .scrollContent)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay { emptyState }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
-        .pageSubtitle(isSearching || visible.isEmpty ? Text(verbatim: "") : subtitle)
         .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search Queue"))
         .searchToolbarBehavior(.minimize)
@@ -203,30 +207,10 @@ struct QueueView: View {
         }
     }
 
-    /// How much coffee is on hand, "1.14 kg, about 6 weeks of coffee"; the section headers count the bags.
     /// Offline, how old the list is.
-    private var subtitle: Text {
-        if store.isOffline, !store.bags.isEmpty {
-            if let synced = store.lastSynced {
-                return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
-            }
-            return Text("Offline")
-        }
-        guard store.hasLoaded else { return Text(verbatim: "") }
-        let bags = Self.bagCount(visible.count)
-        guard filter == .onHand else { return Text("\(filter.title), \(bags)") }
-        let grams = visible.reduce(0) { $0 + $1.amountG }
-        let weight = Measurement(value: Double(grams), unit: UnitMass.grams)
-            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...2))))
-        let kilograms = grams >= 1000
-            ? Measurement(value: Double(grams) / 1000, unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...2))))
-            : weight
-        var parts = [kilograms]
-        if let weekly = store.stats?.settings.weeklyGrams, weekly > 0, grams > 0 {
-            let weeks = max(1, Int((Double(grams) / Double(weekly)).rounded()))
-            parts.append(weeks == 1 ? String(localized: "about 1 week of coffee") : String(localized: "about \(weeks) weeks of coffee"))
-        }
-        return Text(parts.joined(separator: ", "))
+    private var offlineNotice: Text {
+        guard let synced = store.lastSynced else { return Text("Offline") }
+        return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
     }
 
     private func sync() async {
@@ -275,7 +259,6 @@ struct HistoryView: View {
             .warmRows()
         }
         .listSectionSpacing(.compact)
-        .contentMargins(.top, 4, for: .scrollContent)
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
@@ -299,7 +282,6 @@ struct HistoryView: View {
         }
         .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
-        .pageSubtitle(Text(finished.isEmpty || !query.isEmpty ? "" : finished.count == 1 ? String(localized: "1 bag") : String(localized: "\(finished.count) bags")))
         .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
@@ -500,24 +482,5 @@ extension View {
         .contextMenu {
             ForEach(actions) { BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive) }
         }
-    }
-}
-
-/// A line under a large title that summarizes the list. It lines up with the title, which a navigation subtitle can't be styled to do.
-
-private extension View {
-    /// The native title subtitle. The toolbar items draw the same text in the app's typeface.
-    func pageSubtitle(_ text: Text) -> some View {
-        navigationSubtitle(text)
-            .toolbar {
-                ToolbarItem(placement: .largeSubtitle) {
-                    text.brandFont(.subheadline).foregroundStyle(Color.inkMuted)
-                        // The bar centers a custom view unless it fills the width.
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                ToolbarItem(placement: .subtitle) {
-                    text.brandFont(.caption).foregroundStyle(Color.inkMuted)
-                }
-            }
     }
 }

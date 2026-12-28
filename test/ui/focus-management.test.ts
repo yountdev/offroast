@@ -223,17 +223,18 @@ describe("BagEditor focus management", () => {
     const user = userEvent.setup();
     render(BagEditor, { props: { bag: sampleBag(), today: "2026-12-10" } });
 
-    const freezeRow = screen.getByText("Froze").closest("li")!;
+    const freezeRow = screen.getByText("Frozen", { selector: "li > span" }).closest("li")!;
     await user.click(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
-    expect(document.activeElement).toBe(within(freezeRow).getByLabelText("Froze"));
+    expect(document.activeElement).toBe(within(freezeRow).getByLabelText("Frozen"));
 
     await user.click(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
     expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
 
+    await user.click(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
     await user.click(within(freezeRow).getByRole("button", { name: /^Remove\b/ }));
-    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
+    expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Keep\b/ }));
 
-    await user.click(within(freezeRow).getByRole("button", { name: /^Cancel\b/ }));
+    await user.click(within(freezeRow).getByRole("button", { name: /^Keep\b/ }));
     expect(document.activeElement).toBe(within(freezeRow).getByRole("button", { name: /^Remove\b/ }));
 
     const openedRow = screen.getByText("Opened").closest("li")!;
@@ -248,7 +249,8 @@ describe("BagEditor focus management", () => {
     const user = userEvent.setup();
     actions.bags.deleteFreeze = vi.fn().mockResolvedValue({ data: { ok: true } });
     render(BagEditor, { props: { bag: sampleBag(), today: "2026-12-10" } });
-    const freezeRow = screen.getByText("Froze").closest("li")!;
+    const freezeRow = screen.getByText("Frozen", { selector: "li > span" }).closest("li")!;
+    await user.click(within(freezeRow).getByRole("button", { name: /^Edit\b/ }));
     within(freezeRow)
       .getByRole("button", { name: /^Remove\b/ })
       .focus();

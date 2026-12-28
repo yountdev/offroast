@@ -14,7 +14,7 @@
   import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import RowActionButton from "../RowActionButton.svelte";
-  import { hasFrozenDoses } from "../../shared/rest";
+  import { daysFrozenBetween, hasFrozenDoses } from "../../shared/rest";
 
   let {
     bag,
@@ -180,6 +180,7 @@
 
   function cancelEditFreeze(id: number) {
     editingFreeze = null;
+    confirmRemove = null;
     void restoreFocus(() => historyEl?.querySelector<HTMLElement>(`[data-freeze-edit="${id}"]`));
   }
 
@@ -210,15 +211,19 @@
   const frozenFrom = $derived(bag.state === "frozen" ? bag.freezes.find((f) => f.ended_on === null)?.state_before : undefined);
   const showOpened = $derived(Boolean(bag.opened_on) || bag.state === "open" || bag.state === "empty" || frozenFrom === "open");
   const showEmptied = $derived(bag.state === "empty");
+  const frozenBeforeOpen = $derived(
+    bag.roast_date && bag.opened_on ? daysFrozenBetween(bag.freezes, bag.roast_date, bag.opened_on, today) : 0,
+  );
   const openedDetail = $derived(
     [
-      bag.rest_at_open !== null && `rested ${plural(bag.rest_at_open, "day")}`,
-      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")}`,
+      bag.rest_at_open !== null &&
+        `rested ${plural(bag.rest_at_open, "day")}${frozenBeforeOpen ? ` (${frozenBeforeOpen} frozen not counted)` : ""}`,
+      bag.state !== "empty" && Boolean(bag.days_open) && `open ${plural(bag.days_open ?? 0, "day")}`,
     ]
       .filter((part): part is string => Boolean(part))
       .map((part, i) => (i === 0 ? part[0].toUpperCase() + part.slice(1) : part)),
   );
-  const emptiedDetail = $derived(bag.days_open !== null ? [`Open ${plural(bag.days_open, "day")}`] : []);
+  const emptiedDetail = $derived(bag.days_open ? [`Open ${plural(bag.days_open, "day")}`] : []);
 
   const linkButton =
     "relative inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']";
@@ -226,6 +231,16 @@
     "col-start-2 mt-1.5 flex items-center gap-5 text-label sm:col-start-3 sm:mt-0 sm:justify-end";
   const freezeContext = (f: Freeze) =>
     `${f.mode === "doses" ? "frozen doses" : "freeze"} ${formatDate(f.started_on)} to ${f.ended_on ? formatDate(f.ended_on) : "now"}`;
+
+  // "Dec 13 to 27, 2026" within a month, and one year when both dates share it.
+  function formatRange(from: string, to: string | null): string {
+    const start = formatDate(from);
+    if (!to) return `${start} to now`;
+    const end = formatDate(to);
+    if (from.slice(0, 4) !== to.slice(0, 4)) return `${start} to ${end}`;
+    const shortStart = start.replace(/, \d{4}$/, "");
+    return `${shortStart} to ${from.slice(0, 7) === to.slice(0, 7) ? end.replace(/^\D+/, "") : end}`;
+  }
 
   const rowError = $derived(error && errorAt ? errorAt : null);
 
@@ -381,7 +396,7 @@
               {#if editingFreeze === f.id}
                 <div bind:this={freezeEditEl} class="col-span-full flex flex-wrap items-end gap-[0.6rem]">
                   <label class="stack">
-                    Froze
+                    Frozen
                     <DateInput
                       class="field field-small w-40"
                       min={bag.roast_date ?? undefined}
@@ -408,42 +423,44 @@
                     <button type="button" class="btn btn-small" disabled={busy} onclick={() => saveFreeze(f)}>Save</button>
                     <button type="button" class="btn btn-small btn-quiet" onclick={() => cancelEditFreeze(f.id)}>Cancel</button>
                   </div>
+                  {#if f.ended_on !== null}
+                    <div class="ml-auto flex items-center gap-5 self-center text-label">
+                      {#if confirmRemove === f.id}
+                        <button
+                          type="button"
+                          class="{linkButton} font-semibold text-danger hover:text-danger"
+                          disabled={busy}
+                          onclick={() => {
+                            errorAt = entry.key;
+                            act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." });
+                          }}
+                        >
+                          Confirm remove<span class="sr-only"> {freezeContext(f)}</span>
+                        </button>
+                        <RowActionButton label="Keep" context={freezeContext(f)} class={linkButton} data-freeze-cancel={f.id} onclick={() => cancelRemoveFreeze(f.id)} />
+                      {:else}
+                        <RowActionButton
+                          label="Remove"
+                          context={freezeContext(f)}
+                          class="{linkButton} hover:text-danger"
+                          data-freeze-remove={f.id}
+                          onclick={() => startRemoveFreeze(f.id)}
+                        />
+                      {/if}
+                    </div>
+                  {/if}
                   {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
                 </div>
               {:else}
-                <span class="chip tone-{STATE_TONE.frozen} justify-self-start">{f.mode === "doses" ? "Froze doses" : "Froze"}</span>
+                <span class="chip tone-{STATE_TONE.frozen} justify-self-start">{f.mode === "doses" ? "Frozen doses" : "Frozen"}</span>
                 <div class="min-w-0">
                   <p class="m-0 text-ink">
-                    <span class="whitespace-nowrap">{formatDate(f.started_on)}</span> to <span class="whitespace-nowrap">{f.ended_on ? formatDate(f.ended_on) : "now"}</span>
+                    <span class="whitespace-nowrap">{formatRange(f.started_on, f.ended_on)},</span>
+                    <span class="whitespace-nowrap text-muted">{f.ended_on ? plural(daysBetween(f.started_on, f.ended_on), "day") : `${plural(daysBetween(f.started_on, today), "day")} so far`}</span>
                   </p>
-                  <p class="m-0 text-label text-muted">{f.ended_on ? plural(daysBetween(f.started_on, f.ended_on), "day") : `${plural(daysBetween(f.started_on, today), "day")} so far`}</p>
                 </div>
                 <span class={rowActions}>
                   <RowActionButton label="Edit" context={freezeContext(f)} class={linkButton} data-freeze-edit={f.id} onclick={() => startEditFreeze(f)} />
-                  {#if f.ended_on !== null}
-                    {#if confirmRemove === f.id}
-                      <button
-                        type="button"
-                        class="{linkButton} font-semibold text-danger hover:text-danger"
-                        disabled={busy}
-                        onclick={() => {
-                          errorAt = entry.key;
-                          act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." });
-                        }}
-                      >
-                        Confirm remove<span class="sr-only"> {freezeContext(f)}</span>
-                      </button>
-                      <RowActionButton label="Cancel" context={freezeContext(f)} class={linkButton} data-freeze-cancel={f.id} onclick={() => cancelRemoveFreeze(f.id)} />
-                    {:else}
-                      <RowActionButton
-                        label="Remove"
-                        context={freezeContext(f)}
-                        class="{linkButton} hover:text-danger"
-                        data-freeze-remove={f.id}
-                        onclick={() => startRemoveFreeze(f.id)}
-                      />
-                    {/if}
-                  {/if}
                 </span>
                 {#if rowError === entry.key}<p class="col-span-full m-0 text-label text-danger" role="alert">{error}</p>{/if}
               {/if}
