@@ -55,7 +55,7 @@ final class TastingNotesUITests: XCTestCase {
     /// Opens the Tasting Notes editor from whichever entry point the bag shows.
     @MainActor
     private func openEditor() {
-        let edit = app.buttons["edit-notes"]
+        let edit = app.otherElements["edit-notes"]
         let add = app.buttons["Add Tasting Notes"].firstMatch
         // The section starts below the fold, and the list only builds it once it's scrolled near.
         for _ in 0..<4 where !(edit.exists && edit.isHittable) && !(add.exists && add.isHittable) {

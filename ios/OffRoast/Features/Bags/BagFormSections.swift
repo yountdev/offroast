@@ -74,10 +74,8 @@ struct BagFormSections: View {
             }
         }
 
-        if case .add = mode {
-            Section {
-                NameListRow(title: "Tasting Notes", options: saved.tags("tasting_note"), selection: $edit.tastingNotes)
-            }
+        Section {
+            NameListRow(title: "Tasting Notes", options: saved.tags("tasting_note"), selection: $edit.tastingNotes)
         }
 
         if case .edit(let state) = mode, state == .open || state == .empty {

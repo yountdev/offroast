@@ -2,29 +2,6 @@ import Foundation
 
 /// Short status lines for a bag, kept apart from views so they can be tested.
 nonisolated enum BagStatus {
-    static func summary(for bag: Bag) -> String? {
-        switch bag.state {
-        case .open:
-            bag.daysOpen.map { $0 == 0 ? String(localized: "Opened today") : String(localized: "Opened \(days($0)) ago") }
-        case .sealed:
-            bag.daysRested.map { $0 == 0 ? String(localized: "Roasted today") : String(localized: "\(days($0)) rested") }
-        case .frozen:
-            // All its time frozen, not only the current freeze.
-            bag.daysFrozen.map { String(localized: "\(days($0)) in the freezer") }
-        case .empty:
-            nil
-        }
-    }
-
-    /// What follows the state label on a bag's page, without repeating the state.
-    static func chipDetail(for bag: Bag) -> String? {
-        switch bag.state {
-        case .open: bag.daysOpen.map { $0 == 0 ? String(localized: "since today") : String(localized: "for \(days($0))") }
-        case .frozen: bag.daysFrozen.map { String(localized: "for \(days($0))") }
-        case .sealed, .empty: nil
-        }
-    }
-
     /// The line under a bag in a list, only when it says more than the bag's section and days do. An open bag past
     /// or near the end of its peak is the one to finish.
     static func listLine(for bag: Bag) -> String? {

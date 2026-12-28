@@ -40,7 +40,6 @@ nonisolated struct BagEdit: Equatable, Sendable {
     var varietals: [String]
     var openedOn: Date?
     var emptiedOn: Date?
-    /// Only used when adding; existing bags edit tasting notes on their own page.
     var tastingNotes: [String] = []
 
     /// A blank form for a new bag.
@@ -99,6 +98,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         varietals = bag.varietals.map(\.name)
         openedOn = bag.openedOn.flatMap(LocalDate.parse)
         emptiedOn = bag.emptiedOn.flatMap(LocalDate.parse)
+        tastingNotes = bag.tastingNotes.map(\.name)
     }
 
     /// Mirrors the server: a bag needs a name, origin, process, variety or roaster.
@@ -148,6 +148,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         text(method, original.caffeine == .decaf ? original.decafMethod : "", .decafMethod)
         if processing != original.processing { patch.values[.processing] = .list(processing) }
         if varietals != original.varietals { patch.values[.varietals] = .list(varietals) }
+        if tastingNotes != original.tastingNotes { patch.values[.tastingNotes] = .list(tastingNotes) }
         return patch
     }
 }
@@ -159,6 +160,7 @@ nonisolated struct BagPatch: Encodable, Sendable {
         case amountG = "amount_g", roastDate = "roast_date", roastLevel = "roast_level"
         case decafMethod = "decaf_method", productUrl = "product_url"
         case openedOn = "opened_on", emptiedOn = "emptied_on", today
+        case tastingNotes = "tasting_notes"
     }
 
     enum Value: Equatable, Sendable {

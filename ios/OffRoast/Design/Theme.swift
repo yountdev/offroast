@@ -77,18 +77,18 @@ extension BagAction {
         case .open: .green
         case .freeze: .purple
         case .thaw, .putBack: .blue
-        // Neutral rather than the empty state's gray, which would look disabled.
-        case .finish: Color(uiColor: .label)
+        // Secondary: finishing is the quiet step.
+        case .finish: Color(uiColor: .systemGray5)
         case .delete: .red
         }
     }
 
     var onFill: Color {
-        self == .finish ? Color(uiColor: .systemBackground) : .white
+        self == .finish ? .primary : .white
     }
 
-    /// Swipe actions always draw white on their tint, which `label` can't carry in dark mode.
+    /// Swipe actions always draw white on their tint, which the light gray can't carry.
     var swipeTint: Color {
-        self == .finish ? Color(uiColor: .darkGray) : fill
+        self == .finish ? .gray : fill
     }
 }

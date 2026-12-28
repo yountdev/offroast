@@ -24,6 +24,8 @@ struct BagDetailView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 14) {
                         header
+                        Divider()
+                        facts
                         RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
                         if let primary = actions.first, !primary.isDestructive {
                             Button {
@@ -104,28 +106,62 @@ struct BagDetailView: View {
                         .brandFont(.body)
                         .foregroundStyle(Color.inkMuted)
                 }
-                HStack(spacing: 8) {
-                    StateChip(state: bag.state)
-                    if let detail = BagStatus.chipDetail(for: bag) {
-                        Text(detail)
-                            .brandFont(.subheadline)
-                            .foregroundStyle(Color.inkMuted)
-                    }
-                }
-                .padding(.top, 2)
-                if let days = bag.daysRested {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(days, format: .number)
-                            .brandFont(.title2, weight: .bold, monospacedDigits: true)
-                        Text(days == 1 ? "day rested" : "days rested")
-                            .brandFont(.subheadline)
-                            .foregroundStyle(Color.inkMuted)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                StateChip(state: bag.state)
+                    .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// The bag's timing, or weight, in equal columns so no one number shouts.
+    @ViewBuilder private var facts: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        layout {
+            fact("Rested", bag.daysRested.map(BagStatus.days))
+            switch bag.state {
+            case .sealed:
+                fact("Roasted", shortDate(bag.roastDate))
+                fact("Weight", weight)
+            case .open:
+                fact("Opened", shortDate(bag.openedOn))
+                fact("Roasted", shortDate(bag.roastDate))
+            case .frozen:
+                // All its time frozen, not only the current freeze.
+                fact("In Freezer", bag.daysFrozen.map(BagStatus.days))
+                fact("Roasted", shortDate(bag.roastDate))
+            case .empty:
+                fact("Opened", shortDate(bag.openedOn))
+                fact("Finished", shortDate(bag.emptiedOn))
+            }
+        }
+    }
+
+    @ViewBuilder private func fact(_ title: LocalizedStringKey, _ value: String?) -> some View {
+        if let value {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.inkMuted)
+                Text(value)
+                    .brandFont(.body, weight: .semibold, monospacedDigits: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var weight: String {
+        Measurement(value: Double(bag.amountG), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided))
+    }
+
+    /// "Today", or the month and day, with the year only when it isn't this one.
+    private func shortDate(_ value: String?) -> String? {
+        guard let date = value.flatMap(Self.parseDate) else { return nil }
+        if Calendar.current.isDateInToday(date) { return String(localized: "Today") }
+        let thisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+        return date.formatted(thisYear ? .dateTime.month().day() : .dateTime.month().day().year())
     }
 
     /// The facts, grouped by what they're about: where it's from, what the coffee is, and this bag of it.
@@ -149,24 +185,25 @@ struct BagDetailView: View {
                 row("Caffeine", caffeine)
             }
         }
-        Section(titled: "This Bag") {
-            row("Roasted", date(bag.roastDate))
-            row("Opened", date(bag.openedOn))
-            row("Finished", date(bag.emptiedOn))
-            row("Weight", Measurement(value: Double(bag.amountG), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided)))
-            if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
-                Link(destination: link) {
-                    LabeledContent {
-                        HStack(spacing: 4) {
-                            Text(host.replacingOccurrences(of: "www.", with: ""))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                            Image(systemName: "arrow.up.forward")
-                                .accessibilityHidden(true)
+        if bag.state != .sealed || bag.productUrl?.isEmpty == false {
+            Section(titled: "This Bag") {
+                // Only what the columns at the top don't already show.
+                if bag.state == .empty { row("Roasted", date(bag.roastDate)) }
+                if bag.state != .sealed { row("Weight", weight) }
+                if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
+                    Link(destination: link) {
+                        LabeledContent {
+                            HStack(spacing: 4) {
+                                Text(host.replacingOccurrences(of: "www.", with: ""))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                Image(systemName: "arrow.up.forward")
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(.tint)
+                        } label: {
+                            Text("Product Page").foregroundStyle(Color.primary)
                         }
-                        .foregroundStyle(.tint)
-                    } label: {
-                        Text("Product Page").foregroundStyle(Color.primary)
                     }
                 }
             }

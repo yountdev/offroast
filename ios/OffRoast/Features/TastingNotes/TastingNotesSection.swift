@@ -32,20 +32,15 @@ struct TastingNotesSection: View {
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Tasting notes")
+                // Tapping the card reorders or changes them; the page's Edit button covers them too.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture { isEditing = true }
+                .accessibilityAction(named: "Edit Tasting Notes") { isEditing = true }
+                .accessibilityIdentifier("edit-notes")
             }
         } header: {
-            HStack {
-                SectionTitle(title: "Tasting Notes")
-                Spacer()
-                if !tags.isEmpty {
-                    Button("Edit") { isEditing = true }
-                        .brandFont(.subheadline)
-                        .textCase(nil)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                        .contentShape(.rect)
-                        .accessibilityIdentifier("edit-notes")
-                }
-            }
+            SectionTitle(title: "Tasting Notes")
             // On the header, not the Section: a Section hands its modifiers to every row.
             .sheet(isPresented: $isEditing) {
                 TastingNotesEditor(bag: bag)

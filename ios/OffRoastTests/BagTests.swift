@@ -34,19 +34,6 @@ struct BagTests {
         #expect(bag.id == 1)
     }
 
-    @Test(arguments: [
-        (BagState.open, 0, "Opened today"),
-        (.open, 1, "Opened 1 day ago"),
-        (.open, 9, "Opened 9 days ago"),
-        (.sealed, 0, "Roasted today"),
-        (.sealed, 15, "15 days rested"),
-        (.frozen, 3, "3 days in the freezer"),
-    ])
-    func summarizesStatus(state: BagState, days: Int, expected: String) throws {
-        let bag = try fixture().with(state: state, days: days)
-        #expect(BagStatus.summary(for: bag) == expected)
-    }
-
     @Test func titleFallsBackToWhatIdentifiesTheCoffee() throws {
         let bag = try fixture().with(name: "  ")
         #expect(bag.title == "Ethiopia Washed Gesha")
