@@ -112,7 +112,7 @@ struct QueueView: View {
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay { emptyState }
-        .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
+        .overlay(alignment: .bottom) { UndoBannerSlot() }
         .navigationTitle("Queue")
         .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search Queue"))
@@ -280,7 +280,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .safeAreaBar(edge: .bottom) { UndoBannerSlot() }
+        .overlay(alignment: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
         .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search History"))
