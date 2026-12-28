@@ -508,8 +508,15 @@ on("PUT", "bags/:id/image", async (call) => {
     undefined,
     { usedBytes, defer: call.defer },
   );
-  if (!res.ok)
-    throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
+  if (!res.ok) {
+    const code =
+      res.kind === "storage_unavailable"
+        ? "SERVICE_UNAVAILABLE"
+        : res.kind === "unsupported_media_type"
+          ? "UNSUPPORTED_MEDIA_TYPE"
+          : "BAD_REQUEST";
+    throw new ApiError(code, res.reason);
+  }
   return { image_key: res.key };
 });
 on("DELETE", "bags/:id/image", async (call) => {

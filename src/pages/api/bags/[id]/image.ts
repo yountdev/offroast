@@ -68,6 +68,9 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
       defer: typeof waitUntil === "function" ? waitUntil : undefined,
     },
   );
-  if (!res.ok) return new Response(res.reason, { status: 400 });
+  if (!res.ok) {
+    const status = res.kind === "storage_unavailable" ? 503 : res.kind === "unsupported_media_type" ? 415 : 400;
+    return new Response(res.reason, { status });
+  }
   return Response.json({ image_key: res.key });
 };

@@ -14,7 +14,7 @@ import {
 } from "../lib/db/bags";
 import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
-import { badRequest, notFound } from "../lib/db/errors";
+import { badRequest, notFound, serviceUnavailable } from "../lib/db/errors";
 import { deleteOption, listOptions, mergeOption, undoMerge, updateOption } from "../lib/db/options";
 import { getRestSettings, resetRestConfig, saveRestConfig, setRestEnabled, setRoasterRest } from "../lib/db/rest";
 import { getSettings, getStats, updateSettings } from "../lib/db/stats";
@@ -52,7 +52,9 @@ import {
   settingsUpdate,
 } from "../shared/schemas";
 
-export type ImageResult = { ok: true; key: string } | { ok: false; reason: string };
+export type ImageResult =
+  | { ok: true; key: string }
+  | { ok: false; reason: string; kind?: "invalid" | "unsupported_media_type" | "storage_unavailable" };
 
 export interface ScrapeGuard {
   productUrl: string | null;
@@ -192,7 +194,10 @@ export const bags = {
     async ({ id, imageUrl }, ctx) => {
       const row = await imageRow(ctx.db, ctx.userId, id);
       const res = await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key);
-      if (!res.ok) throw badRequest(res.reason);
+      if (!res.ok) {
+        if (res.kind === "storage_unavailable") throw serviceUnavailable(res.reason);
+        throw badRequest(res.reason);
+      }
       return { image_key: res.key };
     },
   ),
@@ -200,7 +205,10 @@ export const bags = {
     const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
     const res = await ctx.images.scrape(ctx.db, ctx.userId, id, row.product_url, row.image_key);
-    if (!res.ok) throw badRequest(res.reason);
+    if (!res.ok) {
+      if (res.kind === "storage_unavailable") throw serviceUnavailable(res.reason);
+      throw badRequest(res.reason);
+    }
     return { image_key: res.key };
   }),
   removeImage: action(byId, async ({ id }, ctx) => {

@@ -853,3 +853,93 @@ it("rejects an upload if another bag used the remaining space after preflight", 
   expect(result.ok).toBe(false);
   expect((await d1.bucket.list({ prefix })).objects).toEqual(before.objects);
 });
+
+it("returns 503 on R2 write outages across v1 image upload, url, and refresh endpoints while keeping 400 and 415 for client errors", async () => {
+  const pageUrl = "https://roaster.example.com/products/outage-lot";
+  const imageUrl = "https://roaster.example.com/outage-lot.jpg";
+  const bag = (await (
+    await api("/bags", { method: "POST", json: { name: "Outage Bag", product_url: pageUrl } })
+  ).json()) as { id: number };
+
+  const origBucket = env.BACKUPS;
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === pageUrl) {
+        return new Response(`<meta property="og:image" content="${imageUrl}">`, {
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      if (url === imageUrl) {
+        return new Response(JPEG, { headers: { "Content-Type": "image/jpeg" } });
+      }
+      return new Response("not a jpeg", { headers: { "Content-Type": "image/jpeg" } });
+    }),
+  );
+
+  env.BACKUPS = new Proxy(origBucket, {
+    get(target, prop, receiver) {
+      if (prop === "put") {
+        return vi.fn(async () => {
+          throw new Error("R2 write outage");
+        });
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  try {
+    const putOutage = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: JPEG,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    expect(putOutage.status).toBe(503);
+    expect(await putOutage.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+
+    const urlOutage = await api(`/bags/${bag.id}/image/url`, {
+      method: "POST",
+      json: { imageUrl },
+    });
+    expect(urlOutage.status).toBe(503);
+    expect(await urlOutage.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+
+    const refreshOutage = await api(`/bags/${bag.id}/image/refresh`, {
+      method: "POST",
+    });
+    expect(refreshOutage.status).toBe(503);
+    expect(await refreshOutage.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+
+    // Invalid client inputs still return 400 or 415.
+    const badBytes = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: new TextEncoder().encode("not a jpeg"),
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    expect(badBytes.status).toBe(400);
+    expect(await badBytes.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+
+    const unsupportedType = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: new TextEncoder().encode("<svg/>"),
+      headers: { "Content-Type": "image/svg+xml" },
+    });
+    expect(unsupportedType.status).toBe(415);
+    expect(await unsupportedType.json()).toMatchObject({ error: { code: "UNSUPPORTED_MEDIA_TYPE" } });
+
+    const badUrlImage = await api(`/bags/${bag.id}/image/url`, {
+      method: "POST",
+      json: { imageUrl: "https://roaster.example.com/corrupt.jpg" },
+    });
+    expect(badUrlImage.status).toBe(400);
+    expect(await badUrlImage.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+  } finally {
+    env.BACKUPS = origBucket;
+    errSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
