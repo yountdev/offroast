@@ -37,6 +37,13 @@ export const TOO_MANY_TRIES: Record<SignInLimitKind, string> = {
   verify: "Too many tries. Wait a minute and try again.",
 };
 
+const TURNSTILE_SERVER_ERRORS = new Set([
+  "missing-input-secret",
+  "invalid-input-secret",
+  "bad-request",
+  "internal-error",
+]);
+
 /** Checks that a Turnstile token came from this site's sign-in form. Only local development can go without a secret. */
 export async function passesTurnstile(
   secret: string | undefined,
@@ -56,12 +63,30 @@ export async function passesTurnstile(
       body: JSON.stringify({ secret, response: token }),
       signal: AbortSignal.timeout(5000),
     });
-    const { success, hostname, action } = (await res.json()) as {
+    if (!res.ok) {
+      console.error("Turnstile check failed: HTTP", res.status);
+      return false;
+    }
+    const {
+      success,
+      hostname,
+      action,
+      "error-codes": errorCodes,
+    } = (await res.json()) as {
       success?: boolean;
       hostname?: string;
       action?: string;
+      "error-codes"?: string[];
     };
-    if (success !== true) return false;
+    if (success !== true) {
+      const codes = Array.isArray(errorCodes) ? errorCodes : [];
+      if (codes.some((code) => TURNSTILE_SERVER_ERRORS.has(code))) {
+        console.error("Turnstile check failed", codes);
+      } else {
+        console.warn("Turnstile token rejected", codes);
+      }
+      return false;
+    }
     const ours = action === TURNSTILE_ACTION && rp.origins.some((origin) => new URL(origin).hostname === hostname);
     if (!ours) console.warn("Turnstile token refused: made for another site or form");
     return ours;
