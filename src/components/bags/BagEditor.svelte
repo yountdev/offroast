@@ -14,7 +14,7 @@
   import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import RowActionButton from "../RowActionButton.svelte";
-  import { daysFrozenBetween, hasFrozenDoses } from "../../shared/rest";
+  import { hasFrozenDoses } from "../../shared/rest";
 
   let {
     bag,
@@ -211,13 +211,9 @@
   const frozenFrom = $derived(bag.state === "frozen" ? bag.freezes.find((f) => f.ended_on === null)?.state_before : undefined);
   const showOpened = $derived(Boolean(bag.opened_on) || bag.state === "open" || bag.state === "empty" || frozenFrom === "open");
   const showEmptied = $derived(bag.state === "empty");
-  const frozenBeforeOpen = $derived(
-    bag.roast_date && bag.opened_on ? daysFrozenBetween(bag.freezes, bag.roast_date, bag.opened_on, today) : 0,
-  );
   const openedDetail = $derived(
     [
-      bag.rest_at_open !== null &&
-        `rested ${plural(bag.rest_at_open, "day")}${frozenBeforeOpen ? ` (${frozenBeforeOpen} frozen not counted)` : ""}`,
+      bag.rest_at_open !== null && `rested ${plural(bag.rest_at_open, "day")}`,
       bag.state !== "empty" && Boolean(bag.days_open) && `open ${plural(bag.days_open ?? 0, "day")}`,
     ]
       .filter((part): part is string => Boolean(part))
