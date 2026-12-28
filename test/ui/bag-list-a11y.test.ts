@@ -235,4 +235,31 @@ describe("BagList table header scopes", () => {
     const links = [...(card?.querySelectorAll("a") ?? [])].map((a) => a.textContent?.trim());
     expect(links).toEqual(["Kenya", "Hydrangea"]);
   });
+
+  it("widens the desktop Process column so multi-word process chips fit without clipping", () => {
+    const { container } = render(BagList, {
+      props: {
+        bags: [
+          sampleBag({
+            processing: [{ id: 10, name: "Carbonic Maceration", family: null }],
+          }),
+        ],
+        coffeeName: true,
+        menu: true,
+      },
+    });
+
+    const headers = [...container.querySelectorAll("table[data-bag-table] thead th")];
+    const processHeader = headers.find((th) => th.textContent?.trim() === "Process");
+    expect(processHeader?.className).toContain("w-[10rem]");
+    expect(processHeader?.className).toContain("xl:w-[11rem]");
+
+    const processClamp = container.querySelector('table[data-bag-table] td[data-bag-cell="process"] [data-tag-clamp]');
+    expect(processClamp?.className).toContain("min-w-[9.5rem]");
+    expect(processClamp?.className).toContain("max-w-[11rem]");
+
+    const chip = processClamp?.querySelector("[data-tag-item]");
+    expect(chip?.textContent?.trim()).toBe("Carbonic Maceration");
+    expect(chip?.getAttribute("title")).toBe("Carbonic Maceration");
+  });
 });

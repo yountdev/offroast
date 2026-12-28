@@ -208,6 +208,25 @@ describe("Stats drill-down links", () => {
       cleanupDonuts();
     }
   });
+
+  it("renders the Donut note in the card footer below the chart panes so adjacent card headers stay single-row", () => {
+    const { container } = render(Stats, { props: { data: sampleStats() } });
+
+    const stateCard = container.querySelector('[data-chart-view="state"]');
+    const roastCard = container.querySelector('[data-chart-view="roast"]');
+
+    const stateHeader = stateCard?.firstElementChild;
+    expect(stateHeader?.textContent).toContain("Bags on hand");
+    expect(stateHeader?.textContent).not.toContain("Not counting 5 empty bags");
+
+    const stateFooter = stateCard?.lastElementChild;
+    expect(stateFooter?.textContent?.trim()).toBe("Not counting 5 empty bags");
+    expect(stateCard?.querySelector('[data-view-pane="donut"]')).not.toBeNull();
+    expect(stateCard?.querySelector('[data-view-pane="bars"]')).not.toBeNull();
+
+    const roastFooter = roastCard?.lastElementChild;
+    expect(roastFooter?.textContent?.trim()).toBe("");
+  });
 });
 
 describe("RoasterChart touch two-tap", () => {

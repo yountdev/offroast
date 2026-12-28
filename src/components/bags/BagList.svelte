@@ -165,7 +165,7 @@
       </div>
     </td>
     {#if coffeeName}<td data-bag-cell="origin" class={td}>{#if bag.origin}<span class="text-ink" title={bag.origin.name}>{bag.origin.name}</span>{/if}</td>{/if}
-    <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit w-[6.75rem] xl:w-[7.5rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
+    <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit min-w-[9.5rem] max-w-[11rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
           {@render processChips(bag)}
         </div>{/if}</td>
     <td data-bag-cell="variety" class={`${td}${coffeeName ? " hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
@@ -206,7 +206,7 @@
         <th scope="col" class={th}>{coffeeName ? "Coffee / Roaster" : "Origin / Roaster"}</th>
         <th scope="col" class={th}>Rested</th>
         {#if coffeeName}<th scope="col" class={th}>Origin</th>{/if}
-        <th scope="col" class={`${th} w-28`}>Process</th>
+        <th scope="col" class={`${th} w-[10rem] xl:w-[11rem]`}>Process</th>
         <th scope="col" class={`${th}${coffeeName ? " hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
         <th scope="col" class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
         <th scope="col" class={th}>Roasted</th>
