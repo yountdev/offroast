@@ -4,12 +4,14 @@ import { dataContext } from "../src/lib/data-context";
 import { LIMITS } from "../src/lib/limits";
 import { scrapeAndStoreBagImage, storeBagImageBytes, storeBagImageFromUrl } from "../src/lib/scrape-image";
 
-const { put, del, batch, first, run, prepare, waitUntil } = vi.hoisted(() => ({
+const { get, put, del, batch, first, run, bind, prepare, waitUntil } = vi.hoisted(() => ({
+  get: vi.fn(),
   put: vi.fn(),
   del: vi.fn(),
   batch: vi.fn(),
   first: vi.fn(),
   run: vi.fn(),
+  bind: vi.fn(),
   prepare: vi.fn(),
   waitUntil: vi.fn(),
 }));
@@ -23,27 +25,37 @@ const defaultBatch = () => [
 
 vi.mock("cloudflare:workers", () => {
   prepare.mockImplementation((sql: string) => {
-    const stmt = { sql, bind: (...args: unknown[]) => ({ ...stmt, args }), first, run };
+    const stmt = {
+      sql,
+      bind: (...args: unknown[]) => {
+        bind(sql, ...args);
+        return { ...stmt, args };
+      },
+      first,
+      run,
+    };
     return stmt;
   });
   return {
     env: {
       DB: { prepare, batch },
-      BACKUPS: { put, delete: del },
+      BACKUPS: { get, put, delete: del },
     },
     waitUntil,
   };
 });
 
-const { POST } = await import("../src/pages/api/bags/[id]/image");
+const { GET, POST } = await import("../src/pages/api/bags/[id]/image");
 
 const MB = 1024 * 1024;
 beforeEach(() => {
+  get.mockReset().mockResolvedValue(null);
   put.mockReset().mockResolvedValue(undefined);
   del.mockReset().mockResolvedValue(undefined);
   batch.mockReset().mockImplementation(async () => defaultBatch());
   first.mockReset().mockResolvedValue({ image_key: null, n: 0 });
   run.mockReset().mockResolvedValue({ meta: { changes: 1 } });
+  bind.mockReset();
   prepare.mockClear();
   waitUntil.mockReset();
 });
@@ -464,4 +476,87 @@ test("dataContext forwards defer to images.storeFromUrl and images.scrape withou
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+const fetchImage = (id = "1", userId = 1) =>
+  GET({ params: { id }, locals: { session: { userId } } } as unknown as APIContext) as Promise<Response>;
+
+test.each(["0", "-1", "abc", "1.5", ""])(
+  "GET returns 404 for invalid bag id %j without querying D1 or R2",
+  async (id) => {
+    const res = await fetchImage(id);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe("Not found");
+    expect(prepare).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+  },
+);
+
+test("GET scopes bag lookup to locals.session.userId and returns 404 for another user's or imageless bag", async () => {
+  first.mockResolvedValueOnce(null);
+  const crossUser = await fetchImage("42", 7);
+  expect(crossUser.status).toBe(404);
+  expect(bind).toHaveBeenCalledWith("SELECT image_key FROM bags WHERE user_id = ? AND id = ?", 7, 42);
+  expect(get).not.toHaveBeenCalled();
+
+  first.mockResolvedValueOnce({ image_key: null });
+  const noImage = await fetchImage("42", 7);
+  expect(noImage.status).toBe(404);
+  expect(get).not.toHaveBeenCalled();
+});
+
+test("GET clears stale image_key in D1 and returns 404 when the R2 object is missing", async () => {
+  const staleKey = "users/7/images/bags/42-missing.jpg";
+  first.mockResolvedValueOnce({ image_key: staleKey });
+  get.mockResolvedValueOnce(null);
+
+  const res = await fetchImage("42", 7);
+
+  expect(res.status).toBe(404);
+  expect(get).toHaveBeenCalledWith(staleKey);
+  expect(bind).toHaveBeenCalledWith(
+    "UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?",
+    7,
+    42,
+    staleKey,
+  );
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test("GET streams stored image bytes with Content-Type, Cache-Control, and ETag headers", async () => {
+  const key = "users/3/images/bags/12-photo.webp";
+  first.mockResolvedValueOnce({ image_key: key });
+  get.mockResolvedValueOnce({
+    body: new Uint8Array(SAMPLE_JPEG),
+    httpMetadata: { contentType: "image/webp" },
+    httpEtag: '"etag-webp-12"',
+  });
+
+  const res = await fetchImage("12", 3);
+
+  expect(res.status).toBe(200);
+  expect(get).toHaveBeenCalledWith(key);
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(SAMPLE_JPEG);
+  expect(res.headers.get("Content-Type")).toBe("image/webp");
+  expect(res.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
+  expect(res.headers.get("ETag")).toBe('"etag-webp-12"');
+  expect(run).not.toHaveBeenCalled();
+});
+
+test("GET falls back to image/jpeg Content-Type when R2 httpMetadata.contentType is missing", async () => {
+  const key = "users/3/images/bags/12-legacy.jpg";
+  first.mockResolvedValueOnce({ image_key: key });
+  get.mockResolvedValueOnce({
+    body: new Uint8Array(SAMPLE_JPEG),
+    httpMetadata: {},
+    httpEtag: '"etag-legacy-12"',
+  });
+
+  const res = await fetchImage("12", 3);
+
+  expect(res.status).toBe(200);
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(SAMPLE_JPEG);
+  expect(res.headers.get("Content-Type")).toBe("image/jpeg");
+  expect(res.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
+  expect(res.headers.get("ETag")).toBe('"etag-legacy-12"');
 });
