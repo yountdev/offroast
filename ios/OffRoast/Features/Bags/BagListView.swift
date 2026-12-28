@@ -304,38 +304,30 @@ struct UpNextRow: View {
 
     private var reason: UpNextReason? { RestQueue.upNextReason(for: bag) }
 
-    private var details: String {
-        [bag.roaster?.name, bag.origin?.name].compactMap(\.self).joined(separator: " / ")
-    }
-
-    @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
+    @ScaledMetric(relativeTo: .headline) private var thumbnail = 52.0
 
     private var statusLine: String {
-        let rested = bag.daysRested.map { String(localized: "\(BagStatus.days($0)) rested") }
+        let rested = bag.daysRested.map(BagStatus.days)
         let reasonText = reason?.text ?? (bag.daysRested != nil ? String(localized: "Rested longest") : nil)
         let parts = [reasonText, rested].compactMap(\.self)
-        return parts.isEmpty ? String(localized: "From your unopened bags") : parts.joined(separator: " / ")
+        return parts.isEmpty ? String(localized: "From your unopened bags") : parts.joined(separator: ", ")
     }
 
     var body: some View {
         NavigationLink(value: bag) {
             HStack(alignment: .top, spacing: 12) {
                 if !typeSize.isAccessibilitySize {
-                    BagPhoto(bag: bag, cornerRadius: 8)
+                    BagPhoto(bag: bag, cornerRadius: 10)
                         .frame(width: thumbnail, height: thumbnail)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(bag.title)
-                        .brandFont(.headline)
-                    if !details.isEmpty {
-                        Text(details)
-                            .brandFont(.subheadline)
-                            .foregroundStyle(Color.inkMuted)
-                    }
+                    BagHeadline(bag: bag)
                     Text(statusLine)
-                        .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold, monospacedDigits: true)
+                        .brandFont(.footnote, weight: reason?.urgency == nil ? nil : .semibold)
                         .foregroundStyle(reasonColor)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -353,7 +345,7 @@ struct UpNextRow: View {
     }
 }
 
-/// A bag in a list, like the website's bag card: name, roaster and origin, tasting notes, and days rested on the right.
+/// A bag in a list, like the website's bag card: roaster, name, origin and process, tasting notes, and days rested on the right.
 struct BagRow: View {
     let bag: Bag
     /// Marks the Up Next pick where it also appears in its state's list, as the website does.
@@ -361,7 +353,7 @@ struct BagRow: View {
     /// Draws the chevron beside the days, as Mail does beside its dates, in place of the row's centered one.
     var hasOwnChevron = false
     @Environment(\.accent) private var accent
-    @ScaledMetric(relativeTo: .headline) private var thumbnail = 44.0
+    @ScaledMetric(relativeTo: .headline) private var thumbnail = 52.0
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -370,32 +362,14 @@ struct BagRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
-            BagPhoto(bag: bag, cornerRadius: 8)
+            BagPhoto(bag: bag, cornerRadius: 10)
                 .frame(width: thumbnail, height: thumbnail)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(bag.title)
-                                .brandFont(.headline)
-                                .accessibilityIdentifier("bag-title")
-                            if isUpNext {
-                                Text("Up Next")
-                                    .brandFont(.caption, weight: .semibold)
-                                    .foregroundStyle(.tint)
-                                    .fixedSize()
-                            }
-                        }
-                        let subtitle = BagStatus.subtitle(for: bag)
-                        if !subtitle.isEmpty {
-                            Text(subtitle)
-                                .brandFont(.subheadline)
-                                .foregroundStyle(Color.inkMuted)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    BagHeadline(bag: bag, isUpNext: isUpNext)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         if !typeSize.isAccessibilitySize { RestDays(bag: bag) }
@@ -408,16 +382,14 @@ struct BagRow: View {
                     }
                 }
                 if !bag.tastingNotes.isEmpty {
-                    FlowLayout(spacing: 4) {
-                        ForEach(bag.tastingNotes) { NoteChip(tag: $0, isCompact: true) }
-                    }
-                    .padding(.top, 2)
-                    .accessibilityElement(children: .combine)
+                    NoteLine(tags: bag.tastingNotes)
+                        .padding(.top, 2)
                 }
                 if let status = BagStatus.listLine(for: bag) {
                     Text(status)
                         .brandFont(.footnote, weight: urgency == nil ? nil : .semibold)
                         .foregroundStyle(statusColor)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
                 // At accessibility sizes the numeral would squeeze the name, so it joins the text.
                 if typeSize.isAccessibilitySize { RestDays(bag: bag, isInline: true) }
@@ -440,6 +412,76 @@ struct BagRow: View {
 
     private var urgency: UpNextReason.Urgency? {
         bag.state == .open || bag.state == .sealed ? RestQueue.upNextReason(for: bag)?.urgency : nil
+    }
+}
+
+/// Roaster, name, then origin and process, each cut to one line except at accessibility sizes.
+private struct BagHeadline: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let bag: Bag
+    var isUpNext = false
+
+    var body: some View {
+        let lines = typeSize.isAccessibilitySize ? nil : 1
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let roaster = bag.roaster?.name {
+                    Text(roaster)
+                        .brandFont(.footnote)
+                        .foregroundStyle(Color.inkMuted)
+                }
+                if bag.caffeine != .regular {
+                    Text(bag.caffeine.title)
+                        .brandFont(.caption2, weight: .semibold)
+                        .padding(.horizontal, 5)
+                        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 4))
+                        .fixedSize()
+                }
+                if isUpNext {
+                    Text("Up Next")
+                        .brandFont(.caption, weight: .semibold)
+                        .foregroundStyle(.tint)
+                        .fixedSize()
+                }
+            }
+            Text(bag.title)
+                .brandFont(.headline)
+                .accessibilityIdentifier("bag-title")
+            let place = BagStatus.place(for: bag)
+            if !place.isEmpty {
+                Text(place)
+                    .brandFont(.subheadline)
+                    .foregroundStyle(Color.inkMuted)
+            }
+        }
+        .lineLimit(lines)
+    }
+}
+
+/// As many tasting notes as fit on one line, then "+N" for the rest, as the website's bag card does.
+private struct NoteLine: View {
+    let tags: [Tag]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach((1...tags.count).reversed(), id: \.self) { line(showing: $0).fixedSize() }
+            // Not even one fits whole, so the first is cut short.
+            line(showing: 1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tags.map(\.name).formatted(.list(type: .and)))
+    }
+
+    private func line(showing count: Int) -> some View {
+        HStack(spacing: 4) {
+            ForEach(tags.prefix(count)) { NoteChip(tag: $0, isCompact: true).lineLimit(1) }
+            if count < tags.count {
+                Text(verbatim: "+\(tags.count - count)")
+                    .brandFont(.caption, monospacedDigits: true)
+                    .foregroundStyle(Color.inkMuted)
+                    .fixedSize()
+            }
+        }
     }
 }
 

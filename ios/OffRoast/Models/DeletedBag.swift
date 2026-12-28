@@ -16,7 +16,7 @@ nonisolated struct DeletedBag: Codable, Identifiable, Hashable, Sendable {
     }
 
     var details: String {
-        [roaster, origin].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " / ")
+        [roaster, origin].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
     }
 
     var deleted: Date? {

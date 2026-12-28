@@ -27,11 +27,9 @@ nonisolated enum BagStatus {
         count == 1 ? String(localized: "1 day") : String(localized: "\(count) days")
     }
 
-    static func subtitle(for bag: Bag) -> String {
-        // Slashes, like the website's "Roaster / Origin" line.
-        [bag.roaster?.name, bag.origin?.name, bag.caffeine == .regular ? nil : bag.caffeine.title]
-            .compactMap(\.self)
-            .joined(separator: " / ")
+    /// Where the coffee is from and how it was processed, as in "Honduras, Washed".
+    static func place(for bag: Bag) -> String {
+        ([bag.origin?.name].compactMap(\.self) + bag.processing.map(\.name)).joined(separator: ", ")
     }
 }
 
