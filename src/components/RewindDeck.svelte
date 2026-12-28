@@ -6,7 +6,7 @@
   import LiveStatus from "./LiveStatus.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { focusElement, restoreFocus } from "../lib/focus";
-  import { buildRewindReceipt, formatRewindText, type BagHighlight, type RewindReport } from "../lib/rewind";
+  import { buildRewindReceipt, formatRewindText, GRAMS_PER_CUP, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
   import type { BagState } from "../shared/rest";
@@ -227,8 +227,12 @@
       { label: "A new bag every", value: every < 1.5 ? "Day" : `${Math.round(every)} days`, note: `${plural(report.totalBags, "bag")} in ${plural(days, "day")}` },
       { label: "Coffee a week", value: formatGrams(Math.round(report.totalGrams / (days / 7))), note: "Averaged over the year" },
     ];
-    if (spend && spend.total > 0 && report.estimatedCups > 0) {
-      stats.push({ label: "Cost per cup", value: formatMoney(Math.round(spend.total / report.estimatedCups)), note: "From the prices you logged" });
+    if (spend && spend.per100 > 0) {
+      stats.push({
+        label: "Cost per cup",
+        value: formatMoney(Math.round((spend.per100 * GRAMS_PER_CUP) / 100)),
+        note: spend.pricedBags < report.totalBags ? `From ${plural(spend.pricedBags, "priced bag")}` : "From the prices you logged",
+      });
     }
     return stats;
   });
@@ -369,7 +373,7 @@
   async function copySummary() {
     actionError = "";
     showCopyFallback = false;
-    const text = formatRewindText(report);
+    const text = formatRewindText(report, spend?.total ?? null);
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(text);
@@ -1306,8 +1310,13 @@
                   {/if}
 
                   <div>
-                    <div class="text-card font-bold text-ink">See you in {report.year + 1}</div>
-                    <p class="m-0 mt-1 text-ui text-muted">Save the receipt or share it. Your next one starts with the first bag you log in January.</p>
+                    {#if report.year < report.currentYear}
+                      <div class="text-card font-bold text-ink">That was {report.year}</div>
+                      <p class="m-0 mt-1 text-ui text-muted">Save the receipt or share it. Your {report.year} ledger is archived here whenever you want to look back.</p>
+                    {:else}
+                      <div class="text-card font-bold text-ink">See you in {report.year + 1}</div>
+                      <p class="m-0 mt-1 text-ui text-muted">Save the receipt or share it. Your next one starts with the first bag you log in January.</p>
+                    {/if}
                   </div>
 
                   <div class="sm:mt-auto">
@@ -1344,7 +1353,7 @@
                             rows="5"
                             aria-label="Rewind summary text"
                             class="field h-auto py-2 text-label"
-                            value={formatRewindText(report)}
+                            value={formatRewindText(report, spend?.total ?? null)}
                             onclick={(e) => e.currentTarget.select()}
                           ></textarea>
                           <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={dismissCopyFallback}>

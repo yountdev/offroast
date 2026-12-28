@@ -297,6 +297,24 @@ describe("Off Roast Rewind", () => {
     const empty = buildRewind([], 2024, 200, 2026, true, []);
     expect(empty.availableYears).toEqual([2026]);
     expect(empty.totalBags).toBe(0);
+    expect(empty.currentYear).toBe(2026);
+  });
+
+  it("includes currentYear on RewindReport and formats optional rounded spend in formatRewindText", () => {
+    const bags = [makeBag({ id: 1, roast_date: "2025-04-10" }), makeBag({ id: 2, roast_date: "2025-06-15" })];
+    const past = buildRewind(bags, 2025, 200, 2026);
+    expect(past.year).toBe(2025);
+    expect(past.currentYear).toBe(2026);
+    expect(buildRewind(bags, 2025, 200).currentYear).toBe(2025);
+
+    expect(formatRewindText(past)).not.toContain("Spent:");
+    expect(formatRewindText(past, null)).not.toContain("Spent:");
+    expect(formatRewindText(past, 0)).not.toContain("Spent:");
+
+    const withSpend = formatRewindText(past, 306_250);
+    const receiptSpend = buildRewindReceipt(past, 306_250).totals.find((t) => t.label === "Spent")?.value;
+    expect(receiptSpend).toBe("$3,063");
+    expect(withSpend).toContain(`Spent: ${receiptSpend}`);
   });
 });
 

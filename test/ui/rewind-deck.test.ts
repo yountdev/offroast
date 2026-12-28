@@ -1,8 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
 import type { Bag } from "../../src/lib/db/bags";
+import type { SpendView } from "../../src/lib/db/pricing";
 import { buildRewind } from "../../src/lib/rewind";
 import { FAMILY_LABEL, FAMILY_TONE } from "../../src/lib/ui";
 import { setKeyboardShortcutsEnabled } from "../../src/lib/shortcuts";
@@ -523,5 +524,150 @@ describe("RewindDeck keyboard", () => {
     setKeyboardShortcutsEnabled(true);
     await user.keyboard(" ");
     expect(screen.getByText(/2 \/ 8/)).toBeTruthy();
+  });
+});
+
+function sampleSpend(overrides: Partial<SpendView> = {}): SpendView {
+  const best = {
+    box: false,
+    id: 1,
+    name: "Benti Nenka",
+    amount_g: 250,
+    item_cents: 2400,
+    order_id: 1,
+    roaster_id: 1,
+    roaster: "Sey",
+    cost_cents: 2400,
+    cost_per_100g_cents: 960,
+  };
+  return {
+    year: "2026",
+    total: 4800,
+    orders: 2,
+    pricedBags: 2,
+    per100: 960,
+    extrasShare: 0,
+    months: [],
+    sellers: [],
+    roasterSpend: [],
+    roasters: [],
+    box: { orders: 0, spent: 0, bags: 0, per100: 0, extrasShare: 0 },
+    oneOff: { orders: 2, spent: 4800, bags: 2, per100: 960, extrasShare: 0 },
+    best,
+    priciest: null,
+    ...overrides,
+  };
+}
+
+describe("RewindDeck receipt spend and signoff", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("computes Cost per cup from spend.per100, qualifies partial pricing, and hides it when per100 is zero", () => {
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const base = sampleBags();
+    const tenBags: Bag[] = Array.from({ length: 10 }, (_, i) => ({
+      ...base[i % base.length],
+      id: i + 1,
+      roast_date: `2026-${String((i % 10) + 1).padStart(2, "0")}-10`,
+    }));
+    const report = buildRewind(tenBags, 2026, 200, 2026);
+
+    // Partial pricing: 2 priced bags out of 10 total bags
+    const { unmount } = render(RewindDeck, {
+      props: { report, spend: sampleSpend({ total: 4800, pricedBags: 2, per100: 960 }) },
+    });
+    const costTerm = screen.getByText("Cost per cup");
+    const costRow = costTerm.closest("div")!;
+    expect([...costRow.children].map((el) => el.textContent)).toEqual(["Cost per cup", "$1.44", "From 2 priced bags"]);
+    unmount();
+
+    // Full pricing: all 10 bags priced
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const full = render(RewindDeck, {
+      props: { report, spend: sampleSpend({ total: 24000, pricedBags: 10, per100: 960 }) },
+    });
+    const fullCostRow = screen.getByText("Cost per cup").closest("div")!;
+    expect([...fullCostRow.children].map((el) => el.textContent)).toEqual([
+      "Cost per cup",
+      "$1.44",
+      "From the prices you logged",
+    ]);
+    full.unmount();
+
+    // Zero-gram order: per100 is 0 -> Cost per cup row is hidden
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    render(RewindDeck, {
+      props: { report, spend: sampleSpend({ total: 4800, pricedBags: 2, per100: 0 }) },
+    });
+    expect(screen.queryByText("Cost per cup")).toBeNull();
+  });
+
+  it("includes rounded spend in Copy summary and fallback textarea only when spend is present", async () => {
+    const user = userEvent.setup();
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+    const spend = sampleSpend({ total: 306_250, pricedBags: 4, per100: 960 });
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    try {
+      window.history.replaceState(null, "", "/?slide=keepsake");
+      const first = render(RewindDeck, { props: { report, spend } });
+      await user.click(screen.getByRole("button", { name: "Copy summary" }));
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText.mock.calls[0][0]).toContain("Spent: $3,063");
+      first.unmount();
+
+      writeText.mockClear();
+      window.history.replaceState(null, "", "/?slide=keepsake");
+      const withoutSpend = render(RewindDeck, { props: { report } });
+      await user.click(screen.getByRole("button", { name: "Copy summary" }));
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText.mock.calls[0][0]).not.toContain("Spent:");
+      withoutSpend.unmount();
+
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+        configurable: true,
+      });
+      window.history.replaceState(null, "", "/?slide=keepsake");
+      render(RewindDeck, { props: { report, spend } });
+      await user.click(screen.getByRole("button", { name: "Copy summary" }));
+      const textarea = screen.getByRole("textbox", { name: "Rewind summary text" }) as HTMLTextAreaElement;
+      expect(textarea.value).toContain("Spent: $3,063");
+    } finally {
+      Object.defineProperty(navigator, "clipboard", {
+        value: originalClipboard,
+        configurable: true,
+      });
+    }
+  });
+
+  it("renders archival signoff copy for past years and next-year copy for the current year", () => {
+    const bags2025 = sampleBags().map((b) => ({
+      ...b,
+      roast_date: b.roast_date?.replace(/^2026/, "2025") ?? null,
+      created_at: b.created_at.replace(/^2026/, "2025"),
+      updated_at: b.updated_at.replace(/^2026/, "2025"),
+    }));
+
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const pastReport = buildRewind(bags2025, 2025, 200, 2026);
+    const past = render(RewindDeck, { props: { report: pastReport } });
+    expect(screen.getByText("That was 2025")).toBeTruthy();
+    expect(screen.queryByText("See you in 2026")).toBeNull();
+    expect(screen.queryByText(/first bag you log in January/)).toBeNull();
+    past.unmount();
+
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const currentReport = buildRewind(sampleBags(), 2026, 200, 2026);
+    render(RewindDeck, { props: { report: currentReport } });
+    expect(screen.getByText("See you in 2027")).toBeTruthy();
+    expect(screen.getByText(/first bag you log in January/)).toBeTruthy();
   });
 });
