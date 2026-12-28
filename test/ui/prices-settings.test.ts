@@ -550,7 +550,9 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
     );
     const olderPage = [makeOrderItem(2, "Tim Wendelboe", "2025-11-10")];
-    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+    pricing.ordersPage
+      .mockResolvedValueOnce({ error: { message: "Temporary failure" } })
+      .mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
 
     render(PricesSettings, {
       subscriptions: [],
@@ -566,15 +568,22 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
     expect(within(sellerSelect).getByRole("option", { name: "Tim Wendelboe" })).toBeTruthy();
 
-    await user.type(screen.getByRole("searchbox", { name: "Search orders" }), "Wendelboe");
+    const searchBox = screen.getByRole("searchbox", { name: "Search orders" });
+    await user.type(searchBox, "W");
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Temporary failure"));
+    expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
+
+    await user.type(searchBox, "endelboe");
 
     await vi.waitFor(() => {
-      expect(pricing.ordersPage).toHaveBeenCalledWith({
+      expect(pricing.ordersPage).toHaveBeenCalledTimes(2);
+      expect(pricing.ordersPage).toHaveBeenLastCalledWith({
         limit: 100,
         cursor: { ordered_on: "2026-12-09", id: 9 },
       });
       expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2025-11-10/ })).toBeTruthy();
     });
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
 });

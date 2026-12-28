@@ -166,6 +166,12 @@
   }
 
   $effect(() => {
+    void orderQuery;
+    void orderSeller;
+    ordersLoadError = "";
+  });
+
+  $effect(() => {
     if (tracking && orderFilterActive && hasMore && ordersCursor && !loadingMoreOrders && !ordersLoadError) {
       void loadRemainingOrders();
     }
