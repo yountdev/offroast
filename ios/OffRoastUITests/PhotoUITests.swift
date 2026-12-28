@@ -24,16 +24,16 @@ final class PhotoUITests: XCTestCase {
         var found = false
         for index in 0..<rows.count {
             openBag(at: index)
-            let menu = photoMenu()
-            menu.tap()
+            openPhotoActions()
             XCTAssertTrue(app.descendants(matching: .any)["Photo Library"].firstMatch.waitForExistence(timeout: 3))
             if app.descendants(matching: .any)["Product Page"].firstMatch.exists {
                 found = true
                 break
             }
             // Tapping outside closes the menu, the way a person would. Tapping the button again can land on an item.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(app.descendants(matching: .any)["Photo Library"].firstMatch.waitForNonExistence(timeout: 3))
+            if app.buttons["photo-close"].exists { app.buttons["photo-close"].tap() }
             goBack()
         }
         guard found else { throw XCTSkip("No bag with a product link") }
@@ -60,7 +60,7 @@ final class PhotoUITests: XCTestCase {
         var found = false
         for index in 0..<rows.count {
             openBag(at: index)
-            if photoMenu().label == "Change Photo" {
+            if photoMenu().label == "View Photo" {
                 found = true
                 break
             }
@@ -68,6 +68,12 @@ final class PhotoUITests: XCTestCase {
         }
         guard found else { throw XCTSkip("No bag with a photo") }
         attach("detail with photo")
+
+        photoMenu().tap()
+        XCTAssertTrue(app.buttons["photo-close"].waitForExistence(timeout: 5))
+        attach("full screen photo")
+        app.buttons["photo-close"].tap()
+        XCTAssertTrue(app.buttons["edit-bag"].waitForExistence(timeout: 5))
     }
 
     /// Opens the row at `index` and returns its title. The bag's page stays open.
@@ -81,6 +87,18 @@ final class PhotoUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.buttons["edit-bag"].waitForExistence(timeout: 5))
         return title
+    }
+
+    /// The menu to add a photo, or the one in the full-screen viewer when there is a photo already.
+    @MainActor
+    private func openPhotoActions() {
+        let photo = photoMenu()
+        let hasPhoto = photo.label == "View Photo"
+        photo.tap()
+        if hasPhoto {
+            XCTAssertTrue(app.buttons["photo-actions"].waitForExistence(timeout: 5))
+            app.buttons["photo-actions"].tap()
+        }
     }
 
     /// The photo row: near the top with a photo, at the end of the page without one.

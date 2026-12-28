@@ -1,7 +1,8 @@
 import PhotosUI
 import SwiftUI
 
-/// The bag's photo as a small thumbnail that opens a menu to add, change or remove it.
+/// The bag's photo as a small thumbnail that opens it full screen, where it can be changed or removed.
+/// With no photo yet, it opens the menu to add one.
 struct PhotoButton: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
@@ -15,49 +16,25 @@ struct PhotoButton: View {
     @State private var isShowingCamera = false
     @State private var isConfirmingRemoval = false
     @State private var isWorking = false
+    @State private var isViewing = false
+    /// A choice made in the full-screen viewer, run once the viewer has closed.
+    @State private var pending: (() -> Void)?
+    @Namespace private var zoom
 
     private var hasPhoto: Bool { bag.imageKey != nil }
 
     var body: some View {
-            Menu {
-                Group {
-                    if CameraPicker.isAvailable {
-                        Button("Take Photo", systemImage: "camera") { isShowingCamera = true }
-                    }
-                    Button("Photo Library", systemImage: "photo.on.rectangle") { isPicking = true }
-                    if bag.productUrl != nil {
-                        Button("Product Page", systemImage: "globe") { isShowingProductPhotos = true }
-                    }
-                    if hasPhoto {
-                        Divider()
-                        Button("Remove Photo", systemImage: "trash", role: .destructive) { isConfirmingRemoval = true }
-                            .menuItemTint(destructive: true)
-                    }
-                }
-                .menuItemTint()
-            } label: {
-                Group {
-                    if hasPhoto {
-                        BagPhoto(bag: bag, cornerRadius: 8)
-                            .accessibilityHidden(true)
-                    } else {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.hairline.opacity(0.6))
-                            .overlay { Image(systemName: "photo.badge.plus").foregroundStyle(.tint) }
-                    }
-                }
-                .frame(width: min(width, 120), height: min(width, 120) * 4 / 3)
-                .overlay {
-                    if isWorking {
-                        ProgressView().accessibilityLabel("Saving Photo")
-                    }
-                }
-                .contentShape(.rect)
-            }
+        control
             .buttonStyle(.borderless)
-            .accessibilityLabel(hasPhoto ? "Change Photo" : "Add Photo")
             .disabled(isWorking)
             .accessibilityIdentifier("photo-menu")
+            .fullScreenCover(isPresented: $isViewing, onDismiss: {
+                pending?()
+                pending = nil
+            }) {
+                PhotoViewer(bag: bag) { actions }
+                    .navigationTransition(.zoom(sourceID: bag.id, in: zoom))
+            }
             .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
             .fullScreenCover(isPresented: $isShowingCamera) {
                 CameraPicker { data in upload(data) }
@@ -78,6 +55,61 @@ struct PhotoButton: View {
             pickedItem = nil
             upload(item)
         }
+    }
+
+    @ViewBuilder private var control: some View {
+        if hasPhoto {
+            Button { isViewing = true } label: { thumbnail }
+                .matchedTransitionSource(id: bag.id, in: zoom)
+                .accessibilityLabel("View Photo")
+        } else {
+            Menu { actions } label: { thumbnail }
+                .accessibilityLabel("Add Photo")
+        }
+    }
+
+    private var thumbnail: some View {
+        Group {
+            if hasPhoto {
+                BagPhoto(bag: bag, cornerRadius: 8)
+                    .accessibilityHidden(true)
+            } else {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.hairline.opacity(0.6))
+                    .overlay { Image(systemName: "photo.badge.plus").foregroundStyle(.tint) }
+            }
+        }
+        .frame(width: min(width, 120), height: min(width, 120) * 4 / 3)
+        .overlay {
+            if isWorking {
+                ProgressView().accessibilityLabel("Saving Photo")
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    private var actions: some View {
+        Group {
+            if CameraPicker.isAvailable {
+                Button("Take Photo", systemImage: "camera") { choose { isShowingCamera = true } }
+            }
+            Button("Photo Library", systemImage: "photo.on.rectangle") { choose { isPicking = true } }
+            if bag.productUrl != nil {
+                Button("Product Page", systemImage: "globe") { choose { isShowingProductPhotos = true } }
+            }
+            if hasPhoto {
+                Divider()
+                Button("Remove Photo", systemImage: "trash", role: .destructive) { choose { isConfirmingRemoval = true } }
+                    .menuItemTint(destructive: true)
+            }
+        }
+        .menuItemTint()
+    }
+
+    private func choose(_ action: @escaping () -> Void) {
+        guard isViewing else { return action() }
+        pending = action
+        isViewing = false
     }
 
     private func upload(_ item: PhotosPickerItem) {
