@@ -68,8 +68,6 @@ struct BagDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
-        // Back already leaves this page, and the minimized tab button covered the details.
-        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit") { isEditing = true }
