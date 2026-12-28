@@ -141,8 +141,10 @@ export async function asSampleMember(context: APIContext, next: MiddlewareNext, 
       createdAt: iso(now),
       expiresAt: iso(now + 30 * DAY),
     };
+    const path = context.url.pathname.replace(/\/+$/, "") || "/";
+    const target = path === "/" ? new URL("/queue" + context.url.search, context.url) : undefined;
     const response = (await withEnv({ ...env, DB, BACKUPS: samplePhotos(context.url.origin) }, () =>
-      next(),
+      target ? next(target) : next(),
     )) as Response;
     // Pages keep reading the bags while they stream, so finish the page before letting go of them.
     return new Response(response.body && (await response.arrayBuffer()), response);

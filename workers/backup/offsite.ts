@@ -2,6 +2,7 @@ import { Encrypter } from "age-encryption";
 import type { WorkflowStep } from "cloudflare:workers";
 import { PURGED_PREFIX } from "../../src/lib/auth/purged";
 import { call, signIn } from "../../src/lib/b2";
+import { fetchOk } from "../../src/lib/fetch-timeout";
 import { tarWriter } from "./tar";
 
 export interface OffsiteEnv {
@@ -27,6 +28,7 @@ const MANIFEST_PREFIX = "offsite-manifests";
 const STATE_KEY = "offsite_copy";
 
 const RETRIES = { retries: { limit: 5, delay: "2 minutes", backoff: "constant" }, timeout: "5 minutes" } as const;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** One tar file's worth of photos: everything under `prefix` after `after`, up to and including `end`. */
 interface Piece {
@@ -167,7 +169,13 @@ async function encrypt(recipient: string, data: Uint8Array) {
   return age.encrypt(data);
 }
 
-export async function upload(env: OffsiteEnv, name: string, data: Uint8Array, request: typeof fetch) {
+export async function upload(
+  env: OffsiteEnv,
+  name: string,
+  data: Uint8Array,
+  request: typeof fetch,
+  timeoutMs = UPLOAD_TIMEOUT_MS,
+) {
   const file = (await encrypt(env.OFFSITE_RECIPIENT, data)) as Uint8Array<ArrayBuffer>;
   const sha1 = hex(await crypto.subtle.digest("SHA-1", file));
   const session = await signIn(
@@ -181,17 +189,22 @@ export async function upload(env: OffsiteEnv, name: string, data: Uint8Array, re
     { bucketId: env.B2_BUCKET_ID },
     request,
   );
-  const res = await request(target.uploadUrl, {
-    method: "POST",
-    headers: {
-      Authorization: target.authorizationToken,
-      "X-Bz-File-Name": name,
-      "Content-Type": "application/octet-stream",
-      "X-Bz-Content-Sha1": sha1,
+  const res = await fetchOk(
+    target.uploadUrl,
+    {
+      method: "POST",
+      headers: {
+        Authorization: target.authorizationToken,
+        "X-Bz-File-Name": name,
+        "Content-Type": "application/octet-stream",
+        "X-Bz-Content-Sha1": sha1,
+      },
+      body: file,
+      timeoutMs,
+      request,
     },
-    body: file,
-  });
-  if (!res.ok) throw new Error(`Uploading ${name} returned HTTP ${res.status}`);
+    (status) => `Uploading ${name} returned HTTP ${status}`,
+  );
   const saved = (await res.json()) as { contentSha1?: string; contentLength?: number };
   if (saved.contentSha1 !== sha1 || saved.contentLength !== file.length)
     throw new Error(`Backblaze saved ${name} incorrectly`);

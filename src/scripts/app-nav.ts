@@ -1,5 +1,5 @@
 import { NAV_FROM_KEY, actions, demo, markInAppNav, navigate } from "../lib/client";
-import { focusElement } from "../lib/focus";
+import { focusElement } from "../lib/focus-element";
 import { keyboardShortcutsEnabled } from "../lib/shortcuts";
 import { showToast } from "../lib/toast";
 

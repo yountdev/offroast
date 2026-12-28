@@ -89,7 +89,7 @@ test("signed-in, private and unusual requests always render", async () => {
   await always("/", { extra: { DEV_BYPASS_AUTH: "1" } });
   await always("/", { init: { method: "POST" } });
   await always("/?ref=reddit");
-  for (const path of ["/login", "/signup", "/all", "/settings/account", "/api/export"]) await always(path);
+  for (const path of ["/login", "/signup", "/all", "/queue", "/settings/account", "/api/export"]) await always(path);
   await always("/help/nope", { page: () => new Response(null, { status: 404 }) });
   await always("/help", { page: () => new Response("x", { headers: { "Set-Cookie": "a=b" } }) });
   expect(pageEntries()).toHaveLength(0);

@@ -1,7 +1,8 @@
 import type { APIContext } from "astro";
 import { beforeEach, expect, test, vi } from "vitest";
+import { dataContext } from "../src/lib/data-context";
 import { LIMITS } from "../src/lib/limits";
-import { storeBagImageBytes } from "../src/lib/scrape-image";
+import { scrapeAndStoreBagImage, storeBagImageBytes, storeBagImageFromUrl } from "../src/lib/scrape-image";
 
 const { put, del, batch, first, run, prepare, waitUntil } = vi.hoisted(() => ({
   put: vi.fn(),
@@ -252,4 +253,213 @@ test("bounded 4-way concurrency uploads 20 photos with 1 preflight batch each", 
   expect(batch).toHaveBeenCalledTimes(20);
   expect(first).not.toHaveBeenCalled();
   expect(put).toHaveBeenCalledTimes(20);
+});
+
+const SAMPLE_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3, 4]);
+
+function mockStorageDb() {
+  return {
+    prepare: () => ({
+      bind: () => ({
+        first: async () => ({ n: 0, value: 1 }),
+        run: async () => ({ meta: { changes: 1 } }),
+      }),
+    }),
+  } as unknown as D1Database;
+}
+
+test("storeBagImageFromUrl defers oldKey R2 deletion when options.defer is provided and awaits when omitted", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(SAMPLE_JPEG, { headers: { "Content-Type": "image/jpeg" } })),
+  );
+  try {
+    let resolveDelete!: () => void;
+    let deleteDone = false;
+    const defer = vi.fn();
+    const bucket = {
+      put: vi.fn(async () => {}),
+      delete: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveDelete = () => {
+              deleteDone = true;
+              resolve();
+            };
+          }),
+      ),
+    } as unknown as R2Bucket;
+
+    const deferredRes = await storeBagImageFromUrl(
+      bucket,
+      mockStorageDb(),
+      1,
+      1,
+      "https://roaster.example/photo.jpg",
+      "users/1/images/bags/1-old.jpg",
+      undefined,
+      { defer },
+    );
+    expect(deferredRes.ok).toBe(true);
+    expect(bucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old.jpg");
+    expect(defer).toHaveBeenCalledTimes(1);
+    expect(deleteDone).toBe(false);
+
+    resolveDelete();
+    await defer.mock.calls[0][0];
+    expect(deleteDone).toBe(true);
+
+    let awaitedDone = false;
+    const syncBucket = {
+      put: vi.fn(async () => {}),
+      delete: vi.fn(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        awaitedDone = true;
+      }),
+    } as unknown as R2Bucket;
+    const syncRes = await storeBagImageFromUrl(
+      syncBucket,
+      mockStorageDb(),
+      1,
+      1,
+      "https://roaster.example/photo.jpg",
+      "users/1/images/bags/1-old.jpg",
+    );
+    expect(syncRes.ok).toBe(true);
+    expect(awaitedDone).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("scrapeAndStoreBagImage defers oldKey R2 deletion when options.defer is provided and awaits when omitted", async () => {
+  const pageUrl = "https://roaster.example/products/coffee";
+  const imageUrl = "https://roaster.example/photo.jpg";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === pageUrl) {
+        return new Response(`<meta property="og:image" content="${imageUrl}">`, {
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      return new Response(SAMPLE_JPEG, { headers: { "Content-Type": "image/jpeg" } });
+    }),
+  );
+  try {
+    let resolveDelete!: () => void;
+    let deleteDone = false;
+    const defer = vi.fn();
+    const bucket = {
+      put: vi.fn(async () => {}),
+      delete: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveDelete = () => {
+              deleteDone = true;
+              resolve();
+            };
+          }),
+      ),
+    } as unknown as R2Bucket;
+
+    const deferredRes = await scrapeAndStoreBagImage(
+      bucket,
+      mockStorageDb(),
+      1,
+      1,
+      pageUrl,
+      "users/1/images/bags/1-old.jpg",
+      undefined,
+      { defer },
+    );
+    expect(deferredRes.ok).toBe(true);
+    expect(bucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old.jpg");
+    expect(defer).toHaveBeenCalledTimes(1);
+    expect(deleteDone).toBe(false);
+
+    resolveDelete();
+    await defer.mock.calls[0][0];
+    expect(deleteDone).toBe(true);
+
+    let awaitedDone = false;
+    const syncBucket = {
+      put: vi.fn(async () => {}),
+      delete: vi.fn(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        awaitedDone = true;
+      }),
+    } as unknown as R2Bucket;
+    const syncRes = await scrapeAndStoreBagImage(
+      syncBucket,
+      mockStorageDb(),
+      1,
+      1,
+      pageUrl,
+      "users/1/images/bags/1-old.jpg",
+    );
+    expect(syncRes.ok).toBe(true);
+    expect(awaitedDone).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("dataContext forwards defer to images.storeFromUrl and images.scrape without shifting oldKey or guard", async () => {
+  const pageUrl = "https://roaster.example/products/coffee";
+  const imageUrl = "https://roaster.example/photo.jpg";
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === pageUrl) {
+        return new Response(`<meta property="og:image" content="${imageUrl}">`, {
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      return new Response(SAMPLE_JPEG, { headers: { "Content-Type": "image/jpeg" } });
+    }),
+  );
+  try {
+    const resolvers: Array<() => void> = [];
+    const deleted: string[] = [];
+    const defer = vi.fn();
+    const bucket = {
+      put: vi.fn(async () => {}),
+      delete: vi.fn(
+        (key: string) =>
+          new Promise<void>((resolve) => {
+            resolvers.push(() => {
+              deleted.push(key);
+              resolve();
+            });
+          }),
+      ),
+    } as unknown as R2Bucket;
+    const db = mockStorageDb();
+    const ctx = dataContext({ DB: db, BACKUPS: bucket }, 1, undefined, defer);
+
+    const fromUrl = await ctx.images.storeFromUrl(db, 1, 1, imageUrl, "users/1/images/bags/1-old-a.jpg");
+    expect(fromUrl.ok).toBe(true);
+    expect(bucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old-a.jpg");
+    expect(defer).toHaveBeenCalledTimes(1);
+    expect(deleted).toEqual([]);
+
+    const scraped = await ctx.images.scrape(db, 1, 1, pageUrl, "users/1/images/bags/1-old-b.jpg", {
+      productUrl: pageUrl,
+      imageKey: "users/1/images/bags/1-old-b.jpg",
+    });
+    expect(scraped.ok).toBe(true);
+    expect(bucket.delete).toHaveBeenCalledWith("users/1/images/bags/1-old-b.jpg");
+    expect(defer).toHaveBeenCalledTimes(2);
+    expect(deleted).toEqual([]);
+
+    for (const resolve of resolvers) resolve();
+    await Promise.all(defer.mock.calls.map(([p]) => p));
+    expect(deleted).toEqual(["users/1/images/bags/1-old-a.jpg", "users/1/images/bags/1-old-b.jpg"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

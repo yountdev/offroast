@@ -299,6 +299,7 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "settings.setRestEnabled": () => ({ ok: { enabled: false } }),
   "settings.setRoasterRest": () => [{ id: a.roaster, rest_min_days: 5 }],
   "pricing.orders": () => ({ ok: undefined }),
+  "pricing.ordersPage": () => ({ ok: { limit: 12 } }),
   "pricing.getOrder": () => [{ id: a.order }],
   "pricing.createOrder": () => ({
     ok: {

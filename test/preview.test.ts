@@ -78,6 +78,7 @@ test.each(PAGES)("a preview renders %s without a database, and stays out of sear
   setUp(true, { PREVIEW: "1" });
   const { context, next, response } = await visit(path, { headers: { Cookie: `${SESSION_COOKIE}=token` } });
   expect(next).toHaveBeenCalledOnce();
+  expect(next).toHaveBeenCalledWith();
   expect(context.locals.session).toBeNull();
   expect(context.locals.preview).toBeDefined();
   expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
@@ -106,10 +107,20 @@ test("any link into the app opens it as the sample member, on sample data", asyn
   for (const path of ["/?member", "/settings", "/settings/account", "/bags/1", "/board"]) {
     const { context, next, response } = await visit(path);
     expect(next, path).toHaveBeenCalledOnce();
+    if (path === "/?member") {
+      expect(next).toHaveBeenCalledWith(new URL("https://pr-7.beta.example/queue?member"));
+    } else {
+      expect(next, path).toHaveBeenCalledWith();
+    }
     expect(context.locals.session, path).toMatchObject({ userId: OWNER_ID, timeZone: "America/New_York" });
     expect(context.cookies.get(MEMBER_COOKIE)?.value, path).toMatch(RANDOM_ID);
     expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex, nofollow");
   }
+  const { next: filteredNext } = await visit("/?view=frozen", asMember());
+  expect(filteredNext).toHaveBeenCalledWith(new URL("https://pr-7.beta.example/queue?view=frozen"));
+  const { next: queueNext, response: queueResponse } = await visit("/queue", asMember(), "/queue");
+  expect(queueResponse.status).toBe(404);
+  expect(queueNext).not.toHaveBeenCalled();
   const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
   expect(
     await DB.prepare("SELECT COUNT(*) AS n FROM bags WHERE user_id = ?").bind(OWNER_ID).first<number>("n"),

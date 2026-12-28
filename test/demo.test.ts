@@ -375,6 +375,30 @@ describe("browser demo", () => {
       const pricesScreen = await load(store);
       expect(pricesScreen.page.view).toBe("Settings");
       if (pricesScreen.page.view === "Settings") expect(pricesScreen.page.prices).not.toBeNull();
+
+      // When price_tracking is turned off, /settings/prices returns an empty prices payload without querying pricing tables.
+      await store.write((db) =>
+        db
+          .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'price_tracking', '0')")
+          .bind(OWNER_ID)
+          .run(),
+      );
+      const prepareSpy = vi.spyOn(store.db, "prepare");
+      const offScreen = await load(store);
+      expect(offScreen.page.view).toBe("Settings");
+      if (offScreen.page.view === "Settings") {
+        expect(offScreen.page.prices).toEqual({
+          subscriptions: [],
+          orders: [],
+          subscriptionBoxes: [],
+          sellers: [],
+          hasMoreOrders: false,
+          nextOrdersCursor: null,
+        });
+      }
+      const executedSqls = prepareSpy.mock.calls.map(([sql]) => String(sql));
+      expect(executedSqls.some((sql) => /\bFROM (orders|subscriptions|sellers)\b/i.test(sql))).toBe(false);
+      prepareSpy.mockRestore();
     } finally {
       vi.unstubAllGlobals();
     }

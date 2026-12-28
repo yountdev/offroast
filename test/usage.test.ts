@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { serviceModeQuery } from "../src/lib/limits";
+import worker from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
 import { backupConfig, crons } from "./helpers/config";
+
+vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
 let local: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => {
@@ -132,4 +135,105 @@ it("tells the owner when usage can't be read", async () => {
 it("runs on the cron the Worker is deployed with", () => {
   const cron = /USAGE_CRON = "([^"]+)"/.exec(readFileSync("workers/backup/index.ts", "utf8"))?.[1];
   expect(crons(backupConfig())).toEqual(["30 7 * * *", cron]);
+});
+
+it("passes AbortSignal to the analytics API, cancels non-2xx bodies, and records timeout failures", async () => {
+  const okRequest = answer({ data: { viewer: { accounts: [account()] } }, errors: null });
+  await readUsage(config, NOW, okRequest);
+  expect((okRequest.mock.calls[0]![1] as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
+
+  const cancel = vi.fn(async () => {});
+  const errRequest = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    const res = new Response("bad gateway", { status: 502 });
+    vi.spyOn(res.body!, "cancel").mockImplementation(cancel);
+    return res;
+  }) as unknown as typeof fetch;
+  await expect(readUsage(config, NOW, errRequest)).rejects.toThrow("The analytics API returned HTTP 502");
+  expect(cancel).toHaveBeenCalledOnce();
+
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  const timeoutRequest = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  }) as unknown as typeof fetch;
+  const run = () => watchUsage(local.db, () => readUsage(config, NOW, timeoutRequest), notify);
+  for (let i = 0; i < 3; i++) {
+    await expect(run()).rejects.toThrow("aborted due to timeout");
+  }
+  expect(notify).toHaveBeenCalledOnce();
+  expect(notify.mock.calls[0]![1]).toContain("failed 3 times in a row");
+  const saved = await local.db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'usage_watchdog'")
+    .first<string>("value");
+  expect(JSON.parse(saved!).failures).toBe(3);
+});
+
+it("runs checkEmailLimits and watchUsage concurrently on USAGE_CRON and rethrows watchUsage errors", async () => {
+  let arrived = 0;
+  let release!: () => void;
+  const bothStarted = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let emailFinished = false;
+  let usageStatus = 200;
+
+  const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    if (++arrived === 2) release();
+    await bothStarted;
+    if (String(url).includes("/email/sending/limits")) {
+      emailFinished = true;
+      return Response.json({
+        result: {
+          quota: { unit: "day", value: 200 },
+          usage: { sent: 1, over_quota: false, resets_at: "2027-04-01T00:00:00Z" },
+        },
+      });
+    }
+    if (usageStatus !== 200) return new Response("unavailable", { status: usageStatus });
+    return Response.json({ data: { viewer: { accounts: [account()] } }, errors: null });
+  });
+
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const baseEnv = {
+      DB: local.db,
+      ACCOUNT_ID: "acc",
+      D1_EXPORT_TOKEN: "secret",
+      EMAIL_LIMITS_TOKEN: "limits-secret",
+      EMAIL: { send: vi.fn(async () => ({})) },
+      OWNER_EMAIL: "owner@example.com",
+      MAIL_FROM: "coffee@example.com",
+      ORIGIN: "https://coffee.example.com",
+    };
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(arrived).toBe(2);
+    expect(emailFinished).toBe(true);
+
+    // When watchUsage fails, checkEmailLimits still settles and watchUsage's error is rethrown.
+    arrived = 0;
+    emailFinished = false;
+    usageStatus = 503;
+    const secondBarrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock.mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      if (++arrived === 2) release();
+      await secondBarrier;
+      if (String(url).includes("/email/sending/limits")) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        emailFinished = true;
+        return Response.json({ result: { quota: null, usage: null } });
+      }
+      return new Response("unavailable", { status: 503 });
+    });
+    await expect(
+      worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never),
+    ).rejects.toThrow("The analytics API returned HTTP 503");
+    expect(emailFinished).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

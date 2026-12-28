@@ -37,9 +37,22 @@ import { resolveUserForEmail } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
-import { beforeWrite, whenEmailWorks } from "../limits";
+import {
+  beforeWrite,
+  beforeWriteStatements,
+  checkBeforeWrite,
+  whenEmailWorks,
+  type WritePreflightResult,
+} from "../limits";
 import { notifyNewMember, notifyOperator } from "../notify";
-import { HEIF_REASON, isHeif, MAX_IMAGE_BYTES, readBagImage, storeBagImageBytes } from "../scrape-image";
+import {
+  HEIF_REASON,
+  imageBytesUsedQuery,
+  isHeif,
+  MAX_IMAGE_BYTES,
+  readBagImage,
+  storeBagImageBytes,
+} from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
 export const API_PREFIX = "/api/v1";
@@ -466,23 +479,30 @@ const TOO_BIG = "Image must be under 5 MB.";
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
   const id = idParam(call);
-  const row = await call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?")
-    .bind(call.session!.userId, id)
-    .first<{ image_key: string | null }>();
+  const userId = call.session!.userId;
+  const [bagResult, modeResult, usesResult, usedResult] = await call.env.DB.batch([
+    call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
+    ...beforeWriteStatements(call.env.DB, userId),
+    imageBytesUsedQuery(call.env.DB, userId, id),
+  ]);
+  const row = bagResult.results[0] as { image_key: string | null } | undefined;
   if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
-  await beforeWrite(call.env.DB, call.session!.userId);
+  checkBeforeWrite(modeResult as WritePreflightResult, usesResult as WritePreflightResult);
   const type = call.request.headers.get("content-type") ?? "";
   const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
   if (!bytes) throw new ApiError("PAYLOAD_TOO_LARGE", TOO_BIG);
   if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
+  const usedBytes = Number((usedResult.results[0] as { n: number } | undefined)?.n ?? 0);
   const res = await storeBagImageBytes(
     call.env.BACKUPS,
     call.env.DB,
-    call.session!.userId,
+    userId,
     id,
     bytes,
     type,
     row.image_key,
+    undefined,
+    { usedBytes, defer: call.defer },
   );
   if (!res.ok)
     throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);

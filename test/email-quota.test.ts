@@ -412,6 +412,7 @@ test("reads the limits with the token in a header, and refuses bad answers", asy
   });
   expect(good.mock.calls[0]![0]).toBe("https://api.cloudflare.com/client/v4/accounts/acc/email/sending/limits");
   expect(good.mock.calls[0]![1]!.headers).toEqual({ Authorization: "Bearer secret" });
+  expect(good.mock.calls[0]![1]!.signal).toBeInstanceOf(AbortSignal);
 
   expect(await readEmailLimits(config, answer({ result: { quota: null, usage: null } }) as typeof fetch)).toEqual({
     quota: null,
@@ -423,7 +424,14 @@ test("reads the limits with the token in a header, and refuses bad answers", asy
       answer({ result: { quota: { value: "lots" }, usage: { sent: -1 } } }) as typeof fetch,
     ),
   ).toEqual({ quota: null, usage: null });
-  await expect(readEmailLimits(config, answer({}, 403) as typeof fetch)).rejects.toThrow("HTTP 403");
+  const cancel = vi.fn(async () => {});
+  const forbidden = vi.fn(async () => {
+    const res = new Response("forbidden", { status: 403 });
+    vi.spyOn(res.body!, "cancel").mockImplementation(cancel);
+    return res;
+  });
+  await expect(readEmailLimits(config, forbidden as typeof fetch)).rejects.toThrow("HTTP 403");
+  expect(cancel).toHaveBeenCalledOnce();
   await expect(readEmailLimits(config, answer({ result: null }) as typeof fetch)).rejects.toThrow("no result");
 });
 

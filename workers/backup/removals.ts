@@ -5,6 +5,7 @@ import { listed, upload, type OffsiteEnv } from "./offsite";
 const DAY = 86_400_000;
 /** Short, because the monthly copy waits for it. The next night tries again. */
 const RETRIES = { retries: { limit: 3, delay: "30 seconds", backoff: "constant" }, timeout: "1 minute" } as const;
+const UPLOAD_TIMEOUT_MS = 25_000;
 
 /** Read by scripts/restore/removals.mjs. Ids are hashes, as on the purge list. */
 export interface RemovalList {
@@ -58,6 +59,7 @@ export async function saveRemovals(env: OffsiteEnv, step: Pick<WorkflowStep, "do
       `removals/${list.made.slice(0, 10)}.removals.json.age`,
       new TextEncoder().encode(JSON.stringify(list, null, 2)),
       request,
+      UPLOAD_TIMEOUT_MS,
     );
     return `${list.removed.length} removed, ${list.waiting.length} waiting`;
   });

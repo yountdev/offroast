@@ -1,6 +1,6 @@
 ---
 import HelpLayout from "../../layouts/HelpLayout.astro";
-import SearchBox from "../../components/help/SearchBox.svelte";
+import SearchBox from "../../components/help/SearchBox.astro";
 import { helpQuestions, slugify } from "../../components/help/sections";
 import { HELP_GROUPS, HELP_POPULAR } from "../../components/help/topics";
 import { feedbackUrl } from "../../lib/feedback";
@@ -13,7 +13,7 @@ const columns = HELP_GROUPS.map((g) => [g]);
 <HelpLayout title="Help" description="How Off Roast counts rest days, handles frozen coffee, picks the next bag and works out prices and stats." markdown="/llms-full.txt">
   <div class="page-head flex-wrap items-center gap-y-3">
     <h1 class="page-title">Help</h1>
-    <div class="w-full sm:w-80"><SearchBox client:load /></div>
+    <div class="w-full sm:w-80"><SearchBox /></div>
   </div>
 
   <section aria-labelledby="help-popular" class="mb-10 font-ui">
