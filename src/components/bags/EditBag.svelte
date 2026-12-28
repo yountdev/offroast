@@ -18,6 +18,7 @@
     imgSrc = null,
     pricing = null,
     agtron = false,
+    weightPresets,
     coffeeName = true,
     rest = false,
   }: {
@@ -27,6 +28,7 @@
     imgSrc?: string | null;
     pricing?: OrderChoices | null;
     agtron?: boolean;
+    weightPresets?: number[];
     coffeeName?: boolean;
     rest?: boolean;
   } = $props();
@@ -64,6 +66,7 @@
   initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
   {pricing}
   {agtron}
+  {weightPresets}
   {coffeeName}
   {rest}
   {lists}

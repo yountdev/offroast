@@ -13,6 +13,7 @@ import {
   sortByRoastDate,
   thawBag,
   updateBagForAction,
+  weightPresets,
 } from "../src/lib/db/bags";
 import * as bagTitleModule from "../src/shared/bag-title";
 import { DbError } from "../src/lib/db/errors";
@@ -739,6 +740,27 @@ describe("frozen lifecycle dates", () => {
 const pickDates = ({ opened_on, emptied_on }: { opened_on: string | null; emptied_on: string | null }) => ({
   opened_on,
   emptied_on,
+});
+
+describe("weight presets", () => {
+  const addSizes = async (...sizes: number[]) => {
+    for (const amount_g of sizes) await add({ amount_g });
+  };
+
+  it("keeps the defaults until a size is on two bags", async () => {
+    await addSizes(125, 57);
+    expect(await weightPresets(db(), OWNER_ID)).toEqual([100, 200, 250, 300]);
+  });
+
+  it("puts repeated sizes first and fills the rest from the defaults", async () => {
+    await addSizes(125, 125, 340, 340, 340);
+    expect(await weightPresets(db(), OWNER_ID)).toEqual([100, 125, 200, 340]);
+  });
+
+  it("breaks a tie with the newest bag", async () => {
+    await addSizes(110, 110, 120, 120, 130, 130, 140, 140, 150, 150);
+    expect(await weightPresets(db(), OWNER_ID)).toEqual([120, 130, 140, 150]);
+  });
 });
 
 describe("options", () => {

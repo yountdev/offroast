@@ -145,7 +145,9 @@ describe("AddBag Save & add another refresh", () => {
         { id: 6, kind: "tasting_note", name: "Yuzu", family: "yellow", bags: 1 },
       ],
     });
-    const optionsListMock = vi.fn().mockResolvedValue({ data: refreshedOptions });
+    const optionsListMock = vi
+      .fn()
+      .mockResolvedValue({ data: { ...refreshedOptions, weight_presets: [100, 125, 200, 250] } });
     const orderChoicesMock = vi.fn();
 
     rawActions.bags.create = createMock;
@@ -170,6 +172,8 @@ describe("AddBag Save & add another refresh", () => {
       expect(optionsListMock).toHaveBeenCalledTimes(1);
       expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
     });
+
+    expect(screen.getByRole("button", { name: "125g" })).toBeTruthy();
 
     // Price tracking is off, so pricing.orderChoices is not called.
     expect(orderChoicesMock).not.toHaveBeenCalled();
