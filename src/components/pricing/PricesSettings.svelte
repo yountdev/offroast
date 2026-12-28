@@ -127,22 +127,31 @@
     tracking = on;
   }
 
+  let destroyed = false;
+  $effect(() => () => {
+    destroyed = true;
+  });
+
   async function fetchOrdersPage(limit: number) {
     if (loadingMoreOrders || !hasMore || !ordersCursor) return false;
     loadingMoreOrders = true;
     ordersLoadError = "";
-    const res = await actions.pricing.ordersPage({ limit, cursor: ordersCursor });
-    loadingMoreOrders = false;
-    if (res.error) {
-      ordersLoadError = res.error.message;
-      return false;
+    try {
+      const res = await actions.pricing.ordersPage({ limit, cursor: ordersCursor });
+      if (destroyed) return false;
+      if (res.error) {
+        ordersLoadError = res.error.message;
+        return false;
+      }
+      const seen = new Set(loadedOrders.map((o) => o.id));
+      const appended = res.data.orders.filter((o) => !seen.has(o.id));
+      loadedOrders = [...loadedOrders, ...appended];
+      hasMore = res.data.hasMore;
+      ordersCursor = res.data.nextCursor;
+      return true;
+    } finally {
+      loadingMoreOrders = false;
     }
-    const seen = new Set(loadedOrders.map((o) => o.id));
-    const appended = res.data.orders.filter((o) => !seen.has(o.id));
-    loadedOrders = [...loadedOrders, ...appended];
-    hasMore = res.data.hasMore;
-    ordersCursor = res.data.nextCursor;
-    return true;
   }
 
   async function loadMoreOrders() {
@@ -150,14 +159,14 @@
   }
 
   async function loadRemainingOrders() {
-    while (hasMore && ordersCursor && !ordersLoadError) {
+    while (!destroyed && tracking && orderFilterActive && hasMore && ordersCursor && !ordersLoadError) {
       const ok = await fetchOrdersPage(100);
       if (!ok) break;
     }
   }
 
   $effect(() => {
-    if (orderFilterActive && hasMore && ordersCursor && !loadingMoreOrders && !ordersLoadError) {
+    if (tracking && orderFilterActive && hasMore && ordersCursor && !loadingMoreOrders && !ordersLoadError) {
       void loadRemainingOrders();
     }
   });
