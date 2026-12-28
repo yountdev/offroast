@@ -111,6 +111,8 @@ test("batches preflight D1 queries into one 4-statement batch and skips duplicat
   expect(res.status).toBe(200);
   expect(batch).toHaveBeenCalledTimes(1);
   expect(batch.mock.calls[0][0]).toHaveLength(4);
+  expect(batch.mock.calls[0][0][2].sql).toContain("WHERE EXISTS (SELECT 1 FROM bags WHERE user_id = ? AND id = ?)");
+  expect(batch.mock.calls[0][0][2].args.slice(1)).toEqual([1, 1]);
   expect(first).not.toHaveBeenCalled();
   expect(run).toHaveBeenCalledTimes(1);
   expect(put).toHaveBeenCalledTimes(1);

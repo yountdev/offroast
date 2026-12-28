@@ -38,8 +38,8 @@ import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { asDbError, DbError } from "../db/errors";
 import {
+  beforeBagWriteStatements,
   beforeWrite,
-  beforeWriteStatements,
   checkBeforeWrite,
   whenEmailWorks,
   type WritePreflightResult,
@@ -482,7 +482,7 @@ on("PUT", "bags/:id/image", async (call) => {
   const userId = call.session!.userId;
   const [bagResult, modeResult, usesResult, usedResult] = await call.env.DB.batch([
     call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
-    ...beforeWriteStatements(call.env.DB, userId),
+    ...beforeBagWriteStatements(call.env.DB, userId, id),
     imageBytesUsedQuery(call.env.DB, userId, id),
   ]);
   const row = bagResult.results[0] as { image_key: string | null } | undefined;

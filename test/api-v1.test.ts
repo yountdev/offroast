@@ -577,7 +577,9 @@ describe("api v1 bags", () => {
     };
     const big = new Uint8Array(5 * 1024 * 1024 + 1);
 
-    // 404 takes precedence over 503, 413, and 415.
+    // 404 takes precedence over 503, 413, and 415, and does not count toward the hourly write limit.
+    const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
+    await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
     await d1.db
       .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only')")
       .bind(SYSTEM_ID)
@@ -588,6 +590,11 @@ describe("api v1 bags", () => {
       headers: { "Content-Type": "image/heic" },
     });
     expect(missing.status).toBe(404);
+    const missingCount = await d1.db
+      .prepare("SELECT value FROM usage_counters WHERE key = ?")
+      .bind(hourKey)
+      .first<{ value: number }>();
+    expect(missingCount).toBeNull();
 
     // 503 takes precedence over 413 and 415.
     const readOnlyBig = await api(`/bags/${bag.id}/image`, {
@@ -606,7 +613,6 @@ describe("api v1 bags", () => {
     await d1.db.prepare("DELETE FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID).run();
 
     // 429 takes precedence over 413 and 415.
-    const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
     await d1.db
       .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
       .bind(hourKey, LIMITS.writesPerHour)

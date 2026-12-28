@@ -10,6 +10,7 @@ interface HelpSearchHit {
 }
 
 const STATUS_DEBOUNCE_MS = 250;
+const LOAD_ERROR_MESSAGE = "Couldn’t load help search. Try again.";
 const RESULTS_CLASSES =
   "absolute top-full right-0 z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float";
 
@@ -36,6 +37,13 @@ function buildSearchingState(): HTMLParagraphElement {
   const p = document.createElement("p");
   p.className = "m-0 text-ui text-muted";
   p.textContent = "Searching…";
+  return p;
+}
+
+function buildErrorState(): HTMLParagraphElement {
+  const p = document.createElement("p");
+  p.className = "m-0 text-ui text-muted";
+  p.textContent = LOAD_ERROR_MESSAGE;
   return p;
 }
 
@@ -108,6 +116,8 @@ export function initHelpSearch(scope: HTMLElement | Document | DocumentFragment 
   const { signal } = controller;
 
   let index: MiniSearchType | null = cachedIndex;
+  let loading = false;
+  let loadFailed = false;
   let resultsEl: HTMLDivElement | null = null;
   let announced = "";
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -147,6 +157,12 @@ export function initHelpSearch(scope: HTMLElement | Document | DocumentFragment 
       root.appendChild(resultsEl);
     }
 
+    if (loadFailed) {
+      resultsEl.replaceChildren(buildErrorState());
+      updateStatus(LOAD_ERROR_MESSAGE);
+      return;
+    }
+
     if (index === null) {
       resultsEl.replaceChildren(buildSearchingState());
       updateStatus("Searching…");
@@ -165,14 +181,25 @@ export function initHelpSearch(scope: HTMLElement | Document | DocumentFragment 
   };
 
   const ensureIndex = () => {
-    if (index !== null) return;
+    if (index !== null || loading) return;
+    const retrying = loadFailed;
+    loading = true;
+    loadFailed = false;
+    if (retrying && input.value.trim()) render();
     void loadIndex().then(
       (loaded) => {
+        loading = false;
         if (disposed) return;
         index = loaded;
+        loadFailed = false;
         if (input.value.trim()) render();
       },
-      () => {},
+      () => {
+        loading = false;
+        if (disposed) return;
+        loadFailed = true;
+        if (input.value.trim()) render();
+      },
     );
   };
 

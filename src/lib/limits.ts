@@ -19,6 +19,13 @@ const countUse = (db: D1Database, kind: "write" | "scrape", userId: number, now:
     )
     .bind(`${kind}:${userId}:${hour(now)}`);
 
+const countUseForBag = (db: D1Database, userId: number, bagId: number, now: number) =>
+  db
+    .prepare(
+      "INSERT INTO usage_counters (key, value) SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM bags WHERE user_id = ? AND id = ?) ON CONFLICT (key) DO UPDATE SET value = value + 1 RETURNING value",
+    )
+    .bind(`write:${userId}:${hour(now)}`, userId, bagId);
+
 const tooMany = () => new DbError("TOO_MANY_REQUESTS", "That's a lot of changes at once. Try again in an hour.");
 
 export const serviceModeQuery = (db: D1Database) =>
@@ -26,14 +33,21 @@ export const serviceModeQuery = (db: D1Database) =>
 
 export type WritePreflightResult = Pick<D1Result<{ value: string | number }>, "results">;
 
-/** Statements for checking service mode and incrementing the hourly write counter in a D1 batch. */
-export const beforeWriteStatements = (
+const beforeWriteStatements = (
   db: D1Database,
   userId: number,
   now = Date.now(),
 ): [D1PreparedStatement, D1PreparedStatement] => [serviceModeQuery(db), countUse(db, "write", userId, now)];
 
-/** Validates the pair of batch results returned for `beforeWriteStatements`. */
+/** Statements for checking service mode and counting a write only when the target bag exists. */
+export const beforeBagWriteStatements = (
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  now = Date.now(),
+): [D1PreparedStatement, D1PreparedStatement] => [serviceModeQuery(db), countUseForBag(db, userId, bagId, now)];
+
+/** Validates the pair of batch results returned for `beforeWriteStatements` or `beforeBagWriteStatements`. */
 export function checkBeforeWrite(mode: WritePreflightResult, uses: WritePreflightResult) {
   if (mode.results[0]?.value === "read_only") {
     throw new DbError("SERVICE_UNAVAILABLE", "Off Roast is read-only for a little while. Your data is safe.");
