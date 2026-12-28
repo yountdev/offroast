@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
+  import { actions } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity";
   import type { ExportSummary } from "../lib/db/export";
   import Icon from "./Icon.svelte";

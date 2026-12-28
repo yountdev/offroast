@@ -158,3 +158,35 @@ test("counts a Backblaze timeout as a failed night and alerts on the second time
     .first<string>("value");
   expect(JSON.parse(saved!).failures).toBe(2);
 });
+
+test("recovers cleanly from malformed JSON or wrong-typed state in offsite_watchdog", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (const bad of [
+      "{not valid json",
+      "null",
+      "[]",
+      JSON.stringify({ failures: "two", alertedAt: 0 }),
+      JSON.stringify({ failures: 0, alertedAt: "never" }),
+      JSON.stringify({ failures: -1, alertedAt: 0 }),
+    ]) {
+      errSpy.mockClear();
+      await d1.db
+        .prepare(
+          "INSERT INTO settings (user_id, key, value) VALUES (0, 'offsite_watchdog', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(bad)
+        .run();
+      const notify = vi.fn(async () => {});
+      await expect(checkOffsite({ DB: d1.db, OFFSITE: "1" }, notify, NOW, good)).resolves.toBeUndefined();
+      expect(errSpy).toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+      const saved = await d1.db
+        .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'offsite_watchdog'")
+        .first<string>("value");
+      expect(JSON.parse(saved!)).toEqual({ failures: 0, alertedAt: 0 });
+    }
+  } finally {
+    errSpy.mockRestore();
+  }
+});

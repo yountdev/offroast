@@ -11,6 +11,6 @@ const { settings, ...data } = await loadDetail(env.DB, userId, todayIn(timeZone)
 const { bag } = data;
 if (!bag) Astro.response.status = 404;
 ---
-<App settings={settings ?? undefined} title={bag ? bagFullTitle(bag, settings?.coffee_name_enabled ?? true) : "Not found"} back>
+<App settings={settings ?? undefined} title={bag ? bagFullTitle(bag, settings?.coffee_name_enabled ?? true) : "Not found"} preloadImage={data.imgSrc} back>
   <View client:load {data} />
 </App>

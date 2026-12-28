@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { LOGIN_COOKIE, issueLoginToken } from "../src/lib/auth/email-link";
 import { handleEmailLinkPage } from "../src/lib/auth/email-link-page";
+import { LIMITS } from "../src/lib/limits";
 import { localD1 } from "./helpers/d1";
 
 const env = vi.hoisted(
@@ -263,5 +264,165 @@ test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async ()
   } finally {
     env.VERIFY_LIMITER = originalLimiter;
     vi.unstubAllGlobals();
+  }
+});
+
+test("sendConfirmCode returns TOO_MANY_REQUESTS when hourly email limit is hit", async () => {
+  const saved = { ...env };
+  const send = vi.fn(async () => ({}));
+  Object.assign(env, {
+    ORIGIN: "https://coffee.example.com",
+    RP_ID: "coffee.example.com",
+    MAIL_FROM: "coffee@example.com",
+    EMAIL: { send },
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  try {
+    const hourKey = `email:0:${new Date().toISOString().slice(0, 13)}`;
+    await d1.db
+      .prepare(
+        "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(hourKey, LIMITS.emailsPerHour)
+      .run();
+
+    const { handler } = server.auth.sendConfirmCode as unknown as Handler<undefined, { email: string }>;
+    const err = await handler(undefined, {
+      ...makeCtx("browser-confirm-limit"),
+      locals: { session: { userId: 1, idHash: "s1", method: "passkey", recent: true } },
+    }).catch((e) => e);
+
+    expect(err).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    await d1.db.prepare("DELETE FROM usage_counters").run();
+    Object.assign(env, saved);
+  }
+});
+
+test("sendConfirmCode logs redacted errors and returns SERVICE_UNAVAILABLE on non-limit failures", async () => {
+  const saved = { ...env };
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const realDb = d1.db;
+  const failingDb = {
+    prepare: (sql: string) => {
+      if (sql.includes("usage_counters")) {
+        return {
+          bind: () => ({
+            first: async () => {
+              throw Object.assign(new Error("D1 unavailable for owner@example.com"), { code: "D1_ERR" });
+            },
+          }),
+        };
+      }
+      return realDb.prepare(sql);
+    },
+    batch: (stmts: D1PreparedStatement[]) => realDb.batch(stmts),
+  } as unknown as D1Database;
+
+  Object.assign(env, {
+    DB: failingDb,
+    ORIGIN: "https://coffee.example.com",
+    RP_ID: "coffee.example.com",
+    MAIL_FROM: "coffee@example.com",
+    EMAIL: { send: vi.fn(async () => ({})) },
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  try {
+    const { handler } = server.auth.sendConfirmCode as unknown as Handler<undefined, { email: string }>;
+    const err = await handler(undefined, {
+      ...makeCtx("browser-confirm-d1"),
+      locals: { session: { userId: 1, idHash: "s1", method: "passkey", recent: true } },
+    }).catch((e) => e);
+
+    expect(err).toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(vi.mocked(errorSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "confirm_code_email_failed",
+        code: "D1_ERR",
+        detail: "D1 unavailable for [address]",
+      }),
+    );
+    for (const call of errorSpy.mock.calls) {
+      expect(JSON.stringify(call)).not.toContain("owner@example.com");
+    }
+  } finally {
+    errorSpy.mockRestore();
+    Object.assign(env, saved);
+  }
+});
+
+test("handleEmailLinkPage returns 400 for malformed multipart payloads and 413 for oversized payloads", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  try {
+    const malformedAstro = {
+      ...makeCtx("browser-bad"),
+      url: new URL("https://coffee.example.com/login/email"),
+      request: new Request("https://coffee.example.com/login/email", {
+        method: "POST",
+        body: "broken multipart",
+        headers: { "Content-Type": "multipart/form-data; boundary=broken" },
+      }),
+      locals: {},
+      redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+    };
+    const malformedResult = await handleEmailLinkPage(malformedAstro as never, false);
+    expect("response" in malformedResult && malformedResult.response.status).toBe(400);
+
+    const oversizedAstro = {
+      ...makeCtx("browser-big"),
+      url: new URL("https://coffee.example.com/login/email"),
+      request: new Request("https://coffee.example.com/login/email", {
+        method: "POST",
+        body: "x".repeat(20 * 1024),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      }),
+      locals: {},
+      redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+    };
+    const oversizedResult = await handleEmailLinkPage(oversizedAstro as never, false);
+    expect("response" in oversizedResult && oversizedResult.response.status).toBe(413);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("requestEmailLink maps only DbError from whenEmailWorks to SERVICE_UNAVAILABLE and does not leak raw D1 errors", async () => {
+  const saved = { ...env };
+  const { handler } = server.auth.requestEmailLink as unknown as Handler<object, { sent: boolean }>;
+  Object.assign(env, {
+    ORIGIN: "http://localhost:4321",
+    RP_ID: "localhost",
+    EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+  });
+  try {
+    // When email is paused (DbError), it maps to SERVICE_UNAVAILABLE.
+    await d1.db
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (0, 'email_paused_until', '2099-01-01T00:00:00.000Z')",
+      )
+      .run();
+    const pausedErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
+    expect(pausedErr).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: expect.stringContaining("sent all the emails"),
+    });
+
+    // When D1 throws a raw error, it is NOT mapped to ActionError(SERVICE_UNAVAILABLE) leaking err.message.
+    const rawD1Error = new Error("D1_ERROR: SQLITE_CORRUPT internal table details");
+    env.DB = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw rawD1Error;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    const rawErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
+    expect(rawErr).toBe(rawD1Error);
+    expect(rawErr.code).toBeUndefined();
+  } finally {
+    Object.assign(env, saved);
   }
 });

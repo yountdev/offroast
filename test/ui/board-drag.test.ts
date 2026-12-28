@@ -3,6 +3,7 @@ import {
   canDrop,
   compareCardsForColumn,
   dropWhisper,
+  fetchAndSyncBoard,
   initBoardDrag,
   performBagTransition,
   type BoardDragDeps,
@@ -556,5 +557,121 @@ describe("initBoardDrag", () => {
 
     firePointer(window, "pointercancel", { clientX: 380, clientY: 40 });
     stop();
+  });
+
+  it("shows an error toast with a Reload action when offroast:sync-board fails and is not superseded", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...location, href: "https://offroast.app/board", reload });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Upstream error", { status: 502 }));
+
+    const board = buildBoard();
+    const deps = makeDeps({ syncBoard: undefined });
+    const stop = initBoardDrag(board, deps);
+
+    window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+
+    await vi.waitFor(() => {
+      expect(deps.showToast).toHaveBeenCalledWith(
+        "Couldn’t refresh the board.",
+        expect.objectContaining({
+          error: true,
+          action: expect.objectContaining({ label: "Reload" }),
+        }),
+      );
+    });
+    expect(reload).not.toHaveBeenCalled();
+
+    const [, opts] = (deps.showToast as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      { action: { onClick: () => void } },
+    ];
+    opts.action.onClick();
+    expect(reload).toHaveBeenCalledOnce();
+
+    stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("suppresses error toast and reload when a sync aborts due to a newer sync or open bag menu popover", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...location, href: "https://offroast.app/board", reload });
+
+    let rejectFirst!: (err: unknown) => void;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockResolvedValueOnce(
+        new Response('<div data-board><section data-board-column="sealed"><span data-count>0</span></section></div>', {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+      );
+
+    const board = buildBoard();
+    const deps = makeDeps({ syncBoard: undefined });
+    const stop = initBoardDrag(board, deps);
+
+    // Trigger first sync, then supersede it with a second sync before the first rejects.
+    window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+    window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+    rejectFirst(new TypeError("Failed to fetch"));
+
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(deps.showToast).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+
+    // Open a bag menu popover and trigger a failing sync: should abort silently.
+    const menu = document.createElement("div");
+    menu.dataset.bagMenu = "";
+    board.appendChild(menu);
+    const origQuerySelector = board.querySelector.bind(board);
+    vi.spyOn(board, "querySelector").mockImplementation((sel: string) =>
+      sel === "[data-bag-menu]:popover-open" ? menu : origQuerySelector(sel),
+    );
+    fetchSpy.mockResolvedValueOnce(new Response("Error", { status: 500 }));
+
+    window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(deps.showToast).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+
+    stop();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("fetchAndSyncBoard", () => {
+  it("distinguishes synced, aborted, and failed results", async () => {
+    const board = buildBoard();
+
+    expect(await fetchAndSyncBoard(board, () => true)).toBe("aborted");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    expect(await fetchAndSyncBoard(board, () => false)).toBe("failed");
+
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("NetworkError"));
+    expect(await fetchAndSyncBoard(board, () => false)).toBe("failed");
+
+    let aborted = false;
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => {
+      aborted = true;
+      throw new TypeError("NetworkError");
+    });
+    expect(await fetchAndSyncBoard(board, () => aborted)).toBe("aborted");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response('<div data-board><section data-board-column="open"><span data-count>2</span></section></div>', {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      }),
+    );
+    expect(await fetchAndSyncBoard(board, () => false)).toBe("synced");
+    expect(board.querySelector('[data-board-column="open"] [data-count]')?.textContent).toBe("2");
   });
 });

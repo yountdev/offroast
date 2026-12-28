@@ -1,3 +1,4 @@
+import { errorFields, log } from "../log";
 import { TURNSTILE_ACTION } from "../turnstile";
 import type { RelyingParty } from "./config";
 import { sha256 } from "./crypto";
@@ -37,6 +38,13 @@ export const TOO_MANY_TRIES: Record<SignInLimitKind, string> = {
   verify: "Too many tries. Wait a minute and try again.",
 };
 
+const TURNSTILE_SERVER_ERRORS = new Set([
+  "missing-input-secret",
+  "invalid-input-secret",
+  "bad-request",
+  "internal-error",
+]);
+
 /** Checks that a Turnstile token came from this site's sign-in form. Only local development can go without a secret. */
 export async function passesTurnstile(
   secret: string | undefined,
@@ -45,7 +53,7 @@ export async function passesTurnstile(
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
   if (!secret) {
-    if (!rp.local) console.error("Turnstile check failed: TURNSTILE_SECRET_KEY isn't set");
+    if (!rp.local) log.error("turnstile.missing_secret", { reason: "TURNSTILE_SECRET_KEY is not set" });
     return rp.local;
   }
   if (!token) return false;
@@ -56,17 +64,35 @@ export async function passesTurnstile(
       body: JSON.stringify({ secret, response: token }),
       signal: AbortSignal.timeout(5000),
     });
-    const { success, hostname, action } = (await res.json()) as {
+    if (!res.ok) {
+      log.error("turnstile_check_failed_http", { status: res.status });
+      return false;
+    }
+    const {
+      success,
+      hostname,
+      action,
+      "error-codes": errorCodes,
+    } = (await res.json()) as {
       success?: boolean;
       hostname?: string;
       action?: string;
+      "error-codes"?: string[];
     };
-    if (success !== true) return false;
+    if (success !== true) {
+      const codes = Array.isArray(errorCodes) ? errorCodes : [];
+      if (codes.some((code) => TURNSTILE_SERVER_ERRORS.has(code))) {
+        log.error("turnstile_check_failed", { codes });
+      } else {
+        log.warn("turnstile_token_rejected", { codes });
+      }
+      return false;
+    }
     const ours = action === TURNSTILE_ACTION && rp.origins.some((origin) => new URL(origin).hostname === hostname);
-    if (!ours) console.warn("Turnstile token refused: made for another site or form");
+    if (!ours) log.warn("turnstile.token_refused", { reason: "wrong_site_or_form" });
     return ours;
   } catch (err) {
-    console.error("Turnstile check failed", err instanceof Error ? err.message : err);
+    log.error("turnstile.verify_failed", errorFields(err));
     return false;
   }
 }

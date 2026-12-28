@@ -4,7 +4,7 @@
   import FrozenDoses from "./FrozenDoses.svelte";
   import { dosesSince } from "../../shared/rest";
   import type { Bag } from "../../lib/db/bags";
-  import { formatDate, formatGrams } from "../../lib/ui";
+  import { bagImageSrc, formatDate, formatGrams } from "../../lib/ui";
   import BagMenuButton from "./BagMenuButton.svelte";
   import BagMenu from "./BagMenu.svelte";
   import CaffeineChip from "./CaffeineChip.svelte";
@@ -61,6 +61,7 @@
       <a
         class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
         href={route(`/bags/${bag.id}`)}
+        data-bag-image={bagImageSrc(bag) ?? undefined}
         title={title}
       >
         {title}
@@ -81,6 +82,7 @@
       <a
         class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
         href={route(`/bags/${bag.id}`)}
+        data-bag-image={bagImageSrc(bag) ?? undefined}
         title={primary.text}
       >
         {primary.text}
@@ -110,6 +112,7 @@
     <a
       class="min-w-0 font-body text-card leading-tight font-semibold text-ink no-underline hover:underline"
       href={route(`/bags/${bag.id}`)}
+      data-bag-image={bagImageSrc(bag) ?? undefined}
       title={title}
     >
       {title}

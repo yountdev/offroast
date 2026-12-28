@@ -17,9 +17,10 @@ interface Props {
   back?: boolean;
   settings?: Settings;
   rewindInNav?: boolean;
+  preloadImage?: string | null;
 }
 
-const { title, back = false, settings, rewindInNav } = Astro.props;
+const { title, back = false, settings, rewindInNav, preloadImage } = Astro.props;
 const today = todayIn(timeZone);
 const { appSettings, readOnly, passkeyRename, showRewind, rewindYear } = await loadAppLayout(env.DB, userId, today, {
   settings,
@@ -32,7 +33,10 @@ const hideTabBar = hidesTabBar(path);
 
 
 <Base title={title}>
-  <AppRouter slot="head" />
+  <Fragment slot="head">
+    <AppRouter />
+    {preloadImage && <link rel="preload" as="image" href={preloadImage} fetchpriority="high" />}
+  </Fragment>
   <SkipLink />
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 

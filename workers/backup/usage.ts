@@ -1,3 +1,4 @@
+import { errorFields, log } from "../../src/lib/log";
 import { fetchOk } from "../../src/lib/fetch-timeout";
 
 const GB = 1e9;
@@ -129,12 +130,49 @@ interface State {
 
 const STATE_KEY = "usage_watchdog";
 
+const DEFAULT_STATE = (): State => ({ levels: {}, failures: 0 });
+
+function parseState(value: string | null): State {
+  if (!value) return DEFAULT_STATE();
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      log.error("invalid_usage_watchdog_state");
+      return DEFAULT_STATE();
+    }
+    const { levels, failures } = parsed as Record<string, unknown>;
+    if (
+      !Number.isInteger(failures) ||
+      (failures as number) < 0 ||
+      typeof levels !== "object" ||
+      levels === null ||
+      Array.isArray(levels)
+    ) {
+      log.error("invalid_usage_watchdog_state");
+      return DEFAULT_STATE();
+    }
+    const validLevels: State["levels"] = {};
+    for (const [key, level] of Object.entries(levels as Record<string, unknown>)) {
+      if (!(key in INCLUDED)) continue;
+      if (level !== 0 && level !== 1 && level !== 2) {
+        log.error("invalid_usage_watchdog_state");
+        return DEFAULT_STATE();
+      }
+      validLevels[key as Metric] = level;
+    }
+    return { levels: validLevels, failures: failures as number };
+  } catch (error) {
+    log.error("corrupt_usage_watchdog_state", errorFields(error));
+    return DEFAULT_STATE();
+  }
+}
+
 async function loadState(db: D1Database): Promise<State> {
   const value = await db
     .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
     .bind(STATE_KEY)
     .first<string>("value");
-  return value ? (JSON.parse(value) as State) : { levels: {}, failures: 0 };
+  return parseState(value);
 }
 
 const setting = (db: D1Database, key: string, value: string) =>
@@ -162,7 +200,6 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
     usage = await read();
   } catch (error) {
     const failures = state.failures + 1;
-    await setting(db, STATE_KEY, JSON.stringify({ ...state, failures }));
     // Three hours in, then once a day.
     if (failures % 24 === 3) {
       await notify(
@@ -170,6 +207,8 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
         `The usage check has failed ${failures} times in a row, so you would not hear about it if Off Roast went over its Cloudflare plan.\n\nLast error: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
       );
     }
+    // Last, so a failed email is sent again an hour later.
+    await setting(db, STATE_KEY, JSON.stringify({ ...state, failures }));
     throw error;
   }
 

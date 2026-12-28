@@ -1,10 +1,11 @@
 ---
 import { PREVIEW_NOTE } from "../lib/preview";
-import { serverErrorResponse } from "../lib/server-error";
+import { hashUserId, serverErrorResponse } from "../lib/server-error";
 
 interface Props {
   error?: unknown;
 }
 
-return serverErrorResponse(Astro.request, Astro.props.error, PREVIEW_NOTE);
+const userHash = await hashUserId(Astro.locals.session?.userId);
+return serverErrorResponse(Astro.request, Astro.props.error, PREVIEW_NOTE, { userHash });
 ---

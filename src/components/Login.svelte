@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
+  import { actions } from "../lib/client";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { queueToast } from "../lib/toast";
   import { mountTurnstile } from "../lib/turnstile";
@@ -110,25 +110,30 @@
     if (emailError) return email.focus();
     if (inviteError) return code!.focus();
     busy = "email";
-    if (check && !(await check.ready())) {
+    let failed = false;
+    try {
+      if (check && !(await check.ready())) {
+        check.reset();
+        error = "The spam check didn’t load. Allow challenges.cloudflare.com if you block content, then try again.";
+        failed = true;
+        return;
+      }
+      const result = await actions.auth.requestEmailLink(new FormData(form));
+      if (result.error) {
+        error = result.error.message;
+        check?.reset();
+        failed = true;
+      } else if (!result.data.sent) {
+        pause = { until: result.data.until };
+      } else {
+        sentTo = email.value;
+        sent = true;
+        await tick();
+        heading.focus();
+      }
+    } finally {
       busy = null;
-      check.reset();
-      error = "The spam check didn’t load. Allow challenges.cloudflare.com if you block content, then try again.";
-      return refocus(event.submitter);
-    }
-    const result = await actions.auth.requestEmailLink(new FormData(form));
-    busy = null;
-    if (result.error) {
-      error = result.error.message;
-      check?.reset();
-      refocus(event.submitter);
-    }
-    else if (!result.data.sent) pause = { until: result.data.until };
-    else {
-      sentTo = email.value;
-      sent = true;
-      await tick();
-      heading.focus();
+      if (failed) void refocus(event.submitter);
     }
   }
 
@@ -137,13 +142,13 @@
     busy = "code";
     error = "";
     codeError = "";
-    const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
-    const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-    busy = null;
-    if (result.error) {
-      codeError = result.error.message;
-      refocus(event.submitter);
-    } else {
+    try {
+      const code = String(new FormData(event.currentTarget as HTMLFormElement).get("code") ?? "");
+      const result = await actions.auth.redeemEmailCode({ code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (result.error) {
+        codeError = result.error.message;
+        return;
+      }
       if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
         queueToast({
           id: "suggest-passkey",
@@ -154,6 +159,9 @@
         });
       }
       window.location.assign(result.data.isNew ? "/welcome" : "/");
+    } finally {
+      busy = null;
+      if (codeError) void refocus(event.submitter);
     }
   }
 </script>

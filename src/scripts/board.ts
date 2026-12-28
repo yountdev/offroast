@@ -1,4 +1,5 @@
 import { actions, demo, refresh } from "../lib/client";
+import { safeGetItem, safeSetItem } from "../lib/storage";
 import { reloadWithToast, showToast } from "../lib/toast";
 import { initBoardDrag } from "./board-drag";
 import { localToday } from "../shared/dates";
@@ -11,13 +12,13 @@ function initBoardTabs(board: HTMLElement) {
     board.dataset.active = state;
     for (const t of tabs) t.setAttribute("aria-pressed", String(t.dataset.boardTab === state));
   };
-  const saved = sessionStorage.getItem(TAB_KEY);
+  const saved = safeGetItem(TAB_KEY);
   if (saved && tabs.some((t) => t.dataset.boardTab === saved)) select(saved);
   const onClick = (event: Event) => {
     const tab = (event.target as Element).closest<HTMLButtonElement>("[data-board-tab]");
     if (!tab?.dataset.boardTab) return;
     select(tab.dataset.boardTab);
-    sessionStorage.setItem(TAB_KEY, tab.dataset.boardTab);
+    safeSetItem(TAB_KEY, tab.dataset.boardTab);
     const top = board.getBoundingClientRect().top + window.scrollY - (tab.parentElement?.offsetHeight ?? 0) - 8;
     if (window.scrollY > top) window.scrollTo({ top });
   };

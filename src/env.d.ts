@@ -3,6 +3,8 @@
 declare namespace App {
   interface Locals {
     session: import("./lib/auth/sessions").Session | null;
+    /** Request correlation ID propagated from cf-ray, X-Request-Id, or generated UUID. */
+    requestId?: string;
     /** Only set in pull request previews. */
     preview?: import("./lib/preview").PreviewState;
   }

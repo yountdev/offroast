@@ -29,6 +29,7 @@ const HOSTS: Record<ApnsEnvironment, string> = {
 // Apple rejects tokens older than an hour and throttles ones refreshed more than every 20 minutes.
 const JWT_LIFETIME_MS = 50 * 60_000;
 const GONE_REASONS = new Set(["BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"]);
+const TOKEN_REFRESH_REASONS = new Set(["ExpiredProviderToken", "InvalidProviderToken"]);
 
 export function apnsConfig(
   env: Partial<Record<"APNS_KEY" | "APNS_KEY_ID" | "APNS_TEAM_ID" | "APNS_TOPIC", string>>,
@@ -85,6 +86,12 @@ export function providerToken(config: ApnsConfig, now = Date.now()): Promise<str
   return entry.promise;
 }
 
+function invalidateProviderToken(keyId: string, jwt: string) {
+  if (cached && cached.keyId === keyId && cached.jwt === jwt) {
+    cached = null;
+  }
+}
+
 export async function sendAlert(
   config: ApnsConfig,
   device: { token: string; environment: ApnsEnvironment },
@@ -92,23 +99,41 @@ export async function sendAlert(
   fetcher: typeof fetch = fetch,
   timeoutMs = DEFAULT_APNS_TIMEOUT_MS,
 ): Promise<ApnsResult> {
-  const headers: Record<string, string> = {
-    authorization: `bearer ${await providerToken(config)}`,
-    "apns-topic": config.topic,
-    "apns-push-type": "alert",
-    "apns-priority": "10",
-    "content-type": "application/json",
-  };
-  if (alert.collapseId) headers["apns-collapse-id"] = alert.collapseId;
-  const res = await fetcher(`${HOSTS[device.environment]}/3/device/${device.token}`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ aps: { alert: { title: alert.title, body: alert.body }, sound: "default" }, ...alert.data }),
-    signal: AbortSignal.timeout(timeoutMs),
+  const url = `${HOSTS[device.environment]}/3/device/${device.token}`;
+  const body = JSON.stringify({
+    aps: { alert: { title: alert.title, body: alert.body }, sound: "default" },
+    ...alert.data,
   });
-  if (res.ok) return { ok: true };
-  const reason = ((await res.json().catch(() => null)) as { reason?: string } | null)?.reason ?? `HTTP ${res.status}`;
-  return { ok: false, status: res.status, reason, unregistered: res.status === 410 || GONE_REASONS.has(reason) };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await providerToken(config);
+    const headers: Record<string, string> = {
+      authorization: `bearer ${token}`,
+      "apns-topic": config.topic,
+      "apns-push-type": "alert",
+      "apns-priority": "10",
+      "content-type": "application/json",
+    };
+    if (alert.collapseId) headers["apns-collapse-id"] = alert.collapseId;
+    const res = await fetcher(url, {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: true };
+    }
+    const reason = ((await res.json().catch(() => null)) as { reason?: string } | null)?.reason ?? `HTTP ${res.status}`;
+    if (res.status === 403 && TOKEN_REFRESH_REASONS.has(reason)) {
+      invalidateProviderToken(config.keyId, token);
+      if (attempt === 0) continue;
+    }
+    return { ok: false, status: res.status, reason, unregistered: res.status === 410 || GONE_REASONS.has(reason) };
+  }
+  /* c8 ignore next */
+  throw new Error("Unreachable");
 }
 
 /** @internal */

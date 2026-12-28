@@ -1,3 +1,4 @@
+import { errorFields, log } from "../log";
 import { DAY, iso } from "./time";
 
 const KEEP = 90 * DAY;
@@ -28,7 +29,7 @@ export async function recordEvent(
       .bind(userId, kind, label, iso(now))
       .run();
   } catch (err) {
-    console.error("Security event not recorded", kind, err instanceof Error ? err.message : err);
+    log.error("auth.security_event_failed", { kind, ...errorFields(err) });
   }
 }
 

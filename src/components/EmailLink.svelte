@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
   import { onMount, tick } from "svelte";
   import type { EmailLinkView } from "../lib/auth/email-link-page";
+  import { actions } from "../lib/client";
   import { queueToast } from "../lib/toast";
   import LiveStatus from "./LiveStatus.svelte";
 
