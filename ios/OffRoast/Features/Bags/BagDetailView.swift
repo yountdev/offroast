@@ -16,6 +16,8 @@ struct BagDetailView: View {
     private var bag: Bag { store.bags.first { $0.id == initial.id } ?? initial }
     private var isDeleted: Bool { store.lastChange?.action == .delete && store.lastChange?.before.id == initial.id }
     private var actions: [BagAction] { BagAction.available(for: bag.state) }
+    /// A finished bag has no next step to push, so reopening it stays in the menu.
+    private var primary: BagAction? { bag.state == .empty ? nil : actions.first.flatMap { $0.isDestructive ? nil : $0 } }
 
     var body: some View {
         List {
@@ -27,7 +29,7 @@ struct BagDetailView: View {
                         Divider()
                         facts
                         RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
-                        if let primary = actions.first, !primary.isDestructive {
+                        if let primary {
                             Button {
                                 bagAction(primary, bag)
                             } label: {
@@ -77,7 +79,7 @@ struct BagDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("Actions", systemImage: "ellipsis") {
-                    ForEach(actions.dropFirst()) { BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive) }
+                    ForEach(actions.filter { $0 != primary }) { BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive) }
                 }
             }
         }
