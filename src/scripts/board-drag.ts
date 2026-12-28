@@ -285,7 +285,9 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   let tempTargetList: HTMLElement | null = null;
   let hiddenPlaceholder: HTMLElement | null = null;
   let dock: HTMLElement | null = null;
+  let dockHost: HTMLElement | null = null;
   let dockHover: HTMLElement | null = null;
+  let usingInlineDock = false;
   let cachedBottomFloor: number | null = null;
   let cachedDockTargets: HTMLElement[] = [];
   let cachedDockRects: Array<{ target: HTMLElement; rect: DOMRect }> | null = null;
@@ -450,6 +452,12 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     return Math.min(r.bottom, getBottomFloor()) - Math.max(r.top, 0) >= MIN_REACHABLE_PX;
   }
 
+  function getVisibleBoardTabs(): HTMLElement | null {
+    const tabs = document.querySelector<HTMLElement>("[data-board-tabs]");
+    if (!tabs || getComputedStyle(tabs).display === "none") return null;
+    return tabs;
+  }
+
   function showDock(from: BagState) {
     removeDock();
     const targets = columns().filter((col) => {
@@ -457,8 +465,9 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       return to && canDrop(from, to) && !inReach(col);
     });
     if (targets.length === 0) return;
+    const tabsBar = getVisibleBoardTabs();
     const el = document.createElement("div");
-    el.className = "board-dock";
+    el.className = tabsBar ? "board-dock board-dock-inline" : "board-dock";
     el.setAttribute("aria-hidden", "true");
     const dockTargets: HTMLElement[] = [];
     for (const col of targets) {
@@ -479,7 +488,16 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
       el.appendChild(target);
       dockTargets.push(target);
     }
-    document.body.appendChild(el);
+    if (tabsBar) {
+      tabsBar.dataset.dragDock = "true";
+      tabsBar.appendChild(el);
+      dockHost = tabsBar;
+      usingInlineDock = true;
+    } else {
+      document.body.appendChild(el);
+      dockHost = null;
+      usingInlineDock = false;
+    }
     dock = el;
     cachedDockTargets = dockTargets;
     cachedDockRects = null;
@@ -497,6 +515,11 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
   function removeDock() {
     dock?.remove();
     dock = null;
+    if (dockHost) {
+      delete dockHost.dataset.dragDock;
+      dockHost = null;
+    }
+    usingInlineDock = false;
     dockHover = null;
     cachedDockTargets = [];
     cachedDockRects = null;
@@ -589,22 +612,24 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     const trailY = currentTrail * (DOCK_TRAIL_PX + offsetY * currentScale);
     updateGhostTransform(x + trailX, y + trailY, currentTilt, currentScale);
 
-    const edge = 64;
-    const floor = getBottomFloor();
-    let scrollDelta = 0;
-    if (pointerY < edge) {
-      const intensity = Math.max(0, Math.min(1, (edge - pointerY) / edge));
-      scrollDelta = -MAX_SCROLL_PX_PER_SEC * intensity * dt;
-    } else if (pointerY > floor - edge) {
-      const intensity = Math.max(0, Math.min(1, (pointerY - (floor - edge)) / edge));
-      scrollDelta = MAX_SCROLL_PX_PER_SEC * intensity * dt;
-    }
-    if (dockHover || dockTargetAtPoint(pointerX, pointerY)) scrollDelta = 0;
-    if (Math.abs(scrollDelta) >= 0.5) {
-      const beforeY = window.scrollY;
-      window.scrollBy(0, scrollDelta);
-      if (window.scrollY !== beforeY) {
-        updateHoverFromPointer();
+    if (!usingInlineDock) {
+      const edge = 64;
+      const floor = getBottomFloor();
+      let scrollDelta = 0;
+      if (pointerY < edge) {
+        const intensity = Math.max(0, Math.min(1, (edge - pointerY) / edge));
+        scrollDelta = -MAX_SCROLL_PX_PER_SEC * intensity * dt;
+      } else if (pointerY > floor - edge) {
+        const intensity = Math.max(0, Math.min(1, (pointerY - (floor - edge)) / edge));
+        scrollDelta = MAX_SCROLL_PX_PER_SEC * intensity * dt;
+      }
+      if (dockHover || dockTargetAtPoint(pointerX, pointerY)) scrollDelta = 0;
+      if (Math.abs(scrollDelta) >= 0.5) {
+        const beforeY = window.scrollY;
+        window.scrollBy(0, scrollDelta);
+        if (window.scrollY !== beforeY) {
+          updateHoverFromPointer();
+        }
       }
     }
 
@@ -631,7 +656,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     cachedDockTargets = [];
     cachedDockRects = null;
     dragReducedMotion = false;
-    window.removeEventListener("touchmove", preventTouchScroll);
     window.removeEventListener("contextmenu", preventContextMenu);
     pointerId = null;
     active = false;
@@ -747,7 +771,6 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
 
     if (isTouch) {
       navigator.vibrate?.(10);
-      window.addEventListener("touchmove", preventTouchScroll, { passive: false, signal });
     }
 
     rafId = requestAnimationFrame(tick);
@@ -975,6 +998,10 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
     },
     { signal },
   );
+
+  // Register up-front (before touchstart) so mobile browsers honor preventDefault()
+  // immediately once a long-press activates dragging, while leaving normal scrolling untouched.
+  window.addEventListener("touchmove", preventTouchScroll, { passive: false, signal });
 
   window.addEventListener(
     "pointermove",
