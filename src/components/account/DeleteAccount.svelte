@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { tick } from "svelte";
   import { rememberAccountDeleted } from "../../lib/account-deleted";
+  import { actions } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity";
   import { clearNoteDrafts } from "../../lib/note-drafts";
   import { forgetPasskeyRenames } from "../../lib/passkey-names";
@@ -28,18 +28,21 @@
     if (!matches) return;
     busy = true;
     error = "";
-    const result = await withRecentSignIn(
-      () => actions.account.delete({ email: typed }),
-      () => input ?? trigger,
-    );
-    if (result?.data) {
-      clearNoteDrafts();
-      forgetPasskeyRenames();
-      if (result.data.deletingAt) rememberAccountDeleted(result.data.deletingAt, result.data.timeZone);
-      return location.replace("/account-deleted");
+    try {
+      const result = await withRecentSignIn(
+        () => actions.account.delete({ email: typed }),
+        () => input ?? trigger,
+      );
+      if (result?.data) {
+        clearNoteDrafts();
+        forgetPasskeyRenames();
+        if (result.data.deletingAt) rememberAccountDeleted(result.data.deletingAt, result.data.timeZone);
+        return location.replace("/account-deleted");
+      }
+      if (result?.error) error = result.error.message;
+    } finally {
+      busy = false;
     }
-    busy = false;
-    if (result?.error) error = result.error.message;
   }
 </script>
 

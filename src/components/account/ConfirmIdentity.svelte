@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick, untrack } from "svelte";
+  import { actions } from "../../lib/client";
   import { hasPasskeyStore, registerConfirm, setHasPasskey } from "../../lib/confirm-identity";
   import { passkeyErrorMessage } from "../../lib/passkey-error";
   import { restoreFocus } from "../../lib/focus";
