@@ -3,7 +3,6 @@ import SwiftUI
 /// App and account settings, laid out like the iPhone's Settings: a short list that leads to each area.
 struct SettingsView: View {
     @Environment(SessionStore.self) private var session
-    @State private var account: Account?
     @State private var isConfirmingSignOut = false
 
     var body: some View {
@@ -42,14 +41,16 @@ struct SettingsView: View {
                     }
                 }
 
-                if let account {
-                    Section(titled: "Account") {
-                        LabeledContent("Email") {
-                            Text(account.email)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.5)
-                        }
-                        LabeledContent("Time Zone", value: account.timeZone.replacing("_", with: " "))
+                Section {
+                    NavigationLink {
+                        AccountView()
+                    } label: {
+                        SettingsLabel("Account", systemImage: "person.crop.circle")
+                    }
+                    NavigationLink {
+                        ExportDataView()
+                    } label: {
+                        SettingsLabel("Export Data", systemImage: "square.and.arrow.up")
                     }
                 }
 
@@ -84,7 +85,6 @@ struct SettingsView: View {
         .warmBackground()
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.large)
-        .task { account = try? await session.client.account() }
     }
 
     private static var version: String {

@@ -69,6 +69,7 @@ struct RootView: View {
                 SignInView()
             }
         }
+        .handlesAccountDeletion()
         .preferredColorScheme(appearance.colorScheme)
         .environment(\.accent, accent)
         .tint(accent.tint)

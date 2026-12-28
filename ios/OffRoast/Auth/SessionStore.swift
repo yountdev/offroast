@@ -14,6 +14,8 @@ nonisolated struct TokenStorage: Sendable {
 final class SessionStore {
     private let storage: TokenStorage
     private(set) var token: String?
+    /// When a just-deleted account goes for good, shown once after signing out.
+    var deletionDate: String?
 
     init(storage: TokenStorage = .keychain, readsLaunchToken: Bool = true) {
         self.storage = storage
@@ -52,6 +54,23 @@ final class SessionStore {
 
     func signOut() async {
         _ = try? await client.send(.post, "auth/signout", as: APIClient.Empty.self)
+        forget()
+    }
+
+    /// Signs in again for an action that needs a recent sign-in, then ends the session it replaces.
+    func confirmIdentity(request: String, code: String) async throws(APIError) {
+        let replaced = client
+        try await verify(request: request, code: code)
+        #if DEBUG
+        // The launch token signs in again on every launch, so it stays valid.
+        if replaced.token == UserDefaults.standard.string(forKey: "devToken") { return }
+        #endif
+        _ = try? await replaced.send(.post, "auth/signout", as: APIClient.Empty.self)
+    }
+
+    /// Deleting the account ended every session already, so there's nothing to sign out of.
+    func accountDeleted(on date: String) {
+        deletionDate = date
         forget()
     }
 
