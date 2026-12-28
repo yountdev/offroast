@@ -417,13 +417,18 @@ Two sizes, and every control in a row uses the same one:
 
 ### Native iOS
 
-Use a native tab bar for Queue, Stats, History and Settings. Keep navigation and sheet controls in the system glass treatment. Use the warm canvas and grouped surfaces for content. Respect the member's typeface, accent and appearance choices, including pure black in dark mode.
+The app follows Apple's conventions over the website's look. Use system colors for backgrounds, text, separators, state labels, tasting-note families and the accent (brown by default), in place of the palette above. Respect the member's typeface, accent and appearance choices.
 
-- Give section headings headline weight and primary ink. Place counts alongside in regular, tabular muted ink. Read the title and count as one heading. Use warm muted ink for secondary values, instructions and empty states.
-- In Queue, show the reason for Up Next and the days rested together. Keep Open or Thaw separate from the link to the bag. Use danger for past peak and accent for the last week of peak, always with words. The first empty Queue uses the decorative Nyeri sunset in both appearances.
+- Use a native tab bar for Queue, Stats, History and Settings. Keep it on every page and don't minimize it on scroll.
+- Use standard large titles, with the Queue and History summaries as their subtitles.
+- Give section headings headline weight and primary ink, with counts alongside in muted tabular figures. Read the title and count as one heading.
+- In Queue, show the reason for Up Next and the days rested together. The bag page holds the action.
+- Color an action by the state it leads to: Open green, Freeze purple, Thaw and Put Back blue. Finish is a quiet gray and Delete red.
+- On the bag page, show identity and state, then the timing in equal columns, then the action.
+- Use red for past peak and the accent for the last week of peak, always with words. The first empty Queue uses the decorative Nyeri sunset in both appearances.
 - Group History by month and year. Show days rested at opening when known. Reopen returns the bag to the open group in Queue.
-- Start a fresh Add Bag with no roast date. Offer the last bag's date as a shortcut. Keep the chosen date for Add Another. Let weight presets wrap and keep each target at least 44 points tall.
-- At accessibility text sizes, stack actions and values, put rest days on one line of prose and drop decorative icons when space is tight. Keep names readable in full. Read the rest window, stage and source together. Fade undo notices with Reduce Motion.
+- Start a fresh Add Bag with no roast date. Offer the last bag's date as a shortcut. Keep the chosen date for Add Another.
+- At accessibility text sizes, stack actions and values. Keep names readable in full. Fade undo notices with Reduce Motion.
 
 ### Signature Components
 - **Bag Card & Rest Days Counter:** the top row of a mobile bag card has `StateChip` on the left and `RestDays` on the right (a bold `1.15rem` tabular numeral and a muted `days` label). Below it come the semibold bag name, a muted `Roaster / Origin` line, the tag chips, and a footer with the roast date and either Freeze/Thaw or the action menu.

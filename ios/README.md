@@ -38,3 +38,22 @@ You can also sign in with a bearer token. Paste it in the Development section of
 ```sh
 xcrun simctl launch --terminate-running-process booted app.offroast.ios -devToken <token>
 ```
+
+## Install on an iPhone
+
+```sh
+ios/scripts/run-device.sh <device name or UDID>
+```
+
+This builds Release, which uses the production server. With a free Apple team the install expires after 7 days.
+
+## Open work
+
+Parity with the website comes first.
+
+- Run the full unit and UI tests; several UI tests changed since the last full pass.
+- Settings: account actions, rest window lengths, lists and tasting note families, price tracking (optional), data export.
+- Data export needs a `/api/v1` endpoint, in its own PR.
+- Note editor: live formatting and list continuation.
+- Explain the Up Next pick, clearer Put Back wording, show why a note failed to save, search across tabs.
+- Tests for `SessionStore` and `BagStore`.
