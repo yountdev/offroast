@@ -41,6 +41,7 @@
   };
   const titleOf = (bag: Bag) => bagTitle(bag, coffeeName);
   const hasProcess = (bag: Bag) => bag.processing.length > 0 || bag.caffeine !== "regular";
+  const hasPlainTags = (bag: Bag) => hasProcess(bag) || bag.varietals.length > 0;
   const tableColumns = $derived((coffeeName ? 8 : 7) + (menu ? 1 : 0));
   const th =
     "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-normal whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
@@ -53,12 +54,12 @@
       <FrozenDoses since={dosesSince(bag)} />{/if}
   </div>{/snippet}
 
-{#snippet bagName(bag: Bag, mobile = false)}
+{#snippet bagName(bag: Bag)}
   {#if coffeeName}
     {const title = $derived(titleOf(bag))}
     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <a
-        class={`min-w-0 font-body leading-tight font-semibold text-ink no-underline hover:underline ${mobile ? "text-card" : "text-base"}`}
+        class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
         href={route(`/bags/${bag.id}`)}
         title={title}
       >
@@ -78,7 +79,7 @@
     {const primary = $derived(bagTablePrimary(bag))}
     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <a
-        class={`min-w-0 font-body leading-tight font-semibold text-ink no-underline hover:underline ${mobile ? "text-card" : "text-base"}`}
+        class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
         href={route(`/bags/${bag.id}`)}
         title={primary.text}
       >
@@ -97,6 +98,34 @@
   {/if}
 {/snippet}
 
+{#snippet cardIdentity(bag: Bag)}
+  {const primary = $derived(coffeeName ? null : bagTablePrimary(bag))}
+  {const title = $derived(primary ? primary.text : titleOf(bag))}
+  {const explicit = $derived(usesExplicitName(bag, coffeeName))}
+  {const showRoaster = $derived(
+    Boolean(bag.roaster && (primary ? !primary.usedRoaster : explicit || title !== bag.roaster.name)),
+  )}
+  {const showOrigin = $derived(Boolean(explicit && bag.origin))}
+  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+    <a
+      class="min-w-0 font-body text-card leading-tight font-semibold text-ink no-underline hover:underline"
+      href={route(`/bags/${bag.id}`)}
+      title={title}
+    >
+      {title}
+    </a>
+    {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
+  </div>
+  {#if showRoaster || showOrigin}<p class="m-0 mt-0.5 text-ui leading-snug text-muted">
+      {#if showRoaster && bag.roaster}<a
+          class="wrap-anywhere text-muted no-underline hover:text-ink hover:underline"
+          href={route(`/all?roaster=${bag.roaster.id}`)}
+          aria-label={`Filter History by ${bag.roaster.name}`}
+          title={`Filter History by ${bag.roaster.name}`}
+        >{bag.roaster.name}</a>{/if}{#if showRoaster && showOrigin}<span aria-hidden="true">{" / "}</span>{/if}{#if showOrigin && bag.origin}<span class="sr-only">{"Origin: "}</span><span title={bag.origin.name}>{bag.origin.name}</span>{/if}
+    </p>{/if}
+{/snippet}
+
 {#snippet processChips(bag: Bag)}<TagChips tags={bag.processing}>
     <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
   </TagChips>{/snippet}
@@ -113,7 +142,7 @@
 
 {#snippet card(bag: Bag)}<li
     data-bag-card
-    class="grid gap-[0.4rem] rounded-md border border-line bg-surface px-[1.1rem] py-4 wrap-anywhere"
+    class="grid gap-[0.3rem] rounded-md border border-line bg-surface px-3.5 py-3 wrap-anywhere"
   >
     <div class="flex items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-1">
@@ -127,24 +156,26 @@
         <RestDays {bag} />
       </div>
     </div>
-    <div>{@render bagName(bag, true)}</div>
-    {#if coffeeName && bag.origin}<p class="m-0 text-muted">
-        <span class="sr-only">Origin:</span> <span title={bag.origin.name}>{bag.origin.name}</span>
-      </p>{/if}
-    <div class="my-1 empty:hidden"><RestRuler {bag} /></div>
-    {#if hasProcess(bag)}<div>
-        <span class="sr-only">Process: </span>
-        {@render processChips(bag)}
-      </div>{/if}
-    {#if bag.varietals.length > 0}<div>
-        <span class="sr-only">Variety: </span>
-        <TagChips tags={bag.varietals} />
+    <div>{@render cardIdentity(bag)}</div>
+    <div class="my-0.5 empty:hidden"><RestRuler {bag} /></div>
+    {#if hasPlainTags(bag)}<div>
+        <span class="chips" data-tag-list>
+          {#if hasProcess(bag)}
+            <span class="sr-only">Process: </span>
+            <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} compact />
+            {#each bag.processing as t}<span data-tag-item class="chip chip-plain" title={t.name}>{t.name}</span>{/each}
+          {/if}
+          {#if bag.varietals.length > 0}
+            <span class="sr-only">Variety: </span>
+            {#each bag.varietals as t}<span data-tag-item class="chip chip-plain" title={t.name}>{t.name}</span>{/each}
+          {/if}
+        </span>
       </div>{/if}
     {#if bag.tasting_notes.length > 0}<div>
         <span class="sr-only">Tasting notes: </span>
         <TagChips tags={bag.tasting_notes} colored />
       </div>{/if}
-    <div class="flex items-center justify-between gap-3 text-muted">
+    <div class="mt-0.5 flex items-center justify-between gap-3 text-muted">
       <div class="flex flex-wrap items-baseline gap-x-2 leading-snug">
         {#if bag.roast_date}<span class="sr-only">Roasted: </span>{/if}
         {@render roastMeta(bag)}

@@ -235,4 +235,68 @@ describe("BagList table header scopes", () => {
     const links = [...(card?.querySelectorAll("a") ?? [])].map((a) => a.textContent?.trim());
     expect(links).toEqual(["Kenya", "Hydrangea"]);
   });
+
+  it("combines Roaster / Origin on one muted line and merges plain tags into one row above colored tasting notes", () => {
+    const { container } = render(BagList, {
+      props: {
+        bags: [
+          sampleBag({
+            caffeine: "decaf",
+            decaf_method: "EA",
+            processing: [{ id: 1, name: "Washed", family: null }],
+            varietals: [{ id: 2, name: "SL28", family: null }],
+            tasting_notes: [
+              { id: 3, name: "Blackcurrant", family: "purple" },
+              { id: 4, name: "Peach", family: "stone" },
+            ],
+          }),
+        ],
+        coffeeName: true,
+        menu: true,
+      },
+    });
+
+    const card = container.querySelector("[data-bag-cards] li[data-bag-card]");
+    expect(card).not.toBeNull();
+
+    // Roaster / Origin share a single muted paragraph with an interactive roaster link
+    const subtitle = card?.querySelector("p");
+    expect(subtitle).not.toBeNull();
+    expect(subtitle?.textContent?.replace(/\s+/g, " ").trim()).toBe("Hydrangea / Origin: Kenya");
+    const roasterLink = subtitle?.querySelector("a");
+    expect(roasterLink?.getAttribute("href")).toBe("/all?roaster=1");
+    expect(roasterLink?.getAttribute("aria-label")).toBe("Filter History by Hydrangea");
+    expect(subtitle?.querySelectorAll("a")).toHaveLength(1);
+
+    // Exactly two [data-tag-list] rows: plain (caffeine + processing + varietals) then colored (tasting notes)
+    const tagLists = [...(card?.querySelectorAll("[data-tag-list]") ?? [])];
+    expect(tagLists).toHaveLength(2);
+    const plainItems = [...(tagLists[0]?.querySelectorAll("[data-tag-item]") ?? [])].map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(plainItems).toEqual(["Decaf", "Washed", "SL28"]);
+    const noteItems = [...(tagLists[1]?.querySelectorAll("[data-tag-item]") ?? [])].map((el) => el.textContent?.trim());
+    expect(noteItems).toEqual(["Blackcurrant", "Peach"]);
+  });
+
+  it("omits slash separator for roaster-only or origin-only cards and does not repeat origin on nameless bags", () => {
+    const { container } = render(BagList, {
+      props: {
+        bags: [sampleBag({ id: 1, origin: null }), sampleBag({ id: 2, roaster: null }), sampleBag({ id: 3, name: "" })],
+        coffeeName: true,
+        menu: false,
+      },
+    });
+
+    const cards = [...container.querySelectorAll("[data-bag-cards] li[data-bag-card]")];
+    expect(cards).toHaveLength(3);
+
+    // Roaster-only
+    expect(cards[0]?.querySelector("p")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Hydrangea");
+    // Origin-only
+    expect(cards[1]?.querySelector("p")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Origin: Kenya");
+    // Nameless bag when coffeeName is on: composed title includes Kenya, subtitle shows only Hydrangea
+    expect(cards[2]?.querySelector("a")?.textContent?.trim()).toBe("Washed Kenya Landrace");
+    expect(cards[2]?.querySelector("p")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Hydrangea");
+  });
 });
