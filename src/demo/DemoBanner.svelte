@@ -54,6 +54,20 @@
     color: var(--color-bg);
   }
 
+  @media (prefers-color-scheme: dark) {
+    .demo-banner {
+      background: var(--color-sunken);
+      color: var(--color-ink);
+      border-bottom: 1px solid var(--color-line);
+    }
+
+    .demo-banner::selection,
+    .demo-banner :global(*)::selection {
+      background: color-mix(in srgb, var(--color-accent) 32%, var(--color-sunken));
+      color: var(--color-ink);
+    }
+  }
+
   .preview-banner::selection,
   .preview-banner :global(*)::selection {
     background: var(--color-ink);
@@ -174,6 +188,12 @@
     outline-offset: 2px;
   }
 
+  @media (prefers-color-scheme: dark) {
+    .demo-banner[data-has-added] .signup-action:focus-visible {
+      outline-color: var(--color-ink);
+    }
+  }
+
   @media (pointer: coarse) {
     .demo-banner[data-has-added] .signup-action {
       min-height: 2.75rem;
@@ -182,8 +202,21 @@
 
   .demo-actions button,
   .about {
-    border-inline-start: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    position: relative;
     padding-inline-start: 0.85rem;
+  }
+
+  .demo-actions button::before,
+  .about::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 1rem;
+    background: color-mix(in srgb, currentColor 30%, transparent);
+    pointer-events: none;
   }
 
   .demo-bar button {
