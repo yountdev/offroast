@@ -4,10 +4,8 @@ import SwiftUI
 struct PricesView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
-    @State private var tracking: Bool?
-    @State private var orders: [OrderSummary] = []
-    @State private var subscriptions: [Subscription] = []
-    @State private var hasLoaded = false
+    /// The switch as last tapped or loaded here; until then, the synced setting.
+    @State private var chosen: Bool?
     @State private var error: String?
     @State private var query = ""
     @State private var seller = ""
@@ -18,6 +16,10 @@ struct PricesView: View {
     @State private var newOrder: Int?
 
     private static let firstOrders = 12
+
+    private var tracking: Bool? { chosen ?? store.stats?.settings.priceTracking }
+    private var orders: [OrderSummary] { store.priceLists?.orders ?? [] }
+    private var subscriptions: [Subscription] { store.priceLists?.subscriptions ?? [] }
 
     var body: some View {
         List {
@@ -134,7 +136,7 @@ struct PricesView: View {
                     }
                 }
             }
-            if shown.isEmpty, hasLoaded {
+            if shown.isEmpty, store.priceLists != nil {
                 Text(orders.isEmpty ? "No orders yet." : "No orders match.")
                     .foregroundStyle(Color.inkMuted)
             }
@@ -156,11 +158,10 @@ struct PricesView: View {
         do throws(APIError) {
             let settings = try await session.client.settings()
             store.settingsChanged(settings)
-            tracking = settings.priceTracking == true
-            if tracking == true {
-                orders = try await session.client.orders()
-                subscriptions = try await session.client.subscriptions()
-                hasLoaded = true
+            chosen = settings.priceTracking == true
+            if settings.priceTracking == true {
+                let orders = try await session.client.orders()
+                store.priceLists = (orders, try await session.client.subscriptions())
             }
             error = nil
         } catch {
@@ -170,7 +171,7 @@ struct PricesView: View {
     }
 
     private func setTracking(_ on: Bool) {
-        tracking = on
+        chosen = on
         error = nil
         Task {
             do throws(APIError) {
@@ -179,7 +180,7 @@ struct PricesView: View {
                 store.settingsChanged(try await session.client.updateSettings(change))
                 await load()
             } catch {
-                tracking = !on
+                chosen = !on
                 self.error = error.localizedDescription
                 session.handle(error)
             }

@@ -5,6 +5,8 @@ import SwiftData
 
 @Observable
 final class BagStore {
+    /// The last orders and subscriptions loaded, so Prices opens with them while it refreshes.
+    var priceLists: (orders: [OrderSummary], subscriptions: [Subscription])?
     private(set) var bags: [Bag] = []
     private(set) var lastError: APIError?
     private(set) var hasLoaded = false
@@ -251,6 +253,7 @@ final class BagStore {
 
     func clear() {
         bags = []
+        priceLists = nil
         lastSynced = nil
         isOffline = false
         hasLoaded = false
