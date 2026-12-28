@@ -12,31 +12,51 @@ extension BagState {
     }
 }
 
-/// A chip's background and ink from one system color. The ink leans toward the label color so
-/// pale hues such as yellow stay readable.
+/// A chip's background and ink.
 struct Tone {
-    let color: Color
-    var background: Color { color.opacity(0.2) }
-    var foreground: Color { color.mix(with: .primary, by: 0.35) }
+    let background: Color
+    let foreground: Color
+
+    /// From one system color. The ink leans toward the label color so pale hues stay readable.
+    init(color: Color) {
+        background = color.opacity(0.2)
+        foreground = color.mix(with: .primary, by: 0.35)
+    }
+
+    /// The website's light and dark hex pairs (`tone-*` in global.css).
+    init(ink: (light: UInt32, dark: UInt32), paper: (light: UInt32, dark: UInt32)) {
+        background = Color(light: paper.light, dark: paper.dark)
+        foreground = Color(light: ink.light, dark: ink.dark)
+    }
+}
+
+extension Color {
+    fileprivate init(light: UInt32, dark: UInt32) {
+        self.init(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
 }
 
 extension Tag {
-    /// The color for a tasting-note family, following the website's hues. A family the app doesn't know gets none.
+    /// The website's color for a tasting-note family. A family the app doesn't know gets none.
     var tone: Tone? {
-        let color: Color? = switch family {
-        case "pink": .pink
-        case "red": .red
-        case "yellow": .orange
-        case "stone": .orange.mix(with: .yellow, by: 0.5)
-        case "tropical": .yellow
-        case "green_fruit": .green.mix(with: .yellow, by: 0.5)
-        case "green": .green
-        case "purple": .purple
-        case "brown": .brown
-        case "sweet": .teal
+        switch family {
+        case "pink": Tone(ink: (0x8C1F6E, 0xF5A8E0), paper: (0xF6D8F0, 0x4A1C40))
+        case "red": Tone(ink: (0xA82924, 0xF6A59E), paper: (0xFAE1DF, 0x48211D))
+        case "yellow": Tone(ink: (0x8A3F1C, 0xFFCBB0), paper: (0xFFCFB3, 0x633722))
+        case "stone": Tone(ink: (0x994500, 0xF9BC7C), paper: (0xFDE7CE, 0x472C12))
+        case "tropical": Tone(ink: (0x6B5700, 0xEED870), paper: (0xF7F0CD, 0x3C3412))
+        case "green_fruit": Tone(ink: (0x4B6114, 0xBDD678), paper: (0xEAF0D1, 0x2B3414))
+        case "green": Tone(ink: (0x216B40, 0x92DBB0), paper: (0xDCF0E4, 0x1A3827))
+        case "purple": Tone(ink: (0x643BA3, 0xCBB4F2), paper: (0xECE3F8, 0x302349))
+        case "brown": Tone(ink: (0x633B24, 0xD4AD93), paper: (0xEAD9CB, 0x36251B))
+        case "sweet": Tone(ink: (0x4A5560, 0xC3CED9), paper: (0xE4E9EE, 0x28303A))
         default: nil
         }
-        return color.map(Tone.init)
     }
 }
 
