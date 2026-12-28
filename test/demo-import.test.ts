@@ -15,6 +15,10 @@ const NEW = 2;
 let d1: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => {
   d1 = await localD1();
+});
+afterAll(() => d1.dispose());
+beforeEach(async () => {
+  await d1.reset();
   await d1.db
     .prepare(
       "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
@@ -22,8 +26,6 @@ beforeAll(async () => {
     .bind(NEW)
     .run();
 });
-afterAll(() => d1.dispose());
-beforeEach(() => d1.reset());
 
 async function demo() {
   const sql = new (await initSqlJs()).Database();

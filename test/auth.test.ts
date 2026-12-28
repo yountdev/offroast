@@ -57,17 +57,7 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
-  await db().batch(
-    [
-      "DELETE FROM usage_counters",
-      "DELETE FROM login_tokens",
-      "DELETE FROM invites",
-      "DELETE FROM passkeys",
-      "DELETE FROM sessions",
-      "DELETE FROM settings WHERE user_id = 0",
-      "DELETE FROM users WHERE id > 1",
-    ].map((sql) => db().prepare(sql)),
-  );
+  await d1.reset();
 });
 
 const mode = (value: string) =>

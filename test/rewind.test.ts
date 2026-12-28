@@ -440,7 +440,7 @@ describe("loadRewind (D1)", () => {
   let d1: Awaited<ReturnType<typeof localD1>>;
 
   beforeAll(async () => {
-    d1 = await localD1();
+    d1 = await localD1({ isolated: true });
   });
 
   beforeEach(async () => {

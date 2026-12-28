@@ -38,8 +38,6 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   await d1.reset();
-  await d1.db.prepare("DELETE FROM users WHERE id IN (7, 8)").run();
-  for (const { key } of (await d1.bucket.list()).objects) await d1.bucket.delete(key);
   for (const name of PHOTOS) await d1.bucket.put(name, `photo ${name}`);
   await d1.bucket.put(PURGED, "2026-12-30");
   await d1.bucket.put("nightly/offroast-2027-01-01.json", "{}");

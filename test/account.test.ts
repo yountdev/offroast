@@ -64,23 +64,12 @@ afterAll(() => d1?.dispose());
 beforeEach(async () => {
   sent = [];
   await d1.reset();
-  for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
-  await db().batch([
-    ...["devices", "sessions", "login_tokens", "security_events", "usage_counters"].map((t) =>
-      db().prepare(`DELETE FROM ${t}`),
-    ),
-    db().prepare("DELETE FROM settings WHERE user_id > 1"),
-    db().prepare("DELETE FROM tombstones"),
-    db().prepare("DELETE FROM users WHERE id > 1"),
-    db()
-      .prepare("UPDATE users SET email = ?, deleting_at = NULL, time_zone = 'America/New_York' WHERE id = 1")
-      .bind(OWNER_EMAIL),
-    db()
-      .prepare(
-        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
-      )
-      .bind(OTHER),
-  ]);
+  await db()
+    .prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
+    )
+    .bind(OTHER)
+    .run();
 });
 
 async function signIn(userId: number, label = "iPhone", now = T0) {
