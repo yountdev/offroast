@@ -84,6 +84,10 @@ struct OptionListView: View {
                     NoteChip(tag: Tag(id: option.id, name: option.name, family: option.family))
                 } else {
                     Text(option.name)
+                    if list == .roasters, restEnabled, let days = option.restMinDays {
+                        Text("Rests ^[\(days) day](inflect: true)")
+                            .foregroundStyle(Color.inkMuted)
+                    }
                 }
             }
         }
@@ -210,8 +214,20 @@ private struct OptionEditView: View {
                                 .focused($isTypingDays)
                                 .multilineTextAlignment(.trailing)
                         }
+                        if let published = PublishedRest.find(option.name), restDays != published.days {
+                            Button("Use \(published.days) Days") { restDays = published.days }
+                        }
                     } footer: {
-                        SectionNote("Days. Leave empty to use the roast level's Ready day.")
+                        VStack(alignment: .leading, spacing: 6) {
+                            SectionNote("Days. Leave empty to use the roast level's Ready day.")
+                            if let published = PublishedRest.find(option.name) {
+                                SectionNote("\(option.name) says \(published.stated).")
+                                if let url = URL(string: published.url) {
+                                    Link("Source", destination: url)
+                                        .brandFont(.footnote)
+                                }
+                            }
+                        }
                     }
                 }
                 if !others.isEmpty {
