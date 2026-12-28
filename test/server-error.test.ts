@@ -62,6 +62,12 @@ describe("serverErrorResponse", () => {
     expect(html).toContain('<a href="/">Go to Off Roast</a>');
     expect(html).toContain('<a href="/help">Help</a>');
     expect(html).toContain('<a href="/demo">Try the demo</a>');
+    expect(html).toContain("<header>");
+    expect(html).toContain("<footer>");
+    expect(html).toContain('<nav aria-label="Footer">');
+    expect(html).toContain('<a href="/changelog">Changelog</a>');
+    expect(html).toContain('<a href="/privacy">Privacy</a>');
+    expect(html).toContain('<a href="/terms">Terms</a>');
     expect(html).toContain("<svg viewBox=");
     expect(html).not.toContain("<script");
     expect(html).not.toContain('rel="stylesheet"');
