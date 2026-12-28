@@ -78,6 +78,91 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("PricesSettings opt-in callout", () => {
+  const calloutCopy = "Price tracking is optional and off by default.";
+
+  it("hides the opt-in callout when price tracking is enabled", () => {
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Track prices" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Subscriptions" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Orders" })).toBeTruthy();
+  });
+
+  it("shows the opt-in callout when price tracking is disabled", () => {
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: false,
+    });
+
+    expect(screen.getByText(calloutCopy)).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Track prices" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("heading", { name: "Subscriptions" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
+  });
+
+  it("reveals the opt-in callout when toggled off and hides it again when toggled back on", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { ok: true } });
+    Object.assign(actions, { settings: { update } });
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const toggle = screen.getByRole("switch", { name: "Track prices" });
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+
+    await user.click(toggle);
+    await vi.waitFor(() => {
+      expect(screen.getByText(calloutCopy)).toBeTruthy();
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("heading", { name: "Subscriptions" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
+
+    await user.click(toggle);
+    await vi.waitFor(() => {
+      expect(screen.queryByText(calloutCopy)).toBeNull();
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Subscriptions" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Orders" })).toBeTruthy();
+  });
+
+  it("keeps the opt-in callout hidden if turning price tracking off fails", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ error: { message: "Couldn’t save." } });
+    Object.assign(actions, { settings: { update } });
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const toggle = screen.getByRole("switch", { name: "Track prices" });
+    await user.click(toggle);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("Couldn’t save.");
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Subscriptions" })).toBeTruthy();
+  });
+});
+
 describe("PricesSettings delete confirmation", () => {
   it("replaces Remove with explicit prompt, Yes, remove, and Keep controls and moves focus safely", async () => {
     const user = userEvent.setup();
