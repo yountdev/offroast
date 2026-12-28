@@ -309,10 +309,14 @@
   }
   @media (width >= 64rem) {
     .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-    .columns:has(.history > :global(*)) .history { grid-column: 1; grid-row: 2; }
-    .columns:has(.history > :global(*)) .notes { grid-column: 2; grid-row: 2; }
-    .columns:not(:has(figure)):has(.history > :global(*)) { grid-template-rows: auto auto 1fr; }
+    .columns:has(.history > :global(*)) { grid-template-rows: auto auto 1fr; }
+    .columns:has(figure):has(.history > :global(*)) .summary { grid-column: 1; grid-row: 1 / 3; }
+    .columns:has(figure):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1; }
+    .columns:has(figure):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 2 / 4; }
+    .columns:has(figure):has(.history > :global(*)) .history { grid-column: 1; grid-row: 3; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .summary { grid-column: 1; grid-row: 1; }
     .columns:not(:has(figure)):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1 / 3; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .history { grid-column: 1; grid-row: 2 / 4; }
     .columns:not(:has(figure)):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 3; }
     figure { height: 23rem; border-top-width: 1px; }
     figure:not(.matched) button { padding: 1rem; }
