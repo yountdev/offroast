@@ -220,15 +220,30 @@ export async function notifyOperatorOnce(
   const settingKey = `operator_alert:${key}`;
   const cutoff = new Date(now - ALERT_COOLDOWN_MS).toISOString();
   const stamp = new Date(now).toISOString();
-  const row = await env.DB.prepare(
-    `INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?)
-       ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value
-       WHERE settings.value < ?
-       RETURNING key`,
-  )
-    .bind(settingKey, stamp, cutoff)
-    .first<{ key: string }>()
-    .catch(() => null);
-  if (!row) return false;
-  return notifyOperator(env, alert, fetcher);
+  let claimed = false;
+  try {
+    const row = await env.DB.prepare(
+      `INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?)
+         ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value
+         WHERE settings.value < ?
+         RETURNING key`,
+    )
+      .bind(settingKey, stamp, cutoff)
+      .first<{ key: string }>();
+    if (!row) return false;
+    claimed = true;
+  } catch (err) {
+    console.error("Operator alert cooldown failed", err instanceof Error ? err.message : "error");
+  }
+  const sent = await notifyOperator(env, alert, fetcher);
+  if (!sent && claimed) {
+    try {
+      await env.DB.prepare("DELETE FROM settings WHERE user_id = 0 AND key = ? AND value = ?")
+        .bind(settingKey, stamp)
+        .run();
+    } catch (err) {
+      console.error("Operator alert cooldown cleanup failed", err instanceof Error ? err.message : "error");
+    }
+  }
+  return sent;
 }
