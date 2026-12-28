@@ -17,6 +17,7 @@
     "format:check": "biome format .",
     "lint:unused": "knip --strict",
     "test": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test",
     "changelog:draft": "node scripts/changelog-draft.mjs",
     "prepare": "node -e \"if (!process.env.CI && !process.env.npm_config_omit?.split(' ').includes('dev')) require('node:child_process').execFileSync(process.execPath, [require.resolve('lefthook'), 'install'], { stdio: 'inherit' })\""
   },

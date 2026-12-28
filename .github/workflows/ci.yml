@@ -68,8 +68,43 @@ jobs:
         run: npm ci --prefix workers/backup
       - run: npx vitest run --project ${{ matrix.project }}
 
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium binary
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      - name: Install Chromium system dependencies
+        run: npx playwright install-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   check:
-    needs: [verify, test]
+    needs: [verify, test, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -78,8 +113,9 @@ jobs:
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
         run: |
-          if [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ]; then
-            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT"
+          if [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
             exit 1
           fi
