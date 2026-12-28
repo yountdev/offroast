@@ -53,9 +53,9 @@ enum Typeface: String, CaseIterable, Identifiable {
             bar.largeTitleTextAttributes = [.font: Self.uiFont(.largeTitle, weight: .bold)]
             bar.titleTextAttributes = [.font: Self.uiFont(.headline, weight: .semibold)]
             for state in states {
-                buttons.setTitleTextAttributes([.font: Self.uiFont(.body, weight: .medium)], for: state)
-                tabs.setTitleTextAttributes([.font: Self.uiFont(.caption2, weight: .semibold)], for: state)
-                segments.setTitleTextAttributes([.font: Self.uiFont(.footnote, weight: .medium)], for: state)
+                buttons.setTitleTextAttributes([.font: Self.fixedFont(17, weight: .medium)], for: state)
+                tabs.setTitleTextAttributes([.font: Self.fixedFont(10, weight: .semibold)], for: state)
+                segments.setTitleTextAttributes([.font: Self.fixedFont(13, weight: .medium)], for: state)
             }
             search.font = Self.uiFont(.body, weight: .regular)
         }
@@ -66,7 +66,7 @@ enum Typeface: String, CaseIterable, Identifiable {
     private func styleTabBar() {
         let appearance = UITabBarAppearance()
         if self == .brand {
-            let font = Self.uiFont(.caption2, weight: .semibold)
+            let font = Self.fixedFont(10, weight: .semibold)
             for items in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
                 items.normal.titleTextAttributes = [.font: font]
                 items.selected.titleTextAttributes = [.font: font]
@@ -93,6 +93,12 @@ enum Typeface: String, CaseIterable, Identifiable {
         case .caption2: 11
         @unknown default: 17
         }
+    }
+
+    /// For tab, segment and bar button labels, which iOS keeps one size whatever the text size.
+    private static func fixedFont(_ size: CGFloat, weight: UIFont.Weight) -> UIFont {
+        let descriptor = UIFontDescriptor(fontAttributes: [.family: "Schibsted Grotesk", .traits: [UIFontDescriptor.TraitKey.weight: weight]])
+        return UIFont(descriptor: descriptor, size: size)
     }
 
     private static func uiFont(_ style: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
