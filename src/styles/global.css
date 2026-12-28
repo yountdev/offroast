@@ -793,6 +793,11 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
+html:has(.board-is-dragging),
+.board-is-dragging {
+  overscroll-behavior: none;
+  touch-action: none;
+}
 .board-is-dragging,
 .board-is-dragging * {
   /* biome-ignore lint/complexity/noImportantStyles: beats the cursor of whatever is under the pointer */
@@ -929,10 +934,48 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 .board-dock-target[data-dock-active="true"] .board-dock-hint {
   color: var(--tone-fg);
 }
+[data-board-tabs][data-drag-dock="true"] {
+  z-index: 35;
+}
+[data-board-tabs][data-drag-dock="true"] > [data-board-tab] {
+  opacity: 0;
+  pointer-events: none;
+}
+.board-dock-inline {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+  min-height: 100%;
+  max-width: none;
+  padding: 0.5rem 1.25rem;
+  transform: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--color-bg) 96%, transparent);
+  backdrop-filter: none;
+  box-shadow: var(--shadow-float);
+  animation: board-dock-inline-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.board-dock-inline .board-dock-target {
+  flex: none;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+}
 @keyframes board-dock-in {
   from {
     opacity: 0;
     transform: translate(-50%, -0.6rem);
+  }
+}
+@keyframes board-dock-inline-in {
+  from {
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

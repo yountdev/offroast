@@ -557,4 +557,155 @@ describe("initBoardDrag", () => {
     firePointer(window, "pointercancel", { clientX: 380, clientY: 40 });
     stop();
   });
+
+  it("unifies the drop dock inside [data-board-tabs] on mobile and restores tabs on drop or cancel", async () => {
+    mockReducedMotion();
+    const tabs = document.createElement("div");
+    tabs.dataset.boardTabs = "";
+    tabs.innerHTML = `
+      <button type="button" data-board-tab="open" aria-pressed="false">Open</button>
+      <button type="button" data-board-tab="sealed" aria-pressed="true">Sealed</button>
+      <button type="button" data-board-tab="frozen" aria-pressed="false">Frozen</button>
+    `;
+    document.body.appendChild(tabs);
+
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el) => ({ display: el === tabs ? "grid" : "none" }) as CSSStyleDeclaration,
+    );
+
+    const board = buildBoard();
+    const deps = makeDeps();
+    const stop = initBoardDrag(board, deps);
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    const openCol = board.querySelector<HTMLElement>('[data-board-column="open"]')!;
+
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 300 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 300 });
+
+    const docks = document.querySelectorAll<HTMLElement>(".board-dock");
+    expect(docks.length).toBe(1);
+    const dock = docks[0];
+    expect(tabs.contains(dock)).toBe(true);
+    expect(dock.classList.contains("board-dock-inline")).toBe(true);
+    expect(tabs.dataset.dragDock).toBe("true");
+    expect([...dock.querySelectorAll<HTMLElement>("[data-dock-target]")].map((t) => t.dataset.dockTarget)).toEqual([
+      "open",
+      "frozen",
+      "empty",
+    ]);
+
+    const openTarget = dock.querySelector<HTMLElement>('[data-dock-target="open"]')!;
+    openTarget.getBoundingClientRect = () =>
+      ({ left: 10, right: 120, top: 80, bottom: 130, width: 110, height: 50 }) as DOMRect;
+
+    firePointer(window, "pointermove", { clientX: 60, clientY: 100 });
+    expect(openTarget.dataset.dockActive).toBe("true");
+
+    firePointer(window, "pointerup", { clientX: 60, clientY: 100 });
+    expect(document.querySelector(".board-dock")).toBeNull();
+    expect(tabs.dataset.dragDock).toBeUndefined();
+    expect(openCol.contains(card)).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(deps.update).toHaveBeenCalledWith({ id: 1, state: "open", today: "2026-12-12" });
+    });
+
+    stop();
+  });
+
+  it("keeps the floating body dock on desktop when [data-board-tabs] is hidden", () => {
+    mockReducedMotion();
+    const tabs = document.createElement("div");
+    tabs.dataset.boardTabs = "";
+    document.body.appendChild(tabs);
+
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ display: "none" } as CSSStyleDeclaration);
+
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 300 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 300 });
+
+    const dock = document.querySelector<HTMLElement>(".board-dock")!;
+    expect(dock.parentElement).toBe(document.body);
+    expect(dock.classList.contains("board-dock-inline")).toBe(false);
+    expect(tabs.dataset.dragDock).toBeUndefined();
+
+    firePointer(window, "pointercancel", { clientX: 40, clientY: 300 });
+    stop();
+  });
+
+  it("prevents touch scrolling and disables edge auto-scroll during mobile card drags without blocking normal scroll", () => {
+    vi.useFakeTimers();
+    mockReducedMotion();
+
+    const tabs = document.createElement("div");
+    tabs.dataset.boardTabs = "";
+    document.body.appendChild(tabs);
+
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el) => ({ display: el === tabs ? "grid" : "none" }) as CSSStyleDeclaration,
+    );
+    const scrollBySpy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+
+    let rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const board = buildBoard();
+    const stop = initBoardDrag(board, makeDeps());
+    document.elementsFromPoint = vi.fn().mockReturnValue([]);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+
+    // Normal touchmove before drag starts is NOT prevented
+    const idleTouch = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(idleTouch);
+    expect(idleTouch.defaultPrevented).toBe(false);
+
+    // Start touch long-press drag
+    firePointer(card, "pointerdown", { pointerType: "touch", pointerId: 2, clientX: 50, clientY: 20 });
+    // Before 250ms threshold, touchmove is still not prevented
+    const pressingTouch = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(pressingTouch);
+    expect(pressingTouch.defaultPrevented).toBe(false);
+
+    vi.advanceTimersByTime(250);
+    expect(document.body.classList.contains("board-is-dragging")).toBe(true);
+
+    // Once active, touchmove IS prevented
+    const activeTouch = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(activeTouch);
+    expect(activeTouch.defaultPrevented).toBe(true);
+
+    // Even near the top edge (clientY: 20 < 64), mobile inline-dock drag does not auto-scroll
+    const pending = rafQueue;
+    rafQueue = [];
+    for (const cb of pending) cb(16);
+    expect(scrollBySpy).not.toHaveBeenCalled();
+
+    // End first drag; touchmove is no longer prevented
+    firePointer(window, "pointercancel", { pointerType: "touch", pointerId: 2, clientX: 50, clientY: 20 });
+    const afterDragTouch = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(afterDragTouch);
+    expect(afterDragTouch.defaultPrevented).toBe(false);
+
+    // Second touch drag also prevents touchmove cleanly (listener stays registered)
+    firePointer(card, "pointerdown", { pointerType: "touch", pointerId: 3, clientX: 50, clientY: 120 });
+    vi.advanceTimersByTime(250);
+    const secondDragTouch = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(secondDragTouch);
+    expect(secondDragTouch.defaultPrevented).toBe(true);
+
+    firePointer(window, "pointercancel", { pointerType: "touch", pointerId: 3, clientX: 50, clientY: 120 });
+    stop();
+  });
 });
