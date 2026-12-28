@@ -133,6 +133,68 @@ extension APIClient {
         _ = try await send(.delete, "notes/\(id)", as: Empty.self)
     }
 
+    func listOptions() async throws(APIError) -> ListOptions {
+        try await send(.get, "options")
+    }
+
+    func rename(_ option: ListOption.ID, in list: OptionList, to name: String) async throws(APIError) {
+        nonisolated struct Body: Encodable, Sendable { let name: String }
+        _ = try await send(.patch, "options/\(list.table)/\(option)", body: Body(name: name), as: Empty.self)
+    }
+
+    func setFamily(_ family: NoteFamily?, of option: ListOption.ID) async throws(APIError) {
+        // An explicit null clears the family, so it can't be left out.
+        nonisolated struct Body: Encodable, Sendable {
+            let family: String?
+            enum CodingKeys: CodingKey { case family }
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(family, forKey: .family)
+            }
+        }
+        _ = try await send(.patch, "options/tags/\(option)", body: Body(family: family?.rawValue), as: Empty.self)
+    }
+
+    func merge(_ option: ListOption.ID, into target: ListOption.ID, in list: OptionList) async throws(APIError) -> MergeUndo {
+        nonisolated struct Body: Encodable, Sendable { let into: Int }
+        nonisolated struct Merged: Decodable, Sendable { let undo: MergeUndo }
+        return try await send(.post, "options/\(list.table)/\(option)/merge", body: Body(into: target), as: Merged.self).undo
+    }
+
+    func undoMerge(_ undo: MergeUndo) async throws(APIError) {
+        _ = try await send(.post, "options/undo-merge", body: undo, as: Empty.self)
+    }
+
+    func deleteOption(_ option: ListOption.ID, in list: OptionList) async throws(APIError) {
+        _ = try await send(.delete, "options/\(list.table)/\(option)", as: Empty.self)
+    }
+
+    func restConfig() async throws(APIError) -> RestConfig {
+        try await send(.get, "settings/rest")
+    }
+
+    func saveRestWindows(_ windows: [String: RestConfig.Window], decaf: RestConfig.Decaf) async throws(APIError) {
+        // The encoder leaves dictionary keys alone, so roast levels go out as the server names them.
+        nonisolated struct Body: Encodable, Sendable { let windows: [String: RestConfig.Window]; let decaf: RestConfig.Decaf }
+        _ = try await send(.patch, "settings/rest", body: Body(windows: windows, decaf: decaf), as: Empty.self)
+    }
+
+    func resetRestWindows() async throws(APIError) {
+        _ = try await send(.post, "settings/rest/reset", as: Empty.self)
+    }
+
+    func setMinimumRest(_ days: Int?, roaster: ListOption.ID) async throws(APIError) {
+        nonisolated struct Body: Encodable, Sendable {
+            let restMinDays: Int?
+            enum CodingKeys: CodingKey { case restMinDays }
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(restMinDays, forKey: .restMinDays)
+            }
+        }
+        _ = try await send(.put, "roasters/\(roaster)/rest", body: Body(restMinDays: days), as: Empty.self)
+    }
+
     func restWindowsEnabled() async throws(APIError) -> Bool {
         nonisolated struct RestSettings: Decodable, Sendable { let enabled: Bool }
         return try await send(.get, "settings/rest", as: RestSettings.self).enabled

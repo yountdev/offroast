@@ -1,0 +1,261 @@
+import SwiftUI
+
+/// One of the website's lists: every saved name, how many bags use it, and a page to change it.
+struct OptionListView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    let list: OptionList
+
+    @State private var options: [ListOption]?
+    @State private var restEnabled = false
+    @State private var query = ""
+    @State private var errorMessage: String?
+    @State private var undo: MergeUndo?
+
+    private var matches: [ListOption] {
+        let all = options ?? []
+        return query.isEmpty ? all : all.filter { $0.name.localizedStandardContains(query) }
+    }
+
+    var body: some View {
+        Form {
+            Group {
+                if let undo {
+                    Section {
+                        Button("Undo Merge of \(undo.from.name)", systemImage: "arrow.uturn.backward") {
+                            Task { await revert(undo) }
+                        }
+                    }
+                }
+                Section {
+                    if let options {
+                        if options.isEmpty {
+                            Text("Nothing here yet. Names are added from a bag.")
+                                .foregroundStyle(Color.inkMuted)
+                        }
+                        ForEach(matches) { option in
+                            NavigationLink {
+                                OptionEditView(list: list, option: option, others: options.filter { $0.id != option.id }, restEnabled: restEnabled) { merged in
+                                    if let merged { undo = merged }
+                                    await load()
+                                }
+                            } label: {
+                                LabeledContent {
+                                    if option.bags == 0 {
+                                        Text("Unused")
+                                    } else {
+                                        Text("^[\(option.bags) bag](inflect: true)")
+                                    }
+                                } label: {
+                                    if list == .tastingNotes {
+                                        NoteChip(tag: Tag(id: option.id, name: option.name, family: option.family))
+                                    } else {
+                                        Text(option.name)
+                                    }
+                                }
+                            }
+                        }
+                    } else if errorMessage == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Color.inkMuted)
+                        Button("Try Again") { Task { await load() } }
+                    }
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+        .navigationTitle(Text(list.title))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    private func load() async {
+        errorMessage = nil
+        do throws(APIError) {
+            if list == .roasters { restEnabled = try await session.client.restWindowsEnabled() }
+            options = try await session.client.listOptions().options(in: list)
+        } catch {
+            errorMessage = error.localizedDescription
+            session.handle(error)
+        }
+    }
+
+    private func revert(_ merge: MergeUndo) async {
+        do throws(APIError) {
+            try await session.client.undoMerge(merge)
+            undo = nil
+            try? await store.refresh(using: session.client)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+            session.handle(error)
+        }
+    }
+}
+
+private struct OptionEditView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let list: OptionList
+    let option: ListOption
+    let others: [ListOption]
+    let restEnabled: Bool
+    /// Reloads the list, with the undo when this page merged the name away.
+    let changed: (MergeUndo?) async -> Void
+
+    @State private var name: String
+    @State private var family: NoteFamily?
+    @State private var restDays: Int?
+    @State private var mergeTarget: ListOption?
+    @State private var isConfirmingDelete = false
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+    @FocusState private var isTypingDays: Bool
+
+    init(list: OptionList, option: ListOption, others: [ListOption], restEnabled: Bool, changed: @escaping (MergeUndo?) async -> Void) {
+        self.list = list
+        self.option = option
+        self.others = others
+        self.restEnabled = restEnabled
+        self.changed = changed
+        _name = State(initialValue: option.name)
+        _family = State(initialValue: option.family.flatMap(NoteFamily.init))
+        _restDays = State(initialValue: option.restMinDays)
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var showsRest: Bool { list == .roasters && restEnabled }
+
+    private var isChanged: Bool {
+        trimmedName != option.name
+            || family != option.family.flatMap(NoteFamily.init)
+            || (showsRest && restDays != option.restMinDays)
+    }
+
+    var body: some View {
+        Form {
+            Group {
+                Section(titled: "Name") {
+                    TextField("Name", text: $name)
+                        .accessibilityIdentifier("option-name")
+                }
+                if list == .tastingNotes {
+                    Section {
+                        Picker("Flavor Family", selection: $family) {
+                            Text("No Family").tag(NoteFamily?.none)
+                            ForEach(NoteFamily.allCases) { Text($0.title).tag(NoteFamily?.some($0)) }
+                        }
+                    } footer: {
+                        SectionNote("The family sets the note's color.")
+                    }
+                }
+                if showsRest {
+                    Section {
+                        LabeledContent("Minimum Rest") {
+                            TextField("By roast level", value: $restDays, format: .number)
+                                .keyboardType(.numberPad)
+                                .focused($isTypingDays)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    } footer: {
+                        SectionNote("Days. Leave empty to use the roast level's Ready day.")
+                    }
+                }
+                if !others.isEmpty {
+                    Section {
+                        Picker("Merge Into", selection: $mergeTarget) {
+                            Text("None").tag(ListOption?.none)
+                            ForEach(others) { Text($0.name).tag(ListOption?.some($0)) }
+                        }
+                        .pickerStyle(.navigationLink)
+                    } footer: {
+                        SectionNote("Moves this name's bags to another one and removes it. You can undo right after.")
+                    }
+                }
+                if option.bags == 0 {
+                    Section {
+                        Button("Delete", role: .destructive) { isConfirmingDelete = true }
+                            .foregroundStyle(Color.danger)
+                            .frame(maxWidth: .infinity)
+                            .confirmationDialog("Delete \(option.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive) {
+                                    perform { try await session.client.deleteOption(option.id, in: list) }
+                                }
+                            }
+                    }
+                }
+                if let errorMessage {
+                    Section { SectionNote(error: errorMessage) }
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .navigationTitle(option.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if isTypingDays {
+                    Spacer()
+                    Button("Done") { isTypingDays = false }
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save() }
+                    .disabled(isSaving || trimmedName.isEmpty || !isChanged)
+            }
+        }
+        .confirmationDialog(
+            "Merge \(option.name) into \(mergeTarget?.name ?? "")?",
+            isPresented: Binding(get: { mergeTarget != nil && !isSaving }, set: { if !$0 { mergeTarget = nil } }),
+            titleVisibility: .visible,
+            presenting: mergeTarget
+        ) { target in
+            Button("Merge", role: .destructive) { merge(into: target) }
+        }
+    }
+
+    private func save() {
+        perform {
+            if trimmedName != option.name {
+                try await session.client.rename(option.id, in: list, to: trimmedName)
+            }
+            if family != option.family.flatMap(NoteFamily.init) {
+                try await session.client.setFamily(family, of: option.id)
+            }
+            if showsRest, restDays != option.restMinDays {
+                try await session.client.setMinimumRest(restDays, roaster: option.id)
+            }
+        }
+    }
+
+    private func merge(into target: ListOption) {
+        var undo: MergeUndo?
+        perform(undo: { undo }) {
+            undo = try await session.client.merge(option.id, into: target.id, in: list)
+        }
+    }
+
+    private func perform(undo: @escaping () -> MergeUndo? = { nil }, _ work: @escaping () async throws -> Void) {
+        isSaving = true
+        errorMessage = nil
+        Task {
+            defer { isSaving = false }
+            do {
+                try await work()
+                try? await store.refresh(using: session.client)
+                await changed(undo())
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                if let error = error as? APIError { session.handle(error) }
+            }
+        }
+    }
+}

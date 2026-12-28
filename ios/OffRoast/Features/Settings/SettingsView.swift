@@ -21,9 +21,24 @@ struct SettingsView: View {
                         SettingsLabel("Coffee", systemImage: "cup.and.saucer")
                     }
                     NavigationLink {
+                        RestWindowsView()
+                    } label: {
+                        SettingsLabel("Rest Windows", systemImage: "hourglass")
+                    }
+                    NavigationLink {
                         RecentlyDeletedView()
                     } label: {
                         SettingsLabel("Recently Deleted", systemImage: "trash")
+                    }
+                }
+
+                Section(titled: "Lists") {
+                    ForEach(OptionList.allCases) { list in
+                        NavigationLink {
+                            OptionListView(list: list)
+                        } label: {
+                            Text(list.title)
+                        }
                     }
                 }
 
@@ -140,7 +155,6 @@ private struct CoffeeSettingsView: View {
     @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var settings: AccountSettings?
-    @State private var restEnabled: Bool?
     @State private var loadError: String?
     @State private var saveError: String?
 
@@ -173,12 +187,6 @@ private struct CoffeeSettingsView: View {
                 } else {
                     Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
                 }
-                if let restEnabled {
-                    Toggle(isOn: Binding(get: { restEnabled }, set: setRestWindows)) {
-                        Text("Rest Windows")
-                        Text("Shows when each bag is ready and at its peak.").foregroundStyle(Color.inkMuted)
-                    }
-                }
                 Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
                     Text("Up Next")
                     Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
@@ -203,7 +211,7 @@ private struct CoffeeSettingsView: View {
             if let saveError {
                 SectionNote(error: saveError)
             } else {
-                SectionNote("Shared with the website, where you can also change rest window lengths and lists.")
+                SectionNote("Shared with the website.")
             }
         }
     }
@@ -241,26 +249,8 @@ private struct CoffeeSettingsView: View {
         }
     }
 
-    private func setRestWindows(_ enabled: Bool) {
-        let before = restEnabled
-        restEnabled = enabled
-        saveError = nil
-        Task {
-            do throws(APIError) {
-                try await session.client.setRestWindowsEnabled(enabled)
-                try? await store.refresh(using: session.client)
-            } catch {
-                restEnabled = before
-                saveError = error.localizedDescription
-                AccessibilityNotification.Announcement(error.localizedDescription).post()
-                session.handle(error)
-            }
-        }
-    }
-
     private func load() async {
         loadError = nil
-        restEnabled = try? await session.client.restWindowsEnabled()
         do throws(APIError) {
             settings = try await session.client.settings()
         } catch {
