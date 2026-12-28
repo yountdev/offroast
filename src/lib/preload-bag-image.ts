@@ -17,6 +17,9 @@ export function preloadBagImage(url: string | null | undefined): void {
   if (warm.has(url)) return;
   const img = new Image();
   img.decoding = "async";
+  img.onerror = () => {
+    if (warm.get(url) === img) warm.delete(url);
+  };
   img.src = url;
   warm.set(url, img);
   if (warm.size > MAX_WARM) {

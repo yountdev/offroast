@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { etagMatches, serveBagImageFast } from "../src/lib/bag-image-cache";
 
-const store = new Map<string, Response>();
+const store = new Map<string, { body: ArrayBuffer; status: number; headers: Headers }>();
 let dbRow: { user_id: number; deleting_at: string | null; image_key: string | null } | null = null;
 const first = vi.fn(async () => dbRow);
 const run = vi.fn(async () => ({ meta: { changes: 1 } }));
@@ -44,9 +44,15 @@ beforeEach(() => {
   vi.stubGlobal("__DEMO_PREVIEW__", null);
   vi.stubGlobal("caches", {
     default: {
-      match: async (req: Request) => store.get(req.url)?.clone(),
+      match: async (req: Request) => {
+        const entry = store.get(req.url);
+        return entry
+          ? new Response(entry.body, { status: entry.status, headers: new Headers(entry.headers) })
+          : undefined;
+      },
       put: async (req: Request, res: Response) => {
-        store.set(req.url, res);
+        const body = await res.arrayBuffer();
+        store.set(req.url, { body, status: res.status, headers: new Headers(res.headers) });
       },
     },
   });
@@ -78,6 +84,7 @@ test("authenticates and resolves image_key in one D1 query, then serves subseque
   expect(firstRes?.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
   expect(firstRes?.headers.get("ETag")).toBe('"abc123"');
   expect(firstRes?.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(firstRes?.headers.get("Content-Security-Policy")).toBe("default-src 'none'; frame-ancestors 'none'");
   expect(prepare).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledTimes(1);
 
@@ -91,14 +98,46 @@ test("authenticates and resolves image_key in one D1 query, then serves subseque
   expect(get).toHaveBeenCalledTimes(1);
 });
 
-test("returns 304 Not Modified when If-None-Match matches ETag", async () => {
-  const res = await call("/api/bags/12/image", {
+test("returns 304 Not Modified on both R2 miss and edge cache hit", async () => {
+  const miss304 = await call("/api/bags/12/image", {
     headers: { Cookie: cookie, "If-None-Match": 'W/"abc123"' },
   });
-  expect(res?.status).toBe(304);
-  expect(res?.headers.get("ETag")).toBe('"abc123"');
-  expect(res?.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
-  expect(await res?.text()).toBe("");
+  expect(miss304?.status).toBe(304);
+  expect(miss304?.headers.get("ETag")).toBe('"abc123"');
+  expect(miss304?.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
+  expect(await miss304?.text()).toBe("");
+
+  // Populate edge cache, then verify 304 is served from cache without touching R2.
+  const seeded = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
+  expect(await seeded?.text()).toBe("image-bytes");
+  expect(get).toHaveBeenCalledTimes(2);
+  const hit304 = await call("/api/bags/12/image", {
+    headers: { Cookie: cookie, "If-None-Match": '"abc123"' },
+  });
+  expect(hit304?.status).toBe(304);
+  expect(hit304?.headers.get("ETag")).toBe('"abc123"');
+  expect(await hit304?.text()).toBe("");
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+test("supports HEAD on both R2 miss and edge cache hit without body", async () => {
+  const headMiss = await call("/api/bags/12/image", { method: "HEAD", headers: { Cookie: cookie } });
+  expect(headMiss?.status).toBe(200);
+  expect(headMiss?.headers.get("Content-Type")).toBe("image/webp");
+  expect(headMiss?.headers.get("ETag")).toBe('"abc123"');
+  expect(await headMiss?.text()).toBe("");
+  expect(store.size).toBe(0);
+
+  const seeded = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
+  expect(await seeded?.text()).toBe("image-bytes");
+  expect(get).toHaveBeenCalledTimes(2);
+
+  const headHit = await call("/api/bags/12/image", { method: "HEAD", headers: { Cookie: cookie } });
+  expect(headHit?.status).toBe(200);
+  expect(headHit?.headers.get("Content-Type")).toBe("image/webp");
+  expect(headHit?.headers.get("ETag")).toBe('"abc123"');
+  expect(await headHit?.text()).toBe("");
+  expect(get).toHaveBeenCalledTimes(2);
 });
 
 test("returns 401 when session is invalid and never reads edge cache or R2", async () => {
@@ -132,6 +171,7 @@ test("falls through to Astro for non-matching paths, POST, or missing cookie", a
   expect(await call("/bags/12", { headers: { Cookie: cookie } })).toBeNull();
   expect(await call("/api/bags/12/image", { method: "POST", headers: { Cookie: cookie } })).toBeNull();
   expect(await call("/api/bags/12/image")).toBeNull();
+  expect(await call("/api/bags/0/image")).toBeNull();
 });
 
 test("etagMatches compares strong, weak, comma-separated and wildcard tags", () => {

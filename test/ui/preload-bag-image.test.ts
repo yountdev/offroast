@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installBagImagePreload } from "../../src/lib/preload-bag-image";
 
-const created: Array<{ src: string; decoding: string }> = [];
+const created: Array<{ src: string; decoding: string; onerror: (() => void) | null }> = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -11,6 +11,7 @@ beforeEach(() => {
     class MockImage {
       src = "";
       decoding = "";
+      onerror: (() => void) | null = null;
       constructor() {
         created.push(this);
       }
@@ -70,6 +71,23 @@ describe("installBagImagePreload", () => {
 
     b.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     expect(created.map((img) => img.src)).toEqual(["/api/bags/2/image?v=key2", "/api/bags/3/image?v=key3"]);
+
+    cleanup();
+  });
+
+  it("evicts failed preloads so a later interaction can retry", () => {
+    const cleanup = installBagImagePreload(document);
+    const link = document.createElement("a");
+    link.href = "/bags/4";
+    link.dataset.bagImage = "/api/bags/4/image?v=key4";
+    document.body.appendChild(link);
+
+    link.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    expect(created).toHaveLength(1);
+
+    created[0].onerror?.();
+    link.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    expect(created).toHaveLength(2);
 
     cleanup();
   });
