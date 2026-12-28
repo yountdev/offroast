@@ -108,7 +108,7 @@ final class AddBagUITests: XCTestCase {
     private func deleteBag(named name: String) {
         let row = bagRow(named: name)
         // Rows below the fold aren't built until they scroll into view.
-        for _ in 0..<4 where !row.waitForExistence(timeout: 2) { app.swipeUp() }
+        for _ in 0..<12 where !row.waitForExistence(timeout: 2) { app.swipeUp() }
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.swipeLeft()
         let delete = app.buttons["action-delete"].firstMatch
