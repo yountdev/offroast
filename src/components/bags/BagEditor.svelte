@@ -232,8 +232,9 @@
   type HistoryEntry =
     | { kind: "opened" | "emptied"; key: string; sort: string; label: string; tone: string; value: string | null; detail: string[] }
     | { kind: "freeze"; key: string; sort: string; freeze: Freeze };
+  type RoastEntry = { kind: "roasted"; key: string; value: string };
 
-  const history = $derived(
+  const events = $derived(
     [
       ...(showOpened
         ? [{ kind: "opened" as const, key: "opened", sort: `${bag.opened_on ?? ""}0`, label: "Opened", tone: STATE_TONE.open, value: bag.opened_on, detail: openedDetail }]
@@ -243,6 +244,10 @@
         ? [{ kind: "emptied" as const, key: "emptied", sort: `${bag.emptied_on ?? "9999-12-31"}2`, label: "Emptied", tone: STATE_TONE.empty, value: bag.emptied_on, detail: emptiedDetail }]
         : []),
     ].sort((a, b) => a.sort.localeCompare(b.sort)) as HistoryEntry[],
+  );
+  // A roast date alone isn't a history: the bag's header already shows it.
+  const history = $derived<(HistoryEntry | RoastEntry)[]>(
+    bag.roast_date && events.length ? [{ kind: "roasted", key: "roasted", value: bag.roast_date }, ...events] : events,
   );
 
   function startEditDate(field: "opened" | "emptied") {
@@ -365,7 +370,13 @@
       <ul bind:this={historyEl} class="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 p-0 font-ui text-ui sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         {#each history as entry (entry.key)}
           <li class="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
-            {#if entry.kind === "freeze"}
+            {#if entry.kind === "roasted"}
+              <span class="chip tone-brown justify-self-start">Roasted</span>
+              <p class="m-0 text-ink">{formatDate(entry.value)}</p>
+              <span class={rowActions}>
+                <a class="{linkButton} no-underline" href={route(`/bags/${bag.id}/edit`)}>Edit<span class="sr-only"> roast date</span></a>
+              </span>
+            {:else if entry.kind === "freeze"}
               {const f = $derived(entry.freeze)}
               {#if editingFreeze === f.id}
                 <div bind:this={freezeEditEl} class="col-span-full flex flex-wrap items-end gap-[0.6rem]">
