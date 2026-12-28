@@ -23,6 +23,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-28",
+    date: "2026-12-28",
+    title: "Past years in Spending",
+    highlights: [
+      {
+        lead: "Switch years in Spending",
+        body: "If you track prices, you can look back at past years in Stats and select a seller to open their orders in Prices.",
+        href: "/stats#spending",
+        linkLabel: "Open Stats",
+      },
+    ],
+  },
+  {
     id: "2026-12-27",
     date: "2026-12-27",
     title: "Off Roast is open to everyone",
