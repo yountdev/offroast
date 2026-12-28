@@ -130,6 +130,7 @@ export function initHistory(go: Go = reload) {
     };
     const submit = (typed = false) => {
       cancel();
+      inFlight?.abort();
       const params = new URLSearchParams();
       for (const [key, value] of new FormData(form)) {
         const trimmed = String(value).trim();
@@ -187,7 +188,10 @@ export function initHistory(go: Go = reload) {
 
     const saved = sessionStorage.getItem(FOCUS_KEY);
     sessionStorage.removeItem(FOCUS_KEY);
-    if (!saved) return;
+    if (!saved) {
+      if (document.activeElement !== search) search.value = new URLSearchParams(currentSearch).get("q") ?? "";
+      return;
+    }
     try {
       const { sent, value, start, end, scrollY } = JSON.parse(saved) as Focus;
       if (sent !== (new URLSearchParams(currentSearch).get("q") ?? "")) return;

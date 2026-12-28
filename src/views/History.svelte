@@ -66,13 +66,13 @@
       popovertarget="history-filters"
       data-filter-toggle
       aria-label={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : "Filters"}
-      class={`btn btn-small btn-quiet shrink-0 gap-1.5 sm:hidden ${activeFilterCount > 0 ? "border-ink bg-sunken font-semibold text-ink" : "border-field bg-surface px-2.5 font-normal text-muted hover:border-muted hover:text-ink pointer-coarse:min-w-11"}`}
+      class={`btn btn-small btn-quiet shrink-0 gap-1.5 sm:hidden pointer-coarse:min-w-11 ${activeFilterCount > 0 ? "border-ink bg-sunken font-semibold text-ink" : "border-field bg-surface px-2.5 font-normal text-muted hover:border-muted hover:text-ink"}`}
     >
       <Icon name="funnel" size={16} />
       {#if activeFilterCount > 0}<span class="tabular-nums">{activeFilterCount}</span>{/if}
     </button>
 
-    <div id="history-filters" popover class="history-filters" data-filter-sheet aria-label="Filters">
+    <div id="history-filters" popover role="group" class="history-filters" data-filter-sheet aria-label="Filters">
       <div class="flex items-center justify-between gap-2 pb-2 sm:hidden">
         <span class="font-ui text-panel font-semibold text-ink">Filters</span>
         <div class="flex items-center gap-1">

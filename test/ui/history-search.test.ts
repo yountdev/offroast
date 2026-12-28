@@ -182,6 +182,48 @@ describe("History search", () => {
     replaceState.mockRestore();
     stop();
   });
+
+  it("aborts an in-flight liveSwap when the user clears back to currentSearch or changes a select filter", async () => {
+    document.body.innerHTML = `<span data-history-count>10 bags</span>
+      <form data-autosubmit>
+        <input type="search" name="q" />
+        <select name="state"><option value=""></option><option value="open">Open</option></select>
+        <a data-clear-filters href="/all?q=old">Clear</a>
+      </form>
+      <div data-history-results><p>All bags</p></div>`;
+    let signal: AbortSignal | undefined;
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise(() => {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const stop = initHistory(go);
+    const input = document.querySelector<HTMLInputElement>("input[type='search']")!;
+    input.focus();
+    input.value = "eth";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(signal?.aborted).toBe(false);
+
+    // Clearing back to "" matches currentSearch and must still abort the stale fetch.
+    input.value = "";
+    input.dispatchEvent(new Event("search", { bubbles: true }));
+    expect(signal?.aborted).toBe(true);
+
+    // Changing a select filter while a liveSwap is in flight aborts it before navigating.
+    input.value = "eth";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    expect(signal?.aborted).toBe(false);
+    const select = document.querySelector("select")!;
+    select.value = "open";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(signal?.aborted).toBe(true);
+    expect(go).toHaveBeenCalledWith("/all?q=eth&state=open", { history: "push" });
+    stop();
+  });
 });
 
 describe("History mobile filter button", () => {
