@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { NETWORK_ERROR, actions, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { runBagTransition } from "../../lib/bag-transitions";
@@ -49,10 +50,12 @@
         ? { action: "thaw", label: "Thaw", icon: "box-arrow-up" }
         : null,
   );
+  const compact = typeof matchMedia === "function" ? new MediaQuery("(width < 40rem)") : null;
   const menuId = $derived(`bag-detail-menu-${bag.id}`);
   const menuItems = $derived(
     bagMenuItems(bag.state, doses).filter((item) => item.action !== primaryAction?.action),
   );
+  const editInMenu = $derived(compact?.current && primaryAction && menuItems.length > 0);
   const meta = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
@@ -137,7 +140,7 @@
       return;
     }
     if (menuEl && menuButtonEl) positionMenu(menuEl, menuButtonEl);
-    menuEl?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    menuEl?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
   }
 
   function onMenuKeydown(event: KeyboardEvent) {
@@ -149,9 +152,9 @@
       menuButtonEl?.focus();
       return;
     }
-    const items = [...menuEl.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const items = [...menuEl.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
     if (!items.length) return;
-    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    const idx = items.indexOf(document.activeElement as HTMLElement);
     if (event.key === "ArrowDown") {
       event.preventDefault();
       items[(idx + 1) % items.length]?.focus();
@@ -209,8 +212,8 @@
   const showEmptied = $derived(bag.state === "empty");
   const openedDetail = $derived(
     [
-      bag.rest_at_open !== null && `${plural(bag.rest_at_open, "day")} rested when opened`,
-      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")} so far`,
+      bag.rest_at_open !== null && `rested ${plural(bag.rest_at_open, "day")}`,
+      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")}`,
     ]
       .filter((part): part is string => Boolean(part))
       .map((part, i) => (i === 0 ? part[0].toUpperCase() + part.slice(1) : part)),
@@ -290,7 +293,7 @@
       {#if primaryAction}
         <button
           type="button"
-          class="btn btn-small max-sm:col-span-full"
+          class="btn btn-small"
           disabled={busy}
           onclick={() => runLifecycle(primaryAction.action)}
         >
@@ -300,9 +303,9 @@
       <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
         <Icon name="note-pencil" size={16} /> Add note
       </button>
-      <a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
+      {#if !editInMenu}<a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
         <Icon name="pencil-simple" size={16} /> Edit
-      </a>
+      </a>{/if}
       {#if menuItems.length > 0}
         <button
           bind:this={menuButtonEl}
@@ -332,6 +335,11 @@
       onkeydown={onMenuKeydown}
     >
       <p id={`${menuId}-title`} class="bag-menu-title">{fullTitle}</p>
+      {#if editInMenu}
+        <a role="menuitem" class="bag-menu-item no-underline" href={route(`/bags/${bag.id}/edit`)}>
+          <Icon name="pencil-simple" size={16} /> Edit
+        </a>
+      {/if}
       {#each menuItems as item (item.action)}
         <button
           type="button"

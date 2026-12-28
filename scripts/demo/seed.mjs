@@ -1696,8 +1696,43 @@ B.forEach(
   },
 );
 
-// Bag 67 was opened on 2026-12-01.
+// Bag 15 opened 2026-12-02, bag 36 opened 2026-11-28 (doses frozen 2026-12-08), bag 67 opened 2026-12-01.
 const bagNotes = [
+  [
+    15,
+    "2026-12-02T14:18:00.000Z",
+    "First brew at 23 days off roast\n\nCracked the bag this morning and the dry fragrance is all dried redcurrant and crisp black tea. Started with my usual Sey baseline on the V60:\n- 15g coffee to 255g water (1:17)\n- Water at 98°C, Lotus light & bright recipe\n- 45g bloom for 45 seconds, then two slow center pours to 150g and 255g\n- Total drawdown finished right at 3:10\n\nHot out of the carafe it tastes a little tight and tea-like, with a dry finish that makes me think it still has some gas to let go. Once it cooled below 55°C the redcurrant acidity opened up nicely and a gentle dark plum sweetness came in behind it. Going to give it two more days before touching the grind.",
+  ],
+  [
+    15,
+    "2026-12-05T13:40:00.000Z",
+    "Day 26, pushed extraction a little harder\n\nWent two clicks finer on the ZP6 (4.3 down from 4.5) and kept the same 1:17 ratio at boiling off the kettle. Drawdown stretched to 3:35 with a light swirl after the final pour, and the cup completely woke up.\n\n**What changed:**\n1. The dry astringency from the first cup is gone.\n2. Plum sweetness carries all the way through the finish instead of showing up only when cold.\n3. Aroma while sipping reminds me of Earl Grey and red currant jam.\n\nEasily my favorite Sey Burundi from this year so far. Worth trying a flat-bottom brewer next to see if it rounds out the acidity without muting the florals.",
+  ],
+  [
+    15,
+    "2026-12-09T15:05:00.000Z",
+    "Orea V3 comparison\n\nBrewed side by side with yesterday's V60 recipe using negotiated Kalita 185 filters, 15g to 250g, 97°C, four equal pours after a 50g bloom. Finished in 2:45. Much rounder body and heavier cooked plum, almost syrupy when lukewarm, though it loses a bit of that sparkling redcurrant lift on the front.\n\nI still prefer the V60 for morning cups when I want clarity, but the Orea makes a great afternoon cup when I want something softer. About 90g left in the bag, so I will probably finish it on V60 before it starts fading.",
+  ],
+  [
+    15,
+    "2026-12-11T14:12:00.000Z",
+    "Tried a 1:18 ratio at 4.1 clicks just to see where the ceiling is. Super clean, long black tea finish, zero bitterness even when pushed to 3:45. Keeping this recipe bookmarked for future washed Kayanza lots.",
+  ],
+  [
+    36,
+    "2026-11-28T16:10:00.000Z",
+    "Opening day dial-in (26 days rested)\n\nHuge strawberry jam aroma as soon as the valve opened. Because naturals from Hambela can get muddy fast if you push them too hard, I started cooler and shorter than usual:\n- 16g in, 250g out (1:15.6)\n- 92°C water\n- 50g bloom for 40s, then steady laminar pour to 150g and 250g\n- Drawdown: 2:35\n\nReally juicy right away. Bright ripe strawberry up front, soft yellow peach in the middle, and a light milk chocolate finish that lingers without any boozy ferment. Slightly hollow at the very end, so I can probably bump the temperature to 93°C or tighten the grind by one click next time.",
+  ],
+  [
+    36,
+    "2026-12-03T14:25:00.000Z",
+    "Switch hybrid experiment\n\nWanted to see how this holds up with a short steep at the end:\n1. Open valve, 50g bloom at 93°C for 45 seconds.\n2. Open valve pour to 150g by 1:15.\n3. Close valve, drop water to 88°C, pour to 250g and steep for 45 seconds.\n4. Release at 2:00, finished draining at 2:55.\n\nThat fixed the slightly hollow finish completely. The peach note turned into ripe white peach syrup and the chocolate undertone feels much more integrated. Still super clean for a natural Ethiopian, with none of the heavy winey funk you sometimes get from Guji.",
+  ],
+  [
+    36,
+    "2026-12-08T20:45:00.000Z",
+    "Froze the rest of the bag in single doses\n\nWeighed out six 16g centrifuge tubes and stuck them in the deep freezer since I have too many bags open at once and this is right at its peak. Left one dose out for tomorrow morning so I can compare a fresh grind against the first frozen tube next week.",
+  ],
   [67, "2026-11-20T18:42:00.000Z", "Gift from Dana. Says the roaster only had 40 bags of it."],
   [
     67,
