@@ -83,7 +83,7 @@ describe("UpNext", () => {
 
     expect(screen.queryByRole("link", { name: /View all/ })).toBeNull();
 
-    const btn = screen.getByRole("button", { name: "Open bag (Bukeye)" });
+    const btn = screen.getByRole("button", { name: "Open bag (Sey Bukeye)" });
     expect(btn.dataset.bagAction).toBe("open");
     expect(btn.classList.contains("btn-quiet")).toBe(false);
     expect(btn.querySelector("[data-action-label]")?.textContent).toContain("Open bag");
@@ -121,7 +121,7 @@ describe("UpNext", () => {
 
     expect(screen.getByText("Most rested unopened bag")).toBeTruthy();
     expect(screen.getByText("36 days rested")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open bag (Bukeye)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open bag (Sey Bukeye)" })).toBeTruthy();
   });
 
   it("uses Thaw with box-arrow-up for frozen bags", () => {
@@ -138,7 +138,7 @@ describe("UpNext", () => {
     });
 
     expect(screen.getByText("In peak")).toBeTruthy();
-    const btn = screen.getByRole("button", { name: "Thaw (Las Flores Sidra)" });
+    const btn = screen.getByRole("button", { name: "Thaw (Sey Las Flores Sidra)" });
     expect(btn.dataset.bagAction).toBe("thaw");
     expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
   });
@@ -155,7 +155,7 @@ describe("UpNext", () => {
     });
 
     expect(screen.getByText("Nothing ready yet, ready in 5 days")).toBeTruthy();
-    const quietBtn = screen.getByRole("button", { name: "Open bag anyway (Huye Mountain)" });
+    const quietBtn = screen.getByRole("button", { name: "Open bag anyway (Sey Huye Mountain)" });
     expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
     expect(quietBtn.dataset.bagAction).toBe("open");
   });
@@ -173,7 +173,7 @@ describe("UpNext", () => {
     });
 
     expect(screen.getByText("Resting")).toBeTruthy();
-    const quietBtn = screen.getByRole("button", { name: "Thaw anyway (Frozen Pink Bourbon)" });
+    const quietBtn = screen.getByRole("button", { name: "Thaw anyway (Sey Frozen Pink Bourbon)" });
     expect(quietBtn.classList.contains("btn-quiet")).toBe(true);
     expect(quietBtn.dataset.bagAction).toBe("thaw");
   });

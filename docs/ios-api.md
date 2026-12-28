@@ -76,6 +76,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | POST | `/devices` | `{ token: <hex>, environment: "sandbox" \| "production" }` |
 | DELETE | `/devices/:token` | |
 | GET | `/changes?since=<cursor>` | See below |
+| GET | `/export` | The website's JSON download. Optional repeated `include` and `state`, and `from` and `to` roast dates. Recent sign-in |
 
 Uploads are raw bytes, not multipart: Astro refuses form posts that have no `Origin`, and URLSession sends none. HEIC is refused with `415`, since most browsers can't show it; convert to JPEG first (`UIImage.jpegData`).
 

@@ -102,7 +102,7 @@ export const account = {
     handler: ({ email }, ctx) => {
       const session = needsRecentSignIn(ctx);
       return run(async () => {
-        const { deletingAt, notice } = await scheduleDeletion(env, session, email);
+        const { deletingAt, timeZone, notice } = await scheduleDeletion(env, session, email);
         clearSessionCookie(ctx.cookies);
         waitUntil(
           Promise.allSettled([
@@ -115,7 +115,7 @@ export const account = {
             }),
           ]),
         );
-        return { deletingAt };
+        return { deletingAt, timeZone };
       });
     },
   }),

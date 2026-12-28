@@ -26,6 +26,7 @@
     opening,
     pastYears,
     spend,
+    spendYears,
   } = $derived(data);
   const historyHref = (params: Record<string, string | number | null | undefined>) => {
     const search = new URLSearchParams();
@@ -277,5 +278,5 @@
 {/if}
 
 {#if spend}<section id="spending" tabindex="-1" class="scroll-mt-4 outline-none">
-    <Spend {spend} />
+    <Spend {spend} years={spendYears} />
   </section>{/if}

@@ -3,8 +3,9 @@ import "@fontsource-variable/schibsted-grotesk/wght.css";
 import fontLatin from "@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url";
 import "../styles/global.css";
 
-import { FAVICON } from "../shared/brand";
+import { FAVICON, TOUCH_ICON } from "../shared/brand";
 import { JS_FLAG } from "../shared/csp.mjs";
+import { serializeStructuredData, type StructuredDataGraph } from "../lib/structured-data";
 import PreviewBanner from "../components/nav/PreviewBanner.astro";
 
 interface Props {
@@ -17,17 +18,26 @@ interface Props {
   description?: string;
   /** Path of a Markdown copy of this page. */
   markdown?: string;
+  /** Schema.org JSON-LD graph for indexable public pages. */
+  structuredData?: StructuredDataGraph;
 }
 
-const { title, page = "app", counted = false, description: summary, markdown } = Astro.props;
+const { title, demo = false, page = "app", counted = false, description: summary, markdown, structuredData } = Astro.props;
 const landing = page === "landing";
-const publicBrand = page !== "app";
 const brand = "Off Roast";
 const pageTitle = landing ? "Off Roast: coffee bag and rest tracker" : title ? `${title} / ${brand}` : brand;
 const description = "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.";
+const demoDescription = "Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser.";
 const site = Astro.site ?? Astro.url;
-const listed = !!summary && !__DEMO_PREVIEW__;
 const path = Astro.url.pathname.replace(/\/+$/, "");
+const themeLight = __DEMO_PREVIEW__ ? "#9a4a1f" : demo ? "#14120f" : "#ffffff";
+const themeDark = __DEMO_PREVIEW__ ? "#e08a55" : demo ? "#23211e" : "#121110";
+const canonicalPath = landing ? "/" : demo ? "/demo" : path || "/";
+const metaDescription = landing ? description : demo ? demoDescription : (summary ?? "");
+const indexable = !__DEMO_PREVIEW__ && (landing || demo || (page === "public" && Boolean(summary)));
+const canonicalUrl = new URL(canonicalPath, site).href;
+const previewImage = new URL("/brand/preview.png?v=2", site).href;
+const structuredDataJson = structuredData && indexable ? serializeStructuredData(structuredData) : null;
 ---
 
 <!doctype html>
@@ -35,39 +45,37 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    {landing ? (
+    {indexable && (
       <>
-        <link rel="canonical" href={new URL("/", site)} />
-        <meta name="description" content={description} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta name="description" content={metaDescription} />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content={brand} />
-        <meta property="og:url" content={new URL("/", site).href} />
+        <meta property="og:url" content={canonicalUrl} />
         <meta property="og:title" content={pageTitle} />
-        <meta property="og:description" content={description} />
-        <meta property="og:image" content={new URL("/brand/preview.png?v=2", site).href} />
+        <meta property="og:description" content={metaDescription} />
+        <meta property="og:image" content={previewImage} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta property="og:image:alt" content="Which bag should you open next? Nyeri from Kenya and Guji from Ethiopia sit behind green hills." />
         <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={pageTitle} />
+        <meta name="twitter:description" content={metaDescription} />
+        <meta name="twitter:image" content={previewImage} />
       </>
-    ) : Astro.props.demo ? (
-      <meta name="description" content="Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser." />
-    ) : listed ? (
-      <>
-        <link rel="canonical" href={new URL(path, site)} />
-        <meta name="description" content={summary} />
-      </>
-    ) : null}
+    )}
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
-    {(__DEMO_PREVIEW__ || (!landing && !listed && !Astro.props.demo)) && <meta name="robots" content="noindex, nofollow" />}
+    {!indexable && <meta name="robots" content="noindex, nofollow" />}
+    {structuredDataJson && <script is:inline type="application/ld+json" set:html={structuredDataJson} />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
     <link rel="icon" href={FAVICON} type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/brand/touch-icon.png" />
-    {!publicBrand && <link rel="manifest" href="/manifest.webmanifest" />}
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href={TOUCH_ICON} sizes="180x180" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content={themeLight} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={themeDark} media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-title" content={brand} />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>{pageTitle}</title>
@@ -81,3 +89,7 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
     <slot />
   </body>
 </html>
+
+<script>
+  import "../scripts/sw";
+</script>

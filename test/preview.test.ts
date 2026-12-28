@@ -118,15 +118,17 @@ test("any link into the app opens it as the sample member, on sample data", asyn
   }
   const { next: filteredNext } = await visit("/?view=frozen", asMember());
   expect(filteredNext).toHaveBeenCalledWith(new URL("https://pr-7.beta.example/queue?view=frozen"));
-  const { next: queueNext, response: queueResponse } = await visit("/queue", asMember(), "/queue");
-  expect(queueResponse.status).toBe(404);
-  expect(queueNext).not.toHaveBeenCalled();
+  const { next: queueNext } = await visit("/queue", asMember(), "/queue");
+  expect(queueNext).toHaveBeenCalledOnce();
+  expect(queueNext).toHaveBeenCalledWith(new URL("https://pr-7.beta.example/404"));
   const { DB } = withEnv.mock.lastCall![0] as { DB: D1Database };
   expect(
     await DB.prepare("SELECT COUNT(*) AS n FROM bags WHERE user_id = ?").bind(OWNER_ID).first<number>("n"),
   ).toBeGreaterThan(50);
   expect(env).not.toHaveProperty("DB");
-  expect((await visit("/nothing-here", {}, "/404")).response.status).toBe(404);
+  const { next: missingNext } = await visit("/nothing-here", {}, "/404");
+  expect(missingNext).toHaveBeenCalledOnce();
+  expect(missingNext).toHaveBeenCalledWith();
 });
 
 test("the sample member can change bags and settings, but not sign-in, email or the account", async () => {
@@ -160,7 +162,7 @@ const LEFT_OFF = ["account", "auth"];
 test("every group of actions works for the sample member, or is left off on purpose", async () => {
   setUp(true, { PREVIEW: "1" });
   const source = readFileSync("src/actions/index.ts", "utf8").split("export const server = {")[1]!;
-  const groups = [...source.matchAll(/^  (\w+)[,:]/gm)].map(([, name]) => name!);
+  const groups = [...source.matchAll(/^ {2}(\w+)[,:]/gm)].map(([, name]) => name!);
   expect(groups.filter((name) => !LEFT_OFF.includes(name)).sort()).toEqual(Object.keys(definitions).sort());
   for (const [group, actions] of Object.entries(definitions)) {
     for (const name of Object.keys(actions)) {
@@ -303,9 +305,6 @@ test("plain pages in a preview say so", async () => {
     return ((await start(context, async () => new Response())) as Response).text();
   };
   const note = "Preview of PR #7, not the live site";
-  const missing = await text("/nothing-here", "GET", "/404");
-  expect(missing).toContain("Page not found");
-  expect(missing).toContain(note);
   const form = await text("/login", "POST");
   expect(form).toContain("<h1>This is a preview</h1>");
   expect(form).toContain(note);
@@ -401,7 +400,7 @@ test("only the preview workflow builds a preview", () => {
 
 test("preview jobs only run for pull requests with the preview label", () => {
   for (const name of ["preview", "preview-cleanup"]) {
-    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^    if: .*/gm) ?? [];
+    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^ {4}if: .*/gm) ?? [];
     expect(conditions).toHaveLength(1);
     expect(conditions[0]).toContain("'preview'");
   }

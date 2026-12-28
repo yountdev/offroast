@@ -19,7 +19,7 @@ const ALL: Record<string, Message> = {
   passkeyRemoved: messages.passkeyRemovedEmail(ORIGIN),
   emailChanged: messages.emailChangedEmail(ORIGIN),
   oldAddress: messages.oldAddressEmail(ORIGIN),
-  deletion: messages.deletionEmail(ORIGIN, 7),
+  deletion: messages.deletionEmail(ORIGIN, "January 4, 2027"),
   operator: messages.operatorEmail("Off Roast backup failed", "It failed.\n\nCheck the logs."),
 };
 
@@ -110,6 +110,14 @@ it("keeps the sunset to sign-in and sign-up", () => {
     "signInCode",
     "signUpCode",
   ]);
+});
+
+it("includes the formatted removal date and sign-in link in the deletion email", () => {
+  const { html, text } = render(ALL.deletion!, ORIGIN);
+  expect(text).toContain("deleted on January 4, 2027.");
+  expect(text).toContain(`${ORIGIN}/login`);
+  expect(html).toContain("deleted on January 4, 2027.");
+  expect(html).toContain(`href="${ORIGIN}/login"`);
 });
 
 it("links to pictures that stand on their own", () => {

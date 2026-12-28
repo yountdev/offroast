@@ -1,6 +1,7 @@
 <script lang="ts">
   import { actions } from "astro:actions";
   import { tick } from "svelte";
+  import { rememberAccountDeleted } from "../../lib/account-deleted";
   import { withRecentSignIn } from "../../lib/confirm-identity";
   import { clearNoteDrafts } from "../../lib/note-drafts";
   import { forgetPasskeyRenames } from "../../lib/passkey-names";
@@ -34,7 +35,8 @@
     if (result?.data) {
       clearNoteDrafts();
       forgetPasskeyRenames();
-      return location.replace("/login");
+      if (result.data.deletingAt) rememberAccountDeleted(result.data.deletingAt, result.data.timeZone);
+      return location.replace("/account-deleted");
     }
     busy = false;
     if (result?.error) error = result.error.message;
@@ -45,7 +47,7 @@
   <div class="settings-row settings-row-wrap">
     <div class="settings-row-text">
       <span class="settings-row-title">Delete account</span>
-      <span class="settings-row-hint">Signs you out everywhere. After 7 days, your bags, photos and settings are deleted. Sign in before then to keep the account.</span>
+      <span class="settings-row-hint">Signs you out everywhere and sends a confirmation email. After 7 days, your bags, photos and settings are deleted. Sign in before then to keep the account.</span>
     </div>
     {#if open}
       <form class="grid w-full gap-3" onsubmit={remove}>

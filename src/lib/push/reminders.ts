@@ -1,4 +1,4 @@
-import { bagTitle, type BagTitleFields } from "../../shared/bag-title";
+import { bagFullTitle, type BagTitleFields } from "../../shared/bag-title";
 import { iso } from "../auth/time";
 import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
@@ -19,11 +19,7 @@ export const SUMMARY_AFTER = 3;
 
 type ReminderBag = Pick<Bag, "id" | "state" | "rest" | "days_rested"> & BagTitleFields;
 
-const label = (bag: ReminderBag, coffeeNameEnabled = true) => {
-  const title = bagTitle(bag, coffeeNameEnabled);
-  const roaster = typeof bag.roaster === "string" ? bag.roaster.trim() : (bag.roaster?.name.trim() ?? "");
-  return roaster && title !== roaster ? `${roaster} ${title}` : title;
-};
+const label = (bag: ReminderBag, coffeeNameEnabled = true) => bagFullTitle(bag, coffeeNameEnabled);
 
 /** Picks each bag's reminder for today, skipping any it already got. Rest settings that are off give no status, so nothing. */
 export function planReminders(
@@ -198,7 +194,7 @@ async function remindUser(
       if (res?.ok) {
         delivered++;
         for (const r of covers) sent.add(r);
-      } else if (res && res.unregistered) {
+      } else if (res?.unregistered) {
         gone.push(device.token);
         break;
       } else if (res) console.error("APNs rejected a reminder", res.status, res.reason);

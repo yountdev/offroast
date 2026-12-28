@@ -26,7 +26,6 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +36,8 @@ jobs:
       - run: npm ci
       - name: Delete the preview
         id: delete
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if out=$(npx cf previews delete "pr-$PR" --worker offroast --force 2>&1); then
             echo "removed=true" >> "$GITHUB_OUTPUT"

@@ -145,7 +145,7 @@
 </script>
 
 <section class="rounded-md border border-line bg-surface px-5 py-4">
-  <h2 class="panel-heading mb-3">Notes</h2>
+  <h2 class="panel-heading mb-3">My notes{notes.length ? ` (${notes.length})` : ""}</h2>
   <form class="grid gap-2" onsubmit={add} novalidate>
     <NoteBox
       id="new-note"

@@ -339,6 +339,8 @@ Every size is a token in `@theme` (`text-micro`, `text-label`, `text-ui`, `text-
 
 **The Tabular Rest Rule.** Numbers compared across rows or columns, such as rest days and board column counts, always use `font-variant-numeric: tabular-nums`. Money is the exception: tabular figures space out its decimal point, so prices stay proportional and right-aligned.
 
+**The Standalone Bag Name Rule.** Whenever a coffee's name appears on its own without a separate roaster line (action sheets, toasts, confirmations, notifications, page titles and screen-reader labels), preface it with the roaster ("Shoebox Finca La Soledad Bourbon") unless the title already equals or starts with the roaster. On web, use `bagFullTitle` in `src/shared/bag-title.ts`. Keep the roaster separate on cards, tables and headings where it has its own metadata line.
+
 ## Layout
 
 The layout switches once, at the `md` breakpoint (`48rem` / 768px):

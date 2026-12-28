@@ -60,7 +60,7 @@
     const loaded = await Promise.all(missing.map((k) => lazy[k]()));
     mods = { ...mods, ...Object.fromEntries(missing.map((k, i) => [k, loaded[i]])) };
   }
-  function modulesFor({ page, path }: Awaited<ReturnType<typeof load>>): LazyKey[] {
+  function modulesFor({ page, path }: Screen): LazyKey[] {
     switch (page.view) {
       case "Board": return ["Board", "board"];
       case "History": return ["History", "history"];
@@ -80,7 +80,7 @@
   let {
     preview = null,
   }: { preview?: { pr: string; sha: string } | null } = $props();
-  type Screen = Awaited<ReturnType<typeof load>>;
+  type Screen = Exclude<Awaited<ReturnType<typeof load>>, { page: { view: "Redirect" } }>;
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
   let previewing = $state(false);
@@ -106,6 +106,7 @@
     if (view === "Stats") {
       mods.chartView!.initChartViews();
       mods.chart!.initSectionJumps();
+      mods.chart!.initSpendYear();
     }
     return () => {
       cleanup?.();
@@ -143,9 +144,14 @@
     const request = ++version;
     try {
       const next = await load(store);
+      if (next.page.view === "Redirect") return;
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();
+      const typingInHistory =
+        screenData?.page.view === "History" &&
+        next.page.view === "History" &&
+        Boolean(document.activeElement?.matches("form[data-autosubmit] input[type='search']"));
       const swap = async () => {
         dispose();
         previewing = false;
@@ -154,20 +160,32 @@
         updateTitle(next.page.view);
         await tick();
         dispose = attach(next.page.view);
-        if (scroll) window.scrollTo(0, 0);
+        const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
+        if (hashTarget) hashTarget.scrollIntoView({ behavior: "auto" });
+        else if (scroll && !typingInHistory) window.scrollTo(0, 0);
       };
-      const motion = scroll && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
+      const motion =
+        scroll && !typingInHistory && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
       if (motion === "none" || !document.startViewTransition) await swap();
       else await transition(motion === "sidebar", swap);
-      restoreScroll();
-      if (scroll) focusElement(mainEl);
+      if (!typingInHistory) {
+        restoreScroll();
+        if (scroll) {
+          const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
+          const spendControl =
+            next.hash === "#spending" && hashTarget
+              ? hashTarget.querySelector<HTMLElement>("[data-spend-years] [aria-current], [data-spend-year]")
+              : null;
+          focusElement(spendControl ?? hashTarget ?? mainEl);
+        }
+      }
       flushQueuedToast();
     } catch (e) {
       console.error(e);
       dispose();
       dispose = () => {};
       previewing = false;
-      error = "Couldn’t open the demo. Check that browser storage is enabled.";
+      error = "Couldn’t open the demo. Try refreshing the page. If it keeps happening, check that browser storage is enabled.";
     }
   }
   const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
@@ -219,6 +237,8 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
+          // Preload the Queue loader so reloading /demo offline works after a single online visit.
+          void import("../views/Queue").catch(() => {});
           return;
         }
         return render();
@@ -228,7 +248,7 @@
         dispose();
         dispose = () => {};
         previewing = false;
-        error = "Couldn’t load the sample collection. Check browser storage or reset the demo.";
+        error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
       if (store && canLeaveDemo(event)) void render(true);
@@ -262,16 +282,20 @@
         await render(true);
       }
     } catch {
-      error = "Couldn’t reset the demo. Check your browser’s storage settings.";
+      error = "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.";
     }
   }
 </script>
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
-  {#if error}<p role="alert">{error}</p>
+  {#if error}
+    <div role="alert" class="my-6 max-w-md space-y-3">
+      <p class="m-0 text-body text-ink">{error}</p>
+      <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
+    </div>
   {:else if screenData}
-    {#key screenData.page}
+    {#key screenData.page.view === "History" ? "History" : screenData.page}
       {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
       {:else if page.view === "Board"}{const Board = $derived(mods.Board!.default)}<Board data={page.data} />
@@ -298,7 +322,7 @@
                 <p class="settings-intro">{meta.intro}</p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} />
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
           </div>

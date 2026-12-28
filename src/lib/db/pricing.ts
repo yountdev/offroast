@@ -30,6 +30,7 @@ interface OrderBag {
   id: number;
   name: string;
   amount_g: number;
+  roast_date: string | null;
   item_cents: number | null;
   order_id: number;
   roaster_id: number | null;
@@ -137,6 +138,7 @@ function resolveOrderBags(rawBags: RawOrderBag[], tagRows: BagTagRow[], coffeeNa
         coffeeNameEnabled,
       ),
       amount_g: b.amount_g,
+      roast_date: b.roast_date ?? null,
       item_cents: b.item_cents,
       order_id: b.order_id,
       roaster_id: b.roaster_id ?? null,
@@ -286,7 +288,7 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
     db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, id),
     db
       .prepare(
-        `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+        `SELECT b.id, b.name, b.amount_g, b.roast_date, b.item_cents, b.order_id, b.region, b.producer, b.farm,
                 b.roaster_id, r.name AS roaster, o.name AS origin
            FROM bags b
            LEFT JOIN roasters r ON r.id = b.roaster_id
@@ -763,31 +765,46 @@ export type OrderChoices = Awaited<ReturnType<typeof orderChoices>>;
 
 const per100 = (cents: number, grams: number) => (grams > 0 ? Math.round((cents * 100) / grams) : 0);
 
+const FOUR_DIGIT_YEAR = /^\d{4}$/;
+
+export function orderYearsStatement(db: D1Database, userId: number): D1PreparedStatement {
+  return db
+    .prepare("SELECT DISTINCT substr(ordered_on, 1, 4) AS year FROM orders WHERE user_id = ? ORDER BY year DESC")
+    .bind(userId);
+}
+
+export function parseOrderYears(result: D1Result): string[] {
+  const rows = result.results as unknown as { year?: unknown }[];
+  return [
+    ...new Set(rows.map((r) => (typeof r.year === "string" ? r.year : "")).filter((y) => FOUR_DIGIT_YEAR.test(y))),
+  ].sort((a, b) => b.localeCompare(a));
+}
+
 export function spendStatements(
   db: D1Database,
   userId: number,
   year: string,
 ): [D1PreparedStatement, D1PreparedStatement, D1PreparedStatement] {
   const yearStart = `${year}-01-01`;
-  const nextYearStart = `${String(Number(year) + 1).padStart(4, "0")}-01-01`;
+  const yearEnd = `${year}-12-31`;
   return [
     db
       .prepare(
-        `${ORDER_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? AND o.ordered_on < ? ORDER BY o.ordered_on DESC, o.id DESC`,
+        `${ORDER_SELECT} WHERE o.user_id = ? AND o.ordered_on >= ? AND o.ordered_on <= ? ORDER BY o.ordered_on DESC, o.id DESC`,
       )
-      .bind(userId, yearStart, nextYearStart),
+      .bind(userId, yearStart, yearEnd),
     db
       .prepare(
-        `SELECT b.id, b.name, b.amount_g, b.item_cents, b.order_id, b.region, b.producer, b.farm,
+        `SELECT b.id, b.name, b.amount_g, b.roast_date, b.item_cents, b.order_id, b.region, b.producer, b.farm,
                 b.roaster_id, r.name AS roaster, orig.name AS origin
            FROM orders ord
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
            LEFT JOIN roasters r ON r.id = b.roaster_id
            LEFT JOIN origins orig ON orig.id = b.origin_id
-          WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
+          WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on <= ?
           ORDER BY b.id`,
       )
-      .bind(userId, yearStart, nextYearStart),
+      .bind(userId, yearStart, yearEnd),
     db
       .prepare(
         `SELECT b.id AS bag_id, t.kind, t.name
@@ -795,10 +812,10 @@ export function spendStatements(
            CROSS JOIN bags b ON b.order_id = ord.id AND b.user_id = ord.user_id
            CROSS JOIN bag_tags bt ON bt.bag_id = b.id
            CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = ord.user_id AND t.kind IN ('processing', 'varietal')
-          WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on < ?
+          WHERE ord.user_id = ? AND ord.ordered_on >= ? AND ord.ordered_on <= ?
           ORDER BY t.name COLLATE NOCASE`,
       )
-      .bind(userId, yearStart, nextYearStart),
+      .bind(userId, yearStart, yearEnd),
   ];
 }
 

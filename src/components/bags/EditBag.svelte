@@ -5,7 +5,7 @@
   import type { Bag } from "../../lib/db/bags";
   import type { OrderChoices } from "../../lib/db/pricing";
   import { queueToast } from "../../lib/toast";
-  import { bagTitle } from "../../shared/bag-title";
+  import { bagFullTitle } from "../../shared/bag-title";
   import BagForm from "./BagForm.svelte";
   import BagPhoto from "./BagPhoto.svelte";
   import DeleteBag from "./DeleteBag.svelte";
@@ -18,6 +18,7 @@
     imgSrc = null,
     pricing = null,
     agtron = false,
+    weightPresets,
     coffeeName = true,
     rest = false,
   }: {
@@ -27,6 +28,7 @@
     imgSrc?: string | null;
     pricing?: OrderChoices | null;
     agtron?: boolean;
+    weightPresets?: number[];
     coffeeName?: boolean;
     rest?: boolean;
   } = $props();
@@ -34,7 +36,7 @@
 
   let suppressUnload = $state(false);
   const frozen = $derived(bag.state === "frozen");
-  const title = $derived(bagTitle(bag, coffeeName));
+  const title = $derived(bagFullTitle(bag, coffeeName));
 
   async function save(values: BagSubmit) {
     const { state, ...fields } = values;
@@ -64,6 +66,7 @@
   initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
   {pricing}
   {agtron}
+  {weightPresets}
   {coffeeName}
   {rest}
   {lists}

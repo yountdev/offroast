@@ -18,6 +18,7 @@ const reloadWithToast = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/lib/client", () => ({
   actions: Object.assign(actions, { pricing }),
+  NETWORK_ERROR: "Couldn't reach Off Roast. Check your connection and try again.",
   navigate,
   refresh,
   route: (path: string) => path,
@@ -669,6 +670,147 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2025-11-10/ })).toBeTruthy();
     });
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
+  });
+
+  it("shows an error state with Retry search and Clear filters instead of No orders match when filtered pagination fails, and retries without clearing filters", async () => {
+    const user = userEvent.setup();
+    const firstPage = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    const olderPage = [makeOrderItem(2, "Tim Wendelboe", "2025-11-10")];
+    pricing.ordersPage.mockResolvedValue({ error: { message: "Temporary failure" } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const searchBox = screen.getByRole("searchbox", { name: "Search orders" });
+    await user.type(searchBox, "Wendelboe");
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("Temporary failure");
+    });
+    expect(screen.queryByText("No orders match.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Retry search" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+
+    const callsBeforeRetry = pricing.ordersPage.mock.calls.length;
+    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+    await user.click(screen.getByRole("button", { name: "Retry search" }));
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2025-11-10/ })).toBeTruthy();
+    });
+    expect(pricing.ordersPage).toHaveBeenCalledTimes(callsBeforeRetry + 1);
+    expect(pricing.ordersPage).toHaveBeenLastCalledWith({
+      limit: 100,
+      cursor: { ordered_on: "2026-12-09", id: 9 },
+    });
+    expect((searchBox as unknown as HTMLInputElement).value).toBe("Wendelboe");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("handles rejected ordersPage promises by setting NETWORK_ERROR and resetting loading state", async () => {
+    const user = userEvent.setup();
+    const firstPage = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    pricing.ordersPage.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
+    sellerSelect.querySelector("option")!.setAttribute("disabled", "");
+    await user.selectOptions(sellerSelect, "Tim Wendelboe");
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("Couldn't reach Off Roast");
+    });
+    expect(screen.queryByText("Searching older orders…")).toBeNull();
+    expect(screen.queryByText("No orders match.")).toBeNull();
+    const retryBtn = screen.getByRole("button", { name: "Retry search" });
+    expect((retryBtn as unknown as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("keeps partial filtered matches visible and offers inline Retry search when older pages fail", async () => {
+    const user = userEvent.setup();
+    const firstPage = [makeOrderItem(20, "La Cabra", "2026-12-20"), makeOrderItem(19, "SEY", "2026-12-19")];
+    const olderPage = [makeOrderItem(5, "La Cabra", "2025-10-01")];
+    pricing.ordersPage
+      .mockResolvedValueOnce({ error: { message: "Upstream timeout" } })
+      .mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-19", id: 19 },
+      sellers: ["La Cabra", "SEY"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
+    sellerSelect.querySelector("option")!.setAttribute("disabled", "");
+    await user.selectOptions(sellerSelect, "La Cabra");
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("Upstream timeout");
+    });
+    expect(screen.getByRole("link", { name: /La Cabra order, 2026-12-20/ })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("older orders");
+
+    await user.click(screen.getByRole("button", { name: "Retry search" }));
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("link", { name: /La Cabra order, 2025-10-01/ })).toBeTruthy();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("initializes orderSeller from initialSeller and loads remaining pages for matching orders", async () => {
+    const firstPage = Array.from({ length: 12 }, (_, idx) =>
+      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
+    );
+    const olderPage = [makeOrderItem(2, "Sey Coffee", "2025-11-10")];
+    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: firstPage,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      sellers: ["La Cabra", "Sey Coffee"],
+      tracking: true,
+      today: "2026-12-20",
+      initialSeller: "Sey Coffee",
+    });
+
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" }) as unknown as HTMLSelectElement;
+    expect(sellerSelect.value).toBe("Sey Coffee");
+
+    await vi.waitFor(() => {
+      expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("link", { name: /Sey Coffee order, 2025-11-10/ })).toBeTruthy();
+    });
     expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
 });

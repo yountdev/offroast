@@ -215,7 +215,7 @@ describe("BagList table header scopes", () => {
 
     const menuButton = card?.querySelector("[data-bag-menu-button]");
     expect(menuButton?.getAttribute("popovertarget")).toBe("bag-menu");
-    expect(menuButton?.getAttribute("aria-label")).toBe("Actions for Kamwangi AA");
+    expect(menuButton?.getAttribute("aria-label")).toBe("Actions for Hydrangea Kamwangi AA");
   });
 
   it("omits standalone Origin and Roasted prefix when coffeeName is off or roast_date is missing", () => {

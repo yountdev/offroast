@@ -1,8 +1,11 @@
 ---
 import HelpLayout from "../layouts/HelpLayout.astro";
 import { CHANGELOG, opensSignedOut } from "../data/changelog";
+import { buildChangelogStructuredData } from "../lib/structured-data";
 
 const signedIn = Boolean(Astro.locals.session);
+const description = "What’s new in Off Roast, the coffee bag and rest tracker.";
+const structuredData = buildChangelogStructuredData(Astro.site ?? Astro.url, CHANGELOG, description);
 
 const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -13,7 +16,7 @@ const formatDate = (iso: string) =>
   });
 ---
 
-<HelpLayout title="Changelog" description="What’s new in Off Roast, the coffee bag and rest tracker.">
+<HelpLayout title="Changelog" {description} {structuredData}>
   <div class="page-head">
     <h1 class="page-title">Changelog</h1>
   </div>

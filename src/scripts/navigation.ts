@@ -59,10 +59,19 @@ document.addEventListener("astro:before-preparation", (event) => {
   event.loader = async () => {
     try {
       await load();
+    } catch {
+      clearMotion();
+      sidebarTop = undefined;
+      event.preventDefault();
+      return;
     } finally {
       clear();
     }
-    if (event.signal.aborted || event.defaultPrevented) return;
+    if (event.signal.aborted || event.defaultPrevented || !event.newDocument) {
+      clearMotion();
+      sidebarTop = undefined;
+      return;
+    }
     const motion = pageMotion(event.from, event.to);
     const next = event.newDocument;
     const nav =
@@ -110,7 +119,16 @@ document.addEventListener("astro:before-swap", (event) => {
       currentIndex = history.state?.index ?? 0;
       const scroller = table();
       if (scroller && restore) scroller.scrollLeft = restore.left;
-      if (event.to.hash) return;
+      if (event.to.hash) {
+        if (samePath && event.to.hash === "#spending") {
+          const hashTarget = document.getElementById("spending");
+          const spendControl = hashTarget?.querySelector<HTMLElement>(
+            "[data-spend-years] [aria-current], [data-spend-year]",
+          );
+          (spendControl ?? hashTarget)?.focus({ preventScroll: true });
+        }
+        return;
+      }
       const filter =
         restore?.field &&
         document.querySelector<HTMLElement>(`[data-autosubmit] [name="${CSS.escape(restore.field)}"]`);

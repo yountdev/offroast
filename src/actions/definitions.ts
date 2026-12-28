@@ -10,6 +10,7 @@ import {
   listBags,
   thawBag,
   updateBagForAction,
+  weightPresets,
 } from "../lib/db/bags";
 import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
@@ -26,6 +27,7 @@ import {
   listOrders,
   listOrdersPage,
   listSubscriptions,
+  orderChoices,
   updateOrder,
   updateSubscription,
 } from "../lib/db/pricing";
@@ -207,8 +209,8 @@ export const bags = {
     return { ok: true };
   }),
   delete: action(byId, async ({ id }, ctx) => {
-    await deleteBag(ctx.db, ctx.userId, id);
-    return { ok: true };
+    const deletedId = await deleteBag(ctx.db, ctx.userId, id);
+    return { ok: true, deletedId };
   }),
   deleted: query((ctx) => listDeletedBags(ctx.db, ctx.userId)),
   restore: action(byId, async ({ id }, ctx) => {
@@ -241,7 +243,10 @@ export const notes = {
 };
 
 export const options = {
-  list: query((ctx) => listOptions(ctx.db, ctx.userId)),
+  list: query(async (ctx) => {
+    const [options, presets] = await Promise.all([listOptions(ctx.db, ctx.userId), weightPresets(ctx.db, ctx.userId)]);
+    return { ...options, weight_presets: presets };
+  }),
   update: action(
     z.object({ table: optionTable, id, name: optionName.optional(), family: family.nullable().optional() }),
     async (input, ctx) => {
@@ -283,6 +288,10 @@ export const settings = {
 export const pricing = {
   orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
   ordersPage: read(ordersPageInput, (input, ctx) => listOrdersPage(ctx.db, ctx.userId, input)),
+  orderChoices: read(
+    z.object({ today: isoDate.optional(), current: id.nullable().optional() }).default({}),
+    ({ today, current }, ctx) => orderChoices(ctx.db, ctx.userId, today ?? ctx.today(), current ?? null),
+  ),
   getOrder: read(byId, async ({ id }, ctx) => {
     const order = await getOrder(ctx.db, ctx.userId, id);
     if (!order) throw notFound("Order");

@@ -16,13 +16,13 @@ beforeEach(() => {
   getActionContext.mockReset().mockReturnValue({});
 });
 
-function request(path: string, init?: RequestInit, routePattern = "") {
+function request(path: string, init?: RequestInit, routePattern = "", nextResponse?: Response) {
   const context = createContext({
     request: new Request(new URL(path, "https://offroast.example"), init),
     defaultLocale: "",
   });
   Object.defineProperty(context, "routePattern", { value: routePattern });
-  const next = vi.fn(async () => new Response("Rendered"));
+  const next = vi.fn(async () => nextResponse ?? new Response("Rendered"));
   const response = Promise.resolve(onRequest(context, next)).then((result) => {
     if (!result) throw new Error("Expected a middleware response");
     return result;
@@ -149,12 +149,15 @@ describe("anonymous route and action guards", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["/login", "/login/email", "/signup", "/signup/email"])("continues to serve %s", async (path) => {
-    const { next, response } = request(path);
+  it.each(["/login", "/login/email", "/signup", "/signup/email", "/account-deleted"])(
+    "continues to serve %s",
+    async (path) => {
+      const { next, response } = request(path);
 
-    expect((await response).status).toBe(200);
-    expect(next).toHaveBeenCalledOnce();
-  });
+      expect((await response).status).toBe(200);
+      expect(next).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each(["/api/export", "/api/bags/1/image", "/_actions/unknown"])(
     "blocks anonymous access to %s before dispatch",
@@ -195,15 +198,31 @@ describe("anonymous route and action guards", () => {
 });
 
 describe("unknown URLs", () => {
-  it.each([undefined, { headers: { Cookie: SESSION_COOKIE + "=session-token" } }, { method: "POST" }])(
-    "get a 404 without a session lookup (%j)",
+  it.each([
+    ["/missing", "/404", "POST"],
+    ["/404", "/404", "POST"],
+    ["/queue", "/queue", "POST"],
+    ["/queue/", "/queue", "PUT"],
+  ])("returns a direct 404 for %s (%s, %s) before action dispatch", async (path, pattern, method) => {
+    const { next, response } = request(`${path}?_action=auth.signOut`, { method }, pattern);
+    const result = await response;
+    expect(result.status).toBe(404);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(next).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, { headers: { Cookie: SESSION_COOKIE + "=session-token" } }, { method: "HEAD" }])(
+    "render the 404 route without a session lookup (%j)",
     async (init) => {
-      const { next, response } = request("/wp-login.php", init, "/404");
+      const { next, response } = request("/wp-login.php", init, "/404", new Response("Not found", { status: 404 }));
       const result = await response;
 
       expect(result.status).toBe(404);
-      expect(next).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledOnce();
+      expect(next).toHaveBeenCalledWith();
       expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(result.headers.get("Cache-Control")).toBe("private, no-store");
       expect(prepare).not.toHaveBeenCalled();
     },
   );
@@ -213,14 +232,16 @@ describe("unknown URLs", () => {
     ["/queue/", undefined],
     ["/queue", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
     ["/queue?view=frozen", { headers: { Cookie: SESSION_COOKIE + "=session-token" } }],
-    ["/queue", { method: "POST" }],
-  ])("blocks direct external requests to %s (%j) with 404", async (path, init) => {
-    const { next, response } = request(path, init, "/queue");
+    ["/queue", { method: "HEAD" }],
+  ])("rewrites direct external requests to %s (%j) to /404", async (path, init) => {
+    const { next, response } = request(path, init, "/queue", new Response("Not found", { status: 404 }));
     const result = await response;
 
     expect(result.status).toBe(404);
-    expect(next).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith(new URL("https://offroast.example/404"));
     expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
     expect(prepare).not.toHaveBeenCalled();
   });
 });
@@ -236,6 +257,59 @@ describe("referral links", () => {
 
   it.each(["/?ref=", "/?ref=%2F%2Fevil.example", "/?ref=a%20b"])("shows the homepage for %s", async (path) => {
     expect((await request(path).response).status).toBe(200);
+  });
+});
+
+describe("trailing-slash redirects", () => {
+  it.each([
+    ["GET", "/demo/", "/demo"],
+    ["HEAD", "/demo/", "/demo"],
+    ["GET", "/demo//", "/demo"],
+    ["GET", "/help/", "/help"],
+    ["HEAD", "/help/", "/help"],
+    ["GET", "/help/freezing/", "/help/freezing"],
+    ["GET", "/help/?q=rest", "/help?q=rest"],
+    ["GET", "/changelog/", "/changelog"],
+    ["GET", "/privacy/", "/privacy"],
+    ["GET", "/terms/", "/terms"],
+    ["GET", "/login/", "/login"],
+    ["GET", "/signup/", "/signup"],
+    ["GET", "/r/reddit/", "/r/reddit"],
+  ])("redirects %s %s to %s with 301", async (method, path, expectedLocation) => {
+    const { next, response } = request(path, { method });
+    const res = await response;
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get("Location")).toBe(expectedLocation);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(next).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["GET", "/"],
+    ["HEAD", "/"],
+    ["POST", "/login/"],
+    ["POST", "/help/"],
+    ["GET", "/api/export/"],
+    ["GET", "/_actions/unknown/"],
+    ["GET", "/settings/"],
+  ])("does not 301-redirect %s %s", async (method, path) => {
+    const { response } = request(path, { method });
+    expect((await response).status).not.toBe(301);
+  });
+
+  it("does not redirect protocol-relative paths off-site", async () => {
+    const context = createContext({
+      request: new Request("https://offroast.example//evil.example/"),
+      defaultLocale: "",
+    });
+    const next = vi.fn(async () => new Response("Rendered"));
+    const res = (await onRequest(context, next))!;
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe("/login");
+    expect(next).not.toHaveBeenCalled();
   });
 });
 
@@ -280,5 +354,145 @@ describe("content security policy", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     expect(policy?.includes("'wasm-unsafe-eval'")).toBe(signedIn);
+  });
+});
+
+describe("server error boundary", () => {
+  const STRICT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'";
+
+  function stubSignedInSession() {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+  }
+
+  it("returns a branded 500 page with strict security headers when readSession throws", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("PROD", true);
+    vi.stubGlobal("__CSP__", "default-src 'self'; script-src 'self'");
+    prepare.mockImplementation(() => {
+      throw new Error("D1_ERROR: SQLITE_IOERR");
+    });
+
+    try {
+      const { next, response } = request("/all", {
+        headers: { Cookie: SESSION_COOKIE + "=session-token" },
+      });
+      const res = await response;
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+
+      const html = await res.text();
+      expect(html).toContain("Something went wrong");
+      expect(html).toContain("Your coffee log is safe");
+      expect(html).toContain('href="/all">Try again</a>');
+      expect(html).toContain('href="/">Go to Off Roast</a>');
+      expect(html).toContain('href="/help">Help</a>');
+      expect(html).toContain('href="/demo">Try the demo</a>');
+      expect(html).toMatch(/Reference: OR-[A-Z0-9]{4}/);
+      expect(html).not.toContain("SQLITE_IOERR");
+      expect(errSpy).toHaveBeenCalledWith("Server error", expect.stringMatching(/^OR-[A-Z0-9]{4}$/), "GET", "Error");
+    } finally {
+      errSpy.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns a branded 500 page when an SSR route throws inside next()", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSignedInSession();
+    try {
+      const context = createContext({
+        request: new Request("https://offroast.example/all", {
+          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+        }),
+        defaultLocale: "",
+      });
+      const next = vi.fn(async () => {
+        throw new Error("SSR render failure: secret column");
+      });
+      const res = (await onRequest(context, next))!;
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      const html = await res.text();
+      expect(html).toContain("Something went wrong");
+      expect(html).not.toContain("secret column");
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("returns 500 JSON when /api/export throws inside next()", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSignedInSession();
+    try {
+      const context = createContext({
+        request: new Request("https://offroast.example/api/export", {
+          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+        }),
+        defaultLocale: "",
+      });
+      const next = vi.fn(async () => {
+        throw new Error("D1 export query failed");
+      });
+      const res = (await onRequest(context, next))!;
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Something went wrong. Try again in a moment.",
+        },
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("returns AstroActionError 500 JSON when an /_actions/* route throws inside next()", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSignedInSession();
+    try {
+      const context = createContext({
+        request: new Request("https://offroast.example/_actions/bags.create/", {
+          method: "POST",
+          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+        }),
+        defaultLocale: "",
+      });
+      const next = vi.fn(async () => {
+        throw new Error("Unexpected D1 error");
+      });
+      const res = (await onRequest(context, next))!;
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      expect(await res.json()).toEqual({
+        type: "AstroActionError",
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Something went wrong. Try again in a moment.",
+        status: 500,
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

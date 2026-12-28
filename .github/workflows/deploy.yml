@@ -1,8 +1,6 @@
 name: Deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       force:
@@ -33,11 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
-    permissions:
-      contents: read
-      actions: write
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
       # The production D1 database. `cf d1` commands take an ID and act on the remote database, so every one below names this.
       D1_DATABASE_ID: d4af1d30-737e-4cf4-a1a3-01da4fb19bf8
     steps:
@@ -48,17 +42,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # A run approved after newer commits landed on main leaves the deploy to the newest run.
-      - name: Stop if main has moved on
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Stop an old run from being run again
+        if: github.run_attempt > 1
         run: |
           latest=$(git ls-remote origin refs/heads/main | cut -f1)
           if [ "$latest" != "$GITHUB_SHA" ]; then
-            echo "main is at ${latest:0:7}, so this run won't deploy ${GITHUB_SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
-            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
-            sleep 60
+            echo "::error::main has moved on, so this would deploy an old commit. Start a new Deploy run instead."
             exit 1
           fi
       - run: npm ci
@@ -95,6 +84,8 @@ jobs:
       - name: Build backup worker
         run: npm run build --prefix workers/backup
       - name: Check the D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
         run: |
           npx cf d1 get "$D1_DATABASE_ID" > database.json
           node -e '
@@ -127,7 +118,30 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
           '
+      # `cf deploy` refuses to replace a gradual rollout, and the upload below doesn't check for one.
+      - name: Check that one version of each Worker is live
+        if: ${{ !inputs.force }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: |
+          for worker in offroast offroast-backup; do
+            npx cf workers deployments list --worker "$worker" > deployments.json
+            if ! jq -e '(if type == "array" then . else .deployments end)[0].versions | length == 1' deployments.json > /dev/null; then
+              echo "::error::Couldn't confirm that $worker has one live version. Finish or undo any gradual rollout first."
+              exit 1
+            fi
+          done
+      # Uploads without going live. It stops here if a Worker's settings were changed outside CI, before any migration runs.
+      - name: Upload both Workers
+        if: ${{ !inputs.force }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx cf workers versions create --prebuilt
+          cd workers/backup && npx cf workers versions create --prebuilt
       - name: Record a D1 restore point
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
         run: |
           npx cf d1 time-travel get-bookmark "$D1_DATABASE_ID" > bookmark.json
           node -e '
@@ -148,7 +162,20 @@ jobs:
             if (!email || !sql.includes("owner@example.com")) throw new Error("Could not fill in the owner address");
             fs.writeFileSync(file, sql.replaceAll("owner@example.com", () => email.replaceAll("\x27", "\x27\x27")));
           '
-      - run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
-      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
-      - run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
+      - name: Apply migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: npx cf d1 migrations apply "$D1_DATABASE_ID" --dir migrations
+      - name: Deploy the site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
+      - name: Deploy the backup worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: npx cf deploy --prebuilt ${{ inputs.force && '--force' || '' }}
         working-directory: workers/backup
+      - name: Check the live site
+        env:
+          SITE_URL: https://${{ secrets.APP_DOMAIN }}
+        run: node scripts/check-live-site.mjs

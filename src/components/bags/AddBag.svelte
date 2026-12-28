@@ -2,13 +2,13 @@
   import { actions, demo, navigate } from "../../lib/client";
   import { queueToast, showToast } from "../../lib/toast";
   import { tick, untrack } from "svelte";
+  import { bagFullTitle } from "../../shared/bag-title";
   import { formatMoney } from "../../shared/cost";
-  import { bagTitle } from "../../shared/bag-title";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
   import type { OrderChoices } from "../../lib/db/pricing";
   import BagForm from "./BagForm.svelte";
-  import { NEW_BAG, type BagSubmit, type PickerLists } from "./types";
+  import { NEW_BAG, pickerLists, type BagSubmit, type PickerLists } from "./types";
 
   let {
     lists,
@@ -18,6 +18,7 @@
     fromOrder = null,
     roaster = null,
     agtron = false,
+    weightPresets,
     coffeeName = true,
     rest = false,
   }: {
@@ -28,16 +29,19 @@
     fromOrder?: number | null;
     roaster?: string | null;
     agtron?: boolean;
+    weightPresets?: number[];
     coffeeName?: boolean;
     rest?: boolean;
   } = $props();
   const day = deviceToday(untrack(() => serverToday));
 
   let formVersion = $state(0);
+  let currentLists = $state<PickerLists>(untrack(() => $state.snapshot(lists)));
   let currentOrder = $state<number | null>(untrack(() => fromOrder));
   let currentRoaster = $state<string | null>(untrack(() => roaster));
   let currentLastRoastDate = $state<string | null>(untrack(() => lastRoastDate));
   let currentPricing = $state<OrderChoices | null>(untrack(() => (pricing ? $state.snapshot(pricing) : null)));
+  let currentWeightPresets = $state(untrack(() => weightPresets));
   let containerEl = $state<HTMLDivElement>();
 
   const draftKey = $derived(
@@ -53,7 +57,7 @@
     if (data.order_id) again.set("order", String(data.order_id));
     if (data.order_id && data.roaster) again.set("roaster", data.roaster.name);
     queueToast({
-      message: `Added ${bagTitle(data, coffeeName)}.`,
+      message: `Added ${bagFullTitle(data, coffeeName)}.`,
       link: data.order_id
         ? { label: "Add another from this order", href: `/add?${again}` }
         : { label: "Add another", href: "/add" },
@@ -63,8 +67,19 @@
   }
 
   async function submitAndAddAnother(values: BagSubmit) {
-    const { data, error } = await actions.bags.create({ ...values, today: localToday() });
+    const today = localToday();
+    const { data, error } = await actions.bags.create({ ...values, today });
     if (error) return error.message;
+    const [optionsResult, pricingResult] = await Promise.all([
+      Promise.resolve()
+        .then(() => actions.options.list())
+        .catch(() => null),
+      currentPricing
+        ? Promise.resolve()
+            .then(() => actions.pricing.orderChoices({ today, current: data.order_id }))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
     // Clear the saved draft here: changing currentOrder below switches draftKey and remounts
     // BagForm, so BagForm's own clear after success would miss this key.
     try {
@@ -72,7 +87,14 @@
     } catch {}
     if (data.roast_date) currentLastRoastDate = data.roast_date;
     currentOrder = data.order_id ?? null;
-    currentRoaster = data.order_id && data.roaster ? data.roaster.name : null;
+    currentRoaster = data.roaster?.name ?? null;
+    if (optionsResult && !optionsResult.error && optionsResult.data) {
+      currentLists = pickerLists(optionsResult.data);
+      currentWeightPresets = optionsResult.data.weight_presets;
+    }
+    if (pricingResult && !pricingResult.error && pricingResult.data) {
+      currentPricing = pricingResult.data;
+    }
     if (currentPricing && data.order_id && !currentPricing.orders.some((o) => o.id === data.order_id)) {
       const pickedSub =
         values.order?.kind === "new" && values.order.subscription_id
@@ -93,7 +115,7 @@
             : currentPricing.subscriptions,
       };
     }
-    showToast(`Added ${bagTitle(data, coffeeName)}. Ready for the next one.`);
+    showToast(`Added ${bagFullTitle(data, coffeeName)}. Ready for the next one.`);
     formVersion += 1;
     await tick();
     window.scrollTo?.({ top: 0 });
@@ -109,9 +131,10 @@
       initialOrder={{ order_id: currentOrder, item_cents: null }}
       pricing={currentPricing}
       {agtron}
+      weightPresets={currentWeightPresets}
       {coffeeName}
       {rest}
-      {lists}
+      lists={currentLists}
       today={day.value}
       lastRoastDate={currentLastRoastDate}
       {draftKey}

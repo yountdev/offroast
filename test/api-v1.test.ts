@@ -11,7 +11,7 @@ import { localD1 } from "./helpers/d1";
 let d1: Awaited<ReturnType<typeof localD1>>;
 let env: ApiEnv;
 let token: string;
-let deferred: Promise<unknown>[] = [];
+const deferred: Promise<unknown>[] = [];
 const settle = () => Promise.all(deferred.splice(0));
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
@@ -137,6 +137,28 @@ describe("api v1 auth", () => {
     await settle();
     const { n } = (await d1.db.prepare("SELECT COUNT(*) AS n FROM login_tokens").first<{ n: number }>())!;
     expect(n).toBe(0);
+  });
+});
+
+describe("api v1 export", () => {
+  it("downloads the member's data as the website does, and takes the same choices", async () => {
+    const added = await api("/bags", { method: "POST", json: { name: "Lot 7" } });
+    expect(added.status).toBe(201);
+    const res = await api("/export");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toMatch(/^attachment; filename=".+\.json"$/);
+    expect(await res.text()).toContain("Lot 7");
+
+    const bad = await api("/export?from=yesterday");
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: { code: "BAD_REQUEST", message: 'Use a YYYY-MM-DD date for "from".' } });
+  });
+
+  it("needs a recent sign-in", async () => {
+    await d1.db.prepare("UPDATE sessions SET created_at = '2026-01-01T00:00:00.000Z'").run();
+    const res = await api("/export");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
   });
 });
 

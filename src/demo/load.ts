@@ -4,6 +4,7 @@ import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
 import { safeOrderReturnPath } from "../shared/cost";
 import { localToday } from "../shared/dates";
+import { isPublicRoute } from "../shared/public-routes";
 import type { open } from "./database";
 
 const MOVED: Record<string, string> = {
@@ -12,11 +13,34 @@ const MOVED: Record<string, string> = {
   "/settings/account": "/settings/general",
 };
 
+function parseDemoHash(): URL | null {
+  const raw = location.hash.slice(1);
+  if (!raw) return new URL("/", location.origin);
+  try {
+    const parsed = new URL(raw, location.origin);
+    return parsed.origin === location.origin ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function load(store: Awaited<ReturnType<typeof open>>) {
-  const url = new URL(location.hash.slice(1) || "/", location.origin);
-  const { search } = url;
-  const path = MOVED[url.pathname] ?? url.pathname;
-  if (path !== url.pathname) history.replaceState(history.state, "", `/demo#${path}`);
+  const url = parseDemoHash();
+  let search = url?.search ?? "";
+  let path = url ? (MOVED[url.pathname] ?? url.pathname) : "";
+  if (url && isPublicRoute(url.pathname)) {
+    const targetPath = url.pathname.replace(/\/+$/, "") || "/";
+    location.replace(`${targetPath}${url.search}${url.hash}`);
+    return {
+      path: targetPath,
+      search,
+      today: "",
+      settings: null as never,
+      rewindOn: false,
+      page: { view: "Redirect" } as const,
+    };
+  }
+  if (url && path !== url.pathname) history.replaceState(history.state, "", `/demo#${path}`);
   const { db } = store;
   const today = localToday();
   const season = isRewindSeason(today);
@@ -35,7 +59,10 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     }
     if (path === "/stats") {
       const { loadStats } = await import("../views/Stats");
-      return { view: "Stats", data: await loadStats(db, OWNER_ID, today) } as const;
+      return {
+        view: "Stats",
+        data: await loadStats(db, OWNER_ID, today, url?.searchParams.get("year") ?? null),
+      } as const;
     }
     const editing = /^\/bags\/([^/]+)\/edit$/.exec(path);
     if (editing) {
@@ -52,12 +79,12 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     }
     if (path === "/add") {
       const { loadAddBag } = await import("../views/AddBag");
-      return { view: "Add a bag", data: await loadAddBag(db, OWNER_ID, today, url.searchParams) } as const;
+      return { view: "Add a bag", data: await loadAddBag(db, OWNER_ID, today, url!.searchParams) } as const;
     }
     const settings = await readSettings();
     if (path.startsWith("/orders/") && settings.price_tracking) {
       const { loadOrderPage } = await import("../views/Prices");
-      const returnTo = safeOrderReturnPath(url.searchParams.get("from"));
+      const returnTo = safeOrderReturnPath(url!.searchParams.get("from"));
       return { view: "Order", data: { ...(await loadOrderPage(db, OWNER_ID, path.slice(8))), returnTo } } as const;
     }
     if (path.startsWith("/settings")) {
@@ -75,6 +102,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         view: "Settings",
         list,
         prices,
+        initialSeller: path === "/settings/prices" ? (url?.searchParams.get("seller")?.trim() ?? "") : "",
         rest: await getRestConfig(db, OWNER_ID),
         options: await listOptions(db, OWNER_ID),
       } as const;
@@ -85,13 +113,16 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         db,
         OWNER_ID,
         today,
-        url.searchParams.get("year"),
+        url!.searchParams.get("year"),
         settings.weekly_grams,
         settings.price_tracking,
         settings.coffee_name_enabled,
       );
       return { view: "Rewind", report, spend } as const;
     }
+    path = "/";
+    search = "";
+    history.replaceState(history.state, "", "/demo#/");
     const { loadQueue } = await import("../views/Queue");
     return { view: "Queue", data: await loadQueue(db, OWNER_ID, today) } as const;
   }
@@ -109,5 +140,5 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
       rewindOn = await rewindAvailable(db, OWNER_ID, settings, today, bags);
     }
   }
-  return { path, search, today, settings, rewindOn, page: screen };
+  return { path, search, hash: url?.hash ?? "", today, settings, rewindOn, page: screen };
 }

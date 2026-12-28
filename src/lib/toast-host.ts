@@ -59,7 +59,7 @@ function formatAnnouncement(title: string, description?: string): string {
 
 function announceToast(opts: ToastHostOptions): void {
   const el = opts.error ? assertiveAnnouncerEl : politeAnnouncerEl;
-  if (!el || !el.isConnected) return;
+  if (!el?.isConnected) return;
   const message = formatAnnouncement(opts.title, opts.description);
   if (!message) return;
 
@@ -87,7 +87,7 @@ function restoreFocusAfterDismiss(nextIndex?: number): void {
 
   const saved = previousFocusEl ?? lastOutsideFocusEl;
   previousFocusEl = null;
-  if (saved && (!listEl || !listEl.contains(saved)) && focusElement(saved) && document.activeElement === saved) {
+  if (saved && !listEl?.contains(saved) && focusElement(saved) && document.activeElement === saved) {
     return;
   }
 

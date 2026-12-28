@@ -507,6 +507,7 @@
   /* Icons are masks over a background, which forced colors would erase. */
   @media (forced-colors: active) {
     [class*="icon-["] {
+      /* biome-ignore lint/complexity/noImportantStyles: beats each icon's own color */
       background-color: CanvasText !important;
     }
   }
@@ -706,14 +707,13 @@
 
 /* Unlayered so dark-mode matte frame background beats Tailwind bg-sunken utility */
 @media (prefers-color-scheme: dark) {
-  .bag-photo-frame {
+  .bag-photo-frame:not(.matched) {
     background-color: color-mix(in srgb, var(--color-bg) 45%, var(--color-surface));
-    padding: 0.625rem;
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 7%, transparent),
       inset 0 2px 8px rgb(0 0 0 / 0.35);
   }
-  .bag-photo-frame .bag-photo {
+  .bag-photo-frame:not(.matched) .bag-photo {
     border-radius: 4px;
     filter: brightness(0.88) contrast(0.95) saturate(0.95);
     outline: 1px solid rgb(255 255 255 / 0.06);
@@ -794,6 +794,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
 .board-is-dragging,
 .board-is-dragging * {
+  /* biome-ignore lint/complexity/noImportantStyles: beats the cursor of whatever is under the pointer */
   cursor: grabbing !important;
   user-select: none;
   -webkit-user-select: none;
@@ -1033,7 +1034,9 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   .board-drop-cue,
   [data-board-card][data-landed],
   [data-count][data-bumped="true"] {
+    /* biome-ignore lint/complexity/noImportantStyles: beats inline styles set while dragging */
     transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: beats inline styles set while dragging */
     animation: none !important;
   }
 }
@@ -1346,6 +1349,7 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   color: var(--color-ink);
 }
 [data-toast].offroast-toast [data-toast-close].offroast-toast-close:focus-visible,
+/* biome-ignore lint/style/noDescendingSpecificity: the release toast's own focus style above should win */
 [data-toast].offroast-toast [data-toast-action].offroast-toast-action:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
@@ -1415,11 +1419,98 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   }
 }
 
+@media (min-width: 64rem) {
+  .help-menu {
+    position: static;
+    display: grid;
+    gap: 1.25rem;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+}
+@media (max-width: 63.99rem) {
+  .help-menu {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 32rem;
+    max-height: 85dvh;
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: solid var(--color-line);
+    border-width: 1px 0 0;
+    border-radius: 0.9rem 0.9rem 0 0;
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+  .help-menu:popover-open {
+    display: grid;
+    gap: 0.75rem;
+    animation: sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .help-menu > * + * {
+    border-top: 1px solid var(--color-line);
+    padding-top: 0.75rem;
+  }
+  .help-menu::backdrop {
+    background: rgb(20 18 16 / 0.35);
+  }
+}
+@media (max-width: 63.99rem) and (prefers-reduced-motion: reduce) {
+  .help-menu:popover-open {
+    animation: none;
+  }
+}
+
+@media (min-width: 40rem) {
+  .history-filters {
+    position: static;
+    display: contents;
+  }
+}
+@media (max-width: 39.99rem) {
+  .history-filters {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 32rem;
+    max-height: 85dvh;
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: solid var(--color-line);
+    border-width: 1px 0 0;
+    border-radius: 0.9rem 0.9rem 0 0;
+    padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+  .history-filters:popover-open {
+    display: grid;
+    gap: 0.5rem;
+    animation: sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .history-filters::backdrop {
+    background: rgb(20 18 16 / 0.35);
+  }
+}
+@media (max-width: 39.99rem) and (prefers-reduced-motion: reduce) {
+  .history-filters:popover-open {
+    animation: none;
+  }
+}
+
 .bag-menu-title {
   display: none;
 }
 @media (max-width: 39.99rem) {
   .bag-menu {
+    /* biome-ignore lint/complexity/noImportantStyles: beats the inline position */
     inset: auto 0 0 0 !important;
     width: 100%;
     min-width: 0;

@@ -4,7 +4,10 @@
   import { formatMoney } from "../../shared/cost";
   import type { SpendView } from "../../lib/db/pricing";
   import Icon from "../Icon.svelte";
-  let { spend }: { spend: SpendView } = $props();
+  let { spend, years = [] }: { spend: SpendView; years?: string[] } = $props();
+  const selectYears = $derived(
+    years.includes(spend.year) ? years : [...years, spend.year].sort((a, b) => b.localeCompare(a)),
+  );
   const activeMonths = $derived(spend.months.filter((m) => m.cents > 0).length);
   const maxMonth = $derived(Math.max(1, ...spend.months.map((m) => m.cents)));
   const maxSeller = $derived(Math.max(1, ...spend.sellers.map((s) => s.cents)));
@@ -18,17 +21,42 @@
 </script>
 
 <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui" aria-labelledby="spend-title">
-  <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-    <h2 id="spend-title" class="panel-heading">Spending in {spend.year}</h2>
-    {#if spend.orders > 0}<span class="muted text-label">
-        Based on {plural(spend.pricedBags, "priced bag")}
-      </span>{/if}
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <h2 id="spend-title" class="panel-heading">Spending in {spend.year}</h2>
+      {#if spend.orders > 0}<span class="muted text-label">
+          Based on {plural(spend.pricedBags, "priced bag")}
+        </span>{/if}
+    </div>
+    {#if years.length > 1}{#if years.length <= 4}<nav
+        aria-label="Spending year"
+        data-spend-years
+        class="-my-1 inline-flex shrink-0 rounded-md border border-line p-0.5"
+      >
+        {#each years as y}<a
+            href={route(`/stats?year=${y}#spending`)}
+            aria-current={y === spend.year ? "page" : undefined}
+            class="inline-flex h-7 items-center justify-center rounded px-2.5 text-label text-muted no-underline tabular-nums transition-colors duration-100 motion-reduce:transition-none hover:text-ink aria-[current=page]:bg-sunken aria-[current=page]:font-semibold aria-[current=page]:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11 pointer-coarse:px-3"
+          >
+            {y}
+          </a>{/each}
+      </nav>{:else}<form action={route("/stats")} method="get" data-spend-year-form class="shrink-0">
+        <select
+          name="year"
+          aria-label="Spending year"
+          data-spend-year
+          value={spend.year}
+          class="field field-small w-auto tabular-nums"
+        >
+          {#each selectYears as y}<option value={y} selected={y === spend.year}>{y}</option>{/each}
+        </select>
+      </form>{/if}{/if}
   </div>
 
   {#if spend.orders === 0}
     <p class="muted m-0 text-ui text-pretty">
-      No orders in {spend.year} yet. Choose an order when you add a bag, or set up a subscription in
-      <a href={route("/settings/prices")}>Settings</a>.
+      No orders in {spend.year} yet. Create a one-off order or set up a subscription in
+      <a href={route("/settings/prices")}>Settings</a>, or choose an order when you add a bag.
     </p>
   {:else}
 
@@ -64,12 +92,26 @@
   <div class="mb-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
     <div>
       <h3 class="mt-0 mb-2 text-ui font-semibold">By seller</h3>
-      <div class="grid gap-[0.15rem]">
-        {#each spend.sellers.slice(0, 8) as s}<div class={row}>
+      <div class="-mx-1.5 grid gap-[0.15rem]">
+        {#each spend.sellers.slice(0, 8) as s}{#if s.name !== "No seller"}<a
+            href={route(`/settings/prices?seller=${encodeURIComponent(s.name)}`)}
+            class={linkRow}
+          >
+            <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{s.name}</span>
+            <span class="inline-flex items-center gap-1 text-label text-muted">
+              <span>{whole(s.cents)}</span>
+              <span
+                aria-hidden="true"
+                class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100"
+                ><Icon name="caret-right" size={12} /></span
+              >
+            </span>
+            <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
+          </a>{:else}<div class={`${row} px-1.5`}>
             <span class="break-words">{s.name}</span>
             <span class="text-label text-muted">{whole(s.cents)}</span>
             <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
-          </div>{/each}
+          </div>{/if}{/each}
       </div>
     </div>
     {#if spend.roasters.length > 0}<div>

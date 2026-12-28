@@ -5,25 +5,38 @@ import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
 import { listOptionsForList } from "../../lib/db/options";
 import { getSettingsAndRest } from "../../lib/db/rest";
+import NotFoundPage from "../../components/NotFoundPage.astro";
 
 const { userId } = Astro.locals.session!;
 const entry = (Object.entries(LIST_PAGES) as [ListKey, (typeof LIST_PAGES)[ListKey]][]).find(
   ([, p]) => p.href === `/settings/${Astro.params.list}`,
 );
-if (!entry) return new Response(null, { status: 404 });
-const [list, meta] = entry;
+if (!entry) Astro.response.status = 404;
 
-const [options, { settings, rest: parsedRest }] = await Promise.all([listOptionsForList(env.DB, userId, list), getSettingsAndRest(env.DB, userId)]);
-const rest = list === "roasters" ? parsedRest : null;
+const data = entry
+  ? await Promise.all([listOptionsForList(env.DB, userId, entry[0]), getSettingsAndRest(env.DB, userId)]).then(
+      ([options, { settings, rest: parsedRest }]) => ({
+        list: entry[0],
+        meta: entry[1],
+        options,
+        settings,
+        rest: entry[0] === "roasters" ? parsedRest : null,
+      }),
+    )
+  : null;
 ---
 
-<SettingsShell page={list} title={`${meta.label} settings`} {settings}>
-  <section class="settings-section">
-    <h2>{meta.label}</h2>
-    <p class="settings-intro">
-      {meta.intro}
-      {list === "roasters" && !rest?.enabled && <>Turn on rest windows in <a href="/settings/rest">Rest</a> to set minimums.</>}
-    </p>
-    <TagManager client:load {options} {list} restEnabled={rest?.enabled ?? false} />
-  </section>
-</SettingsShell>
+{!data ? (
+  <NotFoundPage />
+) : (
+  <SettingsShell page={data.list} title={`${data.meta.label} settings`} settings={data.settings}>
+    <section class="settings-section">
+      <h2>{data.meta.label}</h2>
+      <p class="settings-intro">
+        {data.meta.intro}
+        {data.list === "roasters" && !data.rest?.enabled && <>Turn on rest windows in <a href="/settings/rest">Rest</a> to set minimums.</>}
+      </p>
+      <TagManager client:load options={data.options} list={data.list} restEnabled={data.rest?.enabled ?? false} />
+    </section>
+  </SettingsShell>
+)}

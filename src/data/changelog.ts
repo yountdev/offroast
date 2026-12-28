@@ -23,6 +23,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-28",
+    date: "2026-12-28",
+    title: "Spending by year and quicker undo",
+    highlights: [
+      {
+        lead: "Switch years in Spending",
+        body: "If you track prices, pick a year in Stats to see what you spent. Select a seller to see their orders.",
+        href: "/stats#spending",
+        linkLabel: "Open Stats",
+      },
+      { lead: "Undo a deletion", body: "If you delete a bag by mistake, select Undo to bring it back." },
+      { lead: "Search from any Help topic", body: "On your phone, use the topic menu to jump to another guide." },
+    ],
+    improvements: [
+      "Select a bag photo to see it full size.",
+      "The weight buttons on a bag now include the sizes you buy most.",
+      "Off Roast shows an offline screen with a retry link when your connection drops, and the demo keeps working offline after your first visit.",
+    ],
+  },
+  {
     id: "2026-12-27",
     date: "2026-12-27",
     title: "Off Roast is open to everyone",

@@ -18,15 +18,17 @@ export const TABS = [
   { href: "/settings", label: "Settings", icon: "gear" },
 ] as const;
 
-export const MAIN_CLASS =
-  "mx-auto max-w-[76rem] px-5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none md:pb-12";
+const MAIN_BASE =
+  "mx-auto max-w-[76rem] pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] pt-5 outline-none md:pb-12";
+
+export const MAIN_CLASS = `${MAIN_BASE} pb-[calc(6rem+env(safe-area-inset-bottom))]`;
 
 export function hidesTabBar(path: string) {
   return isOn(path, "/add");
 }
 
 export function mainClass(path: string) {
-  return hidesTabBar(path) ? "mx-auto max-w-[76rem] px-5 pt-5 pb-0 outline-none md:pb-12" : MAIN_CLASS;
+  return hidesTabBar(path) ? `${MAIN_BASE} pb-0` : MAIN_CLASS;
 }
 
 export function normalizePath(path: string) {

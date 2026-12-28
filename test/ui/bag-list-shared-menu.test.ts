@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import BagList from "../../src/components/bags/BagList.svelte";
+import { bagFullTitle } from "../../src/shared/bag-title";
 import type { Bag } from "../../src/lib/db/bags";
 
 beforeAll(async () => {
@@ -84,7 +85,7 @@ describe("BagList responsive views and shared popover menu", () => {
         expect(btn.getAttribute("aria-expanded")).toBe("false");
         expect(btn.dataset.bagId).toBe(String(bags[i].id));
         expect(btn.dataset.bagState).toBe(bags[i].state);
-        expect(btn.dataset.bagName).toBe(bags[i].name);
+        expect(btn.dataset.bagName).toBe(bagFullTitle(bags[i]));
         expect(btn.dataset.hasFrozenDoses).toBe("false");
       }
     }
@@ -137,8 +138,9 @@ describe("BagList responsive views and shared popover menu", () => {
           expect(trigger.getAttribute("aria-expanded")).toBe(String(trigger === triggers[i]));
         }
 
-        expect(popover.querySelector(".bag-menu-title")?.textContent).toBe(bags[i].name);
-        expect(screen.getByRole("menu", { name: bags[i].name })).toBe(popover);
+        const fullName = bagFullTitle(bags[i]);
+        expect(popover.querySelector(".bag-menu-title")?.textContent).toBe(fullName);
+        expect(screen.getByRole("menu", { name: fullName })).toBe(popover);
         expect(popover.getAttribute("aria-labelledby")).toBe(popover.querySelector(".bag-menu-title")?.id);
         const items = [...popover.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
         expect(items.map((el) => el.dataset.bagAction)).toEqual(expected[i].actions);
@@ -146,7 +148,7 @@ describe("BagList responsive views and shared popover menu", () => {
         for (const item of items) {
           expect(item.dataset.id).toBe(String(bags[i].id));
           expect(item.dataset.prevState).toBe(bags[i].state);
-          expect(item.dataset.bagName).toBe(bags[i].name);
+          expect(item.dataset.bagName).toBe(fullName);
         }
         expect(document.activeElement).toBe(items[0]);
       }

@@ -5,6 +5,7 @@ import { restStatus, type RestStatus, type RoastLevel } from "../../shared/rest-
 import { noteFamily } from "../../shared/note-families";
 import { findRoaster } from "../../shared/roaster-catalog";
 import { REST_KEYS, parseSettingsAndRest } from "./rest";
+import { DEFAULT_WEIGHT_PRESETS } from "../../shared/weights";
 import type { BagCreate, BagFilters, BagUpdate, CaffeineLevel, Family, TagKind } from "../../shared/schemas";
 import { familySql } from "./family";
 import { onHandStateSql } from "./states";
@@ -739,6 +740,18 @@ export async function lastRoastDate(
   if (!row?.roast_date) return null;
   if (options.since && row.roast_date < options.since) return null;
   return row.roast_date;
+}
+
+/** The sizes on two or more bags, most common first, topped up with the defaults. */
+export async function weightPresets(db: D1Database, userId: number): Promise<number[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT amount_g FROM bags WHERE user_id = ? GROUP BY amount_g HAVING COUNT(*) >= 2 ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 4",
+    )
+    .bind(userId)
+    .all<{ amount_g: number }>();
+  const sizes = new Set([...results.map((r) => r.amount_g), ...DEFAULT_WEIGHT_PRESETS]);
+  return [...sizes].slice(0, 4).sort((a, b) => a - b);
 }
 
 function anchorYearWhere(userId: number, year: number): Where {

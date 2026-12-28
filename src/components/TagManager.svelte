@@ -234,6 +234,7 @@
     work: () => Promise<{ data?: T; error?: { message: string } }>,
     done: string,
     undo?: (data: T) => () => void,
+    collapse = false,
   ) {
     busy = true;
     rowError = null;
@@ -242,7 +243,9 @@
       if (result.error) throw new Error(result.error.message);
       await refresh();
       reset();
-      if (expanded !== null && !editing) {
+      if (collapse && expanded === row.id) {
+        expanded = null;
+      } else if (expanded !== null && !editing) {
         setOpen(row.family, true);
         expanded = null;
       }
@@ -268,16 +271,31 @@
     };
   }
 
+  function undoFamily(row: Row, previousFamily: Family | null) {
+    return async () => {
+      const { error: err } = await actions.options.update({ table: "tags", id: row.id, family: previousFamily });
+      if (err) return void showToast(err.message, { error: true });
+      try {
+        await refresh();
+      } catch {
+        // the restore worked; the list catches up on reload
+      }
+      showToast(`${row.name} is now ${previousFamily ? FAMILY_LABEL[previousFamily] : "unassigned"}.`);
+    };
+  }
+
   const rename = async (row: Row) => {
     const trimmed = draft.trim();
     await run(row, () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
     if (!rowError && expanded === row.id) draft = trimmed;
   };
 
-  function adjacentRowId(row: Row): number | null {
+  function adjacentRowId(row: Row, inSourceGroup = false): number | null {
     const visible =
       grouped && list === "tasting_note"
-        ? groups.flatMap((g) => (isOpen(g.family) ? g.rows : []))
+        ? inSourceGroup
+          ? (groups.find((g) => groupKey(g.family) === groupKey(row.family))?.rows ?? [])
+          : groups.flatMap((g) => (isOpen(g.family) ? g.rows : []))
         : rows;
     const idx = visible.findIndex((r) => r.id === row.id);
     if (idx < 0) return null;
@@ -337,15 +355,30 @@
   };
 
   async function setFamily(row: Row, value: string) {
+    const previousFamily = row.family ?? null;
+    const nextFamily = (value || null) as Family | null;
+    if (nextFamily === previousFamily) return;
+
+    const movesGroup = grouped && list === "tasting_note";
+    const nextId = movesGroup ? adjacentRowId(row, true) : null;
+
     await run(
       row,
-      () => actions.options.update({ table: "tags", id: row.id, family: (value || null) as Family | null }),
-      `${row.name} is now ${value ? FAMILY_LABEL[value as Family] : "unassigned"}.`,
+      () => actions.options.update({ table: "tags", id: row.id, family: nextFamily }),
+      `${row.name} is now ${nextFamily ? FAMILY_LABEL[nextFamily] : "unassigned"}.`,
+      () => undoFamily(row, previousFamily),
+      movesGroup,
     );
-    await tick();
-    // The note moved to another group, so its old field is gone. Focusing the new one also scrolls to it.
-    if (grouped && expanded === row.id && document.activeElement === document.body) {
-      document.getElementById(`note-family-${row.id}`)?.focus();
+    if (rowError) return;
+    if (movesGroup) {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.id !== `note-family-${row.id}`) return;
+      focusAfterRowRemoved(row, nextId);
+    } else {
+      await tick();
+      if (expanded === row.id && document.activeElement === document.body) {
+        document.getElementById(`note-family-${row.id}`)?.focus({ preventScroll: true });
+      }
     }
   }
 

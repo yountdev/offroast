@@ -1,5 +1,6 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { Window } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 interface StageLog {
@@ -235,6 +236,28 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(settingsQueries()).toHaveLength(1);
   });
 
+  test("/settings/[list] returns the shared HTML 404 page with recovery links and runs no DB queries on unknown slugs", async () => {
+    const res = await renderPage("../../src/pages/settings/[list].astro", "/settings/does-not-exist", {
+      list: "does-not-exist",
+    });
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(log.stages).toHaveLength(0);
+
+    const window = new Window();
+    window.document.write(await res.text());
+    const doc = window.document;
+
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Page not found");
+    expect(doc.querySelector("header[data-site-header]")).not.toBeNull();
+    expect(doc.querySelector('footer nav[aria-label="Footer"]')).not.toBeNull();
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/help"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
+  });
+
   test("/settings/account fetches settings in parallel and omits settingsQuery from loadAppLayout", async () => {
     const res = await renderPage("../../src/pages/settings/account.astro", "/settings/account");
     expect(res.status).toBe(200);
@@ -261,5 +284,18 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(onSqls.some((sql) => /\bFROM subscriptions\b/i.test(sql))).toBe(true);
     expect(onSqls.some((sql) => /\bFROM sellers\b/i.test(sql))).toBe(true);
     expect(settingsQueries()).toHaveLength(1);
+  });
+
+  test("/stats forwards ?year= query parameter and /settings/prices forwards ?seller= query parameter", async () => {
+    state.settings = [{ key: "price_tracking", value: "1" }];
+    const statsRes = await renderPage("../../src/pages/stats.astro", "/stats?year=2024");
+    expect(statsRes.status).toBe(200);
+    expect(await statsRes.text()).toContain("Spending in 2024");
+
+    log = { stages: [] };
+    const pricesRes = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices?seller=Sey%20Coffee");
+    expect(pricesRes.status).toBe(200);
+    const pricesHtml = await pricesRes.text();
+    expect(pricesHtml).toContain("Sey Coffee");
   });
 });

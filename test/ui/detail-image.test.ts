@@ -73,28 +73,38 @@ describe("Detail image attachment", () => {
     expect(figure?.querySelector("img")?.className).toContain("bag-photo");
   });
 
-  it("orders rest summary, details, notes, photo, and history on mobile while keeping two-column desktop wrappers", () => {
+  it("groups the photo with the rest summary and separates origin from personal notes", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
+    const { container } = render(Detail, { props: { data: detailData() } });
+    expect(container.querySelector("figure")?.closest("section")?.textContent).toContain("days rested");
+    expect([...container.querySelectorAll("h2")].map((el) => el.textContent?.trim())).toEqual([
+      "Coffee",
+      "Origin",
+      "My notes",
+    ]);
+    expect(container.querySelector("details")).toBeNull();
+  });
+
+  it.each([
+    ["uniform", 255, 120, true],
+    ["varied", 255, 200, false],
+    ["transparent", 0, 120, false],
+  ] as const)("checks %s edges before filling the frame", (_, alpha, corner, matched) => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
-
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(600);
+    const pixels = new Uint8ClampedArray(64 * 64 * 4).fill(120);
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = alpha;
+    pixels[0] = corner;
+    pixels[4 * (32 * 64 + 32)] = 0;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: pixels }),
+    } as unknown as CanvasRenderingContext2D);
     const { container } = render(Detail, { props: { data: detailData() } });
-    const grid = container.querySelector(".lg\\:grid-cols-\\[minmax\\(0\\,2fr\\)_minmax\\(0\\,3fr\\)\\]");
-    expect(grid).not.toBeNull();
-    const columns = grid?.querySelectorAll(":scope > div");
-    expect(columns?.length).toBe(2);
-    for (const col of columns ?? []) {
-      expect(col.className).toContain("max-lg:contents");
-    }
-    const restCard = container.querySelector("section.max-lg\\:order-1");
-    const detailsCard = container.querySelector("section.max-lg\\:order-2");
-    const notesWrap = container.querySelector("div.max-lg\\:order-3");
-    const photoFigure = container.querySelector("figure.max-lg\\:order-4");
-    const historyWrap = container.querySelector("div.max-lg\\:order-5");
-    expect(restCard).not.toBeNull();
-    expect(detailsCard?.querySelector("h2")?.textContent).toBe("Details");
-    expect(notesWrap?.querySelector("h2")?.textContent).toBe("Notes");
-    expect(photoFigure).not.toBeNull();
-    expect(historyWrap).not.toBeNull();
+    const frame = container.querySelector("figure")!;
+    expect(frame.classList.contains("matched")).toBe(matched);
+    expect(frame.style.backgroundColor).toBe(matched ? "rgb(120, 120, 120)" : "");
   });
 
   it("immediately hides already-cached broken images", () => {

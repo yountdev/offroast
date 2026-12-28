@@ -30,6 +30,7 @@
     "chart-bar": "icon-[ph--chart-bar-bold]",
     "download-simple": "icon-[ph--download-simple-bold]",
     "magnifying-glass": "icon-[ph--magnifying-glass-bold]",
+    funnel: "icon-[ph--funnel-bold]",
     "chart-donut": "icon-[ph--chart-donut-bold]",
     "chart-bar-horizontal": "icon-[ph--chart-bar-horizontal-bold]",
     hourglass: "icon-[ph--hourglass-medium-bold]",

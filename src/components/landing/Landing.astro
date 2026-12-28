@@ -14,9 +14,13 @@ import type { QueueSnapshot } from "../../demo/snapshot";
 import { env } from "cloudflare:workers";
 import { pageMode } from "../../lib/auth/users";
 import { nextToOpen } from "../../lib/rest-ui";
+import { buildLandingStructuredData } from "../../lib/structured-data";
+import { landingFaqItems } from "./faq";
 
 const mode = await pageMode(Astro.request, env.DB);
 const signupLabel = mode === "invite" ? "Have an invite? Create an account" : "Create an account";
+const faqItems = landingFaqItems(mode);
+const structuredData = buildLandingStructuredData(Astro.site ?? Astro.url, faqItems);
 
 const { onHand } = (snapshot as QueueSnapshot).data;
 const next = nextToOpen(onHand);
@@ -27,7 +31,7 @@ const moreBags = ["frozen", "open", "sealed"]
 const sampleBags = next ? [next, ...moreBags] : moreBags;
 ---
 
-<Base page="landing" counted>
+<Base page="landing" counted {structuredData}>
   <div class="landing">
     <PublicHeader />
 
@@ -99,30 +103,12 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
           <path d="M5 11 236 2l-4 14 7 3-4 28 3 10L3 66l3-12-5-3 6-23-4-2Z" fill="currentColor" />
         </svg></span></h2>
         <div class="answers">
-          <details name="offroast-faq" open>
-            <summary>Can I track my own coffee?</summary>
-            {mode === "open" ? (
-              <p>Yes. <a href="/signup">Create an account</a> to keep your bags for good. You can also <a href="/demo#/add">add them in the demo</a> first and bring them along when you sign up.</p>
-            ) : (
-              <p>You can <a href="/demo#/add">add your own bags in the demo</a>. Changes stay in this browser, and you can reset the demo anytime. {mode === "closed" ? "Sign-ups are closed for now." : <>To keep them for good, <a href="/signup">create an account</a> with an invite.</>}</p>
-            )}
-          </details>
-          <details name="offroast-faq">
-            <summary>Do I need to log every brew?</summary>
-            <p>No. Add a bag with its roast date, then mark it open, frozen or empty as you go.</p>
-          </details>
-          <details name="offroast-faq">
-            <summary>How do you count days rested?</summary>
-            <p>Roast day is day zero. Time in the freezer doesn’t count. If you freeze a bag on day 14 and thaw it a month later, it still has 14 days rested.</p>
-          </details>
-          <details name="offroast-faq">
-            <summary>How does Off Roast pick the next bag?</summary>
-            <p>By default, Off Roast picks the sealed or frozen bag with the most days rested. Turn on rest windows and it also considers which coffees are at or past their peak.</p>
-          </details>
-          <details name="offroast-faq">
-            <summary>Can I set rest times by roaster?</summary>
-            <p>Yes. Turn on rest windows in Settings, then set a minimum rest time for each roaster. You can override it for any bag.</p>
-          </details>
+          {faqItems.map((item, i) => (
+            <details name="offroast-faq" open={i === 0}>
+              <summary>{item.question}</summary>
+              <p>{item.segments.map((part) => (typeof part === "string" ? part : <a href={part.href}>{part.text}</a>))}</p>
+            </details>
+          ))}
         </div>
       </section>
       <section class="closing" aria-labelledby="closing-title">
