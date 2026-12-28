@@ -220,7 +220,8 @@ describe("coffee_name_enabled UI", () => {
     });
     expect(detail.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Washed Kenya Landrace");
     // Origin appears in the profile dl instead of repeating next to Roaster under h1
-    expect(detail.getByText("Origin")).toBeTruthy();
+    expect(detail.getByRole("heading", { name: "Origin" })).toBeTruthy();
+    expect(detail.getByText("From").nextElementSibling?.textContent?.trim()).toBe("Kenya");
   });
 
   it("matches multi-word composed title queries in History search", () => {

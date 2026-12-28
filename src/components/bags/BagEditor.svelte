@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { NETWORK_ERROR, actions, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { runBagTransition } from "../../lib/bag-transitions";
@@ -49,10 +50,12 @@
         ? { action: "thaw", label: "Thaw", icon: "box-arrow-up" }
         : null,
   );
+  const compact = typeof matchMedia === "function" ? new MediaQuery("(width < 40rem)") : null;
   const menuId = $derived(`bag-detail-menu-${bag.id}`);
   const menuItems = $derived(
     bagMenuItems(bag.state, doses).filter((item) => item.action !== primaryAction?.action),
   );
+  const editInMenu = $derived(compact?.current && primaryAction && menuItems.length > 0);
   const meta = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
@@ -137,7 +140,7 @@
       return;
     }
     if (menuEl && menuButtonEl) positionMenu(menuEl, menuButtonEl);
-    menuEl?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    menuEl?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
   }
 
   function onMenuKeydown(event: KeyboardEvent) {
@@ -149,9 +152,9 @@
       menuButtonEl?.focus();
       return;
     }
-    const items = [...menuEl.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const items = [...menuEl.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
     if (!items.length) return;
-    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    const idx = items.indexOf(document.activeElement as HTMLElement);
     if (event.key === "ArrowDown") {
       event.preventDefault();
       items[(idx + 1) % items.length]?.focus();
@@ -209,8 +212,8 @@
   const showEmptied = $derived(bag.state === "empty");
   const openedDetail = $derived(
     [
-      bag.rest_at_open !== null && `${plural(bag.rest_at_open, "day")} rested when opened`,
-      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")} so far`,
+      bag.rest_at_open !== null && `rested ${plural(bag.rest_at_open, "day")}`,
+      bag.state !== "empty" && bag.days_open !== null && `open ${plural(bag.days_open, "day")}`,
     ]
       .filter((part): part is string => Boolean(part))
       .map((part, i) => (i === 0 ? part[0].toUpperCase() + part.slice(1) : part)),
@@ -229,8 +232,9 @@
   type HistoryEntry =
     | { kind: "opened" | "emptied"; key: string; sort: string; label: string; tone: string; value: string | null; detail: string[] }
     | { kind: "freeze"; key: string; sort: string; freeze: Freeze };
+  type RoastEntry = { kind: "roasted"; key: string; value: string };
 
-  const history = $derived(
+  const events = $derived(
     [
       ...(showOpened
         ? [{ kind: "opened" as const, key: "opened", sort: `${bag.opened_on ?? ""}0`, label: "Opened", tone: STATE_TONE.open, value: bag.opened_on, detail: openedDetail }]
@@ -240,6 +244,10 @@
         ? [{ kind: "emptied" as const, key: "emptied", sort: `${bag.emptied_on ?? "9999-12-31"}2`, label: "Emptied", tone: STATE_TONE.empty, value: bag.emptied_on, detail: emptiedDetail }]
         : []),
     ].sort((a, b) => a.sort.localeCompare(b.sort)) as HistoryEntry[],
+  );
+  // A roast date alone isn't a history: the bag's header already shows it.
+  const history = $derived<(HistoryEntry | RoastEntry)[]>(
+    bag.roast_date && events.length ? [{ kind: "roasted", key: "roasted", value: bag.roast_date }, ...events] : events,
   );
 
   function startEditDate(field: "opened" | "emptied") {
@@ -290,7 +298,7 @@
       {#if primaryAction}
         <button
           type="button"
-          class="btn btn-small max-sm:col-span-full"
+          class="btn btn-small"
           disabled={busy}
           onclick={() => runLifecycle(primaryAction.action)}
         >
@@ -300,9 +308,9 @@
       <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
         <Icon name="note-pencil" size={16} /> Add note
       </button>
-      <a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
+      {#if !editInMenu}<a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
         <Icon name="pencil-simple" size={16} /> Edit
-      </a>
+      </a>{/if}
       {#if menuItems.length > 0}
         <button
           bind:this={menuButtonEl}
@@ -332,6 +340,11 @@
       onkeydown={onMenuKeydown}
     >
       <p id={`${menuId}-title`} class="bag-menu-title">{fullTitle}</p>
+      {#if editInMenu}
+        <a role="menuitem" class="bag-menu-item no-underline" href={route(`/bags/${bag.id}/edit`)}>
+          <Icon name="pencil-simple" size={16} /> Edit
+        </a>
+      {/if}
       {#each menuItems as item (item.action)}
         <button
           type="button"
@@ -357,7 +370,13 @@
       <ul bind:this={historyEl} class="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 p-0 font-ui text-ui sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         {#each history as entry (entry.key)}
           <li class="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
-            {#if entry.kind === "freeze"}
+            {#if entry.kind === "roasted"}
+              <span class="chip tone-brown justify-self-start">Roasted</span>
+              <p class="m-0 text-ink">{formatDate(entry.value)}</p>
+              <span class={rowActions}>
+                <a class="{linkButton} no-underline" href={route(`/bags/${bag.id}/edit`)}>Edit<span class="sr-only"> roast date</span></a>
+              </span>
+            {:else if entry.kind === "freeze"}
               {const f = $derived(entry.freeze)}
               {#if editingFreeze === f.id}
                 <div bind:this={freezeEditEl} class="col-span-full flex flex-wrap items-end gap-[0.6rem]">

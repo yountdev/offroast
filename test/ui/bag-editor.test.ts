@@ -306,10 +306,10 @@ describe("history section", () => {
 
   it("shows Opened for a bag frozen from open but not for one frozen from sealed", () => {
     setup(frozenFrom("open", { opened_on: "2026-11-20" }));
-    expect(rowLabels()).toEqual(["Opened", "Froze"]);
+    expect(rowLabels()).toEqual(["Roasted", "Opened", "Froze"]);
     cleanup();
     setup(frozenFrom("sealed"));
-    expect(rowLabels()).toEqual(["Froze"]);
+    expect(rowLabels()).toEqual(["Roasted", "Froze"]);
   });
 
   it("lists opened, freezes and emptied in date order", () => {
@@ -325,7 +325,7 @@ describe("history section", () => {
         ],
       }),
     );
-    expect(rowLabels()).toEqual(["Froze", "Opened", "Froze", "Emptied"]);
+    expect(rowLabels()).toEqual(["Roasted", "Froze", "Opened", "Froze", "Emptied"]);
   });
 
   it("puts an unrecorded opened date first and an unrecorded emptied date last", () => {
@@ -335,7 +335,7 @@ describe("history section", () => {
         freezes: [{ id: 1, started_on: "2026-11-02", ended_on: "2026-11-08", state_before: "open" }],
       }),
     );
-    expect(rowLabels()).toEqual(["Opened", "Froze", "Emptied"]);
+    expect(rowLabels()).toEqual(["Roasted", "Opened", "Froze", "Emptied"]);
   });
 });
 

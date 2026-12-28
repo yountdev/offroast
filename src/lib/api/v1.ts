@@ -36,6 +36,7 @@ import { iso } from "../auth/time";
 import { resolveUserForEmail } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
+import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
 import {
   beforeBagWriteStatements,
@@ -565,6 +566,13 @@ on("PATCH", "subscriptions/:id", async (call) => {
 on("DELETE", "subscriptions/:id", async (call) => {
   await run(pricing.deleteSubscription, call, { id: idParam(call) });
   return new NoContent();
+});
+
+on("GET", "export", (call) => {
+  const session = needsRecentSignIn(call);
+  const opts = exportOptionsFrom(call.url.searchParams);
+  if (typeof opts === "string") throw new ApiError("BAD_REQUEST", opts);
+  return exportResponse(call.env.DB, session.userId, session.timeZone, opts);
 });
 
 on("GET", "changes", ({ env, url, session }) => changesSince(env.DB, session!.userId, url.searchParams.get("since")));

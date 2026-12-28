@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
+  import { photoEdge } from "../lib/photo-edge";
   import { route } from "../lib/client";
   import Icon from "../components/Icon.svelte";
   import { daysBetween } from "../shared/dates";
@@ -28,28 +30,23 @@
   const needsRoastLevelHint = $derived(
     Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level),
   );
-  const hasProfile = $derived(
+  const mobile = typeof matchMedia === "function" ? new MediaQuery("(width < 64rem)") : null;
+  const hasCoffee = $derived(
     Boolean(
       bag &&
-        (price ||
-          showOriginRow ||
-          bag.region ||
-          bag.producer ||
-          bag.farm ||
-          (roastLevel && bag.roast_level) ||
+        ((roastLevel && bag.roast_level) ||
           (agtron && bag.agtron !== null) ||
           (restConfig?.enabled && bag.rest_days !== null) ||
           bag.processing.length ||
           bag.varietals.length ||
           bag.tasting_notes.length ||
-          cafInfo ||
-          bag.product_url),
+          cafInfo),
     ),
   );
   const provenance = $derived(
     bag
       ? [
-          showOriginRow && bag.origin && { label: "Origin", value: bag.origin.name },
+          showOriginRow && bag.origin && { label: "From", value: bag.origin.name },
           bag.region && { label: "Region", value: bag.region },
           bag.producer && { label: "Producer", value: bag.producer },
           bag.farm && { label: "Farm or station", value: bag.farm },
@@ -57,10 +54,16 @@
       : [],
   );
 
+  const hasPurchase = $derived(Boolean(price || bag?.product_url));
+  const hasDetails = $derived(hasCoffee || provenance.length || (hasPurchase && !mobile?.current));
+  let viewer: HTMLDialogElement;
+  let edge = $state<string | null>(null);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
   const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
-      if (img.complete) imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
+      if (!img.complete) return;
+      imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
+      edge = photoEdge(img);
     };
     img.addEventListener("load", sync);
     img.addEventListener("error", sync);
@@ -74,12 +77,11 @@
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <div class="max-lg:contents lg:grid lg:min-w-0 lg:gap-5">
-        <section class="max-lg:order-1 min-w-0 overflow-hidden rounded-md border border-line bg-surface">
+      {#snippet children(history)}<div class="grid grid-cols-1 items-start gap-4 lg:gap-5" class:columns={hasDetails}>
+        <section class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
-          <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
+          <div class="stats flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3 lg:px-5 lg:py-4">
             <div
               class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-ui"
               title={bag.days_frozen > 0 ? `Days since roast minus ${plural(bag.days_frozen, "day")} frozen` : undefined}
@@ -95,7 +97,7 @@
                 {/if}{/if}
             </div>
 
-            <dl class="m-0 flex flex-wrap gap-x-6 gap-y-2 font-ui text-ui">
+            <dl class="m-0 flex flex-wrap gap-x-4 gap-y-2 font-ui text-ui">
               <div>
                 <dt class="text-label text-muted">Roasted</dt>
                 <dd class="m-0 font-medium text-ink">{formatDate(bag.roast_date)}</dd>
@@ -104,15 +106,6 @@
                 <dt class="text-label text-muted">Weight</dt>
                 <dd class="m-0 font-medium tabular-nums text-ink">{formatGrams(bag.amount_g)}</dd>
               </div>
-              {#if price}<div>
-                  <dt class="text-label text-muted">Cost</dt>
-                  <dd class="m-0 font-medium text-ink">
-                    {formatMoney(price.cost_cents)}
-                    {#if price.per100_cents !== null && bag.amount_g !== 100}<span class="font-normal text-muted">
-                        ({formatMoney(price.per100_cents)} / 100g)
-                      </span>{/if}
-                  </dd>
-                </div>{/if}
               {#if bag.days_frozen > 0 && (!since || otherFrozenDays > 0)}<div>
                   <dt class="text-label text-muted">Frozen</dt>
                   <dd class="m-0 font-medium tabular-nums text-ink">
@@ -123,55 +116,64 @@
             </dl>
           </div>
 
+          {#if imgSrc && imgStatus !== "failed"}
+            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={edge !== null} style:background-color={edge}>
+              <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
+                <img src={imgSrc} alt={title} class="bag-photo" {@attach watchImage} />
+              </button>
+            </figure>
+            <dialog bind:this={viewer} aria-label={title} class="m-auto max-h-[94dvh] max-w-[94vw] rounded-md bg-transparent backdrop:bg-black/70">
+              <button type="button" aria-label="Close photo" class="block cursor-zoom-out" onclick={() => viewer.close()}>
+                <img src={imgSrc} alt={title} class="max-h-[94dvh] max-w-[94vw] rounded-md" />
+              </button>
+            </dialog>
+          {/if}
           <RestTimeline {bag} showLevel={roastLevel} />
           {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-label">
               Add a roast level in Edit to show a rest window.
             </p>{/if}
         </section>
 
-        {#if imgSrc && imgStatus !== "failed"}<figure
-            class={`max-lg:order-4 m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "bag-photo-frame border border-line bg-sunken" : ""}`}
-          >
-            <img src={imgSrc} alt={title} class="bag-photo block h-auto max-h-[32rem] w-auto max-w-full" {@attach watchImage} />
-          </figure>{/if}
-        </div>
+        {#snippet productLink()}
+          {#if bag.product_url}
+            <a href={route(bag.product_url)} target="_blank" rel="noopener noreferrer" class="break-all text-ui font-normal">
+                      {new URL(bag.product_url).hostname.replace(/^www\./, "")}
+                      <span class="inline-flex align-text-bottom"><Icon name="arrow-up-right" size={15} /></span>
+                    </a>
+          {/if}
+        {/snippet}
 
-        <div class="max-lg:contents lg:grid lg:min-w-0 lg:gap-5">
-          {#if hasProfile}<section class="max-lg:order-2 min-w-0 rounded-md border border-line bg-surface px-5 py-4">
-            <h2 class="panel-heading mb-3">Details</h2>
-            <dl class="m-0 grid gap-3.5 font-ui">
-              {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+        {#snippet purchase()}
+          <dl class="facts">
+              {#if price}<div>
                   <dt class="text-label text-muted">Order</dt>
                   <dd class="m-0 text-ui text-ink">
                     <a href={route(`/orders/${price.order.id}?from=${encodeURIComponent(`/bags/${bag.id}`)}`)} class="text-ink pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">{price.order.label}</a>
                     <p class="m-0 text-label text-muted">{price.order.summary}</p>
                   </dd>
-                </div>{/if}
-              {#each provenance as row}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-label text-muted">{row.label}</dt>
-                  <dd class="m-0 text-ui text-ink">
-                    {row.value}
-                  </dd>
-                </div>{/each}
-              {#if bag.processing.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-label text-muted">Process</dt>
-                  <dd class="m-0">
-                    <TagChips tags={bag.processing} />
+                </div>
+                <div>
+                  <dt class="text-label text-muted">Bag cost</dt>
+                  <dd class="m-0 text-ui font-medium text-ink">
+                    {formatMoney(price.cost_cents)}
+                    {#if price.per100_cents !== null && bag.amount_g !== 100}<span class="font-normal text-muted">
+                        ({formatMoney(price.per100_cents)} / 100g)
+                      </span>{/if}
                   </dd>
                 </div>{/if}
-              {#if bag.varietals.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-label text-muted">Variety</dt>
-                  <dd class="m-0">
-                    <TagChips tags={bag.varietals} />
-                  </dd>
+              {#if bag.product_url && (mobile?.current || !price)}<div>
+                  <dt class="text-label text-muted">Product</dt>
+                  <dd class="m-0">{@render productLink()}</dd>
                 </div>{/if}
-              {#if bag.tasting_notes.length > 0}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-label text-muted">Tasting notes</dt>
-                  <dd class="m-0">
-                    <TagChips tags={bag.tasting_notes} colored />
-                  </dd>
-                </div>{/if}
-              {#if (roastLevel && bag.roast_level) || (agtron && bag.agtron !== null)}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+          </dl>
+        {/snippet}
+
+        {#if hasDetails}
+          <section class="profile min-w-0 rounded-md border border-line bg-surface p-4 lg:px-5">
+            {#if hasCoffee}
+              <h2 class="panel-heading">Coffee</h2>
+              <dl class="facts">
+              {#if (roastLevel && bag.roast_level) || (agtron && bag.agtron !== null)}<div>
                   <dt class="text-label text-muted">Roast</dt>
                   <dd class="m-0 text-ui text-ink">
                     {[roastLevel && bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
@@ -179,33 +181,64 @@
                       .join(", ")}
                   </dd>
                 </div>{/if}
-              {#if restConfig?.enabled && bag.rest_days !== null}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+              {#if bag.processing.length > 0}<div>
+                  <dt class="text-label text-muted">Process</dt>
+                  <dd class="m-0 text-ui text-ink">{bag.processing.map((tag) => tag.name).join(", ")}</dd>
+                </div>{/if}
+              {#if bag.varietals.length > 0}<div>
+                  <dt class="text-label text-muted">Variety</dt>
+                  <dd class="m-0 text-ui text-ink">{bag.varietals.map((tag) => tag.name).join(", ")}</dd>
+                </div>{/if}
+              {#if bag.tasting_notes.length > 0}<div class="tasting">
+                  <dt class="text-label text-muted">Tasting notes</dt>
+                  <dd class="m-0">
+                    <TagChips tags={bag.tasting_notes} colored />
+                  </dd>
+                </div>{/if}
+              {#if restConfig?.enabled && bag.rest_days !== null}<div>
                   <dt class="text-label text-muted">Rest</dt>
                   <dd class="m-0 text-ui tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
                 </div>{/if}
-              {#if cafInfo}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
+              {#if cafInfo}<div>
                   <dt class="text-label text-muted">Caffeine</dt>
                   <dd class="m-0">
                     <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
                   </dd>
                 </div>{/if}
-              {#if bag.product_url}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
-                  <dt class="text-label text-muted">Product</dt>
-                  <dd class="m-0 text-ui">
-                    <a href={route(bag.product_url)} target="_blank" rel="noopener noreferrer" class="break-all">
-                      {new URL(bag.product_url).hostname.replace(/^www\./, "")}
-                      <span class="inline-flex align-text-bottom"><Icon name="arrow-up-right" size={15} /></span>
-                    </a>
+              </dl>
+            {/if}
+            {#if provenance.length}
+              <h2 class="panel-heading">Origin</h2>
+              <dl class="facts">
+              {#each provenance as row}<div>
+                  <dt class="text-label text-muted">{row.label}</dt>
+                  <dd class="m-0 text-ui text-ink">
+                    {row.value}
                   </dd>
-                </div>{/if}
-            </dl>
-          </section>{/if}
-          <div class="max-lg:order-3 min-w-0">
-            <BagNotes {bag} {notes} {timeZone} />
-          </div>
-          <div class="hidden has-[>*]:block max-lg:order-5 min-w-0">
-            {@render history()}
-          </div>
+                </div>{/each}
+              </dl>
+            {/if}
+            {#if hasPurchase && !mobile?.current}
+              <h2 class="panel-heading flex flex-wrap items-baseline justify-between gap-2">
+                Purchase
+                {#if price}{@render productLink()}{/if}
+              </h2>
+              {@render purchase()}
+            {/if}
+          </section>
+        {/if}
+
+        <div class="notes col-span-full min-w-0">
+          <BagNotes {bag} {notes} {timeZone} />
+        </div>
+        {#if hasPurchase && mobile?.current}
+          <details class="rounded-md border border-line bg-surface p-4">
+            <summary class="panel-heading cursor-pointer">Purchase</summary>
+            {@render purchase()}
+          </details>
+        {/if}
+        <div class="history col-span-full hidden min-w-0 has-[>*]:block">
+          {@render history()}
         </div>
       </div>{/snippet}
     </BagEditor>
@@ -213,3 +246,79 @@
     <h1 class="page-title">Bag not found</h1>
     <a href={route("/all")}>History</a>
   </div>{/if}
+
+
+<style>
+  .facts {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.75rem 0 0;
+    overflow-wrap: anywhere;
+  }
+  .facts > div {
+    display: grid;
+    align-items: baseline;
+    grid-template-columns: 5.75rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .tasting :global(.chip) { padding-inline: 0.375rem; }
+  @media (width < 24rem) {
+    .facts > .tasting { grid-template-columns: 1fr; }
+  }
+  .profile h2:not(:first-child) {
+    margin-top: 0.875rem;
+    padding-top: 0.875rem;
+    border-top: 1px solid var(--color-line);
+  }
+  figure button {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 4px;
+    cursor: zoom-in;
+    outline-offset: -3px;
+  }
+  .bag-photo {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 6px;
+  }
+  .matched button { padding: 0; }
+  .matched .bag-photo { border-radius: 0; }
+  @media (width < 64rem) {
+    .summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .summary > :global(:not(.stats, figure)) { grid-column: 1 / -1; }
+    .summary:has(figure) .stats { padding-right: 0; }
+    figure {
+      width: clamp(4rem, 22vw, 5.5rem);
+      aspect-ratio: 1;
+      margin: 0.75rem;
+      border-radius: 6px;
+    }
+  }
+  @media (width >= 40rem) {
+    .facts > div { grid-template-columns: 7.5rem minmax(0, 1fr); }
+  }
+  @media (width >= 64rem) {
+    .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    .columns:has(.history > :global(*)) { grid-template-rows: auto auto 1fr; }
+    .columns:has(figure):has(.history > :global(*)) .summary { grid-column: 1; grid-row: 1 / 3; }
+    .columns:has(figure):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1; }
+    .columns:has(figure):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 2 / 4; }
+    .columns:has(figure):has(.history > :global(*)) .history { grid-column: 1; grid-row: 3; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .summary { grid-column: 1; grid-row: 1; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1 / 3; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .history { grid-column: 1; grid-row: 2 / 4; }
+    .columns:not(:has(figure)):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 3; }
+    figure { height: 23rem; border-top-width: 1px; }
+    figure:not(.matched) button { padding: 1rem; }
+  }
+</style>
