@@ -5,8 +5,6 @@ enum Appearance: String, CaseIterable, Identifiable {
     case system, light, dark
 
     static let storageKey = "appearance"
-    /// True black behind dark mode instead of DESIGN.md's warm charcoal, for OLED screens.
-    static let pureBlackKey = "pureBlack"
     var id: Self { self }
 
     var title: LocalizedStringResource {
@@ -26,55 +24,29 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// The canvas and row surface, with the pure black option applied in dark mode.
-struct Palette {
-    let isPureBlack: Bool
-
-    var canvas: Color { isPureBlack ? .black : .canvas }
-    var surface: Color { isPureBlack ? Color(white: 0.1) : .surface }
-}
-
-private struct PaletteReader<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(Appearance.pureBlackKey) private var pureBlack = false
-    @ViewBuilder let content: (Palette) -> Content
-
-    var body: some View {
-        content(Palette(isPureBlack: pureBlack && colorScheme == .dark))
-    }
-}
-
 extension View {
-    /// Rows on the warm surface with warm hairlines (DESIGN.md's Warm Neutral Rule). Apply inside a List or Form.
+    /// Rows and separators in the system's grouped colors. Apply inside a List or Form.
     func warmRows() -> some View {
-        PaletteReader { palette in
-            self.listRowBackground(palette.surface)
-                .listRowSeparatorTint(.hairline)
-                .listSectionSeparatorTint(.hairline)
-        }
+        listRowBackground(Color.surface)
+            .listRowSeparatorTint(.hairline)
+            .listSectionSeparatorTint(.hairline)
     }
 
-    /// The warm canvas behind a List or Form, replacing the cool system grouped background.
+    /// The system's grouped background behind a List or Form.
     func warmBackground() -> some View {
-        PaletteReader { palette in
-            self.scrollContentBackground(.hidden)
-                .labeledContentStyle(WarmValueStyle())
-                .background(palette.canvas)
-        }
+        scrollContentBackground(.hidden)
+            .labeledContentStyle(WarmValueStyle())
+            .background(Color.canvas)
     }
 
-    /// The canvas color behind a screen that isn't a List or Form.
+    /// The same background behind a screen that isn't a List or Form.
     func canvasBackground() -> some View {
-        PaletteReader { palette in
-            self.background(palette.canvas.ignoresSafeArea())
-        }
+        background(Color.canvas.ignoresSafeArea())
     }
 
-    /// The row surface color behind a custom card or field.
+    /// The row color behind a custom card or field.
     func surfaceBackground<S: Shape>(in shape: S) -> some View {
-        PaletteReader { palette in
-            self.background(palette.surface, in: shape)
-        }
+        background(Color.surface, in: shape)
     }
 }
 

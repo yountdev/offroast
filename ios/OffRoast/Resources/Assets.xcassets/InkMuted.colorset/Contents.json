@@ -3,31 +3,8 @@
     {
       "idiom": "universal",
       "color": {
-        "color-space": "srgb",
-        "components": {
-          "red": "0x56",
-          "green": "0x51",
-          "blue": "0x4A",
-          "alpha": "1.000"
-        }
-      }
-    },
-    {
-      "idiom": "universal",
-      "appearances": [
-        {
-          "appearance": "luminosity",
-          "value": "dark"
-        }
-      ],
-      "color": {
-        "color-space": "srgb",
-        "components": {
-          "red": "0xB6",
-          "green": "0xB0",
-          "blue": "0xA6",
-          "alpha": "1.000"
-        }
+        "platform": "ios",
+        "reference": "secondaryLabelColor"
       }
     }
   ],

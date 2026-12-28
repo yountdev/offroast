@@ -1,34 +1,11 @@
 {
   "colors": [
     {
-      "color": {
-        "color-space": "srgb",
-        "components": {
-          "red": "0x91",
-          "green": "0x8B",
-          "blue": "0x80",
-          "alpha": "1.000"
-        }
-      },
-      "idiom": "universal"
-    },
-    {
-      "color": {
-        "color-space": "srgb",
-        "components": {
-          "red": "0x6E",
-          "green": "0x67",
-          "blue": "0x5D",
-          "alpha": "1.000"
-        }
-      },
       "idiom": "universal",
-      "appearances": [
-        {
-          "appearance": "luminosity",
-          "value": "dark"
-        }
-      ]
+      "color": {
+        "platform": "ios",
+        "reference": "systemGray3Color"
+      }
     }
   ],
   "info": {

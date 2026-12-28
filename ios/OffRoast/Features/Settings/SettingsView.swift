@@ -85,7 +85,6 @@ struct SettingsView: View {
 private struct AppearanceSettingsView: View {
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
-    @AppStorage(Appearance.pureBlackKey) private var pureBlack = false
     @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.brand
 
     var body: some View {
@@ -97,12 +96,8 @@ private struct AppearanceSettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                    Toggle("Pure Black", isOn: $pureBlack)
-                        .disabled(appearance == .light)
                 } header: {
                     SectionTitle(title: "Theme")
-                } footer: {
-                    SectionNote("Pure Black uses true black behind dark mode instead of warm charcoal.")
                 }
 
                 Section {
