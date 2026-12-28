@@ -41,6 +41,7 @@
   let currentRoaster = $state<string | null>(untrack(() => roaster));
   let currentLastRoastDate = $state<string | null>(untrack(() => lastRoastDate));
   let currentPricing = $state<OrderChoices | null>(untrack(() => (pricing ? $state.snapshot(pricing) : null)));
+  let currentWeightPresets = $state(untrack(() => weightPresets));
   let containerEl = $state<HTMLDivElement>();
 
   const draftKey = $derived(
@@ -89,6 +90,7 @@
     currentRoaster = data.roaster?.name ?? null;
     if (optionsResult && !optionsResult.error && optionsResult.data) {
       currentLists = pickerLists(optionsResult.data);
+      currentWeightPresets = optionsResult.data.weight_presets;
     }
     if (pricingResult && !pricingResult.error && pricingResult.data) {
       currentPricing = pricingResult.data;
@@ -129,7 +131,7 @@
       initialOrder={{ order_id: currentOrder, item_cents: null }}
       pricing={currentPricing}
       {agtron}
-      {weightPresets}
+      weightPresets={currentWeightPresets}
       {coffeeName}
       {rest}
       lists={currentLists}
