@@ -70,6 +70,18 @@ test("demo page renders top-level DemoBanner aside without a header wrapper and 
   expect(html).toMatch(/<a[^>]+id="demo-skip"[^>]+href="#main-content"[^>]*>\s*Skip to content\s*<\/a>/);
   expect(html).not.toMatch(/<header[^>]*>\s*<aside/);
   expect(html).toMatch(/<aside[^>]+aria-label="Demo mode"[^>]+class="[^"]*font-ui[^"]*"/);
+
+  const mainMatch = /<main id="main-content"[^>]*>([\s\S]*?)<\/main>/.exec(html);
+  expect(mainMatch).not.toBeNull();
+  const mainHtml = mainMatch![1];
+  expect(mainHtml).toMatch(/<h1[^>]*>Off Roast demo<\/h1>/);
+  expect(mainHtml).toContain("Try Off Roast with sample coffees.");
+  expect(mainHtml).toMatch(/<p[^>]+role="status"[^>]*>Opening the demo…<\/p>/);
+  const noscriptMatch = /<noscript>([\s\S]*?)<\/noscript>/.exec(mainHtml);
+  expect(noscriptMatch).not.toBeNull();
+  expect(noscriptMatch![1]).toContain("Enable JavaScript");
+  expect(noscriptMatch![1]).toContain('href="/"');
+  expect(noscriptMatch![1]).toContain('href="/help"');
 });
 
 test("guidelines page renders skip link before header and focusable main", async () => {
