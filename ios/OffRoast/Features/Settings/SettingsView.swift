@@ -200,6 +200,10 @@ private struct CoffeeSettingsView: View {
                     Text("Roast Level")
                     Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
                 }
+                Toggle(isOn: binding(\.showsAgtron, step: \.agtronEnabled)) {
+                    Text("Agtron")
+                    Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
+                }
                 Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
                     Text("Coffee Name")
                     Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)

@@ -16,6 +16,8 @@ struct BagFormSections: View {
     var showsRequirement = true
 
     @State private var isCustomWeight = false
+    @Environment(BagStore.self) private var store
+    @FocusState private var isTypingAgtron: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var weightPresets: [Int] { saved.weightPresets ?? [100, 200, 250, 300] }
@@ -45,6 +47,9 @@ struct BagFormSections: View {
             Picker("Roast Level", selection: $edit.roastLevel) {
                 Text("None").tag(RoastLevel?.none)
                 ForEach(RoastLevel.allCases) { Text($0.title).tag(Optional($0)) }
+            }
+            if store.stats?.settings.agtronEnabled == true {
+                agtron
             }
             weight
         } header: {
@@ -98,6 +103,30 @@ struct BagFormSections: View {
         } footer: {
             if case .add = mode, edit.problem == nil {
                 SectionNote("Off Roast looks for the bag's photo on this page.")
+            }
+        }
+    }
+
+    @ViewBuilder private var agtron: some View {
+        LabeledContent("Agtron (Ground)") {
+            TextField("Agtron", value: $edit.agtron, format: .number, prompt: Text("Optional"))
+                .keyboardType(.numberPad)
+                .focused($isTypingAgtron)
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(Color.primary)
+                .toolbar {
+                    if isTypingAgtron {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Done") { isTypingAgtron = false }
+                        }
+                    }
+                }
+        }
+        if let reading = edit.agtron, (0...150).contains(reading) {
+            let level = RoastLevel.reading(agtron: reading)
+            if level != edit.roastLevel {
+                Button("Reads as \(level.title.lowercased()). Use It") { edit.roastLevel = level }
             }
         }
     }

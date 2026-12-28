@@ -48,6 +48,8 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     let amountG: Int
     let roastDate: String?
     let roastLevel: String?
+    /// Ground Agtron reading. Sent whether or not the member shows it.
+    var agtron: Int? = nil
     let restDays: Int?
     let roasterRestDays: Int?
     let openedOn: String?
@@ -110,6 +112,7 @@ nonisolated struct NewBag: Encodable, Sendable {
     var amountG = 250
     var roastDate: String?
     var roastLevel: String?
+    var agtron: Int?
     var state: BagState = .sealed
     var frozen: Bool?
     var caffeine: Caffeine = .regular

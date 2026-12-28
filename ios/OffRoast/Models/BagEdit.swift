@@ -22,6 +22,25 @@ nonisolated enum RoastLevel: String, Codable, CaseIterable, Identifiable, Sendab
     }
 }
 
+extension RoastLevel {
+    /// The lowest ground Agtron reading for the level, from the website's `AGTRON_RANGE`.
+    private var agtronFloor: Int {
+        switch self {
+        case .ultralight: 120
+        case .extralight: 108
+        case .light: 95
+        case .mediumLight: 80
+        case .medium: 65
+        case .mediumDark: 50
+        case .dark: 0
+        }
+    }
+
+    static func reading(agtron: Int) -> RoastLevel {
+        allCases.first { agtron >= $0.agtronFloor } ?? .dark
+    }
+}
+
 /// Everything the Edit Bag form changes, as plain values a form can bind to.
 nonisolated struct BagEdit: Equatable, Sendable {
     var name: String
@@ -33,6 +52,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
     var amountG: Int
     var roastDate: Date?
     var roastLevel: RoastLevel?
+    var agtron: Int?
     var caffeine: Caffeine
     var decafMethod: String
     var productUrl: String
@@ -68,6 +88,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         bag.amountG = amountG
         bag.roastDate = roastDate.map { LocalDate.string(from: $0) }
         bag.roastLevel = roastLevel?.rawValue
+        bag.agtron = agtron
         bag.caffeine = caffeine
         bag.decafMethod = caffeine == .decaf ? value(decafMethod) : nil
         bag.processing = processing
@@ -91,6 +112,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         amountG = bag.amountG
         roastDate = bag.roastDate.flatMap(LocalDate.parse)
         roastLevel = bag.roastLevel.flatMap(RoastLevel.init(rawValue:))
+        agtron = bag.agtron
         caffeine = bag.caffeine
         decafMethod = bag.decafMethod ?? ""
         productUrl = bag.productUrl ?? ""
@@ -111,6 +133,9 @@ nonisolated struct BagEdit: Equatable, Sendable {
         let url = productUrl.trimmed
         if !url.isEmpty, !(url.lowercased().hasPrefix("http://") || url.lowercased().hasPrefix("https://")) {
             return String(localized: "The product link needs to start with http:// or https://.")
+        }
+        if let agtron, !(0...150).contains(agtron) {
+            return String(localized: "Agtron needs to be a whole number from 0 to 150.")
         }
         if let roastDate, let openedOn, openedOn < Calendar.current.startOfDay(for: roastDate) {
             return String(localized: "The bag can't be opened before it was roasted.")
@@ -143,6 +168,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         date(openedOn, original.openedOn, .openedOn)
         date(emptiedOn, original.emptiedOn, .emptiedOn)
         if roastLevel != original.roastLevel { patch.values[.roastLevel] = roastLevel.map { .string($0.rawValue) } ?? .null }
+        if agtron != original.agtron { patch.values[.agtron] = agtron.map(BagPatch.Value.int) ?? .null }
         if caffeine != original.caffeine { patch.values[.caffeine] = .string(caffeine.rawValue) }
         let method = caffeine == .decaf ? decafMethod : ""
         text(method, original.caffeine == .decaf ? original.decafMethod : "", .decafMethod)
@@ -156,7 +182,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
 /// A `PATCH /bags/:id` body: only the keys present are changed, and `.null` clears one.
 nonisolated struct BagPatch: Encodable, Sendable {
     enum Key: String, CodingKey, Sendable {
-        case name, roaster, origin, region, producer, farm, caffeine, processing, varietals
+        case name, roaster, origin, region, producer, farm, caffeine, processing, varietals, agtron
         case amountG = "amount_g", roastDate = "roast_date", roastLevel = "roast_level"
         case decafMethod = "decaf_method", productUrl = "product_url"
         case openedOn = "opened_on", emptiedOn = "emptied_on", today

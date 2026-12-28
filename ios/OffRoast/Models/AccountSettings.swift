@@ -11,6 +11,13 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
     var rewindEnabled: Bool? = nil
     /// Optional so settings cached before the app read it still decode.
     var priceTracking: Bool? = nil
+    /// Optional so stats cached before the app read it still decode.
+    var agtronEnabled: Bool? = nil
+
+    var showsAgtron: Bool {
+        get { agtronEnabled ?? false }
+        set { agtronEnabled = newValue }
+    }
 
     static let weeklyGramsRange = 1...10_000
 }
@@ -22,6 +29,7 @@ nonisolated struct AccountSettingsChange: Encodable, Sendable {
     var showRoastLevel: Bool?
     var coffeeNameEnabled: Bool?
     var priceTracking: Bool?
+    var agtronEnabled: Bool?
 }
 
 nonisolated struct Account: Decodable, Sendable {

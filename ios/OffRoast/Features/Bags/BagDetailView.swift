@@ -171,6 +171,7 @@ struct BagDetailView: View {
     /// The facts, grouped by what they're about: where it's from, what the coffee is, and this bag of it.
     @ViewBuilder private var details: some View {
         let level = store.stats?.settings.showRoastLevel ?? true ? bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title) : nil
+        let agtron = store.stats?.settings.agtronEnabled == true ? bag.agtron.map { $0.formatted() } : nil
         let caffeine = bag.caffeine == .regular ? nil : [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", ")
 
         if [bag.origin?.name, bag.region, bag.producer, bag.farm].contains(where: { $0?.isEmpty == false }) {
@@ -181,11 +182,12 @@ struct BagDetailView: View {
                 row("Farm or Station", bag.farm)
             }
         }
-        if !bag.processing.isEmpty || !bag.varietals.isEmpty || level != nil || caffeine != nil {
+        if !bag.processing.isEmpty || !bag.varietals.isEmpty || level != nil || agtron != nil || caffeine != nil {
             Section(titled: "Coffee") {
                 row("Process", names(bag.processing))
                 row("Variety", names(bag.varietals))
                 row("Roast Level", level)
+                row("Agtron", agtron)
                 row("Caffeine", caffeine)
             }
         }
