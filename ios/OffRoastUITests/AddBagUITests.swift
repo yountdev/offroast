@@ -25,7 +25,8 @@ final class AddBagUITests: XCTestCase {
         field.tap()
         field.typeText(name)
         app.segmentedControls["add-state"].buttons["Frozen"].tap()
-        app.segmentedControls["weight"].buttons["300"].tap()
+        // The sizes follow the account's bags, so take the third rather than a fixed one.
+        app.segmentedControls["weight"].buttons.element(boundBy: 2).tap()
         app.buttons["add-save"].tap()
         XCTAssertTrue(app.navigationBars["Add Bag"].waitForNonExistence(timeout: 5))
 

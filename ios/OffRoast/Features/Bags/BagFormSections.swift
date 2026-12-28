@@ -18,7 +18,7 @@ struct BagFormSections: View {
     @State private var isCustomWeight = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static let weightPresets = [100, 200, 250, 300]
+    private var weightPresets: [Int] { saved.weightPresets ?? [100, 200, 250, 300] }
     private var isAdding: Bool { if case .add = mode { true } else { false } }
 
     var body: some View {
@@ -123,7 +123,8 @@ struct BagFormSections: View {
 
     /// Adding: the website's weight presets, with Other for a stepper. Editing: the stepper alone.
     @ViewBuilder private var weight: some View {
-        if isAdding, !isCustomWeight, Self.weightPresets.contains(edit.amountG) {
+        // Like the website, a size outside the presets leaves none selected until one is picked or Other.
+        if isAdding, !isCustomWeight {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Weight (g)")
                 // Zero stands for Other, which swaps in the stepper.
@@ -133,7 +134,7 @@ struct BagFormSections: View {
                         if grams == 0 { withAnimation { isCustomWeight = true } } else { edit.amountG = grams }
                     }
                 )) {
-                    ForEach(Self.weightPresets, id: \.self) { Text($0, format: .number).tag($0) }
+                    ForEach(weightPresets, id: \.self) { Text($0, format: .number).tag($0) }
                     Text("Other").tag(0)
                 }
                 .pickerStyle(.segmented)

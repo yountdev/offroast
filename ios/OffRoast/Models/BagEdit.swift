@@ -199,6 +199,8 @@ nonisolated struct SavedNames: Decodable, Sendable {
     let producers: [Named]
     let farms: [Named]
     let tags: [TagOption]
+    /// The sizes the website offers for this member.
+    var weightPresets: [Int]?
 
     static let empty = SavedNames(roasters: [], origins: [], regions: [], producers: [], farms: [], tags: [])
 
