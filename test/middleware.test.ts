@@ -282,3 +282,149 @@ describe("content security policy", () => {
     expect(policy?.includes("'wasm-unsafe-eval'")).toBe(signedIn);
   });
 });
+
+describe("server error boundary", () => {
+  const STRICT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'";
+
+  function stubSignedInSession() {
+    prepare.mockReturnValue({
+      bind: () => ({
+        first: async () => ({
+          method: "passkey",
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        }),
+      }),
+    });
+  }
+
+  it("returns a branded 500 page with strict security headers when readSession throws", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("PROD", true);
+    vi.stubGlobal("__CSP__", "default-src 'self'; script-src 'self'");
+    prepare.mockImplementation(() => {
+      throw new Error("D1_ERROR: SQLITE_IOERR");
+    });
+
+    try {
+      const { next, response } = request("/all", {
+        headers: { Cookie: SESSION_COOKIE + "=session-token" },
+      });
+      const res = await response;
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+
+      const html = await res.text();
+      expect(html).toContain("Something went wrong");
+      expect(html).toContain("Your coffee log is safe");
+      expect(html).toContain('href="/all">Try again</a>');
+      expect(html).toContain('href="/">Go to Off Roast</a>');
+      expect(html).toContain('href="/help">Help</a>');
+      expect(html).toContain('href="/demo">Try the demo</a>');
+      expect(html).toMatch(/Reference: OR-[A-Z0-9]{4}/);
+      expect(html).not.toContain("SQLITE_IOERR");
+      expect(errSpy).toHaveBeenCalledWith(
+        "Server error",
+        expect.stringMatching(/^OR-[A-Z0-9]{4}$/),
+        "GET",
+        "/all",
+        expect.any(Error),
+      );
+    } finally {
+      errSpy.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns a branded 500 page when an SSR route throws inside next()", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSignedInSession();
+    try {
+      const context = createContext({
+        request: new Request("https://offroast.example/all", {
+          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+        }),
+        defaultLocale: "",
+      });
+      const next = vi.fn(async () => {
+        throw new Error("SSR render failure: secret column");
+      });
+      const res = (await onRequest(context, next))!;
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      const html = await res.text();
+      expect(html).toContain("Something went wrong");
+      expect(html).not.toContain("secret column");
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("returns 500 JSON when /api/export throws inside next()", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSignedInSession();
+    try {
+      const context = createContext({
+        request: new Request("https://offroast.example/api/export", {
+          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+        }),
+        defaultLocale: "",
+      });
+      const next = vi.fn(async () => {
+        throw new Error("D1 export query failed");
+      });
+      const res = (await onRequest(context, next))!;
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Something went wrong. Try again in a moment.",
+        },
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("returns AstroActionError 500 JSON when an /_actions/* route throws inside next()", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubSignedInSession();
+    try {
+      const context = createContext({
+        request: new Request("https://offroast.example/_actions/bags.create/", {
+          method: "POST",
+          headers: { Cookie: SESSION_COOKIE + "=session-token" },
+        }),
+        defaultLocale: "",
+      });
+      const next = vi.fn(async () => {
+        throw new Error("Unexpected D1 error");
+      });
+      const res = (await onRequest(context, next))!;
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("Content-Security-Policy")).toBe(STRICT_CSP);
+      expect(await res.json()).toEqual({
+        type: "AstroActionError",
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Something went wrong. Try again in a moment.",
+        status: 500,
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+});
