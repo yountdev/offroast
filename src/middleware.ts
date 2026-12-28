@@ -3,15 +3,14 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
-import { plainPage } from "./lib/plain-page";
 import {
   isPreview,
   isSampleMember,
   MEMBER_COOKIE,
+  PREVIEW_NOTE,
   previewAnswer,
   previewState,
   previewVisitor,
-  PREVIEW_NOTE,
 } from "./lib/preview";
 import { referralCode } from "./lib/referral";
 import { serverErrorResponse } from "./lib/server-error";
@@ -60,18 +59,6 @@ function secure(response: Response, readsDemo = false) {
   }
 }
 
-const NOT_FOUND = plainPage(
-  "Page not found",
-  '<p>The link may be old or mistyped.</p><nav aria-label="Page not found"><a href="/">Go to Off Roast</a><a href="/help">Help</a><a href="/demo">Try the demo</a></nav>',
-  PREVIEW_NOTE,
-);
-
-const notFound = () =>
-  new Response(NOT_FOUND, {
-    status: 404,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
-  });
-
 const isNativeApi = (pathname: string) => pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -83,10 +70,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const path = context.url.pathname.replace(/\/+$/, "") || "/";
 
-  // Mostly scanners looking for other software, plus the internal /queue route. Answering here saves a session lookup and a trip to /login.
-  if (context.routePattern === "/404" || path === "/queue") return secure(notFound());
-
   try {
+    // Mostly scanners looking for other software, plus the internal /queue route. Answering here saves a session lookup and a trip to /login.
+    if (context.routePattern === "/404" || path === "/queue") {
+      const method = context.request.method;
+      if (method !== "GET" && method !== "HEAD") return secure(new Response(null, { status: 404 }));
+      return secure(context.routePattern === "/404" ? await next() : await next(new URL("/404", context.url)));
+    }
+
     // Pull request previews show the public pages with fixed settings, and the app with sample data. They never look for a session.
     if (__DEMO_PREVIEW__ && isPreview(env)) {
       context.locals.session = null;

@@ -10,6 +10,16 @@ vi.mock("cloudflare:workers", () => ({
 }));
 vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
 
+async function renderAstroResponse(
+  modulePath: string,
+  options: Parameters<AstroContainer["renderToResponse"]>[1] = {},
+) {
+  const { default: Component } = await import(/* @vite-ignore */ modulePath);
+  const container = await AstroContainer.create();
+  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
+  return container.renderToResponse(Component, options);
+}
+
 async function renderAstro(modulePath: string, options: Parameters<AstroContainer["renderToString"]>[1] = {}) {
   const { default: Component } = await import(/* @vite-ignore */ modulePath);
   const container = await AstroContainer.create();
@@ -93,5 +103,28 @@ describe("static Astro help pages", () => {
     expect(doc.querySelector('nav[aria-label="More help"] a[href="/help/bags"]')).not.toBeNull();
     expect(doc.querySelector('nav[aria-label="More help"] a[href="/help/freezing"]')).not.toBeNull();
     expect(doc.querySelectorAll("astro-island")).toHaveLength(0);
+  });
+
+  test("unknown help topic returns the shared HTML 404 page with recovery links", async () => {
+    const response = await renderAstroResponse("../../src/pages/help/[topic].astro", {
+      params: { topic: "does-not-exist" },
+      locals: { session: null } as never,
+      request: new Request("https://offroast.example/help/does-not-exist"),
+    });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+
+    const window = new Window();
+    window.document.write(await response.text());
+    const doc = window.document;
+
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Page not found");
+    expect(doc.querySelector("header[data-site-header]")).not.toBeNull();
+    expect(doc.querySelector('footer nav[aria-label="Footer"]')).not.toBeNull();
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/help"]')).not.toBeNull();
+    expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
   });
 });
