@@ -391,6 +391,21 @@ describe("today", () => {
   });
 });
 
+describe("history summary and roast date", () => {
+  it("writes the days between rows on their dividers", () => {
+    setup(bag({ state: "open", roast_date: "2026-11-01", opened_on: "2026-11-20", days_open: 1 }));
+    expect(screen.getByText("19 days rested")).toBeTruthy();
+    expect(screen.getByText("1 day open")).toBeTruthy();
+  });
+
+  it("edits the roast date in place, no later than the opened date", async () => {
+    setup(bag({ state: "open", roast_date: "2026-11-01", opened_on: "2026-11-20" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Edit Roasted date" }));
+    expect((screen.getByLabelText("Roasted") as HTMLInputElement).max).toBe("2026-11-20");
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+});
+
 describe("edit link", () => {
   it("links to the bag's edit page", () => {
     setup(bag({}));
