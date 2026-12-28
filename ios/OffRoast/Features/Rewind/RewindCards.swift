@@ -116,7 +116,7 @@ struct FamilyChip: View {
         HStack(spacing: 6) {
             Text(text)
             if let count {
-                Text(count, format: .number).monospacedDigit()
+                Text(count, format: .number)
             }
         }
         .brandFont(.subheadline)
@@ -168,7 +168,6 @@ private struct CoverCard: View {
             Text(verbatim: String(report.year))
                 .font(typeface == .brand ? .custom("SchibstedGrotesk-Regular", fixedSize: yearSize) : .system(size: yearSize))
                 .fontWeight(.black)
-                .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
             Text("Your year on the counter")
@@ -244,7 +243,6 @@ private struct RhythmCard: View {
                 } label: {
                     VStack(spacing: 6) {
                         Text(month.bags > 0 ? "\(month.bags)" : " ")
-                            .monospacedDigit()
                         ZStack(alignment: .bottom) {
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(Color.hairline.opacity(isSelected ? 0.8 : 0.35))
@@ -501,7 +499,7 @@ private struct FlavorsCard: View {
             if let entry = families.first(where: { $0.family == pinned }) {
                 Text("\(entry.family.label), \(Rewind.plural(entry.bags, "bag"))").foregroundStyle(Color.primary)
             } else {
-                Text(Rewind.plural(report.uniqueTastingNotes, "tasting note")).monospacedDigit()
+                Text(Rewind.plural(report.uniqueTastingNotes, "tasting note"))
             }
         }
         .brandFont(.footnote)
@@ -588,7 +586,7 @@ private struct VaultCard: View {
             ForEach(states, id: \.state) { item in
                 HStack(spacing: 6) {
                     Text(item.state.title)
-                    Text(item.count, format: .number).monospacedDigit()
+                    Text(item.count, format: .number)
                 }
                 .brandFont(.subheadline, weight: .semibold)
                 .foregroundStyle(item.state.tone.foreground)

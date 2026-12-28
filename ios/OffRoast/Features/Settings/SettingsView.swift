@@ -202,7 +202,6 @@ private struct CoffeeSettingsView: View {
                 let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
                 let label = LabeledContent("Grams per Week") {
                     Text("\(settings.weeklyGrams, format: .number) g")
-                        .monospacedDigit()
                         .foregroundStyle(Color.inkMuted)
                 }
                 if typeSize.isAccessibilitySize {
@@ -215,8 +214,8 @@ private struct CoffeeSettingsView: View {
                 }
                 let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
                 Stepper(value: cutoff, in: 0...100) {
-                    Text("Roasters Chart Cutoff: \(settings.roasterCutoff)")
-                    Text("Roasters with this many bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
+                    Text("Roasters Chart Cutoff")
+                    Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
                 }
                 Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
                     Text("Up Next")

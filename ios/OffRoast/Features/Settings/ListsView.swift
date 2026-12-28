@@ -118,7 +118,6 @@ struct OptionListView: View {
                 Text(family?.title ?? "No Family")
                     .brandFont(.body, weight: .semibold)
                 Text(options.count, format: .number)
-                    .monospacedDigit()
                     .foregroundStyle(Color.inkMuted)
             }
             .accessibilityElement(children: .combine)

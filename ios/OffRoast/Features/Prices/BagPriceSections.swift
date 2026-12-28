@@ -32,7 +32,6 @@ struct BagPriceSection: View {
                                 Text("\(Money.format(per100)) per 100 g").brandFont(.footnote)
                             }
                         }
-                        .monospacedDigit()
                     }
                 }
             }

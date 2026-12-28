@@ -122,7 +122,8 @@ private struct TypefaceFont: ViewModifier {
     func body(content: Content) -> some View {
         var font = typeface.font(style)
         if let weight { font = font.weight(weight) }
-        if monospacedDigits { font = font.monospacedDigit() }
+        // Schibsted's fixed-width digits widen commas and periods too.
+        if monospacedDigits, typeface == .system { font = font.monospacedDigit() }
         return content.font(font)
     }
 }

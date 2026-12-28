@@ -173,7 +173,7 @@ struct SubscriptionEditor: View {
                                 .foregroundStyle(Color.primary)
                         }
                         Stepper(value: $draft.bags, in: 1...50) {
-                            LabeledContent("Bags per Box") { Text(draft.bags, format: .number).monospacedDigit() }
+                            LabeledContent("Bags per Box") { Text(draft.bags, format: .number) }
                         }
                     }
                     Section {
@@ -252,7 +252,6 @@ struct MoneyRow: View {
             TextField(title, text: $text, prompt: Text(prompt))
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .monospacedDigit()
                 .foregroundStyle(Color.primary)
         }
     }

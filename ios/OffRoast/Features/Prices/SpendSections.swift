@@ -36,10 +36,12 @@ struct SpendSections: View {
                     .foregroundStyle(Color.inkMuted)
             } else {
                 LabeledContent("Spent") {
-                    Text(whole(spend.total)).monospacedDigit()
+                    Text(whole(spend.total))
                 }
-                LabeledContent("Orders") { Text(spend.orders, format: .number).monospacedDigit() }
-                LabeledContent("Average per 100 g") { Text(Money.format(spend.per100)).monospacedDigit() }
+                LabeledContent("Orders") { Text(spend.orders, format: .number) }
+                if spend.pricedBags > 0 {
+                    LabeledContent("Average per 100 g") { Text(Money.format(spend.per100)) }
+                }
                 if let best = spend.best {
                     LabeledContent("Best Value") {
                         Text("\(best.name), \(Money.format(best.costPer100GCents ?? 0))")
@@ -53,7 +55,7 @@ struct SpendSections: View {
             SectionTitle(Text("Spending in \(spend.year)"))
                 .task(id: year) { await load() }
         } footer: {
-            if spend.orders > 0 {
+            if spend.orders > 0, spend.pricedBags > 0 {
                 SectionNote(spend.pricedBags == 1 ? "Based on 1 priced bag." : "Based on \(spend.pricedBags) priced bags.")
             }
         }
@@ -61,13 +63,13 @@ struct SpendSections: View {
         if spend.orders > 0 {
             Section(titled: "By Seller") {
                 ForEach(spend.sellers.prefix(8), id: \.name) { seller in
-                    LabeledContent(seller.name) { Text(whole(seller.cents)).monospacedDigit() }
+                    LabeledContent(seller.name) { Text(whole(seller.cents)) }
                 }
             }
             if !spend.roasters.isEmpty {
                 Section(titled: "Cost per 100 g by Roaster") {
                     ForEach(spend.roasters.prefix(8), id: \.name) { roaster in
-                        LabeledContent(roaster.name) { Text(Money.format(roaster.per100)).monospacedDigit() }
+                        LabeledContent(roaster.name) { Text(Money.format(roaster.per100)) }
                     }
                 }
             }
@@ -100,7 +102,7 @@ struct SpendSections: View {
 
     private func kind(_ title: LocalizedStringKey, _ kind: SpendReport.Spend.Kind) -> some View {
         LabeledContent {
-            Text("\(Money.format(kind.per100)) per 100 g").monospacedDigit()
+            Text("\(Money.format(kind.per100)) per 100 g")
         } label: {
             Text(title)
             Text("\(kind.bags) bags, \(kind.extrasShare.formatted(.percent.precision(.fractionLength(0)))) shipping and tax")

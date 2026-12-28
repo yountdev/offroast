@@ -26,7 +26,6 @@ struct SectionTitle: View {
             if let count {
                 Text(count, format: .number)
                     .fontWeight(.regular)
-                    .monospacedDigit()
                     .foregroundStyle(Color.inkMuted)
             }
         }

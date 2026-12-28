@@ -319,7 +319,7 @@ struct StatsSections: View {
         } label: {
             HStack(spacing: 6) {
                 Text(note.name)
-                Text(note.bags, format: .number).monospacedDigit()
+                Text(note.bags, format: .number)
             }
             .brandFont(.subheadline)
             .padding(.horizontal, 10)

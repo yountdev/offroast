@@ -99,7 +99,6 @@ struct NoteEditor: View {
                 Spacer()
                 if remaining < 500 {
                     Text(remaining >= 0 ? "\(remaining) left" : "\(-remaining) over")
-                        .monospacedDigit()
                         .foregroundStyle(remaining < 0 ? Color.danger : Color.inkMuted)
                 }
             }

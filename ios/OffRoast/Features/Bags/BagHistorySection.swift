@@ -3,6 +3,7 @@ import SwiftUI
 /// When a bag was roasted, opened, frozen, thawed and finished, like the website's History. Tap an entry to correct it.
 struct BagHistorySection: View {
     let bag: Bag
+    @ScaledMetric(relativeTo: .subheadline) private var chipColumn = 80
     @State private var editing: HistoryEntry?
 
     private var entries: [HistoryEntry] {
@@ -67,6 +68,8 @@ struct BagHistorySection: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(entry.tone.background, in: .rect(cornerRadius: 4))
+                // One column for the chips, centered in it as on the website.
+                .frame(minWidth: chipColumn)
         }
         .contentShape(.rect)
     }
@@ -114,7 +117,7 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         switch self {
         case .roasted: String(localized: "Roasted")
         case .opened: String(localized: "Opened")
-        case .freeze(let freeze): freeze.mode == "doses" ? String(localized: "Froze Doses") : String(localized: "Froze")
+        case .freeze(let freeze): freeze.mode == "doses" ? String(localized: "Frozen Doses") : String(localized: "Frozen")
         case .finished: String(localized: "Finished")
         }
     }

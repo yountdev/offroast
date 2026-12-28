@@ -81,7 +81,7 @@ struct OrderView: View {
             }
             if order.missing > 0 {
                 LabeledContent {
-                    Text(Money.format(order.missingCents)).monospacedDigit()
+                    Text(Money.format(order.missingCents))
                 } label: {
                     Text(order.missing == 1 ? "1 bag not added yet" : "\(order.missing) bags not added yet")
                     Text("Held back so the bags already added don't look expensive.")
@@ -121,12 +121,12 @@ struct OrderView: View {
         Section(titled: "Charges") {
             ForEach(order.lines, id: \.label) { line in
                 LabeledContent(line.label) {
-                    Text(line.cents < 0 ? "−" + Money.format(-line.cents) : Money.format(line.cents)).monospacedDigit()
+                    Text(line.cents < 0 ? "−" + Money.format(-line.cents) : Money.format(line.cents))
                 }
                 .foregroundStyle(line.muted == true ? Color.inkMuted : Color.primary)
             }
             LabeledContent("Total Charged") {
-                Text(Money.format(order.totalCents)).monospacedDigit()
+                Text(Money.format(order.totalCents))
             }
             .bold()
             if let note = order.note, !note.isEmpty {

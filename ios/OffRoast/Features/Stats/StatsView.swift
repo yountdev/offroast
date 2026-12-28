@@ -106,15 +106,14 @@ struct StatsView: View {
             Section {
                 let recent = RecentActivity(bags: store.bags)
                 LabeledContent("Bags Opened") {
-                    Text(recent.opened, format: .number).monospacedDigit()
+                    Text(recent.opened, format: .number)
                 }
                 LabeledContent("Bags Finished") {
-                    Text(recent.finished, format: .number).monospacedDigit()
+                    Text(recent.finished, format: .number)
                 }
                 if let rest = recent.averageRestAtOpen {
                     LabeledContent("Average Rest at Opening") {
                         Text(BagStatus.days(rest))
-                            .monospacedDigit()
                     }
                 }
             } header: {
