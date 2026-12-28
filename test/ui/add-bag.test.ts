@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AddBag from "../../src/components/bags/AddBag.svelte";
 import type { PickerLists } from "../../src/components/bags/types";
+import { installNavigation } from "../../src/lib/client";
 import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import type { OrderChoices } from "../../src/lib/db/pricing";
-import { dismissToasts, initToastHost } from "../../src/lib/toast";
+import { dismissToasts, flushQueuedToast, initToastHost } from "../../src/lib/toast";
 import { canLeaveDemo } from "../../src/lib/unsaved";
 import { actions as rawActions } from "../helpers/astro-actions";
 
@@ -370,5 +371,147 @@ describe("AddBag Save & add another refresh", () => {
     expect(screen.getByLabelText("Order")).toHaveProperty("value", "order:10");
     expect(canLeaveDemo()).toBe(true);
     expect(screen.getByText("Existing Roaster Resilient Bag. Ready for the next one")).toBeTruthy();
+  });
+});
+
+describe("AddBag submit, draft clearing, inline order updates, and errors", () => {
+  it("submits a bag, queues an order-aware toast, and navigates to the new bag page", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      data: makeBag({
+        id: 77,
+        name: "Worka Sakaro",
+        roaster: { id: 1, name: "Sey Coffee" },
+        order_id: 25,
+      }),
+    });
+
+    render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Name"), "Worka Sakaro");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+    await vi.waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/bags/77", undefined);
+    });
+
+    flushQueuedToast();
+    const actionBtn = screen.getByRole("button", { name: "Add another from this order" });
+    await user.click(actionBtn);
+    expect(navigateMock).toHaveBeenLastCalledWith("/add?order=25&roaster=Sey+Coffee", undefined);
+  });
+
+  it("submits an unlinked bag and queues a plain Add another toast link", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      data: makeBag({
+        id: 88,
+        name: "Solo Bag",
+        roaster: null,
+        order_id: null,
+      }),
+    });
+
+    render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Name"), "Solo Bag");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+    await vi.waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/bags/88", undefined);
+    });
+
+    flushQueuedToast();
+    const actionBtn = screen.getByRole("button", { name: "Add another" });
+    await user.click(actionBtn);
+    expect(navigateMock).toHaveBeenLastCalledWith("/add", undefined);
+  });
+
+  it("clears the previous sessionStorage draft key when submitAndAddAnother switches orders", async () => {
+    const initialPricing: OrderChoices = {
+      orders: [{ id: 10, label: "Sey order, Dec 10, 2026", summary: "1 bag, $54", open: true }],
+      subscriptions: [],
+      sellers: ["Sey"],
+    };
+
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      data: makeBag({ name: "Drafted Bag", order_id: 10 }),
+    });
+    rawActions.options.list = vi.fn().mockResolvedValue({ data: makeOptions() });
+    rawActions.pricing.orderChoices = vi.fn().mockResolvedValue({ data: initialPricing });
+
+    sessionStorage.setItem("offroast:add-draft", JSON.stringify({ name: "Old draft" }));
+
+    render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: initialPricing,
+      },
+    });
+    const user = userEvent.setup();
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Drafted Bag");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    await user.click(screen.getByRole("button", { name: "Save & add another" }));
+
+    await vi.waitFor(() => {
+      expect(screen.getByLabelText("Order")).toHaveProperty("value", "order:10");
+    });
+
+    expect(sessionStorage.getItem("offroast:add-draft")).toBeNull();
+  });
+
+  it("displays action errors without navigating or resetting on submit and submitAndAddAnother", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      error: { message: "Could not save bag right now." },
+    });
+
+    render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Name"), "Broken Bag");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+    await vi.waitFor(() => {
+      expect(screen.getByText("Could not save bag right now.")).toBeTruthy();
+    });
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Broken Bag");
+
+    await user.click(screen.getByRole("button", { name: "Save & add another" }));
+    await vi.waitFor(() => {
+      expect(rawActions.bags.create).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText("Could not save bag right now.")).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Broken Bag");
   });
 });
