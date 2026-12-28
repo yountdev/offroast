@@ -148,6 +148,10 @@
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();
+      const typingInHistory =
+        screenData?.page.view === "History" &&
+        next.page.view === "History" &&
+        Boolean(document.activeElement?.matches("form[data-autosubmit] input[type='search']"));
       const swap = async () => {
         dispose();
         previewing = false;
@@ -158,19 +162,22 @@
         dispose = attach(next.page.view);
         const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
         if (hashTarget) hashTarget.scrollIntoView({ behavior: "auto" });
-        else if (scroll) window.scrollTo(0, 0);
+        else if (scroll && !typingInHistory) window.scrollTo(0, 0);
       };
-      const motion = scroll && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
+      const motion =
+        scroll && !typingInHistory && screenData && !previewing ? pageMotion(screenUrl(screenData), screenUrl(next)) : "none";
       if (motion === "none" || !document.startViewTransition) await swap();
       else await transition(motion === "sidebar", swap);
-      restoreScroll();
-      if (scroll) {
-        const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
-        const spendControl =
-          next.hash === "#spending" && hashTarget
-            ? hashTarget.querySelector<HTMLElement>("[data-spend-years] [aria-current], [data-spend-year]")
-            : null;
-        focusElement(spendControl ?? hashTarget ?? mainEl);
+      if (!typingInHistory) {
+        restoreScroll();
+        if (scroll) {
+          const hashTarget = next.hash ? document.getElementById(next.hash.slice(1)) : null;
+          const spendControl =
+            next.hash === "#spending" && hashTarget
+              ? hashTarget.querySelector<HTMLElement>("[data-spend-years] [aria-current], [data-spend-year]")
+              : null;
+          focusElement(spendControl ?? hashTarget ?? mainEl);
+        }
       }
       flushQueuedToast();
     } catch (e) {
@@ -282,7 +289,7 @@
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
   {#if error}<p role="alert">{error}</p>
   {:else if screenData}
-    {#key screenData.page}
+    {#key screenData.page.view === "History" ? "History" : screenData.page}
       {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
       {:else if page.view === "Board"}{const Board = $derived(mods.Board!.default)}<Board data={page.data} />
