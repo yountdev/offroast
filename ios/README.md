@@ -53,7 +53,5 @@ Parity with the website comes first. Account management, export, the full Stats 
 
 - Price tracking: New Order and Stats spending need [PR #332](https://github.com/yountdev/offroast/pull/332) merged and deployed.
 - Account: a second review before it ships. Sign Out Everywhere revokes devices one at a time.
-- Note editor: live formatting and list continuation.
+- Needs the paid Apple Developer Program: passkeys, push notifications and TestFlight.
 - Why a bag is Up Next is not shown, matching the website.
-- Search across tabs.
-- Tests for `SessionStore` and `BagStore`.
