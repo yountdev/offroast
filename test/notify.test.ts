@@ -224,6 +224,115 @@ describe("ActivitySmith operator alerts", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  test("notifyOperatorOnce releases cooldown when delivery fails without clearing a newer stamp", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const alert = { title: "Sign-ups paused", body: "75% reserve", sound: "bell" };
+      const failingFetcher = vi.fn(async () => new Response("nope", { status: 502 })) as unknown as typeof fetch;
+      expect(
+        await notifyOperatorOnce(
+          { ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db },
+          "signup_reserve",
+          alert,
+          T0,
+          failingFetcher,
+        ),
+      ).toBe(false);
+
+      const saved = await d1.db
+        .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'operator_alert:signup_reserve'")
+        .first<{ value: string }>();
+      expect(saved).toBeNull();
+
+      // Immediate retry succeeds once ActivitySmith recovers.
+      const okFetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+      expect(
+        await notifyOperatorOnce(
+          { ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db },
+          "signup_reserve",
+          alert,
+          T0 + 1_000,
+          okFetcher,
+        ),
+      ).toBe(true);
+      expect(okFetcher).toHaveBeenCalledTimes(1);
+
+      // Cleanup only deletes the matching stamp so a newer stamp written in flight is preserved.
+      const newerStamp = new Date(T0 + 8 * 3_600_000).toISOString();
+      const overwriteThenFail = vi.fn(async () => {
+        await d1.db
+          .prepare("UPDATE settings SET value = ? WHERE user_id = 0 AND key = 'operator_alert:signup_reserve'")
+          .bind(newerStamp)
+          .run();
+        return new Response("nope", { status: 502 });
+      }) as unknown as typeof fetch;
+      expect(
+        await notifyOperatorOnce(
+          { ACTIVITYSMITH_API_KEY: API_KEY, DB: d1.db },
+          "signup_reserve",
+          alert,
+          T0 + 7 * 3_600_000,
+          overwriteThenFail,
+        ),
+      ).toBe(false);
+      const preserved = await d1.db
+        .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'operator_alert:signup_reserve'")
+        .first<{ value: string }>();
+      expect(preserved?.value).toBe(newerStamp);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  test("notifyOperatorOnce skips delivery on D1 upsert error, and swallows cleanup D1 errors", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const alert = { title: "Sign-ups paused", body: "75% reserve" };
+      const brokenUpsertDb = {
+        prepare: () => ({
+          bind: () => ({
+            first: () => Promise.reject(new Error("D1 unavailable")),
+          }),
+        }),
+      } as unknown as D1Database;
+      const okFetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+      expect(
+        await notifyOperatorOnce(
+          { ACTIVITYSMITH_API_KEY: API_KEY, DB: brokenUpsertDb },
+          "signup_reserve",
+          alert,
+          T0,
+          okFetcher,
+        ),
+      ).toBe(false);
+      expect(okFetcher).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith("Operator alert cooldown failed", "D1 unavailable");
+
+      error.mockClear();
+      const brokenCleanupDb = {
+        prepare: (sql: string) => ({
+          bind: () =>
+            sql.startsWith("DELETE")
+              ? { run: () => Promise.reject(new Error("D1 delete failed")) }
+              : { first: () => Promise.resolve({ key: "operator_alert:signup_reserve" }) },
+        }),
+      } as unknown as D1Database;
+      const failingFetcher = vi.fn(async () => new Response("nope", { status: 502 })) as unknown as typeof fetch;
+      expect(
+        await notifyOperatorOnce(
+          { ACTIVITYSMITH_API_KEY: API_KEY, DB: brokenCleanupDb },
+          "signup_reserve",
+          alert,
+          T0,
+          failingFetcher,
+        ),
+      ).toBe(false);
+      expect(error).toHaveBeenCalledWith("Operator alert cooldown cleanup failed", "D1 delete failed");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   test("resolveUserForEmail marks created true only on the first signup redemption", async () => {
     await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
     const signup = { email: "fresh@example.com", purpose: "signup" as const, inviteHash: null };

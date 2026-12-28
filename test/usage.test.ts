@@ -132,6 +132,39 @@ it("tells the owner when usage can't be read", async () => {
   expect(notify).toHaveBeenCalledTimes(2);
 });
 
+it("retries a failed usage-check failure email an hour later", async () => {
+  const notify = vi.fn().mockRejectedValueOnce(new Error("mail down")).mockResolvedValue(undefined);
+  const fail = () =>
+    watchUsage(
+      local.db,
+      async () => {
+        throw new Error("HTTP 403");
+      },
+      notify,
+    );
+  await expect(fail()).rejects.toThrow("HTTP 403");
+  await expect(fail()).rejects.toThrow("HTTP 403");
+  // Third consecutive failure tries to email; mail failure leaves failures at 2 for an hourly retry.
+  await expect(fail()).rejects.toThrow("mail down");
+  expect(notify).toHaveBeenCalledTimes(1);
+  const savedAfterMailError = await local.db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'usage_watchdog'")
+    .first<string>("value");
+  expect(JSON.parse(savedAfterMailError!).failures).toBe(2);
+
+  // Next hourly run retries the failure email and then advances failures to 3.
+  await expect(fail()).rejects.toThrow("HTTP 403");
+  expect(notify).toHaveBeenCalledTimes(2);
+  const savedAfterRetry = await local.db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'usage_watchdog'")
+    .first<string>("value");
+  expect(JSON.parse(savedAfterRetry!).failures).toBe(3);
+
+  // Following hour does not re-email until 24 hours later.
+  await expect(fail()).rejects.toThrow("HTTP 403");
+  expect(notify).toHaveBeenCalledTimes(2);
+});
+
 it("runs on the cron the Worker is deployed with", () => {
   const cron = /USAGE_CRON = "([^"]+)"/.exec(readFileSync("workers/backup/index.ts", "utf8"))?.[1];
   expect(crons(backupConfig())).toEqual(["30 7 * * *", cron]);

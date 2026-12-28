@@ -162,7 +162,6 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
     usage = await read();
   } catch (error) {
     const failures = state.failures + 1;
-    await setting(db, STATE_KEY, JSON.stringify({ ...state, failures }));
     // Three hours in, then once a day.
     if (failures % 24 === 3) {
       await notify(
@@ -170,6 +169,8 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
         `The usage check has failed ${failures} times in a row, so you would not hear about it if Off Roast went over its Cloudflare plan.\n\nLast error: ${error instanceof Error ? error.message : "unknown error"}\n\nCheck the offroast-backup Worker's logs in Cloudflare.`,
       );
     }
+    // Last, so a failed email is sent again an hour later.
+    await setting(db, STATE_KEY, JSON.stringify({ ...state, failures }));
     throw error;
   }
 
