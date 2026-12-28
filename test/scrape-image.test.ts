@@ -1,7 +1,23 @@
-import { describe, expect, it } from "vitest";
-import { extractImageUrls, isSafePublicUrl } from "../src/lib/scrape-image";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readCapped } from "../src/lib/body";
+import { extractImageUrls, isSafePublicUrl, listProductImageUrls, storeBagImageFromUrl } from "../src/lib/scrape-image";
+
+function streamResponse(init: ResponseInit, chunk = new Uint8Array([1, 2, 3])) {
+  const onCancel = vi.fn();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(chunk);
+    },
+    cancel: onCancel,
+  });
+  return { res: new Response(stream, init), onCancel };
+}
 
 describe("scrape-image", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("extracts og:image, twitter:image, and JSON-LD product images in priority order", () => {
     const html = `
       <html><head>
@@ -39,5 +55,56 @@ describe("scrape-image", () => {
       "http://a:b@shop.com/",
     ])
       expect(isSafePublicUrl(url), url).toBeNull();
+  });
+
+  it("cancels response bodies on direct-image and non-OK early returns in listProductImageUrls and tryShopifyJsonImages", async () => {
+    const direct = streamResponse({ status: 200, headers: { "Content-Type": "image/jpeg" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => direct.res),
+    );
+    const directResult = await listProductImageUrls("https://roaster.example.com/photo.jpg");
+    expect(directResult).toEqual({ ok: true, urls: ["https://roaster.example.com/photo.jpg"] });
+    expect(direct.onCancel).toHaveBeenCalledTimes(1);
+
+    const pageErr = streamResponse({ status: 502, headers: { "Content-Type": "text/html" } });
+    const shopifyErr = streamResponse({ status: 404, headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return url.endsWith(".json") ? shopifyErr.res : pageErr.res;
+      }),
+    );
+    const errResult = await listProductImageUrls("https://roaster.example.com/products/ethiopia");
+    expect(errResult).toEqual({ ok: false, reason: "Product page returned HTTP 502." });
+    expect(pageErr.onCancel).toHaveBeenCalledTimes(1);
+    expect(shopifyErr.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels response body on non-OK early return in storeBagImageFromUrl", async () => {
+    const imgErr = streamResponse({ status: 403, headers: { "Content-Type": "text/plain" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => imgErr.res),
+    );
+    const res = await storeBagImageFromUrl(
+      {} as R2Bucket,
+      {} as D1Database,
+      1,
+      1,
+      "https://roaster.example.com/photo.jpg",
+    );
+    expect(res).toEqual({ ok: false, reason: "Image URL returned HTTP 403." });
+    expect(imgErr.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels response body when Content-Length exceeds cap in readCapped", async () => {
+    const oversized = streamResponse({
+      status: 200,
+      headers: { "Content-Type": "application/octet-stream", "Content-Length": "1024" },
+    });
+    expect(await readCapped(oversized.res, 128)).toBeNull();
+    expect(oversized.onCancel).toHaveBeenCalledTimes(1);
   });
 });

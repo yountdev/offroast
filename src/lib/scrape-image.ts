@@ -221,7 +221,17 @@ export function matchesImageType(bytes: ArrayBuffer, contentType: string): boole
   }
 }
 
-export type ScrapeResult = { ok: true; key: string } | { ok: false; reason: string };
+export type ScrapeResult =
+  | { ok: true; key: string }
+  | { ok: false; reason: string; kind?: "invalid" | "unsupported_media_type" | "storage_unavailable" };
+
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+function deleteR2Object(bucket: R2Bucket, key: string, context: string): Promise<void> {
+  return bucket.delete(key).catch((err) => {
+    console.error("R2 delete failed", context, key, errorMessage(err));
+  });
+}
 
 export interface BagImageGuard {
   productUrl: string | null;
@@ -251,9 +261,15 @@ export async function storeBagImageBytes(
   options?: StoreBagImageOptions,
 ): Promise<ScrapeResult> {
   const rawType = contentType.split(";")[0].trim().toLowerCase();
-  if (isHeif(original, rawType)) return { ok: false, reason: HEIF_REASON };
+  if (isHeif(original, rawType)) return { ok: false, kind: "unsupported_media_type", reason: HEIF_REASON };
   const ext = EXT_BY_TYPE[rawType];
-  if (!ext) return { ok: false, reason: `Unsupported image type (${rawType || "unknown"}).` };
+  if (!ext) {
+    return {
+      ok: false,
+      kind: "unsupported_media_type",
+      reason: `Unsupported image type (${rawType || "unknown"}).`,
+    };
+  }
   if (!original.byteLength || original.byteLength > MAX_IMAGE_BYTES) {
     return { ok: false, reason: "Image must be under 5 MB." };
   }
@@ -269,34 +285,57 @@ export async function storeBagImageBytes(
   try {
     await bucket.put(key, bytes, { httpMetadata: { contentType: rawType } });
   } catch (err) {
-    return { ok: false, reason: `R2 store failed (${err instanceof Error ? err.message : "storage error"}).` };
+    console.error("R2 store failed", key, errorMessage(err));
+    return {
+      ok: false,
+      kind: "storage_unavailable",
+      reason: "Photo storage is temporarily unavailable. Try again.",
+    };
   }
   // Other uploads may have used the remaining space since preflight.
-  const updated = await db
-    .prepare(
-      `UPDATE bags SET image_key = ?3, image_bytes = ?4, updated_at = datetime('now')
-        WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
-          AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
-    )
-    .bind(
-      userId,
-      bagId,
-      key,
-      bytes.byteLength,
-      guard ? guard.imageKey : (oldKey ?? null),
-      LIMITS.imageBytes,
-      ...(guard ? [guard.productUrl] : []),
-    )
-    .run();
+  let updated: D1Result;
+  try {
+    updated = await db
+      .prepare(
+        `UPDATE bags SET image_key = ?3, image_bytes = ?4, updated_at = datetime('now')
+          WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
+            AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
+      )
+      .bind(
+        userId,
+        bagId,
+        key,
+        bytes.byteLength,
+        guard ? guard.imageKey : (oldKey ?? null),
+        LIMITS.imageBytes,
+        ...(guard ? [guard.productUrl] : []),
+      )
+      .run();
+  } catch (err) {
+    // D1 may have committed before the response was lost. Trash also retains photos.
+    try {
+      const references = await db
+        .prepare(
+          `SELECT EXISTS(SELECT 1 FROM bags WHERE user_id = ?1 AND image_key = ?2
+                        UNION ALL SELECT 1 FROM deleted_bags WHERE user_id = ?1 AND image_key = ?2) AS n`,
+        )
+        .bind(userId, key)
+        .first<{ n: number }>();
+      if (references?.n === 0) await deleteR2Object(bucket, key, "rollback");
+    } catch {
+      // Preserve the upload and the original write error if verification fails.
+    }
+    throw err;
+  }
   if (!updated.meta.changes) {
-    await bucket.delete(key).catch(() => {});
+    await deleteR2Object(bucket, key, "rollback");
     return {
       ok: false,
       reason: guard ? "Bag changed while fetching photo." : "Bag or available photo storage changed. Try again.",
     };
   }
   if (oldKey && oldKey !== key) {
-    const cleanup = bucket.delete(oldKey).catch(() => {});
+    const cleanup = deleteR2Object(bucket, oldKey, "replace");
     if (options?.defer) options.defer(cleanup);
     else await cleanup;
   }
@@ -310,7 +349,10 @@ async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
       "User-Agent": USER_AGENT,
       Accept: "application/json",
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      await res.body?.cancel();
+      return [];
+    }
     const body = await readCapped(res, MAX_PAGE_BYTES);
     if (!body) return [];
     const data = JSON.parse(new TextDecoder().decode(body)) as {
@@ -365,12 +407,16 @@ export async function listProductImageUrls(
       "Accept-Language": "en-US,en;q=0.9",
     });
     const pageType = (pageRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (pageRes.ok && EXT_BY_TYPE[pageType]) return { ok: true, urls: [pageUrl.href] };
+    if (pageRes.ok && EXT_BY_TYPE[pageType]) {
+      await pageRes.body?.cancel();
+      return { ok: true, urls: [pageUrl.href] };
+    }
     if (pageRes.ok) {
       const body = await readCapped(pageRes, MAX_PAGE_BYTES);
       if (body) add(extractImageUrls(new TextDecoder().decode(body), finalUrl));
       else lastError = "That page is too big to read.";
     } else {
+      await pageRes.body?.cancel();
       lastError = `Product page returned HTTP ${pageRes.status}.`;
     }
   } catch (err) {
@@ -398,7 +444,10 @@ export async function storeBagImageFromUrl(
   let bytes: ArrayBuffer | null;
   try {
     ({ res: imgRes } = await fetchPublic(imageUrl, { "User-Agent": USER_AGENT, Accept: "image/*" }, IMAGE_TIMEOUT_MS));
-    if (!imgRes.ok) return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
+    if (!imgRes.ok) {
+      await imgRes.body?.cancel();
+      return { ok: false, reason: `Image URL returned HTTP ${imgRes.status}.` };
+    }
     bytes = await readCapped(imgRes, MAX_IMAGE_BYTES);
   } catch (err) {
     return { ok: false, reason: `Couldn't download image (${err instanceof Error ? err.message : "network error"}).` };
@@ -445,7 +494,7 @@ export async function removeBagImage(
     )
     .bind(userId, bagId)
     .run();
-  if (oldKey) await bucket.delete(oldKey).catch(() => {});
+  if (oldKey) await deleteR2Object(bucket, oldKey, "remove");
 }
 
 /** Reads a bag's stored image, clearing an image_key whose object is gone so the page stops asking for it. */

@@ -1,6 +1,9 @@
 /** The body, or null once it passes `max` bytes. */
 export async function readCapped(source: Request | Response, max: number): Promise<ArrayBuffer | null> {
-  if (Number(source.headers.get("content-length") ?? 0) > max) return null;
+  if (Number(source.headers.get("content-length") ?? 0) > max) {
+    await source.body?.cancel();
+    return null;
+  }
   if (!source.body) return new ArrayBuffer(0);
   const chunks: Uint8Array[] = [];
   let size = 0;
