@@ -8,6 +8,7 @@ import { mergeOption, undoMerge, updateOption } from "../src/lib/db/options";
 import { deleteBag, listDeletedBags, restoreBag } from "../src/lib/db/trash";
 import { bagCreate, mergeUndo } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
+import { backdateSyncRows } from "./helpers/timing";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
 const db = () => d1.db;
@@ -41,9 +42,8 @@ describe("tasting note order", () => {
 
   it("saves and syncs a change of order alone", async () => {
     const bag = await add(["Plum", "Apple", "Jasmine"]);
-    await new Promise((done) => setTimeout(done, 5));
+    await backdateSyncRows(db(), ["bags", "bag_tags", "tags"]);
     const { cursor } = await changesSince(db(), OWNER_ID, null);
-    await new Promise((done) => setTimeout(done, 5));
     await updateBagForAction(db(), OWNER_ID, { id: bag.id, tasting_notes: ["Jasmine", "Plum", "Apple"] }, TODAY);
     expect(await notes(bag.id)).toEqual(["Jasmine", "Plum", "Apple"]);
     const { changes, deleted } = await changesSince(db(), OWNER_ID, cursor);

@@ -23,6 +23,7 @@ import {
 import { isHeif } from "../src/lib/scrape-image";
 import { addDays } from "../src/shared/dates";
 import { bagCreate } from "../src/shared/schemas";
+import { createConcurrencyBarrier } from "./helpers/timing";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 
@@ -455,6 +456,81 @@ describe("sending rest reminders", () => {
     expect(await sent("2026-12-14T09:00:00-05:00")).toEqual(["aa Ready: Mine"]);
   });
 
+  it("skips rows with invalid or empty time zones without aborting reminders for valid users", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.batch([
+      db.prepare("DELETE FROM devices"),
+      db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'bad@example.com', X'02', 'Mars/Olympus_Mons', '', '')",
+      ),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (3, 'empty@example.com', X'03', '', '', '')",
+      ),
+    ]);
+    const now = new Date().toISOString();
+    for (const [userId, name, token] of [
+      [OWNER_ID, "Valid Lot", "aa"],
+      [2, "Bad Zone Lot", "bb"],
+      [3, "Empty Zone Lot", "cc"],
+    ] as const) {
+      await setRestEnabled(db, userId, true);
+      const { today: _t, ...input } = bagCreate.parse({
+        name,
+        roast_level: "light",
+        rest_days: 10,
+        roast_date: addDays(TODAY, -10),
+      });
+      await createBag(db, userId, input, TODAY);
+      const session = await createBearerSession(db, userId, "passkey", null);
+      await db
+        .prepare(
+          "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+        )
+        .bind(token.repeat(32), await sha256(session.token), now, now)
+        .run();
+    }
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sentTitles: string[] = [];
+    try {
+      const totals = await sendRestReminders(db, config, NINE_AM, (async (_url: string, init: RequestInit) => {
+        sentTitles.push(JSON.parse(init.body as string).aps.alert.title);
+        return new Response(null);
+      }) as unknown as typeof fetch);
+
+      expect(totals).toEqual({
+        devices: 1,
+        reminders: 1,
+        delivered: 1,
+        invalidTimeZones: 2,
+        failedUsers: 0,
+        failedDeliveries: 0,
+        unregisteredDevices: 0,
+        persistFailures: 0,
+      });
+      expect(sentTitles).toEqual(["Ready: Valid Lot"]);
+      const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "error",
+            event: "invalid_time_zone_for_rest_reminders",
+            timeZone: "Mars/Olympus_Mons",
+          }),
+          expect.objectContaining({
+            level: "error",
+            event: "invalid_time_zone_for_rest_reminders",
+            timeZone: "",
+          }),
+        ]),
+      );
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
   it("filters loadCollection('active') to sealed and open bags and skips duplicate getSettings in reminders", async () => {
     const db = d1.db;
     await d1.reset();
@@ -606,6 +682,7 @@ describe("sending rest reminders", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
+      const barrier = createConcurrencyBarrier(2);
       const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
         const token = url.slice(url.lastIndexOf("/") + 1);
         callsByToken.set(token, (callsByToken.get(token) ?? 0) + 1);
@@ -613,11 +690,16 @@ describe("sending rest reminders", () => {
         maxInFlight = Math.max(maxInFlight, inFlight);
         try {
           if (token === stalledToken) {
-            return await new Promise<Response>((_resolve, reject) => {
-              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
-            });
+            barrier.enter();
+            try {
+              return await new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+              });
+            } finally {
+              barrier.leave();
+            }
           }
-          await new Promise((r) => setTimeout(r, 20));
+          await barrier.wait();
           if (deadTokens.has(token)) return Response.json({ reason: "Unregistered" }, { status: 410 });
           return new Response(null, { status: 200 });
         } finally {
@@ -1059,20 +1141,22 @@ describe("sending rest reminders", () => {
     }
     await db.batch(setupStmts);
 
-    const simulatedLatencyMs = 50;
-
-    const measure = async (run: (trackedDb: D1Database, fetcher: typeof fetch) => Promise<unknown>) => {
+    const measure = async (
+      run: (trackedDb: D1Database, fetcher: typeof fetch) => Promise<unknown>,
+      targetInFlight: number,
+    ) => {
       let prepareCount = 0;
       let bagRowsRead = 0;
       let inFlight = 0;
       let maxInFlight = 0;
       const bagStmtSet = new WeakSet<D1PreparedStatement>();
+      const barrier = createConcurrencyBarrier(targetInFlight);
 
-      const delayedFetcher = (async () => {
+      const gatedFetcher = (async () => {
         inFlight++;
         maxInFlight = Math.max(maxInFlight, inFlight);
         try {
-          await new Promise((r) => setTimeout(r, simulatedLatencyMs));
+          await barrier.wait();
           return new Response(null, { status: 200 });
         } finally {
           inFlight--;
@@ -1116,10 +1200,8 @@ describe("sending rest reminders", () => {
         },
       });
 
-      const start = performance.now();
-      await run(trackedDb, delayedFetcher);
-      const elapsedMs = performance.now() - start;
-      return { elapsedMs, prepareCount, bagRowsRead, maxInFlight };
+      await run(trackedDb, gatedFetcher);
+      return { prepareCount, bagRowsRead, maxInFlight };
     };
 
     // Serial baseline: mirrors the previous serial user + device loops, listBags({}, today), and separate getSettings().
@@ -1159,12 +1241,12 @@ describe("sending rest reminders", () => {
           ),
         );
       }
-    });
+    }, 1);
 
     await db.prepare("DELETE FROM notifications_sent").run();
     resetProviderTokenCache();
 
-    const concurrent = await measure((tdb, fetcher) => sendRestReminders(tdb, config, NINE_AM, fetcher));
+    const concurrent = await measure((tdb, fetcher) => sendRestReminders(tdb, config, NINE_AM, fetcher), 5);
 
     expect(concurrent.bagRowsRead).toBe(userCount);
     expect(serial.bagRowsRead).toBe(userCount * 7);
@@ -1172,7 +1254,6 @@ describe("sending rest reminders", () => {
     expect(serial.maxInFlight).toBe(1);
     expect(concurrent.maxInFlight).toBeGreaterThan(1);
     expect(concurrent.maxInFlight).toBeLessThanOrEqual(5);
-    expect(concurrent.elapsedMs).toBeLessThan(serial.elapsedMs * 0.75);
   }, 15_000);
 });
 

@@ -15,6 +15,7 @@ import { registerConfirm, withRecentSignIn } from "../../src/lib/confirm-identit
 import type { Bag } from "../../src/lib/db/bags";
 import { dismissToasts, initToastHost, showToast } from "../../src/lib/toast";
 import { actions as rawActions } from "../helpers/astro-actions";
+import { flushMicrotasks } from "../helpers/timing";
 import "../../src/scripts/bag-actions";
 
 function makeBag(overrides: Partial<Bag> = {}): Bag {
@@ -522,7 +523,7 @@ describe("toast Undo click handler", () => {
         const toasts = [...document.querySelectorAll("[data-toast]")];
         expect(toasts.some((el) => el.textContent?.includes(NETWORK_ERROR))).toBe(true);
       });
-      await new Promise((r) => setTimeout(r, 20));
+      await flushMicrotasks();
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       process.off("unhandledRejection", unhandled);

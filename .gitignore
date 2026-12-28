@@ -1,5 +1,7 @@
 node_modules/
 dist/
+coverage/
+.vitest-reports/
 .astro/
 .dev.vars*
 !.dev.vars.example
@@ -22,3 +24,5 @@ sitespeed-result/
 
 .cloudflare/
 .wrangler/
+test-results/
+playwright-report/

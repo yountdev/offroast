@@ -203,7 +203,7 @@ describe("bags", () => {
   });
 
   it("uses covering index bags_user_dated_id without temp B-tree sort for global lastRoastDate", async () => {
-    const isolated = await localD1();
+    const isolated = await localD1({ isolated: true });
     try {
       const idb = isolated.db;
       const datedCount = 60;

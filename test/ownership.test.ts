@@ -32,6 +32,10 @@ const OTHER_ID = 2;
 let d1: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => {
   d1 = await localD1();
+});
+afterAll(() => d1.dispose());
+beforeEach(async () => {
+  await d1.reset();
   await d1.db
     .prepare(
       "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?, 'b@example.com', X'02', '', '')",
@@ -39,8 +43,6 @@ beforeAll(async () => {
     .bind(OTHER_ID)
     .run();
 });
-afterAll(() => d1.dispose());
-beforeEach(() => d1.reset());
 
 const input = (over: Record<string, unknown>) => {
   const { today: _, ...bag } = bagCreate.parse({ name: "Chelbesa", ...over });
