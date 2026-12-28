@@ -6,12 +6,14 @@ import AppHeader from "../components/nav/AppHeader.svelte";
 import SkipLink from "../components/nav/SkipLink.astro";
 import TabBar from "../components/nav/TabBar.svelte";
 import { MAIN_CLASS } from "../components/nav/links";
+import { buildDemoStructuredData } from "../lib/structured-data";
 
 // Served as a static file. Previews bake their PR number in at build time.
 export const prerender = true;
 const preview = __DEMO_PREVIEW__;
+const structuredData = buildDemoStructuredData(Astro.site ?? Astro.url);
 ---
-<Base demo counted title={preview ? `PR #${preview.pr}` : "Demo"}>
+<Base demo counted title={preview ? `PR #${preview.pr}` : "Demo"} {structuredData}>
   <link slot="head" rel="preload" href={wasm} as="fetch" crossorigin />
   <SkipLink id="demo-skip" />
   <DemoBanner {preview} />

@@ -5,6 +5,7 @@ import "../styles/global.css";
 
 import { FAVICON } from "../shared/brand";
 import { JS_FLAG } from "../shared/csp.mjs";
+import { serializeStructuredData, type StructuredDataGraph } from "../lib/structured-data";
 import PreviewBanner from "../components/nav/PreviewBanner.astro";
 
 interface Props {
@@ -17,9 +18,11 @@ interface Props {
   description?: string;
   /** Path of a Markdown copy of this page. */
   markdown?: string;
+  /** Schema.org JSON-LD graph for indexable public pages. */
+  structuredData?: StructuredDataGraph;
 }
 
-const { title, page = "app", counted = false, description: summary, markdown } = Astro.props;
+const { title, page = "app", counted = false, description: summary, markdown, structuredData } = Astro.props;
 const landing = page === "landing";
 const publicBrand = page !== "app";
 const brand = "Off Roast";
@@ -28,6 +31,9 @@ const description = "Compare how long your coffees have rested, pause the count 
 const site = Astro.site ?? Astro.url;
 const listed = !!summary && !__DEMO_PREVIEW__;
 const path = Astro.url.pathname.replace(/\/+$/, "");
+const noindex = Boolean(__DEMO_PREVIEW__) || (!landing && !listed && !Astro.props.demo);
+const indexable = !noindex && (landing || Boolean(Astro.props.demo) || page === "public");
+const structuredDataJson = structuredData && indexable ? serializeStructuredData(structuredData) : null;
 ---
 
 <!doctype html>
@@ -59,7 +65,8 @@ const path = Astro.url.pathname.replace(/\/+$/, "");
       </>
     ) : null}
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
-    {(__DEMO_PREVIEW__ || (!landing && !listed && !Astro.props.demo)) && <meta name="robots" content="noindex, nofollow" />}
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {structuredDataJson && <script is:inline type="application/ld+json" set:html={structuredDataJson} />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
     <link rel="icon" href={FAVICON} type="image/svg+xml" />
