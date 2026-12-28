@@ -251,3 +251,14 @@ nonisolated enum AddBagState: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+extension BagEdit {
+    /// The size on the most bags, ties going to the newest, as the website ranks its presets.
+    nonisolated static func usualWeight(in bags: [Bag]) -> Int? {
+        Dictionary(grouping: bags, by: \.amountG)
+            .filter { $0.value.count >= 2 }
+            .max { a, b in
+                (a.value.count, a.value.map(\.id).max() ?? 0) < (b.value.count, b.value.map(\.id).max() ?? 0)
+            }?.key
+    }
+}

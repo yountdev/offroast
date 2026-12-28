@@ -9,6 +9,19 @@ struct BagTests {
         return try APIClient.decoder.decode(Bag.self, from: Data(contentsOf: url))
     }
 
+    @Test func usualWeightIsTheMostCommonRepeatedSize() throws {
+        func bag(_ id: Int, _ grams: Int) throws -> Bag {
+            let url = try #require(Bundle(for: BundleToken.self).url(forResource: "bag", withExtension: "json"))
+            var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            object["id"] = id
+            object["amount_g"] = grams
+            return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+        }
+        #expect(BagEdit.usualWeight(in: [try bag(1, 200), try bag(2, 340)]) == nil)
+        #expect(BagEdit.usualWeight(in: [try bag(1, 200), try bag(2, 200), try bag(3, 250)]) == 200)
+        #expect(BagEdit.usualWeight(in: [try bag(1, 200), try bag(2, 200), try bag(3, 250), try bag(4, 250)]) == 250)
+    }
+
     @Test func decodesAServerBag() throws {
         let bag = try fixture()
         #expect(bag.id == 1)

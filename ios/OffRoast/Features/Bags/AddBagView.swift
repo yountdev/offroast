@@ -123,8 +123,12 @@ struct AddBagView: View {
             .interactiveDismissDisabled(isSaving || hasEdits)
             .sensoryFeedback(.success, trigger: added.count)
             .task { await loadNames() }
-            // A bag from the same order was usually roasted with the others.
             .onAppear {
+                if added.isEmpty, edit == blank, let grams = BagEdit.usualWeight(in: store.bags) {
+                    edit.amountG = grams
+                    blank = edit
+                }
+                // A bag from the same order was usually roasted with the others.
                 guard let orderID, edit == blank, let last = store.bags.filter({ $0.orderId == orderID }).max(by: { $0.id < $1.id }) else { return }
                 edit.roastDate = last.roastDate.flatMap(LocalDate.parse)
                 blank = edit
