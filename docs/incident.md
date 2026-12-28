@@ -6,7 +6,7 @@ Steps for containing a security incident or data exposure on Off Roast. Keep acc
 
 Maintenance mode shows a plain maintenance page and stops scheduled jobs (including backups, purges and reminders) so a bad state is never dumped over good backups.
 
-- **Fastest (works even if deploys or D1 are broken):** in the Cloudflare dashboard, open both **Workers & Pages > offroast** and **offroast-backup > Settings > Variables and Secrets**, set `MAINTENANCE` to `1`, and deploy.
+- **Fastest (works even if deploys or D1 are broken):** in the Cloudflare dashboard, open both **Workers & Pages > offroast** and **offroast-backup > Settings > Variables and Secrets**, set `MAINTENANCE` to `1`, and deploy. Then merge the same change in git. The next Deploy run probably needs `-f force=true`, because the dashboard was used.
 - **Via git:** set `MAINTENANCE: text("1")` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`, merge, then run `gh workflow run deploy.yml --ref main` and approve the deploy.
 
 ## 2. Sign everyone out
@@ -71,7 +71,7 @@ Check these read-only logs before they roll off:
 
 ## Roll back a bad deploy
 
-Use this when a deploy breaks the site but no data was exposed. It brings back the previous code only. Migrations stay applied, so first check that the old code works with any the bad deploy ran (its summary has the D1 bookmark from before them).
+Use this when a deploy breaks the site but no data was exposed. It brings back that version's code, variables and secrets. Migrations stay applied, so first check that the old code works with any the bad deploy ran (its summary has the D1 bookmark from before them).
 
 1. Find the version that was live before. The newest deployment is first:
 
@@ -86,6 +86,7 @@ Use this when a deploy breaks the site but no data was exposed. It brings back t
    ```
 
 3. Do the same for `offroast-backup` if its code changed too.
-4. Revert the bad pull request, merge, then run the Deploy workflow. If it stops because the Worker was changed outside CI, check that the rollback is the only difference and run it again with `-f force=true`.
+4. Check `MAINTENANCE` and any secret rotated since that version, and set them again if they went back to old values.
+5. Revert the bad pull request, merge, then run the Deploy workflow. If it stops because the Worker was changed outside CI, check that the rollback is the only difference and run it again with `-f force=true`.
 
 If a migration damaged data, turn on maintenance mode and follow [docs/restore.md](restore.md) instead.

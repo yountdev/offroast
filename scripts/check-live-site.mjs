@@ -3,7 +3,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { CLIENT_DIR } from "../src/integrations/build-output.mjs";
 
-const PAGES = ["/", "/login", "/signup", "/help", "/changelog", "/demo"];
+const PAGES = ["/", "/login", "/signup", "/help", "/changelog"];
+/** Prerendered, so it loads even in maintenance. */
+const STATIC_PAGE = "/demo";
 const API = "/api/v1/bags";
 
 /**
@@ -28,11 +30,12 @@ export async function siteProblems({ origin, maintenance, inBuild, get = fetch }
   const problems = [];
   /** @type {Set<string>} */
   const assets = new Set();
-  const pages = await Promise.all(PAGES.map((path) => check(path, maintenance ? 503 : 200)));
+  const paths = maintenance ? PAGES : [...PAGES, STATIC_PAGE];
+  const pages = await Promise.all(paths.map((path) => check(path, maintenance ? 503 : 200)));
   for (const [i, { body, problem }] of pages.entries()) {
     if (problem) problems.push(problem);
     else if (!body?.includes(maintenance ? "Down for maintenance" : "Off Roast"))
-      problems.push(`${PAGES[i]} has the wrong content`);
+      problems.push(`${paths[i]} has the wrong content`);
     if (maintenance) continue;
     for (const [asset] of body?.matchAll(/\/_astro\/[\w.@~-]+\.(?:js|css)\b/g) ?? []) assets.add(asset);
   }

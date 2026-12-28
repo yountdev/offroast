@@ -39,7 +39,11 @@ test("reports pages from another build and pages that never answer", async () =>
 });
 
 test("expects the maintenance page only when the build turns maintenance on", async () => {
-  const down = (async () => new Response("Down for maintenance", { status: 503 })) as typeof fetch;
+  // The demo is prerendered, so Cloudflare serves it without running the Worker.
+  const down = (async (input: URL) =>
+    input.pathname === "/demo"
+      ? new Response(PAGE)
+      : new Response("Down for maintenance", { status: 503 })) as unknown as typeof fetch;
   expect(await siteProblems({ ...options, maintenance: true, get: down })).toEqual([]);
   expect(await siteProblems({ ...options, get: down })).toContain("/ returned 503, not 200");
   expect(await siteProblems({ ...options, maintenance: true, get: site() })).toContain("/ returned 200, not 503");

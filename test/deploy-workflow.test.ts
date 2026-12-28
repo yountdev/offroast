@@ -73,7 +73,9 @@ describe("deploy workflow", () => {
   it("only starts by hand, waits for approval and leaves checks on main to CI", async () => {
     const triggers = workflow.match(/^on:\n([\s\S]*?)^\S/m)?.[1] ?? "";
     expect(triggers.match(/^ {2}\w+(?=:)/gm)).toEqual(["  workflow_dispatch"]);
-    expect(workflow).toContain("environment: production");
+    const deploy = workflow.slice(workflow.indexOf("\n  deploy:\n"));
+    for (const line of ["needs: ci", "if: github.ref == 'refs/heads/main'", "environment: production"])
+      expect(deploy.split("\n")).toContain(`    ${line}`);
     const ci = await readFile(".github/workflows/ci.yml", "utf8");
     expect(ci).toContain("  push:\n    branches: [main]\n");
   });
@@ -85,6 +87,7 @@ describe("deploy workflow", () => {
       "node scripts/check-live-build.mjs",
       "run: npm run build --prefix workers/backup",
       "name: Check the D1 database",
+      "name: Check that one version of each Worker is live",
       "name: Upload both Workers",
       "npx cf workers versions create --prebuilt",
       "cd workers/backup && npx cf workers versions create --prebuilt",
@@ -109,6 +112,17 @@ describe("deploy workflow", () => {
     expect(prebuiltDeploys).toHaveLength(2);
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).not.toContain("continue-on-error: true");
+  });
+
+  it("stops on conflicts before migrations unless forced", () => {
+    const step = (name: string) => workflow.split(/^ {6}(?=- |# )/m).find((s) => s.startsWith(`- name: ${name}\n`));
+    const unlessForced = "\n        if: ${" + "{ !inputs.force }}\n";
+    expect(step("Check that one version of each Worker is live")).toContain(unlessForced);
+    const upload = step("Upload both Workers");
+    expect(upload).toContain(unlessForced);
+    expect(upload?.split("        run: |\n")[1]).toBe(
+      "          npx cf workers versions create --prebuilt\n          cd workers/backup && npx cf workers versions create --prebuilt\n",
+    );
   });
 
   it("gives Cloudflare tokens only to the steps that call Cloudflare", async () => {

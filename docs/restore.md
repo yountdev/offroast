@@ -34,8 +34,8 @@ Leave public access off on both. Check them with `cf r2 buckets lifecycle get NA
 prefixes exactly as they are:** the bag photos share `offroast-backups`, and a rule without one would delete them. Put the new account's
 ID in `accountId` in both Worker configs, in `ACCOUNT_ID` in `workers/backup/cloudflare.config.ts` and in the deploy workflow.
 
-Then merge `MAINTENANCE` as `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`. Merging doesn't deploy. Run the
-first deploy with `gh workflow run deploy.yml --ref main -f force=true`, since there are no Workers to compare with yet. It starts the site in maintenance. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
+Then merge `MAINTENANCE` as `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`. Don't deploy yet, since there's
+no database. Set up the exports folder below, run the check at the start of step 3, then follow the steps from
 "From a dump", along with "From the off-site copy".
 
 ## Restore the whole database
@@ -75,7 +75,7 @@ maintenance page, and the scheduled jobs in both Workers stop. That includes the
 
 **If the database can't be read, or you're in a hurry,** change the variable on both Workers in the Cloudflare dashboard first. A deploy reads the
 database before it updates the Workers, so with the database down it fails and the site stays up. Merge the change to both files anyway:
-the next deploy that works goes back to what the files say.
+the next deploy that works goes back to what the files say. After a dashboard change, that deploy probably needs `-f force=true`.
 
 Before going on, check that the site shows the maintenance page and that no backup is still running. One that started
 earlier may not see the change, and a dump can't be replaced once it's saved:
@@ -152,6 +152,7 @@ gh workflow run Deploy --ref main
    In `workers/backup/cloudflare.config.ts`, update both `DB` fields (`name` and `id`) and the `DATABASE_ID` text binding.
    Update `D1_DATABASE_ID` in `.github/workflows/deploy.yml` and the local `predev` ID in `package.json` to match.
    Keep `--local` in `predev`. Leave both Workers in maintenance. Merge and deploy to apply any missing migrations.
+   In a new account, deploy with `gh workflow run deploy.yml --ref main -f force=true`, since there are no Workers to compare with yet.
 
 ### 4. Work out the cleanup
 
@@ -321,7 +322,7 @@ you delete it.
    cf d1 query "$RESTORED_ID" --sql "SELECT state, count(*) FROM bags GROUP BY state"
    ```
 
-7. Once the counts match, set `MAINTENANCE` to `"0"` in both Worker configs as in [Reopen](#6-reopen). Merge and deploy the changes from step 4. Verify that the deploy summary shows the restored database ID and the sign-in page loads.
+7. Once the counts match, set `MAINTENANCE` to `"0"` in both Worker configs as in [Reopen](#6-reopen). Merge and deploy the changes from step 4, with `-f force=true` in a new account. Verify that the deploy summary shows the restored database ID and the sign-in page loads.
 
 8. Sign in with the email link and add your passkey again in Settings.
 

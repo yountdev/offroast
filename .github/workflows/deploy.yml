@@ -42,6 +42,14 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Stop an old run from being run again
+        if: github.run_attempt > 1
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved on, so this would deploy an old commit. Start a new Deploy run instead."
+            exit 1
+          fi
       - run: npm ci
       - run: npm ci --prefix workers/backup
       - name: Configure production domain and email
@@ -110,7 +118,20 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
           '
-      # Uploads without going live. It stops here if a Worker was changed outside CI, before any migration runs.
+      # `cf deploy` refuses to replace a gradual rollout, and the upload below doesn't check for one.
+      - name: Check that one version of each Worker is live
+        if: ${{ !inputs.force }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.OFFROAST_CLOUDFLARE_API_TOKEN }}
+        run: |
+          for worker in offroast offroast-backup; do
+            npx cf workers deployments list --worker "$worker" > deployments.json
+            if ! jq -e '(if type == "array" then . else .deployments end)[0].versions | length == 1' deployments.json > /dev/null; then
+              echo "::error::Couldn't confirm that $worker has one live version. Finish or undo any gradual rollout first."
+              exit 1
+            fi
+          done
+      # Uploads without going live. It stops here if a Worker's settings were changed outside CI, before any migration runs.
       - name: Upload both Workers
         if: ${{ !inputs.force }}
         env:
