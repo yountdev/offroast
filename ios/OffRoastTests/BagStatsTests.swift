@@ -33,18 +33,6 @@ struct BagStatsTests {
         #expect(stats.daysToFinish?.count == 2)
     }
 
-    @Test func mergesSpellingsAndNamesSharedRegions() throws {
-        let kenya: [String: Any] = ["id": 2, "name": "Kenya"]
-        let stats = BagStats(bags: [
-            try bag(1, ["region": "huila"]),
-            try bag(2, ["region": "Huila"]),
-            try bag(3, ["region": "Huila", "origin": kenya]),
-        ])
-        #expect(stats.regions.map(\.label) == ["Huila, Ethiopia", "Huila, Kenya"])
-        #expect(stats.regions.map(\.bags) == [2, 1])
-        #expect(stats.regions.first?.filter == .region("Huila", origin: 1))
-    }
-
     @Test func groupsNotesByFamilyInTheWebsiteOrder() throws {
         let notes: [[String: Any]] = [
             ["id": 1, "name": "Bergamot", "family": "yellow"],
@@ -61,9 +49,7 @@ struct BagStatsTests {
     }
 
     @Test func filtersMatchTheirBags() throws {
-        let bag = try bag(1, ["region": "Bench Maji"])
-        #expect(BagFilter.region("bench maji", origin: nil).matches(bag))
-        #expect(!BagFilter.region("Bench Maji", origin: 9).matches(bag))
+        let bag = try bag(1)
         #expect(BagFilter.family(.pink).matches(bag))
         #expect(BagFilter.processing(1).matches(bag))
         #expect(!BagFilter.note(99).matches(bag))

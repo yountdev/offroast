@@ -62,8 +62,6 @@ nonisolated struct BagStats: Equatable, Sendable {
     /// Bags with any process, since one bag can count under two.
     let processingBagCount: Int
     let varieties: [Item]
-    let regions: [Item]
-    let producers: [Item]
     /// In the website's order, leaving out families with no bags.
     let families: [Family]
     let unassignedNotes: [Note]
@@ -99,16 +97,6 @@ nonisolated struct BagStats: Equatable, Sendable {
         processingBagCount = bags.count { !$0.processing.isEmpty }
         varieties = Self.counted(bags.flatMap(\.varietals).map { NamedRef(id: $0.id, name: $0.name) }).map { Item(label: $0.name, bags: $0.bags, filter: .varietal($0.id)) }
 
-        let places = bags.compactMap { bag in bag.region.map { Spelling(name: $0, origin: bag.origin) } }.filter { !$0.name.isEmpty }
-        let merged = Self.merged(places)
-        regions = merged.map { region in
-            let shared = merged.contains { $0.spelling != region.spelling && $0.spelling.name.lowercased() == region.spelling.name.lowercased() }
-            let label = shared ? [region.spelling.name, region.spelling.origin?.name].compactMap(\.self).joined(separator: ", ") : region.spelling.name
-            return Item(label: label, bags: region.bags, filter: .region(region.spelling.name, origin: region.spelling.origin?.id))
-        }
-        producers = Self.merged(bags.compactMap(\.producer).filter { !$0.isEmpty }.map { Spelling(name: $0, origin: nil) })
-            .map { Item(label: $0.spelling.name, bags: $0.bags, filter: .producer($0.spelling.name)) }
-
         var notesByFamily: [NoteFamily?: [NamedRef]] = [:]
         var bagsByFamily: [NoteFamily: Set<Int>] = [:]
         for bag in bags {
@@ -131,28 +119,6 @@ nonisolated struct BagStats: Equatable, Sendable {
             .map { id, group in (id, group[0].name, group.count) }
             .sorted { $0.2 != $1.2 ? $0.2 > $1.2 : $0.1.lowercased() < $1.1.lowercased() }
     }
-
-    private struct Spelling: Hashable {
-        let name: String
-        let origin: NamedRef?
-    }
-
-    /// Regions and producers are free text: spellings that differ only by case count together under the most
-    /// common one, the capitalized one on a tie.
-    private static func merged(_ values: [Spelling]) -> [(spelling: Spelling, bags: Int)] {
-        let exact = values.reduce(into: [Spelling: Int]()) { $0[$1, default: 0] += 1 }
-        let groups = Dictionary(grouping: exact) { Spelling(name: $0.key.name.lowercased(), origin: $0.key.origin) }
-        return groups.values.map { group in
-            let ordered = group.sorted { $0.key.name < $1.key.name }
-            let best = ordered.dropFirst().reduce(ordered[0]) { $1.value > $0.value ? $1 : $0 }
-            return (best.key, group.reduce(0) { $0 + $1.value })
-        }
-        .sorted {
-            if $0.bags != $1.bags { return $0.bags > $1.bags }
-            let order = $0.spelling.name.localizedStandardCompare($1.spelling.name)
-            return order != .orderedSame ? order == .orderedAscending : $0.spelling.name < $1.spelling.name
-        }
-    }
 }
 
 /// The bags behind one figure on the Stats tab, as the website's filtered list of all bags.
@@ -163,8 +129,6 @@ nonisolated enum BagFilter: Hashable, Sendable {
     case origin(Int)
     case processing(Int)
     case varietal(Int)
-    case region(String, origin: Int?)
-    case producer(String)
     case family(NoteFamily)
     case note(Int)
 
@@ -176,9 +140,6 @@ nonisolated enum BagFilter: Hashable, Sendable {
         case .origin(let id): bag.origin?.id == id
         case .processing(let id): bag.processing.contains { $0.id == id }
         case .varietal(let id): bag.varietals.contains { $0.id == id }
-        case .region(let name, let origin):
-            bag.region?.lowercased() == name.lowercased() && (origin == nil || bag.origin?.id == origin)
-        case .producer(let name): bag.producer?.lowercased() == name.lowercased()
         case .family(let family): bag.tastingNotes.contains { $0.family == family.rawValue }
         case .note(let id): bag.tastingNotes.contains { $0.id == id }
         }

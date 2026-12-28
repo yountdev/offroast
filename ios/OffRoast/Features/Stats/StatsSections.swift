@@ -15,9 +15,9 @@ struct StatsSections: View {
     @AppStorage("statsBars.origins") private var originBars = false
     @AppStorage("statsBars.processes") private var processBars = false
     @State private var expanded: Set<String> = []
+    @ScaledMetric(relativeTo: .subheadline) private var nameColumn = 124.0
 
     private static let limit = 8
-    private static let noteLimit = 12
     private static let states: [BagState] = [.sealed, .open, .frozen, .empty]
 
     var body: some View {
@@ -35,8 +35,14 @@ struct StatsSections: View {
     @ViewBuilder private var opening: some View {
         if stats.restAtOpening != nil || stats.daysToFinish != nil {
             Section(titled: "Opening and Finishing") {
-                if let rest = stats.restAtOpening { spread("Rest at Opening", rest) }
-                if let finish = stats.daysToFinish { spread("Days to Finish", finish) }
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                layout {
+                    if let rest = stats.restAtOpening { spread("Rest at Opening", rest) }
+                    if let finish = stats.daysToFinish { spread("Days to Finish", finish) }
+                }
+                .padding(.vertical, 4)
             }
         }
     }
@@ -48,10 +54,11 @@ struct StatsSections: View {
                 .foregroundStyle(Color.inkMuted)
             Text(BagStatus.days(spread.median))
                 .brandFont(.title2, weight: .bold, monospacedDigits: true)
-            Text("Median across \(spread.count) bags, average \(BagStatus.days(spread.average))")
+            Text("Average \(BagStatus.days(spread.average)), \(Self.bagCount(spread.count))")
                 .brandFont(.footnote)
                 .foregroundStyle(Color.inkMuted)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
@@ -152,16 +159,9 @@ struct StatsSections: View {
     private func roasterRow(_ roaster: BagStats.Roaster, max: Int) -> some View {
         let present = Self.states.filter { roaster.counts[$0, default: 0] > 0 }
         let breakdown = present.map { "\(roaster.counts[$0, default: 0]) \($0.title.lowercased())" }.joined(separator: ", ")
-        return VStack(alignment: .leading, spacing: 5) {
-            valueLine(roaster.name, value: roaster.total.formatted())
-            StatsBar(parts: present.map { (roaster.counts[$0, default: 0], $0.color) }, max: max, height: 10)
-            Text(breakdown)
-                .brandFont(.footnote)
-                .foregroundStyle(Color.inkMuted)
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(roaster.name): \(Self.bagCount(roaster.total)) (\(breakdown))")
+        return barLine(roaster.name, count: roaster.total, parts: present.map { (roaster.counts[$0, default: 0], $0.color) }, max: max)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(roaster.name): \(Self.bagCount(roaster.total)) (\(breakdown))")
     }
 
     @ViewBuilder private var coffees: some View {
@@ -172,8 +172,6 @@ struct StatsSections: View {
             "Processes", items: stats.processes, one: "process", many: "processes", showsBars: $processBars,
             bagTotal: stats.processingBagCount, note: "A bag with two processes counts in both.")
         rankedSection("Varieties", items: stats.varieties, one: "variety", many: "varieties")
-        if !stats.regions.isEmpty { rankedSection("Regions", items: stats.regions, one: "region", many: "regions") }
-        if !stats.producers.isEmpty { rankedSection("Producers", items: stats.producers, one: "producer", many: "producers") }
     }
 
     /// A list of names with their bags, the top ones first. With `showsBars` it can also be a donut of the top five.
@@ -246,68 +244,73 @@ struct StatsSections: View {
     }
 
     @ViewBuilder private var flavors: some View {
-        if !stats.families.isEmpty {
+        if stats.noteCount > 0 {
             let max = stats.families.map(\.bags).max() ?? 1
             Section {
                 ForEach(stats.families) { family in
                     let name = String(localized: family.family.title)
-                    link(.family(family.family), title: name) {
-                        barRow(name, count: family.bags, max: max, color: family.family.barColor)
+                    let key = family.family.rawValue
+                    familyRow(name, key: key) {
+                        barLine(name, count: family.bags, parts: [(family.bags, family.family.barColor)], max: max)
                     }
                     .id(family.id == stats.families.first?.id ? AnyHashable(Anchor.flavors) : AnyHashable(family.id))
-                }
-            } header: {
-                SectionTitle(title: "Flavor Families")
-            } footer: {
-                SectionNote("Bags with at least one note in each family.")
-            }
-        }
-        if stats.noteCount > 0 {
-            Section {
-                ForEach(stats.families) { family in
-                    noteGroup(Text(family.family.title), key: family.family.rawValue, notes: family.notes, family: family.family)
+                    if expanded.contains(key) {
+                        noteCloud(family.notes, family: family.family) {
+                            Button("Show Bags") { route = .bags(.family(family.family), title: name) }
+                        }
+                    }
                 }
                 if !stats.unassignedNotes.isEmpty {
-                    noteGroup(Text("Unassigned"), key: "unassigned", notes: stats.unassignedNotes, family: nil)
-                        .id(stats.families.isEmpty ? AnyHashable(Anchor.flavors) : AnyHashable("unassigned"))
+                    familyRow(String(localized: "Unassigned"), key: "unassigned") {
+                        Text("Unassigned")
+                            .brandFont(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .id(stats.families.isEmpty ? AnyHashable(Anchor.flavors) : AnyHashable("unassigned"))
+                    if expanded.contains("unassigned") {
+                        noteCloud(stats.unassignedNotes, family: nil) {
+                            Button("Assign in Settings") { route = .noteSettings }
+                        }
+                    }
                 }
             } header: {
-                SectionTitle(Text("Tasting Notes"), count: stats.noteCount)
+                SectionTitle(Text("Flavors"), count: stats.noteCount)
             } footer: {
-                SectionNote("Bags with each note.")
+                SectionNote("Bags with at least one note in each family. Tap one to see its notes.")
             }
         }
     }
 
-    private func noteGroup(_ title: Text, key: String, notes: [BagStats.Note], family: NoteFamily?) -> some View {
-        let isExpanded = expanded.contains(key)
-        // Unassigned notes all show, so every one can be found and assigned.
-        let limit = family == nil ? notes.count : Self.noteLimit
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                title.brandFont(.subheadline, weight: .semibold)
-                Spacer(minLength: 8)
-                Text(notes.count == 1 ? "1 note" : "\(notes.count) notes")
-                    .brandFont(.footnote, monospacedDigits: true)
-                    .foregroundStyle(Color.inkMuted)
+    private func familyRow(_ name: String, key: String, @ViewBuilder label: () -> some View) -> some View {
+        let isOpen = expanded.contains(key)
+        return Button {
+            withAnimation {
+                if expanded.remove(key) == nil { expanded.insert(key) }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+        } label: {
+            HStack(spacing: 8) {
+                label()
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 14)
+                    .accessibilityHidden(true)
+            }
+        }
+        .tint(.primary)
+        .accessibilityLabel(name)
+        .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
+    }
+
+    private func noteCloud(_ notes: [BagStats.Note], family: NoteFamily?, @ViewBuilder action: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             FlowLayout(spacing: 8) {
-                ForEach(isExpanded ? notes : Array(notes.prefix(limit))) { note in
-                    noteButton(note, family: family)
-                }
+                ForEach(notes) { noteButton($0, family: family) }
             }
-            if notes.count > limit {
-                disclosure(key, show: "Show \(notes.count - limit) More", hide: "Hide \(notes.count - limit) More")
-                    .buttonStyle(.borderless)
-            }
-            if family == nil {
-                Button("Assign in Settings") { route = .noteSettings }
-                    .brandFont(.subheadline)
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: 44)
-            }
+            action()
+                .brandFont(.subheadline)
+                .buttonStyle(.borderless)
+                .frame(minHeight: 36)
         }
         .padding(.vertical, 2)
     }
@@ -341,24 +344,39 @@ struct StatsSections: View {
         }
     }
 
-    private func valueLine(_ name: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(name).brandFont(.body)
-            Spacer(minLength: 8)
-            Text(value)
-                .brandFont(.subheadline, monospacedDigits: true)
-                .foregroundStyle(Color.inkMuted)
+    private func barLine(_ name: String, count: Int, parts: [(count: Int, color: Color)], max: Int) -> some View {
+        let value = Text(count, format: .number)
+            .brandFont(.subheadline, monospacedDigits: true)
+            .foregroundStyle(Color.inkMuted)
+        let title = Text(name).brandFont(.subheadline)
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline) {
+                        title
+                        Spacer(minLength: 8)
+                        value
+                    }
+                    StatsBar(parts: parts, max: max)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    title
+                        .lineLimit(2)
+                        .frame(width: nameColumn, alignment: .leading)
+                    StatsBar(parts: parts, max: max)
+                        .frame(maxWidth: .infinity)
+                    value.frame(minWidth: 24, alignment: .trailing)
+                }
+            }
         }
+        .frame(minHeight: 28)
     }
 
     private func barRow(_ name: String, count: Int, max: Int, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            valueLine(name, value: count.formatted())
-            StatsBar(parts: [(count, color)], max: max)
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(Self.bagCount(count))")
+        barLine(name, count: count, parts: [(count, color)], max: max)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name), \(Self.bagCount(count))")
     }
 
     private func legendRow(_ slice: ChartSlice, of total: Int) -> some View {

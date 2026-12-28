@@ -213,23 +213,35 @@ private struct TimeZonePicker: View {
         return all.filter { $0.replacing("_", with: " ").localizedStandardContains(search) }
     }
 
-    var body: some View {
-        List(zones, id: \.self) { zone in
-            Button {
-                pick(zone)
-                dismiss()
-            } label: {
-                HStack {
-                    Text(zone.replacing("_", with: " "))
-                        .foregroundStyle(Color.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if zone == current {
-                        Image(systemName: "checkmark")
-                            .accessibilityHidden(true)
-                    }
+    private func row(_ zone: String) -> some View {
+        Button {
+            pick(zone)
+            dismiss()
+        } label: {
+            HStack {
+                Text(zone.replacing("_", with: " "))
+                    .foregroundStyle(Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if zone == current {
+                    Image(systemName: "checkmark")
+                        .accessibilityHidden(true)
                 }
             }
-            .accessibilityAddTraits(zone == current ? .isSelected : [])
+        }
+        .accessibilityAddTraits(zone == current ? .isSelected : [])
+    }
+
+    var body: some View {
+        List {
+            Group {
+                // The list is long, so the choice in use leads it.
+                if search.isEmpty {
+                    Section(titled: "Current") { row(current) }
+                }
+                Section {
+                    ForEach(zones, id: \.self, content: row)
+                }
+            }
             .warmRows()
         }
         .warmBackground()

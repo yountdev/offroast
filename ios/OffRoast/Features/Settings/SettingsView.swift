@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// Pages the tab view keeps track of, so they survive its rebuild on a font change.
+enum SettingsRoute: Hashable { case appearance }
+
 /// App and account settings, laid out like the iPhone's Settings: a short list that leads to each area.
 struct SettingsView: View {
     @Environment(SessionStore.self) private var session
@@ -9,9 +12,7 @@ struct SettingsView: View {
         Form {
             Group {
                 Section {
-                    NavigationLink {
-                        AppearanceSettingsView()
-                    } label: {
+                    NavigationLink(value: SettingsRoute.appearance) {
                         SettingsLabel("Appearance", systemImage: "paintbrush")
                     }
                     NavigationLink {
@@ -101,6 +102,7 @@ struct SettingsView: View {
             .warmRows()
         }
         .warmBackground()
+        .navigationDestination(for: SettingsRoute.self) { _ in AppearanceSettingsView() }
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.large)
     }

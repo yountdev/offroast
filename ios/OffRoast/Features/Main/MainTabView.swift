@@ -9,6 +9,8 @@ struct MainTabView: View {
     /// UIKit styles only new navigation bars, so a font change rebuilds the stacks.
     @State private var barStyle = Typeface.current
     @State private var historyQuery = ""
+    /// Held here so choosing a font doesn't drop you out of Appearance.
+    @State private var settingsPath: [SettingsRoute] = []
     @State private var isSearchingHistory = false
 
     var body: some View {
@@ -32,7 +34,7 @@ struct MainTabView: View {
                     .handlesBagActions()
             }
             Tab("Settings", systemImage: "gearshape", value: .settings) {
-                NavigationStack { SettingsView() }
+                NavigationStack(path: $settingsPath) { SettingsView() }
             }
         }
         .id(barStyle)

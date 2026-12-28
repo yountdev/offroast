@@ -46,7 +46,8 @@ struct DeleteAccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Keep Account") { dismiss() }
+                    Button(role: .close) { dismiss() }
+                        .accessibilityLabel("Keep Account")
                         .disabled(isWorking)
                 }
                 if isWorking {
