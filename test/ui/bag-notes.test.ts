@@ -36,11 +36,18 @@ it("shows notes as plain text with the account's time", () => {
 
 it("saves a note and forgets the draft", async () => {
   setup([]);
-  expect(button("Save note").disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
+  await fireEvent.input(box(), { target: { value: "   \n  " } });
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
   await fireEvent.input(box(), { target: { value: "Juicy" } });
+  expect(button("Save note").disabled).toBe(false);
   expect(localStorage.getItem(KEY)).toBe("Juicy");
+  await fireEvent.input(box(), { target: { value: "" } });
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
+  await fireEvent.input(box(), { target: { value: "Juicy" } });
   await fireEvent.click(button("Save note"));
   await waitFor(() => expect(box().value).toBe(""));
+  expect(screen.queryByRole("button", { name: "Save note" })).toBeNull();
   expect(actions.notes.add).toHaveBeenCalledWith({ bag_id: 4, body: "Juicy" });
   expect(localStorage.getItem(KEY)).toBeNull();
 });

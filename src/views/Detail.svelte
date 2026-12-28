@@ -74,9 +74,9 @@
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <div class="grid min-w-0 gap-5">
-        <section class="overflow-hidden rounded-md border border-line bg-surface">
+      {#snippet children(history)}<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <div class="max-lg:contents lg:grid lg:min-w-0 lg:gap-5">
+        <section class="max-lg:order-1 min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
           <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-4">
@@ -130,14 +130,14 @@
         </section>
 
         {#if imgSrc && imgStatus !== "failed"}<figure
-            class={`m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "border border-line bg-sunken" : ""}`}
+            class={`max-lg:order-4 m-0 w-fit max-w-full overflow-hidden rounded-md ${imgStatus === "loaded" ? "bag-photo-frame border border-line bg-sunken" : ""}`}
           >
-            <img src={imgSrc} alt={title} class="block h-auto max-h-[32rem] w-auto max-w-full" {@attach watchImage} />
+            <img src={imgSrc} alt={title} class="bag-photo block h-auto max-h-[32rem] w-auto max-w-full" {@attach watchImage} />
           </figure>{/if}
         </div>
 
-        <div class="grid min-w-0 gap-5">
-          {#if hasProfile}<section class="rounded-md border border-line bg-surface px-5 py-4">
+        <div class="max-lg:contents lg:grid lg:min-w-0 lg:gap-5">
+          {#if hasProfile}<section class="max-lg:order-2 min-w-0 rounded-md border border-line bg-surface px-5 py-4">
             <h2 class="panel-heading mb-3">Details</h2>
             <dl class="m-0 grid gap-3.5 font-ui">
               {#if price}<div class="grid gap-1.5 sm:grid-cols-[7.5rem_1fr] sm:items-baseline">
@@ -200,8 +200,12 @@
                 </div>{/if}
             </dl>
           </section>{/if}
-          <BagNotes {bag} {notes} {timeZone} />
-          {@render history()}
+          <div class="max-lg:order-3 min-w-0">
+            <BagNotes {bag} {notes} {timeZone} />
+          </div>
+          <div class="hidden has-[>*]:block max-lg:order-5 min-w-0">
+            {@render history()}
+          </div>
         </div>
       </div>{/snippet}
     </BagEditor>
