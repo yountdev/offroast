@@ -15,7 +15,7 @@ import {
   previewVisitor,
 } from "./lib/preview";
 import { referralCode } from "./lib/referral";
-import { serverErrorResponse } from "./lib/server-error";
+import { hashUserId, serverErrorResponse } from "./lib/server-error";
 import { HOME_TIME_ZONE } from "./shared/dates";
 import { isHelpPath as isHelpRoute, OPEN_PAGES } from "./shared/public-routes";
 
@@ -191,7 +191,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
         session && path === "/" ? await next(new URL("/queue" + context.url.search, context.url)) : await next();
       return finish(response, !!session);
     } catch (error) {
-      return finish(serverErrorResponse(context.request, error, PREVIEW_NOTE));
+      const userHash = await hashUserId(context.locals.session?.userId);
+      return finish(serverErrorResponse(context.request, error, PREVIEW_NOTE, { userHash }));
     }
   });
 });

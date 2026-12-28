@@ -40,6 +40,7 @@ import {
   type SessionMethod,
 } from "../lib/auth/sessions";
 import { findUserByEmail, resolveUserForEmail } from "../lib/auth/users";
+import { DbError } from "../lib/db/errors";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
 import { notifyNewMember } from "../lib/notify";
 import { deviceName } from "../lib/device-name";
@@ -173,8 +174,9 @@ export const server = {
         // Decided by the form, never the address, so it can't show who has an account.
         const pause = input.signup || input.invite ? await openSignupPause(env.DB) : null;
         if (pause) return { sent: false as const, until: pause.until };
-        await whenEmailWorks(env.DB).catch((err: Error) => {
-          throw new ActionError({ code: "SERVICE_UNAVAILABLE", message: err.message });
+        await whenEmailWorks(env.DB).catch((err: unknown) => {
+          if (err instanceof DbError) throw new ActionError({ code: err.code, message: err.message });
+          throw err;
         });
         const browser = setLoginBrowser(ctx.cookies);
         waitUntil(

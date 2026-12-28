@@ -26,8 +26,16 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
     if (!(await withinSignInLimit(env, astro.request, "verify"))) {
       return { response: new Response(TOO_MANY_TRIES.verify, { status: 429 }) };
     }
-    const form = await readForm(astro.request, 16 * 1024);
-    if (!form) return { response: new Response("That request is too big.", { status: 413 }) };
+    const parsed = await readForm(astro.request, 16 * 1024);
+    if (!parsed.ok) {
+      return {
+        response:
+          parsed.reason === "too-large"
+            ? new Response("That request is too big.", { status: 413 })
+            : new Response("Invalid form submission.", { status: 400 }),
+      };
+    }
+    const form = parsed.form;
     token = String(form.get("t") ?? "");
     const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
     if (verified) view = "refused";

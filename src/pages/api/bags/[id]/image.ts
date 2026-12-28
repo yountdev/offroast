@@ -51,9 +51,11 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
     throw err;
   }
 
-  const form = await readForm(request, MAX_IMAGE_BYTES + FORM_BYTES);
-  if (!form) return tooBig();
-  const file = form.get("file");
+  const parsed = await readForm(request, MAX_IMAGE_BYTES + FORM_BYTES);
+  if (!parsed.ok) {
+    return parsed.reason === "too-large" ? tooBig() : new Response("Invalid form data.", { status: 400 });
+  }
+  const file = parsed.form.get("file");
   if (!(file instanceof File)) return new Response("Missing image file.", { status: 400 });
   if (file.size > MAX_IMAGE_BYTES) return tooBig();
 
