@@ -22,6 +22,7 @@ const productionEnv = {
   EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["coffee@example.com"] }),
   SIGN_IN_LIMITER: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
   EMAIL_LIMITER: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
+  VERIFY_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 30, period: 60 } }),
   ASSETS: bindings.assets(),
 };
 

@@ -3,7 +3,7 @@ import { ActionError, defineAction, type ActionAPIContext } from "astro:actions"
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
 import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
-import { passesTurnstile, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/abuse";
+import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
 import {
   LOGIN_COOKIE,
@@ -47,7 +47,7 @@ import { bags, notes, options, pricing, settings, stats } from "./data";
 const webauthnResponse = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v);
 const passkeyName = z.string().trim().min(1).max(60);
 
-async function limitSignIn(request: Request, kind: "email" | "passkey") {
+async function limitSignIn(request: Request, kind: SignInLimitKind) {
   if (await withinSignInLimit(env, request, kind)) return;
   throw new ActionError({ code: "TOO_MANY_REQUESTS", message: TOO_MANY_TRIES[kind] });
 }
@@ -69,6 +69,7 @@ export const server = {
     signIn: defineAction({
       input: z.object({ response: webauthnResponse<AuthenticationResponseJSON>() }),
       handler: async ({ response }, ctx) => {
+        await limitSignIn(ctx.request, "verify");
         const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
         if (!userId)
           throw new ActionError({ code: "UNAUTHORIZED", message: "That passkey didn't work. Try again or use email." });
@@ -83,6 +84,7 @@ export const server = {
     confirm: defineAction({
       input: z.object({ response: webauthnResponse<AuthenticationResponseJSON>() }),
       handler: async ({ response }, ctx) => {
+        await limitSignIn(ctx.request, "verify");
         const session = ctx.locals.session!;
         const userId = await verifyPasskey(env.DB, relyingParty(env, ctx.request), response);
         if (userId !== session.userId)
@@ -124,6 +126,7 @@ export const server = {
     confirmCode: defineAction({
       input: z.object({ code: z.string().trim().max(20) }),
       handler: async ({ code }, ctx) => {
+        await limitSignIn(ctx.request, "verify");
         const session = ctx.locals.session!;
         const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
         if (result === "wrong")
@@ -186,6 +189,7 @@ export const server = {
     checkEmailLink: defineAction({
       input: z.object({ token: z.string().min(1).max(200) }),
       handler: async ({ token }, ctx) => {
+        await limitSignIn(ctx.request, "verify");
         const status = await checkLoginToken(env.DB, token, ctx.cookies.get(LOGIN_COOKIE)?.value);
         const signup = await isSignupLink(env.DB, token);
         return { status, signup };
@@ -195,6 +199,7 @@ export const server = {
     consumeEmailLink: defineAction({
       input: z.object({ token: z.string().min(1).max(200), timeZone: z.string().max(60).optional() }),
       handler: async ({ token, timeZone }, ctx) => {
+        await limitSignIn(ctx.request, "verify");
         const verified = await consumeLoginToken(env.DB, token, ctx.cookies.get(LOGIN_COOKIE)?.value);
         if (!verified)
           return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
@@ -218,6 +223,7 @@ export const server = {
     redeemEmailCode: defineAction({
       input: z.object({ code: z.string().trim().max(20), timeZone: z.string().max(60).optional() }),
       handler: async ({ code, timeZone }, ctx) => {
+        await limitSignIn(ctx.request, "verify");
         const result = await redeemLoginCode(env.DB, code, ctx.cookies.get(LOGIN_COOKIE)?.value);
         const resolved = typeof result === "string" ? null : await resolveUserForEmail(env.DB, result, timeZone);
         // One answer for every failure so a wrong code can't reveal whether an address has an account.

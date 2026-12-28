@@ -3,7 +3,13 @@ import { LOGIN_COOKIE, issueLoginToken } from "../src/lib/auth/email-link";
 import { handleEmailLinkPage } from "../src/lib/auth/email-link-page";
 import { localD1 } from "./helpers/d1";
 
-const env = vi.hoisted(() => ({ RP_ID: "coffee.example.com" }) as { RP_ID: string; DB: D1Database });
+const env = vi.hoisted(
+  () =>
+    ({
+      RP_ID: "coffee.example.com",
+      VERIFY_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
+    }) as { RP_ID: string; DB: D1Database; VERIFY_LIMITER: RateLimit },
+);
 const waitUntil = vi.hoisted(() => vi.fn());
 vi.mock("cloudflare:workers", () => ({ env, waitUntil }));
 vi.mock("astro:actions", () => ({
@@ -225,4 +231,37 @@ test("the no-JavaScript form post sends a returning member to the queue", async 
 
   const response = "response" in result ? result.response : undefined;
   expect([response?.status, response?.headers.get("location")]).toEqual([303, "/"]);
+});
+
+test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  const originalLimiter = env.VERIFY_LIMITER;
+  env.VERIFY_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
+  try {
+    const postAstro = {
+      ...makeCtx("browser-limit"),
+      url: new URL("https://coffee.example.com/login/email"),
+      request: new Request("https://coffee.example.com/login/email", {
+        method: "POST",
+        body: new URLSearchParams({ t: "some-token" }),
+      }),
+      locals: {},
+      redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+    };
+    const postResult = await handleEmailLinkPage(postAstro as never, false);
+    expect("response" in postResult && postResult.response.status).toBe(429);
+
+    const getAstro = {
+      ...makeCtx("browser-limit"),
+      url: new URL("https://coffee.example.com/login/email?t=some-token"),
+      request: new Request("https://coffee.example.com/login/email?t=some-token"),
+      locals: {},
+      redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+    };
+    const getResult = await handleEmailLinkPage(getAstro as never, false);
+    expect("response" in getResult && getResult.response.status).toBe(429);
+  } finally {
+    env.VERIFY_LIMITER = originalLimiter;
+    vi.unstubAllGlobals();
+  }
 });

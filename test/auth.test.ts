@@ -371,14 +371,18 @@ test("only a recent sign-in counts for sensitive actions", () => {
 test("the network limit uses a hashed address", async () => {
   const limit = vi.fn(async (_: { key: string }) => ({ success: false }));
   const passkeys = vi.fn(async () => ({ success: true }));
+  const verify = vi.fn(async () => ({ success: true }));
   const limiters = {
     EMAIL_LIMITER: { limit } as unknown as RateLimit,
     SIGN_IN_LIMITER: { limit: passkeys } as unknown as RateLimit,
+    VERIFY_LIMITER: { limit: verify } as unknown as RateLimit,
   };
   const request = new Request(ORIGIN, { headers: { "cf-connecting-ip": "203.0.113.9" } });
   expect(await withinSignInLimit(limiters, request, "email")).toBe(false);
   expect(passkeys).not.toHaveBeenCalled();
   expect(await withinSignInLimit(limiters, request, "passkey")).toBe(true);
+  expect(await withinSignInLimit(limiters, request, "verify")).toBe(true);
+  expect(verify).toHaveBeenCalledOnce();
   expect(limit.mock.calls[0][0].key).toMatch(/^email:/);
   expect(limit.mock.calls[0][0].key).not.toContain("203.0.113.9");
 });

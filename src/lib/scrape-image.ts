@@ -175,6 +175,52 @@ export function isHeif(bytes: ArrayBuffer, contentType = ""): boolean {
 
 export const HEIF_REASON = "HEIC photos aren't supported. Send the photo as JPEG.";
 
+const AVIF_BRANDS = new Set(["avif", "avis"]);
+const CONTAINER_BRANDS = new Set(["mif1", "msf1"]);
+
+/** Confirms the first bytes of a photo match its declared MIME type. */
+export function matchesImageType(bytes: ArrayBuffer, contentType: string): boolean {
+  const type = contentType.split(";")[0].trim().toLowerCase();
+  const b = new Uint8Array(bytes);
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  switch (type) {
+    case "image/jpeg":
+    case "image/jpg":
+      return b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case "image/png":
+      return (
+        b.length >= 8 &&
+        b[0] === 0x89 &&
+        b[1] === 0x50 &&
+        b[2] === 0x4e &&
+        b[3] === 0x47 &&
+        b[4] === 0x0d &&
+        b[5] === 0x0a &&
+        b[6] === 0x1a &&
+        b[7] === 0x0a
+      );
+    case "image/gif":
+      return b.length >= 6 && (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a");
+    case "image/webp":
+      return b.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+    case "image/avif": {
+      if (b.length < 12 || ascii(4, 8) !== "ftyp") return false;
+      const major = ascii(8, 12);
+      if (AVIF_BRANDS.has(major)) return true;
+      if (!CONTAINER_BRANDS.has(major)) return false;
+      const boxSize = new DataView(bytes).getUint32(0);
+      if (boxSize < 16) return false;
+      const end = Math.min(b.length, boxSize, 256);
+      for (let i = 16; i + 4 <= end; i += 4) {
+        if (AVIF_BRANDS.has(ascii(i, i + 4))) return true;
+      }
+      return false;
+    }
+    default:
+      return false;
+  }
+}
+
 export type ScrapeResult = { ok: true; key: string } | { ok: false; reason: string };
 
 export interface BagImageGuard {
@@ -210,6 +256,9 @@ export async function storeBagImageBytes(
   if (!ext) return { ok: false, reason: `Unsupported image type (${rawType || "unknown"}).` };
   if (!original.byteLength || original.byteLength > MAX_IMAGE_BYTES) {
     return { ok: false, reason: "Image must be under 5 MB." };
+  }
+  if (!matchesImageType(original, rawType)) {
+    return { ok: false, reason: "Image contents don't match its declared type." };
   }
   const bytes = stripPhotoMetadata(original, rawType);
   const usedBytes = options?.usedBytes ?? (await imageBytesUsedQuery(db, userId, bagId).first<{ n: number }>())!.n;

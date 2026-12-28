@@ -27,6 +27,7 @@ beforeAll(async () => {
     RP_ID: "localhost",
     SIGN_IN_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     EMAIL_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
+    VERIFY_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     MAIL_FROM: "app@example.com",
     APPLE_APP_IDS: "TEAM.app",
   };

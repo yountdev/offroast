@@ -29,18 +29,49 @@ const unlistedPreview = {
 };
 /** Set only for the live site, so previews and other copies aren't counted. */
 const analyticsToken = process.env.ANALYTICS_TOKEN ?? "";
+const csp = contentSecurityPolicy(scriptHashes, !!analyticsToken);
+const demoCsp = csp.replace("script-src ", "script-src 'wasm-unsafe-eval' ");
+
+const staticSecurityHeaders = {
+  name: "offroast:static-security-headers",
+  hooks: {
+    "astro:build:done": () =>
+      appendFile(
+        `${CLIENT_DIR}/_headers`,
+        [
+          "",
+          "/demo",
+          "  X-Content-Type-Options: nosniff",
+          "  X-Frame-Options: DENY",
+          "  Referrer-Policy: no-referrer",
+          "  Cross-Origin-Opener-Policy: same-origin",
+          "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          `  Content-Security-Policy: ${demoCsp}`,
+          "",
+          "/guidelines",
+          "  X-Content-Type-Options: nosniff",
+          "  X-Frame-Options: DENY",
+          "  Referrer-Policy: no-referrer",
+          "  Cross-Origin-Opener-Policy: same-origin",
+          "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          `  Content-Security-Policy: ${csp}`,
+          "",
+        ].join("\n"),
+      ),
+  },
+};
 
 export default defineConfig({
   output: "server",
   site: process.env.SITE_URL,
   adapter: cloudflare({ imageService: "passthrough" }),
-  integrations: [svelte(), moduleGraph(), ...(preview ? [unlistedPreview] : [])],
+  integrations: [svelte(), moduleGraph(), staticSecurityHeaders, ...(preview ? [unlistedPreview] : [])],
   vite: {
     plugins: [tailwindcss()],
     // Keeps small page scripts in files, which the content security policy allows.
     build: { assetsInlineLimit: 0 },
     define: {
-      __CSP__: JSON.stringify(contentSecurityPolicy(scriptHashes, !!analyticsToken)),
+      __CSP__: JSON.stringify(csp),
       __ANALYTICS_TOKEN__: JSON.stringify(analyticsToken),
       __APP_VERSION__: JSON.stringify(info.version),
       __APP_COMMIT__: JSON.stringify(info.commit),

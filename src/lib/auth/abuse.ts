@@ -2,7 +2,7 @@ import { TURNSTILE_ACTION } from "../turnstile";
 import type { RelyingParty } from "./config";
 import { sha256 } from "./crypto";
 
-type LimiterEnv = Pick<Env, "SIGN_IN_LIMITER" | "EMAIL_LIMITER">;
+type LimiterEnv = Pick<Env, "SIGN_IN_LIMITER" | "EMAIL_LIMITER" | "VERIFY_LIMITER">;
 
 const networkKey = (request: Request) => sha256(networkOf(request.headers.get("cf-connecting-ip") ?? "unknown"));
 
@@ -20,22 +20,21 @@ export function networkOf(ip: string): string {
     .join(":");
 }
 
+export type SignInLimitKind = "email" | "passkey" | "verify";
+
 /** Approximate and per location. The limits per address in email-link.ts are the exact ones. */
-export async function withinSignInLimit(
-  env: LimiterEnv,
-  request: Request,
-  kind: "email" | "passkey",
-): Promise<boolean> {
-  // Tighter for email, since it can go to anyone and uses up the quota.
-  const limiter = kind === "email" ? env.EMAIL_LIMITER : env.SIGN_IN_LIMITER;
+export async function withinSignInLimit(env: LimiterEnv, request: Request, kind: SignInLimitKind): Promise<boolean> {
+  // Tighter for email (uses quota), looser for verify so mistyped codes aren't blocked.
+  const limiter = kind === "email" ? env.EMAIL_LIMITER : kind === "verify" ? env.VERIFY_LIMITER : env.SIGN_IN_LIMITER;
   const { success } = await limiter.limit({ key: `${kind}:${await networkKey(request)}` });
   return success;
 }
 
 /** The same for every address. */
-export const TOO_MANY_TRIES = {
+export const TOO_MANY_TRIES: Record<SignInLimitKind, string> = {
   passkey: "Too many tries. Wait a minute and try again.",
   email: "Too many tries from your network. Wait a minute and try again.",
+  verify: "Too many tries. Wait a minute and try again.",
 };
 
 /** Checks that a Turnstile token came from this site's sign-in form. Only local development can go without a secret. */

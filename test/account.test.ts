@@ -56,6 +56,7 @@ beforeAll(async () => {
     EMAIL: { send: async (mail: Mail) => void sent.push(mail) },
     SIGN_IN_LIMITER: { limit: async () => ({ success: true }) },
     EMAIL_LIMITER: { limit: async () => ({ success: true }) },
+    VERIFY_LIMITER: { limit: async () => ({ success: true }) },
   } as unknown as ApiEnv;
 }, 60_000);
 afterAll(() => d1?.dispose());
@@ -296,10 +297,13 @@ async function fill(userId: number) {
       ctx,
     );
   const [bag, gone] = [await make("Kept"), await make("Gone")];
-  for (const { id } of [bag, gone])
-    expect(
-      await storeBagImageBytes(d1.bucket, db(), userId, id, new Uint8Array(9).fill(id).buffer, "image/jpeg", null),
-    ).toMatchObject({ ok: true });
+  for (const { id } of [bag, gone]) {
+    const bytes = new Uint8Array(9).fill(id);
+    bytes.set([0xff, 0xd8, 0xff]);
+    expect(await storeBagImageBytes(d1.bucket, db(), userId, id, bytes.buffer, "image/jpeg", null)).toMatchObject({
+      ok: true,
+    });
+  }
   await definitions.bags.freeze.handler({ id: bag.id, today: "2026-11-05" }, ctx);
   for (const { id } of [bag, gone]) await definitions.notes.add.handler({ bag_id: id, body: "Juicy" }, ctx);
   await deleteBag(db(), userId, gone.id);

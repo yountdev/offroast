@@ -33,8 +33,7 @@ const CLOSING_ACTIONS = new Set(["account.keep", "auth.signOut"]);
 
 /** `readsDemo` allows WebAssembly, which reads the demo's saved database. In-app navigation keeps the first page's policy, so every signed-in page needs it. */
 function secure(response: Response, readsDemo = false) {
-  const headers = response.headers;
-  try {
+  const apply = (headers: Headers) => {
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("X-Frame-Options", "DENY");
     headers.set("Referrer-Policy", "no-referrer");
@@ -48,10 +47,16 @@ function secure(response: Response, readsDemo = false) {
         readsDemo ? __CSP__.replace("script-src ", "script-src 'wasm-unsafe-eval' ") : __CSP__,
       );
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
+  };
+  try {
+    apply(response.headers);
+    return response;
   } catch {
-    // immutable headers on redirects
+    // Redirects carry immutable headers; clone so standard security headers are still sent.
+    const headers = new Headers(response.headers);
+    apply(headers);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
-  return response;
 }
 
 const NOT_FOUND = plainPage(
@@ -109,6 +114,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const isActionPath = path === "/_actions" || path.startsWith("/_actions/");
+  const isApiPath = path === "/api" || path.startsWith("/api/");
 
   const isLocalHost = context.url.hostname === "localhost" || context.url.hostname === "127.0.0.1";
   const devBypass = isLocalHost && env.RP_ID === "localhost" && "DEV_BYPASS_AUTH" in env && env.DEV_BYPASS_AUTH === "1";
@@ -116,7 +122,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isDemo = /^\/demo\/?$/.test(context.url.pathname) && ["GET", "HEAD"].includes(context.request.method);
   const session = isDemo
     ? null
-    : ((await readSession(env.DB, context.cookies, isActionPath)) ??
+    : ((await readSession(env.DB, context.cookies, isActionPath || isApiPath)) ??
       (devBypass
         ? {
             idHash: "dev",
@@ -148,22 +154,24 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (ref) return secure(context.redirect(`/r/${ref}`, 302));
 
   if (!session && !isPublic) {
-    if (isActionRequest || path === "/api" || path.startsWith("/api/")) {
-      return new Response("Unauthorized", { status: 401 });
+    if (isActionRequest || isApiPath) {
+      return secure(new Response("Unauthorized", { status: 401 }));
     }
-    return context.redirect("/login", 303);
+    return secure(context.redirect("/login", 303));
   }
 
   // An account waiting to be deleted can only be kept or signed out of.
   if (session?.deletingAt && !isHelpPath && !isOpenPath && !isDemo) {
     if (isActionRequest ? !CLOSING_ACTIONS.has(actionName ?? "") : path !== CLOSING_PAGE) {
-      return isActionRequest || path.startsWith("/api/")
-        ? new Response("This account is being deleted", { status: 403 })
-        : context.redirect(CLOSING_PAGE, 303);
+      return secure(
+        isActionRequest || isApiPath
+          ? new Response("This account is being deleted", { status: 403 })
+          : context.redirect(CLOSING_PAGE, 303),
+      );
     }
   }
 
-  if (session && (path === "/login" || path === "/signup")) return context.redirect("/", 303);
+  if (session && (path === "/login" || path === "/signup")) return secure(context.redirect("/", 303));
 
   const response =
     session && path === "/" ? await next(new URL("/queue" + context.url.search, context.url)) : await next();

@@ -3,6 +3,7 @@ import { env, waitUntil } from "cloudflare:workers";
 import { readForm } from "../body";
 import { deviceName } from "../device-name";
 import { notifyNewMember } from "../notify";
+import { TOO_MANY_TRIES, withinSignInLimit } from "./abuse";
 import { checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink, LOGIN_COOKIE } from "./email-link";
 import { recordEvent } from "./events";
 import { createSession } from "./sessions";
@@ -22,6 +23,9 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
   const preview = __DEMO_PREVIEW__ && astro.locals.preview;
 
   if (astro.request.method === "POST") {
+    if (!(await withinSignInLimit(env, astro.request, "verify"))) {
+      return { response: new Response(TOO_MANY_TRIES.verify, { status: 429 }) };
+    }
     const form = await readForm(astro.request, 16 * 1024);
     if (!form) return { response: new Response("That request is too big.", { status: 413 }) };
     token = String(form.get("t") ?? "");
@@ -42,6 +46,9 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
   } else if (preview) {
     view = preview.emailLink === "code" ? "other-browser" : preview.emailLink;
   } else if (token) {
+    if (!(await withinSignInLimit(env, astro.request, "verify"))) {
+      return { response: new Response(TOO_MANY_TRIES.verify, { status: 429 }) };
+    }
     const check = await checkLoginToken(env.DB, token, browser);
     if (check === "same-browser") view = "sign-in";
     else if (check === "other-browser") view = "other-browser";

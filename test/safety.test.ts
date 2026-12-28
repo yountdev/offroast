@@ -38,7 +38,11 @@ const make = (extra = {}) =>
     }),
     ctx(),
   );
-const jpeg = (n = 10) => new Uint8Array(n).fill(7).buffer;
+const jpeg = (n = 10) => {
+  const bytes = new Uint8Array(n).fill(7);
+  bytes.set([0xff, 0xd8, 0xff]);
+  return bytes.buffer;
+};
 const store = (id: number, bytes = jpeg(), old: string | null = null) =>
   storeBagImageBytes(d1.bucket, db(), OWNER_ID, id, bytes, "image/jpeg", old);
 

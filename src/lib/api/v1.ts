@@ -13,8 +13,8 @@ import {
   setTimeZone,
 } from "../auth/account";
 import { relyingParty } from "../auth/config";
-import { randomToken } from "../auth/crypto";
-import { TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
+import { randomToken, sha256 } from "../auth/crypto";
+import { type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import {
@@ -70,6 +70,7 @@ export type ApiEnv = Pick<
   | "MAIL_FROM"
   | "SIGN_IN_LIMITER"
   | "EMAIL_LIMITER"
+  | "VERIFY_LIMITER"
   | "APPLE_APP_IDS"
   | "ACTIVITYSMITH_API_KEY"
 >;
@@ -207,7 +208,7 @@ const webauthn = <T>() =>
   z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v, "Send the passkey response.");
 const deviceLabel = z.string().trim().max(80).optional();
 
-async function limitSignIn(call: Call, kind: "email" | "passkey") {
+async function limitSignIn(call: Call, kind: SignInLimitKind) {
   if (!(await withinSignInLimit(call.env, call.request, kind)))
     throw new ApiError("TOO_MANY_REQUESTS", TOO_MANY_TRIES[kind]);
 }
@@ -228,6 +229,7 @@ on(
   "POST",
   "auth/passkey",
   async (call) => {
+    await limitSignIn(call, "verify");
     const { response, device } = parse(
       z.object({ response: webauthn<AuthenticationResponseJSON>(), device: deviceLabel }),
       await bodyInput(call.request),
@@ -270,6 +272,7 @@ on(
   "POST",
   "auth/email/verify",
   async (call) => {
+    await limitSignIn(call, "verify");
     const { request, code, device, time_zone } = parse(
       z.object({
         request: z.string().min(20).max(200),
@@ -611,8 +614,10 @@ export async function handleApi(
     return Response.json({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." } }, { status: 405 });
   if (!found) return errorResponse("NOT_FOUND", "Not found.");
 
+  let userId: number | null = null;
   try {
     const session = found.route.auth ? await readBearerSession(env.DB, request) : null;
+    userId = session?.userId ?? null;
     if (found.route.auth && !session) {
       return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, {
         "WWW-Authenticate": 'Bearer realm="offroast"',
@@ -643,7 +648,9 @@ export async function handleApi(
     if (err instanceof DbError) return errorResponse(err.code, err.message);
     if (err instanceof ZodError)
       return errorResponse("BAD_REQUEST", err.issues[0]?.message ?? "Invalid input.", err.issues);
-    console.error("API error", request.method, url.pathname, err);
+    const userHash = userId !== null ? (await sha256(String(userId))).slice(0, 12) : "anon";
+    const errKind = err instanceof Error ? err.name : "UnknownError";
+    console.error("API error", request.method, url.pathname, errKind, userHash);
     return errorResponse("INTERNAL_SERVER_ERROR", "Something went wrong.");
   }
 }

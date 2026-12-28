@@ -79,6 +79,17 @@ export function validTimeZone(timeZone: string | undefined) {
   }
 }
 
+/** Remembers the highest user id in settings so deleting the newest account never reuses its id. */
+export const recordLastUserIdStatement = (db: D1Database) =>
+  db.prepare(
+    `INSERT INTO settings (user_id, key, value)
+     SELECT ${SYSTEM_ID}, 'last_user_id', CAST(COALESCE(MAX(id), 0) AS TEXT) FROM users WHERE 1
+     ON CONFLICT (user_id, key) DO UPDATE SET value = CASE
+       WHEN CAST(excluded.value AS INTEGER) > CAST(settings.value AS INTEGER) THEN excluded.value
+       ELSE settings.value
+     END`,
+  );
+
 /**
  * The account behind a verified address, created on first use, plus whether this call created it.
  * Null when signup closed or ran out of invites after the email went out.
@@ -94,14 +105,16 @@ export async function resolveUserForEmail(
 
   const webauthnId = randomBytes(32);
   const zone = validTimeZone(timeZone) ?? HOME_TIME_ZONE;
+  const nextId = `MAX(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE user_id = ${SYSTEM_ID} AND key = 'last_user_id'), 0)) + 1`;
   const [inserted] = await db.batch([
     db
       .prepare(
-        `INSERT INTO users (email, webauthn_user_id, created_at, verified_at, time_zone)
-         SELECT ?, ?, ?, ?, ? WHERE ${MAY_SIGN_UP}
+        `INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, time_zone)
+         SELECT ${nextId}, ?, ?, ?, ?, ? WHERE ${MAY_SIGN_UP}
          ON CONFLICT (email) DO NOTHING`,
       )
       .bind(verified.email, webauthnId, iso(now), iso(now), zone, verified.inviteHash, iso(now)),
+    recordLastUserIdStatement(db),
     // Only spends the invite if the insert above happened.
     db
       .prepare(
