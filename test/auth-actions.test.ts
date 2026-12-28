@@ -126,7 +126,14 @@ describe("emailConfirmCode()", () => {
       const sent = await emailConfirmCode(env, { ...RP, local: true }, "owner@example.com", "browser-local");
       expect(sent).toBe(true);
       expect(send).not.toHaveBeenCalled();
-      expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/^Sign-in code: [2-9A-HJ-NP-Z]{8}$/));
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      const entry = JSON.parse(String(logSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(entry).toMatchObject({
+        level: "info",
+        event: "auth.local_signin_code",
+        code: expect.stringMatching(/^[2-9A-HJ-NP-Z]{8}$/),
+        message: expect.stringMatching(/^Sign-in code: [2-9A-HJ-NP-Z]{8}$/),
+      });
     } finally {
       logSpy.mockRestore();
     }
