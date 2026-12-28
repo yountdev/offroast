@@ -1,6 +1,7 @@
 import { NAV_FROM_KEY, actions, demo, markInAppNav, navigate } from "../lib/client";
 import { focusElement } from "../lib/focus-element";
 import { keyboardShortcutsEnabled } from "../lib/shortcuts";
+import { safeGetItem, safeRemoveItem } from "../lib/storage";
 import { showToast } from "../lib/toast";
 
 export const currentPath = () =>
@@ -59,8 +60,8 @@ export function initAppNav() {
   };
   if (!demo) {
     const enter = (fallback: number) => {
-      const from = sessionStorage.getItem(NAV_FROM_KEY);
-      sessionStorage.removeItem(NAV_FROM_KEY);
+      const from = safeGetItem(NAV_FROM_KEY);
+      safeRemoveItem(NAV_FROM_KEY);
       trackDepth(() => (from !== null && Number.isInteger(Number(from)) ? Number(from) + 1 : fallback));
     };
     enter(0);

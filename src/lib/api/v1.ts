@@ -3,6 +3,7 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
+
 import {
   accountOverview,
   confirmEmailChange,
@@ -13,7 +14,7 @@ import {
   setTimeZone,
 } from "../auth/account";
 import { relyingParty } from "../auth/config";
-import { randomToken, sha256 } from "../auth/crypto";
+import { randomToken } from "../auth/crypto";
 import { type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
@@ -38,6 +39,7 @@ import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
+import { getRequestId, hashUserId, logServerError } from "../server-error";
 import {
   beforeBagWriteStatements,
   beforeWrite,
@@ -508,8 +510,15 @@ on("PUT", "bags/:id/image", async (call) => {
     undefined,
     { usedBytes, defer: call.defer },
   );
-  if (!res.ok)
-    throw new ApiError(res.reason.startsWith("Unsupported") ? "UNSUPPORTED_MEDIA_TYPE" : "BAD_REQUEST", res.reason);
+  if (!res.ok) {
+    const code =
+      res.kind === "storage_unavailable"
+        ? "SERVICE_UNAVAILABLE"
+        : res.kind === "unsupported_media_type"
+          ? "UNSUPPORTED_MEDIA_TYPE"
+          : "BAD_REQUEST";
+    throw new ApiError(code, res.reason);
+  }
   return { image_key: res.key };
 });
 on("DELETE", "bags/:id/image", async (call) => {
@@ -658,9 +667,16 @@ export async function handleApi(
     if (err instanceof DbError) return errorResponse(err.code, err.message);
     if (err instanceof ZodError)
       return errorResponse("BAD_REQUEST", err.issues[0]?.message ?? "Invalid input.", err.issues);
-    const userHash = userId !== null ? (await sha256(String(userId))).slice(0, 12) : "anon";
-    const errKind = err instanceof Error ? err.name : "UnknownError";
-    console.error("API error", request.method, url.pathname, errKind, userHash);
-    return errorResponse("INTERNAL_SERVER_ERROR", "Something went wrong.");
+    const requestId = getRequestId(request);
+    const userHash = await hashUserId(userId);
+    logServerError({
+      event: "api.error",
+      requestId,
+      method: request.method,
+      pathname: url.pathname,
+      error: err,
+      userHash,
+    });
+    return errorResponse("INTERNAL_SERVER_ERROR", "Something went wrong.", undefined, { "X-Request-Id": requestId });
   }
 }

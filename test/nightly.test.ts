@@ -69,7 +69,7 @@ test("the nightly job checks the off-site backup, and the hourly one doesn't", a
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccounts, and runs independent tasks concurrently", async () => {
+test("nightly runs writeBackup alongside cleanup tasks, sequences prunePurgeList before purgeAccounts, and runs independent tasks concurrently", async () => {
   await d1.reset();
   for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
   await d1.db.prepare("DELETE FROM users WHERE id > 1").run();
@@ -90,8 +90,6 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
   await d1.bucket.put(PURGED_PREFIX + "b".repeat(64), "2026-12-17");
 
   const events: string[] = [];
-  let backupDone = false;
-  let maintenanceStart = 0;
   let inFlight = 0;
   let maxInFlight = 0;
   let cumulativeTaskMs = 0;
@@ -117,7 +115,6 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
       if (prop === "prepare") {
         return (sql: string) => {
           const stmt = target.prepare(sql);
-          if (!backupDone) return stmt;
           const wrapStmt = (s: D1PreparedStatement): D1PreparedStatement =>
             new Proxy(s, {
               get(t, p) {
@@ -139,10 +136,7 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
         };
       }
       if (prop === "batch") {
-        return (statements: D1PreparedStatement[]) => {
-          if (!backupDone) return target.batch(statements);
-          return track("db:batch", () => target.batch(statements));
-        };
+        return (statements: D1PreparedStatement[]) => track("db:batch", () => target.batch(statements));
       }
       const value = Reflect.get(target, prop);
       return typeof value === "function" ? value.bind(target) : value;
@@ -153,24 +147,21 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
     get(target, prop) {
       if (prop === "put") {
         return async (key: string, value: unknown, options?: R2PutOptions) => {
-          if (backupDone && key.startsWith(PURGED_PREFIX)) {
+          if (key.startsWith(PURGED_PREFIX)) {
             return track("purgeAccounts:ledgerPut", () => target.put(key, value as never, options));
           }
-          const res = await target.put(key, value as never, options);
           if (key.startsWith("nightly/")) {
-            backupDone = true;
-            maintenanceStart = Date.now();
-            events.push("backup:done");
+            return track("backup:put", () => target.put(key, value as never, options));
           }
-          return res;
+          return target.put(key, value as never, options);
         };
       }
       if (prop === "list") {
         return (options?: R2ListOptions) => {
-          if (backupDone && options?.prefix === PURGED_PREFIX) {
+          if (options?.prefix === PURGED_PREFIX) {
             return track("prunePurgeList:list", () => target.list(options));
           }
-          if (backupDone && options?.prefix?.startsWith("users/")) {
+          if (options?.prefix?.startsWith("users/")) {
             return track("purgeAccounts:list", () => target.list(options));
           }
           return target.list(options);
@@ -183,6 +174,7 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
 
   const waits: Promise<unknown>[] = [];
   const scheduledTime = Date.now() + 101 * 86_400_000;
+  const maintenanceStart = Date.now();
   await worker.scheduled(
     { cron: "0 8 * * *", scheduledTime } as never,
     { DB: trackedDb, BACKUPS: trackedBucket } as never,
@@ -191,11 +183,9 @@ test("nightly runs writeBackup first, sequences prunePurgeList before purgeAccou
   await Promise.all(waits);
   const maintenanceElapsedMs = Date.now() - maintenanceStart;
 
-  // writeBackup finished before any maintenance task started.
-  const backupIdx = events.indexOf("backup:done");
-  expect(backupIdx).toBe(0);
+  // writeBackup completed alongside the cleanup tasks.
+  expect(events).toContain("backup:put:done");
   // prunePurgeList finished before purgeAccounts started.
-  expect(events.indexOf("prunePurgeList:list:done")).toBeGreaterThan(backupIdx);
   expect(events.indexOf("purgeAccounts:select:start")).toBeGreaterThan(events.indexOf("prunePurgeList:list:done"));
   // Multiple independent maintenance tasks overlapped in flight.
   expect(maxInFlight).toBeGreaterThanOrEqual(4);
@@ -265,15 +255,31 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
     expect(nightlyResult.status).toBe("rejected");
     const msg = nightlyResult.status === "rejected" ? String((nightlyResult.reason as Error).message) : "";
     expect(msg).toContain("pruneSessions");
-    expect(msg).toContain("sessions table unavailable");
+    expect(msg).not.toContain("sessions table unavailable");
     expect(msg).toContain("pruneEvents");
-    expect(msg).toContain("events table unavailable");
-    expect(errSpy).toHaveBeenCalledWith(
-      "Nightly maintenance task failed",
-      "pruneSessions",
-      "sessions table unavailable",
+    expect(msg).not.toContain("events table unavailable");
+    const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "error",
+          event: "nightly.task_failed",
+          worker: "offroast",
+          jobId: expect.any(String),
+          task: "pruneSessions",
+          errorMessage: "sessions table unavailable",
+        }),
+        expect.objectContaining({
+          level: "error",
+          event: "nightly.task_failed",
+          worker: "offroast",
+          jobId: expect.any(String),
+          task: "pruneEvents",
+          errorMessage: "events table unavailable",
+        }),
+      ]),
     );
-    expect(errSpy).toHaveBeenCalledWith("Nightly maintenance task failed", "pruneEvents", "events table unavailable");
+    expect(entries[0]?.jobId).toBe(entries[1]?.jobId);
 
     // checkOffsite ran in its own ctx.waitUntil and was not blocked by nightly's failure.
     expect(offsiteResult.status).toBe("fulfilled");
@@ -282,6 +288,113 @@ test("nightly isolates task failures, logs every failed task, throws a summary e
     expect(await d1.db.prepare("SELECT id FROM users WHERE id = 2").first()).toBeNull();
     expect(await d1.db.prepare("SELECT count(*) AS n FROM tombstones").first<number>("n")).toBe(0);
   } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("nightly runs all seven cleanup tasks and alerts the operator when writeBackup fails", async () => {
+  await d1.reset();
+  for (const { key } of (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects) await d1.bucket.delete(key);
+  await d1.db.prepare("DELETE FROM users WHERE id > 1").run();
+  await d1.db.prepare("UPDATE users SET email = 'owner@example.com' WHERE id = 1").run();
+  await d1.db.batch([
+    d1.db.prepare(
+      "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'member@example.com', X'02', '', '', '2026-12-20')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO tombstones (user_id, tbl, row_key, deleted_at) VALUES (1, 'bags', '42', '2020-01-01T00:00:00.000Z')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind) VALUES ('expired-sess', 1, 'email', '2020-01-01T00:00:00.000Z', '2020-01-02T00:00:00.000Z', 'cookie')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO security_events (user_id, kind, label, created_at) VALUES (1, 'signin_email', null, '2020-01-01T00:00:00.000Z')",
+    ),
+    d1.db.prepare(
+      "INSERT INTO login_tokens (token_hash, email, purpose, created_at, expires_at) VALUES ('old-tok', 'member@example.com', 'signin', '2020-01-01T00:00:00.000Z', '2020-01-01T00:15:00.000Z')",
+    ),
+    d1.db.prepare("INSERT INTO usage_counters (key, value) VALUES ('write:1:2020-01-01T00', 5)"),
+    d1.db.prepare(
+      "INSERT INTO deleted_bags (bag_id, user_id, deleted_at, bag) VALUES (1, 1, '2020-01-01T00:00:00.000Z', '{\"name\":\"Secret Bag\"}')",
+    ),
+  ]);
+  await d1.bucket.put(PURGED_PREFIX + "c".repeat(64), "2020-01-01");
+
+  const failingBucket = new Proxy(d1.bucket, {
+    get(target, prop) {
+      if (prop === "put") {
+        return async (key: string, value: unknown, options?: R2PutOptions) => {
+          if (key.startsWith("nightly/")) throw new Error("R2 backup write failed");
+          return target.put(key, value as never, options);
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  const pushCalls: Record<string, unknown>[] = [];
+  const fetchSpy = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    if (init?.body) pushCalls.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Response("{}", { status: 200 });
+  });
+  const send = vi.fn(async (_msg: { to: string; subject: string; text: string }) => ({}));
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", fetchSpy);
+  try {
+    const waits: Promise<unknown>[] = [];
+    const scheduledTime = Date.now() + 101 * 86_400_000;
+    await worker.scheduled(
+      { cron: "0 8 * * *", scheduledTime } as never,
+      {
+        DB: d1.db,
+        BACKUPS: failingBucket,
+        ACTIVITYSMITH_API_KEY: "test-key",
+        ORIGIN: "https://offroast.app",
+        EMAIL: { send },
+        MAIL_FROM: "hello@offroast.app",
+      } as never,
+      { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+    );
+    const [nightlyResult] = await Promise.allSettled(waits);
+
+    expect(nightlyResult.status).toBe("rejected");
+    const msg = nightlyResult.status === "rejected" ? String((nightlyResult.reason as Error).message) : "";
+    expect(msg).toContain("writeBackup");
+    expect(msg).not.toContain("R2 backup write failed");
+
+    // All 7 cleanup tasks still executed despite writeBackup failing.
+    expect(await d1.db.prepare("SELECT count(*) AS n FROM tombstones").first<number>("n")).toBe(0);
+    expect(await d1.db.prepare("SELECT count(*) AS n FROM sessions").first<number>("n")).toBe(0);
+    expect(await d1.db.prepare("SELECT count(*) AS n FROM security_events").first<number>("n")).toBe(0);
+    expect(await d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first<number>("n")).toBe(0);
+    expect(
+      await d1.db
+        .prepare("SELECT count(*) AS n FROM usage_counters WHERE key = 'write:1:2020-01-01T00'")
+        .first<number>("n"),
+    ).toBe(0);
+    expect(await d1.db.prepare("SELECT count(*) AS n FROM deleted_bags").first<number>("n")).toBe(0);
+    expect(await d1.db.prepare("SELECT id FROM users WHERE id = 2").first()).toBeNull();
+    const ledgerKeys = (await d1.bucket.list({ prefix: PURGED_PREFIX })).objects.map((o) => o.key);
+    expect(ledgerKeys).toEqual([await purgedKey(new Uint8Array([2]))]);
+
+    // Operator alert was sent via notifyOperator without personal data.
+    const failurePush = pushCalls.find((p) => p.title === "Off Roast nightly maintenance failed");
+    expect(failurePush).toBeDefined();
+    expect(String(failurePush!.message)).toContain("writeBackup");
+    expect(failurePush!.metadata).toMatchObject({ failed_tasks: "writeBackup", failed_count: 1, total_count: 8 });
+    expect(JSON.stringify(failurePush)).not.toContain("member@example.com");
+    expect(JSON.stringify(failurePush)).not.toContain("Secret Bag");
+
+    // Owner email was also sent when EMAIL/MAIL_FROM are configured.
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "owner@example.com",
+        subject: "Off Roast nightly maintenance failed",
+      }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
     errSpy.mockRestore();
   }
 });

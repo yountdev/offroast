@@ -22,6 +22,7 @@ vi.mock("@simplewebauthn/browser", () => webauthn);
 
 import Passkeys from "../../src/components/Passkeys.svelte";
 import ConfirmIdentity from "../../src/components/account/ConfirmIdentity.svelte";
+import { NETWORK_ERROR } from "../../src/lib/client";
 import { setHasPasskey, withRecentSignIn } from "../../src/lib/confirm-identity";
 
 const KEY = { id: "k1", name: "Mac", createdAt: "2026-12-23T10:00:00.000Z", lastUsedAt: null };
@@ -264,7 +265,7 @@ describe("ConfirmIdentity", () => {
     auth.sendConfirmCode.mockImplementationOnce(fail("TypeError"));
     await user.click(email);
     await expectFocused(email);
-    expect(screen.getByRole("alert").textContent).toBe("The connection dropped. Try again.");
+    expect(screen.getByRole("alert").textContent).toBe(NETWORK_ERROR);
 
     await user.click(email);
     await user.type(screen.getByLabelText(/Code sent to/), "ABCD1234");

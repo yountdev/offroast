@@ -10,12 +10,16 @@ const account = vi.hoisted(() => ({
 const client = vi.hoisted(() => ({ demo: false, refresh: vi.fn() }));
 
 vi.mock("astro:actions", () => ({ actions: { account } }));
-vi.mock("../../src/lib/client", () => client);
+vi.mock("../../src/lib/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/client")>();
+  return { ...actual, ...client };
+});
 vi.mock("../../src/lib/confirm-identity", () => ({
   withRecentSignIn: (work: () => unknown) => work(),
 }));
 
 import Profile from "../../src/components/account/Profile.svelte";
+import { NETWORK_ERROR } from "../../src/lib/client";
 
 beforeEach(() => {
   account.requestEmailChange.mockResolvedValue({ data: { ok: true } });
@@ -82,7 +86,7 @@ describe("Profile email change", () => {
     const send = screen.getByRole("button", { name: "Send code" });
     await user.click(send);
     expect((await screen.findByText(/.+/, { selector: '#profile-email-error[role="alert"]' })).textContent).toBe(
-      "The connection dropped. Try again.",
+      NETWORK_ERROR,
     );
     await waitFor(() => expect(document.activeElement).toBe(send));
 

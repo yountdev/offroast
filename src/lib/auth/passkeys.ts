@@ -1,3 +1,4 @@
+import { log } from "../log";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -162,16 +163,23 @@ export async function registerPasskey(
   userId: number,
   now = Date.now(),
 ): Promise<PasskeySummary | null> {
-  let challengeOk = false;
+  const challenge = decodeClientChallenge(response.response?.clientDataJSON);
+  if (!challenge) return null;
+  if (!(await takeChallenge(db, "register", challenge, userId, now))) return null;
   const verification = await verifyRegistrationResponse({
     response,
-    expectedChallenge: async (c) => (challengeOk = await takeChallenge(db, "register", c, userId, now)),
+    expectedChallenge: challenge,
     expectedOrigin: rp.origins,
     expectedRPID: rp.rpID,
     requireUserVerification: true,
     supportedAlgorithmIDs: [...SUPPORTED_PASSKEY_ALGORITHMS],
-  }).catch(() => null);
-  if (!verification?.verified || !challengeOk) return null;
+  }).catch((err) => {
+    log.warn("passkey_registration_verification_failed", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
+    return null;
+  });
+  if (!verification?.verified) return null;
 
   const { credential } = verification.registrationInfo;
   const createdAt = iso(now);
@@ -212,10 +220,12 @@ export async function verifyPasskey(
     .first<PasskeyRow>();
   if (!row) return null;
 
-  let challengeOk = false;
+  const challenge = decodeClientChallenge(response.response?.clientDataJSON);
+  if (!challenge) return null;
+  if (!(await takeChallenge(db, "authenticate", challenge, null, now))) return null;
   const verification = await verifyAuthenticationResponse({
     response,
-    expectedChallenge: async (c) => (challengeOk = await takeChallenge(db, "authenticate", c, null, now)),
+    expectedChallenge: challenge,
     expectedOrigin: rp.origins,
     expectedRPID: rp.rpID,
     requireUserVerification: true,
@@ -225,8 +235,13 @@ export async function verifyPasskey(
       counter: row.counter,
       transports: parseTransports(row.transports),
     },
-  }).catch(() => null);
-  if (!verification?.verified || !challengeOk) return null;
+  }).catch((err) => {
+    log.warn("passkey_authentication_verification_failed", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
+    return null;
+  });
+  if (!verification?.verified) return null;
 
   await db
     .prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?")
@@ -252,6 +267,24 @@ export async function deletePasskey(db: D1Database, userId: number, id: string, 
     db.prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ? RETURNING name").bind(userId, id),
   ]);
   return removed.results[0]?.name ?? null;
+}
+
+function decodeClientChallenge(clientDataJSON: unknown): string | null {
+  if (typeof clientDataJSON !== "string" || !clientDataJSON) return null;
+  try {
+    const padded = clientDataJSON
+      .replace(/-/g, "+")
+      .replace(/_/g, "/")
+      .padEnd(Math.ceil(clientDataJSON.length / 4) * 4, "=");
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const challenge = (parsed as { challenge?: unknown }).challenge;
+    return typeof challenge === "string" && challenge.length > 0 ? challenge : null;
+  } catch {
+    return null;
+  }
 }
 
 function parseTransports(value: string | null): string[] | undefined {

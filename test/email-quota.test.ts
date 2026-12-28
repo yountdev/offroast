@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { notifyPasskeyChange } from "../src/lib/auth/account";
-import { emailSignIn, sendMail } from "../src/lib/auth/email-link";
+import { emailSignIn, MailLimitError, sendMail } from "../src/lib/auth/email-link";
 import {
   claimSignupEmail,
   countMemberEmail,
@@ -387,10 +387,107 @@ describe("one person can't use up everyone's email", () => {
     const key = `email:0:${new Date(T0).toISOString().slice(0, 13)}`;
     await db().prepare("INSERT INTO usage_counters (key, value) VALUES (?, 195)").bind(key).run();
     for (let i = 0; i < 10; i++)
-      await expect(sendMail(env(), MEMBER, operatorEmail("Hi", "Hi"), 0.75, T0)).rejects.toThrow("Hourly");
+      await expect(sendMail(env(), MEMBER, operatorEmail("Hi", "Hi"), 0.75, T0)).rejects.toThrow(MailLimitError);
     expect((await state()).sent).toBe(0);
     await ask(MEMBER);
     expect(sentTo(MEMBER)).toBe(1);
+  });
+
+  test("D1 failures in beforeEmail propagate the D1 error instead of MailLimitError and log rollback failures", async () => {
+    const error = console.error as unknown as ReturnType<typeof vi.spyOn>;
+    await save(report(10));
+    const real = db();
+    const d1Err = new Error("D1_ERROR: database is locked");
+    const rollbackErr = new Error("D1_ERROR: rollback failed");
+    const DB = {
+      prepare: (sql: string) => {
+        if (sql.includes("usage_counters")) {
+          return {
+            bind: () => ({
+              first: async () => {
+                throw d1Err;
+              },
+            }),
+          };
+        }
+        if (sql.includes("max(json_extract(value, '$.sent') - 1, 0)")) {
+          return {
+            bind: () => ({
+              run: async () => {
+                throw rollbackErr;
+              },
+            }),
+          };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as D1Database;
+
+    const thrown = await sendMail({ ...env(), DB }, MEMBER, operatorEmail("Hi", "Hi"), null, T0).catch((e) => e);
+    expect(thrown).toBe(d1Err);
+    expect(thrown).not.toBeInstanceOf(MailLimitError);
+    expect(send).not.toHaveBeenCalled();
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "failed_to_uncount_email", errorMessage: rollbackErr.message }),
+    );
+  });
+
+  test("post-delivery owner lookup and clearRefused D1 failures are logged without failing sendMail", async () => {
+    const error = console.error as unknown as ReturnType<typeof vi.spyOn>;
+    const real = db();
+
+    const ownerErr = new Error("D1_ERROR: owner query failed");
+    const ownerFailDb = {
+      prepare: (sql: string) => {
+        if (sql.includes("SELECT email FROM users WHERE id = ?")) {
+          return {
+            bind: () => ({
+              first: async () => {
+                throw ownerErr;
+              },
+            }),
+          };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as D1Database;
+
+    await expect(
+      sendMail({ ...env(), DB: ownerFailDb }, MEMBER, operatorEmail("Hi", "Hi"), null, T0),
+    ).resolves.toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_look_up_owner_email_after_delivery",
+        errorMessage: ownerErr.message,
+      }),
+    );
+
+    error.mockClear();
+    const clearErr = new Error("D1_ERROR: clearRefused failed");
+    const clearFailDb = {
+      prepare: (sql: string) => {
+        if (sql.includes("'$.refused', 0")) {
+          return {
+            run: async () => {
+              throw clearErr;
+            },
+          };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as D1Database;
+
+    await expect(
+      sendMail({ ...env(), DB: clearFailDb }, MEMBER, operatorEmail("Hi", "Hi"), null, T0),
+    ).resolves.toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_clear_refused_email_state_after_delivery",
+        errorMessage: clearErr.message,
+      }),
+    );
   });
 });
 

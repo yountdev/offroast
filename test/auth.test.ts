@@ -122,7 +122,15 @@ describe("who gets an email", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     send.mockRejectedValueOnce(Object.assign(new Error("550 <someone@example.com> refused"), { code: "E_X" }));
     await expect(ask(OWNER)).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith("Sign-in email failed", "E_X", "550 <[address]> refused");
+    expect(error).toHaveBeenCalledOnce();
+    const entry = JSON.parse(String(error.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      level: "error",
+      event: "auth.signin_email_failed",
+      worker: "offroast",
+      errorCode: "E_X",
+      errorMessage: "550 <[address]> refused",
+    });
     error.mockRestore();
   });
 
@@ -339,6 +347,88 @@ describe("passkeys", () => {
     expect(await verifyPasskey(db(), rp, key.signIn(challenge))).toBe(OWNER_ID);
     expect(await verifyPasskey(db(), rp, key.signIn(challenge))).toBeNull();
   });
+
+  test("D1 errors during challenge consumption propagate instead of returning null", async () => {
+    const key = authenticator(rp.rpID, ORIGIN);
+    const regChallenge = (await registrationOptions(db(), OWNER_ID, rp)).challenge;
+    const regResponse = key.register(regChallenge);
+    const failingDb = {
+      prepare: (sql: string) => {
+        if (sql.includes("DELETE FROM auth_challenges")) {
+          return {
+            bind: () => ({
+              run: async () => {
+                throw new Error("D1_ERROR: database unavailable");
+              },
+            }),
+          };
+        }
+        return db().prepare(sql);
+      },
+    } as unknown as D1Database;
+
+    await expect(registerPasskey(failingDb, rp, regResponse, "Mac", OWNER_ID)).rejects.toThrow("D1_ERROR");
+
+    expect(await registerPasskey(db(), rp, regResponse, "Mac", OWNER_ID)).not.toBeNull();
+    const authChallenge = (await authenticationOptions(db(), rp)).challenge;
+    await expect(verifyPasskey(failingDb, rp, key.signIn(authChallenge))).rejects.toThrow("D1_ERROR");
+  });
+
+  test("malformed clientDataJSON returns null without throwing", async () => {
+    const key = authenticator(rp.rpID, ORIGIN);
+    const regChallenge = (await registrationOptions(db(), OWNER_ID, rp)).challenge;
+    const validReg = key.register(regChallenge);
+
+    for (const bad of [
+      "",
+      "!!!not-base64!!!",
+      Buffer.from("not json").toString("base64url"),
+      Buffer.from("{}").toString("base64url"),
+    ]) {
+      const malformedReg = { ...validReg, response: { ...validReg.response, clientDataJSON: bad } };
+      expect(await registerPasskey(db(), rp, malformedReg, "Mac", OWNER_ID)).toBeNull();
+    }
+
+    expect(await registerPasskey(db(), rp, validReg, "Mac", OWNER_ID)).not.toBeNull();
+    const authChallenge = (await authenticationOptions(db(), rp)).challenge;
+    const validAuth = key.signIn(authChallenge);
+    for (const bad of [
+      "",
+      "!!!not-base64!!!",
+      Buffer.from("not json").toString("base64url"),
+      Buffer.from("{}").toString("base64url"),
+    ]) {
+      const malformedAuth = { ...validAuth, response: { ...validAuth.response, clientDataJSON: bad } };
+      expect(await verifyPasskey(db(), rp, malformedAuth)).toBeNull();
+    }
+  });
+
+  test("WebAuthn verification failures log a warning and return null", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const wrongOriginKey = authenticator(rp.rpID, "https://wrong.example.com");
+      const regChallenge = (await registrationOptions(db(), OWNER_ID, rp)).challenge;
+      expect(await registerPasskey(db(), rp, wrongOriginKey.register(regChallenge), "Mac", OWNER_ID)).toBeNull();
+      expect(vi.mocked(warn).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({ event: "passkey_registration_verification_failed", errorName: expect.any(String) }),
+      );
+
+      warn.mockClear();
+      const goodKey = authenticator(rp.rpID, ORIGIN);
+      const goodReg = (await registrationOptions(db(), OWNER_ID, rp)).challenge;
+      expect(await registerPasskey(db(), rp, goodKey.register(goodReg), "Mac", OWNER_ID)).not.toBeNull();
+
+      const authChallenge = (await authenticationOptions(db(), rp)).challenge;
+      const badAuth = goodKey.signIn(authChallenge);
+      badAuth.response.signature = Buffer.from("invalid-signature").toString("base64url");
+      expect(await verifyPasskey(db(), rp, badAuth)).toBeNull();
+      expect(vi.mocked(warn).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({ event: "passkey_authentication_verification_failed", errorName: expect.any(String) }),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 test("signing out other devices leaves this one and other users alone", async () => {
@@ -426,6 +516,36 @@ describe("Turnstile", () => {
     }
     const two = { ...rp, origins: ["https://other.example.com", ORIGIN] };
     expect(await passesTurnstile("s", "t", two, answer(good))).toBe(true);
+  });
+
+  test("logs HTTP status and skips JSON parsing on non-2xx responses", async () => {
+    const json = vi.fn();
+    const fetcher = vi.fn(async () => ({ ok: false, status: 502, json })) as unknown as typeof fetch;
+    expect(await passesTurnstile("s", "t", rp, fetcher)).toBe(false);
+    expect(json).not.toHaveBeenCalled();
+    expect(vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "turnstile_check_failed_http", status: 502 }),
+    );
+  });
+
+  test("logs Turnstile error-codes with error for server/secret issues and warn for client token issues", async () => {
+    expect(
+      await passesTurnstile("s", "t", rp, answer({ success: false, "error-codes": ["invalid-input-secret"] })),
+    ).toBe(false);
+    expect(vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "turnstile_check_failed", codes: ["invalid-input-secret"] }),
+    );
+
+    vi.mocked(console.error).mockClear();
+    vi.mocked(console.warn).mockClear();
+
+    expect(
+      await passesTurnstile("s", "t", rp, answer({ success: false, "error-codes": ["timeout-or-duplicate"] })),
+    ).toBe(false);
+    expect(vi.mocked(console.warn).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "turnstile_token_rejected", codes: ["timeout-or-duplicate"] }),
+    );
+    expect(console.error).not.toHaveBeenCalled();
   });
 });
 

@@ -20,9 +20,12 @@ test("500.astro returns the branded zero-dependency 500 response without touchin
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("X-Frame-Options")).toBe("DENY");
     expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(res.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+    expect(res.headers.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     expect(res.headers.get("Content-Security-Policy")).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'",
     );
+    expect(res.headers.get("X-Request-Id")).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
 
     const html = await res.text();
     expect(html).toContain("Something went wrong");

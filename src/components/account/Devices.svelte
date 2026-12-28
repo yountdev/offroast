@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { untrack } from "svelte";
+  import { actions } from "../../lib/client";
   import { restoreFocus } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
 
@@ -25,9 +25,14 @@
   async function signOut(device: Device) {
     busy = device.id;
     error = "";
-    const result = await actions.account.endSession({ id: device.id });
-    const shouldFocus = document.activeElement === document.body || document.activeElement === findSignOutButton(device.id);
-    busy = null;
+    let result: Awaited<ReturnType<typeof actions.account.endSession>>;
+    let shouldFocus = false;
+    try {
+      result = await actions.account.endSession({ id: device.id });
+      shouldFocus = document.activeElement === document.body || document.activeElement === findSignOutButton(device.id);
+    } finally {
+      busy = null;
+    }
     if (result.error && result.error.code !== "NOT_FOUND") {
       error = result.error.message;
       if (shouldFocus) void restoreFocus(() => findSignOutButton(device.id), () => listEl);

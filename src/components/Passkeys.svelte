@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { actions } from "astro:actions";
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
+  import { actions } from "../lib/client";
   import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
@@ -189,11 +189,15 @@
   async function remove(passkey: Passkey) {
     busyAction = "remove";
     error = "";
-    const result = await withRecentSignIn(
-      () => actions.auth.deletePasskey({ id: passkey.id }),
-      () => addBtn ?? listEl,
-    );
-    busyAction = null;
+    let result: Awaited<ReturnType<typeof actions.auth.deletePasskey>> | null = null;
+    try {
+      result = await withRecentSignIn(
+        () => actions.auth.deletePasskey({ id: passkey.id }),
+        () => addBtn ?? listEl,
+      );
+    } finally {
+      busyAction = null;
+    }
     if (!result) return;
     if (result.error) return void (error = result.error.message);
     const idx = passkeys.findIndex((p) => p.id === passkey.id);

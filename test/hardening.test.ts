@@ -181,7 +181,7 @@ describe("API verify rate limit and scrubbed error logs (2.4, 3.8)", () => {
     expect(res.status).toBe(429);
   });
 
-  it("logs only error name and hashed user id on unexpected API errors", async () => {
+  it("logs structured JSON with requestId, and hashed user id on unexpected API errors", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { token } = await createBearerSession(d1.db, OWNER_ID, "passkey", "iPhone");
     const env: ApiEnv = {
@@ -198,7 +198,7 @@ describe("API verify rate limit and scrubbed error logs (2.4, 3.8)", () => {
     };
     const res = await handleApi(
       new Request("https://offroast.example/api/v1/bags", {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "X-Request-Id": "api-req-99" },
       }),
       env,
       () => {
@@ -206,13 +206,20 @@ describe("API verify rate limit and scrubbed error logs (2.4, 3.8)", () => {
       },
     );
     expect(res.status).toBe(500);
-    expect(spy).toHaveBeenCalledWith(
-      "API error",
-      "GET",
-      "/api/v1/bags",
-      "TypeError",
-      expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
-    );
+    expect(res.headers.get("X-Request-Id")).toBe("api-req-99");
+    expect(spy).toHaveBeenCalledTimes(1);
+    const logged = JSON.parse(spy.mock.calls[0][0] as string) as Record<string, unknown>;
+    expect(logged).toMatchObject({
+      level: "error",
+      event: "api.error",
+      requestId: "api-req-99",
+      method: "GET",
+      path: "/api/v1/bags",
+      errorName: "TypeError",
+      userHash: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
+    });
+    expect(logged.stack).toBeUndefined();
+    expect(logged.errorMessage).toBeUndefined();
     expect(JSON.stringify(spy.mock.calls)).not.toContain("secret@example.com");
     spy.mockRestore();
   });
