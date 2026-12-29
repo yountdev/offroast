@@ -38,6 +38,10 @@ Sign-in history, spam checks, server logs, visit counts, backups and records of 
 
 Off Roast sets a cookie to keep you signed in until you sign out or don’t use it for 30 days, and a short-lived one while you sign in by email. In your browser, it also keeps unsaved drafts, display choices and a record that your passkey’s name was updated. The demo keeps its data in your browser, unless you choose to copy your demo bags into a new account.
 
+## On your iPhone
+
+The iPhone app keeps your sign-in token in the iPhone's Keychain. It also saves a copy of your bags, their photos, the help pages and your display choices, so the app opens quickly and can be read offline. Signing out removes your bags and photos from the phone. A data export you share from the app goes wherever you send it.
+
 ## Who else handles it
 
 Cloudflare hosts the app, its database, photos and backups, and delivers its email. It also runs a spam check on the email form, which looks at details such as your IP address and browser. Cloudflare also uses those details to improve its bot detection.
