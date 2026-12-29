@@ -2,8 +2,9 @@
 import LegalContent from "../components/LegalContent.astro";
 import text from "../content/legal/privacy.md?raw";
 import PublicHelpLayout from "../layouts/PublicHelpLayout.astro";
+import { PRIVACY_UPDATED } from "../content/legal/dates";
 ---
 
 <PublicHelpLayout title="Privacy">
-  <LegalContent title="Privacy" updated="December 25, 2026" {text} />
+  <LegalContent title="Privacy" updated={PRIVACY_UPDATED} {text} />
 </PublicHelpLayout>

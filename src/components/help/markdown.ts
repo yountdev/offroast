@@ -18,16 +18,26 @@ const restDefaults = () =>
     }),
   ].join("\n");
 
+const absoluteLinks = (markdown: string, site: URL) =>
+  markdown.replace(
+    /\]\((?:app:)?(\/[^)]*)\)/g,
+    (_, path: string) => `](${new URL(/^\/help\/[\w-]+$/.test(path) ? `${path}.md` : path, site).href})`,
+  );
+
+export function privacyMarkdown(source: string, updated: string, site: URL): string {
+  const body = absoluteLinks(source, site).trim();
+  return `# Privacy\n\n> Last updated ${updated}\n\nWeb page: ${new URL("/privacy", site).href}\n\n${body}\n`;
+}
+
 /** A help topic as plain Markdown, for readers that don't want the page around it. */
 export function helpMarkdown(topic: HelpTopic, site: URL): string {
-  const link = (path: string) => new URL(/^\/help\/[\w-]+$/.test(path) ? `${path}.md` : path, site).href;
-  const body = helpSource(topic.slug)
+  const source = helpSource(topic.slug)
     .replace(/^<.*>\n/gm, "")
     .replace("{{rest-defaults}}", restDefaults)
     .replace("{{embed:bar}}", REST_BAR)
-    .replace(/\]\((?:app:)?(\/[^)]*)\)/g, (_, path: string) => `](${link(path)})`)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+  const body = absoluteLinks(source, site);
   return `# ${topic.title}\n\n> ${topic.summary}\n\nWeb page: ${new URL(`/help/${topic.slug}`, site).href}\n\n${body}\n`;
 }
 
