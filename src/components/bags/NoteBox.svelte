@@ -21,7 +21,8 @@
     const plain = `position:absolute;visibility:hidden;margin:0;border:0;padding:0;font:${font};`;
     span.style.cssText = `${plain}white-space:pre`;
     probe.style.cssText = `${plain}min-height:0;height:0;overflow:hidden;white-space:pre-wrap`;
-    textarea.after(span, probe);
+    // The Workers types also declare Element.after, which hides the DOM one.
+    (textarea as ChildNode).after(span, probe);
     const { width, height } = span.getBoundingClientRect();
     const fits = (side: number) => {
       probe.style.width = `${width + 0.1 + side * 2}px`;

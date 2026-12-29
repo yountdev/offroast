@@ -13,6 +13,9 @@
 
   const PASSKEY_NEXT = "/settings/account?from=email#passkeys";
 
+  // Without this the component accepts no attributes at all, not even client:load.
+  let {}: Record<string, unknown> = $props();
+
   let found = $state.raw<AddedBags | null>(null);
   let copy = $state(false);
   let progress = $state("");

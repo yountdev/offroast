@@ -19,13 +19,14 @@
     note?: string;
   }
 
+  const LIMIT = 8;
+  const TOP = 5;
+
   let { title, unit, items, class: className = "", donut, bagTotal, note }: Props = $props();
   const max = $derived(Math.max(1, ...items.map((i) => i.bags)));
   const shown = $derived(items.slice(0, LIMIT));
   const hidden = $derived(items.slice(LIMIT));
   const label = (item: StatBarItem) => ("label" in item ? item.label : item.name);
-  const LIMIT = 8;
-  const TOP = 5;
   const tone = (i: number) =>
     i < TOP
       ? `color-mix(in oklab, var(--color-accent) ${[100, 82, 66, 52, 40][i]}%, var(--color-rank-fade))`
