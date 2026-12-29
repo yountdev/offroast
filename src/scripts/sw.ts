@@ -40,27 +40,37 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   try {
     const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
     if (typeof location !== "undefined" && isDemoPath(location.pathname)) {
-      const hadController = Boolean(navigator.serviceWorker.controller);
       const [ready] = await Promise.all([navigator.serviceWorker.ready, waitForLoad()]);
       const worker = ready.active ?? registration.active;
       if (worker) {
         const sent = new Set<string>();
+        let warmedShell = false;
         const warm = () => {
           const urls = collectDemoUrls(location.origin).filter((u) => !sent.has(u));
-          if (urls.length === 0 && sent.size > 0) return;
+          if (urls.length === 0 && warmedShell) return;
+          warmedShell = true;
           for (const u of urls) sent.add(u);
           worker.postMessage({ type: "WARM_DEMO", urls });
         };
         warm();
-        if (!hadController && typeof PerformanceObserver !== "undefined") {
-          const observer = new PerformanceObserver(() => warm());
+        window.addEventListener("demo-warm-assets", warm);
+        let observer: PerformanceObserver | undefined;
+        if (typeof PerformanceObserver !== "undefined") {
+          observer = new PerformanceObserver(() => warm());
           try {
             observer.observe({ type: "resource", buffered: true });
-            window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
           } catch {
-            // Ignore browsers that do not support buffered resource observation.
+            observer = undefined;
           }
         }
+        window.addEventListener(
+          "pagehide",
+          () => {
+            window.removeEventListener("demo-warm-assets", warm);
+            observer?.disconnect();
+          },
+          { once: true },
+        );
       }
     }
     return registration;

@@ -258,6 +258,53 @@ describe("public/sw.js", () => {
     expect(staticCache?.has("/api/v1/bags")).toBe(false);
     expect(staticCache?.has("/settings")).toBe(false);
   });
+
+  it("injects data-demo-cached into offline.html only when /demo is cached in offroast-demo-v1", async () => {
+    let online = false;
+    const harness = createSwHarness(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/offline.html")) {
+        return new Response(OFFLINE_HTML, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Length": String(Buffer.byteLength(OFFLINE_HTML)),
+          },
+        });
+      }
+      if (url.includes("/brand/")) {
+        return new Response("<svg/>", { status: 200, headers: { "Content-Type": "image/svg+xml" } });
+      }
+      if (!online) throw new TypeError("Failed to fetch");
+      return new Response("DEMO_SHELL_HTML", { status: 200, headers: { "Content-Type": "text/html" } });
+    });
+
+    await harness.dispatchLifecycle("install");
+
+    // Without /demo cached, offline fallback to / or /demo omits data-demo-cached on <html>.
+    const uncachedRoot = await harness.dispatchFetch("https://offroast.app/", { mode: "navigate" });
+    const uncachedRootHtml = await uncachedRoot?.text();
+    expect(uncachedRootHtml).toBe(OFFLINE_HTML);
+    expect(uncachedRootHtml).not.toMatch(/<html\b[^>]*\bdata-demo-cached\b/i);
+
+    const uncachedDemo = await harness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    const uncachedDemoHtml = await uncachedDemo?.text();
+    expect(uncachedDemoHtml).toBe(OFFLINE_HTML);
+    expect(uncachedDemoHtml).not.toMatch(/<html\b[^>]*\bdata-demo-cached\b/i);
+
+    // Once /demo is cached, offline fallback injects data-demo-cached and strips content-length.
+    online = true;
+    await harness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    online = false;
+
+    const cachedRoot = await harness.dispatchFetch("https://offroast.app/", { mode: "navigate" });
+    expect(cachedRoot?.status).toBe(200);
+    expect(cachedRoot?.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(cachedRoot?.headers.has("content-length")).toBe(false);
+    const cachedRootHtml = await cachedRoot?.text();
+    expect(cachedRootHtml).toContain('<html data-demo-cached lang="en">');
+    expect(cachedRootHtml).not.toMatch(/<script\b/i);
+  });
 });
 
 describe("public/offline.html and public/_headers", () => {
@@ -272,6 +319,13 @@ describe("public/offline.html and public/_headers", () => {
     expect(OFFLINE_HTML).toContain("prefers-color-scheme:dark");
     expect(OFFLINE_HTML).toContain('class="btn" href=""');
     expect(OFFLINE_HTML).toContain('href="/demo"');
+  });
+
+  it("hides demo recovery copy and /demo link by default until html[data-demo-cached] is set", () => {
+    expect(OFFLINE_HTML).not.toContain("data-demo-cached lang=");
+    expect(OFFLINE_HTML).toContain("html:not([data-demo-cached]) [data-demo-only]{display:none}");
+    expect(OFFLINE_HTML).toContain("<span data-demo-only>, or browse the offline demo</span>.");
+    expect(OFFLINE_HTML).toContain('<a href="/demo" data-demo-only>Open demo</a>');
   });
 
   it("configures /sw.js with Cache-Control: no-cache in public/_headers", () => {
