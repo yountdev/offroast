@@ -19,6 +19,7 @@
   import { connect } from "./actions";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
+  import { announceInRegion } from "../lib/live-region";
   import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
@@ -178,6 +179,12 @@
               : null;
           focusElement(spendControl ?? hashTarget ?? mainEl);
         }
+      } else {
+        const message =
+          document.querySelector("[data-history-results]")?.getAttribute("data-history-summary")?.trim() ||
+          document.querySelector("[data-history-count]")?.textContent?.trim() ||
+          "";
+        announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       }
       flushQueuedToast();
     } catch (e) {
