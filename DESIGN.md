@@ -421,7 +421,7 @@ Two sizes, and every control in a row uses the same one:
 
 The app follows Apple's conventions over the website's look. Use system colors for backgrounds, text, separators and the accent (brown by default). State labels and tasting-note families use the website's exact colors, in place of the palette above, except muted text, which is a darker gray (`#636366`, dark `#AEAEB2`) than Apple's secondary label so it stays readable. Respect the member's typeface, accent and appearance choices. Bag rows put the roaster above the name and origin with process below it, without slashes, one line each, then as many tasting notes as fit and `+N`.
 
-- Use a native tab bar for Queue, Stats, History and Settings. Keep it on every page and don't minimize it on scroll.
+- Use a native tab bar for Queue, Stats and History. Settings opens from a gear at the top of each. Keep the bar on every page and don't minimize it on scroll.
 - Use standard large titles, with no subtitles or custom title layouts.
 - Give section headings headline weight and primary ink, with counts alongside in muted tabular figures. Read the title and count as one heading.
 - In Queue, show the reason for Up Next and the days rested together. The bag page holds the action.

@@ -170,8 +170,15 @@ private struct AppearanceSections: View {
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.system
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.brand
+    @AppStorage(BagPhoto.showsInListsKey) private var showsListPhotos = true
 
     var body: some View {
+        Section {
+            Toggle("Bag Photos in Lists", isOn: $showsListPhotos)
+        } header: {
+            SectionTitle(title: "Lists")
+        }
+
         Section {
             Picker("Theme", selection: $appearance) {
                 ForEach(Appearance.allCases) { Text($0.title).tag($0) }

@@ -57,6 +57,8 @@ final class NotesUITests: XCTestCase {
         attach("note edited")
 
         // Delete the note through the swipe action and confirmation dialog.
+        // Clear of the floating tab bar, which would take the swipe.
+        app.swipeUp()
         edited.swipeLeft()
         let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 3))

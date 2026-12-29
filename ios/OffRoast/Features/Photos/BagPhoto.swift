@@ -2,6 +2,9 @@ import SwiftUI
 
 /// A bag's photo, or a quiet placeholder when it has none.
 struct BagPhoto: View {
+    /// Whether lists show thumbnails. Kept on this iPhone.
+    static let showsInListsKey = "showsListPhotos"
+
     @Environment(SessionStore.self) private var session
     @Environment(\.colorScheme) private var colorScheme
     let bag: Bag

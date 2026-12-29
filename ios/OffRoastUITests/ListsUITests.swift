@@ -10,7 +10,7 @@ final class ListsUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
-        app.tabBars.buttons["Settings"].firstMatch.tap()
+        app.buttons["settings"].firstMatch.tap()
     }
 
     @MainActor
