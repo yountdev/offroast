@@ -30,7 +30,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         lead: "Find settings faster",
         body: "Bags, App preferences and Data now have their own pages. On your phone, Settings opens as a list.",
-        href: "/settings",
+        href: "/settings/bags",
         linkLabel: "Open Settings",
       },
       {
@@ -234,7 +234,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         lead: "Coffee names are optional",
         body: "If you turn off Coffee name in Settings, bags are titled from their origin, process and variety instead. Lists, Up next, Rewind and reminders follow suit, and a bag needs just one identifying detail to save.",
-        href: "/settings/general",
+        href: "/settings/bags#display",
         linkLabel: "Open Settings",
       },
       {
