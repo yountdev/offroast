@@ -118,18 +118,13 @@ extension BagAction {
         case .open: .green
         case .freeze, .freezeDoses: .purple
         case .thaw, .thawDoses, .putBack, .seal: .blue
-        // Secondary: finishing is the quiet step.
-        case .finish: Color(uiColor: .systemGray5)
+        // Finished bags are gray, but a light gray button reads as disabled.
+        case .finish: Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? 0x636366 : 0x48484A) })
         case .delete: .red
         }
     }
 
-    var onFill: Color {
-        self == .finish ? .primary : .white
-    }
+    var onFill: Color { .white }
 
-    /// Swipe actions always draw white on their tint, which the light gray can't carry.
-    var swipeTint: Color {
-        self == .finish ? .gray : fill
-    }
+    var swipeTint: Color { fill }
 }
