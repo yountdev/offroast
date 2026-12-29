@@ -53,13 +53,14 @@ private struct RewindEntrance: ViewModifier {
             .scaleEffect(y: kind == .growUp && !done ? 0.001 : 1, anchor: .bottom)
             .opacity(kind == .rise && !done ? 0 : 1)
             .offset(y: kind == .rise && !done ? 10 : 0)
-            .onAppear { play() }
-            .onChange(of: isActive) { play() }
-    }
-
-    private func play() {
-        guard isActive else { return isShown = false }
-        withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.55).delay(delay)) { isShown = true }
+            // A card you leave keeps its contents until it has slid away, then resets for the next visit.
+            .task(id: isActive) {
+                if isActive {
+                    withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.55).delay(delay)) { isShown = true }
+                } else if (try? await Task.sleep(for: .seconds(0.6))) != nil {
+                    isShown = false
+                }
+            }
     }
 }
 
