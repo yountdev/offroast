@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bag } from "../../src/lib/db/bags";
 import type { DetailData } from "../../src/views/Detail";
@@ -105,6 +106,57 @@ describe("Detail image attachment", () => {
     const frame = container.querySelector("figure")!;
     expect(frame.classList.contains("matched")).toBe(matched);
     expect(frame.style.backgroundColor).toBe(matched ? "rgb(120, 120, 120)" : "");
+  });
+
+  it("skips edge-color matching in dark mode and toggles on theme changes without reloading", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(600);
+    const pixels = new Uint8ClampedArray(64 * 64 * 4).fill(120);
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: pixels }),
+    } as unknown as CanvasRenderingContext2D);
+
+    const darkMql = Object.assign(new EventTarget(), {
+      media: "(prefers-color-scheme: dark)",
+      matches: true,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      onchange: null,
+    });
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        (query === "(prefers-color-scheme: dark)"
+          ? darkMql
+          : Object.assign(new EventTarget(), {
+              media: query,
+              matches: false,
+              addListener: vi.fn(),
+              removeListener: vi.fn(),
+              onchange: null,
+            })) as unknown as MediaQueryList,
+    );
+
+    const { container } = render(Detail, { props: { data: detailData() } });
+    const frame = container.querySelector("figure")!;
+    expect(frame.classList.contains("matched")).toBe(false);
+    expect(frame.style.backgroundColor).toBe("");
+
+    darkMql.matches = false;
+    darkMql.dispatchEvent(new Event("change"));
+    await tick();
+
+    expect(frame.classList.contains("matched")).toBe(true);
+    expect(frame.style.backgroundColor).toBe("rgb(120, 120, 120)");
+
+    darkMql.matches = true;
+    darkMql.dispatchEvent(new Event("change"));
+    await tick();
+
+    expect(frame.classList.contains("matched")).toBe(false);
+    expect(frame.style.backgroundColor).toBe("");
   });
 
   it("immediately hides already-cached broken images", () => {

@@ -31,6 +31,7 @@
     Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level),
   );
   const mobile = typeof matchMedia === "function" ? new MediaQuery("(width < 64rem)") : null;
+  const dark = typeof matchMedia === "function" ? new MediaQuery("(prefers-color-scheme: dark)") : null;
   const hasCoffee = $derived(
     Boolean(
       bag &&
@@ -58,6 +59,7 @@
   const hasDetails = $derived(hasCoffee || provenance.length || (hasPurchase && !mobile?.current));
   let viewer: HTMLDialogElement;
   let edge = $state<string | null>(null);
+  const matchedEdge = $derived(dark?.current ? null : edge);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
   const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
@@ -118,7 +120,7 @@
           </div>
 
           {#if imgSrc && imgStatus !== "failed"}
-            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={edge !== null} style:background-color={edge}>
+            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={matchedEdge !== null} style:background-color={matchedEdge}>
               <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
                 <img src={imgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
               </button>
