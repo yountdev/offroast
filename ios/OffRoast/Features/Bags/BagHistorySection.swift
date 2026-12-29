@@ -37,7 +37,7 @@ struct BagHistorySection: View {
                     .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                     .accessibilityHint("Edit")
                 }
-                if bag.state != .empty, let open = bag.daysOpen, open > 0 {
+                if bag.state == .open, let open = bag.daysOpen, open > 0 {
                     detail(String(localized: "\(BagStatus.days(open)) open"))
                 }
             } header: {

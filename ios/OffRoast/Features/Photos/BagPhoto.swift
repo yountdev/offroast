@@ -3,6 +3,7 @@ import SwiftUI
 /// A bag's photo, or a quiet placeholder when it has none.
 struct BagPhoto: View {
     @Environment(SessionStore.self) private var session
+    @Environment(\.colorScheme) private var colorScheme
     let bag: Bag
     var cornerRadius: CGFloat = 12
 
@@ -26,6 +27,8 @@ struct BagPhoto: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                        // Product shots are mostly white, so they're dimmed in the dark, as on the website.
+                        .colorMultiply(colorScheme == .dark ? Color(white: 0.88) : .white)
                         .transition(.opacity)
                 } else {
                     placeholder

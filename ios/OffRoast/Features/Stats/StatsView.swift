@@ -112,7 +112,7 @@ struct StatsView: View {
                 .padding(.vertical, 6)
             } footer: {
                 if let weekly = store.stats?.settings.weeklyGrams {
-                    SectionNote("At \(weekly)g a week. Set it in Settings, General.")
+                    SectionNote("At \(weekly)g a week. Set it in Settings, Bags.")
                 }
             }
 

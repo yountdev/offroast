@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Spending for a year, on Stats. Empty unless prices are tracked, or when the server can't report it.
 struct SpendSections: View {
+    @State private var selectedMonth: String?
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @State private var report: SpendReport?
@@ -83,11 +84,22 @@ struct SpendSections: View {
     }
 
     private func chart(_ months: [SpendReport.Spend.Month]) -> some View {
-        Chart(months) { month in
+        let peak = months.max { $0.cents < $1.cents }.flatMap { $0.cents > 0 ? $0 : nil }
+        // The tapped month, or the peak until one is tapped, as on the website.
+        let labeled = months.first { $0.label == selectedMonth } ?? peak
+        return Chart(months) { month in
             BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / 100), width: .ratio(0.6))
                 .foregroundStyle(.tint)
                 .accessibilityValue(Text(Money.format(month.cents)))
+                .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                    if month.label == labeled?.label {
+                        Text(month.label == selectedMonth ? "\(month.label): \(Money.format(month.cents))" : Money.format(month.cents, whole: true))
+                            .brandFont(.caption, weight: .semibold, monospacedDigits: true)
+                            .fixedSize()
+                    }
+                }
         }
+        .chartXSelection(value: $selectedMonth)
         // Twelve month names don't fit a phone, so each gets its initial.
         .chartXAxis {
             AxisMarks { value in

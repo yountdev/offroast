@@ -15,6 +15,7 @@ final class ListsUITests: XCTestCase {
 
     @MainActor
     func testRenameMergeAndUndo() throws {
+        app.buttons["Coffee Lists"].firstMatch.tap()
         app.buttons["Roasters"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Roasters"].waitForExistence(timeout: 10))
 

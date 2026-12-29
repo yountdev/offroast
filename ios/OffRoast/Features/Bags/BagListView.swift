@@ -282,8 +282,35 @@ struct HistoryView: View {
         .accessibilityIdentifier("history-filter")
     }
 
+    /// The filters in effect, each removable, and how many bags they leave.
+    private var activeFilters: some View {
+        Section {
+            FlowLayout(spacing: 8) {
+                ForEach(HistoryFilter.Kind.allCases, id: \.self) { kind in
+                    if let value = filter.selected[kind] {
+                        Button { filter.selected[kind] = nil } label: {
+                            HStack(spacing: 6) {
+                                Text(value)
+                                Image(systemName: "xmark").imageScale(.small)
+                            }
+                            .brandFont(.subheadline, weight: .semibold)
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .accessibilityLabel("Remove filter: \(String(localized: kind.title)) \(value)")
+                    }
+                }
+            }
+        } footer: {
+            SectionNote("\(finished.count) of \(allFinished.count) bags")
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+    }
+
     var body: some View {
         List {
+            if !filter.isEmpty { activeFilters }
             ForEach(months, id: \.title) { month in
                 Section(titled: Text(month.title), count: month.bags.count) {
                     ForEach(month.bags) { bag in

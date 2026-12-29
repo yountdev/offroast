@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Pages the tab view keeps track of, so they survive its rebuild on a font change.
-enum SettingsRoute: Hashable { case appearance }
+enum SettingsRoute: Hashable { case app }
 
 /// App and account settings, laid out like the iPhone's Settings: a short list that leads to each area.
 struct SettingsView: View {
@@ -11,23 +11,12 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Group {
-                // The website's order: account, preferences, lists.
-                Section {
+                // The website's two groups, in its order.
+                Section(titled: "Coffee") {
                     NavigationLink {
-                        AccountView()
+                        SharedSettingsView(page: .bags)
                     } label: {
-                        SettingsLabel("Account", systemImage: "person.crop.circle")
-                    }
-                }
-
-                Section(titled: "Preferences") {
-                    NavigationLink(value: SettingsRoute.appearance) {
-                        SettingsLabel("Appearance", systemImage: "paintbrush")
-                    }
-                    NavigationLink {
-                        GeneralSettingsView()
-                    } label: {
-                        SettingsLabel("General", systemImage: "slider.horizontal.3")
+                        SettingsLabel("Bags", systemImage: "bag")
                     }
                     NavigationLink {
                         RestWindowsView()
@@ -39,28 +28,26 @@ struct SettingsView: View {
                     } label: {
                         SettingsLabel("Prices", systemImage: "dollarsign.circle")
                     }
-                }
-
-                Section(titled: "Lists") {
-                    ForEach(OptionList.allCases) { list in
-                        NavigationLink {
-                            OptionListView(list: list)
-                        } label: {
-                            SettingsLabel(list.title, systemImage: list.systemImage)
-                        }
+                    NavigationLink {
+                        CoffeeListsView()
+                    } label: {
+                        SettingsLabel("Coffee Lists", systemImage: "list.bullet")
                     }
                 }
 
-                Section(titled: "Data") {
-                    NavigationLink {
-                        ExportDataView()
-                    } label: {
-                        SettingsLabel("Export Data", systemImage: "square.and.arrow.up")
+                Section(titled: "App and Account") {
+                    NavigationLink(value: SettingsRoute.app) {
+                        SettingsLabel("App Preferences", systemImage: "slider.horizontal.3")
                     }
                     NavigationLink {
-                        RecentlyDeletedView()
+                        DataSettingsView()
                     } label: {
-                        SettingsLabel("Recently Deleted", systemImage: "trash")
+                        SettingsLabel("Data", systemImage: "externaldrive")
+                    }
+                    NavigationLink {
+                        AccountView()
+                    } label: {
+                        SettingsLabel("Account", systemImage: "person.crop.circle")
                     }
                 }
 
@@ -107,7 +94,7 @@ struct SettingsView: View {
             .warmRows()
         }
         .warmBackground()
-        .navigationDestination(for: SettingsRoute.self) { _ in AppearanceSettingsView() }
+        .navigationDestination(for: SettingsRoute.self) { _ in SharedSettingsView(page: .app) }
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.large)
     }
@@ -129,61 +116,103 @@ struct SettingsView: View {
 }
 
 
+private struct DataSettingsView: View {
+    var body: some View {
+        Form {
+            Group {
+                Section {
+                    NavigationLink {
+                        ExportDataView()
+                    } label: {
+                        SettingsLabel("Export Data", systemImage: "square.and.arrow.up")
+                    }
+                    NavigationLink {
+                        RecentlyDeletedView()
+                    } label: {
+                        SettingsLabel("Recently Deleted", systemImage: "trash")
+                    }
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .inlineTitleSpacing()
+        .navigationTitle("Data")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct CoffeeListsView: View {
+    var body: some View {
+        Form {
+            Group {
+                Section {
+                    ForEach(OptionList.allCases) { list in
+                        NavigationLink {
+                            OptionListView(list: list)
+                        } label: {
+                            SettingsLabel(list.title, systemImage: list.systemImage)
+                        }
+                    }
+                }
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .inlineTitleSpacing()
+        .navigationTitle("Coffee Lists")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// Theme, accent color and font. These stay on this iPhone.
-private struct AppearanceSettingsView: View {
+private struct AppearanceSections: View {
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.system
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.brand
 
     var body: some View {
-        Form {
-            Group {
-                Section {
-                    Picker("Theme", selection: $appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                } header: {
-                    SectionTitle(title: "Theme")
-                }
+        Section {
+            Picker("Theme", selection: $appearance) {
+                ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+        } header: {
+            SectionTitle(title: "Theme")
+        }
 
-                Section {
-                    AccentPicker(selection: $accent)
-                        .padding(.vertical, 4)
-                } header: {
-                    SectionTitle(title: "Accent Color")
-                }
+        Section {
+            AccentPicker(selection: $accent)
+                .padding(.vertical, 4)
+        } header: {
+            SectionTitle(title: "Accent Color")
+        }
 
-                Section {
-                    Picker("Font", selection: $typeface) {
-                        ForEach(Typeface.allCases) { face in
-                            Text(face.title)
-                                .environment(\.typeface, face)
-                                .brandFont(.body)
-                                .tag(face)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } header: {
-                    SectionTitle(title: "Font")
-                } footer: {
-                    SectionNote("Schibsted Grotesk is the Off Roast typeface. System uses your iPhone's font.")
+        Section {
+            Picker("Font", selection: $typeface) {
+                ForEach(Typeface.allCases) { face in
+                    Text(face.title)
+                        .environment(\.typeface, face)
+                        .brandFont(.body)
+                        .tag(face)
                 }
             }
-            .warmRows()
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: {
+            SectionTitle(title: "Font")
+        } footer: {
+            SectionNote("Schibsted Grotesk is the Off Roast typeface. System uses your iPhone's font.")
         }
-        .listSectionSpacing(.compact)
-        .warmBackground()
-        .inlineTitleSpacing()
-        .navigationTitle("Appearance")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 /// Account settings shared with the website.
-private struct GeneralSettingsView: View {
+private struct SharedSettingsView: View {
+    enum Page { case bags, app }
+
+    let page: Page
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -193,20 +222,61 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Group { sections }
-                .warmRows()
+            Group {
+                if page == .app { AppearanceSections() }
+                sections
+            }
+            .warmRows()
         }
+        .listSectionSpacing(.compact)
         .warmBackground()
         .inlineTitleSpacing()
-        .navigationTitle("General")
+        .navigationTitle(page == .bags ? "Bags" : "App Preferences")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
-    /// Grouped under the website's headings.
+    /// Grouped under the website's headings, on its two pages.
     @ViewBuilder private var sections: some View {
         if let settings {
-            Section(titled: "Brewing") {
+            switch page {
+            case .bags: bagSections(settings)
+            case .app: appSections(settings)
+            }
+        } else {
+            Section {
+                if let loadError {
+                    Label(loadError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.inkMuted)
+                    Button("Try Again") { Task { await load() } }
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func bagSections(_ settings: AccountSettings) -> some View {
+        Section(titled: "Bag Details") {
+                Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
+                    Text("Coffee Name")
+                    Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
+                }
+                Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
+                    Text("Roast Level")
+                    Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
+                }
+                Toggle(isOn: binding(\.showsAgtron, step: \.agtronEnabled)) {
+                    Text("Agtron")
+                    Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
+                }
+        }
+        Section {
+                Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
+                    Text("Up Next")
+                    Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
+                }
                 let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
                 let label = LabeledContent("Grams per Week") {
                     Text("\(settings.weeklyGrams, format: .number)g")
@@ -220,59 +290,41 @@ private struct GeneralSettingsView: View {
                 } else {
                     Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
                 }
-            }
-            Section(titled: "Display") {
-                Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
-                    Text("Coffee Name")
-                    Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
-                }
-                Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
-                    Text("Up Next")
-                    Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
-                }
-                Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
-                    Text("Roast Level")
-                    Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
-                }
-                Toggle(isOn: binding(\.showsAgtron, step: \.agtronEnabled)) {
-                    Text("Agtron")
-                    Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
-                }
-            }
-            Section(titled: "Charts") {
-                let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
-                Stepper(value: cutoff, in: 0...100) {
-                    Text("Roasters Chart Cutoff")
-                    Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
-                }
-            }
-            Section {
-                Toggle(isOn: binding(\.showsRewind, step: \.rewindEnabled)) {
-                    Text("Yearly Rewind")
-                    Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
-                }
-            } header: {
-                SectionTitle(title: "Rewind")
-            } footer: {
-                if let saveError {
-                    SectionNote(error: saveError)
-                } else {
-                    SectionNote("Shared with the website.")
-                }
-            }
+        } header: {
+            SectionTitle(title: "Queue")
+        } footer: {
+            saveNote
+        }
+    }
 
-            RewindPrompt(isDismissable: false)
-        } else {
-            Section {
-                if let loadError {
-                    Label(loadError, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Color.inkMuted)
-                    Button("Try Again") { Task { await load() } }
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                }
+    @ViewBuilder private func appSections(_ settings: AccountSettings) -> some View {
+        Section {
+            Toggle(isOn: binding(\.showsRewind, step: \.rewindEnabled)) {
+                Text("Yearly Rewind")
+                Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
             }
+        } header: {
+            SectionTitle(title: "Rewind")
+        }
+        Section {
+            let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
+            Stepper(value: cutoff, in: 0...100) {
+                Text("Roasters Chart Cutoff")
+                Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
+            }
+        } header: {
+            SectionTitle(title: "Charts")
+        } footer: {
+            saveNote
+        }
+        RewindPrompt(isDismissable: false)
+    }
+
+    @ViewBuilder private var saveNote: some View {
+        if let saveError {
+            SectionNote(error: saveError)
+        } else {
+            SectionNote("Shared with the website.")
         }
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Suggests Rewind when the website would offer it. Closing it hides it until next year's;
-/// Settings, General still opens it.
+/// Settings, App Preferences still opens it.
 struct RewindPrompt: View {
     var isDismissable = true
 
