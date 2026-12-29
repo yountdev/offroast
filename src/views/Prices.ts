@@ -1,14 +1,16 @@
 import {
   buildOrderView,
+  buildSubscriptionsWithRecentBoxes,
   buildUnlinkedBags,
-  listOrdersPage,
-  listSubscriptionsWithRecentBoxes,
   orderDetailStatements,
+  ordersPageStatement,
+  parseOrdersPage,
+  subscriptionsWithRecentBoxesStatements,
   unlinkedBagsStatements,
   type CompactSubscriptionView,
   type OrderListItem,
 } from "../lib/db/pricing";
-import { parseSettings, settingsQuery } from "../lib/db/stats";
+import { parseSettings, settingsQuery, type Settings } from "../lib/db/stats";
 import type { OrdersCursor } from "../shared/schemas";
 
 interface PricesData {
@@ -31,21 +33,25 @@ export function emptyPrices(): PricesData {
   };
 }
 
-function sellerNamesStatement(db: D1Database, userId: number) {
-  return db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId);
-}
+const PRICES_ORDER_LIMIT = 12;
+const PRICES_RECENT_BOXES = 6;
+
+const sellerNamesStatement = (db: D1Database, userId: number) =>
+  db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId);
+
+const parseSellerNames = (result: D1Result) => (result.results as unknown as { name: string }[]).map((r) => r.name);
 
 async function sellerNames(db: D1Database, userId: number) {
-  const { results } = await sellerNamesStatement(db, userId).all<{ name: string }>();
-  return results.map((r) => r.name);
+  return parseSellerNames(await sellerNamesStatement(db, userId).all());
 }
 
-export async function loadPrices(db: D1Database, userId: number): Promise<PricesData> {
-  const [ordersPage, subsData, sellers] = await Promise.all([
-    listOrdersPage(db, userId, { limit: 12 }),
-    listSubscriptionsWithRecentBoxes(db, userId, 6),
-    sellerNames(db, userId),
-  ]);
+function buildPricesData(
+  [ordersRes, subRes, boxRes, sellersRes]: [D1Result, D1Result, D1Result, D1Result],
+  orderLimit: number,
+): PricesData {
+  const ordersPage = parseOrdersPage(ordersRes, orderLimit);
+  const subsData = buildSubscriptionsWithRecentBoxes([subRes, boxRes]);
+  const sellers = parseSellerNames(sellersRes);
   const orderIds = new Set(ordersPage.orders.map((o) => o.id));
   const subscriptionBoxes = subsData.boxes.filter((b) => !orderIds.has(b.id));
   return {
@@ -56,6 +62,38 @@ export async function loadPrices(db: D1Database, userId: number): Promise<Prices
     hasMoreOrders: ordersPage.hasMore,
     nextOrdersCursor: ordersPage.nextCursor,
   };
+}
+
+export async function loadPrices(db: D1Database, userId: number): Promise<PricesData> {
+  const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
+  const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
+  const [ordersRes, subRes, boxRes, sellersRes] = await db.batch([
+    ordersStmt,
+    subStmt,
+    boxStmt,
+    sellerNamesStatement(db, userId),
+  ]);
+  return buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit);
+}
+
+export async function loadPricesPage(
+  db: D1Database,
+  userId: number,
+): Promise<{ settings: Settings; data: PricesData }> {
+  const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
+  const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
+  const [settingsRes, ordersRes, subRes, boxRes, sellersRes] = await db.batch([
+    settingsQuery(db, userId),
+    ordersStmt,
+    subStmt,
+    boxStmt,
+    sellerNamesStatement(db, userId),
+  ]);
+  const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
+  const data = settings.price_tracking
+    ? buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit)
+    : emptyPrices();
+  return { settings, data };
 }
 
 export async function loadOrderPageWithSettings(db: D1Database, userId: number, idParam: string) {
