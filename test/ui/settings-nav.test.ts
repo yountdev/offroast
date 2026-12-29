@@ -16,7 +16,22 @@ test("feedback links open GitHub in a new tab and say so", () => {
     expect(link.getAttribute("href")).toBe(feedbackUrl(kind));
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener");
+    expect(link.querySelector('[data-icon="arrow-up-right"]')).not.toBeNull();
+    expect(link.querySelector('[data-icon="caret-right"]')).toBeNull();
   }
+});
+
+test("Help row renders a mobile-only caret-right chevron", () => {
+  render(SettingsNav, { props: { page: null } });
+
+  const help = screen.getByRole("link", { name: "Help" });
+  expect(help.getAttribute("href")).toBe("/help");
+  expect(help.getAttribute("target")).toBeNull();
+  expect(help.querySelector('[data-icon="arrow-up-right"]')).toBeNull();
+
+  const chevron = help.querySelector('[data-icon="caret-right"]');
+  expect(chevron).not.toBeNull();
+  expect(chevron?.parentElement?.classList.contains("md:hidden")).toBe(true);
 });
 
 test("shows current values, and a way back only on a page", () => {

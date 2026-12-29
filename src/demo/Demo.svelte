@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { showToast } from "../lib/toast";
+  import { route } from "../lib/client";
   import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
   import "../styles/navigation.css";
@@ -430,7 +431,12 @@
               <ListTabs list={page.list} />
               <section class="settings-section">
                 <h2>{meta.label}</h2>
-                <p class="settings-intro">{meta.intro}</p>
+                <p class="settings-intro">
+                  {meta.intro}
+                  {#if page.list === "roasters" && !page.rest.enabled}
+                    Turn on rest windows in <a href={route("/settings/rest")}>Rest windows</a> to set minimums.
+                  {/if}
+                </p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
             {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
