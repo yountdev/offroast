@@ -302,6 +302,23 @@
     cursor: zoom-in;
     outline-offset: -3px;
   }
+  dialog button {
+    position: relative;
+    outline-offset: -3px;
+  }
+  dialog button:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid var(--color-surface);
+    border-radius: calc(var(--radius-md, 0.375rem) - 3px);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    dialog button:focus-visible::after {
+      display: none;
+    }
+  }
   .bag-photo {
     width: auto;
     height: auto;
