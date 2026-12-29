@@ -100,7 +100,7 @@ struct QueueView: View {
                     case .state(let state, let bags):
                         Section(titled: Text(state.title), count: bags.count) {
                             ForEach(bags) { bag in
-                                NavigationLink(value: bag) { BagRow(bag: bag, isUpNext: bag.id == upNext?.id, hasOwnChevron: true) }
+                                NavigationLink(value: bag) { BagRow(bag: bag, hasOwnChevron: true) }
                                     .navigationLinkIndicatorVisibility(.hidden)
                                     .accessibilityIdentifier("bag-row")
                                     .bagActions(for: bag)
@@ -429,8 +429,6 @@ struct UpNextRow: View {
 struct BagRow: View {
     @AppStorage(BagPhoto.showsInListsKey) private var showsPhotos = true
     let bag: Bag
-    /// Marks the Up Next pick where it also appears in its state's list, as the website does.
-    var isUpNext = false
     /// Draws the chevron beside the days, as Mail does beside its dates, in place of the row's centered one.
     var hasOwnChevron = false
     @Environment(\.accent) private var accent
@@ -451,7 +449,7 @@ struct BagRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .top, spacing: 12) {
-                    BagHeadline(bag: bag, isUpNext: isUpNext)
+                    BagHeadline(bag: bag)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -502,7 +500,6 @@ struct BagRow: View {
 private struct BagHeadline: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let bag: Bag
-    var isUpNext = false
 
     var body: some View {
         let lines = typeSize.isAccessibilitySize ? nil : 1
@@ -521,12 +518,6 @@ private struct BagHeadline: View {
                         .brandFont(.caption2, weight: .semibold)
                         .padding(.horizontal, 5)
                         .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 4))
-                        .fixedSize()
-                }
-                if isUpNext {
-                    Text("Up Next")
-                        .brandFont(.caption, weight: .semibold)
-                        .foregroundStyle(.tint)
                         .fixedSize()
                 }
             }
