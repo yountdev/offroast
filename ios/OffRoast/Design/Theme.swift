@@ -119,7 +119,7 @@ extension BagAction {
         case .freeze, .freezeDoses: .purple
         case .thaw, .thawDoses, .putBack, .seal: .blue
         // Finished bags are gray, but a light gray button reads as disabled.
-        case .finish: Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? 0x636366 : 0x48484A) })
+        case .finish: Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? 0x636366 : 0x48484A) })
         case .delete: .red
         }
     }
