@@ -4,7 +4,7 @@
 
 ## How do I sign in?
 
-With a passkey or an email link. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
+On the website, with a passkey or an email link. The iPhone app emails you a code instead. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
 
 ## Why does my passkey say Off Roast and a code?
 

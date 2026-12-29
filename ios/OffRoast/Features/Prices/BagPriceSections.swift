@@ -1,0 +1,134 @@
+import SwiftUI
+
+/// A bag's order and its share of the cost, on the bag page. Empty unless prices are tracked.
+struct BagPriceSection: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    let bag: Bag
+    @State private var order: OrderDetail?
+
+    var body: some View {
+        if store.tracksPrices, let id = bag.orderId {
+            let order = order?.id == id ? order : nil
+            Section(titled: "Order") {
+                NavigationLink {
+                    OrderView(id: id)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(order?.label ?? String(localized: "View Order"))
+                        if let order {
+                            Text(order.summary)
+                                .brandFont(.footnote)
+                                .foregroundStyle(Color.inkMuted)
+                        }
+                    }
+                }
+                .task(id: bag) { await load(id) }
+                if let cost = order?.bags.first(where: { $0.id == bag.id }) {
+                    LabeledContent("Bag Cost") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(Money.format(cost.costCents))
+                            if let per100 = cost.costPer100GCents, cost.amountG != 100 {
+                                Text("\(Money.format(per100)) per 100g").brandFont(.footnote)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func load(_ id: Int) async {
+        do throws(APIError) {
+            order = try await session.client.order(id)
+        } catch {
+            session.handle(error)
+        }
+    }
+}
+
+/// The bag form's Order section, shown when prices are tracked.
+struct BagOrderSection: View {
+    @Environment(SessionStore.self) private var session
+    @Binding var draft: OrderDraft
+    /// The order the bag is already in, which stays offered however old it is.
+    var current: Int?
+    /// Changes when orders may have changed, to load the choices again.
+    var reload = 0
+    @State private var choices: OrderChoices?
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            if let choices {
+                picker(choices)
+                if draft.startsOrder { newOrderFields(choices) }
+                if draft.selection != .none {
+                    MoneyRow(title: "Item Price", text: $draft.itemPrice, prompt: "Optional")
+                }
+            } else if let error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Color.inkMuted)
+                Button("Try Again") { Task { await load() } }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        } header: {
+            SectionTitle(title: "Order and Price")
+                .task(id: reload) { await load() }
+        } footer: {
+            if let problem = draft.problem {
+                SectionNote("\(problem)")
+            } else if draft.selection == .none {
+                SectionNote("A bag's cost is its share of what the order charged.")
+            } else {
+                SectionNote("Item price is this bag's line on the receipt. When every bag has one, the total splits by these.")
+            }
+        }
+    }
+
+    private func picker(_ choices: OrderChoices) -> some View {
+        Picker("Order", selection: Binding(get: { draft.selection }, set: { draft.select($0, from: choices.subscriptions) })) {
+            Text("None").tag(OrderDraft.Selection.none)
+            Text("New Order").tag(OrderDraft.Selection.new)
+            if !choices.orders.isEmpty {
+                Section("Open Boxes and Recent Orders") {
+                    ForEach(choices.orders) { order in
+                        Text("\(order.label): \(order.summary)").tag(OrderDraft.Selection.existing(order.id))
+                    }
+                }
+            }
+            if !choices.subscriptions.isEmpty {
+                Section("New Box From a Subscription") {
+                    ForEach(choices.subscriptions) { sub in
+                        Text("\(sub.boxTitle), \(Money.format(sub.boxCents, whole: true))").tag(OrderDraft.Selection.subscription(sub.id))
+                    }
+                }
+            }
+        }
+        .pickerStyle(.navigationLink)
+    }
+
+    @ViewBuilder private func newOrderFields(_ choices: OrderChoices) -> some View {
+        if draft.selection == .new {
+            NamePickerRow(title: "Seller", options: choices.sellers, selection: $draft.seller)
+        }
+        DatePicker(draft.selection == .new ? "Order Date" : "Box Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        MoneyRow(title: "Total Charged", text: $draft.total)
+        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
+        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")
+        MoneyRow(title: "Discount", text: $draft.discount, prompt: "Optional")
+    }
+
+    private func load() async {
+        do throws(APIError) {
+            let orders = try await session.client.orders()
+            let subscriptions = try await session.client.subscriptions()
+            choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: current)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+            session.handle(error)
+        }
+    }
+}
