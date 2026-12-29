@@ -12,7 +12,7 @@ That’s the name your password manager shows for your account’s passkeys. It 
 
 ## Why am I asked to confirm it’s me?
 
-Exporting data, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.
+Exporting data, replacing your data from a backup, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.
 
 ## How do I change my email?
 
@@ -28,4 +28,4 @@ Yes, for 30 days. Deleted bags are under Recently deleted in [Settings, Data](ap
 
 ## What happens when I delete my account?
 
-You’re signed out everywhere, and 7 days later your bags, photos and settings are deleted. Sign in before then and choose Keep my account to stop it. [Export your data](app:/settings/data) first if you want a copy.
+You’re signed out everywhere, and 7 days later your bags, photos and settings are deleted. Sign in before then and choose Keep my account to stop it. [Export your data](app:/settings/data) first if you want a JSON copy of your structured data (bag photos are not included).

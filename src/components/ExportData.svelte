@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { actions } from "../lib/client";
+  import { actions, NETWORK_ERROR } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { ExportSummary } from "../lib/db/export";
   import Icon from "./Icon.svelte";
   import DateInput from "./DateInput.svelte";
   import LiveStatus from "./LiveStatus.svelte";
+  import RestoreBackup from "./RestoreBackup.svelte";
   import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
   import { addDays } from "../shared/dates";
   import { BAG_STATES } from "../shared/enums";
@@ -143,16 +144,92 @@
   const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
   let error = $state("");
-  const statusMessage = $derived(open && loading ? "Loading export options…" : "");
-  const alertMessage = $derived((open ? loadError || rangeError : "") || error);
+  let downloading = $state(false);
+  let restoreStatus = $state("");
+  let restoreAlert = $state("");
+  const statusMessage = $derived(
+    (open && loading ? "Loading export options…" : "") || (downloading ? "Preparing export…" : "") || restoreStatus,
+  );
+  const alertMessage = $derived((open ? loadError || rangeError : "") || error || restoreAlert);
+
+  function parseFilename(disposition: string | null): string {
+    const match = disposition?.match(/filename="([^"]+)"/i) ?? disposition?.match(/filename=([^;\s]+)/i);
+    return match?.[1] || `offroast-${today}.json`;
+  }
+
+  function triggerBlobDownload(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  async function fetchExport(
+    targetHref: string,
+  ): Promise<{ data?: { blob: Blob; filename: string }; error?: { code: string; message: string } }> {
+    let res: Response;
+    try {
+      res = await fetch(targetHref, { credentials: "same-origin" });
+    } catch {
+      return { error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } };
+    }
+
+    if (res.ok) {
+      const blob = await res.blob();
+      const filename = parseFilename(res.headers.get("Content-Disposition"));
+      return { data: { blob, filename } };
+    }
+
+    const message = (await res.text().catch(() => "")).trim();
+    if (res.status === 403) {
+      return { error: { code: "FORBIDDEN", message: message || "Sign in again to export your data." } };
+    }
+    if (res.status === 400) {
+      return {
+        error: {
+          code: "BAD_REQUEST",
+          message: message || "Export options weren't valid. Check your selection and try again.",
+        },
+      };
+    }
+    return {
+      error: {
+        code: "SERVER_ERROR",
+        message: "Couldn't export your data right now. Try again in a moment.",
+      },
+    };
+  }
 
   async function download(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
     event.preventDefault();
-    const { href } = event.currentTarget;
+    if (downloading) return;
+    const { href: targetHref } = event.currentTarget;
     error = "";
-    const result = await withRecentSignIn(() => actions.account.checkRecent());
-    if (result?.error) error = result.error.message;
-    else if (result) location.assign(href);
+    downloading = true;
+    try {
+      const check = await withRecentSignIn(() => actions.account.checkRecent());
+      if (!check) return;
+      if (check.error) {
+        error = check.error.message;
+        return;
+      }
+
+      const result = await withRecentSignIn(() => fetchExport(targetHref));
+      if (!result) return;
+      if (result.error) {
+        error = result.error.message;
+        return;
+      }
+      if (result.data) {
+        triggerBlobDownload(result.data.blob, result.data.filename);
+      }
+    } finally {
+      downloading = false;
+    }
   }
 
   const tile =
@@ -162,18 +239,18 @@
 <div class="settings-panel">
   <div class="settings-row settings-row-wrap">
     <div class="settings-row-text">
-      <span class="settings-row-title">Full backup</span>
-      <span class="settings-row-hint">Every bag, freeze, tag and setting as one JSON file.</span>
+      <span class="settings-row-title">Data backup</span>
+      <span class="settings-row-hint">Every bag, freeze, tag, order and setting as one JSON file. Bag photos are not included.</span>
     </div>
     <div class="settings-row-control">
-      <a class="btn btn-quiet" href="/api/export" download onclick={download}><Icon name="download-simple" /> Export everything</a>
+      <a class="btn btn-quiet" href="/api/export" download onclick={download} aria-busy={downloading || undefined}><Icon name="download-simple" /> Export everything</a>
     </div>
   </div>
 
   <div class="settings-row settings-row-wrap">
     <div class="settings-row-text">
       <span class="settings-row-title">Pick what to export</span>
-      <span class="settings-row-hint">Narrow it down by section, bag state or roast date. Not a full backup.</span>
+      <span class="settings-row-hint">Narrow it down by section, bag state or roast date. Bag photos are not included.</span>
     </div>
     <div class="settings-row-control">
       <button bind:this={toggleBtn} class="btn btn-quiet" type="button" aria-expanded={open} aria-controls={open ? "export-builder" : undefined} onclick={toggleBuilder}>
@@ -281,6 +358,18 @@
       {/if}
     </div>
   {/if}
+
+  <RestoreBackup
+    onRestored={() => {
+      summaryData = null;
+    }}
+    onStatus={(msg) => {
+      restoreStatus = msg;
+    }}
+    onAlert={(msg) => {
+      restoreAlert = msg;
+    }}
+  />
 </div>
 {#if error}<p class="note note-error mt-3">{error}</p>{/if}
 <LiveStatus message={statusMessage} politeness="status" />

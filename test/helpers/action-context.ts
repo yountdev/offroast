@@ -97,13 +97,18 @@ export interface ApiContextOptions {
   params?: Record<string, string>;
   method?: string;
   headers?: HeadersInit;
+  body?: BodyInit | null;
   cookies?: Record<string, string>;
   session?: Session | null;
 }
 
 export function makeApiContext(options: ApiContextOptions = {}) {
   const url = new URL(options.url ?? "https://coffee.example.com/api/test");
-  const request = new Request(url, { method: options.method ?? "GET", headers: options.headers });
+  const request = new Request(url, {
+    method: options.method ?? "GET",
+    headers: options.headers,
+    body: options.body,
+  });
   const { cookies, jar, deleted } = makeActionCookies(options.cookies);
   const session = options.session === undefined ? makeSession() : options.session;
 

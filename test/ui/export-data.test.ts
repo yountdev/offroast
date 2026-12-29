@@ -45,22 +45,57 @@ afterEach(() => {
 });
 
 describe("ExportData.svelte lazy loading and bucket aggregation", () => {
-  it("does not fetch on mount and keeps full backup working without opening the builder", async () => {
+  it("does not fetch on mount, shows honest photo copy, and downloads via fetch Blob without navigating", async () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { assign });
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:offroast-export");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ format: "offroast", version: 1, bags: [] }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="offroast-2026-12-10.json"',
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
     mockCheckRecent.mockResolvedValue({ data: { ok: true } });
 
     render(ExportData, { props: { today: "2026-12-10" } });
 
     expect(mockExportSummary).not.toHaveBeenCalled();
     expect(document.getElementById("export-builder")).toBeNull();
+    expect(screen.getByText("Data backup")).toBeTruthy();
+    expect(screen.getAllByText(/Bag photos are not included/i).length).toBeGreaterThanOrEqual(2);
 
     const fullBackup = screen.getByRole("link", { name: /Export everything/i });
     expect(fullBackup.getAttribute("href")).toBe("/api/export");
     await fireEvent.click(fullBackup);
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringMatching(/\/api\/export$/)));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/export$/), { credentials: "same-origin" }),
+    );
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    expect(assign).not.toHaveBeenCalled();
     expect(mockExportSummary).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, "Sign in again to export your data.", "Sign in again to export your data."],
+    [400, "The start date is after the end date.", "The start date is after the end date."],
+    [500, "Internal Server Error", "Couldn't export your data right now. Try again in a moment."],
+  ])("shows inline error on HTTP %i from /api/export without navigating away", async (status, body, expected) => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status })));
+    mockCheckRecent.mockResolvedValue({ data: { ok: true } });
+
+    render(ExportData, { props: { today: "2026-12-10" } });
+    await fireEvent.click(screen.getByRole("link", { name: /Export everything/i }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(expected));
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it("shows loading state, fetches once, caches across close/reopen, and computes exact bucket counts for all presets", async () => {
@@ -213,7 +248,17 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
 
     // Clear download error by opening builder and testing loading + repeated error
     mockCheckRecent.mockResolvedValueOnce({ data: { ok: true } });
-    vi.stubGlobal("location", { assign: vi.fn() });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ format: "offroast", version: 1, bags: [] }), {
+          status: 200,
+          headers: { "Content-Disposition": 'attachment; filename="offroast-2026-12-10.json"' },
+        }),
+      ),
+    );
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:ok");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     await fireEvent.click(screen.getByRole("link", { name: /Export everything/i }));
     await waitFor(() => expect(alertRegion.textContent).toBe(""));
 

@@ -37,6 +37,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         lead: "No time zone to set",
         body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
       },
+      {
+        lead: "Restore from a JSON backup",
+        body: "Import an Off Roast backup in Settings, Data to merge missing items or replace your account data.",
+        href: "/settings/data",
+        linkLabel: "Open Data settings",
+      },
     ],
   },
   {

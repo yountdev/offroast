@@ -1,0 +1,251 @@
+import { z } from "astro/zod";
+import { type BackupPreview, MAX_BACKUP_BYTES, RESTORABLE_KEYS, type RestoreMode } from "./backup-preview";
+import { readFamily, TAG_KINDS } from "./enums";
+import {
+  bagState,
+  caffeineLevel,
+  id,
+  isoDate,
+  noteBody,
+  restSettingsUpdate,
+  roastLevel,
+  settingsUpdate,
+  storedFamily,
+} from "./schemas";
+
+export { MAX_BACKUP_BYTES, type RestoreMode };
+
+const name = z.string().trim().min(1).max(120);
+const optionalName = z
+  .string()
+  .trim()
+  .max(120)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null));
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || /^https?:\/\/.+/i.test(v), "Use an http:// or https:// URL");
+const cents = z.number().int().min(0).max(10_000_000);
+const restDays = z.number().int().min(0).max(365);
+const agtron = z.number().int().min(0).max(150);
+const flag = z.union([z.boolean(), z.number().int().min(0).max(1)]).transform((v): 0 | 1 => (v ? 1 : 0));
+const timestamp = z
+  .string()
+  .trim()
+  .max(64)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null));
+
+const roasterRow = z.object({
+  id,
+  name,
+  rest_min_days: restDays.nullable().optional().default(null),
+});
+
+const originRow = z.object({
+  id,
+  name,
+});
+
+const tagRow = z
+  .object({
+    id,
+    kind: z.enum(TAG_KINDS),
+    name,
+    family: storedFamily.optional().default(null),
+  })
+  .transform((t) => ({
+    ...t,
+    family: readFamily(t.family, t.name),
+  }));
+
+const sellerRow = z.object({
+  id,
+  name,
+});
+
+const subscriptionRow = z.object({
+  id,
+  seller_id: id,
+  name: z
+    .string()
+    .trim()
+    .max(40)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+  bags_per_box: z.number().int().min(1).max(50),
+  price_cents: cents,
+  shipping_cents: cents.optional().default(0),
+  tax_cents: cents.optional().default(0),
+  active: flag.optional().default(1),
+  ended: flag.optional().default(0),
+});
+
+const orderRow = z.object({
+  id,
+  seller_id: id.nullable().optional().default(null),
+  subscription_id: id.nullable().optional().default(null),
+  ordered_on: isoDate,
+  items_cents: cents.nullable().optional().default(null),
+  shipping_cents: cents.optional().default(0),
+  tax_cents: cents.optional().default(0),
+  discount_cents: cents.optional().default(0),
+  total_cents: cents,
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+});
+
+const bagRow = z.object({
+  id,
+  name: z.string().trim().max(120).optional().default(""),
+  state: bagState,
+  caffeine: caffeineLevel.optional().default("regular"),
+  decaf_method: optionalName,
+  low_caf_reason: optionalName,
+  product_url: optionalUrl,
+  image_key: z
+    .string()
+    .trim()
+    .max(300)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+  roaster_id: id.nullable().optional().default(null),
+  origin_id: id.nullable().optional().default(null),
+  region: optionalName,
+  producer: optionalName,
+  farm: optionalName,
+  amount_g: z.number().int().positive().max(100_000),
+  roast_date: isoDate.nullable().optional().default(null),
+  roast_level: roastLevel.nullable().optional().default(null),
+  agtron: agtron.nullable().optional().default(null),
+  rest_days: restDays.nullable().optional().default(null),
+  opened_on: isoDate.nullable().optional().default(null),
+  emptied_on: isoDate.nullable().optional().default(null),
+  order_id: id.nullable().optional().default(null),
+  item_cents: cents.nullable().optional().default(null),
+  created_at: timestamp,
+  updated_at: timestamp,
+});
+
+const bagTagRow = z.object({
+  bag_id: id,
+  tag_id: id,
+  position: z.number().int().min(0).max(10_000).nullable().optional().default(null),
+});
+
+const freezeRow = z
+  .object({
+    id: id.optional(),
+    bag_id: id,
+    started_on: isoDate,
+    ended_on: isoDate.nullable().optional().default(null),
+    state_before: z.enum(["sealed", "open"]),
+    mode: z.enum(["bag", "doses"]).optional().default("bag"),
+  })
+  .refine((f) => f.ended_on === null || f.ended_on >= f.started_on, {
+    message: "Freeze end date must be on or after start date.",
+  })
+  .refine((f) => f.mode === "bag" || f.state_before === "open", {
+    message: "Dose freezes require an open bag.",
+  });
+
+const bagNoteRow = z.object({
+  id: id.optional(),
+  bag_id: id,
+  body: noteBody,
+  created_at: timestamp,
+});
+
+const restSection = z.object({
+  enabled: z.boolean().optional(),
+  windows: restSettingsUpdate.shape.windows.optional(),
+  decaf: restSettingsUpdate.shape.decaf.optional(),
+});
+
+export const backupSchema = z.object({
+  format: z.literal("offroast"),
+  version: z.literal(1),
+  exported_at: z.string().max(64).optional(),
+  partial: z.boolean().optional(),
+  settings: settingsUpdate.optional(),
+  rest: restSection.optional(),
+  roasters: z.array(roasterRow).max(5_000).optional(),
+  origins: z.array(originRow).max(5_000).optional(),
+  tags: z.array(tagRow).max(10_000).optional(),
+  bags: z.array(bagRow).max(10_000).optional(),
+  bag_tags: z.array(bagTagRow).max(100_000).optional(),
+  freezes: z.array(freezeRow).max(20_000).optional(),
+  bag_notes: z.array(bagNoteRow).max(20_000).optional(),
+  sellers: z.array(sellerRow).max(5_000).optional(),
+  subscriptions: z.array(subscriptionRow).max(2_000).optional(),
+  orders: z.array(orderRow).max(10_000).optional(),
+});
+
+export type ValidatedBackup = z.output<typeof backupSchema>;
+
+export type BackupParseResult =
+  { ok: true; data: ValidatedBackup; preview: BackupPreview } | { ok: false; error: string };
+
+export function buildBackupPreview(data: ValidatedBackup): BackupPreview {
+  return {
+    bags: data.bags?.length ?? 0,
+    roasters: data.roasters?.length ?? 0,
+    origins: data.origins?.length ?? 0,
+    tags: data.tags?.length ?? 0,
+    freezes: data.freezes?.length ?? 0,
+    notes: data.bag_notes?.length ?? 0,
+    orders: data.orders?.length ?? 0,
+    hasSettings: Boolean(data.settings || data.rest),
+    partial: Boolean(data.partial),
+    exportedAt: data.exported_at ?? null,
+  };
+}
+
+function summarizeIssue(issue: z.core.$ZodIssue): string {
+  const path = issue.path.length ? issue.path.join(".") : "";
+  if (!path) return issue.message;
+  return `Invalid value at "${path}": ${issue.message}`;
+}
+
+export function parseBackupData(raw: unknown): BackupParseResult {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "This file isn't a valid Off Roast backup." };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.format !== "offroast") {
+    return { ok: false, error: "This file isn't an Off Roast backup." };
+  }
+  if (obj.version !== 1) {
+    const label = typeof obj.version === "number" || typeof obj.version === "string" ? ` (${obj.version})` : "";
+    return { ok: false, error: `This backup version${label} isn't supported.` };
+  }
+  if (!RESTORABLE_KEYS.some((key) => obj[key] !== undefined)) {
+    return { ok: false, error: "This backup file doesn't contain any data to restore." };
+  }
+
+  const parsed = backupSchema.safeParse(raw);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    return { ok: false, error: first ? summarizeIssue(first) : "This backup file contains invalid data." };
+  }
+
+  return {
+    ok: true,
+    data: parsed.data,
+    preview: buildBackupPreview(parsed.data),
+  };
+}
