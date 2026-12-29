@@ -63,8 +63,11 @@
   );
   const sentence = (parts: (string | 0)[]) => new Intl.ListFormat("en-US").format(parts.filter((p) => p !== 0));
   const newNames = $derived(plan.lists.length > 0);
-  // Names used by new bags come and go with them, so on their own they only count when there are none.
-  const listsOnly = $derived(newNames && !plan.bags.new.length);
+  const hasOrderOrSub = $derived(plan.orders.new.length > 0 || plan.subscriptions.new.length > 0);
+  // Names tied to skippable items come and go with them, so they only count on their own when none are listed.
+  const listsOnly = $derived(
+    plan.lists.some((list) => (list.label === "Sellers" ? !hasOrderOrSub : !plan.bags.new.length)),
+  );
   const nothingNew = $derived(!additions.length && !plan.bags.changed.length && !plan.settings.length && !newNames);
   const summary = $derived.by(() => {
     if (nothingNew) return "Your account already has everything in this file.";
@@ -276,10 +279,11 @@
               class="row-action -mr-2.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
               type="button"
               aria-expanded={openGroups.has(group.kind)}
-              aria-controls={`review-group-${group.kind}`}
+              aria-controls={openGroups.has(group.kind) ? `review-group-${group.kind}` : undefined}
               onclick={() => toggleGroup(group.kind)}
             >
               {openGroups.has(group.kind) ? "Hide" : "Show"}
+              <span class="sr-only"> {group.title.toLowerCase()}</span>
               <Icon name={openGroups.has(group.kind) ? "caret-up" : "caret-down"} size={14} />
             </button>
           </div>
@@ -328,10 +332,11 @@
         class="row-action -mr-2.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
         type="button"
         aria-expanded={settingsOpen}
-        aria-controls="review-settings-list"
+        aria-controls={settingsOpen ? "review-settings-list" : undefined}
         onclick={() => (settingsOpen = !settingsOpen)}
       >
         {settingsOpen ? "Hide" : "Review"}
+        <span class="sr-only"> settings</span>
         <Icon name={settingsOpen ? "caret-up" : "caret-down"} size={14} />
       </button>
     </div>
@@ -363,7 +368,18 @@
 {#if plan.lists.length || same}
   <div class="grid gap-1.5 border-t border-line pt-3 text-label text-muted">
     {#each plan.lists as list (list.label)}
-      <p class="m-0 wrap-anywhere"><span class="font-semibold text-ink">New {list.label.toLowerCase()}{plan.bags.new.length && list.label !== "Sellers" ? ", if their bags are added" : ""}:</span> {list.names.join(", ")}</p>
+      <p class="m-0 wrap-anywhere">
+        <span class="font-semibold text-ink">
+          New {list.label.toLowerCase()}{list.label === "Sellers"
+            ? hasOrderOrSub
+              ? ", if their orders or subscriptions are added"
+              : ""
+            : plan.bags.new.length
+              ? ", if their bags are added"
+              : ""}:
+        </span>
+        {list.names.join(", ")}
+      </p>
     {/each}
     {#if same}
       <p class="m-0">Already the same, so left alone: {same}.</p>
@@ -377,7 +393,7 @@
   class="sticky bottom-0 z-10 -mx-4 -mb-5 grid gap-2 border-t border-line bg-surface px-4 py-3 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5"
 >
   {#if error}
-    <p class="note note-error m-0" role="alert">{error}</p>
+    <p class="note note-error m-0">{error}</p>
   {/if}
   <div class="flex flex-wrap items-center justify-end gap-3">
     {#if plan.bags.changed.length}

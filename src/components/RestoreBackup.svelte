@@ -90,13 +90,6 @@
     }
   }
 
-  function cancel() {
-    if (busy) return;
-    resetSelection();
-    open = false;
-    toggleBtn?.focus();
-  }
-
   async function handleFileChange(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -216,7 +209,11 @@
     busy = false;
     if (outcome.data?.summary) return finish(outcome.data.summary);
     // The account moved on, so the list is read again before anything is applied.
-    if (outcome.error?.code === "REVIEW_STALE") await loadReview();
+    if (outcome.error?.code === "REVIEW_STALE") {
+      await loadReview();
+      if (review) error = outcome.error.message;
+      return;
+    }
     error = outcome.error?.message ?? "";
   }
 </script>

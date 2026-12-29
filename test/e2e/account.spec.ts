@@ -74,6 +74,8 @@ test.describe("account export and deletion recovery", () => {
     });
 
     await expect(page.getByText("offroast-2026-12-28.json")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /New bags/ })).toBeChecked();
+    await page.getByRole("button", { name: "Show new bags" }).click();
     await expect(page.getByRole("checkbox", { name: /Worka Sakaro/ })).toBeChecked();
     await page.getByRole("button", { name: /^Merge/ }).click();
     await expect(page.locator("#restore-drawer").getByText(/Restored 1 bag/)).toBeVisible();

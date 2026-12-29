@@ -96,12 +96,11 @@ describe("RestoreBackup.svelte", () => {
     expect(screen.queryByRole("checkbox", { name: /Dec 1, 2026/ })).toBeNull();
 
     // Expand New orders to uncheck the individual order.
-    const showButtons = screen.getAllByRole("button", { name: "Show" });
-    await fireEvent.click(showButtons[1]);
+    await fireEvent.click(screen.getByRole("button", { name: "Show new orders" }));
     await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
 
     // Expand Settings and choose the backup's value.
-    await fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
     await fireEvent.click(screen.getByRole("radio", { name: "Use 300g" }));
 
     await fireEvent.click(screen.getByRole("button", { name: "Merge 3 changes" }));
