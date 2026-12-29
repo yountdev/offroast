@@ -326,4 +326,35 @@ describe("BagList table header scopes", () => {
     expect(cards[2]?.querySelector("a")?.textContent?.trim()).toBe("Washed Kenya Landrace");
     expect(cards[2]?.querySelector("p")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Hydrangea");
   });
+
+  it.each([true, false])(
+    "enforces 24px minimum target size classes on desktop and mobile title and roaster links when coffeeName=%s",
+    (coffeeName) => {
+      const { container } = render(BagList, {
+        props: {
+          bags: [sampleBag()],
+          coffeeName,
+          menu: false,
+        },
+      });
+
+      const desktopLinks = [...container.querySelectorAll("table[data-bag-table] td[data-name-cell] a")];
+      expect(desktopLinks).toHaveLength(2);
+      for (const link of desktopLinks) {
+        expect(link.classList.contains("min-h-6")).toBe(true);
+        expect(link.classList.contains("min-w-6")).toBe(true);
+        expect(link.classList.contains("inline-flex")).toBe(true);
+        expect(link.classList.contains("items-center")).toBe(true);
+      }
+
+      const mobileLinks = [...container.querySelectorAll("[data-bag-cards] li[data-bag-card] a")];
+      expect(mobileLinks).toHaveLength(2);
+      for (const link of mobileLinks) {
+        expect(link.classList.contains("min-h-6")).toBe(true);
+        expect(link.classList.contains("min-w-6")).toBe(true);
+        expect(link.classList.contains("inline-flex")).toBe(true);
+        expect(link.classList.contains("items-center")).toBe(true);
+      }
+    },
+  );
 });
