@@ -1,11 +1,15 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { NETWORK_ERROR, actions } from "../../lib/client";
+  import { deviceToday } from "../../lib/device-today.svelte";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import Icon from "../Icon.svelte";
 
-  let { id, name, since, today }: { id: number; name: string; since: string; today: string } = $props();
+  let { id, name, since, today: serverToday }: { id: number; name: string; since: string; today: string } = $props();
+  const day = deviceToday(untrack(() => serverToday));
+  const today = $derived(day.value);
 
   let busy = $state(false);
   let error = $state("");
