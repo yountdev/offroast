@@ -77,15 +77,18 @@ test.describe("native modal dialog sheets", () => {
       await trigger.click();
       await expect(dialog).toBeVisible();
       await page.setViewportSize({ width: 800, height: 812 });
-      const desktopState = await page.evaluate(() => {
-        const el = document.getElementById("history-filters") as HTMLDialogElement | null;
-        return {
-          open: Boolean(el?.open),
-          isModal: Boolean(el?.matches(":modal")),
-          display: el ? getComputedStyle(el).display : null,
-        };
-      });
-      expect(desktopState).toEqual({ open: false, isModal: false, display: "contents" });
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const el = document.getElementById("history-filters") as HTMLDialogElement | null;
+            return {
+              open: Boolean(el?.open),
+              isModal: Boolean(el?.matches(":modal")),
+              display: el ? getComputedStyle(el).display : null,
+            };
+          }),
+        )
+        .toEqual({ open: false, isModal: false, display: "contents" });
       await expect(page.getByRole("combobox", { name: "State" })).toBeVisible();
     });
   }
@@ -126,15 +129,18 @@ test.describe("native modal dialog sheets", () => {
     await trigger.click();
     await expect(dialog).toBeVisible();
     await page.setViewportSize({ width: 900, height: 812 });
-    const desktopState = await page.evaluate(() => {
-      const el = document.getElementById("settings-menu") as HTMLDialogElement | null;
-      return {
-        open: Boolean(el?.open),
-        isModal: Boolean(el?.matches(":modal")),
-        display: el ? getComputedStyle(el).display : null,
-      };
-    });
-    expect(desktopState).toEqual({ open: false, isModal: false, display: "grid" });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const el = document.getElementById("settings-menu") as HTMLDialogElement | null;
+          return {
+            open: Boolean(el?.open),
+            isModal: Boolean(el?.matches(":modal")),
+            display: el ? getComputedStyle(el).display : null,
+          };
+        }),
+      )
+      .toEqual({ open: false, isModal: false, display: "grid" });
     await expect(page.locator('#settings-menu a[aria-current="page"]')).toBeVisible();
   });
 
@@ -174,15 +180,18 @@ test.describe("native modal dialog sheets", () => {
     await trigger.click();
     await expect(dialog).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
-    const desktopState = await page.evaluate(() => {
-      const el = document.getElementById("help-menu") as HTMLDialogElement | null;
-      return {
-        open: Boolean(el?.open),
-        isModal: Boolean(el?.matches(":modal")),
-        display: el ? getComputedStyle(el).display : null,
-      };
-    });
-    expect(desktopState).toEqual({ open: false, isModal: false, display: "grid" });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const el = document.getElementById("help-menu") as HTMLDialogElement | null;
+          return {
+            open: Boolean(el?.open),
+            isModal: Boolean(el?.matches(":modal")),
+            display: el ? getComputedStyle(el).display : null,
+          };
+        }),
+      )
+      .toEqual({ open: false, isModal: false, display: "grid" });
     await expect(page.locator('#help-menu a[aria-current="page"]')).toBeVisible();
   });
 });
