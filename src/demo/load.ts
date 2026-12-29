@@ -9,8 +9,9 @@ import type { open } from "./database";
 
 const MOVED: Record<string, string> = {
   "/roasters": "/stats",
-  "/settings": "/settings/general",
-  "/settings/account": "/settings/general",
+  "/settings/account": "/settings/bags",
+  "/settings/data": "/settings/bags",
+  "/settings/general": "/settings/bags",
 };
 
 function parseDemoHash(): URL | null {
@@ -40,6 +41,8 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   const url = parseDemoHash();
   let search = url?.search ?? "";
   let path = url ? (MOVED[url.pathname] ?? url.pathname) : "";
+  // Only phones stay on the Settings menu.
+  if (path === "/settings" && (globalThis.matchMedia?.("(min-width: 48rem)").matches ?? true)) path = "/settings/bags";
   if (url && isPublicRoute(url.pathname)) {
     const targetPath = url.pathname.replace(/\/+$/, "") || "/";
     location.replace(`${targetPath}${url.search}${url.hash}`);

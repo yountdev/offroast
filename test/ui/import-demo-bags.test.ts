@@ -91,7 +91,7 @@ it("surfaces an alert when importing fails", async () => {
 });
 
 it("hydrates on Settings even though it renders nothing on the server", () => {
-  const page = readFileSync("src/pages/settings/account.astro", "utf8");
+  const page = readFileSync("src/pages/settings/data.astro", "utf8");
   expect(page).toMatch(/<ImportDemoBags client:(idle|load) \/>/);
 });
 

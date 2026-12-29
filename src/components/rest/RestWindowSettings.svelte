@@ -2,6 +2,7 @@
   import FieldStatus from "../FieldStatus.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import Icon from "../Icon.svelte";
+  import { showSettingsValue } from "../../lib/settings-value";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { tick, untrack } from "svelte";
@@ -76,6 +77,7 @@
         return;
       }
       enabled = next;
+      showSettingsValue("rest", next);
     } catch (err) {
       toggleError = err instanceof Error ? err.message : "Couldn’t update rest windows.";
     } finally {

@@ -1,5 +1,5 @@
 export type ListKey = "roasters" | "origins" | "processing" | "varietal" | "tasting_note";
-export type SettingsPage = "general" | "rest" | "prices" | ListKey | "account";
+export type SettingsPage = "bags" | "rest" | "prices" | "lists" | "app" | "data" | "account";
 
 export const LIST_PAGES: Record<ListKey, { href: string; label: string; singular: string; intro: string }> = {
   roasters: {
@@ -34,41 +34,53 @@ export const LIST_PAGES: Record<ListKey, { href: string; label: string; singular
   },
 };
 
-export const SETTINGS_GROUPS: { label: string | null; pages: { key: SettingsPage; href: string; label: string }[] }[] =
-  [
-    { label: null, pages: [{ key: "account", href: "/settings/account", label: "Account" }] },
-    {
-      label: "Preferences",
-      pages: [
-        { key: "general", href: "/settings/general", label: "General" },
-        { key: "rest", href: "/settings/rest", label: "Rest" },
-        { key: "prices", href: "/settings/prices", label: "Prices" },
-      ],
-    },
-    {
-      label: "Lists",
-      pages: (Object.keys(LIST_PAGES) as ListKey[]).map((key) => ({
-        key,
-        href: LIST_PAGES[key].href,
-        label: LIST_PAGES[key].label,
-      })),
-    },
-  ];
+type MenuPage = { key: SettingsPage; href: string; label: string; icon: string };
 
-/** Sections that were on /settings before each page had its own address. The rest are on Account. */
+export const SETTINGS_GROUPS: { label: string; pages: MenuPage[] }[] = [
+  {
+    label: "Coffee",
+    pages: [
+      { key: "bags", href: "/settings/bags", label: "Bags", icon: "coffee-bean" },
+      { key: "rest", href: "/settings/rest", label: "Rest windows", icon: "hourglass" },
+      { key: "prices", href: "/settings/prices", label: "Prices", icon: "currency-dollar" },
+      { key: "lists", href: LIST_PAGES.roasters.href, label: "Coffee lists", icon: "list-bullets" },
+    ],
+  },
+  {
+    label: "App and account",
+    pages: [
+      { key: "app", href: "/settings/app", label: "App preferences", icon: "sliders-horizontal" },
+      { key: "data", href: "/settings/data", label: "Data", icon: "database" },
+      { key: "account", href: "/settings/account", label: "Account", icon: "user-circle" },
+    ],
+  },
+];
+
+/** Every address that shows the Settings menu. */
+export const SETTINGS_PATHS = [
+  "/settings",
+  ...SETTINGS_GROUPS.flatMap((g) => g.pages.map((p) => p.href)),
+  ...Object.values(LIST_PAGES).map((p) => p.href),
+];
+
+/** Sections that have moved, from /settings, /settings/general or /settings/account. */
 const MOVED: Record<string, string> = {
-  brewing: "/settings/general#brewing",
-  display: "/settings/general#display",
-  charts: "/settings/general#charts",
-  rewind: "/settings/general#rewind",
+  brewing: "/settings/bags#queue",
+  display: "/settings/bags#display",
+  charts: "/settings/app#charts",
+  rewind: "/settings/app#rewind",
+  keyboard: "/settings/app#keyboard",
+  export: "/settings/data#export",
+  deleted: "/settings/data#deleted",
   rest: "/settings/rest",
   prices: "/settings/prices",
   "rest-roasters": "/settings/roasters",
 };
 
-/** Where a link to /settings leads now. */
+/** Where an old link to a section leads now, or null to stay on the Settings menu. */
 export function settingsTarget(search: string, hash: string) {
   const section = hash.slice(1);
+  if (!section) return null;
   if (section === "tags") return `/settings/tags${search}`;
   return Object.hasOwn(MOVED, section) ? MOVED[section] : `/settings/account${hash}`;
 }

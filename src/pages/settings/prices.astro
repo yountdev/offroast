@@ -6,10 +6,11 @@ import { loadPricesPage } from "../../views/Prices";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
-const { settings, data } = await loadPricesPage(env.DB, userId);
+const { settings, rest, data } = await loadPricesPage(env.DB, userId);
+const loaded = { settings, rest };
 const initialSeller = Astro.url.searchParams.get("seller")?.trim() ?? "";
 ---
 
-<SettingsShell page="prices" title="Prices" {settings}>
+<SettingsShell page="prices" title="Prices" {loaded}>
   <PricesSettings client:load {...data} tracking={settings.price_tracking} today={todayIn(timeZone)} {initialSeller} />
 </SettingsShell>

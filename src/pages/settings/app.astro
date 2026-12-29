@@ -1,0 +1,22 @@
+---
+import { env } from "cloudflare:workers";
+import AppSettings from "../../components/settings/AppSettings.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { getSettingsAndRest } from "../../lib/db/rest";
+import { rewindReady } from "../../lib/db/stats";
+import { isRewindSeason, rewindYearFor } from "../../lib/rewind-dates";
+import { todayIn } from "../../shared/dates";
+
+const { userId, timeZone } = Astro.locals.session!;
+const today = todayIn(timeZone);
+const [loaded, rewindOn] = await Promise.all([
+  getSettingsAndRest(env.DB, userId),
+  rewindReady(env.DB, userId, today),
+]);
+const { settings } = loaded;
+const rewindInNav = isRewindSeason(today) && settings.rewind_enabled && settings.rewind_dismissed !== rewindYearFor(today) && rewindOn;
+---
+
+<SettingsShell page="app" title="App preferences" {loaded} {rewindInNav}>
+  <AppSettings client:load {settings} {rewindOn} />
+</SettingsShell>

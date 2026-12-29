@@ -63,14 +63,14 @@ beforeEach(() => {
   executedSql.length = 0;
 });
 
-async function renderAccountPage() {
-  const path = "../../src/pages/settings/account.astro";
-  const { default: AccountPage } = await import(/* @vite-ignore */ path);
+async function renderDataPage() {
+  const path = "../../src/pages/settings/data.astro";
+  const { default: DataPage } = await import(/* @vite-ignore */ path);
   const container = await AstroContainer.create();
   container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
   container.addClientRenderer({ name: "@astrojs/svelte", entrypoint: "@astrojs/svelte/client.js" });
-  return container.renderToString(AccountPage, {
-    request: new Request("https://coffee.example.com/settings/account"),
+  return container.renderToString(DataPage, {
+    request: new Request("https://coffee.example.com/settings/data"),
     locals: {
       session: {
         idHash: "sess-1",
@@ -84,9 +84,9 @@ async function renderAccountPage() {
   });
 }
 
-describe("/settings/account SSR regression", () => {
+describe("/settings/data SSR regression", () => {
   test("does not query exportSummary tables on SSR and keeps ExportData props under 100 bytes", async () => {
-    const html = await renderAccountPage();
+    const html = await renderDataPage();
 
     // Must not run exportSummary queries against bags, roasters, origins, tags, or orders.
     // (App.astro layout may run SELECT MIN(roast_date) AS first FROM bags during Rewind season.)
@@ -109,8 +109,8 @@ describe("/settings/account SSR regression", () => {
     expect(Object.keys(parsedProps)).toEqual(["today"]);
   });
 
-  test("account.astro source does not import/call exportSummary or pass bags props to ExportData", () => {
-    const source = readFileSync("src/pages/settings/account.astro", "utf8");
+  test("data.astro source does not import/call exportSummary or pass bags props to ExportData", () => {
+    const source = readFileSync("src/pages/settings/data.astro", "utf8");
     expect(source).not.toContain("exportSummary");
     expect(source).not.toMatch(/<ExportData\b[^>]*\bbags=/);
   });

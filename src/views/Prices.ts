@@ -10,7 +10,9 @@ import {
   type CompactSubscriptionView,
   type OrderListItem,
 } from "../lib/db/pricing";
+import { parseSettingsAndRest } from "../lib/db/rest";
 import { parseSettings, settingsQuery, type Settings } from "../lib/db/stats";
+import type { RestConfig } from "../shared/rest-window";
 import type { OrdersCursor } from "../shared/schemas";
 
 interface PricesData {
@@ -79,7 +81,7 @@ export async function loadPrices(db: D1Database, userId: number): Promise<Prices
 export async function loadPricesPage(
   db: D1Database,
   userId: number,
-): Promise<{ settings: Settings; data: PricesData }> {
+): Promise<{ settings: Settings; rest: RestConfig; data: PricesData }> {
   const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
   const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
   const [settingsRes, ordersRes, subRes, boxRes, sellersRes] = await db.batch([
@@ -89,11 +91,11 @@ export async function loadPricesPage(
     boxStmt,
     sellerNamesStatement(db, userId),
   ]);
-  const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
+  const { settings, rest } = parseSettingsAndRest(settingsRes.results as unknown as { key: string; value: string }[]);
   const data = settings.price_tracking
     ? buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit)
     : emptyPrices();
-  return { settings, data };
+  return { settings, rest, data };
 }
 
 export async function loadOrderPageWithSettings(db: D1Database, userId: number, idParam: string) {

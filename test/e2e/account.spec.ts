@@ -11,7 +11,7 @@ test.describe("account export and deletion recovery", () => {
       )
       .run();
 
-    await page.goto("/settings/account");
+    await page.goto("/settings/data");
     const exportLink = page.getByRole("link", { name: "Export everything" });
     await exportLink.scrollIntoViewIfNeeded();
     await expect(exportLink).toBeVisible();
