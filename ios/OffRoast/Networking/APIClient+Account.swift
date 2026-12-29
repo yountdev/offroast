@@ -63,7 +63,7 @@ extension APIClient {
         }
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw Self.error(from: data, status: status) }
+        guard (200..<300).contains(status) else { throw error(from: data, status: status) }
         return (data, Self.exportFilename(from: http?.value(forHTTPHeaderField: "Content-Disposition")))
     }
 

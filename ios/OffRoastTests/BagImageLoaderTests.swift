@@ -67,6 +67,18 @@ struct BagImageLoaderTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path()).isEmpty)
     }
 
+    @Test func aPhotoFromBeforeRemoveAllIsNotStored() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let loader = BagImageLoader(directory: directory)
+        let generation = await loader.generation
+
+        await loader.removeAll()
+        await loader.store(tinyPNG(), for: "users/1/images/bags/5-abc.jpg", bagID: 5, generation: generation)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path()).isEmpty)
+    }
+
     private func makeDirectory() -> URL {
         FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     }

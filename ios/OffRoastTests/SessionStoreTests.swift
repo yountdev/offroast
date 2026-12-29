@@ -51,6 +51,19 @@ struct SessionStoreStateTests {
         #expect(box.token == nil)
     }
 
+    @Test func aLateRefusalOfAReplacedTokenKeepsTheNewSession() {
+        let session = store(Box())
+        session.signIn(token: "replaced-old")
+        let old = session.client
+        session.signIn(token: "replaced-new")
+
+        session.handle(old.error(from: Data(), status: 401))
+        #expect(session.token == "replaced-new")
+
+        session.handle(session.client.error(from: Data(), status: 401))
+        #expect(!session.isSignedIn)
+    }
+
     @Test func otherErrorsKeepTheSession() {
         let box = Box(); box.token = "abc"
         let session = store(box)
