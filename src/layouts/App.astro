@@ -40,7 +40,7 @@ const hideTabBar = hidesTabBar(path);
   <SkipLink />
   <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
-  <main id="main-content" tabindex="-1" class={mainClass(path)} data-signed-in={createdAt} data-passkey-rename={passkeyRename} data-keyboard-shortcuts={keyboardShortcutsEnabled ? "1" : "0"}>
+  <main id="main-content" tabindex="-1" class={mainClass(path)} data-signed-in={createdAt} data-time-zone={timeZone} data-passkey-rename={passkeyRename} data-keyboard-shortcuts={keyboardShortcutsEnabled ? "1" : "0"}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}
     <slot />
   </main>
@@ -62,6 +62,7 @@ const hideTabBar = hidesTabBar(path);
   import { installNavigation } from "../lib/client";
   import { renameSavedPasskeys } from "../lib/passkey-names";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
+  import { followDeviceTimeZone } from "../lib/time-zone";
 
   const syncKeyboardShortcuts = () => {
     const shortcuts = document.getElementById("main-content")?.dataset.keyboardShortcuts;
@@ -80,7 +81,8 @@ const hideTabBar = hidesTabBar(path);
   document.addEventListener("astro:page-load", () => {
     syncKeyboardShortcuts();
     localizeBuildTimes();
-    const { signedIn, passkeyRename } = document.getElementById("main-content")?.dataset ?? {};
+    const { signedIn, passkeyRename, timeZone } = document.getElementById("main-content")?.dataset ?? {};
     void renameSavedPasskeys(signedIn, passkeyRename);
+    void followDeviceTimeZone(timeZone);
   });
 </script>

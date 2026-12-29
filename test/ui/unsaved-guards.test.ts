@@ -483,7 +483,7 @@ describe("Profile unsaved-change guard and inline confirmation", () => {
       unsavedDuringRefresh = hasUnsavedChanges();
     });
 
-    render(Profile, { props: { email: "old@example.com", timeZone: "America/Los_Angeles" } });
+    render(Profile, { props: { email: "old@example.com" } });
     expect(hasUnsavedChanges()).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Change email" }));
