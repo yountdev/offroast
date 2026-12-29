@@ -1,0 +1,258 @@
+import SwiftUI
+
+/// One subscription: what it bills, its recent boxes, and pause, end or remove.
+struct SubscriptionDetailView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    let id: Int
+    @State private var sub: Subscription
+    @State private var isEditing = false
+    @State private var isConfirmingRemove = false
+    @State private var isBusy = false
+    @State private var error: String?
+
+    init(id: Int, initial: Subscription) {
+        self.id = id
+        _sub = State(initialValue: initial)
+    }
+
+    private var boxes: [OrderSummary] { sub.boxes ?? [] }
+
+    var body: some View {
+        List {
+            Group {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(sub.title)
+                            .brandFont(.title2, weight: .bold)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(sub.billing)
+                            .brandFont(.body)
+                            .foregroundStyle(Color.inkMuted)
+                    }
+                    LabeledContent("Status", value: sub.ended ? String(localized: "Ended") : sub.active ? String(localized: "Active") : String(localized: "Paused"))
+                }
+
+                if !boxes.isEmpty {
+                    Section(titled: "Boxes") {
+                        ForEach(boxes.prefix(6)) { box in
+                            NavigationLink {
+                                OrderView(id: box.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(box.label).brandFont(.body)
+                                    Text(box.summary)
+                                        .brandFont(.footnote)
+                                        .foregroundStyle(Color.inkMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Button(sub.active ? "Pause" : "Resume") { change(SubscriptionBody(active: !sub.active)) }
+                    if !sub.ended {
+                        Button("End Subscription") { change(SubscriptionBody(ended: true)) }
+                    }
+                    // A subscription with boxes is ended instead, so they keep their history.
+                    if boxes.isEmpty {
+                        Button("Remove", role: .destructive) { isConfirmingRemove = true }
+                            .foregroundStyle(Color.danger)
+                            .confirmationDialog("Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
+                                Button("Remove", role: .destructive, action: remove)
+                            }
+                    }
+                } footer: {
+                    if let error { SectionNote(error: error) }
+                }
+                .disabled(isBusy)
+            }
+            .warmRows()
+        }
+        .warmBackground()
+        .inlineTitleSpacing()
+        .navigationTitle(sub.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
+        .toolbar {
+            Button("Edit") { isEditing = true }
+        }
+        .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
+            SubscriptionEditor(subscription: sub, sellers: [sub.seller])
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do throws(APIError) {
+            if let fresh = try await session.client.subscriptions().first(where: { $0.id == id }) { sub = fresh }
+        } catch {
+            session.handle(error)
+        }
+    }
+
+    private func change(_ body: SubscriptionBody) {
+        isBusy = true
+        error = nil
+        Task {
+            defer { isBusy = false }
+            do throws(APIError) {
+                try await session.client.updateSubscription(id, body)
+                await load()
+            } catch {
+                self.error = error.localizedDescription
+                session.handle(error)
+            }
+        }
+    }
+
+    private func remove() {
+        Task {
+            do throws(APIError) {
+                try await session.client.deleteSubscription(id)
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+                session.handle(error)
+            }
+        }
+    }
+}
+
+struct SubscriptionEditor: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    let subscription: Subscription?
+    let sellers: [String]
+    private let initial: Draft
+    @State private var draft: Draft
+    @State private var isSaving = false
+    @State private var isConfirmingDiscard = false
+    @State private var error: String?
+
+    private struct Draft: Equatable {
+        var seller = ""
+        var name = ""
+        var bags = 2
+        var price = ""
+        var shipping = ""
+        var tax = ""
+    }
+
+    init(subscription: Subscription?, sellers: [String]) {
+        self.subscription = subscription
+        self.sellers = sellers
+        let draft = subscription.map {
+            Draft(seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents),
+                  shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil), tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil))
+        } ?? Draft()
+        initial = draft
+        _draft = State(initialValue: draft)
+    }
+
+    private var problem: String? {
+        if draft.seller.trimmed.isEmpty { return String(localized: "Name the seller you subscribe to.") }
+        if draft.name.trimmed.count > 40 { return String(localized: "The name can be at most 40 characters.") }
+        if Money.parse(draft.price) == .empty { return String(localized: "Enter the price of one box.") }
+        if [draft.price, draft.shipping, draft.tax].map { Money.parse($0) }.contains(.invalid) {
+            return String(localized: "Amounts look like 32 or 32.50, with no minus sign.")
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    Section {
+                        NamePickerRow(title: "Seller", options: sellers, selection: $draft.seller)
+                        LabeledContent("Name") {
+                            TextField("Name", text: $draft.name, prompt: Text("Optional"))
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(Color.primary)
+                        }
+                        Stepper(value: $draft.bags, in: 1...50) {
+                            LabeledContent("Bags per Box") { Text(draft.bags, format: .number) }
+                        }
+                    }
+                    Section {
+                        MoneyRow(title: "Box Price", text: $draft.price)
+                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
+                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")
+                    } footer: {
+                        SectionNote("Leave shipping and tax empty if the box price is all-in.")
+                    }
+                    if let message = error ?? (draft == initial ? nil : problem) {
+                        Section {
+                            Text(message).foregroundStyle(Color.danger)
+                        }
+                    }
+                }
+                .warmRows()
+            }
+            .warmBackground()
+            .inlineTitleSpacing()
+            .navigationTitle(subscription == nil ? "Add Subscription" : "Edit Subscription")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) {
+                        if draft != initial { isConfirmingDiscard = true } else { dismiss() }
+                    }
+                    .tint(.primary)
+                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                        Button("Discard Changes", role: .destructive) { dismiss() }
+                        Button("Keep Editing", role: .cancel) {}
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", role: .confirm, action: save)
+                        .confirmButtonStyle()
+                        .disabled(draft == initial || problem != nil || isSaving)
+                }
+            }
+            .interactiveDismissDisabled(draft != initial || isSaving)
+        }
+    }
+
+    private func save() {
+        isSaving = true
+        error = nil
+        let body = SubscriptionBody(
+            seller: draft.seller.trimmed, name: draft.name.trimmed, bagsPerBox: draft.bags,
+            priceCents: Money.parse(draft.price).value,
+            shippingCents: Money.parse(draft.shipping).value ?? 0, taxCents: Money.parse(draft.tax).value ?? 0
+        )
+        Task {
+            defer { isSaving = false }
+            do throws(APIError) {
+                if let subscription {
+                    try await session.client.updateSubscription(subscription.id, body)
+                } else {
+                    try await session.client.createSubscription(body)
+                }
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+                session.handle(error)
+            }
+        }
+    }
+}
+
+/// A dollar amount in a form row.
+struct MoneyRow: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+    var prompt: LocalizedStringKey = "Required"
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField(title, text: $text, prompt: Text(prompt))
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(Color.primary)
+        }
+    }
+}

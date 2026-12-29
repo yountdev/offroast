@@ -32,4 +32,16 @@ describe("changelog data", () => {
       }
     }
   });
+
+  it("links Settings highlights directly to subpages without redirect routes", () => {
+    const hrefs = CHANGELOG.flatMap((entry) => entry.highlights.map((h) => h.href).filter(Boolean));
+    expect(hrefs).not.toContain("/settings");
+    expect(hrefs.some((href) => href?.startsWith("/settings/general"))).toBe(false);
+
+    const dec29 = CHANGELOG.find((entry) => entry.id === "2026-12-29");
+    expect(dec29?.highlights[0]?.href).toBe("/settings/bags");
+
+    const dec19 = CHANGELOG.find((entry) => entry.id === "2026-12-19-names-and-sections");
+    expect(dec19?.highlights[1]?.href).toBe("/settings/bags#display");
+  });
 });

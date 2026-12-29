@@ -20,7 +20,21 @@ it("pins every action to a full commit hash", async () => {
 
 it("requires verification, every Vitest project, e2e and coverage before the check passes", async () => {
   const { jobs } = parse(await readFile(".github/workflows/ci.yml", "utf8"));
-  expect(jobs.test.strategy.matrix.project).toEqual(["server", "ui", "astro"]);
+  const entries: Array<{ project: string; shard?: number; shard_total?: number }> = jobs.test.strategy.matrix.include;
+  expect(Array.isArray(entries)).toBe(true);
+  expect(jobs.test.strategy["fail-fast"]).toBe(false);
+  expect(new Set(entries.map((entry) => entry.project))).toEqual(new Set(["server", "ui", "astro"]));
+  const serverEntries = entries.filter((entry) => entry.project === "server");
+  const shardTotal = serverEntries[0]?.shard_total;
+  expect(Number.isInteger(shardTotal) && (shardTotal as number) > 1).toBe(true);
+  expect(serverEntries.every((entry) => entry.shard_total === shardTotal)).toBe(true);
+  expect(serverEntries.map((entry) => entry.shard).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(
+    Array.from({ length: shardTotal as number }, (_, i) => i + 1),
+  );
+  for (const entry of entries.filter((e) => e.project !== "server")) {
+    expect(entry.shard).toBeUndefined();
+    expect(entry.shard_total).toBeUndefined();
+  }
   expect(jobs.coverage.needs).toEqual(["test"]);
   expect(jobs.check.needs).toEqual(["verify", "test", "e2e", "coverage"]);
   expect(jobs.check.if).toBe("always()");
@@ -79,6 +93,58 @@ it.each([
     expect(stderr).toContain("~/offroast-exports");
     expect(stderr).toContain(file);
     expect(stdout).not.toContain("Reminder");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("checks feat, feat!, and scoped feat PR titles in the changelog workflow", async () => {
+  const { jobs } = parse(await readFile(".github/workflows/changelog.yml", "utf8"));
+  const step = jobs.changelog.steps[0];
+  const dir = await mkdtemp(join(tmpdir(), "changelog-"));
+  try {
+    await writeFile(join(dir, "gh"), '#!/bin/sh\nprintf "%s\\n" "$CHANGED_FILES"\n', { mode: 0o755 });
+    const check = (title: string, labels = "", changedFiles = "") =>
+      run("bash", ["-e", "-c", step.run], {
+        env: {
+          PATH: `${dir}:${process.env.PATH ?? ""}`,
+          TITLE: title,
+          LABELS: labels,
+          PR: "1",
+          REPO: "yountdev/offroast",
+          CHANGED_FILES: changedFiles,
+        },
+      });
+
+    for (const title of [
+      "feat: add timer",
+      "feat!: remove legacy import",
+      "feat(scope): add filter",
+      "feat(scope)!: drop field",
+    ]) {
+      await expect(check(title)).rejects.toMatchObject({
+        code: 1,
+        stdout: expect.stringContaining("::error::No changelog entry."),
+      });
+    }
+
+    await expect(check("feat!: remove legacy import", "no-changelog")).resolves.toMatchObject({
+      stdout: expect.stringContaining("Labeled no-changelog, skipping."),
+    });
+    await expect(check("feat!: remove legacy import", "", "src/data/changelog.ts")).resolves.toMatchObject({
+      stdout: expect.stringContaining("Changelog updated."),
+    });
+
+    for (const title of [
+      "fix: handle empty notes",
+      "fix!: change error format",
+      "chore: update deps",
+      "feature: not conventional",
+    ]) {
+      await expect(check(title)).resolves.toMatchObject({
+        stdout: expect.stringContaining("Not a feat PR, skipping."),
+      });
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

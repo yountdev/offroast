@@ -25,12 +25,12 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-29",
     date: "2026-12-29",
-    title: "A tidier Settings and automatic time zones",
+    title: "A tidier Settings, currencies and bag photos",
     highlights: [
       {
         lead: "Find settings faster",
         body: "Bags, App preferences and Data now have their own pages. On your phone, Settings opens as a list.",
-        href: "/settings",
+        href: "/settings/bags",
         linkLabel: "Open Settings",
       },
       {
@@ -38,11 +38,15 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
       },
       {
-        lead: "Restore from a JSON backup",
-        body: "Import an Off Roast backup in Settings, Data to merge missing items or replace your account data.",
-        href: "/settings/data",
-        linkLabel: "Open Data settings",
+        lead: "Choose your currency",
+        body: "If you track prices, pick your local currency in Settings so orders, bag costs, Stats and Rewind match what you pay.",
+        href: "/settings/prices",
+        linkLabel: "Open Prices",
       },
+    ],
+    improvements: [
+      "Attach a photo while adding a bag, or retry and upload one on the bag's page if a product link fails to load.",
+      "Restore from a JSON backup in Settings, Data. Bag photos aren’t part of the file.",
     ],
   },
   {
@@ -240,7 +244,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         lead: "Coffee names are optional",
         body: "If you turn off Coffee name in Settings, bags are titled from their origin, process and variety instead. Lists, Up next, Rewind and reminders follow suit, and a bag needs just one identifying detail to save.",
-        href: "/settings/general",
+        href: "/settings/bags#display",
         linkLabel: "Open Settings",
       },
       {

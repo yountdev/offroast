@@ -1,9 +1,37 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
+import AppHeader from "../../src/components/nav/AppHeader.svelte";
 import SettingsNav from "../../src/components/nav/SettingsNav.svelte";
+import TabBar from "../../src/components/nav/TabBar.svelte";
 import { feedbackUrl } from "../../src/lib/feedback";
 
 afterEach(cleanup);
+
+test("desktop header routes Settings directly to /settings/bags and marks all settings subpages current", () => {
+  const bags = render(AppHeader, { props: { path: "/settings/bags" } });
+  const link = bags.container.querySelector<HTMLAnchorElement>("[data-settings-link]");
+  expect(link?.getAttribute("href")).toBe("/settings/bags");
+  expect(link?.getAttribute("aria-current")).toBe("page");
+  bags.unmount();
+
+  const rest = render(AppHeader, { props: { path: "/settings/rest" } });
+  const restLink = rest.container.querySelector<HTMLAnchorElement>("[data-settings-link]");
+  expect(restLink?.getAttribute("href")).toBe("/settings/bags");
+  expect(restLink?.getAttribute("aria-current")).toBe("page");
+  rest.unmount();
+
+  const home = render(AppHeader, { props: { path: "/" } });
+  const homeLink = home.container.querySelector<HTMLAnchorElement>("[data-settings-link]");
+  expect(homeLink?.getAttribute("href")).toBe("/settings/bags");
+  expect(homeLink?.getAttribute("aria-current")).toBeNull();
+});
+
+test("mobile tab bar keeps Settings on /settings for the phone menu", () => {
+  render(TabBar, { props: { path: "/settings/bags" } });
+  const link = screen.getByRole("link", { name: "Settings" });
+  expect(link.getAttribute("href")).toBe("/settings");
+  expect(link.getAttribute("aria-current")).toBe("page");
+});
 
 test("feedback links open GitHub in a new tab and say so", () => {
   render(SettingsNav, { props: { page: null } });
@@ -16,7 +44,22 @@ test("feedback links open GitHub in a new tab and say so", () => {
     expect(link.getAttribute("href")).toBe(feedbackUrl(kind));
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener");
+    expect(link.querySelector('[data-icon="arrow-up-right"]')).not.toBeNull();
+    expect(link.querySelector('[data-icon="caret-right"]')).toBeNull();
   }
+});
+
+test("Help row renders a mobile-only caret-right chevron", () => {
+  render(SettingsNav, { props: { page: null } });
+
+  const help = screen.getByRole("link", { name: "Help" });
+  expect(help.getAttribute("href")).toBe("/help");
+  expect(help.getAttribute("target")).toBeNull();
+  expect(help.querySelector('[data-icon="arrow-up-right"]')).toBeNull();
+
+  const chevron = help.querySelector('[data-icon="caret-right"]');
+  expect(chevron).not.toBeNull();
+  expect(chevron?.parentElement?.classList.contains("md:hidden")).toBe(true);
 });
 
 test("shows current values, and a way back only on a page", () => {

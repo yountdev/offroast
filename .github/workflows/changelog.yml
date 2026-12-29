@@ -1,5 +1,10 @@
 name: Changelog
 
+# Required by the `Protect main` ruleset (30223262) via the `changelog` job context.
+# Keep this workflow standalone so PR title edits and label changes re-evaluate
+# without triggering ci.yml. Do not rename the `changelog` job ID, set a custom
+# job `name:`, or add `paths`/`paths-ignore`/`branches` filters without updating
+# ruleset 30223262 to match.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
@@ -22,7 +27,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           case "$TITLE" in
-            feat:*|feat\(*) ;;
+            feat:*|feat!:*|feat\(*) ;;
             *) echo "Not a feat PR, skipping."; exit 0 ;;
           esac
           case ",$LABELS," in

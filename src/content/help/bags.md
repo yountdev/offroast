@@ -1,13 +1,13 @@
-## What do Open, Mark empty and Reopen change?
+## What do opening, finishing and reopening change?
 
-The bag menu and the Board set or clear these dates for you:
+The bag menu, and the Board on the website, set or clear these dates for you:
 
 - **Open** on a sealed bag sets the opened date to today.
-- **Mark empty** sets the emptied date to today.
+- **Mark empty** (**Finish** in the iPhone app) sets the emptied date to today.
 - **Reopen** on an empty bag clears the emptied date and keeps the opened date.
 - **Mark sealed** clears both the opened and emptied dates.
 
-Dragging a card on the Board does the same as the matching menu item, so it sets or clears the same dates. Dates you type when editing a bag win over the ones a state change would set.
+On the website, dragging a card on the Board does the same as the matching menu item, so it sets or clears the same dates. Dates you type when editing a bag win over the ones a state change would set.
 
 ## How are days rested counted?
 
@@ -34,9 +34,9 @@ Everything else shows as you typed it. Select **Edit** to see the original text.
 
 ## How do I change the order of tasting notes?
 
-Edit the bag and drag a note to its new place. On a phone, hold the note for a moment first. You can also select a note, then use the Earlier and Later buttons or the arrow keys.
+Edit the bag and drag a note to its new place. On a phone, hold the note for a moment first. On the website, you can also select a note, then use the Earlier and Later buttons or the arrow keys.
 
-Notes stay in the order you give them, and cards on the Board show the first three. Processes and varieties are always alphabetical.
+Notes stay in the order you give them, and cards on the website’s Board show the first three. Processes and varieties are always alphabetical.
 
 ## How do tasting notes get their colors?
 

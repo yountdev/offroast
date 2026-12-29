@@ -515,3 +515,231 @@ describe("AddBag submit, draft clearing, inline order updates, and errors", () =
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Broken Bag");
   });
 });
+
+describe("AddBag staged photo upload", () => {
+  it("renders Photo in both the section nav and form body with updated Product URL hint", () => {
+    render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+
+    const navLabels = within(screen.getByRole("navigation", { name: "Form sections" }))
+      .getAllByRole("button")
+      .map((btn) => btn.querySelector("span")?.textContent);
+    expect(navLabels).toEqual(["Bag", "Origin", "Coffee", "Photo"]);
+    expect(screen.getByRole("heading", { name: "Photo" })).toBeTruthy();
+    expect(
+      screen.getByText("Off Roast fetches the product photo from this page unless you upload one below."),
+    ).toBeTruthy();
+  });
+
+  it("stages, previews, replaces, and removes a local photo while revoking object URLs", async () => {
+    let urlCounter = 0;
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:staged-${++urlCounter}`);
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container, unmount } = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup();
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const firstFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "first.jpg", { type: "image/jpeg" });
+    await user.upload(fileInput, firstFile);
+
+    await vi.waitFor(() => {
+      const img = screen.getByRole("img", { name: "Selected bag preview" });
+      expect(img.getAttribute("src")).toBe("blob:staged-1");
+    });
+    expect(screen.getByText("Replace photo")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove image" })).toBeTruthy();
+    expect(screen.getByText("This photo will be saved when you add the bag.")).toBeTruthy();
+
+    const secondFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "second.jpg", { type: "image/jpeg" });
+    await user.upload(fileInput, secondFile);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("img", { name: "Selected bag preview" }).getAttribute("src")).toBe("blob:staged-2");
+    });
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:staged-1");
+
+    await user.click(screen.getByRole("button", { name: "Remove image" }));
+    expect(screen.queryByRole("img", { name: "Selected bag preview" })).toBeNull();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:staged-2");
+    expect(screen.getByText("Upload photo")).toBeTruthy();
+
+    // Re-stage and verify unmount revokes the active object URL.
+    await user.upload(fileInput, firstFile);
+    await vi.waitFor(() => {
+      expect(screen.getByRole("img", { name: "Selected bag preview" }).getAttribute("src")).toBe("blob:staged-3");
+    });
+    unmount();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:staged-3");
+  });
+
+  it("passes skip_image_scrape, uploads the staged photo after create, and navigates to Bag detail", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:upload-1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ image_key: "users/1/images/bags/91-abc.jpg" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const createMock = vi.fn().mockResolvedValue({
+      data: makeBag({
+        id: 91,
+        name: "Kamwangi AA",
+        product_url: "https://roaster.example/products/kamwangi",
+      }),
+    });
+    rawActions.bags.create = createMock;
+
+    try {
+      const { container } = render(AddBag, {
+        props: {
+          lists: initialLists,
+          today: TODAY,
+          pricing: null,
+        },
+      });
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText("Name"), "Kamwangi AA");
+      await user.click(screen.getByRole("button", { name: "Today" }));
+      await user.type(screen.getByLabelText("Product URL"), "https://roaster.example/products/kamwangi");
+
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" });
+      await user.upload(fileInput, file);
+      await vi.waitFor(() => expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy());
+
+      await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+      await vi.waitFor(() => {
+        expect(navigateMock).toHaveBeenCalledWith("/bags/91", undefined);
+      });
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Kamwangi AA",
+          product_url: "https://roaster.example/products/kamwangi",
+          skip_image_scrape: true,
+        }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bags/91/image",
+        expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      );
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:upload-1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("still navigates to Bag detail with a warning toast when post-create photo upload fails", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:upload-fail");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("Photo storage is temporarily unavailable.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      ),
+    );
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      data: makeBag({ id: 92, name: "Las Flores Sidra", roaster: null }),
+    });
+
+    try {
+      const { container } = render(AddBag, {
+        props: {
+          lists: initialLists,
+          today: TODAY,
+          pricing: null,
+        },
+      });
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText("Name"), "Las Flores Sidra");
+      await user.click(screen.getByRole("button", { name: "Today" }));
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      await user.upload(
+        fileInput,
+        new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" }),
+      );
+      await vi.waitFor(() => expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy());
+
+      await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+      await vi.waitFor(() => {
+        expect(navigateMock).toHaveBeenCalledWith("/bags/92", undefined);
+      });
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:upload-fail");
+
+      flushQueuedToast();
+      const toasts = document.querySelector<HTMLElement>("[data-toast-list]")!;
+      expect(within(toasts).getByText(/Added Las Flores Sidra, but the photo couldn’t be uploaded\./)).toBeTruthy();
+      expect(within(toasts).getByText(/Photo storage is temporarily unavailable\./)).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("uploads staged photo and clears preview and object URL on Save & add another", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:another-1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ image_key: "users/1/images/bags/93-xyz.jpg" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      data: makeBag({ id: 93, name: "First Bag" }),
+    });
+    rawActions.options.list = vi.fn().mockResolvedValue({ data: makeOptions() });
+
+    try {
+      const { container } = render(AddBag, {
+        props: {
+          lists: initialLists,
+          today: TODAY,
+          pricing: null,
+        },
+      });
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText("Name"), "First Bag");
+      await user.click(screen.getByRole("button", { name: "Today" }));
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      await user.upload(
+        fileInput,
+        new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" }),
+      );
+      await vi.waitFor(() => expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy());
+
+      await user.click(screen.getByRole("button", { name: "Save & add another" }));
+
+      await vi.waitFor(() => {
+        expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bags/93/image",
+        expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      );
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:another-1");
+      expect(screen.queryByRole("img", { name: "Selected bag preview" })).toBeNull();
+      expect(screen.getByText("Upload photo")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { route } from "../../lib/client";
   import { plural } from "../../lib/ui";
-  import { formatMoney } from "../../shared/cost";
+  import { DEFAULT_CURRENCY, formatMoney, formatWholeMoney } from "../../shared/cost";
   import type { SpendView } from "../../lib/db/pricing";
   import Icon from "../Icon.svelte";
-  let { spend, years = [] }: { spend: SpendView; years?: string[] } = $props();
+  let { spend, years = [], currency = DEFAULT_CURRENCY }: { spend: SpendView; years?: string[]; currency?: string } = $props();
   const selectYears = $derived(
     years.includes(spend.year) ? years : [...years, spend.year].sort((a, b) => b.localeCompare(a)),
   );
@@ -18,7 +18,8 @@
   const linkRow =
     "group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11 pointer-coarse:content-center";
   const bar = "col-span-2 h-1.5 min-w-[4px] rounded-r-[3px] bg-accent";
-  const whole = (cents: number) => formatMoney(Math.round(cents / 100) * 100, { whole: true });
+  const whole = (cents: number) => formatWholeMoney(cents, currency);
+  const money = (cents: number) => formatMoney(cents, { currency });
 </script>
 
 <section class="mb-8 rounded-md border border-line bg-surface px-5 py-4 font-ui" aria-labelledby="spend-title">
@@ -41,7 +42,7 @@
           >
             {y}
           </a>{/each}
-      </nav>{:else}<form action={route("/stats")} method="get" data-spend-year-form class="shrink-0">
+      </nav>{:else}<form action={route("/stats")} method="get" data-spend-year-form data-shortcut-safe class="shrink-0">
         <select
           name="year"
           aria-label="Spending year"
@@ -69,9 +70,9 @@
     </div>
     <div>
       <dt class="text-label text-muted">Average per 100g</dt>
-      <dd class="m-0 mt-1 text-stat leading-tight font-bold">{formatMoney(spend.per100)}</dd>
+      <dd class="m-0 mt-1 text-stat leading-tight font-bold">{money(spend.per100)}</dd>
       {#if spend.best}<dd class="m-0 mt-0.5 text-label text-muted">
-          Best value: <a href={route(`/bags/${spend.best.id}`)} class="text-muted">{spend.best.name}</a>, {formatMoney(spend.best.cost_per_100g_cents ?? 0)}
+          Best value: <a href={route(`/bags/${spend.best.id}`)} class="text-muted">{spend.best.name}</a>, {money(spend.best.cost_per_100g_cents ?? 0)}
         </dd>{/if}
     </div>
   </dl>
@@ -92,7 +93,7 @@
       {#each spend.months as m}<!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus and taps reveal the month total.) --><li
           data-row
           tabindex="0"
-          data-tip={`${m.label}: ${formatMoney(m.cents)}`}
+          data-tip={`${m.label}: ${money(m.cents)}`}
           class="group flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center justify-end gap-1 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <span class={`text-micro text-muted whitespace-nowrap${m.key === peakMonthKey ? "" : " max-sm:hidden"}`}>
@@ -103,7 +104,7 @@
             style={`height: ${(m.cents / maxMonth) * 75}%; min-height: ${m.cents ? 3 : 1}px; background: ${m.cents ? "var(--color-accent)" : "var(--color-line)"}`}
           ></span>
           <span class="text-micro text-muted group-data-on:font-semibold group-data-on:text-ink">
-            <span class="sr-only">{m.label}: {formatMoney(m.cents)}</span><span aria-hidden="true"><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span>
+            <span class="sr-only">{m.label}: {money(m.cents)}</span><span aria-hidden="true"><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span>
           </span>
         </li>{/each}
     </ol>
@@ -145,7 +146,7 @@
           >
             <span class="wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{r.name}</span>
             <span class="inline-flex items-center gap-1 text-label text-muted">
-              <span>{formatMoney(r.per100)}</span>
+              <span>{money(r.per100)}</span>
               <span
                 aria-hidden="true"
                 class="inline-flex opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -155,7 +156,7 @@
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </a>{:else}<div class={`${row} px-1.5`} title={plural(r.bags, "bag")}>
             <span class="wrap-break-word">{r.name}</span>
-            <span class="text-label text-muted">{formatMoney(r.per100)}</span>
+            <span class="text-label text-muted">{money(r.per100)}</span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </div>{/if}{/each}
       </div>
@@ -179,7 +180,7 @@
           {#each [["Subscription boxes", spend.box], ["One-off orders", spend.oneOff]] as const as [label, k]}<tr class="border-t border-line">
               <th scope="row" class="py-2 text-left font-medium">{label}</th>
               <td class="px-2 py-2 text-right">{k.bags}</td>
-              <td class="px-2 py-2 text-right">{formatMoney(k.per100)}</td>
+              <td class="px-2 py-2 text-right">{money(k.per100)}</td>
               <td class="py-2 text-right">{pct(k.extrasShare)}</td>
             </tr>{/each}
         </tbody>

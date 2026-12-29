@@ -296,5 +296,127 @@ describe("deferred bag image scraping", () => {
       ctx,
     );
     expect(updated.image_key).toBeNull();
+    expect(updated.image_scrape_error).toBe("Couldn't fetch a photo from the product page.");
+  });
+
+  it("skips background scraping on bags.create when skip_image_scrape is true", async () => {
+    const url = "https://roaster.example/products/staged-local";
+    const fetchMock = stubProductFetch({
+      [url]: { html: `<meta property="og:image" content="${url}/photo.jpg">`, image: JPEG },
+    });
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Staged photo bag", product_url: url, skip_image_scrape: true }),
+      ctx,
+    );
+    expect(created.product_url).toBe(url);
+    expect(created.image_key).toBeNull();
+    expect(created.image_scrape_error).toBeUndefined();
+    expect(deferred).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("records image_scrape_error when deferred scraping fails and clears it when refreshImage succeeds", async () => {
+    const url = "https://roaster.example/products/missing-img";
+    let html = "<html><body>No images here</body></html>";
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (target === url) return new Response(html, { status: 200, headers: { "Content-Type": "text/html" } });
+      if (target === `${url}/photo.jpg`) {
+        return new Response(JPEG, { status: 200, headers: { "Content-Type": "image/jpeg" } });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Missing photo", product_url: url }),
+      ctx,
+    );
+    expect(deferred).toHaveLength(1);
+    await Promise.all(deferred.splice(0));
+
+    const failed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(failed.image_key).toBeNull();
+    expect(failed.image_scrape_error).toBe("No product images found on that page.");
+
+    html = `<meta property="og:image" content="${url}/photo.jpg">`;
+    const refreshed = await definitions.bags.refreshImage.handler({ id: created.id }, ctx);
+    expect(refreshed.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+
+    const recovered = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(recovered.image_key).toBe(refreshed.image_key);
+    expect(recovered.image_scrape_error).toBeUndefined();
+  });
+
+  it("clears image_scrape_error directly inside storeBagImageBytes", async () => {
+    const url = "https://roaster.example/products/manual-clears-error";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("<html><body>No images</body></html>", {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+          }),
+      ),
+    );
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Manual recovery", product_url: url }),
+      ctx,
+    );
+    await Promise.all(deferred.splice(0));
+
+    const failed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(failed.image_scrape_error).toBe("No product images found on that page.");
+
+    const uploaded = await storeBagImageBytes(d1.bucket, d1.db, OWNER_ID, created.id, JPEG.buffer, "image/jpeg", null);
+    expect(uploaded.ok).toBe(true);
+
+    const afterUpload = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(afterUpload.image_key).toBe(uploaded.ok ? uploaded.key : null);
+    expect(afterUpload.image_scrape_error).toBeUndefined();
+  });
+
+  it("clears image_scrape_error via bags.dismissImageError and is idempotent when already null", async () => {
+    const url = "https://roaster.example/products/blocked-site";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Forbidden", { status: 403 })),
+    );
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Blocked roaster", product_url: url }),
+      ctx,
+    );
+    await Promise.all(deferred.splice(0));
+
+    const failed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(failed.image_scrape_error).toBeTruthy();
+
+    expect(await definitions.bags.dismissImageError.handler({ id: created.id }, ctx)).toEqual({ ok: true });
+
+    const dismissed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(dismissed.image_key).toBeNull();
+    expect(dismissed.image_scrape_error).toBeUndefined();
+
+    // Idempotent when already NULL.
+    expect(await definitions.bags.dismissImageError.handler({ id: created.id }, ctx)).toEqual({ ok: true });
   });
 });

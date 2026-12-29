@@ -2,6 +2,7 @@ import { demo, route } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 import { safeGetJson, safeRemoveItem, safeSetItem } from "../lib/storage";
 import { initBagRowTags } from "./bag-row-tags";
+import { initBagTableScroll } from "./bag-table-scroll";
 
 export const SEARCH_DELAY = 300;
 const FOCUS_KEY = "history:search-focus";
@@ -22,6 +23,7 @@ export function initHistory(go: Go = reload) {
   const { signal } = events;
   let inFlight: AbortController | undefined;
   let stopRowTags: (() => void) | undefined;
+  let stopTableScroll: (() => void) | undefined;
 
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
     const search = form.querySelector<HTMLInputElement>("input[type='search']");
@@ -175,6 +177,7 @@ export function initHistory(go: Go = reload) {
           return;
         }
         stopRowTags?.();
+        stopTableScroll?.();
         curResults.replaceWith(nextResults);
         const nextCount = doc.querySelector("[data-history-count]");
         const curCount = document.querySelector("[data-history-count]");
@@ -188,7 +191,9 @@ export function initHistory(go: Go = reload) {
         const nextChips = doc.querySelector("[data-active-filters]");
         const curChips = form.querySelector("[data-active-filters]");
         if (nextChips && curChips) curChips.replaceWith(nextChips);
-        stopRowTags = document.querySelector("[data-bag-table]") ? initBagRowTags() : undefined;
+        const hasTable = Boolean(document.querySelector("[data-bag-table]"));
+        stopRowTags = hasTable ? initBagRowTags() : undefined;
+        stopTableScroll = hasTable ? initBagTableScroll() : undefined;
         currentSearch = next;
         history.replaceState(history.state, "", target);
         const message =
@@ -291,6 +296,7 @@ export function initHistory(go: Go = reload) {
     events.abort();
     inFlight?.abort();
     stopRowTags?.();
+    stopTableScroll?.();
     for (const id of timers) clearTimeout(id);
     timers.clear();
   };

@@ -146,7 +146,7 @@
 
 <section class="rounded-md border border-line bg-surface px-5 py-4">
   <h2 class="panel-heading mb-3">My notes{notes.length ? ` (${notes.length})` : ""}</h2>
-  <form class="grid gap-2" onsubmit={add} novalidate>
+  <form class="grid gap-2" data-shortcut-safe onsubmit={add} novalidate>
     <NoteBox
       id="new-note"
       class="scroll-mt-20"

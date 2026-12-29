@@ -387,7 +387,14 @@ describe("mutation handler D1 round-trip budgets", () => {
 
     // 2. PATCH /bags/:id — full patch with product_url, empty name, and existing order
     {
-      const scrape = vi.fn(async () => ({ ok: false as const, reason: "stubbed" }));
+      let finishScrape!: () => void;
+      const scrapeGate = new Promise<void>((resolve) => {
+        finishScrape = resolve;
+      });
+      const scrape = vi.fn(async () => {
+        await scrapeGate;
+        return { ok: false as const, reason: "stubbed" };
+      });
       const deferred: Promise<unknown>[] = [];
       const spy = spyDb(local.db);
       const res = await makeApi(
@@ -405,6 +412,7 @@ describe("mutation handler D1 round-trip budgets", () => {
       expect(res.status).toBe(200);
       expect(spy.log.stages).toBe(4);
       expect(spy.log.roundTrips).toBe(4);
+      finishScrape();
       await Promise.all(deferred);
     }
 

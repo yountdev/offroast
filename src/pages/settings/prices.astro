@@ -12,5 +12,12 @@ const initialSeller = Astro.url.searchParams.get("seller")?.trim() ?? "";
 ---
 
 <SettingsShell page="prices" title="Prices" {loaded}>
-  <PricesSettings client:load {...data} tracking={settings.price_tracking} today={todayIn(timeZone)} {initialSeller} />
+  <PricesSettings
+    client:load
+    {...data}
+    tracking={settings.price_tracking}
+    currency={settings.currency}
+    today={todayIn(timeZone)}
+    {initialSeller}
+  />
 </SettingsShell>

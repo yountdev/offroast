@@ -60,8 +60,9 @@ const hideTabBar = hidesTabBar(path);
   import { initAppNav } from "../scripts/app-nav";
   import { initMobileSheets } from "../scripts/mobile-sheet";
   import { localizeBuildTimes } from "../lib/build-time";
-  import { flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
+  import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import { installNavigation } from "../lib/client";
+  import { normalizePath } from "../components/nav/links";
   import { renameSavedPasskeys } from "../lib/passkey-names";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { followDeviceTimeZone } from "../lib/time-zone";
@@ -71,6 +72,7 @@ const hideTabBar = hidesTabBar(path);
     setKeyboardShortcutsEnabled(shortcuts !== "0");
   };
 
+  let currentPath = normalizePath(location.pathname);
   installNavigation(navigate);
   syncKeyboardShortcuts();
   localizeBuildTimes();
@@ -78,6 +80,11 @@ const hideTabBar = hidesTabBar(path);
   initMobileSheets();
   initToastHost();
   document.addEventListener("astro:after-swap", () => {
+    const nextPath = normalizePath(location.pathname);
+    if (nextPath !== currentPath) {
+      dismissToasts();
+    }
+    currentPath = nextPath;
     restoreScroll();
     flushQueuedToast();
   });

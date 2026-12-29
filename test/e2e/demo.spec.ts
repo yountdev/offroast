@@ -114,4 +114,30 @@ test.describe("public /demo hydration", () => {
     expect(metrics.docScrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
     expect(metrics.wrapperScrollWidth).toBeGreaterThan(metrics.wrapperClientWidth);
   });
+
+  test("routes desktop Settings directly to Bags and loads Bags when widening from phone on #/settings", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/demo");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const desktopSettings = page.locator("[data-settings-link]");
+    await expect(desktopSettings).toHaveAttribute("href", "/demo#/settings/bags");
+    await desktopSettings.click();
+    await expect(page).toHaveURL(/\/demo#\/settings\/bags$/);
+    await expect(page.getByRole("heading", { name: "Bag details" })).toBeVisible();
+    await expect(desktopSettings).toHaveAttribute("aria-current", "page");
+
+    // Open #/settings on a phone viewport, then widen to desktop and confirm Bags loads.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/demo#/settings");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bag details" })).toBeHidden();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page).toHaveURL(/\/demo#\/settings\/bags$/);
+    await expect(page.getByRole("heading", { name: "Bag details" })).toBeVisible();
+  });
 });

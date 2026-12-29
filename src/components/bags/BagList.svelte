@@ -22,10 +22,9 @@
     agtron?: boolean;
     coffeeName?: boolean;
     group?: { at: number; label: string };
-    upNextId?: number;
   }
 
-  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, coffeeName = true, group, upNextId }: Props = $props();
+  let { bags, menu = false, showAmount = false, roastLevel = false, agtron = false, coffeeName = true, group }: Props = $props();
   const hasRulers = $derived(bags.some((b) => b.rest && b.days_rested !== null && b.state !== "empty"));
   const agtronOf = (bag: Bag) => (agtron ? bag.agtron : null);
   const levelOf = (bag: Bag) => (roastLevel ? bag.roast_level : null);
@@ -43,9 +42,11 @@
   const hasProcess = (bag: Bag) => bag.processing.length > 0 || bag.caffeine !== "regular";
   const hasPlainTags = (bag: Bag) => hasProcess(bag) || bag.varietals.length > 0;
   const tableColumns = $derived((coffeeName ? 8 : 7) + (menu ? 1 : 0));
-  const th =
-    "sticky top-0 z-10 border-b border-line bg-surface px-2.5 py-[0.7rem] text-left font-normal whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
-  const td = "border-b border-line px-2.5 py-2 align-middle group-last:border-b-0";
+  const thBase =
+    "sticky top-0 border-b border-line bg-surface py-[0.7rem] text-left font-normal whitespace-nowrap text-muted first:rounded-tl-md last:rounded-tr-md";
+  const th = `${thBase} z-10 px-2`;
+  const tdBase = "border-b border-line py-2 align-middle group-last:border-b-0";
+  const td = `${tdBase} px-2`;
 </script>
 
 {#snippet stateBadges(bag: Bag)}<div class="flex flex-nowrap items-center gap-1">
@@ -66,7 +67,6 @@
       >
         {title}
       </a>
-      {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
     </div>
     {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
         class="inline-flex min-h-6 min-w-6 max-w-full items-center wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
@@ -87,7 +87,6 @@
       >
         {primary.text}
       </a>
-      {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
     </div>
     {#if bag.roaster && !primary.usedRoaster}<a
         class="inline-flex min-h-6 min-w-6 max-w-full items-center wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
@@ -117,7 +116,6 @@
     >
       {title}
     </a>
-    {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
   </div>
   {#if showRoaster || showOrigin}<p class="m-0 mt-0.5 text-ui leading-snug text-muted">
       {#if showRoaster && bag.roaster}<a
@@ -191,9 +189,9 @@
 
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
     <td data-bag-cell="state" class={td}>{@render stateBadges(bag)}</td>
-    <td data-name-cell class={`${td} max-w-[14rem] min-w-40 wrap-break-word`}>{@render bagName(bag)}</td>
+    <td data-name-cell class={`${td} max-w-[14rem] min-w-[8.5rem] wrap-break-word xl:min-w-36`}>{@render bagName(bag)}</td>
     <td data-bag-cell="rested" class={td}>
-      <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
+      <div class={`grid gap-1${hasRulers ? " min-w-[7.25rem] xl:min-w-32" : ""}`}>
         <div data-bag-rest-days><RestDays {bag} /></div>
         <div data-bag-rest-ruler class="empty:hidden"><RestRuler {bag} /></div>
       </div>
@@ -202,16 +200,16 @@
     <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit min-w-[9.5rem] max-w-[11rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
           {@render processChips(bag)}
         </div>{/if}</td>
-    <td data-bag-cell="variety" class={`${td}${coffeeName ? " hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit w-[7.5rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+    <td data-bag-cell="variety" class={`${td}${coffeeName ? " hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit w-[6.75rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
           <TagChips tags={bag.varietals} />
         </div>{/if}</td>
-    <td data-bag-cell="notes" class={td}>{#if bag.tasting_notes.length > 0}<div class="w-[10.5rem] xl:w-[13rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+    <td data-bag-cell="notes" class={td}>{#if bag.tasting_notes.length > 0}<div class="w-[9.5rem] xl:w-[11.5rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
           <TagChips tags={bag.tasting_notes} colored />
         </div>{/if}</td>
     <td data-bag-cell="roasted" class={`${td} whitespace-nowrap text-muted`}>
       <div class="grid gap-0.5 leading-snug">{@render roastMeta(bag)}</div>
     </td>
-    {#if menu}<td data-bag-cell="actions" class={`${td} sticky right-0 bg-surface text-right`}>
+    {#if menu}<td data-bag-cell="actions" class={`${tdBase} sticky right-0 z-[1] bg-surface pr-2 pl-1.5 text-right`}>
         <BagMenuButton {bag} {coffeeName} shared />
       </td>{/if}
   </tr>{/snippet}
@@ -232,7 +230,7 @@
   {/if}
 </div>
 
-<div class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block">
+<div data-bag-table-wrap class="hidden overflow-x-auto rounded-md border border-line bg-surface lg:block">
   <table data-bag-table class="w-full border-collapse font-ui text-ui">
     <thead>
       <tr>
@@ -241,10 +239,10 @@
         <th scope="col" class={th}>Rested</th>
         {#if coffeeName}<th scope="col" class={th}>Origin</th>{/if}
         <th scope="col" class={`${th} w-[10rem] xl:w-[11rem]`}>Process</th>
-        <th scope="col" class={`${th}${coffeeName ? " hidden w-[8.75rem] xl:table-cell" : " w-[8.75rem]"}`}>Variety</th>
-        <th scope="col" class={`${th} w-[11.75rem] xl:w-[14.25rem]`}>Tasting notes</th>
+        <th scope="col" class={`${th}${coffeeName ? " hidden w-[7.75rem] xl:table-cell" : " w-[7.75rem]"}`}>Variety</th>
+        <th scope="col" class={`${th} w-[10.5rem] xl:w-[12.5rem]`}>Tasting notes</th>
         <th scope="col" class={th}>Roasted</th>
-        {#if menu}<th scope="col" class={th}>
+        {#if menu}<th scope="col" data-bag-cell="actions" class={`${thBase} right-0 z-20 pr-2 pl-1.5`}>
             <span class="sr-only">Actions</span>
           </th>{/if}
       </tr>
@@ -254,7 +252,7 @@
     </tbody>
     {#if group}<tbody>
         <tr>
-          <th scope="rowgroup" colspan={tableColumns} class="border-y border-line bg-sunken/60 px-2.5 py-1.5 text-left font-semibold text-muted">
+          <th scope="rowgroup" colspan={tableColumns} class="border-y border-line bg-sunken/60 px-2 py-1.5 text-left font-semibold text-muted">
             {group.label}
           </th>
         </tr>

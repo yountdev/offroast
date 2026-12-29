@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { NETWORK_ERROR, actions, demo, upload } from "../../lib/client";
+  import { NETWORK_ERROR, actions, demo } from "../../lib/client";
   import { onDestroy, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { shrinkPhoto } from "../../lib/shrink-photo";
   import { bagImageSrc } from "../../lib/ui";
+  import { PHOTO_ACCEPT, uploadBagPhoto } from "../../lib/upload-photo";
   import type { Bag } from "../../lib/db/bags";
 
   let {
@@ -107,17 +108,6 @@
     }
   }
 
-  const MAX_UPLOAD_ERROR_LENGTH = 200;
-  const UPLOAD_FAILED = "Upload failed.";
-
-  async function readUploadError(res: Response): Promise<string> {
-    const contentType = res.headers?.get?.("content-type")?.trim().toLowerCase() ?? "";
-    if (contentType && !contentType.startsWith("text/plain")) return UPLOAD_FAILED;
-    const text = (await res.text()).trim();
-    if (!text || /<[a-z!/][\s\S]*>/i.test(text) || text.length > MAX_UPLOAD_ERROR_LENGTH) return UPLOAD_FAILED;
-    return text;
-  }
-
   async function uploadPhoto(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const picked = input.files?.[0];
@@ -126,23 +116,16 @@
     error = "";
     try {
       const file = await shrinkPhoto(picked);
-      const form = new FormData();
-      form.set("file", file);
-      const res = demo ? await upload(bag.id, file) : await fetch(`/api/bags/${bag.id}/image`, { method: "POST", body: form });
+      const res = await uploadBagPhoto(bag.id, file);
       if (!res.ok) {
-        error = await readUploadError(res);
+        error = res.error;
         return;
       }
-      let nextKey: string | null = `upload-${bag.id}`;
-      try {
-        const data = (await res.json()) as { image_key?: string };
-        if (data.image_key) nextKey = data.image_key;
-      } catch {}
       revokeOwnedUrl();
       ownedObjectUrl = URL.createObjectURL(file);
       previewSrc = ownedObjectUrl;
       imgStatus = "loading";
-      imageKey = nextKey;
+      imageKey = res.imageKey;
       imageChoices = [];
       showToast("Photo uploaded.", { tone: "open" });
     } catch {
@@ -209,7 +192,7 @@
       {/if}
       <label class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "opacity-60" : ""}`}>
         {busyAction === "upload" ? "Uploading…" : "Upload photo"}
-        <input bind:this={uploadInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="sr-only" disabled={busy} onchange={uploadPhoto} />
+        <input bind:this={uploadInput} type="file" accept={PHOTO_ACCEPT} class="sr-only" disabled={busy} onchange={uploadPhoto} />
       </label>
       {#if imageKey}
         {#if confirmRemove}

@@ -1,8 +1,9 @@
-import { hasRewindHistory } from "../rewind-dates";
+import { hasRewindHistory, rewindDaysRemaining } from "../rewind-dates";
 import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../opening";
 import { familySql } from "./family";
 import { aggregateRegions, aggregateTextValues } from "./provenance";
 import { onHandStateSql } from "./states";
+import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from "../../shared/cost";
 import { byName, sameText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, type BagState, type FreezeMode, type FreezePeriod } from "../../shared/rest";
 import type { RoastLevel } from "../../shared/rest-window";
@@ -17,6 +18,8 @@ export interface Settings {
   rewind_enabled: boolean;
   /** Orders, subscriptions and what each bag cost. Off by default. */
   price_tracking: boolean;
+  /** ISO 4217 currency code for formatting and parsing prices. Defaults to USD. */
+  currency: CurrencyCode;
   /** Agtron readings on bags. Off by default. */
   agtron_enabled: boolean;
   /** Up next suggestion band on Queue. On by default. */
@@ -34,6 +37,7 @@ const DEFAULTS: Settings = {
   rewind_dismissed: 0,
   rewind_enabled: true,
   price_tracking: false,
+  currency: DEFAULT_CURRENCY,
   agtron_enabled: false,
   up_next_enabled: true,
   coffee_name_enabled: true,
@@ -61,6 +65,7 @@ export function parseSettings(results: { key: string; value: string }[]): Settin
       key === "keyboard_shortcuts_enabled"
     )
       settings[key] = value === "1";
+    else if (key === "currency" && isCurrencyCode(value)) settings.currency = value;
     else if (
       (key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") &&
       Number.isFinite(Number(value))
@@ -73,10 +78,21 @@ export function parseSettings(results: { key: string; value: string }[]): Settin
 export const rewindFirstRoastQuery = (db: D1Database, userId: number) =>
   db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL").bind(userId);
 
+/** Whether there's enough history for Rewind, along with the earliest roast date and days remaining. */
+export async function rewindEligibility(
+  db: D1Database,
+  userId: number,
+  today: string,
+): Promise<{ ready: boolean; firstRoast: string | null; daysRemaining: number | null }> {
+  const row = await rewindFirstRoastQuery(db, userId).first<{ first: string | null }>();
+  const firstRoast = row?.first ?? null;
+  const daysRemaining = rewindDaysRemaining(firstRoast, today);
+  return { ready: daysRemaining === 0, firstRoast, daysRemaining };
+}
+
 /** Whether there's enough history for Rewind: the earliest roast date is more than a month ago. */
 export async function rewindReady(db: D1Database, userId: number, today: string): Promise<boolean> {
-  const row = await rewindFirstRoastQuery(db, userId).first<{ first: string | null }>();
-  return hasRewindHistory(row?.first ?? null, today);
+  return (await rewindEligibility(db, userId, today)).ready;
 }
 
 /** Rewind is enabled and there is roast history. Loaded bags skip the query. Season is the caller's call. */

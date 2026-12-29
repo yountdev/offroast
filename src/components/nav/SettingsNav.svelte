@@ -48,7 +48,11 @@
         <a href={s.href} class={row} target={s.external ? "_blank" : undefined} rel={s.external ? "noopener" : undefined}>
           <Icon name={s.icon} />
           <span class="min-w-0 flex-1">{s.label}{#if s.external}<span class="sr-only"> (opens on GitHub in a new tab)</span>{/if}</span>
-          {#if s.external}<Icon name="arrow-up-right" size={16} />{/if}
+          {#if s.external}
+            <Icon name="arrow-up-right" size={16} />
+          {:else}
+            <span class="flex text-muted md:hidden"><Icon name="caret-right" size={16} /></span>
+          {/if}
         </a>
       {/each}
     </div>

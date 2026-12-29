@@ -11,6 +11,6 @@ The year of its roast date, or the year you added it if it has none. When you bo
 
 ## When does Rewind show?
 
-Rewind is in the menu from December 1 to January 15 (on phones, only in December). The rest of the year, past years are on the Stats page.
+On the website, Rewind is in the menu from December 1 to January 15 (on phones, only in December). The rest of the year, past years are on the Stats page.
 
 It stays hidden until your oldest roast date is more than 30 days ago, so there’s enough history for a recap.

@@ -1,0 +1,368 @@
+import OSLog
+import SwiftUI
+
+enum RewindSlide: String, Identifiable {
+    case cover, rhythm, roasters, passport, flavors, vault, spend, superlatives, keepsake
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .cover: "Overview"
+        case .rhythm: "Calendar"
+        case .roasters: "Roasters"
+        case .passport: "Passport"
+        case .flavors: "Flavors"
+        case .vault: "Vault & pace"
+        case .spend: "Spending"
+        case .superlatives: "Highlights"
+        case .keepsake: "Receipt"
+        }
+    }
+
+    static func deck(for report: Rewind.Report, spend: Rewind.Spend?) -> [RewindSlide] {
+        guard report.totalBags > 0 else { return [] }
+        let highlights = [report.firstBag, report.latestBag, report.heaviestBag, report.smallestBag, report.longestRestedBag,
+                          report.deepestFreezeBag, report.fastestFinishBag, report.mostComplexBag].compactMap(\.self).count
+        var slides: [RewindSlide] = [.cover]
+        if report.activeMonths > 0 { slides.append(.rhythm) }
+        if !report.topRoasters.isEmpty { slides.append(.roasters) }
+        if !(report.topOrigins.isEmpty && report.topProcesses.isEmpty && report.topVarietals.isEmpty) { slides.append(.passport) }
+        if !(report.flavorFamilies.isEmpty && report.topNotes.isEmpty) { slides.append(.flavors) }
+        slides.append(.vault)
+        if spend != nil { slides.append(.spend) }
+        if highlights + (report.busiestRoastDay == nil ? 0 : 1) >= 2 { slides.append(.superlatives) }
+        slides.append(.keepsake)
+        return slides
+    }
+}
+
+struct RewindView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var year: Int
+    @State private var slide = RewindSlide.cover
+    @State private var showsAll = false
+    /// The roaster guessed for this year, or 0 once skipped.
+    @State private var guess: Int?
+    @State private var spending: SpendRows?
+    @State private var isAdding = false
+    @State private var onScreen: Set<RewindSlide> = []
+    @State private var controlsHeight: CGFloat = 0
+    @State private var bottomInset: CGFloat = 0
+
+    init(year: Int) {
+        _year = State(initialValue: year)
+    }
+
+    private var coffeeName: Bool { store.stats?.settings.coffeeNameEnabled ?? true }
+    private var tracksPrices: Bool { store.stats?.settings.priceTracking ?? false }
+
+    private var report: Rewind.Report {
+        let currentYear = Rewind.dateParts(LocalDate.today)?.year ?? year
+        return Rewind.report(bags: store.bags, year: year, currentYear: currentYear, coffeeName: coffeeName)
+    }
+
+    private var spend: Rewind.Spend? {
+        guard tracksPrices, let spending else { return nil }
+        return Rewind.spend(orders: spending.orders, subscriptions: spending.subscriptions, bags: store.bags, year: year, coffeeName: coffeeName)
+    }
+
+    var body: some View {
+        let report = report
+        let spend = spend
+        let slides = RewindSlide.deck(for: report, spend: spend)
+        let index = slides.firstIndex(of: slide) ?? 0
+
+        Group {
+            if store.hasLoaded, let lock = RewindLock(bags: store.bags), lock.isLocked {
+                locked(lock)
+            } else if slides.isEmpty {
+                empty(report)
+            } else if showsAll {
+                ScrollView {
+                    LazyVStack(spacing: 16) {
+                        ForEach(slides) { card($0, report: report, spend: spend) }
+                    }
+                    .padding()
+                }
+            } else {
+                // The years, chapters and buttons sit outside the pages, so only the cards move.
+                VStack(spacing: 0) {
+                    if report.availableYears.count > 1 { years(report) }
+                    progress(slides, index: index)
+                    ZStack(alignment: .bottom) {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                ForEach(slides) { item in
+                                    ScrollView {
+                                        card(item, report: report, spend: spend)
+                                            .environment(\.isRewindOnScreen, onScreen.contains(item))
+                                            .padding(.horizontal)
+                                            .padding(.vertical, 12)
+                                    }
+                                    // The end of a card can scroll clear of the floating buttons.
+                                    .contentMargins(.bottom, controlsHeight + bottomInset, for: .scrollContent)
+                                    .containerRelativeFrame(.horizontal)
+                                    .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+                                        if isVisible { onScreen.insert(item) } else { onScreen.remove(item) }
+                                    }
+                                    .id(item)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollTargetBehavior(.paging)
+                        .scrollPosition(id: Binding(get: { slide }, set: { if let next = $0 { slide = next } }))
+                        .scrollIndicators(.hidden)
+                        .ignoresSafeArea(edges: .bottom)
+                        // Cards fade out under the chapter bar instead of being cut off.
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                                Color.black
+                            }
+                            .ignoresSafeArea(edges: .bottom)
+                        }
+                        controls(slides, index: index)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
+                    }
+                    .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
+                }
+                .sensoryFeedback(.selection, trigger: slide)
+            }
+        }
+        .canvasBackground()
+        .navigationTitle("Off Roast Rewind")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(role: .close) { dismiss() }
+            }
+            if !slides.isEmpty {
+                ToolbarItem(placement: .primaryAction) { options(report) }
+            }
+        }
+        .sheet(isPresented: $isAdding) { AddBagView() }
+        .onChange(of: year) {
+            slide = .cover
+            guess = nil
+        }
+        .task { await load() }
+    }
+
+    private func card(_ item: RewindSlide, report: Rewind.Report, spend: Rewind.Spend?) -> some View {
+        RewindCard(slide: item, report: report, spend: spend, showsAll: showsAll, guess: $guess)
+    }
+
+    private func options(_ report: Rewind.Report) -> some View {
+        Menu("Options", systemImage: "ellipsis") {
+            Toggle("All cards", isOn: $showsAll)
+            if report.availableYears.count > 1 {
+                Picker("Choose year", selection: $year) {
+                    ForEach(report.availableYears, id: \.self) { Text(verbatim: String($0)).tag($0) }
+                }
+            }
+        }
+        .menuItemTint()
+    }
+
+    private func years(_ report: Rewind.Report) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(report.availableYears, id: \.self) { other in
+                    let isCurrent = other == report.year
+                    Button { year = other } label: {
+                        Text(verbatim: String(other))
+                            .brandFont(.subheadline, weight: isCurrent ? .semibold : nil, monospacedDigits: true)
+                            .foregroundStyle(isCurrent ? Color.primary : Color.inkMuted)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(isCurrent ? Color.surface : Color.clear, in: .capsule)
+                            .overlay { Capsule().strokeBorder(isCurrent ? Color.primary : Color.hairline) }
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func go(to slide: RewindSlide) {
+        withAnimation(reduceMotion ? nil : .snappy) { self.slide = slide }
+    }
+
+    private func progress(_ slides: [RewindSlide], index: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(slides.enumerated()), id: \.element) { position, item in
+                Button { go(to: item) } label: {
+                    Capsule()
+                        .fill(position < index ? AnyShapeStyle(Color.primary) : position == index ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.hairline))
+                        .frame(height: 3)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Chapter \(position + 1) of \(slides.count): \(item.label)")
+                .accessibilityAddTraits(position == index ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    /// The website's row: Previous, where you are, then Next or Replay.
+    private func controls(_ slides: [RewindSlide], index: Int) -> some View {
+        let isLast = index == slides.count - 1
+        return HStack(spacing: 12) {
+            Button { go(to: slides[index - 1]) } label: {
+                Label("Previous", systemImage: "chevron.left").brandFont(.subheadline, weight: .semibold)
+            }
+            .buttonStyle(.glass)
+            .disabled(index == 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text("\(index + 1) / \(slides.count)")
+                .brandFont(.subheadline, monospacedDigits: true)
+                .fixedSize()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityLabel("\(index + 1) of \(slides.count), \(slides[index].label)")
+
+            // Both stay in place: swapping one for the other mid-slide cancels the slide.
+            ZStack(alignment: .trailing) {
+                Button {
+                    guess = nil
+                    go(to: slides[0])
+                } label: {
+                    Label("Replay", systemImage: "arrow.counterclockwise").brandFont(.subheadline, weight: .semibold)
+                }
+                .buttonStyle(.glass)
+                .shown(isLast)
+
+                Button { go(to: slides[min(index + 1, slides.count - 1)]) } label: {
+                    Label("Next", systemImage: "chevron.right")
+                        .labelStyle(TrailingIconLabelStyle())
+                        .brandFont(.subheadline, weight: .semibold)
+                        .foregroundStyle(.onAccent)
+                }
+                .buttonStyle(.glassProminent)
+                .accentFillTint()
+                .shown(!isLast)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .controlSize(.large)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+
+    private func locked(_ lock: RewindLock) -> some View {
+        ContentUnavailableView {
+            EmptyTitle("Rewind unlocks after \(RewindLock.minimumDays) full days of roasts", systemImage: "lock")
+        } description: {
+            VStack(spacing: 12) {
+                if let remaining = lock.daysRemaining {
+                    Text("It opens once your oldest bag's roast date is more than \(RewindLock.minimumDays) days old. \(Rewind.plural(remaining, "day")) to go.")
+                    ProgressView(value: Double(RewindLock.minimumDays + 1 - remaining), total: Double(RewindLock.minimumDays + 1))
+                } else {
+                    Text("Add a bag with a roast date to start the clock.")
+                }
+            }
+            .foregroundStyle(Color.inkMuted)
+            .brandFont(.subheadline)
+        } actions: {
+            Button("Add bag") { isAdding = true }
+        }
+    }
+
+    private func empty(_ report: Rewind.Report) -> some View {
+        ContentUnavailableView {
+            EmptyTitle("No bags logged in \(String(report.year))", systemImage: "book.closed")
+        } description: {
+            Text("Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from \(String(report.year)) or switch to another year to see its Rewind.")
+                .foregroundStyle(Color.inkMuted)
+                .brandFont(.subheadline)
+        } actions: {
+            Button("Add bag") { isAdding = true }
+            ForEach(report.availableYears.filter { $0 != report.year }, id: \.self) { other in
+                Button("View \(String(other))") { year = other }
+            }
+        }
+    }
+
+    private func load() async {
+        do throws(APIError) {
+            // Bags cached by an earlier version lack the dates and prices Rewind reads.
+            try await store.refresh(using: session.client)
+            if tracksPrices { spending = try await session.client.rewindSpendRows() }
+        } catch {
+            Log.app.error("Loading Rewind failed: \(error)")
+            session.handle(error)
+        }
+    }
+}
+
+/// The order rows from a full `GET /changes`, the one route that lists every order's price.
+/// Rewind waits for a month of roasts, as the website's does (`src/lib/rewind-dates.ts`).
+nonisolated struct RewindLock {
+    static let minimumDays = 30
+    /// Nil when no bag has a roast date yet.
+    let daysRemaining: Int?
+    var isLocked: Bool { daysRemaining != 0 }
+
+    /// Nil with no bags at all, which the empty year screen already covers.
+    init?(bags: [Bag], today: Date = .now) {
+        guard !bags.isEmpty else { return nil }
+        guard let first = bags.compactMap({ $0.roastDate.flatMap(LocalDate.parse) }).min() else {
+            daysRemaining = nil
+            return
+        }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: today)).day ?? 0
+        daysRemaining = days > Self.minimumDays ? 0 : Self.minimumDays + 1 - max(0, days)
+    }
+}
+
+nonisolated struct SpendRows: Decodable, Sendable {
+    let orders: [Rewind.Order]
+    let subscriptions: [Rewind.Subscription]
+}
+
+extension APIClient {
+    func rewindSpendRows() async throws(APIError) -> SpendRows {
+        nonisolated struct Response: Decodable, Sendable { let changes: SpendRows }
+        return try await send(.get, "changes", as: Response.self).changes
+    }
+}
+
+private extension View {
+    func shown(_ isShown: Bool) -> some View {
+        opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+    }
+}
+
+private struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.title
+            configuration.icon
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// True while any of the card shows, so its animations play as it arrives.
+    @Entry var isRewindOnScreen = true
+}

@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { bindings, defineConfig, triggers } from "cf/config";
 
 /** Production D1. `cf d1` commands take this ID, and they reach the remote database unless given --local. */
@@ -30,7 +33,16 @@ const productionEnv = {
 // The cast keeps the generated Env type on the production bindings, which the app code reads.
 const previewEnv = { PREVIEW: text("1"), ASSETS: bindings.assets() };
 
-export default defineConfig(({ isPreview }) => ({
+// `cf dev` gives the Worker only declared bindings and lets `.dev.vars` set only secrets, so local
+// values like RP_ID=localhost and DEV_BYPASS_AUTH would be dropped. Passing them as text bindings keeps them.
+function devVars(): Record<string, ReturnType<typeof text>> {
+  const file = join(process.cwd(), ".dev.vars");
+  if (!existsSync(file)) return {};
+  const vars = parseEnv(readFileSync(file, "utf8")) as Record<string, string>;
+  return Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, text(value)]));
+}
+
+export default defineConfig(({ isPreview, mode }) => ({
   accountId: "02fc051406d93ebe7589c02d71b524db",
   worker: {
     name: "offroast",
@@ -47,6 +59,10 @@ export default defineConfig(({ isPreview }) => ({
     limits: { cpuMs: 5000 },
     // Sign-in and invite links carry their codes in the query string.
     observability: { enabled: true, redactQueryString: true },
-    env: isPreview ? (previewEnv as unknown as typeof productionEnv) : productionEnv,
+    env: isPreview
+      ? (previewEnv as unknown as typeof productionEnv)
+      : mode === "development"
+        ? { ...productionEnv, ...devVars() }
+        : productionEnv,
   },
 }));
