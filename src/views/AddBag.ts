@@ -1,6 +1,6 @@
 import { pickerLists } from "../components/bags/types";
 import { lastRoastDate, weightPresets } from "../lib/db/bags";
-import { listOptions } from "../lib/db/options";
+import { listPickerOptions } from "../lib/db/options";
 import { orderChoices } from "../lib/db/pricing";
 import { getSettingsAndRest } from "../lib/db/rest";
 import { addDays } from "../shared/dates";
@@ -10,7 +10,7 @@ export async function loadAddBag(db: D1Database, userId: number, today: string, 
   const orderParam = Number(searchParams.get("order"));
   const requestedOrder = Number.isInteger(orderParam) && orderParam > 0 ? orderParam : null;
   const [lists, { settings, rest }, latestRoastDate, presets] = await Promise.all([
-    listOptions(db, userId).then(pickerLists),
+    listPickerOptions(db, userId).then(pickerLists),
     getSettingsAndRest(db, userId),
     lastRoastDate(db, userId, { since }),
     weightPresets(db, userId),

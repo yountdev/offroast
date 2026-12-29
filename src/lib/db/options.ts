@@ -38,7 +38,23 @@ export interface Options {
   regions: RegionOption[];
 }
 
+export interface PickerOptions {
+  roasters: { name: string; rest_min_days: number | null }[];
+  origins: { name: string }[];
+  tags: { kind: TagKind; name: string; family: Family | null }[];
+  producers: { name: string }[];
+  farms: { name: string }[];
+  regions: { name: string; origin: string | null }[];
+}
+
 export type OptionListScope = "roasters" | "origins" | TagKind;
+
+interface BagTextRow {
+  producer: string | null;
+  farm: string | null;
+  region: string | null;
+  origin_id: number | null;
+}
 
 const BAG_COLUMN = { roasters: "roaster_id", origins: "origin_id" } as const;
 type LookupTable = keyof typeof BAG_COLUMN;
@@ -74,27 +90,25 @@ const tagCounts = (db: D1Database, userId: number, kind?: TagKind) =>
         )
         .bind(userId);
 
+const bagTextValues = (db: D1Database, userId: number) =>
+  db
+    .prepare(
+      `SELECT producer, farm, region, origin_id FROM bags
+        WHERE user_id = ? AND (producer IS NOT NULL OR farm IS NOT NULL OR region IS NOT NULL)`,
+    )
+    .bind(userId);
+
 export async function listOptions(db: D1Database, userId: number): Promise<Options> {
   const [roastersRes, originsRes, tagsRes, textRes] = await db.batch([
     lookupCounts(db, userId, "roasters"),
     lookupCounts(db, userId, "origins"),
     tagCounts(db, userId),
-    db
-      .prepare(
-        `SELECT producer, farm, region, origin_id FROM bags
-          WHERE user_id = ? AND (producer IS NOT NULL OR farm IS NOT NULL OR region IS NOT NULL)`,
-      )
-      .bind(userId),
+    bagTextValues(db, userId),
   ]);
 
   const origins = originsRes.results as unknown as OptionCount[];
   const originById = new Map(origins.map((o) => [o.id, o.name]));
-  const textRows = textRes.results as unknown as {
-    producer: string | null;
-    farm: string | null;
-    region: string | null;
-    origin_id: number | null;
-  }[];
+  const textRows = textRes.results as unknown as BagTextRow[];
 
   return {
     roasters: roastersRes.results as unknown as RoasterOption[],
@@ -104,6 +118,38 @@ export async function listOptions(db: D1Database, userId: number): Promise<Optio
     farms: aggregateTextValues(textRows, (row) => row.farm).sort(byName),
     regions: aggregateRegions(textRows, originById, (r) => r.origin ?? "")
       .map(({ name, origin, bags }) => ({ name, origin, bags }))
+      .sort(byName),
+  };
+}
+
+export async function listPickerOptions(db: D1Database, userId: number): Promise<PickerOptions> {
+  const [roastersRes, originsRes, tagsRes, textRes] = await db.batch([
+    db.prepare("SELECT name, rest_min_days FROM roasters WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
+    db.prepare("SELECT id, name FROM origins WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
+    db
+      .prepare(
+        `SELECT kind, name, ${familySql("family", "name")} AS family FROM tags WHERE user_id = ? ORDER BY kind, name COLLATE NOCASE`,
+      )
+      .bind(userId),
+    bagTextValues(db, userId),
+  ]);
+
+  const origins = originsRes.results as unknown as { id: number; name: string }[];
+  const originById = new Map(origins.map((o) => [o.id, o.name]));
+  const textRows = textRes.results as unknown as BagTextRow[];
+
+  return {
+    roasters: roastersRes.results as unknown as PickerOptions["roasters"],
+    origins: origins.map(({ name }) => ({ name })),
+    tags: tagsRes.results as unknown as PickerOptions["tags"],
+    producers: aggregateTextValues(textRows, (row) => row.producer)
+      .map(({ name }) => ({ name }))
+      .sort(byName),
+    farms: aggregateTextValues(textRows, (row) => row.farm)
+      .map(({ name }) => ({ name }))
+      .sort(byName),
+    regions: aggregateRegions(textRows, originById, (r) => r.origin ?? "")
+      .map(({ name, origin }) => ({ name, origin }))
       .sort(byName),
   };
 }
