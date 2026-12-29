@@ -24,6 +24,7 @@
     main p{margin:0 0 1.25rem;max-width:65ch;color:var(--muted);text-wrap:pretty}
     main nav{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.5rem;margin-top:1.5rem}
     main a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em;transition:color 150ms}
+    html:not([data-demo-cached]) [data-demo-only]{display:none}
     .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:0 1.1rem;border:1px solid transparent;border-radius:6px;background:var(--accent);color:var(--surface);font-weight:600;text-decoration:none;transition:background-color 150ms}
     .btn:hover{background:color-mix(in srgb,var(--accent) 86%,var(--ink))}
     .btn:active{background:color-mix(in srgb,var(--accent) 74%,var(--ink));translate:0 1px}
@@ -58,10 +59,10 @@
   </header>
   <main>
     <h1>You’re offline</h1>
-    <p>Off Roast couldn’t reach the server right now. Check your connection and try again, or browse the offline demo.</p>
+    <p>Off Roast couldn’t reach the server right now. Check your connection and try again<span data-demo-only>, or browse the offline demo</span>.</p>
     <nav aria-label="Recovery">
       <a class="btn" href="">Try again</a>
-      <a href="/demo">Open demo</a>
+      <a href="/demo" data-demo-only>Open demo</a>
     </nav>
   </main>
   <footer>

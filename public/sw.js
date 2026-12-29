@@ -50,6 +50,28 @@ async function cacheFirst(request) {
   return response;
 }
 
+async function offlineFallback() {
+  const [staticCache, demoCache] = await Promise.all([caches.open(STATIC_CACHE), caches.open(DEMO_CACHE)]);
+  const [offline, cachedDemo] = await Promise.all([staticCache.match(OFFLINE_URL), demoCache.match(DEMO_URL)]);
+  if (!offline) return Response.error();
+  // A cached redirect from /offline.html to /offline cannot satisfy a navigation directly.
+
+  const html = await offline.text();
+  const body = cachedDemo ? html.replace(/<html\b/i, "<html data-demo-cached") : html;
+  const headers = new Headers(offline.headers);
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  headers.set(
+    "Content-Security-Policy",
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+  );
+  return new Response(body, {
+    status: offline.status,
+    statusText: offline.statusText,
+    headers,
+  });
+}
+
 async function networkFirstNavigation(request, pathname) {
   if (isDemoPath(pathname)) {
     const demoCache = await caches.open(DEMO_CACHE);
@@ -62,18 +84,14 @@ async function networkFirstNavigation(request, pathname) {
     } catch {
       const cachedDemo = await demoCache.match(DEMO_URL);
       if (cachedDemo) return cachedDemo;
-      const staticCache = await caches.open(STATIC_CACHE);
-      const offline = await staticCache.match(OFFLINE_URL);
-      return offline ?? Response.error();
+      return offlineFallback();
     }
   }
 
   try {
     return await fetch(request);
   } catch {
-    const staticCache = await caches.open(STATIC_CACHE);
-    const offline = await staticCache.match(OFFLINE_URL);
-    return offline ?? Response.error();
+    return offlineFallback();
   }
 }
 
