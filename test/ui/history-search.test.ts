@@ -115,21 +115,18 @@ describe("History search", () => {
   it("toggles the More filters panel and submits immediately on desktop select change", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <div id="history-filters" popover data-filter-sheet>
+      <dialog id="history-filters" open data-filter-sheet>
         <select name="state"><option value=""></option><option value="open">Open</option></select>
         <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
         <div id="history-more-filters" data-more-panel hidden></div>
-      </div>
+      </dialog>
     </form>`;
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
-    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
-    const hidePopover = vi.fn();
-    sheet.hidePopover = hidePopover;
-    const origMatches = sheet.matches.bind(sheet);
-    vi.spyOn(sheet, "matches").mockImplementation((sel) => (sel === ":popover-open" ? true : origMatches(sel)));
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
 
     const stop = initHistory(go);
     const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
@@ -146,7 +143,7 @@ describe("History search", () => {
     const select = document.querySelector("select")!;
     select.value = "open";
     select.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
     expect(go).toHaveBeenCalledWith("/all?state=open", { history: "push" });
     stop();
   });
@@ -154,27 +151,24 @@ describe("History search", () => {
   it("keeps the mobile filter sheet open across multiple select changes until Apply filters is submitted", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <div id="history-filters" popover data-filter-sheet>
+      <dialog id="history-filters" open data-filter-sheet>
         <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
         <select name="roaster" class="text-muted"><option value=""></option><option value="1">Sey</option></select>
         <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
-        <div id="history-more-filters" data-more-panel class="hidden">
+        <div id="history-more-filters" data-more-panel hidden>
           <select name="caffeine" class="text-muted"><option value=""></option><option value="decaf">Decaf</option></select>
         </div>
         <a data-clear-filters class="hidden" href="/all">Clear</a>
         <button type="submit" data-apply-filters>Apply filters</button>
-      </div>
+      </dialog>
     </form>`;
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
     const form = document.querySelector<HTMLFormElement>("form")!;
-    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
-    const hidePopover = vi.fn();
-    sheet.hidePopover = hidePopover;
-    const origMatches = sheet.matches.bind(sheet);
-    vi.spyOn(sheet, "matches").mockImplementation((sel) => (sel === ":popover-open" ? true : origMatches(sel)));
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
 
     const stop = initHistory(go);
     const stateSelect = form.querySelector("select[name='state']") as unknown as HTMLSelectElement;
@@ -186,7 +180,7 @@ describe("History search", () => {
     stateSelect.value = "sealed";
     stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
     expect(go).not.toHaveBeenCalled();
-    expect(hidePopover).not.toHaveBeenCalled();
+    expect(closeSpy).not.toHaveBeenCalled();
     expect(stateSelect.classList.contains("border-ink")).toBe(true);
     expect(clearLink.classList.contains("hidden")).toBe(false);
 
@@ -195,11 +189,11 @@ describe("History search", () => {
     caffeineSelect.value = "decaf";
     caffeineSelect.dispatchEvent(new Event("change", { bubbles: true }));
     expect(go).not.toHaveBeenCalled();
-    expect(hidePopover).not.toHaveBeenCalled();
+    expect(closeSpy).not.toHaveBeenCalled();
     expect(moreLabel.textContent).toBe("More filters (1)");
 
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
     expect(go).toHaveBeenCalledOnce();
     expect(go).toHaveBeenCalledWith("/all?state=sealed&roaster=1&caffeine=decaf", { history: "push" });
     stop();
@@ -208,16 +202,16 @@ describe("History search", () => {
   it("restores staged mobile select values when the filter sheet is dismissed without applying", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <div id="history-filters" popover data-filter-sheet>
+      <dialog id="history-filters" open data-filter-sheet>
         <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
         <a data-clear-filters class="hidden" href="/all">Clear</a>
-      </div>
+      </dialog>
     </form>`;
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
-    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
     const stop = initHistory(go);
     const stateSelect = sheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
     const clearLink = sheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
@@ -227,9 +221,7 @@ describe("History search", () => {
     expect(stateSelect.value).toBe("sealed");
     expect(clearLink.classList.contains("hidden")).toBe(false);
 
-    const toggleEvent = new Event("toggle");
-    Object.defineProperty(toggleEvent, "newState", { value: "closed" });
-    sheet.dispatchEvent(toggleEvent);
+    sheet.dispatchEvent(new Event("close"));
 
     expect(stateSelect.value).toBe("");
     expect(clearLink.classList.contains("hidden")).toBe(true);
@@ -493,10 +485,14 @@ describe("History mobile filter button", () => {
   it("renders a filter icon button targeting the filter sheet without counting search text", () => {
     renderHistory("?q=sey");
     const button = screen.getByRole("button", { name: "Filters" });
-    expect(button.getAttribute("popovertarget")).toBe("history-filters");
+    expect(button.getAttribute("data-sheet-trigger")).toBe("history-filters");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("aria-controls")).toBe("history-filters");
     expect(button.textContent?.trim()).toBe("");
     const sheet = document.getElementById("history-filters");
-    expect(sheet?.hasAttribute("popover")).toBe(true);
+    expect(sheet?.tagName).toBe("DIALOG");
+    expect(sheet?.hasAttribute("data-mobile-sheet")).toBe(true);
+    expect(sheet?.getAttribute("aria-labelledby")).toBe("history-filters-title");
   });
 
   it("shows the active filter count across primary and secondary filters and preserves q when clearing filters", () => {

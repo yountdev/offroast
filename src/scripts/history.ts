@@ -34,7 +34,7 @@ export function initHistory(go: Go = reload) {
     let applying = false;
 
     const closeSheet = () => {
-      if (sheet?.matches(":popover-open")) sheet.hidePopover();
+      if (sheet instanceof HTMLDialogElement && sheet.open) sheet.close("navigate");
     };
     const desktop = typeof matchMedia === "function" ? matchMedia("(min-width: 40rem)") : null;
     const isDesktop = () => desktop === null || desktop.matches;
@@ -84,9 +84,9 @@ export function initHistory(go: Go = reload) {
       );
     }
     sheet?.addEventListener(
-      "toggle",
-      (event) => {
-        if ((event as ToggleEvent).newState === "closed" && !applying) {
+      "close",
+      () => {
+        if (!applying) {
           restoreStagedSelects();
         }
         applying = false;
@@ -221,7 +221,7 @@ export function initHistory(go: Go = reload) {
       }
       if (typed) remember(params.get("q") ?? "");
       else {
-        applying = Boolean(sheet?.matches(":popover-open"));
+        applying = sheet instanceof HTMLDialogElement && sheet.open;
         safeRemoveItem(FOCUS_KEY);
         closeSheet();
       }

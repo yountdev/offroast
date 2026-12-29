@@ -37,6 +37,7 @@
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { hidesTabBar, mainClass } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
+  import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
@@ -304,6 +305,7 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
+    const disposeSheets = initMobileSheets();
     const disposeToasts = initToastHost();
     const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
     resetButton.addEventListener("click", restart);
@@ -355,6 +357,7 @@
       cancelPreload();
       dispose();
       disposeNav();
+      disposeSheets();
       disposeToasts();
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
