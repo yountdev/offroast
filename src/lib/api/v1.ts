@@ -15,7 +15,7 @@ import {
 } from "../auth/account";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
-import { type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
+import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import {
@@ -33,8 +33,9 @@ import {
   readBearerSession,
   type Session,
 } from "../auth/sessions";
+import { siteKey } from "../auth/site-key";
 import { iso } from "../auth/time";
-import { resolveUserForEmail } from "../auth/users";
+import { resolveUserForEmail, signupMode } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { exportOptionsFrom, exportResponse } from "../db/export";
@@ -44,6 +45,7 @@ import {
   beforeBagWriteStatements,
   beforeWrite,
   checkBeforeWrite,
+  openSignupPause,
   whenEmailWorks,
   type WritePreflightResult,
 } from "../limits";
@@ -76,7 +78,8 @@ export type ApiEnv = Pick<
   | "VERIFY_LIMITER"
   | "APPLE_APP_IDS"
   | "ACTIVITYSMITH_API_KEY"
->;
+> &
+  TurnstileEnv;
 
 type ErrorCode =
   | "BAD_REQUEST"
@@ -247,21 +250,61 @@ on(
   false,
 );
 
+function requireEmailInApps(env: ApiEnv) {
+  if (!env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+}
+
+/** What an app needs to show its sign-up screen. */
+on(
+  "GET",
+  "auth/signup",
+  async ({ env }) => {
+    requireEmailInApps(env);
+    const pause = await openSignupPause(env.DB);
+    return {
+      mode: await signupMode(env.DB),
+      paused: !!pause,
+      paused_until: pause?.until ?? null,
+      site_key: siteKey(env as Env) ?? null,
+    };
+  },
+  false,
+);
+
 on(
   "POST",
   "auth/email",
   async (call) => {
-    if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+    requireEmailInApps(call.env);
     await limitSignIn(call, "email");
-    const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
+    const { email, signup, invite, turnstile_token } = parse(
+      z.object({
+        email: z.string().trim().max(320),
+        signup: z.boolean().optional(),
+        invite: z.string().trim().max(40).optional(),
+        turnstile_token: z.string().max(4096).optional(),
+      }),
+      await bodyInput(call.request),
+    );
+    const rp = relyingParty(call.env as Env, call.request);
+    if (signup) {
+      if (!(await passesTurnstile(call.env.TURNSTILE_SECRET_KEY, turnstile_token, rp))) {
+        throw new ApiError("FORBIDDEN", "The spam check didn't go through. Try again.");
+      }
+      // Decided by the form, never the address, so it can't show who has an account.
+      if (await openSignupPause(call.env.DB)) {
+        throw new ApiError("SERVICE_UNAVAILABLE", "Sign-ups are paused right now. Try again later.");
+      }
+    }
     await whenEmailWorks(call.env.DB);
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
     call.defer(
-      emailSignIn(call.env, relyingParty(call.env as Env, call.request), {
+      emailSignIn(call.env, rp, {
         email,
-        // There's no spam check here, so accounts are only created on the web.
-        newAccounts: false,
+        invite: signup ? invite || undefined : undefined,
+        // Only a sign-up screen shows the terms and passes the spam check.
+        newAccounts: signup === true,
         browser: request,
         via: "app",
       }),

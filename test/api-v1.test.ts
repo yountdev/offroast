@@ -1,6 +1,6 @@
 import { LIMITS } from "../src/lib/limits";
 import { storeBagImageBytes } from "../src/lib/scrape-image";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
@@ -166,21 +166,89 @@ describe("api v1 export", () => {
 });
 
 describe("api v1 accounts", () => {
-  it("never creates one, even with an invite while sign-ups are open", async () => {
-    await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
+  const open = (mode: string) =>
+    d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', ?)").bind(mode).run();
+  const ask = (json: Record<string, unknown>) => api("/auth/email", { method: "POST", auth: null, json });
+  const tokens = () => d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first("n");
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await d1.db.batch(
+      ["DELETE FROM settings WHERE user_id = 0", "DELETE FROM invites", "DELETE FROM users WHERE id > 1"].map((sql) =>
+        d1.db.prepare(sql),
+      ),
+    );
+  });
+
+  /** Asks for a code, then returns it from the local log, or null if none was sent. */
+  async function signUp(json: Record<string, unknown>) {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { request } = (await (await ask(json)).json()) as { request: string };
+    await settle();
+    const line = log.mock.calls.map((call) => String(call[0])).find((text) => text.includes("auth.local_signin_code"));
+    log.mockRestore();
+    return line ? { request, code: (JSON.parse(line) as { code: string }).code } : null;
+  }
+
+  const verify = (json: { request: string; code: string }) =>
+    api("/auth/email/verify", { method: "POST", auth: null, json });
+
+  it("doesn't create one unless the app says it showed the sign-up screen", async () => {
+    await open("open");
+    expect((await ask({ email: "someone@else.com" })).status).toBe(200);
+    await settle();
+    expect(await tokens()).toBe(0);
+  });
+
+  it("creates one after an emailed code while sign-ups are open", async () => {
+    await open("open");
+    const sent = await signUp({ email: "New@Else.com", signup: true });
+    const res = await verify(sent!);
+    expect(res.status).toBe(201);
+    const { token: session } = (await res.json()) as { token: string };
+    expect(await (await api("/account", { auth: session })).json()).toMatchObject({ email: "new@else.com" });
+  });
+
+  it("needs a valid invite when sign-ups are by invite", async () => {
+    await open("invite");
     await d1.db
       .prepare("INSERT INTO invites (code_hash, max_uses, created_at) VALUES (?, 1, '')")
       .bind(await hashInvite("ABCD-2345"))
       .run();
-    for (const extra of [{}, { signup: true }, { invite: "ABCD-2345" }]) {
-      const json = { email: "someone@else.com", ...extra };
-      expect((await api("/auth/email", { method: "POST", auth: null, json })).status).toBe(200);
-    }
+    expect(await signUp({ email: "a@else.com", signup: true, invite: "WRONG-999" })).toBeNull();
+    const sent = await signUp({ email: "a@else.com", signup: true, invite: "abcd2345" });
+    expect((await verify(sent!)).status).toBe(201);
+    expect(await d1.db.prepare("SELECT uses FROM invites").first("uses")).toBe(1);
+  });
+
+  it("sends nothing while sign-ups are closed", async () => {
+    expect((await ask({ email: "someone@else.com", signup: true })).status).toBe(200);
     await settle();
-    expect(await d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first("n")).toBe(0);
-    await d1.db.batch(
-      ["DELETE FROM settings WHERE user_id = 0", "DELETE FROM invites"].map((sql) => d1.db.prepare(sql)),
-    );
+    expect(await tokens()).toBe(0);
+  });
+
+  it("refuses a sign-up that fails the spam check, without looking at the address", async () => {
+    await open("open");
+    env.TURNSTILE_SECRET_KEY = "secret";
+    const check = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ success: false }));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const extra of [{}, { turnstile_token: "bad" }]) {
+      for (const email of ["owner@example.com", "someone@else.com"]) {
+        expect((await ask({ email, signup: true, ...extra })).status).toBe(403);
+      }
+    }
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(deferred).toHaveLength(0);
+    env.TURNSTILE_SECRET_KEY = undefined;
+  });
+
+  it("tells an app how to show sign-up", async () => {
+    await open("invite");
+    expect(await (await api("/auth/signup", { auth: null })).json()).toEqual({
+      mode: "invite",
+      paused: false,
+      paused_until: null,
+      site_key: null,
+    });
   });
 });
 
