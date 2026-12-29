@@ -42,6 +42,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            workers/backup/package-lock.json
       - name: Stop an old run from being run again
         if: github.run_attempt > 1
         run: |

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { DATABASE_ID } from "../cloudflare.config";
 
 const run = promisify(execFile);
@@ -134,6 +135,61 @@ describe("deploy workflow", () => {
       expect(withToken).toEqual(steps.filter((step) => /npx cf (?!build)/.test(step)));
       expect(withToken).not.toEqual([]);
     }
+  });
+
+  it("includes both lockfiles in npm cache-dependency-path for every job installing workers/backup", async () => {
+    interface WorkflowStep {
+      if?: string;
+      uses?: string;
+      run?: string;
+      with?: {
+        cache?: string;
+        "cache-dependency-path"?: string;
+      };
+    }
+    interface WorkflowJob {
+      steps?: WorkflowStep[];
+    }
+
+    const expectedLockfiles = ["package-lock.json", "workers/backup/package-lock.json"];
+    const parseLockfiles = (step: WorkflowStep | undefined) =>
+      (step?.with?.["cache-dependency-path"] ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+    const matchedJobs: string[] = [];
+
+    for (const file of [".github/workflows/ci.yml", ".github/workflows/deploy.yml"]) {
+      const { jobs } = parse(await readFile(file, "utf8")) as { jobs: Record<string, WorkflowJob> };
+      for (const [jobName, job] of Object.entries(jobs)) {
+        const steps = job.steps ?? [];
+        const backupInstall = steps.find((step) => step.run?.includes("npm ci --prefix workers/backup"));
+        if (!backupInstall) continue;
+
+        matchedJobs.push(`${file}:${jobName}`);
+        const setupSteps = steps.filter((step) => step.uses?.startsWith("actions/setup-node@"));
+        const matchingSetup = setupSteps.find((step) => step.if === backupInstall.if);
+        expect(matchingSetup, `${file}:${jobName} should configure setup-node for workers/backup`).toBeDefined();
+        expect(matchingSetup?.with?.cache).toBe("npm");
+        expect(parseLockfiles(matchingSetup)).toEqual(expectedLockfiles);
+
+        if (jobName === "test") {
+          expect(backupInstall.if).toBe("matrix.project == 'server'");
+          const nonServerSetup = setupSteps.find((step) => step.if === "matrix.project != 'server'");
+          expect(nonServerSetup, "non-server test matrix entries should have their own setup-node step").toBeDefined();
+          expect(nonServerSetup?.with?.cache).toBe("npm");
+          expect(nonServerSetup?.with?.["cache-dependency-path"]).toBeUndefined();
+          expect(setupSteps).toHaveLength(2);
+        }
+      }
+    }
+
+    expect(matchedJobs).toEqual([
+      ".github/workflows/ci.yml:verify",
+      ".github/workflows/ci.yml:test",
+      ".github/workflows/deploy.yml:deploy",
+    ]);
   });
 
   it("verifies both prebuilt workers and writes both results to GITHUB_STEP_SUMMARY", async () => {
