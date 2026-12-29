@@ -64,10 +64,11 @@ const LABEL: Record<OptionTable, string> = { roasters: "Roaster", origins: "Orig
 const lookupCounts = (db: D1Database, userId: number, table: LookupTable) =>
   db
     .prepare(
-      `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""} count(b.id) AS bags FROM ${table} o
-       LEFT JOIN bags b ON b.user_id = o.user_id AND b.${BAG_COLUMN[table]} = o.id
-      WHERE o.user_id = ?
-      GROUP BY o.id ORDER BY o.name COLLATE NOCASE`,
+      `SELECT o.id, o.name,${table === "roasters" ? " o.rest_min_days," : ""}
+              (SELECT count(*) FROM bags b WHERE b.user_id = o.user_id AND b.${BAG_COLUMN[table]} = o.id) AS bags
+         FROM ${table} o
+        WHERE o.user_id = ?
+        ORDER BY o.name COLLATE NOCASE`,
     )
     .bind(userId);
 
@@ -75,18 +76,20 @@ const tagCounts = (db: D1Database, userId: number, kind?: TagKind) =>
   kind
     ? db
         .prepare(
-          `SELECT t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family, count(bt.bag_id) AS bags FROM tags t
-             LEFT JOIN bag_tags bt ON bt.tag_id = t.id
+          `SELECT t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family,
+                  (SELECT count(*) FROM bag_tags bt WHERE bt.tag_id = t.id) AS bags
+             FROM tags t
             WHERE t.user_id = ? AND t.kind = ?
-            GROUP BY t.id ORDER BY t.name COLLATE NOCASE`,
+            ORDER BY t.name COLLATE NOCASE`,
         )
         .bind(userId, kind)
     : db
         .prepare(
-          `SELECT t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family, count(bt.bag_id) AS bags FROM tags t
-             LEFT JOIN bag_tags bt ON bt.tag_id = t.id
+          `SELECT t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family,
+                  (SELECT count(*) FROM bag_tags bt WHERE bt.tag_id = t.id) AS bags
+             FROM tags t
             WHERE t.user_id = ?
-            GROUP BY t.id ORDER BY t.kind, t.name COLLATE NOCASE`,
+            ORDER BY t.kind, t.name COLLATE NOCASE`,
         )
         .bind(userId);
 

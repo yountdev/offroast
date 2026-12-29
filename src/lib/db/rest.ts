@@ -36,29 +36,36 @@ export async function getSettingsAndRest(
   return parseSettingsAndRest(results);
 }
 
-export async function getRestConfig(db: D1Database, userId: number): Promise<RestConfig> {
-  const { results } = await db
+const restConfigQuery = (db: D1Database, userId: number) =>
+  db
     .prepare("SELECT key, value FROM settings WHERE user_id = ? AND key IN (?, ?, ?)")
-    .bind(userId, REST_KEYS.windows, REST_KEYS.decaf, REST_KEYS.enabled)
-    .all<{ key: string; value: string }>();
+    .bind(userId, REST_KEYS.windows, REST_KEYS.decaf, REST_KEYS.enabled);
+
+function parseRestConfigRows(results: { key: string; value: string }[]): RestConfig {
   const value = (key: string) => results.find((r) => r.key === key)?.value;
   return parseRestConfig(value(REST_KEYS.windows), value(REST_KEYS.decaf), value(REST_KEYS.enabled));
 }
 
+export async function getRestConfig(db: D1Database, userId: number): Promise<RestConfig> {
+  const { results } = await restConfigQuery(db, userId).all<{ key: string; value: string }>();
+  return parseRestConfigRows(results);
+}
+
 export async function getRestSettings(db: D1Database, userId: number): Promise<RestSettings> {
-  const [config, roasters] = await Promise.all([
-    getRestConfig(db, userId),
+  const [configRes, roastersRes] = await db.batch([
+    restConfigQuery(db, userId),
     db
       .prepare(
-        `SELECT r.id, r.name, r.rest_min_days, count(b.id) AS bags
-           FROM roasters r LEFT JOIN bags b ON b.roaster_id = r.id
+        `SELECT r.id, r.name, r.rest_min_days,
+                (SELECT count(*) FROM bags b WHERE b.user_id = r.user_id AND b.roaster_id = r.id) AS bags
+           FROM roasters r
           WHERE r.user_id = ?
-          GROUP BY r.id ORDER BY bags DESC, r.name COLLATE NOCASE`,
+          ORDER BY bags DESC, r.name COLLATE NOCASE`,
       )
-      .bind(userId)
-      .all<RoasterRest>(),
+      .bind(userId),
   ]);
-  return { ...config, defaults: DEFAULT_REST_CONFIG, roasters: roasters.results };
+  const config = parseRestConfigRows(configRes.results as unknown as { key: string; value: string }[]);
+  return { ...config, defaults: DEFAULT_REST_CONFIG, roasters: roastersRes.results as unknown as RoasterRest[] };
 }
 
 export async function saveRestConfig(db: D1Database, userId: number, patch: RestSettingsUpdate): Promise<RestConfig> {
