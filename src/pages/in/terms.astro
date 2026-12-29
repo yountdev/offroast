@@ -1,0 +1,9 @@
+---
+import LegalContent from "../../components/LegalContent.astro";
+import text from "../../content/legal/terms.md?raw";
+import AppHelpLayout from "../../layouts/AppHelpLayout.astro";
+---
+
+<AppHelpLayout title="Terms">
+  <LegalContent title="Terms" updated="December 22, 2026" {text} />
+</AppHelpLayout>

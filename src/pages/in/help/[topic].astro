@@ -1,0 +1,30 @@
+---
+import { env } from "cloudflare:workers";
+import { helpSample, NO_SAMPLE } from "../../../components/help/example";
+import HelpTopicContent from "../../../components/help/HelpTopicContent.astro";
+import { helpSections } from "../../../components/help/sections";
+import { helpTopic } from "../../../components/help/topics";
+import AppHelpLayout from "../../../layouts/AppHelpLayout.astro";
+import { loadCollection } from "../../../lib/db/bags";
+import { todayIn } from "../../../shared/dates";
+
+const topic = helpTopic(Astro.params.topic);
+if (!topic) return Astro.rewrite("/404");
+
+let sample = NO_SAMPLE;
+if (topic.slug === "rest-windows" && Astro.locals.session) {
+  const { bags, restConfig, settings } = await loadCollection(
+    env.DB,
+    Astro.locals.session.userId,
+    todayIn(Astro.locals.session.timeZone),
+    "onHand",
+  );
+  sample = helpSample(bags, restConfig, settings.coffee_name_enabled);
+}
+
+const contents = helpSections().filter((s) => s.slug === topic.slug && s.id);
+---
+
+<AppHelpLayout title={`${topic.title} help`}>
+  <HelpTopicContent {topic} {contents} {sample} />
+</AppHelpLayout>

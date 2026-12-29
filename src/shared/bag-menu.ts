@@ -3,17 +3,6 @@ import type { BagState } from "./rest";
 export type BagMenuIcon =
   "check-circle" | "package" | "scissors" | "box-arrow-up" | "snowflake" | "arrow-counter-clockwise" | "test-tube";
 
-/** Literal Iconify classes so Tailwind retains every menu icon even when popovers are populated client-side. */
-export const BAG_MENU_ICON_CLASS: Record<BagMenuIcon, string> = {
-  "check-circle": "icon-[ph--check-circle-bold]",
-  package: "icon-[ph--package-bold]",
-  scissors: "icon-[ph--scissors-bold]",
-  "box-arrow-up": "icon-[ph--box-arrow-up-bold]",
-  snowflake: "icon-[ph--snowflake-bold]",
-  "arrow-counter-clockwise": "icon-[ph--arrow-counter-clockwise-bold]",
-  "test-tube": "icon-[ph--test-tube-bold]",
-};
-
 export type BagLifecycleAction = "open" | "seal" | "empty" | "freeze" | "freeze-doses" | "thaw" | "thaw-doses";
 
 export interface BagMenuItem {

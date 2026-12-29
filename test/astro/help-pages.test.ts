@@ -9,6 +9,15 @@ vi.mock("cloudflare:workers", () => ({
   env: { DB: { prepare: () => ({ bind: () => ({ first: async () => null }), first: async () => null }) } },
 }));
 vi.mock("../../src/lib/db/stats", () => ({ getSettings: async () => ({}), rewindAvailable: async () => false }));
+vi.mock("../../src/lib/layout", () => ({
+  loadAppLayout: async () => ({
+    appSettings: { keyboard_shortcuts_enabled: true },
+    readOnly: false,
+    passkeyRename: null,
+    showRewind: false,
+    rewindYear: 2026,
+  }),
+}));
 
 async function renderAstroResponse(
   modulePath: string,
@@ -158,6 +167,27 @@ describe("static Astro help pages", () => {
         const toggle = doc.querySelector('button[popovertarget="help-menu"][data-side-toggle]');
         expect(toggle?.textContent?.replace(/\s+/g, " ").trim()).toContain(`${group.label} / ${topic.title}`);
       }
+    }
+  });
+
+  test("signed-in internal help, changelog, and legal routes render inside the App shell", async () => {
+    const session = { userId: 1, timeZone: "UTC", createdAt: "2026-12-23T10:00:00.000Z" };
+    const cases: Array<[string, string, Record<string, string> | undefined, string]> = [
+      ["../../src/pages/in/help/index.astro", "https://offroast.example/help", undefined, "Help"],
+      ["../../src/pages/in/help/[topic].astro", "https://offroast.example/help/bags", { topic: "bags" }, "Bags"],
+      ["../../src/pages/in/changelog.astro", "https://offroast.example/changelog", undefined, "Changelog"],
+      ["../../src/pages/in/privacy.astro", "https://offroast.example/privacy", undefined, "Privacy"],
+      ["../../src/pages/in/terms.astro", "https://offroast.example/terms", undefined, "Terms"],
+    ];
+
+    for (const [modulePath, url, params, heading] of cases) {
+      const html = await renderAstro(modulePath, {
+        params,
+        locals: { session } as never,
+        request: new Request(url),
+      });
+      expect(html, modulePath).toContain("data-toast-host");
+      expect(html, modulePath).toContain(heading);
     }
   });
 });
