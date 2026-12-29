@@ -23,6 +23,7 @@ import {
 } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
 import { signedInRecently } from "../src/lib/auth/step-up";
+import { withFakeDate } from "./helpers/timing";
 import { LIMITS, whenEmailWorks } from "../src/lib/limits";
 import { emailPurpose, hashInvite, OWNER_ID, resolveUserForEmail, type VerifiedEmail } from "../src/lib/auth/users";
 import { getSettings } from "../src/lib/db/stats";
@@ -56,17 +57,7 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({});
-  await db().batch(
-    [
-      "DELETE FROM usage_counters",
-      "DELETE FROM login_tokens",
-      "DELETE FROM invites",
-      "DELETE FROM passkeys",
-      "DELETE FROM sessions",
-      "DELETE FROM settings WHERE user_id = 0",
-      "DELETE FROM users WHERE id > 1",
-    ].map((sql) => db().prepare(sql)),
-  );
+  await d1.reset();
 });
 
 const mode = (value: string) =>
@@ -558,16 +549,18 @@ test("IPv6 addresses are limited by network", () => {
 });
 
 test("sign-up emails have no overall cap, and don't use up members' sign-in emails", async () => {
-  await mode("open");
-  // One email short of the limit members share.
-  await db()
-    .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
-    .bind(`email:0:${new Date().toISOString().slice(0, 13)}`, LIMITS.emailsPerHour - 1)
-    .run();
-  for (let i = 0; i < 25; i++) await ask(`s${i}@example.com`);
-  expect(send).toHaveBeenCalledTimes(25);
-  await ask(OWNER);
-  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: OWNER }));
+  await withFakeDate("2026-12-28T23:59:59.900Z", async () => {
+    await mode("open");
+    // One email short of the limit members share.
+    await db()
+      .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
+      .bind(`email:0:${new Date().toISOString().slice(0, 13)}`, LIMITS.emailsPerHour - 1)
+      .run();
+    for (let i = 0; i < 25; i++) await ask(`s${i}@example.com`);
+    expect(send).toHaveBeenCalledTimes(25);
+    await ask(OWNER);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: OWNER }));
+  });
 });
 
 test("a failed activity log doesn't fail the sign-in", async () => {

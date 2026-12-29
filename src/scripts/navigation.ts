@@ -108,7 +108,10 @@ document.addEventListener("astro:after-swap", () => {
 
 document.addEventListener("astro:before-swap", (event) => {
   // Skipping also stops the header marker from gliding between sections.
-  if (instant) event.viewTransition.skipTransition();
+  if (instant) {
+    event.viewTransition.ready.catch(() => {});
+    event.viewTransition.skipTransition();
+  }
   instant = false;
   void event.viewTransition.finished.finally(clearMotion).catch(() => {});
   const origin = position(event.sourceElement);

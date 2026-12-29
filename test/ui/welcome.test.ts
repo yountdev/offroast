@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AddedBags } from "../../src/demo/added";
+import { flushMicrotasks } from "../helpers/timing";
 
 const { importDemoBags, readAddedBags, shrinkPhoto } = vi.hoisted(() => ({
   importDemoBags: vi.fn(),
@@ -120,7 +121,7 @@ it("uploads demo photos with bounded concurrency of 4 and updates live progress"
   // Release all remaining uploads.
   while (fetchMock.mock.calls.length < total || gates.length > 0) {
     while (gates.length) gates.shift()!();
-    await new Promise((r) => setTimeout(r, 5));
+    await flushMicrotasks();
   }
 
   await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));

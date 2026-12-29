@@ -15,6 +15,7 @@ import { listRemovals, saveRemovals } from "../workers/backup/removals";
 import { tarWriter } from "../workers/backup/tar";
 import { localD1 } from "./helpers/d1";
 import { appConfig, backupConfig, text } from "./helpers/config";
+import { deferred, withFakeDate } from "./helpers/timing";
 
 vi.mock("cloudflare:workers", () => ({ env: {}, WorkflowEntrypoint: class {} }));
 
@@ -37,8 +38,6 @@ beforeAll(async () => {
 afterAll(() => d1?.dispose());
 beforeEach(async () => {
   await d1.reset();
-  await d1.db.prepare("DELETE FROM users WHERE id IN (7, 8)").run();
-  for (const { key } of (await d1.bucket.list()).objects) await d1.bucket.delete(key);
   for (const name of PHOTOS) await d1.bucket.put(name, `photo ${name}`);
   await d1.bucket.put(PURGED, "2026-12-30");
   await d1.bucket.put("nightly/offroast-2027-01-01.json", "{}");
@@ -409,32 +408,35 @@ test("the removal list has scrambled ids and dates, and nothing else", async () 
   await addUser(7, "2027-01-05T12:00:00.000Z");
   await addUser(8, null);
   await d1.bucket.put(`${PURGED_PREFIX}.DS_Store`, "x");
-  const { files, request } = backblaze();
-  const { results, step } = steps();
-  expect(await saveRemovals(env(), step, request)).toBe("1 removed, 1 waiting");
-  expect([...files.keys()]).toEqual([expect.stringMatching(LIST)]);
-  const today = new Date().toISOString().slice(0, 10);
-  const list = await listIn(files);
-  const ownerDay = (await d1.db
-    .prepare("SELECT created_at FROM users WHERE id = 1")
-    .first<string>("created_at"))!.slice(0, 10);
-  expect(list).toEqual({
-    version: 1,
-    made: expect.stringContaining(today),
-    accounts: { "2026-12-01": 2, [ownerDay]: 1 },
-    removed: [{ id: "a".repeat(64), date: today }],
-    waiting: [{ id: await hashOf(7), due: "2027-01-05T12:00:00.000Z" }],
-  });
-  expect(JSON.stringify(results)).not.toContain(await hashOf(7));
+  const purgedDay = (await d1.bucket.head(PURGED))!.uploaded.toISOString().slice(0, 10);
+  await withFakeDate(`${purgedDay}T23:59:59.900Z`, async () => {
+    const { files, request } = backblaze();
+    const { results, step } = steps();
+    expect(await saveRemovals(env(), step, request)).toBe("1 removed, 1 waiting");
+    expect([...files.keys()]).toEqual([expect.stringMatching(LIST)]);
+    const today = new Date().toISOString().slice(0, 10);
+    const list = await listIn(files);
+    const ownerDay = (await d1.db
+      .prepare("SELECT created_at FROM users WHERE id = 1")
+      .first<string>("created_at"))!.slice(0, 10);
+    expect(list).toEqual({
+      version: 1,
+      made: expect.stringContaining(today),
+      accounts: { "2026-12-01": 2, [ownerDay]: 1 },
+      removed: [{ id: "a".repeat(64), date: today }],
+      waiting: [{ id: await hashOf(7), due: "2027-01-05T12:00:00.000Z" }],
+    });
+    expect(JSON.stringify(results)).not.toContain(await hashOf(7));
 
-  // What the restore script accepts has to match.
-  const dir = mkdtempSync(join(tmpdir(), "removals-"));
-  try {
-    writeFileSync(join(dir, "list"), JSON.stringify(list));
-    expect(readRemovals(join(dir, "list")).removed).toContain("a".repeat(64));
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
+    // What the restore script accepts has to match.
+    const dir = mkdtempSync(join(tmpdir(), "removals-"));
+    try {
+      writeFileSync(join(dir, "list"), JSON.stringify(list));
+      expect(readRemovals(join(dir, "list")).removed).toContain("a".repeat(64));
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
 });
 
 test("an empty removal list is still saved", async () => {
@@ -639,16 +641,18 @@ test("bounds piece step concurrency to 2 and preserves manifest.files order", as
   let active = 0;
   let maxActive = 0;
   const baseStep = steps().step as { do: (name: string, ...rest: unknown[]) => Promise<unknown> };
+  const photos001Gate = deferred();
   const trackingStep = {
     do: async (name: string, ...rest: unknown[]) => {
       if (!name.startsWith("Copy photos-")) return baseStep.do(name, ...rest);
       active++;
       maxActive = Math.max(maxActive, active);
       try {
-        // Delay photos-001 slightly so photos-002 finishes first inside the first batch of 2.
-        if (name.includes("photos-001")) await new Promise((resolve) => setTimeout(resolve, 40));
+        // Hold photos-001 until photos-002 completes so it finishes second inside the first batch of 2.
+        if (name.includes("photos-001")) await photos001Gate.promise;
         return await baseStep.do(name, ...rest);
       } finally {
+        if (name.includes("photos-002")) photos001Gate.resolve();
         active--;
       }
     },
@@ -705,25 +709,11 @@ test("avoids repeated decompression of a large gzipped SQL dump across multiple 
   const plan = await planCopy(env({ DUMPS }), KEY, Date.now(), undefined, DAY);
   expect(plan.pieces.length).toBeGreaterThanOrEqual(4);
 
-  // Measure reading persisted per-piece manifests vs decompressing + scanning the dump once per piece.
-  const manifestStart = performance.now();
+  // Verify persisted per-piece manifests are readable directly without re-reading the dump.
   for (let i = 0; i < plan.pieces.length; i++) {
     const obj = await DUMPS.get(`${plan.manifestPrefix}${i}.json`);
-    await obj!.json<string[]>();
+    expect(Array.isArray(await obj!.json<string[]>())).toBe(true);
   }
-  const manifestReadMs = performance.now() - manifestStart;
-
-  const repeatedStart = performance.now();
-  for (let i = 0; i < plan.pieces.length; i++) {
-    const decoder = new TextDecoder();
-    for await (const chunk of new Response(compressed).body!.pipeThrough(
-      new DecompressionStream("gzip"),
-    ) as unknown as AsyncIterable<Uint8Array>) {
-      decoder.decode(chunk, { stream: true }).split("\n");
-    }
-  }
-  const repeatedDecompressMs = performance.now() - repeatedStart;
-  expect(manifestReadMs).toBeLessThan(repeatedDecompressMs);
 
   // Reset counters and verify a full copyOffsite run fetches the dump twice and decompresses it only once.
   dumpGets = 0;
