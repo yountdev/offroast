@@ -5,3 +5,4 @@ export const WORDMARK = `/brand/wordmark.svg${VERSION}`;
 export const WORDMARK_REVERSED = `/brand/wordmark-reversed.svg${VERSION}`;
 export const FAVICON = `/brand/favicon.svg${VERSION}`;
 export const TOUCH_ICON = `/brand/touch-icon.png${VERSION}`;
+export const BAG_SPRITE = `/brand/coffee-bags-hd.webp${VERSION}`;
