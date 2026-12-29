@@ -68,12 +68,7 @@ nonisolated struct APIClient: Sendable {
         }
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            if let envelope = try? Self.decoder.decode(ErrorEnvelope.self, from: data) {
-                throw .server(status: status, code: envelope.error.code, message: envelope.error.message)
-            }
-            throw .server(status: status, code: "HTTP_\(status)", message: String(localized: "Something went wrong (\(status))."))
-        }
+        guard (200..<300).contains(status) else { throw error(from: data, status: status) }
         if Response.self == Empty.self, let empty = Empty() as? Response {
             return empty
         }
@@ -307,7 +302,7 @@ extension APIClient {
         case 304: return .notModified
         case 404: return .none
         case 200..<300: return .image(data, etag: response.value(forHTTPHeaderField: "ETag"))
-        default: throw Self.error(from: data, status: response.statusCode)
+        default: throw error(from: data, status: response.statusCode)
         }
     }
 
@@ -317,7 +312,7 @@ extension APIClient {
     /// Uploads JPEG bytes as the bag's photo and returns the new image key.
     func uploadImage(_ jpeg: Data, for id: Bag.ID) async throws(APIError) -> String? {
         let (data, response) = try await raw(.put, "bags/\(id)/image", body: jpeg, contentType: "image/jpeg")
-        guard (200..<300).contains(response.statusCode) else { throw Self.error(from: data, status: response.statusCode) }
+        guard (200..<300).contains(response.statusCode) else { throw error(from: data, status: response.statusCode) }
         return try? Self.decoder.decode(ImageKey.self, from: data).imageKey
     }
 
@@ -335,8 +330,11 @@ extension APIClient {
         _ = try await send(.post, "bags/\(id)/image/url", body: Body(imageUrl: url.absoluteString), as: ImageKey.self)
     }
 
-    nonisolated static func error(from data: Data, status: Int) -> APIError {
-        if let envelope = try? decoder.decode(ErrorEnvelope.self, from: data) {
+    nonisolated func error(from data: Data, status: Int) -> APIError {
+        if status == 401, let token, RetiredTokens.contains(token) {
+            return .server(status: status, code: APIError.replacedSession, message: String(localized: "Your sign-in changed. Try again."))
+        }
+        if let envelope = try? Self.decoder.decode(ErrorEnvelope.self, from: data) {
             return .server(status: status, code: envelope.error.code, message: envelope.error.message)
         }
         return .server(status: status, code: "HTTP_\(status)", message: String(localized: "Something went wrong (\(status))."))

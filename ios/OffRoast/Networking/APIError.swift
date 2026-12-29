@@ -14,8 +14,12 @@ nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
         }
     }
 
+    /// A 401 for a token this phone already replaced or signed out of.
+    static let replacedSession = "SESSION_REPLACED"
+
+    /// The current session is no longer accepted.
     var isUnauthorized: Bool {
-        if case .server(401, _, _) = self { true } else { false }
+        if case .server(401, let code, _) = self { code != Self.replacedSession } else { false }
     }
 
     /// The request never reached the server, so cached data is still the best there is.

@@ -96,6 +96,8 @@ final class SessionStore {
     }
 
     func signIn(token: String) {
+        if let replaced = self.token, replaced != token { RetiredTokens.retire(replaced) }
+        RetiredTokens.revive(token)
         storage.write(token)
         self.token = token
     }
@@ -128,6 +130,7 @@ final class SessionStore {
     }
 
     private func forget() {
+        if let token { RetiredTokens.retire(token) }
         storage.write(nil)
         token = nil
     }
