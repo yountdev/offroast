@@ -57,7 +57,7 @@ Off Roast is run from the United States. Your data is handled there and in other
 
 ## Your choices
 
-In [Settings, Account](/settings/account) you can change your email, sign out devices, delete your account or export your data as a file. The file has your bags, orders, tags and settings. It leaves out photos, recently deleted bags and account details such as your email and devices.
+In [Settings](/settings/account) you can change your email, sign out devices, delete your account or export your data as a file. The file has your bags, orders, tags and settings. It leaves out photos, recently deleted bags and account details such as your email and devices.
 
 You can also email to ask for a copy of all your data, including photos, or to have it corrected, deleted, limited or moved, or to object to how it’s used. You’ll get an answer within a month. If you’re in the EU or UK, you can also complain to your data protection regulator.
 

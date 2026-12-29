@@ -4,7 +4,7 @@
 
 ## How do I sign in?
 
-With a passkey or an email link. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
+On the website, with a passkey or an email link. The iPhone app emails you a code instead. A passkey uses your device’s fingerprint, face or screen lock, and works on every device that syncs it. Add one in [Settings, Account](app:/settings/account). The email link always works too, so losing a passkey doesn’t lock you out.
 
 ## Why does my passkey say Off Roast and a code?
 
@@ -24,7 +24,7 @@ Signed-in devices lists every browser and phone in use. Sign out one from the li
 
 ## Can I get a deleted bag back?
 
-Yes, for 30 days. Deleted bags are under Recently deleted in [Settings, Account](app:/settings/account), and come back with their photo, notes and freezes.
+Yes, for 30 days. Deleted bags are under Recently deleted in [Settings](app:/settings/account), and come back with their photo, notes and freezes.
 
 ## What happens when I delete my account?
 
