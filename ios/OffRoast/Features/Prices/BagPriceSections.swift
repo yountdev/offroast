@@ -29,7 +29,7 @@ struct BagPriceSection: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(Money.format(cost.costCents))
                             if let per100 = cost.costPer100GCents, cost.amountG != 100 {
-                                Text("\(Money.format(per100)) per 100 g").brandFont(.footnote)
+                                Text("\(Money.format(per100)) per 100g").brandFont(.footnote)
                             }
                         }
                     }

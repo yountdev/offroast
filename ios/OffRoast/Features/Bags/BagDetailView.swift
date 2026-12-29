@@ -194,7 +194,7 @@ struct BagDetailView: View {
     }
 
     private var weight: String {
-        Measurement(value: Double(bag.amountG), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided))
+        Rewind.grams(bag.amountG)
     }
 
     /// "Today", or the month and day, with the year only when it isn't this one.

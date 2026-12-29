@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Schibsted Grotesk is DESIGN.md's one typeface. Members can switch to the system font in Settings.
+/// The system font by default. Members can switch to Schibsted Grotesk, the website's typeface, in Settings.
 enum Typeface: String, CaseIterable, Identifiable {
     case brand, system
 
@@ -16,7 +16,7 @@ enum Typeface: String, CaseIterable, Identifiable {
     }
 
     static var current: Typeface {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(Typeface.init) ?? .brand
+        UserDefaults.standard.string(forKey: storageKey).flatMap(Typeface.init) ?? .system
     }
 
     func font(_ style: Font.TextStyle) -> Font {
@@ -110,7 +110,7 @@ enum Typeface: String, CaseIterable, Identifiable {
 }
 
 extension EnvironmentValues {
-    @Entry var typeface: Typeface = .brand
+    @Entry var typeface: Typeface = .system
 }
 
 private struct TypefaceFont: ViewModifier {

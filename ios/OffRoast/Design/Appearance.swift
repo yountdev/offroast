@@ -52,7 +52,7 @@ extension View {
     }
 }
 
-/// The accent color, stored on the device: one of Apple's system colors, brown by default.
+/// The accent color, stored on the device: Apple's system colors, and a deeper brown by default.
 nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     case brand, red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, graphite
 
@@ -80,7 +80,8 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     /// Text, links, controls and the tab bar.
     var tint: Color {
         switch self {
-        case .brand: .brown
+        // Darker than the system brown, which reads as too pale.
+        case .brand: Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? 0xA87B5C : 0x7B553C) })
         case .red: .red
         case .orange: .orange
         case .yellow: .yellow

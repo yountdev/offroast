@@ -5,7 +5,7 @@ struct MainTabView: View {
     enum AppTab: String, Hashable { case queue, stats, history, settings }
 
     @SceneStorage("tab") private var selection = AppTab.queue
-    @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
+    @AppStorage(Typeface.storageKey) private var typeface = Typeface.system
     @State private var historyQuery = ""
     /// Held here so choosing a font doesn't drop you out of Appearance.
     @State private var settingsPath: [SettingsRoute] = []

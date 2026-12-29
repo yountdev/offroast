@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 struct RootView: View {
-    @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
+    @AppStorage(Typeface.storageKey) private var typeface = Typeface.system
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.brand
     @Environment(SessionStore.self) private var session

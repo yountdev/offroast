@@ -40,7 +40,7 @@ struct SpendSections: View {
                 }
                 LabeledContent("Orders") { Text(spend.orders, format: .number) }
                 if spend.pricedBags > 0 {
-                    LabeledContent("Average per 100 g") { Text(Money.format(spend.per100)) }
+                    LabeledContent("Average per 100g") { Text(Money.format(spend.per100)) }
                 }
                 if let best = spend.best {
                     LabeledContent("Best Value") {
@@ -67,7 +67,7 @@ struct SpendSections: View {
                 }
             }
             if !spend.roasters.isEmpty {
-                Section(titled: "Cost per 100 g by Roaster") {
+                Section(titled: "Cost per 100g by Roaster") {
                     ForEach(spend.roasters.prefix(8), id: \.name) { roaster in
                         LabeledContent(roaster.name) { Text(Money.format(roaster.per100)) }
                     }
@@ -110,7 +110,7 @@ struct SpendSections: View {
 
     private func kind(_ title: LocalizedStringKey, _ kind: SpendReport.Spend.Kind) -> some View {
         LabeledContent {
-            Text("\(Money.format(kind.per100)) per 100 g")
+            Text("\(Money.format(kind.per100)) per 100g")
         } label: {
             Text(title)
             Text("\(kind.bags) bags, \(kind.extrasShare.formatted(.percent.precision(.fractionLength(0)))) shipping and tax")

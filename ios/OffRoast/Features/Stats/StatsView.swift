@@ -112,7 +112,7 @@ struct StatsView: View {
                 .padding(.vertical, 6)
             } footer: {
                 if let weekly = store.stats?.settings.weeklyGrams {
-                    SectionNote("At \(weekly) g a week. Set it in Settings, General.")
+                    SectionNote("At \(weekly)g a week. Set it in Settings, General.")
                 }
             }
 
@@ -139,11 +139,7 @@ struct StatsView: View {
     }
 
     private var grams: String {
-        let total = onHand.reduce(0) { $0 + $1.amountG }
-        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
-        return total >= 1000
-            ? Measurement(value: Double(total) / 1000, unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: style))
-            : Measurement(value: Double(total), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: style))
+        Rewind.weight(onHand.reduce(0) { $0 + $1.amountG })
     }
 
     private var runway: String {

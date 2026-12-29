@@ -176,7 +176,7 @@ struct OrderView: View {
             parts.insert(String(localized: "listed at \(Money.format(item))"), at: 1)
         }
         if let per100 = bag.costPer100GCents, bag.amountG != 100 {
-            parts.append(String(localized: "\(Money.format(per100)) per 100 g"))
+            parts.append(String(localized: "\(Money.format(per100)) per 100g"))
         }
         return parts.joined(separator: ", ")
     }

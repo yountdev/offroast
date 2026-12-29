@@ -65,9 +65,9 @@ struct PricesView: View {
             if let error {
                 SectionNote(error: error)
             } else if tracking == false {
-                SectionNote("Price tracking is optional and off by default. Turn it on for cost per 100 g on each bag and spending in Stats. Turning it off hides them but keeps every price and order you entered.")
+                SectionNote("Price tracking is optional and off by default. Turn it on for cost per 100g on each bag and spending in Stats. Turning it off hides them but keeps every price and order you entered.")
             } else {
-                SectionNote("Cost per 100 g on each bag, plus spending in Stats. Shared with the website.")
+                SectionNote("Cost per 100g on each bag, plus spending in Stats. Shared with the website.")
             }
         }
     }

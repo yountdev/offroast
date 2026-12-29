@@ -176,7 +176,7 @@ struct BagFormSections: View {
 
     @ViewBuilder private var stepper: some View {
         let label = LabeledContent("Weight") {
-            Text(Measurement(value: Double(edit.amountG), unit: UnitMass.grams), format: .measurement(width: .abbreviated, usage: .asProvided))
+            Text(Rewind.grams(edit.amountG))
                 .foregroundStyle(Color.inkMuted)
         }
         // Beside the buttons there's no room for "Weight" at accessibility sizes.

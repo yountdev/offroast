@@ -129,7 +129,7 @@ struct SettingsView: View {
 
 /// Theme, accent color and font. These stay on this iPhone.
 private struct AppearanceSettingsView: View {
-    @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
+    @AppStorage(Typeface.storageKey) private var typeface = Typeface.system
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.brand
 
@@ -207,7 +207,7 @@ private struct GeneralSettingsView: View {
             Section(titled: "Brewing") {
                 let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
                 let label = LabeledContent("Grams per Week") {
-                    Text("\(settings.weeklyGrams, format: .number) g")
+                    Text("\(settings.weeklyGrams, format: .number)g")
                         .foregroundStyle(Color.inkMuted)
                 }
                 if typeSize.isAccessibilitySize {

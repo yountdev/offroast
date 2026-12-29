@@ -41,7 +41,7 @@ nonisolated enum Money {
     }
 
     static func grams(_ value: Int) -> String {
-        Measurement(value: Double(value), unit: UnitMass.grams).formatted(.measurement(width: .abbreviated, usage: .asProvided))
+        Rewind.grams(value)
     }
 
     static func date(_ value: String) -> String {
