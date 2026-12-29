@@ -398,6 +398,44 @@ describe("history summary and roast date", () => {
     expect(screen.getByText("1 day open")).toBeTruthy();
   });
 
+  it("omits the trailing days open divider for a bag frozen after opening", () => {
+    setup(
+      bag({
+        state: "frozen",
+        roast_date: "2026-09-10",
+        opened_on: "2026-10-28",
+        days_open: 12,
+        freezes: [{ id: 1, mode: "bag", started_on: "2026-11-09", ended_on: null, state_before: "open" }],
+      }),
+    );
+    expect(screen.getByText("48 days rested")).toBeTruthy();
+    const openLabels = screen.getAllByText("12 days open");
+    expect(openLabels).toHaveLength(1);
+    expect(openLabels[0].closest("li")).not.toBeNull();
+  });
+
+  it("shows the trailing days open divider for an actively open bag", () => {
+    setup(bag({ state: "open", roast_date: "2026-11-01", opened_on: "2026-11-20", days_open: 20 }));
+    expect(screen.getByText("19 days rested")).toBeTruthy();
+    const trailing = screen.getByText("20 days open");
+    expect(trailing.closest("li")).toBeNull();
+  });
+
+  it("keeps the trailing days open divider for an open bag with frozen doses", () => {
+    setup(
+      bag({
+        state: "open",
+        roast_date: "2026-11-01",
+        opened_on: "2026-11-20",
+        days_open: 20,
+        freezes: [{ id: 2, mode: "doses", started_on: "2026-11-25", ended_on: null, state_before: "open" }],
+      }),
+    );
+    expect(screen.getByText("19 days rested")).toBeTruthy();
+    expect(screen.getByText("5 days open").closest("li")).not.toBeNull();
+    expect(screen.getByText("20 days open").closest("li")).toBeNull();
+  });
+
   it("edits the roast date in place, no later than the opened date", async () => {
     setup(bag({ state: "open", roast_date: "2026-11-01", opened_on: "2026-11-20" }));
     await fireEvent.click(screen.getByRole("button", { name: "Edit Roasted date" }));
