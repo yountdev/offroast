@@ -40,7 +40,7 @@ Off Roast sets a cookie to keep you signed in until you sign out or don’t use 
 
 ## On your iPhone
 
-The iPhone app keeps your sign-in token in the iPhone's Keychain. It also saves a copy of your bags, their photos, the help pages and your display choices, so the app opens quickly and can be read offline. Signing out removes your bags and photos from the phone. A data export you share from the app goes wherever you send it.
+The iPhone app keeps your sign-in token in the iPhone's Keychain. It also saves a copy of your bags, their notes and photos, your totals and settings, the help pages and your display choices, so the app opens quickly and can be read offline. Signing out removes your bags and photos from the phone. A data export you share from the app goes wherever you send it.
 
 ## Who else handles it
 

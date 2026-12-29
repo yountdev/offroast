@@ -20,6 +20,8 @@ final class BagStore {
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
+    @ObservationIgnored private(set) var generation = 0
 
     private static let cursorKey = "syncCursor"
     private static let lastSyncedKey = "lastSynced"
@@ -36,8 +38,10 @@ final class BagStore {
     }
 
     func refresh(using client: APIClient) async throws(APIError) {
+        let generation = generation
         do {
             let fresh = try await client.bags()
+            guard generation == self.generation else { return }
             bags = fresh
             lastError = nil
             hasLoaded = true
@@ -75,6 +79,7 @@ final class BagStore {
     }
 
     private func performSync(using client: APIClient) async throws(APIError) {
+        let generation = generation
         let cursor = defaults.string(forKey: Self.cursorKey)
         let changes: ChangeSet
         do {
@@ -88,9 +93,12 @@ final class BagStore {
         if changes.touchesBags || !hasLoaded || bags.isEmpty {
             try await refresh(using: client)
         }
+        guard generation == self.generation else { return }
         apply(changes)
         // Totals and settings are cheap, and any change can move them.
-        if let fresh = try? await client.stats() { setStats(fresh) }
+        let fresh = try? await client.stats()
+        guard generation == self.generation else { return }
+        if let fresh { setStats(fresh) }
         defaults.set(changes.cursor, forKey: Self.cursorKey)
         let now = Date.now
         defaults.set(now, forKey: Self.lastSyncedKey)
@@ -154,6 +162,7 @@ final class BagStore {
 
     /// Replaces a bag's saved notes with what the server just returned or the member just changed.
     func cacheNotes(_ notes: [BagNote], for bagID: Bag.ID) {
+        guard bags.contains(where: { $0.id == bagID }) else { return }
         do {
             try context.delete(model: CachedNote.self, where: #Predicate { $0.bagID == bagID })
             for note in notes { context.insert(CachedNote(note, bagID: bagID)) }
@@ -253,6 +262,9 @@ final class BagStore {
     }
 
     func clear() {
+        generation += 1
+        syncTask = nil
+        lastChange = nil
         bags = []
         priceLists = nil
         lastSynced = nil

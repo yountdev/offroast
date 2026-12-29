@@ -31,6 +31,8 @@ Debug builds call `http://talos.local:4321`, set as `API_BASE_URL` in `project.y
 __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=talos.local npm run dev -- --host 0.0.0.0
 ```
 
+`--host 0.0.0.0` lets anyone on your network reach the dev server, and with `DEV_BYPASS_AUTH` set it trusts a request that claims to be `localhost`. Use it only on a network you trust.
+
 Email sign-in in apps needs `APPLE_APP_IDS`. Add any valid value to `.dev.vars`, such as `APPLE_APP_IDS=DEVTEAM000.app.offroast.ios`, and the sign-in code prints in the dev server's output.
 
 You can also sign in with a bearer token. Paste it in the Development section of the sign-in screen, or pass it at launch:

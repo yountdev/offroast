@@ -155,13 +155,15 @@ struct PricesView: View {
     }
 
     private func load() async {
+        let generation = store.generation
         do throws(APIError) {
             let settings = try await session.client.settings()
             store.settingsChanged(settings)
             chosen = settings.priceTracking == true
             if settings.priceTracking == true {
                 let orders = try await session.client.orders()
-                store.priceLists = (orders, try await session.client.subscriptions())
+                let subscriptions = try await session.client.subscriptions()
+                if generation == store.generation { store.priceLists = (orders, subscriptions) }
             }
             error = nil
         } catch {

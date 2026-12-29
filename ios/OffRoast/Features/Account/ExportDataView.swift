@@ -189,7 +189,7 @@ struct ExportDataView: View {
 }
 
 /// The downloaded export, kept only while the share sheet is up.
-private struct ExportFile: Identifiable {
+struct ExportFile: Identifiable {
     let url: URL
     var id: URL { url }
 

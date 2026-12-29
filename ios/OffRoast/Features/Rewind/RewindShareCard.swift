@@ -36,6 +36,13 @@ nonisolated enum RewindShareCard {
         }
     }
 
+    static func removeFiles() {
+        let folder = URL.temporaryDirectory
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? [] where name.hasPrefix("off-roast-rewind-") {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+    }
+
     /// Draws off the main thread: at this size it would stall a swipe.
     @concurrent static func write(_ receipt: Rewind.Receipt) async throws -> URL {
         let image = image(receipt)

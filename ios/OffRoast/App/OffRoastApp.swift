@@ -94,9 +94,13 @@ struct RootView: View {
                 break
             }
         }
-        .onChange(of: session.isSignedIn) { _, signedIn in
+        // Also at launch: a restored phone brings the cache but not the sign-in.
+        .onChange(of: session.isSignedIn, initial: true) { _, signedIn in
             if !signedIn {
                 bags.clear()
+                URLCache.shared.removeAllCachedResponses()
+                ExportFile.removeAll()
+                RewindShareCard.removeFiles()
                 Task { await BagImageLoader.shared.removeAll() }
             }
         }
