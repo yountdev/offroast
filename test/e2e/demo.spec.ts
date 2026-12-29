@@ -18,4 +18,72 @@ test.describe("public /demo hydration", () => {
     const cardCount = await page.locator("[data-board-card]").count();
     expect(cardCount).toBeGreaterThan(0);
   });
+
+  test("compiles sql-wasm.wasm once on cold boot, skips seed worker on warm boot, and loads Rewind on demand", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const counts = { streaming: 0, buffer: 0, workers: 0 };
+      (window as unknown as { __demoPerf: typeof counts }).__demoPerf = counts;
+      if (typeof WebAssembly.compileStreaming === "function") {
+        const origStreaming = WebAssembly.compileStreaming.bind(WebAssembly);
+        WebAssembly.compileStreaming = ((...args: Parameters<typeof WebAssembly.compileStreaming>) => {
+          counts.streaming += 1;
+          return origStreaming(...args);
+        }) as typeof WebAssembly.compileStreaming;
+      }
+      const origCompile = WebAssembly.compile.bind(WebAssembly);
+      WebAssembly.compile = ((...args: Parameters<typeof WebAssembly.compile>) => {
+        counts.buffer += 1;
+        return origCompile(...args);
+      }) as typeof WebAssembly.compile;
+      const OrigWorker = window.Worker;
+      window.Worker = class extends OrigWorker {
+        constructor(scriptURL: string | URL, options?: WorkerOptions) {
+          counts.workers += 1;
+          super(scriptURL, options);
+        }
+      };
+    });
+
+    const requests: string[] = [];
+    page.on("request", (req) => requests.push(new URL(req.url()).pathname));
+
+    // Cold boot: empty IndexedDB
+    await page.goto("/demo");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator("main#main-content")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+    await expect(page.getByRole("link", { name: "Add bag" }).first()).toBeVisible();
+
+    const coldPerf = await page.evaluate(
+      () => (window as unknown as { __demoPerf: { streaming: number; buffer: number; workers: number } }).__demoPerf,
+    );
+    expect(coldPerf.streaming + coldPerf.buffer).toBe(1);
+    expect(coldPerf.workers).toBe(1);
+    expect(requests.filter((p) => /sql-wasm.*\.wasm$/.test(p))).toHaveLength(1);
+    expect(requests.filter((p) => /seed\.worker.*\.js$/.test(p))).toHaveLength(1);
+    expect(requests.filter((p) => /RewindDeck.*\.css$/.test(p))).toHaveLength(0);
+    expect(requests.filter((p) => /\/rewind\.[^/]+\.js$/.test(p))).toHaveLength(0);
+
+    // Warm boot: returning visitor with saved IndexedDB snapshot
+    requests.length = 0;
+    await page.reload();
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator("main#main-content")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+
+    const warmPerf = await page.evaluate(
+      () => (window as unknown as { __demoPerf: { streaming: number; buffer: number; workers: number } }).__demoPerf,
+    );
+    expect(warmPerf.streaming + warmPerf.buffer).toBe(1);
+    expect(warmPerf.workers).toBe(0);
+    expect(requests.filter((p) => /seed\.worker.*\.js$/.test(p))).toHaveLength(0);
+    expect(requests.filter((p) => /RewindDeck.*\.css$/.test(p))).toHaveLength(0);
+
+    // On-demand Rewind navigation loads Rewind report JS and RewindDeck CSS
+    requests.length = 0;
+    await page.goto("/demo#/rewind");
+    await expect(page.getByRole("heading", { name: "Off Roast Rewind" })).toBeVisible({ timeout: 15_000 });
+    expect(requests.some((p) => /RewindDeck.*\.css$/.test(p))).toBe(true);
+    expect(requests.some((p) => /\/rewind\.[^/]+\.js$/.test(p))).toBe(true);
+  });
 });

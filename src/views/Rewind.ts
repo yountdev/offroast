@@ -2,7 +2,8 @@ import { getSettingsAndRest } from "../lib/db/rest";
 import { rewindReady } from "../lib/db/stats";
 import { listBagAnchorYears, listBagsByAnchorYear } from "../lib/db/bags";
 import { buildSpend, spendStatements } from "../lib/db/pricing";
-import { buildRewind, isRewindSeason, rewindYearFor } from "../lib/rewind";
+import { buildRewind } from "../lib/rewind";
+import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
 
 export async function loadRewind(
   db: D1Database,

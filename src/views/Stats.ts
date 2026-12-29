@@ -1,6 +1,6 @@
 import { getStatsPage } from "../lib/db/stats";
 import { buildSpend, orderYearsStatement, parseOrderYears, spendStatements } from "../lib/db/pricing";
-import { hasRewindHistory, isRewindSeason, rewindYearFor } from "../lib/rewind";
+import { hasRewindHistory, isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
 
 const ISO_YEAR = /^(\d{4})-\d{2}-\d{2}/;
 const YEAR_PARAM = /^\d{4}$/;

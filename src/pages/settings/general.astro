@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import General from "../../components/settings/General.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { getSettings, rewindReady } from "../../lib/db/stats";
-import { isRewindSeason, rewindYearFor } from "../../lib/rewind";
+import { isRewindSeason, rewindYearFor } from "../../lib/rewind-dates";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;

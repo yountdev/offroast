@@ -1,15 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag, listBagAnchorYears, listBags, listBagsByAnchorYear, type Bag } from "../src/lib/db/bags";
-import {
-  availableRewindYears,
-  buildRewind,
-  buildRewindReceipt,
-  formatRewindText,
-  hasRewindHistory,
-  isRewindSeason,
-  rewindYearFor,
-} from "../src/lib/rewind";
+import { availableRewindYears, buildRewind, buildRewindReceipt, formatRewindText } from "../src/lib/rewind";
+import { hasRewindHistory, isRewindSeason, rewindYearFor } from "../src/lib/rewind-dates";
 import { loadRewind } from "../src/views/Rewind";
 import { localD1 } from "./helpers/d1";
 

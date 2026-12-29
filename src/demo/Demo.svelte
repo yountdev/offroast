@@ -29,9 +29,21 @@
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
-  import { isRewindSeason, rewindYearFor } from "../lib/rewind";
+  import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
   import { daysBetween, localToday } from "../shared/dates";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
+  function loadStylesheet(metaName: string): Promise<void> {
+    const href = document.querySelector<HTMLMetaElement>(`meta[name="${metaName}"]`)?.content;
+    if (!href || document.querySelector(`link[rel="stylesheet"][href="${CSS.escape(href)}"]`)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      document.head.append(link);
+    });
+  }
   // Only the Queue ships with the first load; other screens load when opened.
   const lazy = {
     Board: () => import("../views/Board.svelte"),
@@ -42,7 +54,10 @@
     PricesSettings: () => import("../components/pricing/PricesSettings.svelte"),
     AddBag: () => import("../components/bags/AddBag.svelte"),
     EditBag: () => import("../components/bags/EditBag.svelte"),
-    RewindDeck: () => import("../components/RewindDeck.svelte"),
+    RewindDeck: async () => {
+      const [mod] = await Promise.all([import("../components/RewindDeck.svelte"), loadStylesheet("demo-rewind-css")]);
+      return mod;
+    },
     General: () => import("../components/settings/General.svelte"),
     RestWindowSettings: () => import("../components/rest/RestWindowSettings.svelte"),
     TagManager: () => import("../components/TagManager.svelte"),

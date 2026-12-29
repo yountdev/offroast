@@ -1,4 +1,4 @@
-import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
+import { hasRewindHistory, isRewindSeason } from "../lib/rewind-dates";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
