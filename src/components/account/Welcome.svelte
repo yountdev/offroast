@@ -1,7 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { AddedBags } from "../../demo/added";
-  import { importAddedBags } from "../../lib/demo-import-client";
+  import {
+    DEMO_IMPORT_EXCLUDED_NOTE,
+    importAddedBags,
+    loadAddedBags,
+    missedPhotosMessage,
+  } from "../../lib/demo-import-client";
+  import DemoBagPreviewList from "./DemoBagPreviewList.svelte";
 
   const PASSKEY_NEXT = "/settings/account?from=email#passkeys";
 
@@ -13,18 +19,11 @@
   let target = $state("/");
 
   onMount(async () => {
-    const read = import("../../demo/added")
-      .then((demo) => demo.readAddedBags())
-      .then((bags) => {
-        if (bags && !done && !progress) {
-          found = bags;
-          copy = true;
-        }
-      });
-    // A slow download shouldn't hold anyone here for long.
-    const limit = new Promise((resolve) => setTimeout(resolve, 10_000));
-    // It fails when there's no demo here or it can't be read. There's nothing to offer then.
-    await Promise.race([read, limit]).catch(() => {});
+    const bags = await loadAddedBags();
+    if (bags && !done && !progress) {
+      found = bags;
+      copy = true;
+    }
   });
 
   const count = $derived(found?.bags.length ?? 0);
@@ -43,7 +42,7 @@
     }
     if (!outcome.missed) return window.location.assign(next);
     done = true;
-    error = `Your bags are here, but ${outcome.missed === 1 ? "a photo" : `${outcome.missed} photos`} didn’t copy. You can add ${outcome.missed === 1 ? "it" : "them"} from each bag’s page.`;
+    error = missedPhotosMessage(outcome.missed);
   }
 </script>
 
@@ -53,11 +52,8 @@
       <input type="checkbox" class="size-5 shrink-0 accent-accent" bind:checked={copy} disabled={!!progress} aria-describedby="demo-bags demo-bags-note" />
       <span>Copy the {count === 1 ? "bag" : `${count} bags`} you added in the demo</span>
     </label>
-    <ul id="demo-bags" class="muted m-0 mt-1 grid list-none gap-0.5 p-0 pl-8 text-ui">
-      {#each found.bags.slice(0, 5) as bag (bag.key)}<li class="truncate">{bag.title}</li>{/each}
-      {#if count > 5}<li>and {count - 5} more</li>{/if}
-    </ul>
-    <p id="demo-bags-note" class="muted m-0 mt-2 pl-8 text-label">Orders, prices and demo settings stay behind.</p>
+    <DemoBagPreviewList id="demo-bags" bags={found.bags} class="mt-1 pl-8 text-ui" />
+    <p id="demo-bags-note" class="muted m-0 mt-2 pl-8 text-label">{DEMO_IMPORT_EXCLUDED_NOTE}</p>
   </div>
 {/if}
 
