@@ -8,6 +8,7 @@ struct BagDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var photoError: String?
+    @State private var isShowingProductPhotos = false
     let initial: Bag
     @State private var notes: [BagNote] = []
     @State private var isEditing = false
@@ -38,6 +39,25 @@ struct BagDetailView: View {
                     }
                 }
 
+                if bag.imageKey == nil, bag.productUrl != nil, let reason = bag.imageScrapeError {
+                    Section {
+                        Button("Try the Product Page Again", systemImage: "globe") { isShowingProductPhotos = true }
+                    } footer: {
+                        SectionNote("\(reason) You can also tap the photo box to add your own.")
+                    }
+                    .sheet(isPresented: $isShowingProductPhotos) {
+                        ProductPhotosView(bag: bag) { url in
+                            do throws(APIError) {
+                                try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                                return true
+                            } catch {
+                                photoError = error.localizedDescription
+                                session.handle(error)
+                                return false
+                            }
+                        }
+                    }
+                }
                 TastingNotesSection(bag: bag)
 
                 details
