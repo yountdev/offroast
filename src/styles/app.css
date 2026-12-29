@@ -264,6 +264,22 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  [data-bag-table-wrap] {
+    --bag-scroll-shadow: rgb(20 18 16 / 0.14);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-bag-table-wrap] {
+      --bag-scroll-shadow: rgb(0 0 0 / 0.45);
+    }
+  }
+
+  [data-bag-table-wrap][data-scroll-right] [data-bag-table] :is(th, td)[data-bag-cell="actions"] {
+    box-shadow:
+      inset 1px 0 0 var(--color-line),
+      -10px 0 12px -8px var(--bag-scroll-shadow);
+  }
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */

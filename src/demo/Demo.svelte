@@ -12,6 +12,7 @@
   import "../styles/navigation.css";
   import { pageMotion } from "../lib/motion";
   import { initBagRowTags } from "../scripts/bag-row-tags";
+  import { initBagTableScroll } from "../scripts/bag-table-scroll";
   import { onMount, tick } from "svelte";
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
@@ -143,6 +144,7 @@
   }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
+    const tableScroll = view === "History" || view === "Queue" ? initBagTableScroll() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
     const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
     const chart = view === "Stats" ? mods.chart!.initChart() : undefined;
@@ -153,6 +155,7 @@
     }
     return () => {
       cleanup?.();
+      tableScroll?.();
       history?.();
       donuts?.();
       chart?.();
