@@ -298,6 +298,66 @@ describe("Stats drill-down links", () => {
     const roastFooter = roastCard?.lastElementChild;
     expect(roastFooter?.textContent?.trim()).toBe("");
   });
+
+  it("shows the Flavors jump link and Unassigned card when only unassigned tasting notes exist", () => {
+    const data = sampleStats();
+    data.stats.families = [];
+    data.stats.unclassifiedNotes = [
+      { id: 41, name: "bergamot tea", family: null, bags: 2 },
+      { id: 42, name: "white peach", family: null, bags: 1 },
+    ];
+
+    const { container } = render(Stats, { props: { data } });
+
+    const flavorsJump = container.querySelector('nav[aria-label="Sections"] a[href="#flavors"]');
+    expect(flavorsJump).not.toBeNull();
+    expect(flavorsJump?.textContent?.trim()).toBe("Flavors");
+
+    const flavorsSection = container.querySelector("#flavors")!;
+    expect(flavorsSection).not.toBeNull();
+    expect(flavorsSection.textContent).toContain("2 tasting notes");
+    expect(flavorsSection.textContent).not.toContain("Flavor families");
+    expect(flavorsSection.textContent).not.toContain("Tasting notes by family");
+
+    const unassignedHeading = flavorsSection.querySelector("h3");
+    expect(unassignedHeading?.textContent?.trim()).toBe("Unassigned");
+    expect(flavorsSection.querySelector("h4")).toBeNull();
+
+    const assignLink = flavorsSection.querySelector('a[href="/settings/notes"]');
+    expect(assignLink).not.toBeNull();
+    expect(assignLink?.textContent?.trim()).toBe("Assign in Settings");
+    expect(flavorsSection.querySelector('a[href="/all?note=41"]')).not.toBeNull();
+    expect(flavorsSection.querySelector('a[href="/all?note=42"]')).not.toBeNull();
+  });
+
+  it("hides the Flavors jump link and section when both families and unassigned notes are empty", () => {
+    const data = sampleStats();
+    data.stats.families = [];
+    data.stats.unclassifiedNotes = [];
+
+    const { container } = render(Stats, { props: { data } });
+
+    expect(container.querySelector('nav[aria-label="Sections"] a[href="#flavors"]')).toBeNull();
+    expect(container.querySelector("#flavors")).toBeNull();
+  });
+
+  it("keeps Flavor families, Tasting notes by family, and h4 Unassigned heading when classified and unassigned notes both exist", () => {
+    const { container } = render(Stats, { props: { data: sampleStats() } });
+
+    expect(container.querySelector('nav[aria-label="Sections"] a[href="#flavors"]')).not.toBeNull();
+    const flavorsSection = container.querySelector("#flavors")!;
+    expect(flavorsSection).not.toBeNull();
+    expect(flavorsSection.textContent).toContain("2 tasting notes");
+    expect([...flavorsSection.querySelectorAll("h3")].map((h) => h.textContent?.trim())).toEqual([
+      "Flavor families",
+      "Tasting notes by family",
+    ]);
+    expect([...flavorsSection.querySelectorAll("h4")].map((h) => h.textContent?.trim())).toEqual([
+      "Floral",
+      "Unassigned",
+    ]);
+    expect(flavorsSection.querySelector('a[href="/settings/notes"]')).not.toBeNull();
+  });
 });
 
 describe("RoasterChart touch two-tap", () => {

@@ -64,6 +64,7 @@
       .sort((a, b) => compareFamilies(a.family, b.family))
       .map((f) => ({ ...f, top: f.notes.slice(0, 12), rest: f.notes.slice(12) })),
   );
+  const hasFlavors = $derived(families.length > 0 || stats.unclassifiedNotes.length > 0);
   const maxFamily = $derived(Math.max(1, ...families.map((f) => f.bags)));
   // The header shows Rewind on desktop all season and on phones only in December.
   const rewindButton = $derived(!rewindInNav ? "" : today.slice(5, 7) === "12" ? "hidden" : "md:hidden");
@@ -129,7 +130,7 @@
 
 {#if totalBags === 0}<p class="muted">Charts of your roasters, origins and flavors appear once you <a href={route("/add")}>add a bag</a>.</p>{:else}
 <nav aria-label="Sections" class="-mt-2 mb-6 -mx-5 flex gap-5 overflow-x-auto px-5 font-ui text-ui whitespace-nowrap [scrollbar-width:none] sm:mx-0 sm:px-0">
-  {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(families.length > 0 ? [["flavors", "Flavors"]] : []), ...(spend ? [["spending", "Spending"]] : [])] as [id, label]}<a
+  {#each [["roasters", "Roasters"], ["coffees", "Coffees"], ...(hasFlavors ? [["flavors", "Flavors"]] : []), ...(spend ? [["spending", "Spending"]] : [])] as [id, label]}<a
       href={`#${id}`}
       data-jump
       class="inline-flex min-h-8 items-center text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink pointer-coarse:min-h-11">{label}</a
@@ -186,11 +187,12 @@
   </div>
 </section>
 
-{#if families.length > 0}<section id="flavors" tabindex="-1" class={section} aria-labelledby="flavors-title">
+{#if hasFlavors}<section id="flavors" tabindex="-1" class={section} aria-labelledby="flavors-title">
   <div class={sectionHead}>
     <h2 id="flavors-title" class="m-0 text-section">Flavors</h2>
     <span class="muted text-label">{plural(stats.families.reduce((n, f) => n + f.notes.length, 0) + stats.unclassifiedNotes.length, "tasting note")}</span>
   </div>
+  {#if families.length > 0}
   <div class="mb-4 rounded-md border border-line bg-surface px-5 py-4 font-ui">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
       <h3 class="panel-heading">Flavor families</h3>
@@ -222,6 +224,7 @@
 
   <h3 class="mt-6 mb-1 text-panel font-semibold">Tasting notes by family</h3>
   <p class="muted mt-0 mb-3 font-ui text-label">Bags with each note.</p>
+  {/if}
   <div class="columns-[18rem] gap-4">
     {#each families as f}
       <section class={`tone-${FAMILY_TONE[f.family]} mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui`}>
@@ -256,7 +259,7 @@
       </section>{/each}
     {#if stats.unclassifiedNotes.length > 0}<section class="mb-4 break-inside-avoid rounded-md border border-line bg-surface px-4 py-3.5 font-ui">
         <div class="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-          <h4 class="m-0 text-body font-semibold">Unassigned</h4>
+          {#if families.length === 0}<h3 class="m-0 text-body font-semibold">Unassigned</h3>{:else}<h4 class="m-0 text-body font-semibold">Unassigned</h4>{/if}
           <span class="flex items-baseline gap-2.5 text-label">
             <span class="muted tabular-nums">{plural(stats.unclassifiedNotes.length, "note")}</span>
             <a href={route("/settings/notes")} class="no-underline hover:underline">Assign in Settings</a>
