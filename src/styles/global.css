@@ -358,7 +358,7 @@
     font-variant-ligatures: none;
   }
   .note-box-text > * {
-    @apply col-start-1 row-start-1 m-0 min-w-0 border-0 bg-transparent px-[0.85rem] py-2 leading-normal break-words whitespace-pre-wrap;
+    @apply col-start-1 row-start-1 m-0 min-w-0 border-0 bg-transparent px-[0.85rem] py-2 leading-normal wrap-break-word whitespace-pre-wrap;
     tab-size: 4;
   }
   .note-box-text > textarea {

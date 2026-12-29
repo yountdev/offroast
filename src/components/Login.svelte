@@ -193,7 +193,7 @@
       {#if signup === "invite"}If your invite code is valid, a link is on its way to <strong class="font-semibold wrap-anywhere">{sentTo}</strong>.{:else if signup}A link to finish is on its way to <strong class="font-semibold wrap-anywhere">{sentTo}</strong>.{:else}If <strong class="font-semibold wrap-anywhere">{sentTo}</strong> has an account, a sign-in link is on its way.{/if}
       It works once and expires in 15 minutes.
     </p>
-    <p class="muted mt-3 text-ui">The email comes from <span class="break-words">{sender}</span>. If you don’t see it in a minute, check your spam or junk folder and mark it “Not spam”. If you asked more than once, use the newest email.</p>
+    <p class="muted mt-3 text-ui">The email comes from <span class="wrap-break-word">{sender}</span>. If you don’t see it in a minute, check your spam or junk folder and mark it “Not spam”. If you asked more than once, use the newest email.</p>
     <form method="post" class="mt-6 grid gap-2" onsubmit={useCode}>
       <label class="muted text-ui leading-snug" for="code">Or enter the code from your email.</label>
       <input

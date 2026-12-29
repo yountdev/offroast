@@ -416,7 +416,7 @@
 {#snippet receiptLine(label: string, value: string)}
   <div class="flex items-baseline justify-between gap-[2ch] py-px">
     <dt class="shrink-0">{label}</dt>
-    <dd class="m-0 min-w-0 text-right break-words">{value}</dd>
+    <dd class="m-0 min-w-0 text-right wrap-break-word">{value}</dd>
   </div>
 {/snippet}
 
