@@ -139,7 +139,36 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install chromium
       - name: Install Chromium system dependencies
-        run: npx playwright install-deps chromium
+        run: |
+          check_libs() {
+            local bin="$1"
+            local output
+            [ -x "$bin" ] || return 1
+            output="$(ldd "$bin" 2>&1)" || return 1
+            [[ "$output" != *"not found"* ]]
+          }
+
+          needs_deps=0
+          chrome_bin="$(node -p "require('playwright').chromium.executablePath()" 2>/dev/null || true)"
+          if [ -z "$chrome_bin" ] || ! check_libs "$chrome_bin"; then
+            needs_deps=1
+          fi
+
+          if [ "$needs_deps" -eq 0 ]; then
+            cache_dir="$(dirname "$(dirname "$(dirname "$chrome_bin")")")"
+            while IFS= read -r shell_bin; do
+              if ! check_libs "$shell_bin"; then
+                needs_deps=1
+                break
+              fi
+            done < <(find "$cache_dir/" -maxdepth 3 -path '*/chromium_headless_shell-*/*' -type f \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) 2>/dev/null)
+          fi
+
+          if [ "$needs_deps" -eq 1 ]; then
+            npx playwright install-deps chromium
+          else
+            echo "All Chromium shared libraries are present; skipping playwright install-deps."
+          fi
       - run: npm run test:e2e
       - name: Upload failure traces
         if: failure()
