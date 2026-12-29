@@ -1,5 +1,6 @@
 <script lang="ts">
   import FieldStatus from "./FieldStatus.svelte";
+  import LiveStatus from "./LiveStatus.svelte";
   import { actions } from "../lib/client";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { untrack } from "svelte";
@@ -68,16 +69,20 @@
           aria-checked={on}
           aria-labelledby={`${item.key}-label`}
           aria-describedby={errors[item.key] ? `${item.key}-hint ${item.key}-error` : `${item.key}-hint`}
-          disabled={s === "saving"}
-          class={`relative h-11 w-11 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-progress disabled:opacity-60 ${on ? "before:bg-accent" : "before:bg-switch-off"}`}
+          aria-disabled={s === "saving" || undefined}
+          class={`relative h-11 w-11 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-disabled:cursor-progress aria-disabled:opacity-60 ${on ? "before:bg-accent" : "before:bg-switch-off"}`}
           onclick={() => toggle(item.key)}
         >
           <span class={`absolute top-3 left-0.5 size-5 rounded-full bg-surface transition-transform duration-150 motion-reduce:transition-none ${on ? "translate-x-5" : ""}`}></span>
         </button>
       </div>
-      {#if errors[item.key]}
-        <p id={`${item.key}-error`} class="note note-error w-full" role="alert">{errors[item.key]}</p>
-      {/if}
+      <LiveStatus
+        id={`${item.key}-error`}
+        message={errors[item.key] ?? ""}
+        politeness="alert"
+        visibility="visible"
+        class="note note-error block w-full empty:hidden"
+      />
     </div>
   {/each}
 </div>

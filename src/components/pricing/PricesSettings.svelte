@@ -12,6 +12,7 @@
   import DateInput from "../DateInput.svelte";
   import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import SearchField from "../SearchField.svelte";
   import SettingToggles from "../SettingToggles.svelte";
@@ -76,6 +77,10 @@
   let initialOrderDraft = $state<OrderDraft>({ ...blankOrder });
   let orderFormEl = $state<HTMLFormElement>();
   let newOrderBtn = $state<HTMLButtonElement>();
+  let ordersSectionEl = $state<HTMLElement>();
+  let loadMoreOrdersBtn = $state<HTMLButtonElement>();
+  let toggleAllOrdersBtn = $state<HTMLButtonElement>();
+  let retryOrdersBtn = $state<HTMLButtonElement>();
 
   let loadedOrders = $state<OrderListItem[]>(untrack(() => orders));
   let hasMore = $state(untrack(() => hasMoreOrders));
@@ -163,7 +168,16 @@
   }
 
   async function loadMoreOrders() {
-    if (await fetchOrdersPage(24)) showAllOrders = true;
+    const hadFocus = document.activeElement === loadMoreOrdersBtn;
+    if (await fetchOrdersPage(24)) {
+      showAllOrders = true;
+      if (hadFocus && !hasMore) {
+        void restoreFocus(
+          () => toggleAllOrdersBtn,
+          () => ordersSectionEl,
+        );
+      }
+    }
   }
 
   async function loadRemainingOrders() {
@@ -173,10 +187,18 @@
     }
   }
 
-  function retryOrdersSearch() {
+  async function retryOrdersSearch(trigger?: HTMLElement | null) {
+    if (loadingMoreOrders) return;
+    const hadFocus = Boolean(trigger && document.activeElement === trigger);
     ordersLoadError = "";
-    if (orderFilterActive) void loadRemainingOrders();
-    else void loadMoreOrders();
+    if (orderFilterActive) await loadRemainingOrders();
+    else await loadMoreOrders();
+    if (hadFocus && (!trigger?.isConnected || document.activeElement === document.body)) {
+      void restoreFocus(
+        () => retryOrdersBtn ?? loadMoreOrdersBtn ?? toggleAllOrdersBtn,
+        () => ordersSectionEl,
+      );
+    }
   }
 
   $effect(() => {
@@ -211,6 +233,7 @@
   }
 
   function cancelNewOrder() {
+    if (orderBusy) return;
     if (orderDirty) return ask("order", closeNewOrder, () => orderFormEl?.querySelector<HTMLElement>("[data-order-cancel]"));
     closeNewOrder();
   }
@@ -227,6 +250,7 @@
   }
 
   async function submitOrder(confirmed: boolean) {
+    if (orderBusy) return;
     if (!orderDraft.date) return failOrder("date", "Pick the order date.");
     const total = parseMoney(orderDraft.total);
     if (total === null) return failOrder("total", "Enter what the order cost in total.");
@@ -283,12 +307,14 @@
   }
 
   function confirmDiscard() {
+    if (busy || orderBusy) return;
     const action = pending;
     pending = null;
     action?.proceed();
   }
 
   function dismissDiscard() {
+    if (busy || orderBusy) return;
     const action = pending;
     pending = null;
     if (action) void restoreFocus(action.back, () => addSubBtn);
@@ -296,6 +322,7 @@
 
   /** Row actions reload the page, which would drop an open draft. */
   function rowAction(act: () => void, opener: HTMLElement) {
+    if (busy) return;
     if (subDirty) return ask("sub", act, () => opener);
     if (orderDirty) return ask("order", act, () => opener, "Discard your unsaved order?");
     act();
@@ -334,6 +361,7 @@
   }
 
   function edit(sub: PricesSubscription | null) {
+    if (busy) return;
     const target = sub ? sub.id : "new";
     if (subDirty && editing !== target) {
       return ask("sub", () => openEdit(sub), () => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn));
@@ -354,6 +382,7 @@
   }
 
   function cancelEdit() {
+    if (busy) return;
     if (subDirty) return ask("sub", closeEdit, () => cancelEditBtn);
     closeEdit();
   }
@@ -376,6 +405,7 @@
   }
 
   function requestDelete(id: number) {
+    if (busy) return;
     confirmDelete = id;
     void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-keep="${id}"]`));
   }
@@ -393,6 +423,7 @@
   }
 
   async function run(work: () => Promise<{ error?: { message: string } }>, message: string) {
+    if (busy) return;
     busy = true;
     error = "";
     const res = await work();
@@ -407,6 +438,7 @@
   }
 
   function changeSub(...args: Parameters<typeof run>) {
+    if (busy) return;
     confirmDelete = null;
     return run(...args);
   }
@@ -423,6 +455,7 @@
   }
 
   function submitSub(confirmed: boolean) {
+    if (busy) return;
     const seller = draft.seller?.trim();
     const bags = Number(draft.bags);
     const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map(parseMoney);
@@ -502,7 +535,7 @@
               <button
                 type="button"
                 class="btn btn-small btn-danger"
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 aria-describedby={`confirm-remove-${sub.id}`}
                 onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`), e.currentTarget)}
                 onkeydown={(e) => onConfirmKeydown(e, sub.id)}
@@ -512,7 +545,7 @@
               <button
                 type="button"
                 class="btn btn-small btn-quiet"
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 data-confirm-keep={sub.id}
                 aria-describedby={`confirm-remove-${sub.id}`}
                 onclick={() => cancelDelete(sub.id)}
@@ -521,23 +554,23 @@
                 Keep
               </button>
             {:else}
-              <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} disabled={busy} onclick={() => edit(sub)} />
+              <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
                 label={sub.active ? "Pause" : "Resume"}
                 context={title(sub)}
                 class="row-action min-w-[4.75rem] justify-center"
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 onclick={(e) =>
                   rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`), e.currentTarget)}
               />
               {#if !sub.ended}<RowActionButton
                   label="End"
                   context={title(sub)}
-                  disabled={busy}
+                  aria-disabled={busy || undefined}
                   onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
                 />{/if}
               {#if !hasBoxes(sub)}
-                <RowActionButton label="Remove" context={title(sub)} disabled={busy} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
+                <RowActionButton label="Remove" context={title(sub)} aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
               {:else if shownSubs.some((s) => !hasBoxes(s) && s.id !== editing)}
                 <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
@@ -564,10 +597,15 @@
     >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
-  {#if error && editing === null}<p class="note note-error mt-2" role="alert">{error}</p>{/if}
+  <LiveStatus
+    message={editing === null ? error : ""}
+    politeness="alert"
+    visibility="visible"
+    class="note note-error mt-2 block empty:hidden"
+  />
 </section>
 
-<section class="settings-section">
+<section bind:this={ordersSectionEl} tabindex="-1" class="settings-section">
   <h2>Orders</h2>
   <p class="settings-intro">Create one-off orders here or link them when adding a bag.</p>
   <div class="mb-3 flex flex-wrap items-center gap-2 font-ui">
@@ -674,8 +712,8 @@
             {@render discardPrompt()}
           {:else}
             <div class="flex gap-2">
-              <button type="submit" class="btn" disabled={orderBusy}>{orderBusy ? "Saving…" : "Save order"}</button>
-              <button type="button" class="btn btn-quiet" data-order-cancel disabled={orderBusy} onclick={cancelNewOrder}>Cancel</button>
+              <button type="submit" class="btn" aria-disabled={orderBusy || undefined}>{orderBusy ? "Saving…" : "Save order"}</button>
+              <button type="button" class="btn btn-quiet" data-order-cancel aria-disabled={orderBusy || undefined} onclick={cancelNewOrder}>Cancel</button>
             </div>
           {/if}
         </form>
@@ -701,9 +739,9 @@
         </li>
       {:else if ordersLoadError}
         <li class="settings-row settings-row-wrap">
-          <p class="note note-error flex-[1_1_16rem] text-ui" role="alert">Couldn’t search older orders: {ordersLoadError}</p>
+          <p class="note note-error flex-[1_1_16rem] text-ui" aria-hidden="true">Couldn’t search older orders: {ordersLoadError}</p>
           <div class="settings-row-control">
-            <button type="button" class="btn btn-small btn-quiet" disabled={loadingMoreOrders} onclick={retryOrdersSearch}>
+            <button bind:this={retryOrdersBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={loadingMoreOrders || undefined} onclick={(e) => void retryOrdersSearch(e.currentTarget)}>
               Retry search
             </button>
             <button
@@ -737,21 +775,24 @@
       {/if}
     {/if}
   </ul>
-  {#if hasMore && !showEmptyOrdersError}<button type="button" class="row-action mt-2" disabled={loadingMoreOrders} onclick={() => void loadMoreOrders()}>
+  {#if hasMore && !showEmptyOrdersError}<button bind:this={loadMoreOrdersBtn} type="button" class="row-action mt-2" aria-disabled={loadingMoreOrders || undefined} onclick={() => void loadMoreOrders()}>
       {loadingMoreOrders ? "Loading…" : "Show more orders"}
-    </button>{:else if !orderFilterActive && filteredOrders.length > 12}<button type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
+    </button>{:else if !orderFilterActive && filteredOrders.length > 12}<button bind:this={toggleAllOrdersBtn} type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
       {showAllOrders ? "Show fewer" : `Show all ${filteredOrders.length}`}
     </button>{/if}
-  {#if ordersLoadError && !showEmptyOrdersError}
-    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <p class="note note-error text-ui" role="alert">
-        {orderFilterActive ? `Couldn’t search older orders: ${ordersLoadError}` : `Couldn’t load older orders: ${ordersLoadError}`}
-      </p>
-      <button type="button" class="row-action" disabled={loadingMoreOrders} onclick={retryOrdersSearch}>
+  <div class={["flex flex-wrap items-center gap-x-3 gap-y-1", ordersLoadError && !showEmptyOrdersError ? "mt-2" : ""]}>
+    <LiveStatus
+      message={ordersLoadError ? (orderFilterActive ? `Couldn’t search older orders: ${ordersLoadError}` : `Couldn’t load older orders: ${ordersLoadError}`) : ""}
+      politeness="alert"
+      visibility={showEmptyOrdersError ? "sr-only" : "visible"}
+      class={showEmptyOrdersError ? "" : "note note-error text-ui block empty:hidden"}
+    />
+    {#if ordersLoadError && !showEmptyOrdersError}
+      <button bind:this={retryOrdersBtn} type="button" class="row-action" aria-disabled={loadingMoreOrders || undefined} onclick={(e) => void retryOrdersSearch(e.currentTarget)}>
         {orderFilterActive ? "Retry search" : "Retry"}
       </button>
-    </div>
-  {/if}
+    {/if}
+  </div>
 </section>{/if}
 
 {#snippet form()}
@@ -794,8 +835,8 @@
       {@render discardPrompt()}
     {:else}
       <div class="flex gap-2">
-        <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
-        <button bind:this={cancelEditBtn} type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
+        <button type="submit" class="btn" aria-disabled={busy || undefined}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
+        <button bind:this={cancelEditBtn} type="button" class="btn btn-quiet" aria-disabled={busy || undefined} onclick={cancelEdit}>Cancel</button>
       </div>
     {/if}
   </form>
@@ -815,7 +856,7 @@
     }}
   >
     <span id="prices-discard-label" class="text-muted">{pending?.message}</span>
-    <button type="button" class="btn btn-small btn-danger" disabled={busy || orderBusy} onclick={confirmDiscard}>Discard</button>
-    <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy || orderBusy} onclick={dismissDiscard}>Keep editing</button>
+    <button type="button" class="btn btn-small btn-danger" aria-disabled={busy || orderBusy || undefined} onclick={confirmDiscard}>Discard</button>
+    <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || orderBusy || undefined} onclick={dismissDiscard}>Keep editing</button>
   </div>
 {/snippet}

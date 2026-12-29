@@ -45,13 +45,15 @@ describe("SettingToggles independent save feedback", () => {
     const agtronCheck = agtronControl.querySelector('[aria-hidden="true"]')!;
 
     await fireEvent.click(roastSwitch);
-    expect(roastSwitch.disabled).toBe(true);
-    expect(agtronSwitch.disabled).toBe(false);
+    expect(roastSwitch.disabled).toBe(false);
+    expect(roastSwitch.getAttribute("aria-disabled")).toBe("true");
+    expect(agtronSwitch.getAttribute("aria-disabled")).toBeNull();
     expect(roastStatus.textContent).toBe("Saving…");
 
     // Sibling switch stays interactive and fires its own request concurrently.
     await fireEvent.click(agtronSwitch);
-    expect(agtronSwitch.disabled).toBe(true);
+    expect(agtronSwitch.disabled).toBe(false);
+    expect(agtronSwitch.getAttribute("aria-disabled")).toBe("true");
     expect(agtronStatus.textContent).toBe("Saving…");
     expect(update).toHaveBeenCalledTimes(2);
     expect(update).toHaveBeenNthCalledWith(1, { show_roast_level: true });
@@ -61,7 +63,7 @@ describe("SettingToggles independent save feedback", () => {
     await waitFor(() => {
       expect(roastStatus.textContent).toBe("Saved");
     });
-    expect(roastSwitch.disabled).toBe(false);
+    expect(roastSwitch.getAttribute("aria-disabled")).toBeNull();
     expect(roastSwitch.getAttribute("aria-checked")).toBe("true");
     expect(roastCheck.classList.contains("opacity-100")).toBe(true);
     expect(agtronCheck.classList.contains("opacity-0")).toBe(true);
@@ -70,7 +72,7 @@ describe("SettingToggles independent save feedback", () => {
     await waitFor(() => {
       expect(agtronStatus.textContent).toBe("Saved");
     });
-    expect(agtronSwitch.disabled).toBe(false);
+    expect(agtronSwitch.getAttribute("aria-disabled")).toBeNull();
     expect(agtronSwitch.getAttribute("aria-checked")).toBe("true");
     expect(agtronCheck.classList.contains("opacity-100")).toBe(true);
 
