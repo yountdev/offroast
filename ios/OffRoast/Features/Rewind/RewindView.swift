@@ -84,21 +84,21 @@ struct RewindView: View {
                     .padding()
                 }
             } else {
-                VStack(spacing: 4) {
-                    progress(slides, index: index)
-                    TabView(selection: $slide) {
-                        ForEach(slides) { item in
-                            ScrollView {
-                                card(item, report: report, spend: spend)
-                                    .padding(.horizontal)
-                                    .padding(.vertical, 8)
-                            }
-                            .tag(item)
+                TabView(selection: $slide) {
+                    ForEach(slides) { item in
+                        ScrollView {
+                            card(item, report: report, spend: spend)
+                                .padding(.horizontal)
+                                .padding(.vertical, 8)
                         }
+                        // Bars, so cards fade out under them instead of being cut off.
+                        .safeAreaBar(edge: .top) { progress(slides, index: index) }
+                        .safeAreaBar(edge: .bottom) { controls(slides, index: index) }
+                        .tag(item)
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
                 }
-                .safeAreaInset(edge: .bottom) { controls(slides, index: index) }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .ignoresSafeArea(edges: .bottom)
             }
         }
         .canvasBackground()

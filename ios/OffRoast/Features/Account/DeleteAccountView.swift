@@ -33,10 +33,15 @@ struct DeleteAccountView: View {
                         }
                     }
                     Section {
-                        Button("Delete My Account", role: .destructive, action: delete)
-                            .foregroundStyle(matches ? Color.danger : Color.inkMuted)
-                            .frame(maxWidth: .infinity)
-                            .disabled(!matches || isWorking)
+                        Button(role: .destructive, action: delete) {
+                            Text("Delete My Account").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color.danger)
+                        .controlSize(.large)
+                        .disabled(!matches || isWorking)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                     }
                 }
                 .warmRows()

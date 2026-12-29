@@ -358,6 +358,7 @@ private struct RoastersCard: View {
         }
         Button("Skip straight to the ranking") { guess = 0 }
             .brandFont(.subheadline)
+            .foregroundStyle(.tint)
             .frame(minHeight: 44)
     }
 
