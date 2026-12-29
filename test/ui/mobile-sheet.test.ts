@@ -1,7 +1,6 @@
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HelpNav from "../../src/components/help/HelpNav.svelte";
-import SettingsNav from "../../src/components/nav/SettingsNav.svelte";
 import { setKeyboardShortcutsEnabled } from "../../src/lib/shortcuts";
 import { initMobileSheets } from "../../src/scripts/mobile-sheet";
 
@@ -69,22 +68,22 @@ describe("mobile modal dialog sheets", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens SettingsNav as a modal dialog on mobile, focuses aria-current, and restores focus on close button and Escape", () => {
+  it("opens HelpNav as a modal dialog on mobile, focuses aria-current, and restores focus on close button and Escape", () => {
     const media = createMatchMediaStub(false);
     vi.stubGlobal("matchMedia", media.stub);
 
-    render(SettingsNav, { props: { page: "rest" } });
+    render(HelpNav, { props: { current: "rest-windows" } });
     disposeSheets = initMobileSheets();
 
-    const trigger = document.querySelector<HTMLButtonElement>('[data-sheet-trigger="settings-menu"]')!;
-    const dialog = document.getElementById("settings-menu") as HTMLDialogElement;
+    const trigger = document.querySelector<HTMLButtonElement>('[data-sheet-trigger="help-menu"]')!;
+    const dialog = document.getElementById("help-menu") as HTMLDialogElement;
     const currentLink = dialog.querySelector<HTMLAnchorElement>('a[aria-current="page"]')!;
     const scrollSpy = vi.spyOn(currentLink, "scrollIntoView").mockImplementation(() => {});
     const showModalSpy = vi.spyOn(dialog, "showModal");
 
     expect(dialog.tagName).toBe("DIALOG");
-    expect(dialog.getAttribute("aria-labelledby")).toBe("settings-menu-title");
-    expect(dialog.dataset.sheetBreakpoint).toBe("48rem");
+    expect(dialog.getAttribute("aria-labelledby")).toBe("help-menu-title");
+    expect(dialog.dataset.sheetBreakpoint).toBe("64rem");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     trigger.click();

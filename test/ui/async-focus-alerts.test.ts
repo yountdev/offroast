@@ -441,11 +441,12 @@ describe("OrderPage focus preservation and persistent LiveStatus alert", () => {
   });
 });
 
-describe("global.css aria-disabled styling", () => {
+describe("aria-disabled styling", () => {
   it("styles both disabled and aria-disabled states on .btn and .row-action", () => {
-    const css = readFileSync(resolve(import.meta.dirname, "../../src/styles/global.css"), "utf8");
-    const btnBlock = css.slice(css.indexOf(".btn {"), css.indexOf(".btn-quiet {"));
-    const rowActionBlock = css.slice(css.indexOf(".row-action {"), css.indexOf(".row-action-danger {"));
+    const globalCss = readFileSync(resolve(import.meta.dirname, "../../src/styles/global.css"), "utf8");
+    const appCss = readFileSync(resolve(import.meta.dirname, "../../src/styles/app.css"), "utf8");
+    const btnBlock = globalCss.slice(globalCss.indexOf(".btn {"), globalCss.indexOf(".btn-quiet {"));
+    const rowActionBlock = appCss.slice(appCss.indexOf(".row-action {"), appCss.indexOf(".row-action-danger {"));
 
     expect(btnBlock).toContain("disabled:cursor-not-allowed disabled:opacity-60");
     expect(btnBlock).toContain("aria-disabled:cursor-not-allowed aria-disabled:opacity-60");
