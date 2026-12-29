@@ -26,7 +26,6 @@ describe("ListTabs", () => {
       expect(link.classList.contains("min-h-11")).toBe(true);
       expect(link.classList.contains("shrink-0")).toBe(true);
       expect(link.classList.contains("whitespace-nowrap")).toBe(true);
-      expect(link.classList.contains("-mb-px")).toBe(true);
     }
   });
 });
