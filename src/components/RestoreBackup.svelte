@@ -151,6 +151,8 @@
 
     parsedData = result.raw;
     preview = result.preview;
+    // Replace would delete whatever the file leaves out.
+    if (preview.partial) mode = "merge";
   }
 
   async function postRestore(): Promise<{ data?: { ok: true; summary: RestoreSummary }; error?: { code: string; message: string } }> {
@@ -316,6 +318,7 @@
               name="restore-mode"
               value="replace"
               class="sr-only"
+              disabled={preview?.partial}
               bind:group={mode}
               onchange={() => {
                 error = "";
@@ -330,7 +333,11 @@
                 {#if mode === "replace"}<span class="size-2 rounded-full bg-accent"></span>{/if}
               </span>
             </span>
-            <span class="text-label text-muted">Clears current data first; requires sign-in confirmation</span>
+            <span class="text-label text-muted">
+              {preview?.partial
+                ? "Needs a backup of everything; this file holds only part"
+                : "Clears current data first; requires sign-in confirmation"}
+            </span>
           </label>
         </div>
       </fieldset>
