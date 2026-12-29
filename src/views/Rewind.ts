@@ -1,5 +1,5 @@
 import { getSettingsAndRest } from "../lib/db/rest";
-import { rewindReady } from "../lib/db/stats";
+import { rewindEligibility } from "../lib/db/stats";
 import { listBagAnchorYears, listBagsByAnchorYear } from "../lib/db/bags";
 import { buildSpend, spendStatements } from "../lib/db/pricing";
 import { buildRewind } from "../lib/rewind";
@@ -32,9 +32,23 @@ export async function loadRewind(
 }
 
 export async function loadRewindPage(db: D1Database, userId: number, today: string, yearParam: string | null) {
-  const [config, ready] = await Promise.all([getSettingsAndRest(db, userId), rewindReady(db, userId, today)]);
+  const [config, eligibility] = await Promise.all([
+    getSettingsAndRest(db, userId),
+    rewindEligibility(db, userId, today),
+  ]);
   const { settings } = config;
-  if (!settings.rewind_enabled || !ready) return null;
+  if (!settings.rewind_enabled) {
+    return { status: "disabled", settings, rewindInNav: false } as const;
+  }
+  if (!eligibility.ready) {
+    return {
+      status: "insufficient_history",
+      settings,
+      rewindInNav: false,
+      firstRoast: eligibility.firstRoast,
+      daysRemaining: eligibility.daysRemaining,
+    } as const;
+  }
   const rewindInNav = isRewindSeason(today) && settings.rewind_dismissed !== rewindYearFor(today);
   const data = await loadRewind(
     db,
@@ -46,5 +60,5 @@ export async function loadRewindPage(db: D1Database, userId: number, today: stri
     settings.coffee_name_enabled,
     config,
   );
-  return { settings, rewindInNav, ...data };
+  return { status: "ready", settings, rewindInNav, ...data } as const;
 }

@@ -365,9 +365,15 @@ describe("query batching and index regressions", () => {
   });
 
   test("loadRewindPage checks readiness before loading bags and optional spend", async () => {
-    // No bags yet -> not ready -> returns null in 1 stage
+    // No bags yet -> insufficient_history in 1 stage
     const emptySpy = spyDb(local.db);
-    expect(await loadRewindPage(emptySpy.db, OWNER_ID, TODAY, null)).toBeNull();
+    const empty = await loadRewindPage(emptySpy.db, OWNER_ID, TODAY, null);
+    expect(empty.status).toBe("insufficient_history");
+    expect(empty.rewindInNav).toBe(false);
+    if (empty.status === "insufficient_history") {
+      expect(empty.firstRoast).toBeNull();
+      expect(empty.daysRemaining).toBeNull();
+    }
     expect(emptySpy.log.stages).toBe(1);
 
     await createBag(
@@ -392,16 +398,18 @@ describe("query batching and index regressions", () => {
       TODAY,
     );
 
-    // price_tracking on -> returns report + spend
+    // price_tracking on -> returns ready report + spend
     await updateSettings(local.db, OWNER_ID, { rewind_enabled: true, price_tracking: true });
     const onSpy = spyDb(local.db);
     const withPrices = await loadRewindPage(onSpy.db, OWNER_ID, TODAY, null);
     expect(onSpy.log.stages).toBe(2);
     expect(onSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(1);
-    expect(withPrices).not.toBeNull();
-    expect(withPrices?.report.year).toBe(2026);
-    expect(withPrices?.spend?.total).toBe(2600);
-    expect(withPrices?.rewindInNav).toBe(true);
+    expect(withPrices.status).toBe("ready");
+    if (withPrices.status === "ready") {
+      expect(withPrices.report.year).toBe(2026);
+      expect(withPrices.spend?.total).toBe(2600);
+      expect(withPrices.rewindInNav).toBe(true);
+    }
 
     // price_tracking off -> spend is null
     await updateSettings(local.db, OWNER_ID, { price_tracking: false });
@@ -409,13 +417,17 @@ describe("query batching and index regressions", () => {
     const withoutPrices = await loadRewindPage(offSpy.db, OWNER_ID, TODAY, null);
     expect(offSpy.log.stages).toBe(2);
     expect(offSpy.log.statements.some((sql) => sql.includes("FROM orders"))).toBe(false);
-    expect(withoutPrices).not.toBeNull();
-    expect(withoutPrices?.spend).toBeNull();
+    expect(withoutPrices.status).toBe("ready");
+    if (withoutPrices.status === "ready") {
+      expect(withoutPrices.spend).toBeNull();
+    }
 
-    // rewind_enabled off -> returns null
+    // rewind_enabled off -> returns disabled in 1 stage
     await updateSettings(local.db, OWNER_ID, { rewind_enabled: false });
     const disabledSpy = spyDb(local.db);
-    expect(await loadRewindPage(disabledSpy.db, OWNER_ID, TODAY, null)).toBeNull();
+    const disabled = await loadRewindPage(disabledSpy.db, OWNER_ID, TODAY, null);
+    expect(disabled.status).toBe("disabled");
+    expect(disabled.rewindInNav).toBe(false);
     expect(disabledSpy.log.stages).toBe(1);
   });
 

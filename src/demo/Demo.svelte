@@ -71,6 +71,7 @@
       const [mod] = await Promise.all([import("../components/RewindDeck.svelte"), loadStylesheet("demo-rewind-css")]);
       return mod;
     },
+    RewindUnavailable: () => import("../components/RewindUnavailable.svelte"),
     BagSettings: () => import("../components/settings/BagSettings.svelte"),
     AppSettings: () => import("../components/settings/AppSettings.svelte"),
     ListTabs: () => import("../components/settings/ListTabs.svelte"),
@@ -99,7 +100,7 @@
       case "Order": return ["OrderPage"];
       case "Add a bag": return ["AddBag"];
       case "Edit bag": return ["EditBag"];
-      case "Rewind": return ["RewindDeck"];
+      case "Rewind": return page.status === "ready" ? ["RewindDeck"] : ["RewindUnavailable"];
       case "Settings":
         if (page.list) return ["TagManager", "ListTabs"];
         if (page.prices) return ["PricesSettings"];
@@ -140,7 +141,9 @@
   function startPreload() {
     if (disposed || preloadStarted) return;
     preloadStarted = true;
-    const views = Object.values(lazy).filter((loader) => loader !== lazy.RewindDeck);
+    const views = Object.values(lazy).filter(
+      (loader) => loader !== lazy.RewindDeck && loader !== lazy.RewindUnavailable,
+    );
     cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
   }
   function attach(view: string) {
@@ -425,8 +428,14 @@
       {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} today={screenData.today} />
       {:else if page.view === "Add a bag"}{const AddBag = $derived(mods.AddBag!.default)}{const { settings: _, ...rest } = $derived(page.data)}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
         <AddBag {...rest} />
-      {:else if page.view === "Rewind"}{const RewindDeck = $derived(mods.RewindDeck!.default)}
-        <RewindDeck report={page.report} spend={page.spend} />
+      {:else if page.view === "Rewind"}
+        {#if page.status === "ready"}
+          {const RewindDeck = $derived(mods.RewindDeck!.default)}
+          <RewindDeck report={page.report} spend={page.spend} />
+        {:else}
+          {const RewindUnavailable = $derived(mods.RewindUnavailable!.default)}
+          <RewindUnavailable reason={page.status} daysRemaining={page.status === "insufficient_history" ? page.daysRemaining : null} />
+        {/if}
       {:else if page.view === "Settings"}
         {const current = $derived(settingsPage(screenData.path))}
         <div class={`page-head ${current ? "max-md:sr-only" : ""}`}><h1 class="page-title">Settings</h1></div>

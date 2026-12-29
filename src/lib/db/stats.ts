@@ -1,4 +1,4 @@
-import { hasRewindHistory } from "../rewind-dates";
+import { hasRewindHistory, rewindDaysRemaining } from "../rewind-dates";
 import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../opening";
 import { familySql } from "./family";
 import { aggregateRegions, aggregateTextValues } from "./provenance";
@@ -73,10 +73,21 @@ export function parseSettings(results: { key: string; value: string }[]): Settin
 export const rewindFirstRoastQuery = (db: D1Database, userId: number) =>
   db.prepare("SELECT MIN(roast_date) AS first FROM bags WHERE user_id = ? AND roast_date IS NOT NULL").bind(userId);
 
+/** Whether there's enough history for Rewind, along with the earliest roast date and days remaining. */
+export async function rewindEligibility(
+  db: D1Database,
+  userId: number,
+  today: string,
+): Promise<{ ready: boolean; firstRoast: string | null; daysRemaining: number | null }> {
+  const row = await rewindFirstRoastQuery(db, userId).first<{ first: string | null }>();
+  const firstRoast = row?.first ?? null;
+  const daysRemaining = rewindDaysRemaining(firstRoast, today);
+  return { ready: daysRemaining === 0, firstRoast, daysRemaining };
+}
+
 /** Whether there's enough history for Rewind: the earliest roast date is more than a month ago. */
 export async function rewindReady(db: D1Database, userId: number, today: string): Promise<boolean> {
-  const row = await rewindFirstRoastQuery(db, userId).first<{ first: string | null }>();
-  return hasRewindHistory(row?.first ?? null, today);
+  return (await rewindEligibility(db, userId, today)).ready;
 }
 
 /** Rewind is enabled and there is roast history. Loaded bags skip the query. Season is the caller's call. */
