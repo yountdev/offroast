@@ -1,5 +1,5 @@
 import type { Bag } from "../../lib/db/bags";
-import type { Options } from "../../lib/db/options";
+import type { PickerOptions } from "../../lib/db/options";
 import { FAMILY_TONE } from "../../lib/ui";
 import { noteFamily } from "../../shared/note-families";
 import type { RoastLevel } from "../../shared/rest-window";
@@ -56,7 +56,7 @@ export interface InitialOrder {
   item_cents: number | null;
 }
 
-export function pickerLists(options: Options): PickerLists {
+export function pickerLists(options: PickerOptions): PickerLists {
   const plain = (list: { name: string }[]) => list.map(({ name }) => ({ name }));
   const tags = (kind: string) =>
     options.tags
