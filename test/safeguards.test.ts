@@ -20,7 +20,21 @@ it("pins every action to a full commit hash", async () => {
 
 it("requires verification, every Vitest project, e2e and coverage before the check passes", async () => {
   const { jobs } = parse(await readFile(".github/workflows/ci.yml", "utf8"));
-  expect(jobs.test.strategy.matrix.project).toEqual(["server", "ui", "astro"]);
+  const entries: Array<{ project: string; shard?: number; shard_total?: number }> = jobs.test.strategy.matrix.include;
+  expect(Array.isArray(entries)).toBe(true);
+  expect(jobs.test.strategy["fail-fast"]).toBe(false);
+  expect(new Set(entries.map((entry) => entry.project))).toEqual(new Set(["server", "ui", "astro"]));
+  const serverEntries = entries.filter((entry) => entry.project === "server");
+  const shardTotal = serverEntries[0]?.shard_total;
+  expect(Number.isInteger(shardTotal) && (shardTotal as number) > 1).toBe(true);
+  expect(serverEntries.every((entry) => entry.shard_total === shardTotal)).toBe(true);
+  expect(serverEntries.map((entry) => entry.shard).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(
+    Array.from({ length: shardTotal as number }, (_, i) => i + 1),
+  );
+  for (const entry of entries.filter((e) => e.project !== "server")) {
+    expect(entry.shard).toBeUndefined();
+    expect(entry.shard_total).toBeUndefined();
+  }
   expect(jobs.coverage.needs).toEqual(["test"]);
   expect(jobs.check.needs).toEqual(["verify", "test", "e2e", "coverage"]);
   expect(jobs.check.if).toBe("always()");
