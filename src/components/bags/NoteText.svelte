@@ -6,7 +6,7 @@
 </script>
 
 <!-- Spaces and line breaks show as typed, so these stay on one line. A note must never go through {@html}. -->
-{#snippet inline(parts: Inline[])}{#each parts as part}{#if typeof part === "string"}{part}{:else if part.type === "strong"}<strong>{@render inline(part.children)}</strong>{:else if part.type === "em"}<em>{@render inline(part.children)}</em>{:else}<a href={part.href} target="_blank" rel="noopener noreferrer nofollow">{@render inline(part.children)}</a>{/if}{/each}{/snippet}
+{#snippet inline(parts: Inline[])}{#each parts as part}{#if typeof part === "string"}{part}{:else if part.type === "link"}<a href={part.href} target="_blank" rel="noopener noreferrer nofollow">{@render inline(part.children)}</a>{:else if part.type === "strong"}<strong>{@render inline(part.children)}</strong>{:else}<em>{@render inline(part.children)}</em>{/if}{/each}{/snippet}
 
 {#snippet show(blocks: Block[])}
   {#each blocks as block}

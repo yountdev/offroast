@@ -12,6 +12,9 @@
   import LiveStatus from "../LiveStatus.svelte";
   import DemoBagPreviewList from "./DemoBagPreviewList.svelte";
 
+  // Without this the component accepts no attributes at all, not even client:idle or client:load.
+  let {}: Record<string, unknown> = $props();
+
   let found = $state.raw<AddedBags | null>(null);
   let progress = $state("");
   let error = $state("");

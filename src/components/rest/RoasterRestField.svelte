@@ -31,7 +31,7 @@
   const errorId = $derived(`rest-error-${id}`);
   const hasError = $derived(status === "invalid" || status === "failed");
   const dirty = $derived(status === "saving" || value.trim() !== saved);
-  const fieldStatus = $derived<"idle" | "saving" | "saved" | "error">(hasError ? "error" : status);
+  const fieldStatus = $derived<"idle" | "saving" | "saved" | "error">(status === "invalid" || status === "failed" ? "error" : status);
   const published = $derived(findRoaster(name));
 
   function usePublished(days: number) {

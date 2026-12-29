@@ -36,7 +36,7 @@ With `RP_ID=localhost`, sign-in links print to the console instead of being emai
 | --- | --- |
 | `npm run dev` | Applies pending migrations to the local database, then starts the Astro dev server with `cf dev` |
 | `npm run preview` | Builds with `cf build`, then runs the built Worker locally |
-| `npm run check` | Generates the binding types from `cloudflare.config.ts`, then runs `astro check` and TypeScript |
+| `npm run check` | Generates the binding types from `cloudflare.config.ts`, then syncs Astro and type-checks `.ts`, `.astro` and `.svelte` files with `tsc` |
 | `npm test` | Vitest suite |
 | `npm run changelog:draft` | Lists commits since the latest changelog entry |
 

@@ -1,5 +1,9 @@
 {
   "extends": "astro/tsconfigs/strict",
+  "contentMappers": [
+    { "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] },
+    { "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"], "include": ["src/**/*", "test/**/*"] }
+  ],
   "include": [".astro/types.d.ts", ".cloudflare/types/index.d.ts", "**/*"],
   "exclude": ["dist"]
 }
