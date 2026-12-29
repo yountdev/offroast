@@ -118,7 +118,7 @@
             href={route(`/settings/prices?seller=${encodeURIComponent(s.name)}`)}
             class={linkRow}
           >
-            <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{s.name}</span>
+            <span class="wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{s.name}</span>
             <span class="inline-flex items-center gap-1 text-label text-muted">
               <span>{whole(s.cents)}</span>
               <span
@@ -129,7 +129,7 @@
             </span>
             <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
           </a>{:else}<div class={`${row} px-1.5`}>
-            <span class="break-words">{s.name}</span>
+            <span class="wrap-break-word">{s.name}</span>
             <span class="text-label text-muted">{whole(s.cents)}</span>
             <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
           </div>{/if}{/each}
@@ -143,7 +143,7 @@
             class={linkRow}
             title={plural(r.bags, "bag")}
           >
-            <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{r.name}</span>
+            <span class="wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{r.name}</span>
             <span class="inline-flex items-center gap-1 text-label text-muted">
               <span>{formatMoney(r.per100)}</span>
               <span
@@ -154,7 +154,7 @@
             </span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </a>{:else}<div class={`${row} px-1.5`} title={plural(r.bags, "bag")}>
-            <span class="break-words">{r.name}</span>
+            <span class="wrap-break-word">{r.name}</span>
             <span class="text-label text-muted">{formatMoney(r.per100)}</span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </div>{/if}{/each}

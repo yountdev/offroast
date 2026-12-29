@@ -68,10 +68,10 @@
   <i class="size-[0.7rem] rounded-[3px] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]" style={`background: ${s.color}`}></i>
   <span
     class={s.showsBars
-      ? "break-words underline decoration-line decoration-1 underline-offset-[0.2em]"
+      ? "wrap-break-word underline decoration-line decoration-1 underline-offset-[0.2em]"
       : s.href
-        ? "break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-data-on:underline group-focus-visible:underline"
-        : "break-words"}>{s.label}</span
+        ? "wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-data-on:underline group-focus-visible:underline"
+        : "wrap-break-word"}>{s.label}</span
   >
   <span class="pl-4 text-right tabular-nums">{s.count}</span>
   {#if hasLinks}<span class="inline-flex min-w-[2.4rem] items-center justify-end gap-1 text-right text-label tabular-nums text-muted">

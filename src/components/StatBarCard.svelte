@@ -59,7 +59,7 @@
       href={item.href}
       class="group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] rounded-md px-1.5 py-[0.3rem] text-ui text-ink no-underline transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11 pointer-coarse:content-center"
     >
-      <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{label(item)}</span>
+      <span class="wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{label(item)}</span>
       <span class="inline-flex items-center gap-1 text-label tabular-nums text-muted">
         <span>{item.bags}</span>
         <span
@@ -73,7 +73,7 @@
         style={`width: ${(item.bags / max) * 100}%; background: color-mix(in srgb, var(--color-muted) 65%, var(--color-line))`}
       ></span>
     </a>{:else}<div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-[3px] px-1.5 py-[0.3rem] text-ui text-ink">
-      <span class="break-words">{label(item)}</span>
+      <span class="wrap-break-word">{label(item)}</span>
       <span class="text-label tabular-nums text-muted">{item.bags}</span>
       <span
         class="col-span-2 h-1.5 min-w-[4px] rounded-r-[3px]"
