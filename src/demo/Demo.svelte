@@ -29,6 +29,7 @@
   import { focusElement } from "../lib/focus";
   import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
+  import LiveStatus from "../components/LiveStatus.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
@@ -255,7 +256,10 @@
       console.error(e);
       dispose();
       dispose = () => {};
-      previewing = false;
+      if (previewing) {
+        previewing = false;
+        await tick();
+      }
       error = "Couldn’t open the demo. Try refreshing the page. If it keeps happening, check that browser storage is enabled.";
     }
   }
@@ -316,12 +320,15 @@
         await render();
         if (screenData && !error) startPreload();
       })
-      .catch((e) => {
+      .catch(async (e) => {
         console.error(e);
         if (disposed) return;
         dispose();
         dispose = () => {};
-        previewing = false;
+        if (previewing) {
+          previewing = false;
+          await tick();
+        }
         error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
@@ -349,6 +356,7 @@
   });
   async function restart() {
     if (!confirm("Reset the demo? This clears your changes and photos in this browser.")) return;
+    error = "";
     try {
       if (store) await store.restart();
       else await reset();
@@ -357,11 +365,12 @@
       for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
       history.replaceState(null, "", "/demo");
       if (!store) location.reload();
-      else {
-        error = "";
-        await render(true);
-      }
+      else await render(true);
     } catch {
+      if (previewing) {
+        previewing = false;
+        await tick();
+      }
       error = "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.";
     }
   }
@@ -369,12 +378,19 @@
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
-  {#if error}
-    <div role="alert" class="my-6 max-w-md space-y-3">
-      <p class="m-0 text-body text-ink">{error}</p>
+  <div class={error ? "my-6 max-w-md space-y-3" : undefined}>
+    <LiveStatus
+      message={error}
+      politeness="alert"
+      visibility={error ? "visible" : "sr-only"}
+      class={error ? "block m-0 text-body text-ink" : ""}
+    />
+    {#if error}
       <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
-    </div>
-  {:else if screenData}
+    {/if}
+  </div>
+  {#if !error}
+    {#if screenData}
     {#key screenData.page.view === "History" ? "History" : screenData.page}
       {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
@@ -414,6 +430,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
+  {/if}
 </main>
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
 {#if !hideTabBar}<TabBar path={navPath} />{/if}
