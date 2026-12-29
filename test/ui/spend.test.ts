@@ -1,7 +1,9 @@
-import { cleanup, render, screen, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import Spend from "../../src/components/pricing/Spend.svelte";
 import type { SpendView } from "../../src/lib/db/pricing";
+import { initChart } from "../../src/scripts/chart";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -200,5 +202,107 @@ describe("Spend.svelte", () => {
       "2023",
       "2022",
     ]);
+  });
+
+  it("shows only the first peak dollar label and single-letter month initials on mobile while keeping full desktop and sr-only labels", () => {
+    const spend = makeSpend({
+      orders: 6,
+      pricedBags: 6,
+      total: 109400,
+      per100: 1416,
+      months: makeMonths({
+        0: 10300,
+        4: 41200,
+        7: 27400,
+        10: 41200, // tied with May for maxMonth
+      }),
+    });
+
+    render(Spend, { props: { spend } });
+
+    const monthlyList = screen.getByRole("list", { name: "Spend per month" });
+    const items = within(monthlyList).getAllByRole("listitem");
+    expect(items).toHaveLength(12);
+
+    const mobileVisibleValues: string[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      const label = MONTHS[i]!;
+      const valueSpan = item.children[0] as HTMLElement;
+      const monthSpan = item.children[2] as HTMLElement;
+
+      if (!valueSpan.classList.contains("max-sm:hidden")) {
+        mobileVisibleValues.push(valueSpan.textContent?.trim() ?? "");
+        expect(valueSpan.classList.contains("whitespace-nowrap")).toBe(true);
+      }
+
+      // Preserves sr-only full month + exact dollar text
+      const srOnly = monthSpan.querySelector(".sr-only");
+      expect(srOnly?.textContent).toBe(`${label}: ${item.getAttribute("data-tip")?.split(": ")[1]}`);
+
+      // Single-letter mobile label (sm:hidden) + 3-letter desktop label (max-sm:hidden)
+      const mobileLabel = monthSpan.querySelector(".sm\\:hidden");
+      const desktopLabel = monthSpan.querySelector(".max-sm\\:hidden");
+      expect(mobileLabel?.textContent).toBe(label.slice(0, 1));
+      expect(desktopLabel?.textContent).toBe(label);
+    }
+
+    // Only the first tied peak (May, index 4) remains visible on mobile; Nov (index 10) is hidden on mobile.
+    expect(mobileVisibleValues).toEqual(["$412"]);
+    expect(items[4]!.children[0]!.classList.contains("max-sm:hidden")).toBe(false);
+    expect(items[10]!.children[0]!.classList.contains("max-sm:hidden")).toBe(true);
+  });
+
+  it("wires data-chart tap, click, and keyboard focus readout for both active and zero-spend months", async () => {
+    const spend = makeSpend({
+      orders: 4,
+      pricedBags: 4,
+      total: 88900,
+      per100: 1416,
+      months: makeMonths({
+        0: 10300,
+        7: 27400,
+        10: 41200,
+      }),
+    });
+
+    const { container } = render(Spend, { props: { spend } });
+    const stop = initChart();
+
+    try {
+      const chart = container.querySelector("[data-chart]")!;
+      expect(chart).toBeTruthy();
+      const rows = chart.querySelector("[data-rows]")!;
+      expect(rows.tagName).toBe("OL");
+      const status = within(chart as HTMLElement).getByRole("status");
+      expect(status.hasAttribute("data-tip-out")).toBe(true);
+      expect(status.textContent).toBe("");
+
+      const items = within(rows as HTMLElement).getAllByRole("listitem");
+      expect(items[7]!.getAttribute("tabindex")).toBe("0");
+      expect(items[7]!.getAttribute("data-tip")).toBe("Aug: $274.00");
+      expect(items[1]!.getAttribute("data-tip")).toBe("Feb: $0.00");
+
+      // Zero-spend month retains 1px hairline bar
+      const febBar = items[1]!.children[1] as HTMLElement;
+      expect(febBar.style.minHeight).toBe("1px");
+
+      // Tap / click selects August and updates readout
+      await fireEvent.click(items[7]!);
+      expect(items[7]!.hasAttribute("data-on")).toBe(true);
+      expect(status.textContent).toBe("Aug: $274.00");
+
+      // Keyboard focus on a zero-spend month announces $0.00 and moves active marker
+      const user = userEvent.setup();
+      items[0]!.focus();
+      expect(status.textContent).toBe("Jan: $103.00");
+      await user.tab();
+      expect(document.activeElement).toBe(items[1]);
+      expect(items[1]!.hasAttribute("data-on")).toBe(true);
+      expect(items[7]!.hasAttribute("data-on")).toBe(false);
+      expect(status.textContent).toBe("Feb: $0.00");
+    } finally {
+      stop();
+    }
   });
 });
