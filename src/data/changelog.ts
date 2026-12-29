@@ -23,6 +23,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-29",
+    date: "2026-12-29",
+    title: "Your time zone follows your device",
+    highlights: [
+      {
+        lead: "No time zone to set",
+        body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
+      },
+    ],
+  },
+  {
     id: "2026-12-28",
     date: "2026-12-28",
     title: "Spending by year and quicker undo",

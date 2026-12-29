@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import Profile from "../../src/components/account/Profile.svelte";
 import OrderPage from "../../src/components/pricing/OrderPage.svelte";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 import RestWindowSettings from "../../src/components/rest/RestWindowSettings.svelte";
@@ -79,53 +78,6 @@ describe("SettingToggles independent save feedback", () => {
     expect(agtronStatus.textContent).toBe("");
     expect(roastCheck.classList.contains("opacity-0")).toBe(true);
     expect(agtronCheck.classList.contains("opacity-0")).toBe(true);
-  });
-});
-
-describe("Profile time zone control and inline save confirmation", () => {
-  it("uses default field height and confirms saves with inline FieldStatus without toasts", async () => {
-    vi.useFakeTimers();
-    const pending = Promise.withResolvers<{ error?: { message: string } }>();
-    const setTimeZone = vi.fn().mockReturnValueOnce(pending.promise);
-    actions.account = { setTimeZone };
-
-    render(Profile, { email: "test@example.com", timeZone: "UTC" });
-
-    const select = screen.getByLabelText(/Time zone/) as unknown as HTMLSelectElement;
-    expect(select.classList.contains("field")).toBe(true);
-    expect(select.classList.contains("field-small")).toBe(false);
-
-    const control = select.closest(".settings-row-control")!;
-    const status = control.querySelector('[role="status"]')!;
-    const check = control.querySelector('[aria-hidden="true"]')!;
-
-    await fireEvent.change(select, { target: { value: "America/Los_Angeles" } });
-    expect(status.textContent).toBe("Saving…");
-    expect(select.disabled).toBe(true);
-
-    pending.resolve({});
-    await waitFor(() => {
-      expect(status.textContent).toBe("Saved");
-    });
-    expect(select.disabled).toBe(false);
-    expect(check.classList.contains("opacity-100")).toBe(true);
-    expect(document.querySelector(".offroast-toast")).toBeNull();
-
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(status.textContent).toBe("");
-    expect(check.classList.contains("opacity-0")).toBe(true);
-  });
-
-  it("reverts the time zone and shows an inline error alert on failure", async () => {
-    actions.account = { setTimeZone: vi.fn().mockResolvedValue({ error: { message: "Invalid zone." } }) };
-    render(Profile, { email: "test@example.com", timeZone: "UTC" });
-
-    const select = screen.getByLabelText(/Time zone/) as unknown as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "America/Los_Angeles" } });
-
-    const alert = await screen.findByText("Invalid zone.", { selector: '#time-zone-error[role="alert"]' });
-    expect(alert.textContent).toBe("Invalid zone.");
-    expect(select.value).toBe("UTC");
   });
 });
 
@@ -288,11 +240,7 @@ describe("Settings row grid vs stacked layout classes", () => {
     expect(decafRow.classList.contains("settings-row-wrap")).toBe(false);
   });
 
-  it("keeps .settings-row-wrap on wide-control rows like Profile time zone and PricesSettings subscriptions", () => {
-    const { container: profileContainer } = render(Profile, { email: "test@example.com", timeZone: "UTC" });
-    const tzRow = profileContainer.querySelector("label[for='time-zone']")!.closest(".settings-row")!;
-    expect(tzRow.classList.contains("settings-row-wrap")).toBe(true);
-
+  it("keeps .settings-row-wrap on wide-control rows like PricesSettings subscriptions", () => {
     render(PricesSettings, {
       props: {
         subscriptions: [
