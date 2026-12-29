@@ -6,8 +6,6 @@ struct MainTabView: View {
 
     @SceneStorage("tab") private var selection = AppTab.queue
     @AppStorage(Typeface.storageKey) private var typeface = Typeface.brand
-    /// UIKit styles only new navigation bars, so a font change rebuilds the stacks.
-    @State private var barStyle = Typeface.current
     @State private var historyQuery = ""
     /// Held here so choosing a font doesn't drop you out of Appearance.
     @State private var settingsPath: [SettingsRoute] = []
@@ -37,10 +35,9 @@ struct MainTabView: View {
                 NavigationStack(path: $settingsPath) { SettingsView() }
             }
         }
-        .id(barStyle)
         .onChange(of: typeface) { _, face in
             face.styleSystemControls()
-            barStyle = face
+            UIApplication.shared.reapplyAppearance()
         }
     }
 }

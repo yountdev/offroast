@@ -134,3 +134,18 @@ extension View {
         modifier(TypefaceFont(style: style, weight: weight, monospacedDigits: monospacedDigits))
     }
 }
+
+extension UIApplication {
+    /// Appearance proxies reach only views added afterwards, so take every window's views out and put them back.
+    /// Unlike rebuilding them, this keeps each screen where it was.
+    func reapplyAppearance() {
+        for case let scene as UIWindowScene in connectedScenes {
+            for window in scene.windows {
+                for view in window.subviews {
+                    view.removeFromSuperview()
+                    window.addSubview(view)
+                }
+            }
+        }
+    }
+}
