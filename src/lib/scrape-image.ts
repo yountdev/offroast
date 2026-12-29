@@ -1,7 +1,8 @@
-import { errorFields, log } from "./log";
 import { readCapped } from "./body";
+import { DbError } from "./db/errors";
+import { beforeBagWriteStatements, checkBeforeWrite, LIMITS, type WritePreflightResult } from "./limits";
+import { errorFields, log } from "./log";
 import { stripPhotoMetadata } from "./photo-metadata";
-import { LIMITS } from "./limits";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PAGE_BYTES = 3 * 1024 * 1024;
@@ -343,6 +344,84 @@ export async function storeBagImageBytes(
     else await cleanup;
   }
   return { ok: true, key };
+}
+
+export type UploadBagImageBody =
+  | { ok: true; bytes: ArrayBuffer; contentType: string }
+  | { ok: false; kind: "bad_request" | "payload_too_large"; reason: string };
+
+export type UploadBagImageResult =
+  | { ok: true; key: string }
+  | { ok: false; kind: "not_found" }
+  | { ok: false; kind: "service_unavailable"; status: 503; code: "SERVICE_UNAVAILABLE"; reason: string }
+  | { ok: false; kind: "too_many_requests"; status: 429; code: "TOO_MANY_REQUESTS"; reason: string }
+  | { ok: false; kind: "payload_too_large"; status: 413; code: "PAYLOAD_TOO_LARGE"; reason: string }
+  | { ok: false; kind: "unsupported_media_type"; status: 415; code: "UNSUPPORTED_MEDIA_TYPE"; reason: string }
+  | { ok: false; kind: "bad_request"; status: 400; code: "BAD_REQUEST"; reason: string };
+
+export async function uploadBagImage(
+  bucket: R2Bucket,
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  readBody: () => Promise<UploadBagImageBody>,
+  defer?: (work: Promise<unknown>) => void,
+): Promise<UploadBagImageResult> {
+  const [bagResult, modeResult, usesResult, usedResult] = await db.batch([
+    db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId),
+    ...beforeBagWriteStatements(db, userId, bagId),
+    imageBytesUsedQuery(db, userId, bagId),
+  ]);
+
+  const row = bagResult.results[0] as { image_key: string | null } | undefined;
+  if (!row) return { ok: false, kind: "not_found" };
+
+  try {
+    checkBeforeWrite(modeResult as WritePreflightResult, usesResult as WritePreflightResult);
+  } catch (err) {
+    if (err instanceof DbError) {
+      return err.code === "SERVICE_UNAVAILABLE"
+        ? { ok: false, kind: "service_unavailable", status: 503, code: "SERVICE_UNAVAILABLE", reason: err.message }
+        : { ok: false, kind: "too_many_requests", status: 429, code: "TOO_MANY_REQUESTS", reason: err.message };
+    }
+    throw err;
+  }
+
+  const body = await readBody();
+  if (!body.ok) {
+    return body.kind === "payload_too_large"
+      ? { ok: false, kind: "payload_too_large", status: 413, code: "PAYLOAD_TOO_LARGE", reason: body.reason }
+      : { ok: false, kind: "bad_request", status: 400, code: "BAD_REQUEST", reason: body.reason };
+  }
+
+  const usedBytes = Number((usedResult.results[0] as { n: number } | undefined)?.n ?? 0);
+  const res = await storeBagImageBytes(
+    bucket,
+    db,
+    userId,
+    bagId,
+    body.bytes,
+    body.contentType,
+    row.image_key,
+    undefined,
+    { usedBytes, defer },
+  );
+  if (!res.ok) {
+    if (res.kind === "storage_unavailable") {
+      return { ok: false, kind: "service_unavailable", status: 503, code: "SERVICE_UNAVAILABLE", reason: res.reason };
+    }
+    if (res.kind === "unsupported_media_type") {
+      return {
+        ok: false,
+        kind: "unsupported_media_type",
+        status: 415,
+        code: "UNSUPPORTED_MEDIA_TYPE",
+        reason: res.reason,
+      };
+    }
+    return { ok: false, kind: "bad_request", status: 400, code: "BAD_REQUEST", reason: res.reason };
+  }
+  return { ok: true, key: res.key };
 }
 
 async function tryShopifyJsonImages(pageUrl: URL): Promise<string[]> {
