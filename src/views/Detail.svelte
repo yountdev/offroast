@@ -124,7 +124,7 @@
               </button>
             </figure>
             <dialog bind:this={viewer} aria-label={title} class="m-auto max-h-[94dvh] max-w-[94vw] rounded-md bg-transparent backdrop:bg-black/70">
-              <button type="button" aria-label="Close photo" class="block cursor-zoom-out" onclick={() => viewer.close()}>
+              <button type="button" aria-label="Close photo" class="block cursor-zoom-out rounded-md" onclick={() => viewer.close()}>
                 <img src={imgSrc} alt={title} loading="lazy" decoding="async" class="max-h-[94dvh] max-w-[94vw] rounded-md" />
               </button>
             </dialog>
@@ -280,6 +280,23 @@
     padding: 4px;
     cursor: zoom-in;
     outline-offset: -3px;
+  }
+  dialog button {
+    position: relative;
+    outline-offset: -3px;
+  }
+  dialog button:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid var(--color-surface);
+    border-radius: calc(var(--radius-md, 0.375rem) - 3px);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    dialog button:focus-visible::after {
+      display: none;
+    }
   }
   .bag-photo {
     width: auto;
