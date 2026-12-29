@@ -102,8 +102,12 @@ test.describe("undo toast duration, route dismissal, and form clearance", () => 
     await expect(frozenTab).toHaveAttribute("aria-current", "page");
     const firstMenu = page.locator("[data-bag-menu-button]").first();
     await expect(firstMenu).toBeVisible();
-    await firstMenu.click();
-    await page.getByRole("menuitem", { name: "Thaw" }).click();
+    // Any scroll closes a bag menu, and the scroll that brings the button into view can be reported
+    // after the click has opened it. The second try has nothing left to scroll.
+    await expect(async () => {
+      await firstMenu.click();
+      await page.getByRole("menuitem", { name: "Thaw" }).click({ timeout: 1000 });
+    }).toPass();
 
     const toast = page.locator("[data-toast]");
     await expect(toast).toBeVisible();
