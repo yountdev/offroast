@@ -172,6 +172,7 @@ describe("api v1 accounts", () => {
   const tokens = () => d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first("n");
   afterEach(async () => {
     vi.restoreAllMocks();
+    env.TURNSTILE_SECRET_KEY = undefined;
     await d1.db.batch(
       ["DELETE FROM settings WHERE user_id = 0", "DELETE FROM invites", "DELETE FROM users WHERE id > 1"].map((sql) =>
         d1.db.prepare(sql),
@@ -194,7 +195,9 @@ describe("api v1 accounts", () => {
 
   it("doesn't create one unless the app says it showed the sign-up screen", async () => {
     await open("open");
-    expect((await ask({ email: "someone@else.com" })).status).toBe(200);
+    for (const extra of [{}, { signup: false }]) {
+      expect((await ask({ email: "someone@else.com", ...extra })).status).toBe(200);
+    }
     await settle();
     expect(await tokens()).toBe(0);
   });
@@ -238,7 +241,35 @@ describe("api v1 accounts", () => {
     }
     expect(check).toHaveBeenCalledTimes(2);
     expect(deferred).toHaveLength(0);
-    env.TURNSTILE_SECRET_KEY = undefined;
+  });
+
+  it("lets a sign-up through with a token from this site's form", async () => {
+    await open("open");
+    env.TURNSTILE_SECRET_KEY = "secret";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ success: true, action: "sign-in", hostname: "offroast.example" }),
+    );
+    expect(await signUp({ email: "new@else.com", signup: true, turnstile_token: "good" })).not.toBeNull();
+  });
+
+  it("refuses sign-ups while they're paused, and says so", async () => {
+    await open("open");
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    await d1.db
+      .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+      .bind(JSON.stringify({ quota: 1000, sent: 750, resets_at: later }))
+      .run();
+    expect((await ask({ email: "new@else.com", signup: true })).status).toBe(503);
+    expect(deferred).toHaveLength(0);
+    expect(await (await api("/auth/signup", { auth: null })).json()).toMatchObject({ paused: true });
+  });
+
+  it("answers nothing about sign-up until an app is set up", async () => {
+    const { APPLE_APP_IDS } = env;
+    env.APPLE_APP_IDS = undefined;
+    const res = await api("/auth/signup", { auth: null });
+    env.APPLE_APP_IDS = APPLE_APP_IDS;
+    expect(res.status).toBe(404);
   });
 
   it("tells an app how to show sign-up", async () => {
