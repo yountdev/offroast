@@ -683,13 +683,17 @@ describe("RewindUnavailable", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByRole("link", { name: "Open Settings" }).getAttribute("href")).toBe("/settings/app#rewind");
     expect(screen.getByRole("link", { name: "Back to Stats" }).getAttribute("href")).toBe("/stats");
-    expect(screen.getByRole("link", { name: "How Rewind works" }).getAttribute("href")).toBe("/help/rewind");
+    const helpLink = screen.getByRole("link", { name: "How Rewind works" });
+    expect(helpLink.getAttribute("href")).toBe("/help/rewind");
+    expect(helpLink.classList.contains("inline-flex")).toBe(true);
+    expect(helpLink.classList.contains("items-center")).toBe(true);
+    expect(helpLink.classList.contains("pointer-coarse:min-h-11")).toBe(true);
   });
 
   it("renders the insufficient history state with remaining days and progress bar", () => {
     const { container } = render(RewindUnavailable, { props: { reason: "insufficient_history", daysRemaining: 12 } });
 
-    expect(screen.getByRole("heading", { level: 2, name: "Rewind unlocks after 30 days of roasts" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Rewind unlocks after 30 full days of roasts" })).toBeTruthy();
     expect(screen.getByText(/12 days to go based on your oldest logged roast/)).toBeTruthy();
     const progress = screen.getByRole("progressbar", { name: "19 of 31 days" });
     expect(progress.getAttribute("aria-valuenow")).toBe("19");
@@ -697,7 +701,11 @@ describe("RewindUnavailable", () => {
     expect(container.textContent).toContain("19 of 31 days, 12 days to go");
     expect(screen.getByRole("link", { name: "Add a bag" }).getAttribute("href")).toBe("/add");
     expect(screen.getByRole("link", { name: "Back to Stats" }).getAttribute("href")).toBe("/stats");
-    expect(screen.getByRole("link", { name: "How Rewind works" }).getAttribute("href")).toBe("/help/rewind");
+    const helpLink = screen.getByRole("link", { name: "How Rewind works" });
+    expect(helpLink.getAttribute("href")).toBe("/help/rewind");
+    expect(helpLink.classList.contains("inline-flex")).toBe(true);
+    expect(helpLink.classList.contains("items-center")).toBe(true);
+    expect(helpLink.classList.contains("pointer-coarse:min-h-11")).toBe(true);
   });
 
   it("uses singular day wording when 1 day remains", () => {

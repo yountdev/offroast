@@ -40,7 +40,7 @@
       <a class="btn" href={route("/settings/app#rewind")}>Open Settings</a>
       <a class="btn btn-quiet" href={route("/stats")}>Back to Stats</a>
       <a
-        class="text-ui text-muted underline underline-offset-4 transition-colors duration-100 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none sm:ml-0.5"
+        class="inline-flex items-center pointer-coarse:min-h-11 text-ui text-muted underline underline-offset-4 transition-colors duration-100 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none sm:ml-0.5"
         href="/help/rewind"
       >
         How Rewind works
@@ -48,7 +48,7 @@
     </div>
   {:else}
     <h2 id="rewind-unavailable-heading" class="rewind-heading m-0 text-ink">
-      Rewind unlocks after {REWIND_MIN_DAYS} days of roasts
+      Rewind unlocks after {REWIND_MIN_DAYS} full days of roasts
     </h2>
     {#if clampedRemaining !== null && elapsedDays !== null}
       <p class="mt-3 mb-7 text-body text-pretty text-muted">
@@ -78,7 +78,7 @@
       <a class="btn" href={route("/add")}>Add a bag</a>
       <a class="btn btn-quiet" href={route("/stats")}>Back to Stats</a>
       <a
-        class="text-ui text-muted underline underline-offset-4 transition-colors duration-100 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none sm:ml-0.5"
+        class="inline-flex items-center pointer-coarse:min-h-11 text-ui text-muted underline underline-offset-4 transition-colors duration-100 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none sm:ml-0.5"
         href="/help/rewind"
       >
         How Rewind works

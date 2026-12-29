@@ -155,7 +155,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     const lockedRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
     expect(lockedRes.status).toBe(200);
     const lockedHtml = await lockedRes.text();
-    expect(lockedHtml).toContain("Rewind unlocks after 30 days of roasts");
+    expect(lockedHtml).toContain("Rewind unlocks after 30 full days of roasts");
     expect(lockedHtml).toContain("Add a bag with a roast date to start the clock");
     expect(log.stages).toHaveLength(2);
     expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);

@@ -139,7 +139,9 @@
   function startPreload() {
     if (disposed || preloadStarted) return;
     preloadStarted = true;
-    const views = Object.values(lazy).filter((loader) => loader !== lazy.RewindDeck);
+    const views = Object.values(lazy).filter(
+      (loader) => loader !== lazy.RewindDeck && loader !== lazy.RewindUnavailable,
+    );
     cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
   }
   function attach(view: string) {
