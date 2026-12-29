@@ -176,23 +176,87 @@ const restSection = z.object({
   decaf: restSettingsUpdate.shape.decaf.optional(),
 });
 
-export const backupSchema = z.object({
-  format: z.literal("offroast"),
-  version: z.literal(1),
-  exported_at: z.string().max(64).optional(),
-  settings: settingsUpdate.optional(),
-  rest: restSection.optional(),
-  roasters: z.array(roasterRow).max(5_000).optional(),
-  origins: z.array(originRow).max(5_000).optional(),
-  tags: z.array(tagRow).max(10_000).optional(),
-  bags: z.array(bagRow).max(10_000).optional(),
-  bag_tags: z.array(bagTagRow).max(100_000).optional(),
-  freezes: z.array(freezeRow).max(20_000).optional(),
-  bag_notes: z.array(bagNoteRow).max(20_000).optional(),
-  sellers: z.array(sellerRow).max(5_000).optional(),
-  subscriptions: z.array(subscriptionRow).max(2_000).optional(),
-  orders: z.array(orderRow).max(10_000).optional(),
-});
+export const backupSchema = z
+  .object({
+    format: z.literal("offroast"),
+    version: z.literal(1),
+    exported_at: z.string().max(64).optional(),
+    settings: settingsUpdate.optional(),
+    rest: restSection.optional(),
+    roasters: z.array(roasterRow).max(5_000).optional(),
+    origins: z.array(originRow).max(5_000).optional(),
+    tags: z.array(tagRow).max(10_000).optional(),
+    bags: z.array(bagRow).max(10_000).optional(),
+    bag_tags: z.array(bagTagRow).max(100_000).optional(),
+    freezes: z.array(freezeRow).max(20_000).optional(),
+    bag_notes: z.array(bagNoteRow).max(20_000).optional(),
+    sellers: z.array(sellerRow).max(5_000).optional(),
+    subscriptions: z.array(subscriptionRow).max(2_000).optional(),
+    orders: z.array(orderRow).max(10_000).optional(),
+  })
+  .superRefine((data, ctx) => {
+    for (const key of ["roasters", "origins", "tags", "bags", "sellers", "subscriptions", "orders"] as const) {
+      const rows = data[key];
+      if (!rows) continue;
+      const seen = new Set<number>();
+      for (let i = 0; i < rows.length; i++) {
+        if (seen.has(rows[i].id)) {
+          ctx.addIssue({ code: "custom", path: [key, i, "id"], message: "Duplicate id." });
+          return;
+        }
+        seen.add(rows[i].id);
+      }
+    }
+
+    if (!data.bags) return;
+    const openByBag = new Map<number, { index: number; mode: "bag" | "doses" }[]>();
+    for (let i = 0; i < (data.freezes?.length ?? 0); i++) {
+      const freeze = data.freezes![i];
+      if (freeze.ended_on !== null) continue;
+      const list = openByBag.get(freeze.bag_id) ?? [];
+      list.push({ index: i, mode: freeze.mode });
+      openByBag.set(freeze.bag_id, list);
+    }
+
+    for (let i = 0; i < data.bags.length; i++) {
+      const bag = data.bags[i];
+      const open = openByBag.get(bag.id) ?? [];
+      if (open.length > 1) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["freezes", open[1].index],
+          message: "A bag can have at most one open freeze.",
+        });
+        return;
+      }
+      if (bag.state === "frozen") {
+        if (open.length !== 1 || open[0].mode !== "bag") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["bags", i, "state"],
+            message: "A frozen bag needs an open bag freeze.",
+          });
+          return;
+        }
+      } else if (bag.state === "open") {
+        if (open.length === 1 && open[0].mode !== "doses") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["freezes", open[0].index],
+            message: "An open bag can only have an open dose freeze.",
+          });
+          return;
+        }
+      } else if (open.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["freezes", open[0].index],
+          message: "A sealed or finished bag cannot have an open freeze.",
+        });
+        return;
+      }
+    }
+  });
 
 export type ValidatedBackup = z.output<typeof backupSchema>;
 
@@ -201,7 +265,7 @@ export type BackupParseResult = { ok: true; data: ValidatedBackup } | { ok: fals
 function summarizeIssue(issue: z.core.$ZodIssue): string {
   const path = issue.path.length ? issue.path.join(".") : "";
   if (!path) return issue.message;
-  return `Invalid value at "${path}": ${issue.message}`;
+  return `This file looks damaged or edited. Check "${path}" in it.`;
 }
 
 export function parseBackupData(raw: unknown): BackupParseResult {

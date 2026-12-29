@@ -143,11 +143,7 @@ type Row = Record<string, string | number | null>;
 type Named = { id: number; name: string; kind?: string };
 
 /** One INSERT per chunk of rows, each column read from the row's JSON. */
-function inserts(db: D1Database, userId: number, table: string, rows: Row[], suffix = ""): D1PreparedStatement[] {
-  if (!rows.length) return [];
-  const columns = Object.keys(rows[0]);
-  const sql = `INSERT INTO ${table} (user_id, ${columns.join(", ")})
-    SELECT ?2, ${columns.map((c) => `j.value ->> '$.${c}'`).join(", ")} FROM json_each(?1) j WHERE true ORDER BY j.key ${suffix}`;
+function chunkJson(rows: Row[]): string[] {
   const chunks: string[][] = [[]];
   let size = 0;
   for (const row of rows) {
@@ -159,7 +155,25 @@ function inserts(db: D1Database, userId: number, table: string, rows: Row[], suf
     chunks[chunks.length - 1].push(json);
     size += json.length;
   }
-  return chunks.map((chunk) => db.prepare(sql).bind(`[${chunk.join(",")}]`, userId));
+  return chunks.map((chunk) => `[${chunk.join(",")}]`);
+}
+
+function inserts(db: D1Database, userId: number, table: string, rows: Row[], suffix = ""): D1PreparedStatement[] {
+  if (!rows.length) return [];
+  const columns = Object.keys(rows[0]);
+  const sql = `INSERT INTO ${table} (user_id, ${columns.join(", ")})
+    SELECT ?2, ${columns.map((c) => `j.value ->> '$.${c}'`).join(", ")} FROM json_each(?1) j WHERE true ORDER BY j.key ${suffix}`;
+  return chunkJson(rows).map((chunk) => db.prepare(sql).bind(chunk, userId));
+}
+
+function updateBags(db: D1Database, userId: number, rows: Row[]): D1PreparedStatement[] {
+  if (!rows.length) return [];
+  const set = BAG_FIELDS.map(([field]) => `${field} = j.value ->> '$.${field}'`).join(", ");
+  const sql = `UPDATE bags
+    SET ${set}, order_id = COALESCE(bags.order_id, j.value ->> '$.order_id'), updated_at = j.value ->> '$.updated_at'
+    FROM json_each(?1) j
+    WHERE bags.user_id = ?2 AND bags.id = j.value ->> '$.id'`;
+  return chunkJson(rows).map((chunk) => db.prepare(sql).bind(chunk, userId));
 }
 
 /** Ids by key, handing out the next free one for names that aren't there yet. */
@@ -167,6 +181,9 @@ function idsByKey<T>(existing: (T & { id: number })[], keyOf: (row: T) => string
   const ids = new Map(existing.map((row) => [keyOf(row), row.id]));
   let next = firstFree;
   return {
+    existing(row: T): number | undefined {
+      return ids.get(keyOf(row));
+    },
     claim(row: T): { id: number; isNew: boolean } {
       const key = keyOf(row);
       const found = ids.get(key);
@@ -317,10 +334,13 @@ const history = (freezes: FreezeFields[]) =>
 const sameNames = (a: string[], b: string[]) =>
   JSON.stringify(a.map(foldAscii).toSorted()) === JSON.stringify(b.map(foldAscii).toSorted());
 
+type AccountSnapshot = Awaited<ReturnType<typeof readAccount>>;
+
 /** Turns the backup into one transaction's worth of statements, without writing anything. */
-async function planRestore(
+function planRestore(
   db: D1Database,
   userId: number,
+  account: AccountSnapshot,
   backup: ValidatedBackup,
   photos: ReadonlyMap<string, number>,
   now: Date,
@@ -348,7 +368,6 @@ async function planRestore(
     orders: 0,
   };
 
-  const account = await readAccount(db, userId);
   const statements: D1PreparedStatement[] = [];
 
   const skip = {
@@ -368,13 +387,105 @@ async function planRestore(
     problems: [],
   };
 
-  // A name used only by bags that are left out is left out too.
-  const leftOut = (backup.bags ?? []).filter((b) => skip.bags.has(b.id));
-  const included = (backup.bags ?? []).filter((b) => !skip.bags.has(b.id));
+  const hasRoasters = backup.roasters !== undefined;
+  const hasOrigins = backup.origins !== undefined;
+  const hasTags = backup.tags !== undefined && backup.bag_tags !== undefined;
+  const hasFreezes = backup.freezes !== undefined;
+  const roasters = backup.roasters ?? [];
+  const origins = backup.origins ?? [];
+  const tags = backup.tags ?? [];
+  const names = <T extends { id: number; name: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r.name]));
+  const roasterNames = names(roasters);
+  const originNames = names(origins);
+  const tagsById = new Map(tags.map((t) => [t.id, t]));
+  const tagsByBag = new Map<number, { kind: string; name: string }[]>();
+  for (const link of backup.bag_tags ?? []) {
+    const tag = tagsById.get(link.tag_id);
+    if (tag) tagsByBag.set(link.bag_id, [...(tagsByBag.get(link.bag_id) ?? []), tag]);
+  }
+
+  const existing = account.bags.map((b) => ({ ...b, tags: JSON.parse(b.tags) as BagIdentity["tags"] }));
+  const tasting = (rows: BagIdentity["tags"]) => rows.filter((t) => t.kind === "tasting_note").map((t) => t.name);
+  const freezesOf = <T extends { bag_id: number }>(rows: T[]) => Map.groupBy(rows, (f) => f.bag_id);
+  const ourFreezes = freezesOf(account.freezes);
+  const theirFreezes = freezesOf(backup.freezes ?? []);
+
+  function differences(ours: (typeof existing)[number], theirs: NonNullable<ValidatedBackup["bags"]>[number]) {
+    const found: PlanDifference[] = [];
+    for (const [field, label] of BAG_FIELDS) {
+      const mine = ours[field] ?? null;
+      const other = theirs[field] ?? null;
+      if (mine !== other) {
+        found.push({ label, yours: shown(field, mine, currency), backup: shown(field, other, currency) });
+      }
+    }
+    if (hasTags) {
+      const mine = tasting(ours.tags);
+      const other = tasting(tagsByBag.get(theirs.id) ?? []);
+      if (!sameNames(mine, other)) {
+        found.push({ label: "Tasting notes", yours: mine.join(", ") || "None", backup: other.join(", ") || "None" });
+      }
+    }
+    if (hasFreezes) {
+      const myHistory = history(ourFreezes.get(ours.id) ?? []);
+      const otherHistory = history(theirFreezes.get(theirs.id) ?? []);
+      if (myHistory !== otherHistory) found.push({ label: "Freezes", yours: myHistory, backup: otherHistory });
+    }
+    return found;
+  }
+
+  // Partial exports omit roasters, origins, or tags; drop missing sections from both sides so bags still match.
+  const matchKey = (bag: BagIdentity) =>
+    bagKey({
+      ...bag,
+      roaster: hasRoasters ? bag.roaster : null,
+      origin: hasOrigins ? bag.origin : null,
+      tags: hasTags ? bag.tags : [],
+    });
+  const identity = (bag: NonNullable<ValidatedBackup["bags"]>[number]) =>
+    matchKey({
+      ...bag,
+      roaster: bag.roaster_id === null ? null : (roasterNames.get(bag.roaster_id) ?? null),
+      origin: bag.origin_id === null ? null : (originNames.get(bag.origin_id) ?? null),
+      tags: tagsByBag.get(bag.id) ?? [],
+    });
+  const candidates = Map.groupBy(existing, matchKey);
+  const matches = new Map<number, (typeof existing)[number]>();
+  // Identical pairs first, so two bags of the same coffee don't swap places and look changed.
+  for (const exact of [true, false]) {
+    for (const bag of backup.bags ?? []) {
+      if (matches.has(bag.id)) continue;
+      const list = candidates.get(identity(bag)) ?? [];
+      const at = list.findIndex((c) => !exact || differences(c, bag).length === 0);
+      if (at >= 0) matches.set(bag.id, list.splice(at, 1)[0]);
+    }
+  }
+
+  const describe = (bag: NonNullable<ValidatedBackup["bags"]>[number]): PlanItem => {
+    const roaster = bag.roaster_id === null ? undefined : roasterNames.get(bag.roaster_id);
+    const origin = bag.origin_id === null ? undefined : originNames.get(bag.origin_id);
+    return {
+      id: bag.id,
+      title: bag.name || origin || "Unnamed bag",
+      detail: [roaster, `${bag.amount_g}g`, bag.roast_date ? `roasted ${day(bag.roast_date)}` : undefined]
+        .filter(Boolean)
+        .join(", "),
+    };
+  };
+
+  // A name used only by items that are left out, or kept as they are, isn't added.
+  const unused = (id: number) => (matches.has(id) ? !update.has(id) : skip.bags.has(id));
+  const leftOut = (backup.bags ?? []).filter((b) => unused(b.id));
+  const included = (backup.bags ?? []).filter((b) => !unused(b.id));
   const onlyLeftOut = <T>(of: (bags: typeof included) => T[]) => {
     const used = new Set(of(included));
     return new Set(of(leftOut).filter((id) => !used.has(id)));
   };
+  const leftOutSubs = (backup.subscriptions ?? []).filter((s) => skip.subscriptions.has(s.id));
+  const includedSubs = (backup.subscriptions ?? []).filter((s) => !skip.subscriptions.has(s.id));
+  const leftOutOrders = (backup.orders ?? []).filter((o) => skip.orders.has(o.id));
+  const includedOrders = (backup.orders ?? []).filter((o) => !skip.orders.has(o.id));
+  const usedSellers = new Set([...includedSubs.map((s) => s.seller_id), ...includedOrders.map((o) => o.seller_id)]);
   const unwanted = {
     roasters: onlyLeftOut((bags) => bags.map((b) => b.roaster_id)),
     origins: onlyLeftOut((bags) => bags.map((b) => b.origin_id)),
@@ -382,7 +493,11 @@ async function planRestore(
       const ids = new Set(bags.map((b) => b.id));
       return (backup.bag_tags ?? []).filter((t) => ids.has(t.bag_id)).map((t) => t.tag_id);
     }),
-    sellers: new Set<number>(),
+    sellers: new Set(
+      [...leftOutSubs.map((s) => s.seller_id), ...leftOutOrders.map((o) => o.seller_id)].filter(
+        (id): id is number => id !== null && !usedSellers.has(id),
+      ),
+    ),
   };
 
   /** Adds the rows whose names are new and returns backup id to database id. */
@@ -400,7 +515,7 @@ async function planRestore(
     const seen = new Set<string>();
     const newNames: string[] = [];
     for (const row of rows) {
-      if (unwanted[table].has(row.id)) continue;
+      if (ids.existing(row) === undefined && unwanted[table].has(row.id)) continue;
       const { id, isNew } = ids.claim(row);
       map.set(row.id, id);
       if (isNew) {
@@ -419,9 +534,6 @@ async function planRestore(
 
   const named = (row: Named) => foldAscii(row.name);
   const tagKey = (row: Named) => `${row.kind}\0${foldAscii(row.name)}`;
-  const roasters = backup.roasters ?? [];
-  const origins = backup.origins ?? [];
-  const tags = backup.tags ?? [];
   const roasterIds = lookup(
     "roasters",
     roasters,
@@ -500,80 +612,13 @@ async function planRestore(
   added.orders = newOrders.length;
   statements.push(...inserts(db, userId, "orders", newOrders));
 
-  const names = <T extends { id: number; name: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r.name]));
-  const roasterNames = names(roasters);
-  const originNames = names(origins);
-  const tagsById = new Map(tags.map((t) => [t.id, t]));
-  const tagsByBag = new Map<number, { kind: string; name: string }[]>();
-  for (const link of backup.bag_tags ?? []) {
-    const tag = tagsById.get(link.tag_id);
-    if (tag) tagsByBag.set(link.bag_id, [...(tagsByBag.get(link.bag_id) ?? []), tag]);
-  }
-
-  const existing = account.bags.map((b) => ({ ...b, tags: JSON.parse(b.tags) as BagIdentity["tags"] }));
-  const tasting = (rows: BagIdentity["tags"]) => rows.filter((t) => t.kind === "tasting_note").map((t) => t.name);
-  const freezesOf = <T extends { bag_id: number }>(rows: T[]) => Map.groupBy(rows, (f) => f.bag_id);
-  const ourFreezes = freezesOf(account.freezes);
-  const theirFreezes = freezesOf(backup.freezes ?? []);
-
-  function differences(ours: (typeof existing)[number], theirs: NonNullable<ValidatedBackup["bags"]>[number]) {
-    const found: PlanDifference[] = [];
-    for (const [field, label] of BAG_FIELDS) {
-      const mine = ours[field] ?? null;
-      const other = theirs[field] ?? null;
-      if (mine !== other) {
-        found.push({ label, yours: shown(field, mine, currency), backup: shown(field, other, currency) });
-      }
-    }
-    const mine = tasting(ours.tags);
-    const other = tasting(tagsByBag.get(theirs.id) ?? []);
-    if (!sameNames(mine, other)) {
-      found.push({ label: "Tasting notes", yours: mine.join(", ") || "None", backup: other.join(", ") || "None" });
-    }
-    const myHistory = history(ourFreezes.get(ours.id) ?? []);
-    const otherHistory = history(theirFreezes.get(theirs.id) ?? []);
-    if (myHistory !== otherHistory) found.push({ label: "Freezes", yours: myHistory, backup: otherHistory });
-    return found;
-  }
-
-  const identity = (bag: NonNullable<ValidatedBackup["bags"]>[number]) =>
-    bagKey({
-      ...bag,
-      roaster: bag.roaster_id === null ? null : (roasterNames.get(bag.roaster_id) ?? null),
-      origin: bag.origin_id === null ? null : (originNames.get(bag.origin_id) ?? null),
-      tags: tagsByBag.get(bag.id) ?? [],
-    });
-  const candidates = Map.groupBy(existing, bagKey);
-  const matches = new Map<number, (typeof existing)[number]>();
-  // Identical pairs first, so two bags of the same coffee don't swap places and look changed.
-  for (const exact of [true, false]) {
-    for (const bag of backup.bags ?? []) {
-      if (matches.has(bag.id)) continue;
-      const list = candidates.get(identity(bag)) ?? [];
-      const at = list.findIndex((c) => !exact || differences(c, bag).length === 0);
-      if (at >= 0) matches.set(bag.id, list.splice(at, 1)[0]);
-    }
-  }
-
-  const describe = (bag: NonNullable<ValidatedBackup["bags"]>[number]): PlanItem => {
-    const roaster = bag.roaster_id === null ? undefined : roasterNames.get(bag.roaster_id);
-    const origin = bag.origin_id === null ? undefined : originNames.get(bag.origin_id);
-    return {
-      id: bag.id,
-      title: bag.name || origin || "Unnamed bag",
-      detail: [roaster, `${bag.amount_g}g`, bag.roast_date ? `roasted ${day(bag.roast_date)}` : undefined]
-        .filter(Boolean)
-        .join(", "),
-    };
-  };
-
   // A photo belongs to one bag: purging or deleting that bag removes the file.
   const taken = new Set([...account.trashedImages, ...account.bags.map((b) => b.image_key)]);
   const bagIds = new Map<number, number>();
   const newBags: Row[] = [];
+  const updatedBagRows: Row[] = [];
   const newBagIds = new Set<number>();
   const updatedBagIds = new Set<number>();
-  const changes: D1PreparedStatement[] = [];
   for (const bag of backup.bags ?? []) {
     const { id: backupId, image_key, ...fields } = bag;
     const order_id = bag.order_id === null ? null : (orderIds.get(bag.order_id) ?? null);
@@ -592,20 +637,12 @@ async function planRestore(
         continue;
       }
       updatedBagIds.add(ours.id);
-      const set = BAG_FIELDS.map(([field], i) => `${field} = ?${i + 3}`).join(", ");
-      changes.push(
-        db
-          .prepare(
-            `UPDATE bags SET ${set}, order_id = COALESCE(?${BAG_FIELDS.length + 3}, order_id), updated_at = ?${BAG_FIELDS.length + 4} WHERE user_id = ?1 AND id = ?2`,
-          )
-          .bind(userId, ours.id, ...BAG_FIELDS.map(([field]) => bag[field] ?? null), order_id, nowSql),
-        db.prepare("DELETE FROM freezes WHERE user_id = ? AND bag_id = ?").bind(userId, ours.id),
-        db
-          .prepare(
-            "DELETE FROM bag_tags WHERE user_id = ?1 AND bag_id = ?2 AND tag_id IN (SELECT id FROM tags WHERE user_id = ?1 AND kind = 'tasting_note')",
-          )
-          .bind(userId, ours.id),
-      );
+      updatedBagRows.push({
+        id: ours.id,
+        ...Object.fromEntries(BAG_FIELDS.map(([field]) => [field, bag[field] ?? null])),
+        order_id,
+        updated_at: nowSql,
+      });
       continue;
     }
     plan.bags.new.push(describe(bag));
@@ -635,13 +672,32 @@ async function planRestore(
     newBagIds.add(id);
   }
   added.bags = newBags.length;
-  statements.push(...inserts(db, userId, "bags", newBags), ...changes);
+  statements.push(...inserts(db, userId, "bags", newBags), ...updateBags(db, userId, updatedBagRows));
+  if (updatedBagIds.size) {
+    const updatedList = JSON.stringify([...updatedBagIds]);
+    if (hasFreezes) {
+      statements.push(
+        db
+          .prepare("DELETE FROM freezes WHERE user_id = ?1 AND bag_id IN (SELECT value FROM json_each(?2))")
+          .bind(userId, updatedList),
+      );
+    }
+    if (hasTags) {
+      statements.push(
+        db
+          .prepare(
+            "DELETE FROM bag_tags WHERE user_id = ?1 AND bag_id IN (SELECT value FROM json_each(?2)) AND tag_id IN (SELECT id FROM tags WHERE user_id = ?1 AND kind = 'tasting_note')",
+          )
+          .bind(userId, updatedList),
+      );
+    }
+  }
 
   const links: Row[] = [];
   for (const link of backup.bag_tags ?? []) {
     const bag_id = bagIds.get(link.bag_id);
     const tag_id = tagIds.get(link.tag_id);
-    const tagged = bag_id !== undefined && (newBagIds.has(bag_id) || updatedBagIds.has(bag_id));
+    const tagged = bag_id !== undefined && (newBagIds.has(bag_id) || (hasTags && updatedBagIds.has(bag_id)));
     if (tagged && tag_id !== undefined) links.push({ bag_id, tag_id, position: link.position });
   }
   statements.push(...inserts(db, userId, "bag_tags", links, "ON CONFLICT DO NOTHING"));
@@ -655,7 +711,7 @@ async function planRestore(
     const { id: _, ...fields } = freeze;
     const row = { ...fields, bag_id };
     const open = row.ended_on === null;
-    if ((!newBagIds.has(bag_id) && !updatedBagIds.has(bag_id)) || (open && openFreeze.has(bag_id))) {
+    if ((!newBagIds.has(bag_id) && !(hasFreezes && updatedBagIds.has(bag_id))) || (open && openFreeze.has(bag_id))) {
       skipped.freezes += 1;
       continue;
     }
@@ -713,13 +769,14 @@ async function planRestore(
   };
   const chosenSettings: Row[] = [];
   for (const entry of entries) {
+    const label = SETTING_NAMES[entry.key];
+    if (!label) continue;
     const before = mine.get(entry.key);
     const after = theirs.get(entry.key);
     const differs = JSON.stringify(before) !== JSON.stringify(after);
-    const label = SETTING_NAMES[entry.key];
     const byDefault = fresh && !saved.has(entry.key);
     const take = choices.settings?.[entry.key] ?? byDefault;
-    if (differs && label) {
+    if (differs) {
       const yours = value(entry.key, before);
       const other = entry.key === REST_KEYS.windows ? "Backup’s lengths" : value(entry.key, after);
       plan.settings.push({ key: entry.key, label, yours, backup: other, take: byDefault });
@@ -740,6 +797,9 @@ async function planRestore(
   return { statements, plan, summary: { updated: updatedBagIds.size, added, skipped } satisfies RestoreSummary };
 }
 
+export const REVIEW_STALE_MESSAGE =
+  "Your account changed since this review, so your choices were reset. Check the list again.";
+
 async function fingerprint(plan: RestorePlan) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(plan)));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -753,7 +813,8 @@ export async function previewRestore(
   photos: ReadonlyMap<string, number> = new Map(),
   now = new Date(),
 ): Promise<{ plan: RestorePlan; reviewed: string }> {
-  const { plan } = await planRestore(db, userId, backup, photos, now, {});
+  const account = await readAccount(db, userId);
+  const { plan } = planRestore(db, userId, account, backup, photos, now, {});
   return { plan, reviewed: await fingerprint(plan) };
 }
 
@@ -773,10 +834,12 @@ export async function restoreBackup(
   reviewed?: string,
 ): Promise<RestoreSummary> {
   for (let attempt = 1; ; attempt++) {
-    if (reviewed && (await previewRestore(db, userId, backup, photos, now)).reviewed !== reviewed) {
-      throw conflict("Your account changed since this review. Check the list again.");
+    const account = await readAccount(db, userId);
+    if (reviewed) {
+      const { plan } = planRestore(db, userId, account, backup, photos, now, {});
+      if ((await fingerprint(plan)) !== reviewed) throw conflict(REVIEW_STALE_MESSAGE);
     }
-    const { statements, summary } = await planRestore(db, userId, backup, photos, now, choices);
+    const { statements, summary } = planRestore(db, userId, account, backup, photos, now, choices);
     try {
       if (statements.length) await db.batch(statements);
       return summary;

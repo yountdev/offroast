@@ -103,4 +103,47 @@ describe("POST /api/restore", () => {
     const res = await POST(ctx);
     expect(res.status).toBe(413);
   });
+
+  it("skips R2 listing when no bag references a photo and returns REVIEW_STALE on stale review", async () => {
+    const listSpy = vi.fn(async () => ({ objects: [], truncated: false }));
+    env.BACKUPS = { list: listSpy } as unknown as R2Bucket;
+
+    const previewReq = makeApiContext({
+      url: "https://coffee.example.com/api/restore",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ preview: true, backup: SAMPLE_BACKUP }),
+      session: makeSession(),
+    });
+    const previewRes = await POST(previewReq.ctx);
+    expect(previewRes.status).toBe(200);
+    expect(listSpy).not.toHaveBeenCalled();
+
+    const { reviewed } = (await previewRes.json()) as { reviewed: string };
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({
+        name: "Kapsokisio",
+        roaster: "Tim Wendelboe",
+        origin: "Kenya",
+        roast_date: "2026-12-10",
+        state: "open",
+        amount_g: 250,
+      }),
+      "2026-12-20",
+    );
+
+    const staleReq = makeApiContext({
+      url: "https://coffee.example.com/api/restore",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ backup: SAMPLE_BACKUP, reviewed }),
+      session: makeSession(),
+    });
+    const staleRes = await POST(staleReq.ctx);
+    expect(staleRes.status).toBe(409);
+    const staleBody = (await staleRes.json()) as { code: string };
+    expect(staleBody.code).toBe("REVIEW_STALE");
+  });
 });

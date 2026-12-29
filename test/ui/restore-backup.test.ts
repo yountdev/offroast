@@ -94,7 +94,7 @@ describe("RestoreBackup.svelte", () => {
     await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
     await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
 
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("updates to 1 bag"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("updated 1 bag"));
     expect(bodies[1]).toMatchObject({
       reviewed: "abc",
       choices: { update: [2], skip: { orders: [9] } },

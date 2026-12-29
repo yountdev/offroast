@@ -24,6 +24,7 @@
   let parsedData = $state.raw<Record<string, unknown> | null>(null);
   let busy = $state(false);
   let chooseButton = $state<HTMLButtonElement>();
+  let viewLink = $state<HTMLAnchorElement>();
   let review = $state.raw<{ plan: RestorePlan; reviewed: string } | null>(null);
   let error = $state("");
   let doneMessage = $state("");
@@ -60,17 +61,17 @@
       summary.skipped.notes +
       summary.skipped.orders;
 
-    if (summary.updated) addedParts.push(`updates to ${plural(summary.updated, "bag")}`);
+    const updated = summary.updated ? `updated ${plural(summary.updated, "bag")}` : "";
 
-    if (!addedParts.length) {
+    if (!addedParts.length && !updated) {
       return skippedTotal > 0
         ? "Everything in this backup is already in your account. Nothing new was added."
         : "Backup restored.";
     }
-    const list =
-      addedParts.length > 1 ? `${addedParts.slice(0, -1).join(", ")} and ${addedParts.at(-1)}` : addedParts[0];
+    const list = new Intl.ListFormat("en-US").format(addedParts);
+    const done = [addedParts.length ? `Restored ${list}` : "", updated].filter(Boolean).join(" and ");
     const skippedNote = skippedTotal > 0 ? " Everything else was left as it was." : "";
-    return `Restored ${list}.${skippedNote}`;
+    return `${done.charAt(0).toUpperCase()}${done.slice(1)}.${skippedNote}`;
   }
 
   function resetSelection() {
@@ -204,6 +205,7 @@
     review = null;
     if (fileInput) fileInput.value = "";
     onRestored?.();
+    void tick().then(() => viewLink?.focus());
   }
 
   async function mergeReviewed(choices: RestoreChoices) {
@@ -214,7 +216,7 @@
     busy = false;
     if (outcome.data?.summary) return finish(outcome.data.summary);
     // The account moved on, so the list is read again before anything is applied.
-    if (outcome.error?.code === "CONFLICT") await loadReview();
+    if (outcome.error?.code === "REVIEW_STALE") await loadReview();
     error = outcome.error?.message ?? "";
   }
 </script>
@@ -240,7 +242,7 @@
 </div>
 
 {#if open}
-  <div id="restore-drawer" class="grid gap-5 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5">
+  <div id="restore-drawer" class="grid grid-cols-[minmax(0,1fr)] gap-5 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5">
     <input
       bind:this={fileInput}
       type="file"
@@ -258,16 +260,13 @@
         </p>
         <div class="flex flex-wrap items-center gap-2">
           <button class="btn btn-quiet btn-small" type="button" onclick={() => fileInput?.click()}>Restore another</button>
-          <a class="btn btn-small" href="/">View your bags</a>
+          <a bind:this={viewLink} class="btn btn-small" href="/">View your bags</a>
         </div>
       </div>
     {:else if review}
       <p class="m-0 truncate text-label text-muted">{fileName}</p>
-      {#if error}
-        <p class="note note-error m-0" role="alert">{error}</p>
-      {/if}
       {#key review}
-        <RestoreReview plan={review.plan} {busy} onMerge={mergeReviewed} onBack={leaveReview} />
+        <RestoreReview plan={review.plan} {busy} {error} onMerge={mergeReviewed} onBack={leaveReview} />
       {/key}
     {:else}
       <div class="flex flex-wrap items-center justify-between gap-3">

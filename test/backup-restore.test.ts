@@ -416,4 +416,99 @@ describe("restoreBackup round-trip, remapping and merge", () => {
       "changed since this review",
     );
   });
+
+  it("matches partial exports without duplicating bags or wiping omitted tags and freezes", async () => {
+    await seedRichAccount(d1.db, OWNER_ID);
+    const before = await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"));
+    const partialRaw = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"), {
+      sections: ["bags"],
+    });
+    const parsed = parseBackupData(partialRaw);
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    const { plan } = await previewRestore(d1.db, OWNER_ID, parsed.data);
+    expect(plan.bags.new).toHaveLength(0);
+    expect(plan.bags.changed).toHaveLength(0);
+    expect(plan.bags.same).toBe(before.bags.length);
+
+    // Updating a bag from a backup without tags or freezes must keep existing tasting notes and freezes.
+    const { freezes: _f, bag_tags: _bt, ...withoutTagsOrFreezes } = parsed.data;
+    const changed = {
+      ...withoutTagsOrFreezes,
+      bags: parsed.data.bags!.map((b) => ({ ...b, state: "empty" as const, emptied_on: "2026-12-19" })),
+    };
+    const { plan: changedPlan, reviewed } = await previewRestore(d1.db, OWNER_ID, changed);
+    expect(changedPlan.bags.changed).toHaveLength(1);
+    expect(changedPlan.bags.changed[0].differences.map((d) => d.label)).not.toContain("Tasting notes");
+    expect(changedPlan.bags.changed[0].differences.map((d) => d.label)).not.toContain("Freezes");
+
+    await restoreBackup(d1.db, OWNER_ID, changed, new Date(), new Map(), { update: [changed.bags[0].id] }, reviewed);
+    const after = await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"));
+    expect(after.bags).toHaveLength(before.bags.length);
+    expect(after.bag_tags).toEqual(before.bag_tags);
+    expect(after.freezes).toEqual(before.freezes);
+  });
+
+  it("rejects duplicate ids and broken bag-state / open-freeze combinations", () => {
+    const dupBags = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [
+        { id: 1, name: "A", state: "sealed", amount_g: 250 },
+        { id: 1, name: "B", state: "sealed", amount_g: 250 },
+      ],
+    });
+    expect(dupBags.ok).toBe(false);
+
+    const frozenNoFreeze = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [{ id: 1, name: "A", state: "frozen", amount_g: 250 }],
+      freezes: [],
+    });
+    expect(frozenNoFreeze.ok).toBe(false);
+
+    const emptyWithOpenFreeze = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [{ id: 1, name: "A", state: "empty", amount_g: 250 }],
+      freezes: [{ bag_id: 1, started_on: "2026-12-01", state_before: "open", mode: "bag" }],
+    });
+    expect(emptyWithOpenFreeze.ok).toBe(false);
+
+    const openWithDoseFreeze = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [{ id: 1, name: "A", state: "open", amount_g: 250 }],
+      freezes: [{ bag_id: 1, started_on: "2026-12-01", state_before: "open", mode: "doses" }],
+    });
+    expect(openWithDoseFreeze.ok).toBe(true);
+  });
+
+  it("handles case-duplicate roasters when the first id is skipped and omits unused sellers", async () => {
+    const other = await createSecondUser(d1.db);
+    const parsed = parseBackupData({
+      format: "offroast",
+      version: 1,
+      roasters: [
+        { id: 1, name: "Sey" },
+        { id: 2, name: "sey" },
+      ],
+      sellers: [{ id: 1, name: "Trade Coffee" }],
+      orders: [{ id: 1, seller_id: 1, ordered_on: "2026-12-01", total_cents: 2400 }],
+      bags: [
+        { id: 1, name: "Skip me", state: "sealed", amount_g: 250, roaster_id: 1 },
+        { id: 2, name: "Keep me", state: "sealed", amount_g: 250, roaster_id: 2 },
+      ],
+    });
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    const summary = await restoreBackup(d1.db, other, parsed.data, new Date(), new Map(), {
+      skip: { bags: [1], orders: [1] },
+    });
+    expect(summary.added.bags).toBe(1);
+    const after = await buildExport(d1.db, other);
+    expect(after.roasters.map((r) => r.name)).toEqual(["sey"]);
+    expect(after.sellers).toHaveLength(0);
+  });
 });

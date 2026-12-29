@@ -1,8 +1,8 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { asDbError, DbError } from "../../lib/db/errors";
-import { previewRestore, restoreBackup } from "../../lib/db/restore";
-import { beforeWrite } from "../../lib/limits";
+import { previewRestore, REVIEW_STALE_MESSAGE, restoreBackup } from "../../lib/db/restore";
+import { beforeScrape, beforeWrite } from "../../lib/limits";
 import { MAX_BACKUP_BYTES, parseBackupData, restoreRequest } from "../../shared/backup";
 
 /** Small envelope allowance for `{ backup, choices }` wrapper around a 5 MiB backup file. */
@@ -68,23 +68,31 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   const { preview, choices, reviewed } = asked.data;
 
-  const parsed = parseBackupData(backup);
-  if (!parsed.ok) {
-    return jsonError(400, parsed.error);
-  }
-
   try {
-    const photos = await photoSizes(env.BACKUPS, session.userId);
+    if (preview) {
+      await beforeScrape(env.DB, session.userId);
+    } else {
+      await beforeWrite(env.DB, session.userId);
+    }
+
+    const parsed = parseBackupData(backup);
+    if (!parsed.ok) {
+      return jsonError(400, parsed.error);
+    }
+
+    const needsPhotos = parsed.data.bags?.some((b) => b.image_key !== null) ?? false;
+    const photos = needsPhotos ? await photoSizes(env.BACKUPS, session.userId) : new Map<string, number>();
+
     if (preview) {
       return Response.json({ ok: true, ...(await previewRestore(env.DB, session.userId, parsed.data, photos)) });
     }
-    await beforeWrite(env.DB, session.userId);
     const summary = await restoreBackup(env.DB, session.userId, parsed.data, new Date(), photos, choices, reviewed);
     return Response.json({ ok: true, summary });
   } catch (thrown) {
     const err = asDbError(thrown);
     if (err instanceof DbError) {
-      return jsonError(DB_ERROR_STATUS[err.code] ?? 400, err.message, err.code);
+      const code = err.code === "CONFLICT" && err.message === REVIEW_STALE_MESSAGE ? "REVIEW_STALE" : err.code;
+      return jsonError(DB_ERROR_STATUS[err.code] ?? 400, err.message, code);
     }
     throw err;
   }
