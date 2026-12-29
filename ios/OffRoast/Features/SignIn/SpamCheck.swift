@@ -11,9 +11,11 @@ struct SpamCheck: View {
     let onFailure: () -> Void
 
     @State private var isInteractive = false
+    @State private var hasAnswered = false
 
     var body: some View {
         SpamCheckWebView(siteKey: siteKey, baseURL: baseURL) { message in
+            if case .interactive = message {} else { hasAnswered = true }
             switch message {
             case .token(let token): onToken(token)
             case .expired: onToken(nil)
@@ -23,6 +25,11 @@ struct SpamCheck: View {
         }
         .frame(height: isInteractive ? 72 : 1)
         .accessibilityHidden(!isInteractive)
+        .task {
+            // The website gives up after as long. A challenge someone is working through gets all the time it needs.
+            try? await Task.sleep(for: .seconds(20))
+            if !Task.isCancelled, !hasAnswered, !isInteractive { onFailure() }
+        }
     }
 }
 
@@ -65,6 +72,7 @@ nonisolated enum SpamCheckMessage: Equatable {
             callback: (token) => post("token", token),
             "expired-callback": () => post("expired"),
             "error-callback": () => post("failed"),
+            "unsupported-callback": () => post("failed"),
             "before-interactive-callback": () => post("before-interactive"),
             "after-interactive-callback": () => post("after-interactive"),
           });
@@ -86,6 +94,7 @@ private struct SpamCheckWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(context.coordinator, name: "spamCheck")
         let view = WKWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = context.coordinator
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
@@ -102,7 +111,7 @@ private struct SpamCheckWebView: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "spamCheck")
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         var onMessage: (SpamCheckMessage) -> Void
 
         init(onMessage: @escaping (SpamCheckMessage) -> Void) {
@@ -111,6 +120,10 @@ private struct SpamCheckWebView: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if let message = SpamCheckMessage(message.body) { onMessage(message) }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            onMessage(.failed)
         }
     }
 }

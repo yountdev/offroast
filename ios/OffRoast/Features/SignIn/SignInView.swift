@@ -14,6 +14,7 @@ struct SignInView: View {
     private static let codeLength = 8
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var step = Step.email
     @State private var email = ""
     @State private var code = ""
@@ -58,7 +59,16 @@ struct SignInView: View {
         .canvasBackground()
         .animation(.snappy, value: step)
         .onAppear { focus = .email }
-        .task { options = try? await session.signUpOptions() }
+        .task { await loadOptions() }
+        // A pause can end, or the first try can fail offline.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await loadOptions() } }
+        }
+    }
+
+    /// Keeps the last answer when the server can't be reached.
+    private func loadOptions() async {
+        if let latest = try? await session.signUpOptions() { options = latest }
     }
 
     private var header: some View {
@@ -207,6 +217,7 @@ struct SignInView: View {
                 error = nil
                 restartSpamCheck()
                 focus = .email
+                Task { await loadOptions() }
             } label: {
                 Text(isCreating ? "Already have an account? Sign In" : "New here? Create an Account")
                     .frame(minHeight: 44)
