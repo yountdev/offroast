@@ -26,9 +26,12 @@ type DefinitionEntry = {
   handler: (input: never, ctx: DataContext) => Promise<unknown>;
 };
 
+export const loadActionDefinitions = (): Promise<Definitions> =>
+  import("../actions/definitions").then((m) => m.definitions);
+
 export function connect(
   store: Awaited<ReturnType<typeof open>>,
-  loadDefinitions: () => Promise<Definitions> = () => import("../actions/definitions").then((m) => m.definitions),
+  loadDefinitions: () => Promise<Definitions> = loadActionDefinitions,
 ) {
   const unavailable = async () => ({ ok: false as const, reason: "Product photos are unavailable in the demo." });
   let pending: Promise<Definitions> | undefined;

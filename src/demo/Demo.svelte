@@ -15,11 +15,20 @@
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
-  import { load } from "./load";
-  import { connect } from "./actions";
+  import { DEMO_LOADERS, load } from "./load";
+  import { connect, loadActionDefinitions } from "./actions";
+  import {
+    classifyDemoError,
+    OFFLINE_SCREEN_ERROR,
+    OFFLINE_VIEW_DESCRIPTION,
+    OFFLINE_VIEW_TITLE,
+    scheduleDemoPreload,
+    STORAGE_SCREEN_ERROR,
+    type DemoErrorKind,
+  } from "./preload";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
-  import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
+  import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll, showToast } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
@@ -94,10 +103,23 @@
     if (screenData) setKeyboardShortcutsEnabled(screenData.settings.keyboard_shortcuts_enabled);
   });
   let error = $state("");
+  let errorKind = $state<DemoErrorKind>("storage");
   let mainEl = $state<HTMLElement>();
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
   let dispose = () => {};
+  let restoringHash: string | null = null;
+  let preloadStarted = false;
+  let cancelPreload = () => {};
+  function startPreload() {
+    if (preloadStarted) return;
+    preloadStarted = true;
+    cancelPreload = scheduleDemoPreload([...Object.values(lazy), ...DEMO_LOADERS, loadActionDefinitions]);
+  }
+  function retryRender() {
+    error = "";
+    void render(true);
+  }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
@@ -155,6 +177,7 @@
       const swap = async () => {
         dispose();
         previewing = false;
+        error = "";
         if (screenData) revokeScreenImage(screenData.page);
         screenData = next;
         updateTitle(next.page.view);
@@ -182,13 +205,45 @@
       flushQueuedToast();
     } catch (e) {
       console.error(e);
+      if (request !== version) return;
+      const kind = classifyDemoError(e);
+      if (kind === "offline" && screenData) {
+        previewing = false;
+        const failedHash = location.hash;
+        const previousHash = screenHash(screenData);
+        if (failedHash !== previousHash) {
+          restoringHash = previousHash;
+          history.replaceState(history.state, "", `/demo${previousHash}`);
+          window.setTimeout(() => {
+            if (restoringHash === previousHash) restoringHash = null;
+          }, 0);
+        }
+        showToast(OFFLINE_VIEW_TITLE, {
+          id: "demo-offline-view",
+          description: OFFLINE_VIEW_DESCRIPTION,
+          error: true,
+          action: {
+            label: "Retry",
+            onClick: () => {
+              if (failedHash && failedHash !== location.hash) {
+                location.hash = failedHash;
+              } else {
+                void render(true);
+              }
+            },
+          },
+        });
+        return;
+      }
       dispose();
       dispose = () => {};
       previewing = false;
-      error = "Couldn’t open the demo. Try refreshing the page. If it keeps happening, check that browser storage is enabled.";
+      errorKind = kind;
+      error = kind === "offline" ? OFFLINE_SCREEN_ERROR : STORAGE_SCREEN_ERROR;
     }
   }
   const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
+  const screenHash = (screen: Screen) => `#${screen.path}${screen.search}${screen.hash ?? ""}`;
   const sidebarTop = () => document.querySelector("[data-side-nav]")?.getBoundingClientRect().top;
   /** Matches the app: page content swaps instantly while the tab and sidebar markers glide. */
   async function transition(sidebar: boolean, swap: () => Promise<void>) {
@@ -237,20 +292,26 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
-          // Preload the Queue loader so reloading /demo offline works after a single online visit.
-          void import("../views/Queue").catch(() => {});
+          startPreload();
           return;
         }
-        return render();
+        await render();
+        if (screenData && !error) startPreload();
       })
       .catch((e) => {
         console.error(e);
         dispose();
         dispose = () => {};
         previewing = false;
+        errorKind = "storage";
         error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
+      if (restoringHash && location.hash === restoringHash) {
+        restoringHash = null;
+        return;
+      }
+      restoringHash = null;
       if (store && canLeaveDemo(event)) void render(true);
     };
     const refresh = () => {
@@ -259,6 +320,7 @@
     window.addEventListener("hashchange", change);
     window.addEventListener("demo-refresh", refresh);
     return () => {
+      cancelPreload();
       dispose();
       disposeNav();
       disposeToasts();
@@ -282,6 +344,7 @@
         await render(true);
       }
     } catch {
+      errorKind = "storage";
       error = "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.";
     }
   }
@@ -292,7 +355,11 @@
   {#if error}
     <div role="alert" class="my-6 max-w-md space-y-3">
       <p class="m-0 text-body text-ink">{error}</p>
-      <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
+      {#if errorKind === "offline"}
+        <button type="button" class="btn btn-small btn-quiet" onclick={retryRender}>Try again</button>
+      {:else}
+        <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
+      {/if}
     </div>
   {:else if screenData}
     {#key screenData.page.view === "History" ? "History" : screenData.page}
