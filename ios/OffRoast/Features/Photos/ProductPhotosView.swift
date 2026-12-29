@@ -38,7 +38,7 @@ struct ProductPhotosView: View {
 
     @ViewBuilder private var content: some View {
         if let urls, urls.isEmpty {
-            ContentUnavailableView("No Photos Found", systemImage: "photo.on.rectangle.angled", description: Text("The product page didn't have any photos to use.").foregroundStyle(Color.inkMuted))
+            ContentUnavailableView { EmptyTitle("No Photos Found", systemImage: "photo.on.rectangle.angled") } description: { Text("The product page didn't have any photos to use.").brandFont(.subheadline).foregroundStyle(Color.inkMuted) }
         } else if let urls {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
@@ -58,9 +58,10 @@ struct ProductPhotosView: View {
             }
         } else if let error {
             ContentUnavailableView {
-                Label("Couldn't Load Photos", systemImage: "wifi.exclamationmark")
+                EmptyTitle("Couldn't Load Photos", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error).foregroundStyle(Color.inkMuted)
+                    .brandFont(.subheadline)
             } actions: {
                 Button("Try Again") { Task { await load() } }
             }

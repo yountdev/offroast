@@ -62,7 +62,7 @@ private struct AccountClosingView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(isOver ? "Your Account Is Being Deleted" : "Account Set to Be Deleted", systemImage: "trash")
+            EmptyTitle(isOver ? "Your Account Is Being Deleted" : "Account Set to Be Deleted", systemImage: "trash")
         } description: {
             Group {
                 if isOver {
@@ -75,6 +75,7 @@ private struct AccountClosingView: View {
                 }
             }
             .foregroundStyle(Color.inkMuted)
+            .brandFont(.subheadline)
         } actions: {
             if !isOver {
                 Button("Keep My Account", action: keep)

@@ -38,7 +38,7 @@ struct StatsBagsView: View {
         .animation(.default, value: store.bags)
         .overlay {
             if bags.isEmpty {
-                ContentUnavailableView("No Bags", systemImage: "square.stack")
+                ContentUnavailableView { EmptyTitle("No Bags", systemImage: "square.stack") }
             }
         }
         .overlay(alignment: .bottom) { UndoBannerSlot() }

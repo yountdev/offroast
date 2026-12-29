@@ -65,8 +65,14 @@ struct ChangeEmailView: View {
                             }
                         }
                         Section {
-                            Button("Send Code") { send(isResend: false) }
-                                .disabled(!trimmed.contains("@") || isWorking)
+                            Button { send(isResend: false) } label: {
+                                Text("Send Code").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(!trimmed.contains("@") || isWorking)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
                         }
                     }
                 }

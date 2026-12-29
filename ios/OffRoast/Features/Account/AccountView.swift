@@ -74,7 +74,7 @@ struct AccountView: View {
             NavigationLink {
                 TimeZonePicker(current: account.timeZone, pick: setTimeZone)
             } label: {
-                LabeledContent("Time Zone", value: account.timeZone.replacing("_", with: " "))
+                LabeledContent("Time Zone", value: ZoneName(account.timeZone).city)
             }
         } footer: {
             if let error {
@@ -201,6 +201,19 @@ struct AccountView: View {
     }
 }
 
+/// "America/New_York" as a person would say it: the city, then its region and zone.
+private struct ZoneName {
+    let city: String
+    let detail: String
+
+    init(_ identifier: String) {
+        let parts = identifier.replacing("_", with: " ").split(separator: "/").map(String.init)
+        city = parts.last ?? identifier
+        let zone = TimeZone(identifier: identifier)?.localizedName(for: .generic, locale: .current)
+        detail = [parts.count > 1 ? parts.first : nil, zone].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
 private struct TimeZonePicker: View {
     let current: String
     let pick: (String) -> Void
@@ -210,7 +223,10 @@ private struct TimeZonePicker: View {
     private var zones: [String] {
         let all = Set(TimeZone.knownTimeZoneIdentifiers).union([current]).sorted()
         guard !search.isEmpty else { return all }
-        return all.filter { $0.replacing("_", with: " ").localizedStandardContains(search) }
+        return all.filter {
+            let name = ZoneName($0)
+            return [$0.replacing("_", with: " "), name.city, name.detail].contains { $0.localizedStandardContains(search) }
+        }
     }
 
     private func row(_ zone: String) -> some View {
@@ -219,9 +235,14 @@ private struct TimeZonePicker: View {
             dismiss()
         } label: {
             HStack {
-                Text(zone.replacing("_", with: " "))
-                    .foregroundStyle(Color.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ZoneName(zone).city)
+                        .foregroundStyle(Color.primary)
+                    Text(ZoneName(zone).detail)
+                        .brandFont(.footnote)
+                        .foregroundStyle(Color.inkMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if zone == current {
                     Image(systemName: "checkmark")
                         .accessibilityHidden(true)

@@ -150,10 +150,10 @@ struct BagFormSections: View {
         .disabled(isOn)
     }
 
-    /// Adding: the website's weight presets, with Other for a stepper. Editing: the stepper alone.
+    /// The website's weight presets, with Other for a stepper. An odd size being edited starts on the stepper.
     @ViewBuilder private var weight: some View {
         // Like the website, a size outside the presets leaves none selected until one is picked or Other.
-        if isAdding, !isCustomWeight {
+        if !isCustomWeight, isAdding || weightPresets.contains(edit.amountG) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Weight (g)")
                 // Zero stands for Other, which swaps in the stepper.

@@ -163,21 +163,23 @@ struct QueueView: View {
             let finished = store.bags.count { $0.state == .empty && $0.matches(query) }
             if finished > 0 {
                 ContentUnavailableView {
-                    Label("None on Hand", systemImage: "magnifyingglass")
+                    EmptyTitle("None on Hand", systemImage: "magnifyingglass")
                 } description: {
                     Text(finished == 1 ? "1 finished bag in History matches “\(query)”." : "\(finished) finished bags in History match “\(query)”.")
                         .foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 } actions: {
                     Button("Show in History") { showInHistory(query) }
                 }
             } else {
-                ContentUnavailableView.search(text: query)
+                EmptySearch(query: query)
             }
         } else if shown.isEmpty, let error = store.lastError {
             ContentUnavailableView {
-                Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
+                EmptyTitle("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
+                    .brandFont(.subheadline)
             } actions: {
                 Button("Try Again") { Task { await sync() } }
             }
@@ -195,6 +197,7 @@ struct QueueView: View {
                     }
                 } description: {
                     Text(filter.emptyHint).foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 } actions: {
                     Button("Add Bag") { isAdding = true }
                         .controlSize(.large)
@@ -204,9 +207,10 @@ struct QueueView: View {
                 }
             } else {
                 ContentUnavailableView {
-                    Label("No \(filter.title) Bags", systemImage: "line.3.horizontal.decrease")
+                    EmptyTitle("No \(filter.title) Bags", systemImage: "line.3.horizontal.decrease")
                 } description: {
                     Text(filter.emptyHint).foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 }
             }
         }
@@ -269,20 +273,22 @@ struct HistoryView: View {
         .animation(.default, value: store.bags)
         .overlay {
             if finished.isEmpty, !allFinished.isEmpty {
-                ContentUnavailableView.search(text: query)
+                EmptySearch(query: query)
             } else if finished.isEmpty, let error = store.lastError {
                 ContentUnavailableView {
-                    Label("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
+                    EmptyTitle("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 } actions: {
                     Button("Try Again") { Task { try? await store.sync(using: session.client) } }
                 }
             } else if finished.isEmpty, store.hasLoaded {
                 ContentUnavailableView {
-                    Label("No Finished Bags", systemImage: "clock.arrow.circlepath")
+                    EmptyTitle("No Finished Bags", systemImage: "clock.arrow.circlepath")
                 } description: {
                     Text("Bags you finish show up here.").foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 }
             }
         }

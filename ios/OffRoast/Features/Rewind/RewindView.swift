@@ -190,10 +190,11 @@ struct RewindView: View {
 
     private func empty(_ report: Rewind.Report) -> some View {
         ContentUnavailableView {
-            Label("No bags logged in \(String(report.year))", systemImage: "book.closed")
+            EmptyTitle("No bags logged in \(String(report.year))", systemImage: "book.closed")
         } description: {
             Text("Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from \(String(report.year)) or switch to another year to see its Rewind.")
                 .foregroundStyle(Color.inkMuted)
+                .brandFont(.subheadline)
         } actions: {
             Button("Add bag") { isAdding = true }
             ForEach(report.availableYears.filter { $0 != report.year }, id: \.self) { other in

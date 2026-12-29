@@ -757,6 +757,8 @@ private struct HighlightsCard: View {
                         Circle()
                             .fill(Color.primary)
                             .frame(width: 12, height: 12)
+                            // A ring keeps dates that land together apart.
+                            .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                             .offset(x: (proxy.size.width - 12) * Rewind.yearFraction(moment.date))
                     }
                 }

@@ -27,9 +27,10 @@ struct OrderView: View {
             if order == nil {
                 if let error {
                     ContentUnavailableView {
-                        Label("Couldn't Load Order", systemImage: "wifi.exclamationmark")
+                        EmptyTitle("Couldn't Load Order", systemImage: "wifi.exclamationmark")
                     } description: {
                         Text(error).foregroundStyle(Color.inkMuted)
+                            .brandFont(.subheadline)
                     } actions: {
                         Button("Try Again") { Task { await load() } }
                     }

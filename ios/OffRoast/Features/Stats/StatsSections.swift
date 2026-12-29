@@ -12,8 +12,8 @@ struct StatsSections: View {
 
     @AppStorage("statsBars.state") private var stateBars = false
     @AppStorage("statsBars.roast") private var roastBars = false
-    @AppStorage("statsBars.origins") private var originBars = false
-    @AppStorage("statsBars.processes") private var processBars = false
+    @AppStorage("statsBars.origins") private var originBars = true
+    @AppStorage("statsBars.processes") private var processBars = true
     @State private var expanded: Set<String> = []
     @ScaledMetric(relativeTo: .subheadline) private var nameColumn = 124.0
 

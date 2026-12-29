@@ -30,17 +30,19 @@ struct RecentlyDeletedView: View {
                 ProgressView()
             } else if let error, bags.isEmpty {
                 ContentUnavailableView {
-                    Label("Couldn't Load Deleted Bags", systemImage: "wifi.exclamationmark")
+                    EmptyTitle("Couldn't Load Deleted Bags", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error).foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 } actions: {
                     Button("Try Again") { Task { await load() } }
                 }
             } else if bags.isEmpty {
                 ContentUnavailableView {
-                    Label("No Recently Deleted Bags", systemImage: "trash")
+                    EmptyTitle("No Recently Deleted Bags", systemImage: "trash")
                 } description: {
                     Text("Bags you delete stay here for \(DeletedBag.keptDays) days.").foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 }
             }
         }

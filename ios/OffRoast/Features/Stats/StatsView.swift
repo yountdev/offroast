@@ -34,17 +34,19 @@ struct StatsView: View {
                 ProgressView()
             } else if store.bags.isEmpty, let error = store.lastError {
                 ContentUnavailableView {
-                    Label("Couldn't Load Stats", systemImage: "wifi.exclamationmark")
+                    EmptyTitle("Couldn't Load Stats", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 } actions: {
                     Button("Try Again") { Task { try? await store.sync(using: session.client) } }
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
-                    Label("No Stats Yet", systemImage: "chart.bar")
+                    EmptyTitle("No Stats Yet", systemImage: "chart.bar")
                 } description: {
                     Text("Charts of your roasters, origins and flavors appear once you add a bag in Queue.").foregroundStyle(Color.inkMuted)
+                        .brandFont(.subheadline)
                 }
             }
         }

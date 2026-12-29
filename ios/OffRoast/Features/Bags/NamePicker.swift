@@ -62,7 +62,7 @@ struct NamePicker: View {
         .warmBackground()
         .overlay {
             if isBlank {
-                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it.").foregroundStyle(Color.inkMuted))
+                ContentUnavailableView { EmptyTitle("Nothing Saved Yet", systemImage: "text.badge.plus") } description: { Text("Type a name to add it.").brandFont(.subheadline).foregroundStyle(Color.inkMuted) }
             }
         }
         .navigationTitle(Text(title))
@@ -177,7 +177,7 @@ struct NameListPicker: View {
         .warmBackground()
         .overlay {
             if matches.isEmpty, !isNew {
-                ContentUnavailableView("Nothing Saved Yet", systemImage: "text.badge.plus", description: Text("Type a name to add it.").foregroundStyle(Color.inkMuted))
+                ContentUnavailableView { EmptyTitle("Nothing Saved Yet", systemImage: "text.badge.plus") } description: { Text("Type a name to add it.").brandFont(.subheadline).foregroundStyle(Color.inkMuted) }
             }
         }
         .navigationTitle(Text(title))

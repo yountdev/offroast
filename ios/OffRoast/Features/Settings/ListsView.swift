@@ -232,7 +232,7 @@ private struct OptionEditView: View {
                 if !others.isEmpty {
                     Section {
                         Picker("Merge Into", selection: $mergeTarget) {
-                            Text("None").tag(ListOption?.none)
+                            Text("Don't Merge").tag(ListOption?.none)
                             ForEach(others) { Text($0.name).tag(ListOption?.some($0)) }
                         }
                         .pickerStyle(.navigationLink)
