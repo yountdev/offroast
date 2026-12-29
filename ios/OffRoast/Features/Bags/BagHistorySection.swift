@@ -34,6 +34,8 @@ struct BagHistorySection: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    // Otherwise the divider under a row without a gap starts at the chip's text.
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                     .accessibilityHint("Edit")
                 }
                 if bag.state != .empty, let open = bag.daysOpen, open > 0 {
@@ -248,7 +250,7 @@ private struct HistoryEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(role: .close) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(isSaving)
