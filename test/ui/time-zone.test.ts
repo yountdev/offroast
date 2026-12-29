@@ -22,4 +22,11 @@ describe("following the device's time zone", () => {
     await followDeviceTimeZone(undefined);
     expect(setTimeZone).not.toHaveBeenCalled();
   });
+
+  it("ignores network errors so the next page can retry", async () => {
+    setTimeZone.mockRejectedValueOnce(new TypeError("Load failed"));
+    await expect(followDeviceTimeZone(other)).resolves.toBeUndefined();
+    await followDeviceTimeZone(other);
+    expect(setTimeZone).toHaveBeenCalledTimes(2);
+  });
 });

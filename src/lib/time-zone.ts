@@ -17,8 +17,9 @@ export async function followDeviceTimeZone(saved: string | undefined) {
   if (sending || !saved || !device || canonical(device) === canonical(saved)) return;
   sending = true;
   try {
-    // A failure waits for the next page.
     await actions.account.setTimeZone({ timeZone: device });
+  } catch {
+    // A failure waits for the next page.
   } finally {
     sending = false;
   }
