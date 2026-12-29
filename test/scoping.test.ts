@@ -16,6 +16,7 @@ const ALLOWED = [
   /^DELETE FROM tombstones WHERE deleted_at < \?$/, // nightly prune, for everyone
   /^(?:SELECT id, image_key|DELETE) FROM deleted_bags WHERE (?:deleted_at <|id IN)/, // nightly purge, for everyone
   /^UPDATE passkeys SET counter = \?/, // the passkey that just signed in
+  /^SELECT COALESCE\(max\(id\), 0\) \+ 1 AS id FROM \$\{table\}$/, // the next free id, which all users share
   /^\(SELECT CASE WHEN EXISTS \(SELECT 1 FROM \$\{table\} WHERE id = \?\) THEN NULL/, // whether an id is free, which all users share
 ];
 
