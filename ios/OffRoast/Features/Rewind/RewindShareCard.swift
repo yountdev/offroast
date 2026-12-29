@@ -4,7 +4,7 @@ import UIKit
 
 /// The website's receipt image, drawn the same way as `paintReceipt` in `src/lib/rewind-card.ts`:
 /// a 1080 by 1920 story, at twice the size. Change the two together.
-enum RewindShareCard {
+nonisolated enum RewindShareCard {
     private static let width = 1080.0
     private static let height = 1920.0
     private static let paperX = 120.0
@@ -36,12 +36,13 @@ enum RewindShareCard {
         }
     }
 
-    static func write(_ receipt: Rewind.Receipt) throws -> (url: URL, image: UIImage) {
+    /// Draws off the main thread: at this size it would stall a swipe.
+    @concurrent static func write(_ receipt: Rewind.Receipt) async throws -> URL {
         let image = image(receipt)
         let url = URL.temporaryDirectory.appending(path: "off-roast-rewind-\(receipt.year).png")
         guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: url, options: .atomic)
-        return (url, image)
+        return url
     }
 
     // MARK: Text

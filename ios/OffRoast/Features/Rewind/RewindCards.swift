@@ -650,6 +650,12 @@ private struct VaultCard: View {
         }
 
         Divider()
+        VStack(alignment: .leading, spacing: 18) {
+            figures
+        }
+    }
+
+    @ViewBuilder private var figures: some View {
         RewindGrid {
             RewindFigure(label: "Bags frozen", value: "\(report.frozenBags)", note: frozenNote)
             RewindFigure(label: "Average rest (on hand)",
@@ -663,10 +669,11 @@ private struct VaultCard: View {
                 RewindFigure(label: "Typical days to finish", value: Rewind.plural(finish.median, "day"),
                              note: "Median across \(Rewind.plural(finish.count, "bag"))")
             }
-            RewindFigure(label: "Caffeine",
-                         value: "\(Rewind.rounded(Double(report.regular) / Double(max(1, report.totalBags)) * 100))% full caffeine",
-                         note: caffeineNote)
         }
+        // On its own row, so the percentage doesn't wrap.
+        RewindFigure(label: "Caffeine",
+                     value: "\(Rewind.rounded(Double(report.regular) / Double(max(1, report.totalBags)) * 100))% full caffeine",
+                     note: caffeineNote)
     }
 
     private var frozenNote: String? {

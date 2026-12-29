@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-extension Rewind.Family {
+nonisolated extension Rewind.Family {
     /// The website's `--tone-bar` for the family, light and dark.
     var barHex: (light: UInt32, dark: UInt32) {
         switch self {
@@ -31,7 +31,7 @@ extension UIColor {
 }
 
 /// The receipt is always light paper, so its colors don't follow the appearance. They match `rewind-card.ts`.
-enum Paper {
+nonisolated enum Paper {
     static let paper = UIColor(hex: 0xFFFDF8)
     static let ink = UIColor(hex: 0x14120F)
     static let muted = UIColor(hex: 0x56514A)
@@ -204,10 +204,13 @@ struct ReceiptPaper: View {
         .padding(.top, 28)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: Paper.paper), in: TornPaper())
-        .compositingGroup()
-        .shadow(color: Color(uiColor: Paper.ink).opacity(0.45), radius: 0.5)
-        .shadow(color: Color(uiColor: Paper.ink).opacity(0.08), radius: 1.5, y: 1)
+        // The shadow is on the paper alone: over the whole receipt it takes long enough to stall the slide.
+        .background {
+            TornPaper()
+                .fill(Color(uiColor: Paper.paper))
+                .shadow(color: Color(uiColor: Paper.ink).opacity(0.45), radius: 0.5)
+                .shadow(color: Color(uiColor: Paper.ink).opacity(0.08), radius: 1.5, y: 1)
+        }
     }
 
     private func caps(_ value: String, font: Font) -> some View {
@@ -269,7 +272,7 @@ struct KeepsakeCard: View {
     let report: Rewind.Report
     let spend: Rewind.Spend?
 
-    @State private var shared: (url: URL, image: UIImage)?
+    @State private var shared: URL?
     @State private var isSharing = false
     @State private var isSaving = false
     @State private var status = ""
@@ -356,7 +359,7 @@ struct KeepsakeCard: View {
             .disabled(shared == nil)
             .sheet(isPresented: $isSharing) {
                 if let shared {
-                    ActivitySheet(items: [shared.url]) { completed in
+                    ActivitySheet(items: [shared]) { completed in
                         if completed { succeed("Receipt shared.") }
                     }
                     .presentationDetents([.medium, .large])
@@ -393,8 +396,10 @@ struct KeepsakeCard: View {
         .controlSize(.large)
         .sensoryFeedback(.success, trigger: successes)
         .task(id: receipt) {
+            // Wait out the slide onto this card: changing the page during it cancels the animation.
+            guard (try? await Task.sleep(for: .seconds(0.5))) != nil else { return }
             do {
-                shared = try RewindShareCard.write(receipt)
+                shared = try await RewindShareCard.write(receipt)
                 failure = nil
             } catch {
                 shared = nil
@@ -422,7 +427,7 @@ struct KeepsakeCard: View {
         Task {
             defer { isSaving = false }
             do {
-                try await PhotoSaver.save(shared.url)
+                try await PhotoSaver.save(shared)
                 succeed("Saved off-roast-rewind-\(report.year).png to Photos.")
             } catch {
                 failure = "Could not save to Photos. Allow adding photos in Settings, or use Share receipt."

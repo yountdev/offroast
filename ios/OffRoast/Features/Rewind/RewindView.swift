@@ -49,6 +49,8 @@ struct RewindView: View {
     @State private var guess: Int?
     @State private var spending: SpendRows?
     @State private var isAdding = false
+    @State private var controlsHeight: CGFloat = 0
+    @State private var bottomInset: CGFloat = 0
 
     init(year: Int) {
         _year = State(initialValue: year)
@@ -88,27 +90,34 @@ struct RewindView: View {
                 VStack(spacing: 0) {
                     if report.availableYears.count > 1 { years(report) }
                     progress(slides, index: index)
-                    TabView(selection: $slide) {
-                        ForEach(slides) { item in
-                            ScrollView {
-                                card(item, report: report, spend: spend)
-                                    .environment(\.isRewindActive, item == slides[index])
-                                    .padding(.horizontal)
-                                    .padding(.vertical, 12)
+                    ZStack(alignment: .bottom) {
+                        TabView(selection: $slide) {
+                            ForEach(slides) { item in
+                                ScrollView {
+                                    card(item, report: report, spend: spend)
+                                        .environment(\.isRewindActive, item == slides[index])
+                                        .padding(.horizontal)
+                                        .padding(.vertical, 12)
+                                }
+                                // The end of a card can scroll clear of the floating buttons.
+                                .contentMargins(.bottom, controlsHeight + bottomInset, for: .scrollContent)
+                                .tag(item)
                             }
-                            .tag(item)
                         }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    // Cards fade out under the fixed bars instead of being cut off.
-                    .mask {
-                        VStack(spacing: 0) {
-                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
-                            Color.black
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .ignoresSafeArea(edges: .bottom)
+                        // Cards fade out under the chapter bar instead of being cut off.
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                                Color.black
+                            }
+                            .ignoresSafeArea(edges: .bottom)
                         }
+                        controls(slides, index: index)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
                     }
-                    controls(slides, index: index)
+                    .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
                 }
                 .sensoryFeedback(.selection, trigger: slide)
             }
@@ -215,27 +224,31 @@ struct RewindView: View {
                     .foregroundStyle(Color.inkMuted)
             }
             .fixedSize()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 5)
+            .glassEffect(.regular, in: .capsule)
             .accessibilityElement(children: .combine)
 
-            Group {
-                if isLast {
-                    Button {
-                        guess = nil
-                        go(to: slides[0])
-                    } label: {
-                        Label("Replay", systemImage: "arrow.counterclockwise").brandFont(.subheadline, weight: .semibold)
-                    }
-                    .buttonStyle(.glass)
-                } else {
-                    Button { go(to: slides[index + 1]) } label: {
-                        Label("Next", systemImage: "chevron.right")
-                            .labelStyle(TrailingIconLabelStyle())
-                            .brandFont(.subheadline, weight: .semibold)
-                            .foregroundStyle(.onAccent)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .accentFillTint()
+            // Both stay in place: swapping one for the other mid-slide cancels the slide.
+            ZStack(alignment: .trailing) {
+                Button {
+                    guess = nil
+                    go(to: slides[0])
+                } label: {
+                    Label("Replay", systemImage: "arrow.counterclockwise").brandFont(.subheadline, weight: .semibold)
                 }
+                .buttonStyle(.glass)
+                .shown(isLast)
+
+                Button { go(to: slides[min(index + 1, slides.count - 1)]) } label: {
+                    Label("Next", systemImage: "chevron.right")
+                        .labelStyle(TrailingIconLabelStyle())
+                        .brandFont(.subheadline, weight: .semibold)
+                        .foregroundStyle(.onAccent)
+                }
+                .buttonStyle(.glassProminent)
+                .accentFillTint()
+                .shown(!isLast)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -283,6 +296,14 @@ extension APIClient {
     func rewindSpendRows() async throws(APIError) -> SpendRows {
         nonisolated struct Response: Decodable, Sendable { let changes: SpendRows }
         return try await send(.get, "changes", as: Response.self).changes
+    }
+}
+
+private extension View {
+    func shown(_ isShown: Bool) -> some View {
+        opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
     }
 }
 
