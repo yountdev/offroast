@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, moneyInput, orderPartsError, parseMoney, splitOrder } from "../src/shared/cost";
+import {
+  currencyDecimals,
+  currencyOptionLabel,
+  currencySymbol,
+  formatMoney,
+  formatWholeMoney,
+  moneyInput,
+  orderPartsError,
+  parseMoney,
+  splitOrder,
+} from "../src/shared/cost";
 
 const bag = (id: number, amount_g: number, item_cents: number | null = null) => ({ id, amount_g, item_cents });
 const sum = (costs: { cost_cents: number }[]) => costs.reduce((a, c) => a + c.cost_cents, 0);
@@ -43,6 +53,34 @@ describe("formatMoney", () => {
     expect(formatMoney(8450, { whole: true })).toBe("$84.50");
     expect(formatMoney(2200)).toBe("$22.00");
   });
+
+  it("formats 2-decimal and 0-decimal currencies via Intl.NumberFormat", () => {
+    expect(formatMoney(1850, { currency: "EUR" })).toBe("€18.50");
+    expect(formatMoney(1800, { currency: "EUR", whole: true })).toBe("€18");
+    expect(formatMoney(1600, { currency: "GBP" })).toBe("£16.00");
+    expect(formatMoney(2450, { currency: "CAD" })).toBe("CA$24.50");
+    expect(formatMoney(2800, { currency: "JPY" })).toBe("¥2,800");
+    expect(formatMoney(2800, { currency: "JPY", whole: true })).toBe("¥2,800");
+    expect(formatMoney(18000, { currency: "KRW" })).toBe("₩18,000");
+
+    expect(formatWholeMoney(8450, "USD")).toBe("$85");
+    expect(formatWholeMoney(8450, "EUR")).toBe("€85");
+    expect(formatWholeMoney(2800, "JPY")).toBe("¥2,800");
+    expect(formatWholeMoney(18000, "KRW")).toBe("₩18,000");
+
+    expect(currencyDecimals("USD")).toBe(2);
+    expect(currencyDecimals("EUR")).toBe(2);
+    expect(currencyDecimals("JPY")).toBe(0);
+    expect(currencyDecimals("KRW")).toBe(0);
+
+    expect(currencySymbol("USD")).toBe("$");
+    expect(currencySymbol("EUR")).toBe("€");
+    expect(currencySymbol("GBP")).toBe("£");
+    expect(currencySymbol("JPY")).toBe("¥");
+    expect(currencySymbol("KRW")).toBe("₩");
+    expect(currencyOptionLabel("EUR")).toBe("EUR (€) — Euro");
+    expect(currencyOptionLabel("JPY")).toBe("JPY (¥) — Japanese Yen");
+  });
 });
 
 describe("parseMoney", () => {
@@ -59,6 +97,32 @@ describe("parseMoney", () => {
     expect(parseMoney("1,2,3")).toBeUndefined();
     expect(moneyInput(8400)).toBe("84");
     expect(moneyInput(8450)).toBe("84.50");
+  });
+
+  it("parses and formats non-USD and zero-decimal currencies accurately", () => {
+    expect(parseMoney("€18.50", "EUR")).toBe(1850);
+    expect(parseMoney("18,50 €", "EUR")).toBe(1850);
+    expect(parseMoney("18.50 EUR", "EUR")).toBe(1850);
+    expect(parseMoney("£16", "GBP")).toBe(1600);
+    expect(parseMoney("CA$24.50", "CAD")).toBe(2450);
+    expect(parseMoney("250 SEK", "SEK")).toBe(25000);
+    expect(parseMoney("89,50 zł", "PLN")).toBe(8950);
+
+    // Zero-decimal currencies store whole units directly and reject decimals.
+    expect(parseMoney("¥2,800", "JPY")).toBe(2800);
+    expect(parseMoney("2800 JPY", "JPY")).toBe(2800);
+    expect(parseMoney("2800", "JPY")).toBe(2800);
+    expect(parseMoney("2800.5", "JPY")).toBeUndefined();
+    expect(parseMoney("2800.50", "JPY")).toBeUndefined();
+    expect(parseMoney("₩18,000", "KRW")).toBe(18000);
+
+    // Reject foreign currency symbols.
+    expect(parseMoney("€18.50", "USD")).toBeUndefined();
+    expect(parseMoney("$18.50", "EUR")).toBeUndefined();
+
+    expect(moneyInput(2800, "JPY")).toBe("2800");
+    expect(moneyInput(18000, "KRW")).toBe("18000");
+    expect(moneyInput(1850, "EUR")).toBe("18.50");
   });
 });
 

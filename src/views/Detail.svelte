@@ -23,7 +23,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { DetailData } from "./Detail";
   let { data }: { data: DetailData } = $props();
-  const { bag, restConfig, today, imgSrc, price, agtron, roastLevel, coffeeName, notes, timeZone } = $derived(data);
+  const { bag, restConfig, today, imgSrc, price, currency, agtron, roastLevel, coffeeName, notes, timeZone } = $derived(data);
   const title = $derived(bag ? bagTitle(bag, coffeeName) : "");
   const showOriginRow = $derived(Boolean(bag?.origin && !usesExplicitName(bag, coffeeName)));
   const since = $derived(bag ? dosesSince(bag) : null);
@@ -360,9 +360,9 @@
                 <div>
                   <dt class="text-label text-muted">Bag cost</dt>
                   <dd class="m-0 text-ui font-medium text-ink">
-                    {formatMoney(price.cost_cents)}
+                    {formatMoney(price.cost_cents, { currency })}
                     {#if price.per100_cents !== null && bag.amount_g !== 100}<span class="font-normal text-muted">
-                        ({formatMoney(price.per100_cents)} / 100g)
+                        ({formatMoney(price.per100_cents, { currency })} / 100g)
                       </span>{/if}
                   </dd>
                 </div>{/if}

@@ -25,7 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-29",
     date: "2026-12-29",
-    title: "A tidier Settings, automatic time zones and bag photos",
+    title: "A tidier Settings, currencies and bag photos",
     highlights: [
       {
         lead: "Find settings faster",
@@ -38,11 +38,14 @@ export const CHANGELOG: ChangelogEntry[] = [
         body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
       },
       {
-        lead: "Upload a photo when adding a bag",
-        body: "Attach a photo right in the Add a bag form. If a photo fails to load from a product link, retry or upload one on the bag's page.",
-        href: "/add",
-        linkLabel: "Add a bag",
+        lead: "Choose your currency",
+        body: "If you track prices, pick your local currency in Settings so orders, bag costs, Stats and Rewind match what you pay.",
+        href: "/settings/prices",
+        linkLabel: "Open Prices",
       },
+    ],
+    improvements: [
+      "Attach a photo while adding a bag, or retry and upload one on the bag's page if a product link fails to load.",
     ],
   },
   {

@@ -133,10 +133,14 @@ describe("Uniform control heights and DESIGN.md tokens", () => {
     expect(keep.classList.contains("btn-small")).toBe(false);
   });
 
-  it("uses default btn height for PricesSettings subscription form buttons", async () => {
+  it("uses default btn height for PricesSettings subscription form buttons and default field height for currency select", async () => {
     render(PricesSettings, {
       props: { subscriptions: [], orders: [], sellers: ["Shoebox"], tracking: true },
     });
+    const currencySelect = screen.getByLabelText("Currency");
+    expect(currencySelect.classList.contains("field")).toBe(true);
+    expect(currencySelect.classList.contains("field-small")).toBe(false);
+
     await fireEvent.click(screen.getByRole("button", { name: "Add subscription" }));
 
     const submit = screen.getByRole("button", { name: "Add subscription" });

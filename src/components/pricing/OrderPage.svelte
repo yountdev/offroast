@@ -6,7 +6,16 @@
   import { queueToast, reloadWithToast, showToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
   import { guardUnsavedChanges } from "../../lib/unsaved";
-  import { formatMoney, moneyInput, orderPartsError, parseMoney, safeOrderReturnPath } from "../../shared/cost";
+  import {
+    currencyDecimals,
+    currencySymbol,
+    DEFAULT_CURRENCY,
+    formatMoney,
+    moneyInput,
+    orderPartsError,
+    parseMoney,
+    safeOrderReturnPath,
+  } from "../../shared/cost";
   import type { OrderView, UnlinkedBag } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
@@ -23,13 +32,18 @@
     unlinkedBags = [],
     today,
     returnTo,
+    currency = DEFAULT_CURRENCY,
   }: {
     order: OrderView | null;
     sellers?: string[];
     unlinkedBags?: UnlinkedBag[];
     today: string;
     returnTo?: string;
+    currency?: string;
   } = $props();
+  const sym = $derived(currencySymbol(currency));
+  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
+  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
 
   let currentOrder = $state(untrack(() => order));
   let availableBags = $state(untrack(() => unlinkedBags));
@@ -106,11 +120,11 @@
     const next: Draft = {
       seller: currentOrder.seller,
       date: currentOrder.ordered_on,
-      total: moneyInput(currentOrder.total_cents),
-      items: moneyInput(currentOrder.items_cents),
-      shipping: moneyInput(currentOrder.shipping_cents || null),
-      tax: moneyInput(currentOrder.tax_cents || null),
-      discount: moneyInput(currentOrder.discount_cents || null),
+      total: moneyInput(currentOrder.total_cents, currency),
+      items: moneyInput(currentOrder.items_cents, currency),
+      shipping: moneyInput(currentOrder.shipping_cents || null, currency),
+      tax: moneyInput(currentOrder.tax_cents || null, currency),
+      discount: moneyInput(currentOrder.discount_cents || null, currency),
       note: currentOrder.note ?? "",
     };
     draft = { ...next };
@@ -169,13 +183,25 @@
       error = message;
       document.getElementById(`order-${field}`)?.focus();
     };
-    const total = parseMoney(draft.total);
+    const total = parseMoney(draft.total, currency);
     if (total === null) return fail("total", "Enter what the order cost in total.");
-    if (total === undefined) return fail("total", "Total needs to be an amount like 64 or 64.50, with no minus sign.");
+    if (total === undefined)
+      return fail(
+        "total",
+        zeroDecimal
+          ? "Total needs to be a whole amount like 2800, with no minus sign."
+          : "Total needs to be an amount like 64 or 64.50, with no minus sign.",
+      );
     const fields = ["items", "shipping", "tax", "discount"] as const;
-    const [items, shipping, tax, discount] = fields.map((f) => parseMoney(draft[f]));
+    const [items, shipping, tax, discount] = fields.map((f) => parseMoney(draft[f], currency));
     const bad = [items, shipping, tax, discount].findIndex((v) => v === undefined);
-    if (bad >= 0) return fail(fields[bad], `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`);
+    if (bad >= 0)
+      return fail(
+        fields[bad],
+        zeroDecimal
+          ? `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
+          : `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`,
+      );
     const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
     if (parts) return fail("shipping", parts);
     const selectHadFocus = document.activeElement === attachTarget();
@@ -327,11 +353,11 @@
                   </td>
                   <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
                   {#if currentOrder.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
-                      {formatMoney(bag.item_cents ?? 0)}
+                      {formatMoney(bag.item_cents ?? 0, { currency })}
                     </td>{/if}
-                  <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents)}</td>
+                  <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents, { currency })}</td>
                   <td class="px-2 py-2.5 text-right text-muted">
-                    {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents)}
+                    {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents, { currency })}
                   </td>
                   <td class="px-5 py-2.5 text-right">
                     <RowActionButton label="Unlink" context={bag.name} data-unlink={bag.id} aria-disabled={busy || bagBusy || undefined} onclick={() => unlinkBag(bag)} />
@@ -344,7 +370,7 @@
                   </td>
                   <td class="hidden sm:table-cell"></td>
                   {#if currentOrder.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
-                  <td class="px-2 py-2.5 text-right">{formatMoney(currentOrder.missing_cents)}</td>
+                  <td class="px-2 py-2.5 text-right">{formatMoney(currentOrder.missing_cents, { currency })}</td>
                   <td class="px-2 py-2.5"></td>
                   <td class="px-5 py-2.5"></td>
                 </tr>{/if}
@@ -394,24 +420,24 @@
         </div>
         <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-5">
           <label class="stack">
-            Total ($)
-            <input id="order-total" class="field" inputmode="decimal" bind:value={draft.total} {...fieldErrorAttrs(Boolean(error) && invalid === "total", errorId)} />
+            Total ({sym})
+            <input id="order-total" class="field" inputmode={moneyInputMode} bind:value={draft.total} {...fieldErrorAttrs(Boolean(error) && invalid === "total", errorId)} />
           </label>
           <label class="stack">
-            Items ($)
-            <input id="order-items" class="field" inputmode="decimal" bind:value={draft.items} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "items", errorId)} />
+            Items ({sym})
+            <input id="order-items" class="field" inputmode={moneyInputMode} bind:value={draft.items} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "items", errorId)} />
           </label>
           <label class="stack">
-            Shipping ($)
-            <input id="order-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
+            Shipping ({sym})
+            <input id="order-shipping" class="field" inputmode={moneyInputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
           </label>
           <label class="stack">
-            Tax ($)
-            <input id="order-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
+            Tax ({sym})
+            <input id="order-tax" class="field" inputmode={moneyInputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
           </label>
           <label class="stack">
-            Discount ($)
-            <input id="order-discount" class="field" inputmode="decimal" bind:value={draft.discount} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "discount", errorId)} />
+            Discount ({sym})
+            <input id="order-discount" class="field" inputmode={moneyInputMode} bind:value={draft.discount} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "discount", errorId)} />
           </label>
         </div>
         <small class="muted">The total is what your card was charged. Any gap shows as other fees.</small>
@@ -452,11 +478,11 @@
         <dl class="m-0 grid gap-1.5 text-ui">
           {#each currentOrder.lines as line (line.label)}<div class={["flex justify-between gap-4", line.muted && "text-muted"]}>
               <dt>{line.label}</dt>
-              <dd class="m-0">{line.cents < 0 ? "−" + formatMoney(-line.cents) : formatMoney(line.cents)}</dd>
+              <dd class="m-0">{line.cents < 0 ? "−" + formatMoney(-line.cents, { currency }) : formatMoney(line.cents, { currency })}</dd>
             </div>{/each}
           <div class="mt-1 flex justify-between gap-4 border-t border-line pt-2 font-semibold">
             <dt>Total charged</dt>
-            <dd class="m-0">{formatMoney(currentOrder.total_cents)}</dd>
+            <dd class="m-0">{formatMoney(currentOrder.total_cents, { currency })}</dd>
           </div>
         </dl>
         {#if currentOrder.note}<p class="muted m-0 mt-3 text-label">{currentOrder.note}</p>{/if}

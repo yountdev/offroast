@@ -14,5 +14,5 @@ const returnTo = safeOrderReturnPath(Astro.url.searchParams.get("from"));
 ---
 
 <App settings={settings} title={data.order?.title ?? "Order not found"} back>
-  <OrderPage client:load {...data} today={todayIn(timeZone)} {returnTo} />
+  <OrderPage client:load {...data} currency={settings.currency} today={todayIn(timeZone)} {returnTo} />
 </App>

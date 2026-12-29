@@ -18,7 +18,7 @@ const data = await loadRewindPage(env.DB, userId, today, Astro.url.searchParams.
 >
   {
     data.status === "ready" ? (
-      <RewindDeck client:load report={data.report} spend={data.spend} />
+      <RewindDeck client:load report={data.report} spend={data.spend} currency={data.settings.currency} />
     ) : (
       <RewindUnavailable
         reason={data.status}

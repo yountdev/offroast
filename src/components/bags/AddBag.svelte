@@ -3,7 +3,7 @@
   import { queueToast, showToast } from "../../lib/toast";
   import { onDestroy, tick, untrack } from "svelte";
   import { bagFullTitle } from "../../shared/bag-title";
-  import { formatMoney } from "../../shared/cost";
+  import { DEFAULT_CURRENCY, formatMoney } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
   import { uploadBagPhoto } from "../../lib/upload-photo";
@@ -17,6 +17,7 @@
     today: serverToday,
     lastRoastDate = null,
     pricing = null,
+    currency = DEFAULT_CURRENCY,
     fromOrder = null,
     roaster = null,
     agtron = false,
@@ -28,6 +29,7 @@
     today: string;
     lastRoastDate?: string | null;
     pricing?: OrderChoices | null;
+    currency?: string;
     fromOrder?: number | null;
     roaster?: string | null;
     agtron?: boolean;
@@ -154,7 +156,7 @@
           ? (values.order.seller ?? (pickedSub ? `${[pickedSub.seller, pickedSub.name].filter(Boolean).join(" ")} box` : "New order"))
           : "Order";
       const totalSummary =
-        values.order?.kind === "new" ? `${formatMoney(values.order.total_cents)}, 1 bag` : "1 bag";
+        values.order?.kind === "new" ? `${formatMoney(values.order.total_cents, { currency })}, 1 bag` : "1 bag";
       currentPricing = {
         ...currentPricing,
         orders: [{ id: data.order_id, label: sellerLabel, summary: totalSummary, open: true }, ...currentPricing.orders],
@@ -191,6 +193,7 @@
       initial={{ ...NEW_BAG, roaster: currentRoaster }}
       initialOrder={{ order_id: currentOrder, item_cents: null }}
       pricing={currentPricing}
+      {currency}
       {agtron}
       weightPresets={currentWeightPresets}
       {coffeeName}

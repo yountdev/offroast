@@ -1490,4 +1490,41 @@ describe("price tracking", () => {
       }),
     ]);
   });
+
+  it("defaults currency to USD, persists supported codes, and formats summaries in the account currency", async () => {
+    expect((await getSettings(db(), OWNER_ID)).currency).toBe("USD");
+    expect((await updateSettings(db(), OWNER_ID, { price_tracking: true, currency: "EUR" })).currency).toBe("EUR");
+    expect((await getSettings(db(), OWNER_ID)).currency).toBe("EUR");
+
+    const bag = await add({
+      amount_g: 250,
+      item_cents: 1850,
+      order: newOrder({ seller: "La Cabra", total_cents: 2250, shipping_cents: 400 }),
+    });
+
+    expect(await bagPrice(db(), OWNER_ID, bag.id, undefined, "EUR")).toMatchObject({
+      cost_cents: 2250,
+      order: { summary: "1 bag, €22.50 incl. €4 shipping" },
+    });
+    expect((await listOrders(db(), OWNER_ID, "EUR"))[0]?.summary).toBe("1 bag, €22.50 incl. €4 shipping");
+
+    const prices = await loadPrices(db(), OWNER_ID, "EUR");
+    expect(prices.orders[0]?.summary).toBe("1 bag, €22.50 incl. €4 shipping");
+
+    const page = await loadPricesPage(db(), OWNER_ID);
+    expect(page.settings.currency).toBe("EUR");
+    expect(page.data.orders[0]?.summary).toBe("1 bag, €22.50 incl. €4 shipping");
+
+    await updateSettings(db(), OWNER_ID, { currency: "JPY" });
+    const jpBag = await add({
+      amount_g: 200,
+      order: newOrder({ seller: "Glitch", total_cents: 2800 }),
+    });
+    expect(await bagPrice(db(), OWNER_ID, jpBag.id, undefined, "JPY")).toMatchObject({
+      cost_cents: 2800,
+      order: { summary: "1 bag, ¥2,800" },
+    });
+    const jpChoices = await orderChoices(db(), OWNER_ID, TODAY, null, "JPY");
+    expect(jpChoices.orders.find((o) => o.id === jpBag.order_id)?.summary).toBe("1 bag, ¥2,800");
+  });
 });

@@ -429,13 +429,13 @@
       {:else if page.view === "Bag"}{const Detail = $derived(mods.Detail!.default)}<Detail data={page.data} />
       {:else if page.view === "Edit bag"}{const EditBag = $derived(mods.EditBag!.default)}{const { bag, lists, settings: _, ...rest } = $derived(page.data)}
         {#if bag && lists}<EditBag {bag} {lists} {...rest} />{:else}<div class="page-head"><h1 class="page-title">Bag not found</h1></div>{/if}
-      {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} today={screenData.today} />
+      {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} currency={screenData.settings.currency} today={screenData.today} />
       {:else if page.view === "Add a bag"}{const AddBag = $derived(mods.AddBag!.default)}{const { settings: _, ...rest } = $derived(page.data)}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
         <AddBag {...rest} />
       {:else if page.view === "Rewind"}
         {#if page.status === "ready"}
           {const RewindDeck = $derived(mods.RewindDeck!.default)}
-          <RewindDeck report={page.report} spend={page.spend} />
+          <RewindDeck report={page.report} spend={page.spend} currency={screenData.settings.currency} />
         {:else}
           {const RewindUnavailable = $derived(mods.RewindUnavailable!.default)}
           <RewindUnavailable reason={page.status} daysRemaining={page.status === "insufficient_history" ? page.daysRemaining : null} />
@@ -461,7 +461,7 @@
                 </p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} currency={screenData.settings.currency} today={screenData.today} initialSeller={page.initialSeller} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else if screenData.path === "/settings/app"}{const AppSettings = $derived(mods.AppSettings!.default)}<AppSettings settings={screenData.settings} rewindOn={screenData.rewindOn} />
             {:else if screenData.path === "/settings/bags"}{const BagSettings = $derived(mods.BagSettings!.default)}<BagSettings settings={screenData.settings} />{/if}

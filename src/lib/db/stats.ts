@@ -3,6 +3,7 @@ import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../openi
 import { familySql } from "./family";
 import { aggregateRegions, aggregateTextValues } from "./provenance";
 import { onHandStateSql } from "./states";
+import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from "../../shared/cost";
 import { byName, sameText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, type BagState, type FreezeMode, type FreezePeriod } from "../../shared/rest";
 import type { RoastLevel } from "../../shared/rest-window";
@@ -17,6 +18,8 @@ export interface Settings {
   rewind_enabled: boolean;
   /** Orders, subscriptions and what each bag cost. Off by default. */
   price_tracking: boolean;
+  /** ISO 4217 currency code for formatting and parsing prices. Defaults to USD. */
+  currency: CurrencyCode;
   /** Agtron readings on bags. Off by default. */
   agtron_enabled: boolean;
   /** Up next suggestion band on Queue. On by default. */
@@ -34,6 +37,7 @@ const DEFAULTS: Settings = {
   rewind_dismissed: 0,
   rewind_enabled: true,
   price_tracking: false,
+  currency: DEFAULT_CURRENCY,
   agtron_enabled: false,
   up_next_enabled: true,
   coffee_name_enabled: true,
@@ -61,6 +65,7 @@ export function parseSettings(results: { key: string; value: string }[]): Settin
       key === "keyboard_shortcuts_enabled"
     )
       settings[key] = value === "1";
+    else if (key === "currency" && isCurrencyCode(value)) settings.currency = value;
     else if (
       (key === "weekly_grams" || key === "other_threshold" || key === "rewind_dismissed") &&
       Number.isFinite(Number(value))
