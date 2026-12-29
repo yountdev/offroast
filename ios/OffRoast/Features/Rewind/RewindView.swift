@@ -77,7 +77,9 @@ struct RewindView: View {
         let index = slides.firstIndex(of: slide) ?? 0
 
         Group {
-            if slides.isEmpty {
+            if store.hasLoaded, let lock = RewindLock(bags: store.bags), lock.isLocked {
+                locked(lock)
+            } else if slides.isEmpty {
                 empty(report)
             } else if showsAll {
                 ScrollView {
@@ -264,6 +266,25 @@ struct RewindView: View {
         .padding(.vertical, 8)
     }
 
+    private func locked(_ lock: RewindLock) -> some View {
+        ContentUnavailableView {
+            EmptyTitle("Rewind unlocks after \(RewindLock.minimumDays) full days of roasts", systemImage: "lock")
+        } description: {
+            VStack(spacing: 12) {
+                if let remaining = lock.daysRemaining {
+                    Text("It opens once your oldest bag's roast date is more than \(RewindLock.minimumDays) days old. \(Rewind.plural(remaining, "day")) to go.")
+                    ProgressView(value: Double(RewindLock.minimumDays + 1 - remaining), total: Double(RewindLock.minimumDays + 1))
+                } else {
+                    Text("Add a bag with a roast date to start the clock.")
+                }
+            }
+            .foregroundStyle(Color.inkMuted)
+            .brandFont(.subheadline)
+        } actions: {
+            Button("Add bag") { isAdding = true }
+        }
+    }
+
     private func empty(_ report: Rewind.Report) -> some View {
         ContentUnavailableView {
             EmptyTitle("No bags logged in \(String(report.year))", systemImage: "book.closed")
@@ -292,6 +313,26 @@ struct RewindView: View {
 }
 
 /// The order rows from a full `GET /changes`, the one route that lists every order's price.
+/// Rewind waits for a month of roasts, as the website's does (`src/lib/rewind-dates.ts`).
+nonisolated struct RewindLock {
+    static let minimumDays = 30
+    /// Nil when no bag has a roast date yet.
+    let daysRemaining: Int?
+    var isLocked: Bool { daysRemaining != 0 }
+
+    /// Nil with no bags at all, which the empty year screen already covers.
+    init?(bags: [Bag], today: Date = .now) {
+        guard !bags.isEmpty else { return nil }
+        guard let first = bags.compactMap({ $0.roastDate.flatMap(LocalDate.parse) }).min() else {
+            daysRemaining = nil
+            return
+        }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: today)).day ?? 0
+        daysRemaining = days > Self.minimumDays ? 0 : Self.minimumDays + 1 - max(0, days)
+    }
+}
+
 nonisolated struct SpendRows: Decodable, Sendable {
     let orders: [Rewind.Order]
     let subscriptions: [Rewind.Subscription]
