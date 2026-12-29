@@ -84,21 +84,33 @@ struct RewindView: View {
                     .padding()
                 }
             } else {
-                TabView(selection: $slide) {
-                    ForEach(slides) { item in
-                        ScrollView {
-                            card(item, report: report, spend: spend)
-                                .padding(.horizontal)
-                                .padding(.vertical, 8)
+                // The years, chapters and buttons sit outside the pages, so only the cards move.
+                VStack(spacing: 0) {
+                    if report.availableYears.count > 1 { years(report) }
+                    progress(slides, index: index)
+                    TabView(selection: $slide) {
+                        ForEach(slides) { item in
+                            ScrollView {
+                                card(item, report: report, spend: spend)
+                                    .environment(\.isRewindActive, item == slides[index])
+                                    .padding(.horizontal)
+                                    .padding(.vertical, 12)
+                            }
+                            .tag(item)
                         }
-                        // Bars, so cards fade out under them instead of being cut off.
-                        .safeAreaBar(edge: .top) { progress(slides, index: index) }
-                        .safeAreaBar(edge: .bottom) { controls(slides, index: index) }
-                        .tag(item)
                     }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    // Cards fade out under the fixed bars instead of being cut off.
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                        }
+                    }
+                    controls(slides, index: index)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .ignoresSafeArea(edges: .bottom)
+                .sensoryFeedback(.selection, trigger: slide)
             }
         }
         .canvasBackground()
@@ -137,6 +149,31 @@ struct RewindView: View {
         .menuItemTint()
     }
 
+    private func years(_ report: Rewind.Report) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(report.availableYears, id: \.self) { other in
+                    let isCurrent = other == report.year
+                    Button { year = other } label: {
+                        Text(verbatim: String(other))
+                            .brandFont(.subheadline, weight: isCurrent ? .semibold : nil, monospacedDigits: true)
+                            .foregroundStyle(isCurrent ? Color.primary : Color.inkMuted)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(isCurrent ? Color.surface : Color.clear, in: .capsule)
+                            .overlay { Capsule().strokeBorder(isCurrent ? Color.primary : Color.hairline) }
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
     private func go(to slide: RewindSlide) {
         withAnimation(reduceMotion ? nil : .snappy) { self.slide = slide }
     }
@@ -159,33 +196,54 @@ struct RewindView: View {
         .padding(.horizontal)
     }
 
+    /// The website's row: Previous, where you are, then Next or Replay.
     private func controls(_ slides: [RewindSlide], index: Int) -> some View {
         let isLast = index == slides.count - 1
-        return HStack {
-            Button("Previous", systemImage: "chevron.left") { go(to: slides[index - 1]) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
-                .disabled(index == 0)
-            Spacer()
+        return HStack(spacing: 12) {
+            Button { go(to: slides[index - 1]) } label: {
+                Label("Previous", systemImage: "chevron.left").brandFont(.subheadline, weight: .semibold)
+            }
+            .buttonStyle(.glass)
+            .disabled(index == 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             VStack(spacing: 0) {
-                Text("\(index + 1) of \(slides.count)")
+                Text("\(index + 1) / \(slides.count)")
                     .brandFont(.subheadline, monospacedDigits: true)
                 Text(slides[index].label)
                     .brandFont(.footnote)
                     .foregroundStyle(Color.inkMuted)
             }
+            .fixedSize()
             .accessibilityElement(children: .combine)
-            Spacer()
-            Button(isLast ? "Replay" : "Next", systemImage: isLast ? "arrow.counterclockwise" : "chevron.right") {
-                if isLast { guess = nil }
-                go(to: slides[isLast ? 0 : index + 1])
+
+            Group {
+                if isLast {
+                    Button {
+                        guess = nil
+                        go(to: slides[0])
+                    } label: {
+                        Label("Replay", systemImage: "arrow.counterclockwise").brandFont(.subheadline, weight: .semibold)
+                    }
+                    .buttonStyle(.glass)
+                } else {
+                    Button { go(to: slides[index + 1]) } label: {
+                        Label("Next", systemImage: "chevron.right")
+                            .labelStyle(TrailingIconLabelStyle())
+                            .brandFont(.subheadline, weight: .semibold)
+                            .foregroundStyle(.onAccent)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .accentFillTint()
+                }
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.glass)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .controlSize(.large)
         .padding(.horizontal, 20)
-        .padding(.bottom, 8)
+        .padding(.vertical, 8)
     }
 
     private func empty(_ report: Rewind.Report) -> some View {
@@ -226,4 +284,18 @@ extension APIClient {
         nonisolated struct Response: Decodable, Sendable { let changes: SpendRows }
         return try await send(.get, "changes", as: Response.self).changes
     }
+}
+
+private struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.title
+            configuration.icon
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// True for the card on screen, so its animations play when you reach it.
+    @Entry var isRewindActive = true
 }

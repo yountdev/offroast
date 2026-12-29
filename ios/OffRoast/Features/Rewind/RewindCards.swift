@@ -23,12 +23,49 @@ struct RewindCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        .padding(24)
         // The cover is the one inverted surface (DESIGN.md).
         .foregroundStyle(slide == .cover ? Color(uiColor: .systemBackground) : Color.primary)
-        .background(slide == .cover ? Color.primary : Color.surface, in: .rect(cornerRadius: 12))
+        .background(slide == .cover ? Color.primary : Color.surface, in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(slide == .cover ? Color.clear : Color.hairline) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(slide.label)
+    }
+}
+
+// MARK: Motion
+
+/// The website's entrances: bars grow from their start and the cover's figures rise in turn. They replay each visit.
+private struct RewindEntrance: ViewModifier {
+    enum Kind { case growRight, growUp, rise }
+
+    let kind: Kind
+    var delay = 0.0
+
+    @Environment(\.isRewindActive) private var isActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        let done = isShown || reduceMotion
+        content
+            .scaleEffect(x: kind == .growRight && !done ? 0.001 : 1, anchor: .leading)
+            .scaleEffect(y: kind == .growUp && !done ? 0.001 : 1, anchor: .bottom)
+            .opacity(kind == .rise && !done ? 0 : 1)
+            .offset(y: kind == .rise && !done ? 10 : 0)
+            .onAppear { play() }
+            .onChange(of: isActive) { play() }
+    }
+
+    private func play() {
+        guard isActive else { return isShown = false }
+        withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.55).delay(delay)) { isShown = true }
+    }
+}
+
+private extension View {
+    func rewindEntrance(_ kind: RewindEntrance.Kind, delay: Double = 0) -> some View {
+        modifier(RewindEntrance(kind: kind, delay: delay))
     }
 }
 
@@ -138,6 +175,7 @@ private struct ProportionBar<S: ShapeStyle>: View {
             Capsule()
                 .fill(style)
                 .frame(width: max(4, proxy.size.width * fraction))
+                .rewindEntrance(.growRight)
         }
         .frame(height: 8)
         .accessibilityHidden(true)
@@ -170,6 +208,7 @@ private struct CoverCard: View {
                 .fontWeight(.black)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
+                .rewindEntrance(.rise)
             Text("Your year on the counter")
                 .brandFont(.title2, weight: .bold)
                 .accessibilityAddTraits(.isHeader)
@@ -179,10 +218,10 @@ private struct CoverCard: View {
         }
         Divider().overlay(Color(uiColor: .systemBackground).opacity(0.2))
         RewindGrid {
-            total("Bags logged", Rewind.grouped(report.totalBags))
-            total("Total coffee", Rewind.weight(report.totalGrams))
-            total("Est. cups (15g)", "~\(Rewind.grouped(report.estimatedCups))")
-            total("Tasting notes", Rewind.grouped(report.uniqueTastingNotes))
+            total("Bags logged", Rewind.grouped(report.totalBags)).rewindEntrance(.rise, delay: 0.1)
+            total("Total coffee", Rewind.weight(report.totalGrams)).rewindEntrance(.rise, delay: 0.2)
+            total("Est. cups (15g)", "~\(Rewind.grouped(report.estimatedCups))").rewindEntrance(.rise, delay: 0.3)
+            total("Tasting notes", Rewind.grouped(report.uniqueTastingNotes)).rewindEntrance(.rise, delay: 0.4)
         }
     }
 
@@ -250,6 +289,7 @@ private struct RhythmCard: View {
                                 RoundedRectangle(cornerRadius: 4)
                                     .fill(isSelected ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.primary.opacity(isPeak ? 1 : 0.4)))
                                     .frame(height: 140 * max(0.1, Double(month.bags) / Double(most)))
+                                    .rewindEntrance(.growUp, delay: Double(month.month) * 0.03)
                             }
                         }
                         .frame(height: 140)
@@ -315,6 +355,14 @@ private struct RoastersCard: View {
     @Binding var guess: Int?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 20) { chapter }
+            .sensoryFeedback(trigger: guess) { _, pick in
+                guard let pick, pick != 0 else { return nil }
+                return pick == report.topRoasters.first?.id ? .success : .error
+            }
+    }
+
+    @ViewBuilder private var chapter: some View {
         if !showsAll, report.roasterTrivia.count >= 3, guess == nil {
             trivia
         } else if let leader = report.topRoasters.first {
@@ -520,6 +568,7 @@ private struct FlavorsCard: View {
         }
         .frame(height: 14)
         .clipShape(.rect(cornerRadius: 4))
+        .rewindEntrance(.growRight)
         .accessibilityHidden(true)
 
         Text("Bags with at least one note in each family")
@@ -581,6 +630,7 @@ private struct VaultCard: View {
         }
         .frame(height: 12)
         .clipShape(.rect(cornerRadius: 4))
+        .rewindEntrance(.growRight)
         .accessibilityHidden(true)
 
         FlowLayout(spacing: 8) {

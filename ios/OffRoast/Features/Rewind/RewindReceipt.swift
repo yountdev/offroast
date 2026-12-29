@@ -24,32 +24,34 @@ extension Rewind.Family {
     }
 }
 
-private extension UIColor {
+extension UIColor {
     nonisolated convenience init(hex: UInt32) {
         self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 }
 
-/// The receipt is always light paper, so its colors don't follow the appearance.
-private enum Paper {
-    static let paper = Color(uiColor: UIColor(hex: 0xFFFDF8))
-    static let ink = Color(uiColor: UIColor(hex: 0x14120F))
-    static let muted = Color(uiColor: UIColor(hex: 0x56514A))
-    static let line = Color(uiColor: UIColor(hex: 0xDEDCD7))
-    static let pen = Color(uiColor: UIColor(hex: 0xBD4223))
+/// The receipt is always light paper, so its colors don't follow the appearance. They match `rewind-card.ts`.
+enum Paper {
+    static let paper = UIColor(hex: 0xFFFDF8)
+    static let ink = UIColor(hex: 0x14120F)
+    static let muted = UIColor(hex: 0x56514A)
+    static let line = UIColor(hex: 0xDEDCD7)
+    static let sunken = UIColor(hex: 0xF2F1EE)
+    static let pen = UIColor(hex: 0xBD4223)
 
-    /// The mat behind the paper: the top note's family mixed into the sunken gray.
-    static func mat(_ family: Rewind.Family?) -> Color {
-        guard let bar = family?.barHex.light else { return Color(uiColor: UIColor(hex: 0xF2F1EE)) }
+    /// The mat behind the exported paper: the top note's family mixed into the sunken gray.
+    static func mat(_ family: Rewind.Family?) -> UIColor {
+        guard let bar = family?.barHex.light else { return sunken }
         let channel = { (shift: UInt32) -> CGFloat in
-            (CGFloat(bar >> shift & 0xFF) * 0.24 + CGFloat(UInt32(0xF2F1EE) >> shift & 0xFF) * 0.76) / 255
+            (CGFloat(bar >> shift & 0xFF) * 0.24 + CGFloat(UInt32(0xF2F1EE) >> shift & 0xFF) * 0.76).rounded() / 255
         }
-        return Color(uiColor: UIColor(red: channel(16), green: channel(8), blue: channel(0), alpha: 1))
+        return UIColor(red: channel(16), green: channel(8), blue: channel(0), alpha: 1)
     }
 }
 
+/// Zigzag top and bottom edges.
 private nonisolated struct TornPaper: Shape {
-    let tooth: CGSize
+    var tooth = CGSize(width: 14, height: 7)
 
     func path(in rect: CGRect) -> Path {
         let count = max(1, Int(rect.width / tooth.width))
@@ -93,26 +95,32 @@ private nonisolated struct PenCircle: Shape {
     }
 }
 
-/// The receipt, measured in the website's card pixels times `unit`.
+/// The receipt on screen, with the sizes of the website's card at phone width.
 struct ReceiptPaper: View {
     let receipt: Rewind.Receipt
-    let unit: CGFloat
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+
+    /// Text grows with Dynamic Type only as far as the lines still fit the paper.
+    private var unit: CGFloat { min(scale, 1.25) }
 
     private func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size * unit, weight: weight, design: .monospaced)
     }
+
+    private var label: Font { mono(13.1) }
+    private var text: Font { mono(14.4) }
 
     var body: some View {
         VStack(spacing: 0) {
             Image("Wordmark")
                 .resizable()
                 .scaledToFit()
-                .frame(height: 42 * unit)
+                .frame(height: 20)
                 .accessibilityLabel("Off Roast")
-            Text(verbatim: "HOUSE LOT \(receipt.year)").font(mono(36, .bold)).padding(.top, 20 * unit)
-            Text(receipt.lead).font(mono(30)).padding(.top, 6 * unit)
+            caps("House lot \(receipt.year)", font: mono(18.4, .bold)).padding(.top, 12)
+            Text(receipt.lead).font(label).padding(.top, 4)
             if let range = receipt.range {
-                Text(range).font(mono(30)).foregroundStyle(Paper.muted)
+                Text(range).font(label).foregroundStyle(Color(uiColor: Paper.muted)).padding(.top, 2)
             }
 
             rule
@@ -121,34 +129,40 @@ struct ReceiptPaper: View {
                 rule
             }
             if !receipt.notes.isEmpty {
-                columns("TOP NOTES", "BAGS")
+                HStack {
+                    caps("Top notes", font: label)
+                    Spacer()
+                    caps("Bags", font: label)
+                }
+                .foregroundStyle(Color(uiColor: Paper.muted))
+                .padding(.bottom, 2)
                 ForEach(receipt.notes) { note in
-                    HStack(spacing: 14 * unit) {
-                        Rectangle()
-                            .fill(note.family.map { Color(uiColor: UIColor(hex: $0.barHex.light)) } ?? Paper.line)
-                            .frame(width: 26 * unit, height: 26 * unit)
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color(uiColor: note.family.map { UIColor(hex: $0.barHex.light) } ?? Paper.line))
+                            .frame(width: 10, height: 10)
                         Text(note.name).lineLimit(1)
-                        Spacer()
+                        Spacer(minLength: 16)
                         Text("\(note.bags)")
                     }
-                    .font(mono(34))
-                    .padding(.top, 6 * unit)
+                    .font(text)
+                    .padding(.vertical, 1)
+                    .accessibilityElement(children: .combine)
                 }
                 rule
             }
-            Grid(alignment: .leading, horizontalSpacing: 60 * unit, verticalSpacing: 6 * unit) {
+            Grid(alignment: .leading, horizontalSpacing: 26, verticalSpacing: 3) {
                 GridRow {
-                    Text("QTY")
-                    Text("ITEM")
+                    caps("Qty", font: label)
+                    caps("Item", font: label)
                 }
-                .font(mono(28))
-                .foregroundStyle(Paper.muted)
+                .foregroundStyle(Color(uiColor: Paper.muted))
                 ForEach(receipt.items, id: \.label) { item in
                     GridRow {
                         Text(item.value).gridColumnAlignment(.trailing)
                         Text(item.label)
                     }
-                    .font(mono(34))
+                    .font(text)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,94 +171,91 @@ struct ReceiptPaper: View {
                 ForEach(receipt.totals, id: \.label) { line($0) }
             }
 
-            doubleRule.padding(.top, 30 * unit)
+            doubleRule.padding(.top, 12)
             HStack {
-                Text("EST. CUPS (15g)").font(mono(30, .bold))
+                Text("EST. CUPS (15g)").font(mono(13.1, .bold)).tracking(0.5)
                 Spacer()
                 Text(receipt.cups)
-                    .font(mono(50, .bold))
+                    .font(mono(18.4, .bold))
                     .overlay {
                         PenCircle()
-                            .stroke(Paper.pen, style: StrokeStyle(lineWidth: 4 * unit, lineCap: .round))
-                            .padding(.horizontal, -32 * unit)
-                            .padding(.vertical, -8 * unit)
+                            .stroke(Color(uiColor: Paper.pen), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .padding(.leading, -21)
+                            .padding(.trailing, -13)
+                            .padding(.vertical, -7)
                     }
-                    .padding(.trailing, 22 * unit)
+                    .padding(.trailing, 6)
             }
-            .padding(.vertical, 22 * unit)
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
             doubleRule
 
             if !receipt.barcode.isEmpty {
                 barcode
-                    .frame(height: 78 * unit)
-                    .padding(.top, 32 * unit)
+                    .frame(height: 44)
+                    .padding(.top, 20)
                     .accessibilityElement()
                     .accessibilityLabel(receipt.barcodeLabel)
             }
-            Text("THANK YOU").font(mono(30, .bold)).padding(.top, 34 * unit)
+            caps("Thank you", font: mono(14.4, .bold)).padding(.top, 12)
         }
-        .foregroundStyle(Paper.ink)
-        .padding(.horizontal, 56 * unit)
-        .padding(.top, 51 * unit)
-        .padding(.bottom, 49 * unit)
+        .foregroundStyle(Color(uiColor: Paper.ink))
+        .padding(.horizontal, 16)
+        .padding(.top, 28)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
-        .background(Paper.paper, in: TornPaper(tooth: CGSize(width: 30 * unit, height: 15 * unit)))
+        .background(Color(uiColor: Paper.paper), in: TornPaper())
+        .compositingGroup()
+        .shadow(color: Color(uiColor: Paper.ink).opacity(0.45), radius: 0.5)
+        .shadow(color: Color(uiColor: Paper.ink).opacity(0.08), radius: 1.5, y: 1)
+    }
+
+    private func caps(_ value: String, font: Font) -> some View {
+        Text(value.uppercased()).font(font).tracking(0.5)
     }
 
     private var rule: some View {
         DashedRule()
-            .stroke(Paper.ink, style: StrokeStyle(lineWidth: 3 * unit, dash: [10 * unit, 8 * unit]))
-            .frame(height: 3 * unit)
-            .padding(.top, 26 * unit)
-            .padding(.bottom, 14 * unit)
+            .stroke(Color(uiColor: Paper.ink), style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+            .frame(height: 1.5)
+            .padding(.vertical, 12)
             .accessibilityHidden(true)
     }
 
     private var doubleRule: some View {
-        VStack(spacing: 4 * unit) {
-            Paper.ink.frame(height: 3 * unit)
-            Paper.ink.frame(height: 3 * unit)
+        VStack(spacing: 1) {
+            Color(uiColor: Paper.ink).frame(height: 1)
+            Color(uiColor: Paper.ink).frame(height: 1)
         }
         .accessibilityHidden(true)
     }
 
     private func line(_ line: Rewind.Line) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 36 * unit) {
-            Text(line.label.uppercased()).font(mono(28))
+        HStack(alignment: .firstTextBaseline, spacing: 17) {
+            caps(line.label, font: label).fixedSize()
             Spacer(minLength: 0)
             Text(line.value)
-                .font(mono(34))
+                .font(text)
                 .multilineTextAlignment(.trailing)
-                .lineLimit(2)
         }
-        .padding(.top, 6 * unit)
+        .padding(.vertical, 1)
         .accessibilityElement(children: .combine)
-    }
-
-    private func columns(_ leading: String, _ trailing: String) -> some View {
-        HStack {
-            Text(leading)
-            Spacer()
-            Text(trailing)
-        }
-        .font(mono(28))
-        .foregroundStyle(Paper.muted)
     }
 
     /// One bar per bag, widths following weight, with a wider gap between months.
     private var barcode: some View {
         Canvas { context, size in
-            let gap = 2 * unit, groupGap = 9 * unit
+            let gap = 1.0, groupGap = 6.0
             let bars = receipt.barcode.flatMap(\.self)
             let gaps = Double(bars.count - receipt.barcode.count) * gap + Double(receipt.barcode.count - 1) * groupGap
             let total = bars.reduce(0) { $0 + $1.weight }
-            let scale = min(9 * unit, max(0, size.width - gaps) / total)
+            let scale = min(4, max(0, size.width - gaps) / total)
             var x = (size.width - (total * scale + gaps)) / 2
             for (index, group) in receipt.barcode.enumerated() {
                 if index > 0 { x += groupGap - gap }
                 for bar in group {
-                    let width = max(unit, bar.weight * scale)
-                    context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)), with: .color(Paper.ink))
+                    let width = max(0.5, bar.weight * scale)
+                    context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)), with: .color(Color(uiColor: Paper.ink)))
                     x += width + gap
                 }
             }
@@ -252,63 +263,18 @@ struct ReceiptPaper: View {
     }
 }
 
-/// The 1080 by 1920 story image the website exports, at twice the size.
-enum RewindShareCard {
-    private static let size = CGSize(width: 1080, height: 1920)
-    private static let safeTop = 220.0
-
-    static func write(_ receipt: Rewind.Receipt) throws -> (url: URL, image: UIImage) {
-        let content = VStack(spacing: 0) {
-            Text(verbatim: "Your \(receipt.year) in coffee")
-                .font(.custom("SchibstedGrotesk-Regular", fixedSize: 92).weight(.heavy))
-                .tracking(-2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            Text("itemized").font(.system(size: 58, weight: .bold, design: .monospaced))
-            ReceiptPaper(receipt: receipt, unit: 1)
-                .padding(.horizontal, 120)
-                .padding(.top, 36)
-            Text("offroast.app")
-                .font(.custom("SchibstedGrotesk-Regular", fixedSize: 28).weight(.medium))
-                .foregroundStyle(Paper.muted)
-                .padding(.top, 28)
-        }
-        .foregroundStyle(Paper.ink)
-        .frame(width: size.width)
-        .fixedSize(horizontal: false, vertical: true)
-        .environment(\.colorScheme, .light)
-
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = 2
-        guard let drawn = renderer.uiImage else { throw CocoaError(.fileWriteUnknown) }
-        // A tall receipt shrinks to stay clear of the story's edges.
-        let fit = min(1, (size.height - safeTop - 120) / drawn.size.height)
-        let width = drawn.size.width * fit, height = drawn.size.height * fit
-        let top = max(safeTop, (size.height - height) / 2)
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        format.opaque = true
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor(Paper.mat(receipt.notes.first?.family)).setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            drawn.draw(in: CGRect(x: (size.width - width) / 2, y: top, width: width, height: height))
-        }
-        let url = URL.temporaryDirectory.appending(path: "off-roast-rewind-\(receipt.year).png")
-        guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
-        try data.write(to: url, options: .atomic)
-        return (url, image)
-    }
-}
-
+/// The last card: the receipt, what the year paced out to, and ways to keep it. Laid out as on the website.
 struct KeepsakeCard: View {
-    @ScaledMetric(relativeTo: .body) private var unit = 0.4
+    @Environment(\.colorScheme) private var colorScheme
     let report: Rewind.Report
     let spend: Rewind.Spend?
 
     @State private var shared: (url: URL, image: UIImage)?
-    @State private var failed = false
-    @State private var copied = false
+    @State private var isSharing = false
+    @State private var isSaving = false
+    @State private var status = ""
+    @State private var failure: String?
+    @State private var successes = 0
 
     private var receipt: Rewind.Receipt {
         Rewind.receipt(for: report, spendCents: spend?.total)
@@ -317,15 +283,30 @@ struct KeepsakeCard: View {
     var body: some View {
         RewindHeading(title: "Your \(report.year) in coffee, itemized")
 
-        ReceiptPaper(receipt: receipt, unit: min(unit, 0.6))
-            .padding(12)
-            .background(Paper.mat(receipt.notes.first?.family), in: .rect(cornerRadius: 8))
-            .environment(\.colorScheme, .light)
+        mat
 
-        ForEach(Rewind.pace(for: report, spend: spend), id: \.label) { stat in
-            VStack(spacing: 12) {
+        let pace = Rewind.pace(for: report, spend: spend)
+        if !pace.isEmpty {
+            VStack(spacing: 0) {
                 Divider()
-                RewindFigure(label: stat.label, value: stat.value, note: stat.note, style: .title2)
+                ForEach(pace, id: \.label) { stat in
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(stat.label).brandFont(.footnote)
+                            Text(stat.note).brandFont(.caption2)
+                        }
+                        .foregroundStyle(Color.inkMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(stat.value)
+                            .brandFont(.title, weight: .bold, monospacedDigits: true)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .padding(.vertical, 12)
+                    .frame(minHeight: 76)
+                    .accessibilityElement(children: .combine)
+                    Divider()
+                }
             }
         }
 
@@ -340,62 +321,112 @@ struct KeepsakeCard: View {
                 .foregroundStyle(Color.inkMuted)
         }
 
+        buttons
+    }
+
+    private var mat: some View {
+        ReceiptPaper(receipt: receipt)
+            .frame(maxWidth: 328)
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(matColor, in: .rect(cornerRadius: 6))
+            .overlay {
+                if colorScheme == .dark {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color(uiColor: UIColor(hex: 0x34312C)))
+                }
+            }
+            .environment(\.colorScheme, .light)
+    }
+
+    /// The top note's family mixed into the sunken gray. Plain sunken in the dark.
+    private var matColor: Color {
+        if colorScheme == .dark { return Color(uiColor: UIColor(hex: 0x23211E)) }
+        let bar = receipt.notes.first?.family.map { UIColor(hex: $0.barHex.light) } ?? Paper.line
+        return Color(uiColor: Paper.sunken).mix(with: Color(uiColor: bar), by: 0.24, in: .perceptual)
+    }
+
+    private var buttons: some View {
         VStack(spacing: 10) {
-            share
-            Button {
-                UIPasteboard.general.string = Rewind.summary(for: report, spendCents: spend?.total)
-                copied = true
-                AccessibilityNotification.Announcement("Summary copied to clipboard.").post()
-            } label: {
-                Text("Copy summary")
-                    .brandFont(.body, weight: .medium)
-                    .frame(maxWidth: .infinity)
+            Button { isSharing = true } label: {
+                label(shared == nil && failure == nil ? "Preparing image…" : "Share receipt", icon: "square.and.arrow.up")
+                    .foregroundStyle(.onAccent)
+            }
+            .buttonStyle(.borderedProminent)
+            .accentFillTint()
+            .disabled(shared == nil)
+            .sheet(isPresented: $isSharing) {
+                if let shared {
+                    ActivitySheet(items: [shared.url]) { completed in
+                        if completed { succeed("Receipt shared.") }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+            }
+
+            Button(action: save) {
+                label(isSaving ? "Saving…" : "Save receipt", icon: "arrow.down.to.line")
             }
             .buttonStyle(.bordered)
-            if copied {
-                Text("Summary copied to clipboard.")
-                    .brandFont(.footnote)
-                    .foregroundStyle(Color.inkMuted)
-                    .task {
-                        guard (try? await Task.sleep(for: .seconds(4))) != nil else { return }
-                        copied = false
-                    }
+            .disabled(shared == nil || isSaving)
+
+            Button {
+                UIPasteboard.general.string = Rewind.summary(for: report, spendCents: spend?.total)
+                succeed("Summary copied to clipboard.")
+            } label: {
+                label("Copy summary", icon: "doc.on.doc")
             }
-            if failed {
-                SectionNote(error: "Could not make the receipt image. Try Copy summary instead.")
+            .buttonStyle(.bordered)
+
+            Text(status)
+                .brandFont(.footnote)
+                .foregroundStyle(Color.inkMuted)
+                .frame(minHeight: 20)
+                .task(id: successes) {
+                    guard successes > 0, (try? await Task.sleep(for: .seconds(4))) != nil else { return }
+                    status = ""
+                }
+            if let failure {
+                SectionNote(error: failure)
             }
         }
         .buttonBorderShape(.capsule)
         .controlSize(.large)
+        .sensoryFeedback(.success, trigger: successes)
         .task(id: receipt) {
             do {
                 shared = try RewindShareCard.write(receipt)
-                failed = false
+                failure = nil
             } catch {
                 shared = nil
-                failed = true
+                failure = "Could not make the receipt image. Try Copy summary instead."
             }
         }
     }
 
-    @ViewBuilder private var share: some View {
-        if let shared {
-            ShareLink(item: shared.url, preview: SharePreview("Off Roast Rewind \(String(report.year))", image: Image(uiImage: shared.image))) {
-                shareLabel("Share receipt")
-            }
-            .buttonStyle(.borderedProminent)
-            .accentFillTint()
-        } else {
-            Button {} label: { shareLabel(failed ? "Share receipt" : "Preparing image…") }
-                .buttonStyle(.borderedProminent)
-                .disabled(true)
-        }
-    }
-
-    private func shareLabel(_ title: LocalizedStringResource) -> some View {
-        Label { Text(title) } icon: { Image(systemName: "square.and.arrow.up") }
+    private func label(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
             .brandFont(.body, weight: .semibold)
-            .foregroundStyle(.onAccent)
             .frame(maxWidth: .infinity)
+    }
+
+    private func succeed(_ message: String) {
+        failure = nil
+        status = message
+        successes += 1
+        AccessibilityNotification.Announcement(message).post()
+    }
+
+    private func save() {
+        guard let shared else { return }
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                try await PhotoSaver.save(shared.url)
+                succeed("Saved off-roast-rewind-\(report.year).png to Photos.")
+            } catch {
+                failure = "Could not save to Photos. Allow adding photos in Settings, or use Share receipt."
+            }
+        }
     }
 }
