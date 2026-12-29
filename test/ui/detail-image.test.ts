@@ -311,12 +311,12 @@ describe("Detail inline photo recovery bar", () => {
       ...sampleBag,
       product_url: "https://www.hydrangea.coffee/products/las-flores-sidra",
       image_key: null,
-      image_scrape_error: null,
+      image_scrape_error: "No product images found on that page.",
       ...bagOverrides,
     },
   });
 
-  it("renders a compact recovery bar inside the summary card when product_url exists but no photo is stored", () => {
+  it("renders a compact recovery bar inside the summary card when product_url exists and image_scrape_error is set", () => {
     const { container } = render(Detail, {
       props: { data: recoveryData({ image_scrape_error: "No product images found on that page." }) },
     });
@@ -336,6 +336,53 @@ describe("Detail inline photo recovery bar", () => {
     });
 
     expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+  });
+
+  it("does not render the recovery bar when image_scrape_error is null and no image has failed", () => {
+    const { container } = render(Detail, {
+      props: { data: recoveryData({ image_scrape_error: null }, null) },
+    });
+
+    expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+  });
+
+  it("renders the recovery bar when a bag with product_url fails to load its image even if image_scrape_error is null", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+
+    const { container } = render(Detail, {
+      props: { data: recoveryData({ image_key: "bags/1.jpg", image_scrape_error: null }, "/images/bag.jpg") },
+    });
+
+    expect(container.querySelector("figure")).toBeNull();
+    expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Retry fetch" })).toBeTruthy();
+    expect(screen.getByText("Upload photo")).toBeTruthy();
+  });
+
+  it("hides Retry fetch in demo mode while keeping Upload photo available", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    const prevPath = location.pathname + location.search + location.hash;
+    history.replaceState(null, "", "/demo");
+    vi.resetModules();
+    let demoCleanup: (() => void) | undefined;
+    try {
+      const tl = await import("@testing-library/svelte");
+      demoCleanup = tl.cleanup;
+      const { default: DemoDetail } = await import("../../src/views/Detail.svelte");
+      const { container } = tl.render(DemoDetail, {
+        props: { data: recoveryData({ image_key: "bags/1.jpg", image_scrape_error: null }, "/images/bag.jpg") },
+      });
+
+      expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
+      expect(tl.screen.queryByRole("button", { name: "Retry fetch" })).toBeNull();
+      expect(tl.screen.getByText("Upload photo")).toBeTruthy();
+    } finally {
+      demoCleanup?.();
+      history.replaceState(null, "", prevPath || "/");
+      vi.resetModules();
+    }
   });
 
   it("calls actions.bags.refreshImage on Retry fetch and shows either the fetched photo or an inline error", async () => {

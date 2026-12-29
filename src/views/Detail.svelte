@@ -2,7 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { photoEdge } from "../lib/photo-edge";
-  import { NETWORK_ERROR, actions, route } from "../lib/client";
+  import { NETWORK_ERROR, actions, demo, route } from "../lib/client";
   import { shrinkPhoto } from "../lib/shrink-photo";
   import { showToast } from "../lib/toast";
   import { PHOTO_ACCEPT, uploadBagPhoto } from "../lib/upload-photo";
@@ -72,7 +72,9 @@
   const recoveryBusy = $derived(recoveryAction !== null);
   const activeImgSrc = $derived(localImgSrc !== undefined ? localImgSrc : imgSrc);
   const showPhoto = $derived(Boolean(activeImgSrc && imgStatus !== "failed"));
-  const showRecovery = $derived(Boolean(bag?.product_url && !showPhoto));
+  const showRecovery = $derived(
+    Boolean(bag?.product_url && !showPhoto && (bag.image_scrape_error || imgStatus === "failed")),
+  );
   const productHost = $derived.by(() => {
     if (!bag?.product_url) return null;
     try {
@@ -259,19 +261,22 @@
                   <p class="note note-error m-0 mt-0.5 text-label" role="alert">{recoveryError}</p>
                 {:else}
                   <p class="m-0 mt-0.5 text-label text-muted">
-                    {bag.image_scrape_error || "Retry fetching from the product page or upload your own."}
+                    {bag.image_scrape_error ||
+                      (demo ? "Upload your own photo of the bag." : "Retry fetching from the product page or upload your own.")}
                   </p>
                 {/if}
               </div>
               <div class="flex shrink-0 flex-wrap items-center gap-2 text-label">
-                <button
-                  type="button"
-                  class="btn btn-small btn-quiet"
-                  disabled={recoveryBusy}
-                  onclick={retryFetch}
-                >
-                  {recoveryAction === "retry" ? "Fetching…" : "Retry fetch"}
-                </button>
+                {#if !demo}
+                  <button
+                    type="button"
+                    class="btn btn-small btn-quiet"
+                    disabled={recoveryBusy}
+                    onclick={retryFetch}
+                  >
+                    {recoveryAction === "retry" ? "Fetching…" : "Retry fetch"}
+                  </button>
+                {/if}
                 <label
                   class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${recoveryBusy ? "opacity-60" : ""}`}
                 >

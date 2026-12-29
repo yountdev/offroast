@@ -355,4 +355,38 @@ describe("deferred bag image scraping", () => {
     expect(recovered.image_key).toBe(refreshed.image_key);
     expect(recovered.image_scrape_error).toBeUndefined();
   });
+
+  it("clears image_scrape_error directly inside storeBagImageBytes", async () => {
+    const url = "https://roaster.example/products/manual-clears-error";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("<html><body>No images</body></html>", {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+          }),
+      ),
+    );
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Manual recovery", product_url: url }),
+      ctx,
+    );
+    await Promise.all(deferred.splice(0));
+
+    const failed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(failed.image_scrape_error).toBe("No product images found on that page.");
+
+    const uploaded = await storeBagImageBytes(d1.bucket, d1.db, OWNER_ID, created.id, JPEG.buffer, "image/jpeg", null);
+    expect(uploaded.ok).toBe(true);
+
+    const afterUpload = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(afterUpload.image_key).toBe(uploaded.ok ? uploaded.key : null);
+    expect(afterUpload.image_scrape_error).toBeUndefined();
+  });
 });

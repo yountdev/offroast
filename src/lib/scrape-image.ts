@@ -301,7 +301,7 @@ export async function storeBagImageBytes(
   try {
     updated = await db
       .prepare(
-        `UPDATE bags SET image_key = ?3, image_bytes = ?4, updated_at = datetime('now')
+        `UPDATE bags SET image_key = ?3, image_bytes = ?4, image_scrape_error = NULL, updated_at = datetime('now')
           WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
             AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
       )
@@ -368,12 +368,12 @@ export async function uploadBagImage(
   defer?: (work: Promise<unknown>) => void,
 ): Promise<UploadBagImageResult> {
   const [bagResult, modeResult, usesResult, usedResult] = await db.batch([
-    db.prepare("SELECT image_key, image_scrape_error FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId),
+    db.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, bagId),
     ...beforeBagWriteStatements(db, userId, bagId),
     imageBytesUsedQuery(db, userId, bagId),
   ]);
 
-  const row = bagResult.results[0] as { image_key: string | null; image_scrape_error?: string | null } | undefined;
+  const row = bagResult.results[0] as { image_key: string | null } | undefined;
   if (!row) return { ok: false, kind: "not_found" };
 
   try {
@@ -420,13 +420,6 @@ export async function uploadBagImage(
       };
     }
     return { ok: false, kind: "bad_request", status: 400, code: "BAD_REQUEST", reason: res.reason };
-  }
-  if (row.image_scrape_error) {
-    await db
-      .prepare("UPDATE bags SET image_scrape_error = NULL WHERE user_id = ? AND id = ?")
-      .bind(userId, bagId)
-      .run()
-      .catch(() => {});
   }
   return { ok: true, key: res.key };
 }

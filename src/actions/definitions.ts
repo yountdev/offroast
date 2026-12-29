@@ -156,8 +156,6 @@ async function clearImageScrapeError(db: D1Database, userId: number, bagId: numb
     .catch(() => {});
 }
 
-const deferYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
 async function scrapeBagImage<T extends Bag>(
   ctx: DataContext,
   bag: T,
@@ -172,18 +170,15 @@ async function scrapeBagImage<T extends Bag>(
     .then(async (res) => {
       if (res.ok) {
         if (bag.image_scrape_error) {
-          if (ctx.defer) await deferYield();
           await clearImageScrapeError(ctx.db, ctx.userId, bag.id);
         }
       } else if (!bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
-        if (ctx.defer) await deferYield();
         await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, res.reason);
       }
       return res;
     })
     .catch(async () => {
       if (!bag.image_key) {
-        if (ctx.defer) await deferYield();
         await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, SCRAPE_FALLBACK_ERROR);
       }
       return null;
