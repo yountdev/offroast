@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import type { AddedBags } from "../../demo/added";
   import { importAddedBags } from "../../lib/demo-import-client";
+  import { focusAfterTick } from "../../lib/focus";
+  import LiveStatus from "../LiveStatus.svelte";
 
   const PASSKEY_NEXT = "/settings/account?from=email#passkeys";
 
@@ -11,6 +13,8 @@
   let error = $state("");
   let done = $state(false);
   let target = $state("/");
+  let controls = $state<HTMLDivElement>();
+  let primaryLink = $state<HTMLAnchorElement>();
 
   onMount(async () => {
     const read = import("../../demo/added")
@@ -31,6 +35,7 @@
   const noun = $derived(count === 1 ? "bag" : "bags");
 
   async function finish(next: string) {
+    if (progress) return;
     target = next;
     if (!copy || !found) return window.location.assign(next);
     error = "";
@@ -42,8 +47,12 @@
       return;
     }
     if (!outcome.missed) return window.location.assign(next);
+    const shouldFocusDone = !!controls?.contains(document.activeElement);
     done = true;
     error = `Your bags are here, but ${outcome.missed === 1 ? "a photo" : `${outcome.missed} photos`} didn’t copy. You can add ${outcome.missed === 1 ? "it" : "them"} from each bag’s page.`;
+    if (shouldFocusDone) {
+      await focusAfterTick(() => primaryLink);
+    }
   }
 </script>
 
@@ -61,18 +70,24 @@
   </div>
 {/if}
 
-{#if error}<p class="note note-error mt-5" role="alert">{error}</p>{/if}
+<LiveStatus message={progress} politeness="status" debounce={250} />
+<LiveStatus
+  message={error}
+  politeness="alert"
+  visibility={error ? "visible" : "sr-only"}
+  class={error ? "block note note-error mt-5" : ""}
+/>
 
-<div class="mt-6 flex flex-wrap gap-2">
+<div bind:this={controls} class="mt-6 flex flex-wrap gap-2">
   {#if done}
     {#if target === PASSKEY_NEXT}
-      <a class="btn" href={target}>Add a passkey</a>
+      <a bind:this={primaryLink} class="btn" href={target}>Add a passkey</a>
       <a class="btn btn-quiet" href="/">See your {noun}</a>
     {:else}
-      <a class="btn" href={target}>See your {noun}</a>
+      <a bind:this={primaryLink} class="btn" href={target}>See your {noun}</a>
     {/if}
   {:else}
-    <button type="button" class="btn" onclick={() => finish(PASSKEY_NEXT)} disabled={!!progress}>{progress || (found && copy ? `Copy ${noun} and add a passkey` : "Add a passkey")}</button>
-    <button type="button" class="btn btn-quiet" onclick={() => finish("/")} disabled={!!progress}>{found && copy ? `Copy ${noun} only` : "Not now"}</button>
+    <button type="button" class="btn" onclick={() => finish(PASSKEY_NEXT)} aria-disabled={!!progress || undefined}>{progress || (found && copy ? `Copy ${noun} and add a passkey` : "Add a passkey")}</button>
+    <button type="button" class="btn btn-quiet" onclick={() => finish("/")} aria-disabled={!!progress || undefined}>{found && copy ? `Copy ${noun} only` : "Not now"}</button>
   {/if}
 </div>

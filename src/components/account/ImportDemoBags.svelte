@@ -2,13 +2,17 @@
   import { onMount } from "svelte";
   import type { AddedBags } from "../../demo/added";
   import { importAddedBags } from "../../lib/demo-import-client";
+  import { focusAfterTick } from "../../lib/focus";
   import { plural } from "../../lib/ui";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let found = $state.raw<AddedBags | null>(null);
   let progress = $state("");
   let error = $state("");
   let copied = $state(0);
   let done = $state(false);
+  let controls = $state<HTMLDivElement>();
+  let doneLink = $state<HTMLAnchorElement>();
 
   onMount(async () => {
     const read = import("../../demo/added")
@@ -21,6 +25,12 @@
   });
 
   const count = $derived(found?.bags.length ?? 0);
+  const doneMessage = $derived(
+    done
+      ? `${plural(copied, "demo bag")} from this browser ${copied === 1 ? "is" : "are"} now in your account. Any that were already there were left as is.`
+      : "",
+  );
+  const statusMessage = $derived(done ? doneMessage : progress);
 
   async function importBags() {
     if (!found || progress) return;
@@ -32,10 +42,14 @@
       error = outcome.error;
       return;
     }
+    const shouldFocusDone = !!controls?.contains(document.activeElement);
     copied = outcome.count;
     done = true;
     if (outcome.missed) {
       error = `Your bags are here, but ${outcome.missed === 1 ? "a photo" : `${outcome.missed} photos`} didn’t copy. You can add ${outcome.missed === 1 ? "it" : "them"} from each bag’s page.`;
+    }
+    if (shouldFocusDone) {
+      await focusAfterTick(() => doneLink);
     }
   }
 </script>
@@ -46,7 +60,7 @@
       <div class="settings-row-text">
         <span class="settings-row-title">Import demo bags</span>
         {#if done}
-          <span class="settings-row-hint" role="status">{plural(copied, "demo bag")} from this browser {copied === 1 ? "is" : "are"} now in your account. Any that were already there were left as is.</span>
+          <span class="settings-row-hint">{doneMessage}</span>
         {:else}
           <span class="settings-row-hint">Found {plural(count, "bag")} you added in the demo in this browser. Orders, prices and demo settings stay behind.</span>
           <ul class="muted m-0 mt-1.5 grid list-none gap-0.5 p-0 text-label">
@@ -55,16 +69,22 @@
           </ul>
         {/if}
       </div>
-      <div class="settings-row-control">
+      <div bind:this={controls} class="settings-row-control">
         {#if done}
-          <a class="btn btn-quiet" href="/">See your {count === 1 ? "bag" : "bags"}</a>
+          <a bind:this={doneLink} class="btn btn-quiet" href="/">See your {count === 1 ? "bag" : "bags"}</a>
         {:else}
-          <button type="button" class="btn btn-quiet" onclick={importBags} disabled={!!progress}>
+          <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
             {progress || `Import ${plural(count, "bag")}`}
           </button>
         {/if}
       </div>
     </div>
   </div>
-  {#if error}<p class="note note-error mt-3" role="alert">{error}</p>{/if}
+  <LiveStatus message={statusMessage} politeness="status" debounce={done ? 0 : 250} />
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "block note note-error mt-3" : ""}
+  />
 {/if}
