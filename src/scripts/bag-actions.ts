@@ -1,3 +1,4 @@
+import { handleBagMenuKeydown, positionBagMenu } from "../lib/bag-menu-dom";
 import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitions";
 import { NETWORK_ERROR } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
@@ -178,16 +179,7 @@ document.addEventListener(
     }
     activeTriggers.set(popover, button);
     button.setAttribute("aria-expanded", "true");
-    const r = button.getBoundingClientRect();
-    const width = popover.offsetWidth;
-    const height = popover.offsetHeight;
-    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
-    const bar = document.querySelector<HTMLElement>("[data-tabbar]");
-    const floor =
-      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
-    const below = r.bottom + 4 + height <= floor - 8;
-    popover.style.left = `${left}px`;
-    popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
+    positionBagMenu(popover, button);
     popover.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
   },
   true,
@@ -196,22 +188,7 @@ document.addEventListener(
 document.addEventListener("keydown", (event) => {
   const menu = (event.target as Element)?.closest<HTMLElement>("[data-bag-menu]");
   if (!menu) return;
-  const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-  if (!items.length) return;
-  const idx = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (event.key === "ArrowDown") {
-    event.preventDefault();
-    items[(idx + 1) % items.length]?.focus();
-  } else if (event.key === "ArrowUp") {
-    event.preventDefault();
-    items[(idx - 1 + items.length) % items.length]?.focus();
-  } else if (event.key === "Home") {
-    event.preventDefault();
-    items[0]?.focus();
-  } else if (event.key === "End") {
-    event.preventDefault();
-    items[items.length - 1]?.focus();
-  }
+  handleBagMenuKeydown(menu, event);
 });
 
 window.addEventListener(
