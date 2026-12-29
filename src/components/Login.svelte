@@ -1,6 +1,6 @@
 <script lang="ts">
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { actions } from "../lib/client";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { queueToast } from "../lib/toast";
@@ -19,7 +19,7 @@
   }
   let { siteKey, signup, invite: initialInvite = "", canSignUp = false, sender }: Props = $props();
 
-  let invite = $state(initialInvite);
+  let invite = $state(untrack(() => initialInvite));
   let supported = $state(true);
   let busy = $state<"passkey" | "email" | "code" | null>(null);
   let error = $state("");
@@ -30,14 +30,14 @@
   let sentTo = $state("");
   /** Set if sign-ups paused after the page loaded. */
   let pause = $state<{ until: string | null } | null>(null);
-  let heading: HTMLHeadingElement;
-  let emailField: HTMLInputElement;
-  let checkSlot: HTMLDivElement;
+  let heading = $state<HTMLHeadingElement>();
+  let emailField = $state<HTMLInputElement>();
+  let checkSlot = $state<HTMLDivElement>();
   let check: ReturnType<typeof mountTurnstile> | undefined;
 
   onMount(() => {
     supported = browserSupportsWebAuthn();
-    if (siteKey) check = mountTurnstile(checkSlot, siteKey);
+    if (siteKey && checkSlot) check = mountTurnstile(checkSlot, siteKey);
     if (signup === "invite") {
       const hashInvite = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("invite");
       const queryInvite = new URLSearchParams(window.location.search).get("invite");
@@ -73,7 +73,7 @@
     codeError = "";
     check?.reset();
     await tick();
-    emailField.focus();
+    emailField?.focus();
   }
 
   async function signInWithPasskey(event: MouseEvent) {
@@ -129,7 +129,7 @@
         sentTo = email.value;
         sent = true;
         await tick();
-        heading.focus();
+        heading?.focus();
       }
     } finally {
       busy = null;
