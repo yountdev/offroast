@@ -48,6 +48,7 @@ final class BagStore {
             isOffline = false
             save(fresh)
         } catch {
+            guard generation == self.generation else { return }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline
@@ -72,9 +73,11 @@ final class BagStore {
                 failure = error
             }
         }
+        let generation = generation
         syncTask = task
         await task.value
-        syncTask = nil
+        // After a `clear()` this may be a newer sync's task.
+        if generation == self.generation { syncTask = nil }
         if let failure { throw failure }
     }
 
@@ -85,11 +88,13 @@ final class BagStore {
         do {
             changes = try await client.changes(since: cursor)
         } catch {
+            guard generation == self.generation else { return }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline
             throw error
         }
+        guard generation == self.generation else { return }
         if changes.touchesBags || !hasLoaded || bags.isEmpty {
             try await refresh(using: client)
         }
@@ -182,7 +187,10 @@ final class BagStore {
     private(set) var lastChange: Change?
 
     func perform(_ action: BagAction, on bag: Bag, using client: APIClient) async throws(APIError) {
-        if let changed = try await client.perform(action, on: bag.id) {
+        let generation = generation
+        let changed = try await client.perform(action, on: bag.id)
+        guard generation == self.generation else { return }
+        if let changed {
             replace(changed)
         } else {
             remove(bag.id)
@@ -218,8 +226,10 @@ final class BagStore {
 
     /// Uploads a prepared JPEG. The bytes go straight into the image cache, so the new photo shows without a download.
     func setPhoto(_ jpeg: Data, for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        // Read before the upload, so signing out meanwhile keeps the photo off the phone.
+        let cache = await BagImageLoader.shared.generation
         if let key = try await client.uploadImage(jpeg, for: id) {
-            await BagImageLoader.shared.store(jpeg, for: key, bagID: id)
+            await BagImageLoader.shared.store(jpeg, for: key, bagID: id, generation: cache)
         }
         try await reload(id, using: client)
     }
@@ -264,6 +274,7 @@ final class BagStore {
         generation += 1
         syncTask = nil
         lastChange = nil
+        lastError = nil
         bags = []
         priceLists = nil
         lastSynced = nil

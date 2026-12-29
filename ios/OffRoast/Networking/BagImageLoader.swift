@@ -11,7 +11,7 @@ actor BagImageLoader {
     private let directory: URL
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     /// Bumped by `removeAll()`, so a download that started before it can't write afterward.
-    private var generation = 0
+    private(set) var generation = 0
 
     init(directory: URL = .cachesDirectory.appending(path: "BagImages", directoryHint: .isDirectory)) {
         self.directory = directory
@@ -38,8 +38,8 @@ actor BagImageLoader {
         return image
     }
 
-    func store(_ data: Data, for key: String, bagID: Int) {
-        guard let image = UIImage(data: data) else { return }
+    func store(_ data: Data, for key: String, bagID: Int, generation: Int? = nil) {
+        guard generation == nil || generation == self.generation, let image = UIImage(data: data) else { return }
         memory.setObject(image, forKey: key as NSString)
         write(data, etag: nil, key: key, bagID: bagID)
     }

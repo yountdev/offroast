@@ -155,7 +155,9 @@ struct AddBagView: View {
                     new.order = order.choice
                     new.itemCents = order.itemCents
                 }
+                let generation = store.generation
                 let bag = try await session.client.create(new)
+                guard generation == store.generation else { return }
                 store.insert(bag)
                 guard addAnother else { return dismiss() }
                 // The next bag is often from the same order: keep the roaster, roast date, weight and state.

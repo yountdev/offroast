@@ -161,6 +161,7 @@ struct ExportDataView: View {
     private func export(_ request: ExportRequest?) {
         if request == nil { isExportingAll = true } else { isExportingPicked = true }
         error = nil
+        let generation = store.generation
         Task {
             defer {
                 isExportingAll = false
@@ -174,6 +175,8 @@ struct ExportDataView: View {
                     defer { client.session.finishTasksAndInvalidate() }
                     return try await client.export(request)
                 }) else { return }
+                // Signed out while it downloaded, so nothing of the account goes to disk.
+                guard generation == store.generation, session.isSignedIn else { return }
                 do {
                     file = try ExportFile(data: download.data, name: download.filename)
                 } catch {
