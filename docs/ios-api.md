@@ -16,8 +16,16 @@ Passkey (needs `APPLE_APP_IDS` and Associated Domains `webcredentials:<domain>` 
 
 Email code (no cookie, no link to open; off with a 404 until `APPLE_APP_IDS` is set):
 
-1. `POST /auth/email` with `{ "email": "..." }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. Accounts are only created on the web, at `/signup`, because apps have no spam check.
+1. `POST /auth/email` with `{ "email": "..." }` returns `{ request }`. Every address gets one, but only addresses with an account get an email. To create an account, see below.
 2. `POST /auth/email/verify` with `{ request, code, device?, time_zone? }` returns `201 { token, expires_at }`.
+
+Sign-up (also needs `APPLE_APP_IDS`):
+
+1. `GET /auth/signup` returns `{ mode, paused, paused_until, site_key }`. `mode` is `open`, `invite` or `closed`; offer sign-up unless it's `closed`. While `paused`, sign-ups fail until `paused_until` (null if unknown). `site_key` is for the spam check, and is null when the server has none.
+2. Show the terms (`/terms`) and privacy (`/privacy`) links, saying that continuing accepts the terms.
+3. Run Turnstile with `site_key` and `action: "sign-in"` in a web view whose base URL is the site's origin. Each token works once.
+4. `POST /auth/email` with `{ email, signup: true, turnstile_token, invite? }` returns `{ request }`, whether or not the address can have an account. A failed spam check is `403 FORBIDDEN`, and paused sign-ups are `503 SERVICE_UNAVAILABLE`. An address that already has an account gets a sign-in code.
+5. Verify the code as above. The account is created then.
 
 Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices), `GET /auth/passkeys`, `POST /auth/passkeys/options` and `POST /auth/passkeys` (`{ name, response }`) to add a passkey from a client. Adding one needs a token from the last 15 minutes: on 403 `FORBIDDEN`, sign in again and retry with the new token.
 
