@@ -65,14 +65,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Link(destination: APIClient.configuredBaseURL.appending(path: "help")) {
+                    NavigationLink {
+                        HelpListView()
+                    } label: {
                         SettingsLabel("Help", systemImage: "questionmark.circle")
                     }
-                    .tint(.primary)
-                    Link(destination: APIClient.configuredBaseURL.appending(path: "privacy")) {
+                    NavigationLink {
+                        HelpPageView(page: .privacy)
+                    } label: {
                         SettingsLabel("Privacy", systemImage: "hand.raised")
                     }
-                    .tint(.primary)
                     Link(destination: Self.issue("feature")) {
                         SettingsLabel("Suggest a Feature", systemImage: "lightbulb")
                     }

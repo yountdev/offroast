@@ -127,7 +127,9 @@ struct RestWindowsInfo: View {
                         SectionNote("These are rough estimates from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. Days in the freezer don't count.")
                     }
                     Section {
-                        Link("More About Rest Windows", destination: APIClient.configuredBaseURL.appending(path: "help/rest-windows"))
+                        NavigationLink("More About Rest Windows") {
+                            HelpPageView(page: .topic("rest-windows"))
+                        }
                     }
                 }
                 .warmRows()

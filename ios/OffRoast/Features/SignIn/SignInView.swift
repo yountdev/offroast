@@ -24,6 +24,7 @@ struct SignInView: View {
     @State private var options: SignUpOptions?
     @State private var isCreating = false
     @State private var invite = ""
+    @State private var isShowingPrivacy = false
     @State private var spamToken: String?
     @State private var spamCheckFailed = false
     /// Each token works once, so a new check replaces the used one.
@@ -175,6 +176,21 @@ struct SignInView: View {
             .brandFont(.footnote)
             .foregroundStyle(Color.inkMuted)
             .multilineTextAlignment(.center)
+            .environment(\.openURL, OpenURLAction { url in
+                guard HelpPage(link: url, site: site) == .privacy else { return .systemAction }
+                isShowingPrivacy = true
+                return .handled
+            })
+            .sheet(isPresented: $isShowingPrivacy) {
+                NavigationStack {
+                    HelpPageView(page: .privacy)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(role: .close) { isShowingPrivacy = false }
+                            }
+                        }
+                }
+            }
     }
 
     private var waitingForSpamCheck: Bool {
