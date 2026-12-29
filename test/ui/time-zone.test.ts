@@ -122,4 +122,17 @@ describe("following the device's time zone", () => {
     expect(mocks.saveScroll).toHaveBeenCalledTimes(1);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
+
+  it("prevents reload loops when the server returns an alias that does not canonicalize to target", async () => {
+    const nonMatchingAlias = "Etc/CustomAlias";
+    mocks.setTimeZone.mockResolvedValueOnce({ data: { timeZone: nonMatchingAlias } });
+
+    await followDeviceTimeZone(other);
+    expect(document.getElementById("main-content")?.dataset.timeZone).toBe(nonMatchingAlias);
+
+    await followDeviceTimeZone(nonMatchingAlias);
+    expect(mocks.setTimeZone).toHaveBeenCalledTimes(1);
+    expect(mocks.saveScroll).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
 });

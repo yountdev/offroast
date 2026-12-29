@@ -26,7 +26,7 @@ export async function followDeviceTimeZone(saved: string | undefined) {
     const result = await actions.account.setTimeZone({ timeZone: device });
     if (result?.error) return;
     const persisted = result?.data?.timeZone || device;
-    syncedZone = canonical(persisted);
+    syncedZone = target;
     const main = document.getElementById("main-content");
     if (main) main.dataset.timeZone = persisted;
     if (location.href === beforeHref && !hasUnsavedChanges()) {
