@@ -42,6 +42,8 @@
     return names.sort(compareBaseText);
   };
   const filtered = $derived(Boolean(q || activeFilterCount > 0));
+  const countText = $derived(filtered ? `${filteredCount} of ${totalCount} bags` : plural(totalCount, "bag"));
+  const statusSummary = $derived(filteredCount === 0 && totalCount > 0 ? "No bags match these filters." : countText);
   const clearFiltersHref = $derived(q ? route(`/all?q=${encodeURIComponent(q)}`) : route("/all"));
   const removeFilterHref = (key: string) => {
     const next = new URLSearchParams(params);
@@ -106,7 +108,7 @@
 
 <div class="page-head">
   <h1 class="page-title">History</h1>
-  <span class="muted tabular-nums" data-history-count>{filtered ? `${filteredCount} of ${totalCount} bags` : plural(totalCount, "bag")}</span>
+  <span class="muted tabular-nums" data-history-count>{countText}</span>
 </div>
 
 <form class="mb-4 grid gap-2.5" method="get" data-autosubmit aria-label="Filter bags">
@@ -253,7 +255,9 @@
   <noscript><button class="btn btn-small max-sm:hidden" type="submit">Filter</button></noscript>
 </form>
 
-<div data-history-results>
+<span role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-history-status></span>
+
+<div data-history-results data-history-summary={statusSummary}>
 <RestLegend class="mb-3" />
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} />{:else}<p class="muted my-4">

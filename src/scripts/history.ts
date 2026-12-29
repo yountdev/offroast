@@ -1,4 +1,5 @@
 import { demo, route } from "../lib/client";
+import { announceInRegion } from "../lib/live-region";
 import { safeGetJson, safeRemoveItem, safeSetItem } from "../lib/storage";
 import { initBagRowTags } from "./bag-row-tags";
 
@@ -190,6 +191,9 @@ export function initHistory(go: Go = reload) {
         stopRowTags = document.querySelector("[data-bag-table]") ? initBagRowTags() : undefined;
         currentSearch = next;
         history.replaceState(history.state, "", target);
+        const message =
+          nextResults.getAttribute("data-history-summary")?.trim() || nextCount?.textContent?.trim() || "";
+        announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
         remember(new URLSearchParams(next).get("q") ?? "");
