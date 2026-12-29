@@ -11,6 +11,7 @@
     currencySymbol,
     DEFAULT_CURRENCY,
     formatMoney,
+    formatOrderSummary,
     isCurrencyCode,
     moneyInput,
     orderPartsError,
@@ -134,12 +135,14 @@
     ].sort((a, b) => a.localeCompare(b)),
   );
   const orderFilterActive = $derived(Boolean(orderQuery.trim() || orderSeller));
+  const orderSummaryText = (o: OrderListItem) =>
+    formatOrderSummary(o.bags, o.expected, o.total_cents, o.shipping_cents, currency);
   const filteredOrders = $derived.by(() => {
     const q = orderQuery.trim().toLowerCase();
     return loadedOrders.filter((o) => {
       if (orderSeller && o.seller !== orderSeller) return false;
       if (!q) return true;
-      const haystack = `${o.label} ${o.summary} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
+      const haystack = `${o.label} ${orderSummaryText(o)} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
       return haystack.includes(q);
     });
   });
@@ -174,18 +177,6 @@
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
-      if (loadedOrders.length > 0 && actions.pricing.ordersPage) {
-        try {
-          const refreshed = await actions.pricing.ordersPage({ limit: Math.min(100, Math.max(12, loadedOrders.length)) });
-          if (!destroyed && !refreshed.error && refreshed.data && refreshed.data.orders.length > 0) {
-            loadedOrders = refreshed.data.orders;
-            hasMore = refreshed.data.hasMore;
-            ordersCursor = refreshed.data.nextCursor;
-          }
-        } catch {
-          // Keep current order rows if background refresh fails; next page load will use the new currency.
-        }
-      }
     } catch (err) {
       currency = prev;
       currencyStatus = "error";
@@ -598,7 +589,7 @@
           <FieldStatus status={currencyStatus} inline />
           <select
             id="currency-select"
-            class="field field-small w-full sm:w-52"
+            class="field w-full sm:w-52"
             value={currency}
             disabled={currencyStatus === "saving"}
             aria-describedby={currencyError ? "currency-hint currency-error" : "currency-hint"}
@@ -635,7 +626,7 @@
             {#if boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
                 {#each boxes as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
-                    title={box.summary}
+                    title={orderSummaryText(box)}
                     class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
                   >
                     {box.label.replace(/^.*, /, "")}{box.open ? " (open)" : ""}
@@ -847,7 +838,7 @@
         <a href={route(`/orders/${o.id}`)} class="settings-row group no-underline hover:bg-sunken">
           <span class="settings-row-text">
             <span class="settings-row-title underline decoration-[1px] underline-offset-[0.18em] group-hover:decoration-2">{o.label}</span>
-            <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
+            <span class="settings-row-hint">{orderSummaryText(o)}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
           </span>
           <span class="settings-row-control text-muted" aria-hidden="true"><Icon name="caret-right" size={16} /></span>
         </a>

@@ -55,6 +55,9 @@ const boxOrder: OrderListItem = {
   label: "SEY box, Nov 2026",
   summary: "2 bags, $36",
   bags: 2,
+  expected: 2,
+  total_cents: 3600,
+  shipping_cents: 0,
   open: false,
 };
 
@@ -308,6 +311,9 @@ describe("PricesSettings orders toolbar and inline creation", () => {
     label: `${seller} order, ${date}`,
     summary: "2 bags, $42",
     bags: 2,
+    expected: 2,
+    total_cents: 4200,
+    shipping_cents: 0,
     open: false,
     ...overrides,
   });
@@ -508,6 +514,9 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     label: `${seller} order, ${date}`,
     summary: "2 bags, $42",
     bags: 2,
+    expected: 2,
+    total_cents: 4200,
+    shipping_cents: 0,
     open: false,
     ...overrides,
   });
@@ -542,6 +551,9 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       label: "SEY box, Jan 2026",
       summary: "2 bags, $36",
       bags: 2,
+      expected: 2,
+      total_cents: 3600,
+      shipping_cents: 0,
       open: false,
     };
     const compactSubs: CompactSubscriptionView[] = [
@@ -873,31 +885,59 @@ describe("PricesSettings currency selector", () => {
     });
     const select = screen.getByLabelText("Currency") as unknown as HTMLSelectElement;
     expect(select.value).toBe("USD");
+    expect(select.classList.contains("field")).toBe(true);
+    expect(select.classList.contains("field-small")).toBe(false);
     expect(
       screen.getByText("Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts."),
     ).toBeTruthy();
   });
 
-  it("saves the selected currency, updates labels and subscription prices immediately, and accepts its symbol in forms", async () => {
+  it("saves the selected currency, reformats orders and subscriptionBoxes summaries immediately, and accepts its symbol in forms", async () => {
     const user = userEvent.setup();
     const update = vi.fn().mockResolvedValue({ data: { currency: "EUR" } });
     Object.assign(actions, { settings: { update } });
-    pricing.ordersPage.mockResolvedValue({
-      data: {
-        orders: [{ ...boxOrder, summary: "2 bags, €36" }],
-        hasMore: false,
-        nextCursor: null,
+    const olderBox: OrderListItem = {
+      id: 10,
+      seller: "SEY",
+      subscription_id: 3,
+      ordered_on: "2026-01-15",
+      box: true,
+      label: "SEY box, Jan 2026",
+      summary: "2 bags, $36 incl. $4 shipping",
+      bags: 2,
+      expected: 2,
+      total_cents: 3600,
+      shipping_cents: 400,
+      open: false,
+    };
+    const compactSubs: CompactSubscriptionView[] = [
+      {
+        id: 3,
+        seller: "SEY",
+        name: null,
+        bags_per_box: 2,
+        price_cents: 3600,
+        shipping_cents: 0,
+        tax_cents: 0,
+        active: true,
+        ended: false,
+        box_cents: 3600,
+        boxIds: [101, 10],
       },
-    });
+    ];
 
     render(PricesSettings, {
-      subscriptions,
+      subscriptions: compactSubs,
       orders: [boxOrder],
+      subscriptionBoxes: [olderBox],
       sellers: ["Shoebox", "Airworks", "SEY"],
       tracking: true,
       currency: "USD",
       today: "2026-12-10",
     });
+
+    expect(screen.getByRole("link", { name: "Jan 2026" }).getAttribute("title")).toBe("2 bags, $36 incl. $4 shipping");
+    expect(screen.getByText("2 bags, $36")).toBeTruthy();
 
     const selectEl = screen.getByLabelText("Currency");
     await user.selectOptions(selectEl, "EUR");
@@ -907,6 +947,9 @@ describe("PricesSettings currency selector", () => {
     });
     expect((selectEl as unknown as HTMLSelectElement).value).toBe("EUR");
     expect(screen.getAllByText(/€36 all-in/).length).toBeGreaterThan(0);
+    expect(screen.getByText("2 bags, €36")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Nov 2026" }).getAttribute("title")).toBe("2 bags, €36");
+    expect(screen.getByRole("link", { name: "Jan 2026" }).getAttribute("title")).toBe("2 bags, €36 incl. €4 shipping");
 
     // Open New order form and verify dynamic (€) labels and € symbol parsing.
     await user.click(screen.getByRole("button", { name: "New order" }));

@@ -140,6 +140,7 @@ function prepareSellerUpsert(
 
 function toOrderListItem(o: OrderSummaryRow, currency: string = DEFAULT_CURRENCY) {
   const added = Number(o.bag_count);
+  const expected = expectedBags(o, added);
   return {
     id: o.id,
     seller: o.seller,
@@ -149,7 +150,10 @@ function toOrderListItem(o: OrderSummaryRow, currency: string = DEFAULT_CURRENCY
     subscription_id: o.subscription_id,
     ordered_on: o.ordered_on,
     bags: added,
-    open: added < expectedBags(o, added),
+    expected,
+    total_cents: o.total_cents,
+    shipping_cents: o.shipping_cents,
+    open: added < expected,
   };
 }
 

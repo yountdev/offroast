@@ -36,6 +36,9 @@ const makeOrderItem = (
   label: `${seller} order, ${date}`,
   summary: "2 bags, $42",
   bags: 2,
+  expected: 2,
+  total_cents: 4200,
+  shipping_cents: 0,
   open: false,
   ...overrides,
 });
